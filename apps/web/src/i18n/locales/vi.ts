@@ -1,6 +1,7 @@
 import { mentorRecommendationVi } from "./mentor-recommendation";
 import { workflowSourceVi } from "./workflow-source";
 import { mentorSharingVi } from "./mentor-sharing";
+import { conferencesVi } from "./conferences";
 import { submissionDetailVi } from "./submission-detail";
 import { registrationVi } from "./registration";
 import { mentorWorkspaceVi } from "./mentor-workspace";
@@ -2548,5 +2549,6 @@ export const vi: Record<keyof typeof en, string> = {
   ...submissionWorkflowVi,
   ...submissionDetailVi,
   ...mentorSharingVi,
+  ...conferencesVi,
 };
 import { creditAttributionVi } from "./credit-attribution";

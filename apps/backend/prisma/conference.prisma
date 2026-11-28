@@ -1,0 +1,45 @@
+/// Calls for papers of academic conferences that users can submit to. Curated by admins.
+model Conference {
+  id                 String    @id @default(uuid()) @db.Uuid
+  /// Stable identifier for one edition, e.g. "icml-2027".
+  slug               String    @unique @db.VarChar(120)
+  acronym            String    @db.VarChar(40)
+  name               String    @db.VarChar(300)
+  edition            Int?
+  websiteUrl         String?   @map("website_url")
+  cfpUrl             String?   @map("cfp_url")
+  city               String?   @db.VarChar(120)
+  country            String?   @db.VarChar(120)
+  /// IN_PERSON | HYBRID | VIRTUAL
+  format             String    @default("IN_PERSON") @db.VarChar(16)
+  researchAreas      String[]  @default([]) @map("research_areas")
+  topics             String[]  @default([])
+  /// FULL | SHORT | POSTER | DEMO | WORKSHOP | DOCTORAL | INDUSTRY
+  paperTypes         String[]  @default([]) @map("paper_types")
+  pageLimit          String?   @map("page_limit") @db.VarChar(200)
+  /// CORE rank: A* | A | B | C; null when unranked.
+  coreRank           String?   @map("core_rank") @db.VarChar(4)
+  rankSource         String?   @map("rank_source") @db.VarChar(40)
+  scopusIndexed      Boolean   @default(false) @map("scopus_indexed")
+  /// SCOPUS | WOS | EI | IEEE_XPLORE | ACM_DL | DBLP | SPRINGER
+  indexing           String[]  @default([])
+  publisher          String?   @db.VarChar(120)
+  abstractDeadline   DateTime? @map("abstract_deadline") @db.Timestamptz(6)
+  submissionDeadline DateTime  @map("submission_deadline") @db.Timestamptz(6)
+  notificationDate   DateTime? @map("notification_date") @db.Date
+  cameraReadyDate    DateTime? @map("camera_ready_date") @db.Date
+  eventStartDate     DateTime? @map("event_start_date") @db.Date
+  eventEndDate       DateTime? @map("event_end_date") @db.Date
+  /// False while the dates are estimated from the previous edition.
+  datesConfirmed     Boolean   @default(false) @map("dates_confirmed")
+  sourceNote         String?   @map("source_note")
+  lastVerifiedAt     DateTime? @map("last_verified_at") @db.Timestamptz(6)
+  /// DRAFT | PUBLISHED | ARCHIVED
+  status             String    @default("PUBLISHED") @db.VarChar(16)
+  createdById        String?   @map("created_by_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, submissionDeadline])
+  @@map("conferences")
+}

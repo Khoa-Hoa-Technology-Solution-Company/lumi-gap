@@ -12,6 +12,18 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "backend", "exec", "tsx", "src/server.ts"],
       "port": 4000
+    },
+    {
+      "name": "backend-4100",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set PORT=4100&& pnpm --filter backend exec tsx src/server.ts"],
+      "port": 4100
+    },
+    {
+      "name": "web-3100",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set API_PORT=4100&& pnpm --filter web exec vite --port 3100 --strictPort"],
+      "port": 3100
     }
   ]
 }

@@ -48,6 +48,7 @@ import { platformAiRouter } from "../modules/user-ai/platform-ai.routes.js";
 import { apiKeyRouter } from "../modules/api-keys/api-key.routes.js";
 import { githubRouter } from "../modules/github/github.routes.js";
 import { personalizationRouter } from "../modules/personalization/personalization.routes.js";
+import { conferenceRouter } from "../modules/conferences/conference.routes.js";
 
 export const apiRouter: Router = Router();
 apiRouter.use("/projects/:projectId/manuscripts", manuscriptRouter);
@@ -79,6 +80,7 @@ apiRouter.use("/review-requests", reviewRequestRouter);
 apiRouter.use("/review-templates", reviewTemplateRouter);
 apiRouter.use("/contributions", contributionRouter);
 apiRouter.use("/literature", literatureRouter);
+apiRouter.use("/conferences", conferenceRouter); // conference calls for papers + AI submission advice
 apiRouter.use("/topic-backfill", topicBackfillRouter); // on-demand OpenAlex import for thin entries
 apiRouter.use("/bookmarks", bookmarkRouter); // Sprint 3 — bookmarks
 apiRouter.use("/analytics", analyticsRouter); // Phase D — search analytics

@@ -46,6 +46,7 @@ const navGroups: readonly NavGroup[] = [
       { to: "/docs", label: "Docs" },
       { to: "/research-gaps", label: "Research Gaps" },
       { to: "/research-gap/discover", label: "Gap Discovery" },
+      { to: "/conferences", label: "Conferences" },
     ],
   },
   {
