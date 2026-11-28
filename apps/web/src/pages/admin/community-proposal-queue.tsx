@@ -35,7 +35,7 @@ export function CommunityProposalQueue() {
   if (proposals.length === 0) return <div className="rounded-xl border border-dashed py-14 text-center text-sm text-muted-foreground">{t("No proposals are waiting for approval.")}</div>;
 
   return <>
-    <div className="overflow-hidden rounded-xl border bg-card"><div className="divide-y">
+    <div className="overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass"><div className="divide-y">
       {proposals.map((community) => <div key={community.id} className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

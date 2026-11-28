@@ -51,7 +51,7 @@
   gap: 10px;
   min-width: 0;
   padding: 16px 18px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   text-align: left;
@@ -136,7 +136,7 @@
   gap: 8px;
   padding: 9px 14px;
   border: 1px solid hsl(var(--destructive) / 0.28);
-  border-radius: 10px;
+  border-radius: 14px;
   background: hsl(var(--destructive) / 0.06);
   color: hsl(var(--destructive));
   font-size: 0.8125rem;
@@ -248,7 +248,7 @@
   gap: 0;
   padding: 0 20px;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
 }
 
@@ -282,7 +282,7 @@
 /* Shared Surface Card */
 .mentor-overview-surface {
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
 }
@@ -387,7 +387,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 4px;
-  border-radius: 8px;
+  border-radius: 12px;
   transition: background 140ms ease;
 }
 
@@ -553,7 +553,7 @@
 /* Guided Teams Panel */
 .mentor-overview-team-panel {
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
 }
@@ -773,7 +773,7 @@
   gap: 10px;
   padding: 28px 22px;
   border: 1px dashed hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card) / 0.6);
   color: hsl(var(--muted-foreground));
 }

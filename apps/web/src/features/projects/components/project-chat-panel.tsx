@@ -299,7 +299,7 @@ const AiMessageItem = memo(function AiMessageItem({
                     key={`${cite.paperId}-${cite.citationNumber ?? "legacy"}`}
                     type="button"
                     onClick={() => onSelectCitation(cite)}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:border-primary/45 hover:bg-muted/50"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/80 bg-[hsl(var(--content-bg))] px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:border-primary/45 hover:bg-muted/50"
                   >
                     {cite.citationNumber !== null ? (
                       <span className="font-mono text-[11px] font-semibold text-primary shrink-0">[{cite.citationNumber}]</span>
@@ -329,7 +329,7 @@ const AiMessageItem = memo(function AiMessageItem({
               <Link
                 key={paperId}
                 to={`/papers/${encodeURIComponent(paperId)}`}
-                className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-card px-2 py-1 text-xs text-foreground hover:border-primary/40"
+                className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-[hsl(var(--content-bg))] px-2 py-1 text-xs text-foreground hover:border-primary/40"
               >
                 <span>{t("References")} #{idx + 1}</span>
                 <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />

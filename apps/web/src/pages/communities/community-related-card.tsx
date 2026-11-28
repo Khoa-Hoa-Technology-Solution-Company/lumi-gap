@@ -10,7 +10,7 @@ export function CommunityRelatedCard({ community }: { community: CommunityView }
   const gaps = useCommunityRelatedGaps(community.id);
 
   return <>
-    <section className="rounded-xl border bg-card p-5">
+    <section className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
       <div className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-blue-700" /><h2 className="text-sm font-semibold">{t("Featured papers")}</h2></div>
       {papers.isLoading ? <div className="mt-3 h-16 animate-pulse rounded-md bg-muted" />
         : papers.data?.length ? <ul className="mt-3 space-y-3">{papers.data.map((paper) => <li key={paper.id}>
@@ -20,7 +20,7 @@ export function CommunityRelatedCard({ community }: { community: CommunityView }
           : <p className="mt-3 text-sm text-muted-foreground">{t("No matching papers yet.")}</p>}
     </section>
 
-    <section className="rounded-xl border bg-card p-5">
+    <section className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
       <div className="flex items-center gap-2"><Lightbulb className="h-4 w-4 text-blue-700" /><h2 className="text-sm font-semibold">{t("Open research gaps")}</h2></div>
       {gaps.isLoading ? <div className="mt-3 h-16 animate-pulse rounded-md bg-muted" />
         : gaps.data?.length ? <ul className="mt-3 space-y-4">{gaps.data.map((gap) => <li key={gap.id}>

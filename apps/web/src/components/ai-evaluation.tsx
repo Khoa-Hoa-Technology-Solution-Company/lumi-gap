@@ -123,7 +123,7 @@ function AiEvaluationBody({ targetKind, targetId, enabled = true, disabledHint, 
 
   const details = evaluation?.details;
   const isFlat = variant === "flat";
-  return <section aria-label={t("AI Quality Evaluation")} aria-busy={busy || loading} className={cn("min-w-0 space-y-4 text-slate-800 [overflow-wrap:anywhere] dark:text-slate-200", !isFlat && "rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#121212] sm:p-6", className)}>
+  return <section aria-label={t("AI Quality Evaluation")} aria-busy={busy || loading} className={cn("min-w-0 space-y-4 text-slate-800 [overflow-wrap:anywhere] dark:text-slate-200", !isFlat && "rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 dark:border-white/10 sm:p-6 shadow-glass", className)}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" /><h3 className="text-sm font-bold">{t("AI Quality Evaluation")}</h3><span className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{t("AI Advisory")}</span></div>
       {!projectMode && <Button onClick={() => void handleEvaluate()} disabled={busy || loading || !enabled} title={enabled ? undefined : disabledHint} variant="outline" className="min-h-10 gap-2 border-indigo-200 text-xs font-semibold text-indigo-700 dark:border-indigo-900 dark:text-indigo-300">

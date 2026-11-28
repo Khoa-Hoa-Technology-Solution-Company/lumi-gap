@@ -113,15 +113,16 @@ function DesktopNavDropdown({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
+            data-active={active || undefined}
             className={cn(
-              "h-10 shrink-0 gap-1.5 rounded-b-none rounded-t-md border-b-2 px-3 text-sm font-medium transition-colors [&[data-state=open]>svg]:rotate-180",
+              "h-10 shrink-0 gap-1.5 rounded-pill px-3.5 text-[15px] font-semibold [&[data-state=open]>svg]:rotate-180",
               active
-                ? "border-blue-600 bg-blue-50 text-blue-600 dark:bg-blue-950/20 dark:text-blue-400"
-                : "border-transparent text-slate-600 hover:bg-blue-50/50 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-blue-950/10 dark:hover:text-blue-400",
+                ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary dark:bg-primary/20"
+                : "text-foreground/75 hover:text-foreground data-[state=open]:bg-foreground/[0.06] data-[state=open]:text-foreground dark:data-[state=open]:bg-white/[0.08]",
             )}
           >
             {label}
-            <ChevronDown className="h-3.5 w-3.5 transition-transform duration-200" />
+            <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-base ease-spring" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -133,7 +134,7 @@ function DesktopNavDropdown({
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse") onClose();
           }}
-          className={cn("rounded-xl border-slate-200/90 p-1.5 shadow-xl shadow-slate-900/10 dark:border-slate-800 dark:shadow-black/30", hasDescriptions ? "w-80" : "w-56")}
+          className={cn(hasDescriptions ? "w-80" : "w-56")}
         >
           {items.map((item) => {
             const itemActive = isItemActive(item.to);
@@ -145,15 +146,15 @@ function DesktopNavDropdown({
                   onMouseEnter={() => prefetchRouteChunk(item.to)}
                   onFocus={() => prefetchRouteChunk(item.to)}
                   className={cn(
-                    "w-full rounded-lg px-3 py-2.5",
+                    "w-full rounded-xl px-3 py-2.5 font-medium",
                     // DropdownMenuItem (asChild) merges "flex items-center gap-2" into this link; with a description the
                     // link must stack label over description, and `!` beats the merged class whatever the CSS order.
                     item.description ? "flex !flex-col !items-start gap-0.5" : "block",
-                    itemActive && "bg-blue-50 font-medium text-blue-700 dark:bg-blue-950/30 dark:text-blue-300",
+                    itemActive && "bg-primary/10 font-semibold text-primary dark:bg-primary/20",
                   )}
                 >
                   <span>{item.label}</span>
-                  {item.description ? <span className="block text-xs font-normal leading-4 text-slate-500 dark:text-slate-400">{item.description}</span> : null}
+                  {item.description ? <span className="block text-xs font-normal leading-4 text-muted-foreground">{item.description}</span> : null}
                 </Link>
               </DropdownMenuItem>
             );
@@ -301,7 +302,7 @@ export function MainLayout() {
 
   return (
     <div
-      className={cn("lumi-app-shell flex min-h-screen flex-col", isForumSurface || isCommunitySurface ? "lumi-surface" : "bg-slate-50 dark:bg-[#09090b]", isForumSurface && "forum-app-shell", isForumSurface && isHeaderScrolled && "forum-app-shell--scrolled", isHomeSurface && "home-app-shell", isProjectsSurface && "projects-app-shell")}
+      className={cn("lumi-app-shell flex min-h-screen flex-col", isForumSurface || isCommunitySurface ? "lumi-surface" : "lumi-glass-canvas", isForumSurface && "forum-app-shell", isForumSurface && isHeaderScrolled && "forum-app-shell--scrolled", isHomeSurface && "home-app-shell", isProjectsSurface && "projects-app-shell")}
     >
       <header className={cn("lumi-app-header sticky z-50 h-[var(--app-header-height)] shrink-0", isAuthed && "lumi-app-header--authed", isForumSurface && "forum-app-header")}>
         <div className="lumi-app-nav-inner mx-auto grid h-full w-full min-w-0 grid-cols-[minmax(0,auto)_1fr_auto] items-center gap-1 sm:gap-4">
@@ -369,11 +370,11 @@ export function MainLayout() {
         {isMobileMenuOpen && (
           <div
             id="primary-navigation-menu"
-            className="absolute left-0 right-0 top-[var(--app-header-height)] z-40 max-h-[calc(100dvh-var(--app-header-height))] overflow-y-auto overscroll-y-contain border-t bg-white pb-[env(safe-area-inset-bottom)] shadow-lg min-[1180px]:hidden dark:bg-[#0f0f11]"
+            className="glass-strong absolute left-0 right-0 top-[var(--app-header-height)] z-40 max-h-[calc(100dvh-var(--app-header-height))] animate-glass-pop overflow-y-auto overscroll-y-contain pb-[env(safe-area-inset-bottom)] shadow-float motion-reduce:animate-none min-[1180px]:hidden"
           >
             <nav aria-label={t("Primary navigation")} className="mx-auto grid max-w-5xl gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="flex min-h-11 items-center justify-between gap-3 rounded-lg border bg-slate-50 px-3 sm:hidden dark:bg-zinc-900">
-                <span className="text-sm font-medium text-slate-600 dark:text-slate-300">{t("Preferences")}</span>
+              <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-foreground/[0.05] px-3 sm:hidden dark:bg-white/[0.06]">
+                <span className="text-sm font-semibold text-muted-foreground">{t("Preferences")}</span>
                 <div className="flex items-center gap-2">
                   <LanguageSwitcher />
                   <ThemeToggle />
@@ -381,7 +382,7 @@ export function MainLayout() {
               </div>
               {visibleNavGroups.map((group) => (
                 <div key={group.label} className="space-y-1">
-                  <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{t(group.label)}</p>
+                  <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t(group.label)}</p>
                   {group.items.map((item) => (
                     <Link
                       key={item.to}
@@ -389,14 +390,14 @@ export function MainLayout() {
                       onClick={() => setIsMobileMenuOpen(false)}
                       aria-current={isNavItemActive(item.to) ? "page" : undefined}
                       className={cn(
-                        "block rounded-md px-3 py-2.5 text-sm font-medium",
+                        "block rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors duration-fast",
                         isNavItemActive(item.to)
-                          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300"
-                          : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-zinc-800",
+                          ? "bg-primary/10 text-primary dark:bg-primary/20"
+                          : "text-foreground/80 hover:bg-foreground/[0.05] dark:hover:bg-white/[0.06]",
                       )}
                     >
                       {t(item.label)}
-                      {item.description ? <span className="mt-0.5 block text-xs font-normal leading-4 text-slate-500 dark:text-slate-400">{t(item.description)}</span> : null}
+                      {item.description ? <span className="mt-0.5 block text-xs font-normal leading-4 text-muted-foreground">{t(item.description)}</span> : null}
                     </Link>
                   ))}
                 </div>
@@ -435,13 +436,13 @@ export function MainLayout() {
           <RouteTransition><Outlet /></RouteTransition>
         </Suspense>
       </main>
-      {!isForumSurface && !isProjectsSurface ? <footer className={isCommunitySurface ? "border-t bg-white py-6 mt-auto font-sans dark:bg-[var(--lumi-surface)]" : "border-t bg-white py-6 mt-auto dark:bg-[#0f0f11]"}>
-        <div className="container mx-auto flex flex-col items-center justify-between px-4 text-center text-xs text-slate-500 sm:px-6 md:flex-row md:text-left lg:px-8 dark:text-slate-400">
+      {!isForumSurface && !isProjectsSurface ? <footer className={isCommunitySurface ? "border-t bg-white py-6 mt-auto font-sans dark:bg-[var(--lumi-surface)]" : "lumi-app-footer mt-auto border-t border-[hsl(var(--glass-border))] bg-[hsl(var(--glass-bg))] py-6 backdrop-blur-xl"}>
+        <div className="container mx-auto flex flex-col items-center justify-between px-4 text-center text-xs font-medium text-muted-foreground sm:px-6 md:flex-row md:text-left lg:px-8">
           <p className="max-w-full break-words">&copy; {new Date().getFullYear()} {t("Tori Team. All rights reserved.")}</p>
           <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 md:mt-0 md:justify-end">
-            <Link to="#" className="hover:text-slate-900 dark:hover:text-white">{t("Privacy Policy")}</Link>
-            <Link to="#" className="hover:text-slate-900 dark:hover:text-white">{t("Terms of Service")}</Link>
-            <Link to="#" className="hover:text-slate-900 dark:hover:text-white">{t("Contact Support")}</Link>
+            <Link to="#" className="transition-colors hover:text-foreground">{t("Privacy Policy")}</Link>
+            <Link to="#" className="transition-colors hover:text-foreground">{t("Terms of Service")}</Link>
+            <Link to="#" className="transition-colors hover:text-foreground">{t("Contact Support")}</Link>
           </div>
         </div>
       </footer> : null}

@@ -937,7 +937,7 @@ export function MyMentorshipApplications() {
       ) : (
         <ul className="space-y-3">
           {query.data.items.map(item => (
-            <li key={item.id} className="rounded-xl border border-border/80 bg-card p-4 space-y-2.5">
+            <li key={item.id} className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-2.5 shadow-glass">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">

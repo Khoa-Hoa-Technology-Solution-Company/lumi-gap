@@ -229,7 +229,7 @@ export function ReportViewerPage() {
           <h1 className="text-4xl font-bold text-slate-900 dark:text-white tracking-tight leading-[1.1] mb-6">
             {title}
           </h1>
-          {!!report?.evidenceSnapshot?.length && <details className="mb-6 rounded-xl border bg-card p-4">
+          {!!report?.evidenceSnapshot?.length && <details className="mb-6 rounded-xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
             <summary className="cursor-pointer text-sm font-semibold">Source evidence used for this report</summary>
             <p className="mt-2 text-xs text-muted-foreground">These passages were saved when the report was generated and remain available after paper reindexing.</p>
             {report?.evidenceSnapshot?.map((source, position) => <div key={source.id} className="mt-4 space-y-2 border-t pt-3">
@@ -332,7 +332,7 @@ export function ReportViewerPage() {
             {report?.researchGaps && report.researchGaps.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
                 {report.researchGaps.map((gap, index) => (
-                  <div key={index} className="bg-white dark:bg-[#1c1f26] border-2 border-cyan-200 dark:border-cyan-900/50 rounded-xl p-5 shadow-sm flex flex-col h-full hover:border-cyan-400 dark:hover:border-cyan-700 transition-colors">
+                  <div key={index} className="bg-[hsl(var(--content-bg))] border-2 border-cyan-200 dark:border-cyan-900/50 rounded-xl p-5 shadow-sm flex flex-col h-full hover:border-cyan-400 dark:hover:border-cyan-700 transition-colors">
                     <h4 className="font-semibold text-slate-900 dark:text-white text-[16px] flex items-start gap-2 m-0 mb-2 leading-tight">
                       <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-cyan-600 dark:text-cyan-400" /> 
                       {gap.title}
@@ -559,14 +559,14 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex items-center justify-center py-8">
+      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm flex items-center justify-center py-8">
         <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
       </div>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+    <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm space-y-4">
       <div>
         <h3 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
           <Star className="w-4 h-4 text-amber-500 fill-amber-500" />

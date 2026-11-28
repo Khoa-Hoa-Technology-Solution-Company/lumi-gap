@@ -125,7 +125,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
       {owner ? (
         <section
           aria-labelledby="project-management-heading"
-          className="rounded-xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-6"
+          className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-6"
         >
           <div className="space-y-1">
             <h3 id="project-management-heading" className="text-base font-semibold text-foreground">
@@ -243,7 +243,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
       ) : (
         <section
           aria-labelledby="project-membership-leave-heading"
-          className="rounded-xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs"
+          className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="max-w-prose">

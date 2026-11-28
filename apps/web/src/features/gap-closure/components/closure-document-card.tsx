@@ -119,7 +119,7 @@ export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview }
   const titleClass = "inline-flex items-start gap-1 break-words text-xs font-bold leading-snug text-slate-800 hover:text-blue-600 dark:text-slate-100 dark:hover:text-blue-400";
 
   return (
-    <li className={cn("space-y-2.5 rounded-xl border bg-white p-3.5 text-xs dark:bg-slate-900/30", needsPerson ? "border-amber-300/70 dark:border-amber-500/30" : "border-slate-200/70 dark:border-slate-800")}>
+    <li className={cn("space-y-2.5 rounded-xl border bg-[hsl(var(--content-bg))] p-3.5 text-xs shadow-glass", needsPerson ? "border-amber-300/70 dark:border-amber-500/30" : "border-slate-200/70 dark:border-slate-800")}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           {doc.paperId ? (

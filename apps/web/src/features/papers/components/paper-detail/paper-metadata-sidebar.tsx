@@ -98,7 +98,7 @@ export function PaperMetadataSidebar({
       )}
 
       {/* 2. Work Facts */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-5">
+      <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-xs dark:border-white/10 space-y-5">
         <div>
           <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-slate-500" />
@@ -163,7 +163,7 @@ export function PaperMetadataSidebar({
       </div>
 
       {/* 3. AI Reports Card */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-3">
+      <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-xs dark:border-white/10 space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <FileText className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
@@ -325,7 +325,7 @@ function CommunityRatingsCard({
   const canReview = Boolean(currentUser && currentUser.role !== "admin");
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-xs dark:border-white/10 space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -411,7 +411,7 @@ function CommunityRatingsCard({
                     <select
                       value={stars}
                       onChange={(e) => setStars(Number(e.target.value))}
-                      className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs dark:border-slate-800 dark:bg-slate-900"
+                      className="rounded border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-2 py-0.5 text-xs dark:border-white/10"
                     >
                       <option value={0} disabled>Select a rating</option>
                       {[5, 4, 3, 2, 1].map((s) => (

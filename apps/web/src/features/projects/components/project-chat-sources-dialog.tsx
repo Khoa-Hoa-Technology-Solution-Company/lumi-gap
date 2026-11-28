@@ -86,7 +86,7 @@ export function ProjectChatSourcesDialog({
               </div>
             </div>
 
-            <div className="rounded-lg border border-border/80 bg-card p-3.5 space-y-2">
+            <div className="rounded-lg border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 space-y-2">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t("Source Coverage")}
               </h4>

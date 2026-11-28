@@ -112,7 +112,7 @@ export function MentorInvitationSender({ sender }: { sender: MentorshipPerson })
   const meta = [formattedRole, sender.positionTitle, sender.institutionName].filter(Boolean).join(" · ");
 
   return (
-    <div className="mentor-invitation-sender rounded-xl border border-border/80 bg-card p-3.5 space-y-2.5">
+    <div className="mentor-invitation-sender rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 space-y-2.5 shadow-glass">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {t("Information about the sender")}
       </p>

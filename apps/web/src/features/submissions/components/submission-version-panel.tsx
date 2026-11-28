@@ -91,7 +91,7 @@ export function SubmissionVersionPanel({
 
   return (
     <section
-      className={embedded ? "overflow-hidden" : "rounded-xl border border-border bg-card shadow-xs overflow-hidden"}
+      className={embedded ? "overflow-hidden" : "rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden"}
       aria-labelledby="submission-versions-heading"
     >
       <details className="group">

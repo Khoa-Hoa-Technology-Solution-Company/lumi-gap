@@ -59,7 +59,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border) / 0.85);
   background: hsl(var(--card));
 }
@@ -105,7 +105,7 @@
   align-items: center;
   gap: 4px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.4);
   max-width: 100%;
@@ -233,7 +233,7 @@
 .pcp-select {
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   color: hsl(var(--foreground));
@@ -246,7 +246,7 @@
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 8px;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border) / 0.75);
   background: hsl(var(--muted) / 0.2);
 }
@@ -257,7 +257,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 11px 14px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.35);
   font-size: 0.8rem;
@@ -270,7 +270,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid hsl(var(--border) / 0.85);
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--card));
   overflow: hidden;
 }
@@ -433,7 +433,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border) / 0.85);
   background: hsl(var(--muted) / 0.25);
 }
@@ -456,7 +456,7 @@
   z-index: 30;
   min-width: 240px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--popover));
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
@@ -489,7 +489,7 @@
   text-align: center;
   gap: 8px;
   padding: 36px 20px;
-  border-radius: 14px;
+  border-radius: 20px;
   border: 1px dashed hsl(var(--border));
   background: hsl(var(--card));
 }
@@ -514,7 +514,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 20px;
   border: 1px solid hsl(var(--border) / 0.85);
   background: hsl(var(--card));
 }
@@ -587,7 +587,7 @@
 
 .pcp-mentor-cap-cell {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border) / 0.8);
   background: hsl(var(--muted) / 0.25);
 }

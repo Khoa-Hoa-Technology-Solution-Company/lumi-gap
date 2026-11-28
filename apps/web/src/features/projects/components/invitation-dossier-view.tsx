@@ -151,7 +151,7 @@ function RepresentativeCard({ profile }: { profile: DossierStudentProfile }) {
   ].filter(Boolean);
 
   return (
-    <div className="rounded-lg border bg-card p-3.5 space-y-3">
+    <div className="rounded-lg border bg-[hsl(var(--content-bg))] p-3.5 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <div
@@ -294,7 +294,7 @@ export function InvitationDossierView({
           </div>
         )}
         {attachments?.length ? (
-          <div className="rounded-xl border border-border/80 bg-card p-3.5 space-y-2">
+          <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 space-y-2 shadow-glass">
             <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <Paperclip size={13} aria-hidden="true" />
               <span>{language === "vi" ? `Tệp đính kèm (${attachments.length})` : `Attachments (${attachments.length})`}</span>

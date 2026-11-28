@@ -6,7 +6,7 @@
   min-width: 0;
   margin-top: 12px;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   overflow: hidden;
   background: hsl(var(--card));
 }
@@ -75,7 +75,7 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 14px;
   flex-shrink: 0;
   background: hsl(var(--primary) / 0.1);
   color: hsl(var(--primary));
@@ -106,7 +106,7 @@
 .mentor-chat-picker select {
   height: 32px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 0.78rem;
 }
 
@@ -131,7 +131,7 @@
   justify-content: center;
   width: 48px;
   height: 48px;
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--muted));
   color: hsl(var(--muted-foreground));
 }
@@ -182,7 +182,7 @@
 .mentor-message-chat .project-chat-message-footer button { gap: 5px; padding-inline: 6px; }
 .mentor-message-chat .project-chat-message-footer button:hover { color: hsl(var(--primary)); }
 .mentor-chat-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
-.mentor-chat-starters button { min-height: 40px; padding: 8px 12px; border: 1px solid hsl(var(--border)); border-radius: 8px; color: hsl(var(--foreground)); background: hsl(var(--background)); font-size: 13px; }
+.mentor-chat-starters button { min-height: 40px; padding: 8px 12px; border: 1px solid hsl(var(--border)); border-radius: 12px; color: hsl(var(--foreground)); background: hsl(var(--background)); font-size: 13px; }
 .mentor-chat-starters button:hover { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
 .mentor-message-chat :focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
 
@@ -197,7 +197,7 @@
 .mentor-message-reply-context svg { flex-shrink: 0; }
 .mentor-message-chat button.mentor-message-reply-context { border: 0; border-radius: 6px; background: transparent; padding: 6px; min-height: 32px; text-align: left; }
 .mentor-message-chat button.mentor-message-reply-context:hover { color: hsl(var(--primary)); background: hsl(var(--muted)); }
-.mentor-message-chat [data-message-id][data-highlight="true"] { background: hsl(var(--primary) / .08); border-radius: 8px; outline: 2px solid hsl(var(--primary) / .4); }
+.mentor-message-chat [data-message-id][data-highlight="true"] { background: hsl(var(--primary) / .08); border-radius: 12px; outline: 2px solid hsl(var(--primary) / .4); }
 .mentor-message-chat .mentor-message-readonly { margin: 0; padding: 12px 16px; border-top: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); font-size: 13.5px; }
 
 .mentor-conversation-workspace { margin-block: 0 !important; }

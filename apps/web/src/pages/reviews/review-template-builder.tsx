@@ -234,7 +234,7 @@ export function ReviewTemplateBuilderPage() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="space-y-6">
             {/* Basic Information */}
-            <section className="rounded-xl border bg-card p-5 space-y-4">
+            <section className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 space-y-4 shadow-glass">
               <h2 className="text-base font-semibold text-foreground">{t("reviewTemplates.builder.detailsTitle")}</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-xs font-medium text-foreground sm:col-span-2">
@@ -377,7 +377,7 @@ export function ReviewTemplateBuilderPage() {
                   const levels = criterion.levels ?? DEFAULT_LEVELS;
                   const levelsOpen = Boolean(expandedLevels[index]);
                   return (
-                    <article key={index} className="rounded-xl border bg-card p-4">
+                    <article key={index} className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
                       <div className="flex items-start gap-3">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
                           {index + 1}
@@ -576,7 +576,7 @@ export function ReviewTemplateBuilderPage() {
             </section>
 
             {/* Optional Review Guidelines */}
-            <section className="rounded-xl border bg-card p-5 space-y-2">
+            <section className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 space-y-2 shadow-glass">
               <h2 className="text-base font-semibold text-foreground">{t("reviewTemplates.builder.guidelinesTitle")}</h2>
               <p className="text-xs text-muted-foreground">{t("reviewTemplates.builder.guidelinesHint")}</p>
               <textarea
@@ -590,7 +590,7 @@ export function ReviewTemplateBuilderPage() {
 
           {/* Right Sidebar: Lifecycle, Actions & Version History */}
           <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-            <div className="rounded-xl border bg-card p-4 space-y-3">
+            <div className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 space-y-3 shadow-glass">
               <p className="text-sm font-semibold text-foreground">{t("reviewTemplates.builder.policyTitle")}</p>
               <p className="text-xs leading-5 text-muted-foreground">{t("reviewTemplates.builder.policyNote")}</p>
               {!isReadOnly ? (
@@ -619,7 +619,7 @@ export function ReviewTemplateBuilderPage() {
             </div>
 
             {editing && detail.data?.versions?.length ? (
-              <div className="rounded-xl border bg-card p-4 space-y-2.5">
+              <div className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 space-y-2.5 shadow-glass">
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
                   <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   <span>{t("reviewTemplates.versionsTitle")}</span>
@@ -680,7 +680,7 @@ function TemplatePreview({
         </section>
       ) : null}
 
-      <section className="divide-y rounded-xl border bg-card">
+      <section className="divide-y rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
         {criteria.map((criterion, index) => (
           <article key={index} className="p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">

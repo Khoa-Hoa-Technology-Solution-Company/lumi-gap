@@ -313,7 +313,7 @@ export function CompareTab({
     if (active && payload && payload.length) {
       const labelText = String(label ?? "");
       return (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-lg text-xs space-y-2 select-none min-w-[200px]">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-4 shadow-lg text-xs space-y-2 select-none min-w-[200px]">
           <p className="font-extrabold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800/80 pb-1.5 mb-1.5">
             Year: {labelText}
           </p>
@@ -442,7 +442,7 @@ export function CompareTab({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               aria-label="Search all topic candidates in current scope"
-              className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold bg-white dark:bg-slate-950 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full pl-9 pr-4 py-2 border border-input rounded-xl text-xs font-semibold bg-background/60 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-glass"
             />
           </div>
           <div className="text-xs font-bold text-slate-500">
@@ -576,7 +576,7 @@ export function CompareTab({
               const badgeLabel = isContrast ? "Cross-domain contrast" : isRelated ? "Same field" : "Related subfield";
 
               return (
-                <div key={idx} className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between hover:shadow-md hover:border-slate-300 dark:hover:border-slate-750 transition-all">
+                <div key={idx} className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm flex flex-col justify-between hover:shadow-md hover:border-slate-300 dark:hover:border-slate-750 transition-all">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="text-[9px] font-extrabold uppercase tracking-widest text-blue-600 dark:text-blue-400">
@@ -686,7 +686,7 @@ export function CompareTab({
           <div className="space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {topRising && (
-                <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex items-center gap-3">
+                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-sm flex items-center gap-3">
                   <div className="p-2 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
                     <TrendingUp className="w-4 h-4" />
                   </div>
@@ -699,7 +699,7 @@ export function CompareTab({
               )}
 
               {largestVolume && (
-                <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex items-center gap-3">
+                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-sm flex items-center gap-3">
                   <div className="p-2 bg-purple-50 dark:bg-purple-950/40 text-purple-650 dark:text-purple-400 rounded-lg shrink-0">
                     <BarChart2 className="w-4 h-4" />
                   </div>
@@ -712,7 +712,7 @@ export function CompareTab({
               )}
 
               {highestCitations && (
-                <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex items-center gap-3">
+                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-sm flex items-center gap-3">
                   <div className="p-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0">
                     <Award className="w-4 h-4" />
                   </div>
@@ -746,7 +746,7 @@ export function CompareTab({
           </div>
 
           {/* 3. Primary Recharts Line Chart */}
-          <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+          <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm space-y-4">
             {/* Segmented Metric Toggle */}
             <div className="flex items-center justify-between gap-4 flex-wrap select-none border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
@@ -863,7 +863,7 @@ export function CompareTab({
           </div>
 
           {/* 8. Comparison Table + Action links */}
-          <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm bg-white dark:bg-[#121212] mt-4">
+          <div className="border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl overflow-hidden shadow-sm bg-[hsl(var(--content-bg))] mt-4">
             <TrendIntro className="border-b border-slate-100 px-6 py-3 dark:border-slate-800" />
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1180px] text-sm text-left">

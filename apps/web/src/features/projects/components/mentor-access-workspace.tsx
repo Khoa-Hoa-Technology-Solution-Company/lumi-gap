@@ -323,7 +323,7 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page,
   const totalSharedCount = entry.shares.length + (entry.reviewResources?.length ?? 0);
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-border/80 bg-card overflow-hidden divide-y divide-border/70">
+      <section className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden divide-y divide-border/70 shadow-glass">
         {!hideMentorHeader && <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
@@ -610,7 +610,7 @@ function MentorCollaboration({ projectId, entry, readOnly, canManage, actorId, s
   const selectedKind = actions.includes(kind) ? kind : actions[0];
   const visibleFeedback = denied(feedback.error) ? [] : feedback.data?.items.filter(item => team || (item.shareId ? entry.shares.some(s => s.id === item.shareId && !s.revokedAt) : chat)) ?? [];
   return (
-    <section className="mentor-collaboration-panel rounded-2xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-6" data-no-i18n>
+    <section className="mentor-collaboration-panel rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-6" data-no-i18n>
       {showHeading && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/70">
           <div className="flex items-center gap-3">
@@ -765,7 +765,7 @@ function MentorCollaboration({ projectId, entry, readOnly, canManage, actorId, s
       )}
 
       {!conversationOnly && <div className="space-y-4 pt-4 border-t border-border/70">
-        <details className="rounded-xl border border-border/80 bg-card p-4.5 shadow-2xs group cursor-pointer">
+        <details className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4.5 shadow-2xs group cursor-pointer">
           <summary className="font-bold text-sm text-foreground flex items-center justify-between hover:text-primary transition-colors">
             <span>Thỏa thuận ghi nhận và đóng góp</span>
           </summary>
@@ -812,7 +812,7 @@ function MentorCollaboration({ projectId, entry, readOnly, canManage, actorId, s
           {agreements.data && !denied(agreements.error) && <PageButtons page={agreementPage} hasNext={agreements.data.hasNext} onPage={setAgreementPage} />}
         </details>
 
-        <details className="rounded-xl border border-border/80 bg-card p-4.5 shadow-2xs group cursor-pointer">
+        <details className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4.5 shadow-2xs group cursor-pointer">
           <summary className="font-bold text-sm text-foreground flex items-center justify-between hover:text-primary transition-colors">
             <span>Lịch sử quyền và hoạt động</span>
           </summary>

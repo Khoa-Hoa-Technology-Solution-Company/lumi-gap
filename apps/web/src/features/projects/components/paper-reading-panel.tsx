@@ -617,7 +617,7 @@ export function PaperReadingPanel({
         hidden={activeTab !== "abstract"}
         className="space-y-3"
       >
-        <div className="rounded-xl border border-border/80 bg-card overflow-hidden">
+        <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
           {/* Reading Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/25 px-4 py-2.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
@@ -910,7 +910,7 @@ export function PaperReadingPanel({
         className="space-y-3"
       >
         {/* Source Selector */}
-        <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3">
+        <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-3 shadow-glass">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-xs font-semibold text-foreground">Nguồn tài liệu khả dụng</h4>
@@ -976,7 +976,7 @@ export function PaperReadingPanel({
 
         {/* Active Source Reader Area */}
         {activeSource ? (
-          <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3">
+          <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-3 shadow-glass">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-foreground">{activeSource.label}</p>
@@ -1135,7 +1135,7 @@ export function PaperReadingPanel({
             <span>Đang tải thông tin hỗ trợ đọc hiểu…</span>
           </div>
         ) : isAnalysisBusy ? (
-          <div role="status" className="rounded-xl border border-border/80 bg-card p-5 text-center space-y-2">
+          <div role="status" className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 text-center space-y-2 shadow-glass">
             <Loader2 className="mx-auto h-5 w-5 animate-spin text-primary" aria-hidden="true" />
             <p className="text-xs font-medium text-foreground">Đang xử lý lập chỉ mục và phân tích cấu trúc bài báo…</p>
             <p className="text-[11px] text-muted-foreground">Bạn vẫn có thể đọc nguyên văn tóm tắt và đánh giá độc lập trong lúc chờ.</p>
@@ -1143,7 +1143,7 @@ export function PaperReadingPanel({
         ) : analysis ? (
           <>
             {/* Optional Structured Research Paper Snapshot (Tổng quan trực quan) */}
-            <div className="rounded-xl border border-border/80 bg-card overflow-hidden">
+            <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
               <div className="flex items-center justify-between border-b border-border/70 bg-muted/20 px-4 py-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -1194,7 +1194,7 @@ export function PaperReadingPanel({
             </div>
 
             {/* Structured Understanding Details */}
-            <div className="rounded-xl border border-border/80 bg-card divide-y divide-border/70">
+            <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] divide-y divide-border/70 shadow-glass">
               <UnderstandingField title="Vấn đề & Tóm lược nghiên cứu" text={analysis.summary} />
               <UnderstandingList
                 title="Câu hỏi nghiên cứu được nêu trong nguồn"
@@ -1223,7 +1223,7 @@ export function PaperReadingPanel({
 
             {/* Grounded Source Quotes from Knowledge Graph */}
             {knowledge?.edges?.length ? (
-              <div className="rounded-xl border border-border/80 bg-card p-3.5 space-y-2">
+              <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 space-y-2 shadow-glass">
                 <h5 className="text-xs font-semibold text-foreground">Trích đoạn căn cứ từ nguồn đã lập chỉ mục</h5>
                 <ul className="space-y-2">
                   {knowledge.edges.slice(0, 6).map(edge => (
@@ -1246,7 +1246,7 @@ export function PaperReadingPanel({
             ) : null}
           </>
         ) : (
-          <div className="rounded-xl border border-dashed border-border/80 bg-card p-5 text-center space-y-2">
+          <div className="rounded-xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-5 text-center space-y-2 shadow-glass">
             <p className="text-xs font-medium text-foreground">Bài báo chưa có bản phân tích hỗ trợ đọc hiểu.</p>
             <p className="text-[11px] text-muted-foreground max-w-md mx-auto">
               Bạn không cần phân tích AI để gửi phiếu đánh giá độc lập. Nếu muốn xem tóm lược cấu trúc từ nguồn hiện có, nhấn nút “Phân tích hỗ trợ đọc” ở phía trên.
@@ -1265,7 +1265,7 @@ export function PaperReadingPanel({
         hidden={activeTab !== "info"}
         className="space-y-3"
       >
-        <div className="rounded-xl border border-border/80 bg-card p-4 space-y-4 text-xs">
+        <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-4 text-xs shadow-glass">
           <dl className="grid gap-3 sm:grid-cols-2">
             <div>
               <dt className="text-muted-foreground">{venueIsRepo ? "Kho lưu trữ (Repository)" : "Nơi công bố (Venue)"}</dt>

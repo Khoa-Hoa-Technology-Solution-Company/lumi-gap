@@ -66,7 +66,7 @@ export function LibraryAssessment({
     const displayFullTextRef = (saved ? context.fullTextReference : own.fullTextReference) || own.fullTextReference || "";
 
     return (
-      <div className="screening-form library-assessment assessment-summary-card p-3 rounded-lg border bg-card space-y-2">
+      <div className="screening-form library-assessment assessment-summary-card p-3 rounded-lg border bg-[hsl(var(--content-bg))] space-y-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h4 className="assessment-summary-title font-semibold text-xs text-foreground">Đánh giá của tôi</h4>

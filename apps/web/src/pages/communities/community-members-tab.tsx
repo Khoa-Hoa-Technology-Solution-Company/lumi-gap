@@ -20,7 +20,7 @@ export function CommunityMembersTab({ community }: { community: CommunityView })
   if (!rows.length) return <p className="text-sm text-muted-foreground">{t("No members yet.")}</p>;
 
   return <div className="space-y-3">
-  <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+  <ul className="divide-y overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
     {rows.map((member) => <li key={member.id} className="flex items-center gap-3 p-4">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold">
         {member.avatarUrl ? <img src={member.avatarUrl} alt="" className="h-full w-full object-cover" /> : initials(member.fullName)}

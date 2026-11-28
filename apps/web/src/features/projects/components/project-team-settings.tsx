@@ -75,7 +75,7 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
 
   return (
     <div className="project-team-settings space-y-5" data-no-i18n>
-      <header className="project-team-hero rounded-2xl border border-border/80 bg-card px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="project-team-hero rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20 shrink-0">
             <SlidersHorizontal className="h-4.5 w-4.5" aria-hidden="true" />
@@ -213,7 +213,7 @@ export function ProjectTeamSettings({ project }: { project: IProject }) {
               <Skeleton className="h-28 w-full rounded-xl" />
             </div>
           ) : team.isError || !team.data ? (
-            <div role="alert" className="rounded-xl border border-border/80 bg-card p-8 text-center">
+            <div role="alert" className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-8 text-center shadow-glass">
               <p className="text-sm text-muted-foreground">{t("Could not load the team. Try again.")}</p>
               <Button type="button" variant="outline" className="mt-4 gap-2" onClick={() => void team.refetch()}>
                 <RotateCcw className="h-4 w-4" />

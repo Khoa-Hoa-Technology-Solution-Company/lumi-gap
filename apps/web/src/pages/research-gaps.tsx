@@ -357,7 +357,7 @@ export function ResearchGapsPage() {
       />
 
       {/* Unified Filters & Research Workflow Toolbar */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-all duration-300 dark:border-slate-800 dark:bg-[#12161f] space-y-4">
+      <div className="relative overflow-hidden rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm transition-all duration-300 dark:border-white/10 space-y-4">
         {/* Row 1: Search & Topic filters (Primary Inputs) */}
         <div className="flex flex-col md:flex-row gap-3.5 items-stretch md:items-center">
           {/* Client-side Search Box */}
@@ -609,7 +609,7 @@ export function ResearchGapsPage() {
                 className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950/30"
               >
                 <div className={cn(
-                  "flex flex-col gap-2 rounded-xl border border-slate-200/70 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#151922] sm:flex-row sm:items-center sm:justify-between",
+                  "flex flex-col gap-2 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-3 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between shadow-glass",
                   isExpanded && "mb-3",
                 )}>
                   <button

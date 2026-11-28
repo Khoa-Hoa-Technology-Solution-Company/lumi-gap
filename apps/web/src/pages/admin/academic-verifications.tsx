@@ -271,7 +271,7 @@ export function AdminAcademicVerificationsPage() {
       </div>
 
       {/* Controls & Search Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/60">
+      <div className="flex flex-col gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
         <div className="relative flex-1 sm:max-w-md">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
@@ -373,7 +373,7 @@ export function AdminAcademicVerificationsPage() {
           )}
         </div>
       ) : (
-        <div className="w-full overflow-x-auto lg:overflow-x-visible rounded-2xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-950">
+        <div className="w-full overflow-x-auto lg:overflow-x-visible rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-2xs dark:border-white/10">
           <table className="w-full text-left text-xs sm:text-sm">
             <colgroup>
               <col className="w-[24%]" />
@@ -525,7 +525,7 @@ export function AdminAcademicVerificationsPage() {
       )}
 
       {/* Pagination Controls - Always Visible */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/60">
+      <div className="flex flex-col gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
           <span>
             {t("Showing")}{" "}
@@ -849,7 +849,7 @@ function VerificationModalHeader({
             href={profilePath}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-blue-600 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-blue-400 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-blue-600 dark:border-white/10 dark:text-slate-300 dark:hover:text-blue-400 transition-colors"
             title={language === "vi" ? "Mở trang hồ sơ người dùng" : "Open user profile"}
           >
             <User className="h-3.5 w-3.5 text-slate-500" />
@@ -926,7 +926,7 @@ function RequestSummary({ item }: { item: AdminAcademicVerificationItem }) {
       {/* Grid of Two Distinct Information Cards */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Card 1: Khai báo học thuật đề nghị thẩm định */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/60">
+        <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-2xs dark:border-white/10">
           <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5 dark:border-slate-800">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
               <GraduationCap className="h-4 w-4" />
@@ -998,7 +998,7 @@ function RequestSummary({ item }: { item: AdminAcademicVerificationItem }) {
         </div>
 
         {/* Card 2: Quy trình thẩm định & Mốc thời gian */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/60">
+        <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-2xs dark:border-white/10">
           <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5 dark:border-slate-800">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
               <ShieldCheck className="h-4 w-4" />
@@ -1290,7 +1290,7 @@ function FullStatusMatrix({
           return (
             <div
               key={credential.key}
-              className="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs transition-all hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/60"
+              className="flex min-w-0 flex-col justify-between rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-2xs transition-all hover:border-slate-300 dark:border-white/10"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -1640,7 +1640,7 @@ function ReviewDetail({
                 request.sources?.map((source, index) => (
                   <article
                     key={source.id}
-                    className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/60"
+                    className="space-y-3 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4.5 shadow-2xs dark:border-white/10"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
                       <div className="flex items-center gap-2">
@@ -1784,7 +1784,7 @@ function ReviewDetail({
               )}
 
               {request.evidenceFileName && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-2xs dark:border-white/10">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <FileText className="h-5 w-5 text-blue-600 shrink-0" />
                     <div className="min-w-0">
@@ -1902,7 +1902,7 @@ function ReviewDetail({
               )}
 
               {request.status === "PENDING" ? (
-                <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-2xs dark:border-white/10">
                   <div>
                     <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Lựa chọn hành động quyết định
@@ -2052,7 +2052,7 @@ function ReviewDetail({
                   </Button>
                 </div>
               ) : (
-                <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-2xs dark:border-white/10">
                   <div className="flex items-center gap-3">
                     <div className={cn(
                       "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",

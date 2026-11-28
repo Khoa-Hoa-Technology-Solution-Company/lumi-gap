@@ -51,7 +51,7 @@
   padding-left: 2rem !important;
   padding-right: 2rem !important;
   font-size: 13px !important;
-  border-radius: 8px !important;
+  border-radius: 12px !important;
   border: 1px solid hsl(var(--border)) !important;
   background: hsl(var(--background)) !important;
   color: hsl(var(--foreground)) !important;
@@ -96,7 +96,7 @@
   gap: 6px;
   height: 36px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 13px;
   font-weight: 500;
   border: 1px solid hsl(var(--border));
@@ -135,7 +135,7 @@
   position: relative;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -293,7 +293,7 @@
   position: relative;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   gap: 6px;
@@ -332,7 +332,7 @@
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: hsl(var(--muted) / 0.5);
   border: 1px solid hsl(var(--border));
   height: 36px;
@@ -378,7 +378,7 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   background: hsl(var(--muted) / 0.4);
   border: 1px solid hsl(var(--border) / 0.7);
 }
@@ -494,7 +494,7 @@
   gap: 0.75rem;
   border: 1px solid hsl(var(--border) / 0.85);
   background: hsl(var(--card));
-  border-radius: 12px;
+  border-radius: 18px;
   padding: 1.15rem 1.35rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -3762,7 +3762,7 @@
   gap: 8px;
   padding: 10px 14px;
   margin: 6px 0 12px 0;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid rgba(217, 119, 6, 0.25);
   background: rgba(245, 158, 11, 0.08);
   color: #b45309;

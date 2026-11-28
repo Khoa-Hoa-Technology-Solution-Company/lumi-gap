@@ -42,7 +42,7 @@ export function PaperReadingContextCard({ paperId }: { paperId: string }) {
   ].filter(Boolean) as string[] : [];
   const partialPoint = trend?.partialYear == null ? undefined : trend.yearlyBreakdown.find((item) => item.year === trend.partialYear);
   const paperPoint = trend?.paperYear == null ? undefined : trend.yearlyBreakdown.find((item) => item.year === trend.paperYear);
-  return <section aria-labelledby="reading-context-title" className="min-w-0 space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#11161F] sm:p-6">
+  return <section aria-labelledby="reading-context-title" className="min-w-0 space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xs dark:border-white/10 sm:p-6">
     <h3 id="reading-context-title" className="text-base font-bold tracking-tight text-slate-900 dark:text-white">{t("Where this paper sits")}</h3>
     {trend && <div className="space-y-2">
       <p className="text-sm font-semibold [overflow-wrap:anywhere]"><span data-no-i18n>{t("Topic: {{topic}}", { topic: trend.topic })}</span></p>

@@ -83,7 +83,7 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
 
       <Button
         variant="outline"
-        className="w-full rounded-xl bg-white dark:bg-[#2a2a2a] border-slate-200 dark:border-[#3a3a3a] hover:bg-slate-50 dark:hover:bg-[#333] text-slate-900 dark:text-white h-12 font-bold shadow-sm"
+        className="h-12 w-full font-bold"
         type="button"
         onClick={() => {
           storeAuthReturnTo(redirectTo);
@@ -122,7 +122,7 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
         </div>
       </div>
 
-      <div className="w-full rounded-3xl border border-slate-200 dark:border-[#333] bg-slate-50/95 dark:bg-[#222222]/95 backdrop-blur-3xl p-6 sm:p-8 shadow-2xl">
+      <div className="glass-strong w-full rounded-3xl p-6 shadow-float sm:p-8">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-5">
             <FormField
@@ -133,7 +133,7 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Full name <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
                     <Input
-                      className="rounded-xl h-12 bg-white dark:bg-[#2a2a2a] border-slate-300 dark:border-[#3a3a3a] text-slate-900 dark:text-gray-100 focus-visible:ring-[#42bdf5] placeholder:text-slate-400 dark:placeholder:text-gray-500 shadow-sm"
+                      className="h-12 rounded-2xl text-base"
                       placeholder="Full name"
                       {...field}
                     />
@@ -151,7 +151,7 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Email <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
                     <Input
-                      className="rounded-xl h-12 bg-white dark:bg-[#2a2a2a] border-slate-300 dark:border-[#3a3a3a] text-slate-900 dark:text-gray-100 focus-visible:ring-[#42bdf5] placeholder:text-slate-400 dark:placeholder:text-gray-500 shadow-sm"
+                      className="h-12 rounded-2xl text-base"
                       type="email"
                       autoComplete="email"
                       placeholder="email"
@@ -172,7 +172,7 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
                   <FormControl>
                     <div className="relative">
                       <PasswordInput
-                        className="rounded-xl h-12 bg-white dark:bg-[#2a2a2a] border-slate-300 dark:border-[#3a3a3a] text-slate-900 dark:text-gray-100 focus-visible:ring-[#42bdf5] pr-10 placeholder:text-slate-400 dark:placeholder:text-gray-500 shadow-sm"
+                        className="h-12 rounded-2xl text-base pr-10"
                         autoComplete="new-password"
                         maxLength={128}
                         placeholder="Your password"
@@ -187,7 +187,7 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
 
             {form.formState.errors.root?.server?.message && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.server.message}</p>}
             <div className="pt-2">
-              <Button type="submit" className="w-full rounded-xl h-12 bg-[#1da1f2] hover:bg-[#1a91da] text-white text-base font-bold shadow-md" disabled={register.isPending}>
+              <Button type="submit" className="h-12 w-full text-base font-bold" disabled={register.isPending}>
                 {register.isPending ? "Creating..." : "Register"}
               </Button>
             </div>

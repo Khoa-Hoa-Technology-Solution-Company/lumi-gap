@@ -81,7 +81,7 @@ export function TagRulesSection({ tag }: { tag: TagDetail }) {
   }
 
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="tag-rules-heading">
+    <section className="space-y-4 rounded-xl border bg-[hsl(var(--content-bg))] p-4 sm:p-6 shadow-glass" aria-labelledby="tag-rules-heading">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 id="tag-rules-heading" className="text-lg font-semibold">{t("Rules")}</h2>

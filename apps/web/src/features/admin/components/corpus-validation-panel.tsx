@@ -191,7 +191,7 @@ export function CorpusValidationPanel({
   }, [currentRun?.checks, showOnlyIssues]);
 
   return (
-    <div className="rounded-xl border border-[#EAEAEA] bg-card p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] dark:border-[#26334A] dark:bg-[#111B27] space-y-5">
+    <div className="rounded-xl border border-[#EAEAEA] bg-[hsl(var(--content-bg))] p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] dark:border-white/10 space-y-5">
       {/* Panel Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">

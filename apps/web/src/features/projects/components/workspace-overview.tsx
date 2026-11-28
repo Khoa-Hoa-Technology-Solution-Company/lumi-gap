@@ -115,14 +115,14 @@ export function WorkspaceStage({ projectId, compact }: { projectId: string; comp
       <div className="flex items-center gap-2 sm:gap-3 ml-auto text-sm font-medium">
         <Link
           to={projectSectionHref(projectId, "members")}
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-border/70 bg-card hover:bg-accent/60 hover:text-foreground text-muted-foreground transition-all shadow-sm"
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-border/70 bg-[hsl(var(--content-bg))] hover:bg-accent/60 hover:text-foreground text-muted-foreground transition-all shadow-sm"
         >
           <UsersRound size={15} className="text-blue-500" aria-hidden="true" />
           <span>{t("Team")} · <strong className="text-foreground font-semibold">{memberCount}</strong></span>
         </Link>
         <Link
           to={projectSectionHref(projectId, "support")}
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-border/70 bg-card hover:bg-accent/60 hover:text-foreground text-muted-foreground transition-all shadow-sm"
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-border/70 bg-[hsl(var(--content-bg))] hover:bg-accent/60 hover:text-foreground text-muted-foreground transition-all shadow-sm"
         >
           <GraduationCap size={16} className="text-purple-500" aria-hidden="true" />
           <span>{t("Mentors")} · <strong className="text-foreground font-semibold">{mentors.length}</strong></span>
@@ -261,7 +261,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
     <TooltipProvider delayDuration={200}>
       <div className="coord-overview space-y-6" data-no-i18n>
         {/* Overview Page Header */}
-        <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm relative">
+        <div className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm relative">
           <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
             <div className="space-y-2 min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
@@ -336,7 +336,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
           {/* Left Column (8 cols) */}
           <div className="lg:col-span-8 space-y-6 min-w-0">
             {/* Card 1: Research Direction */}
-            <section className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
+            <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -459,7 +459,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
             <ProjectTrendEvidence projectId={id} currentUserId={currentUserId} ownerId={project.ownerId} />
 
             {/* Card 2: Continue Working (prioritized above Research Progress for actionability) */}
-            <section className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
+            <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
@@ -625,7 +625,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
             </section>
 
             {/* Card 3: Research Progress KPI Metrics Dashboard */}
-            <section className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
+            <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4 gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -735,7 +735,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                       <li key={item.label}>
                         <Link
                           to={item.href}
-                          className="flex items-center gap-3 p-2.5 rounded-xl bg-card border border-primary/30 hover:border-primary/60 text-sm text-foreground transition-colors"
+                          className="flex items-center gap-3 p-2.5 rounded-xl bg-[hsl(var(--content-bg))] border border-primary/30 hover:border-primary/60 text-sm text-foreground transition-colors shadow-glass"
                         >
                           <span className="h-5 min-w-[22px] px-2 rounded-full bg-primary text-primary-foreground font-bold flex items-center justify-center text-xs tabular-nums">
                             {item.count}
@@ -761,7 +761,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                       <li key={item.label}>
                         <Link
                           to={item.href}
-                          className="flex items-center gap-3 p-2.5 rounded-xl bg-card border border-amber-200 dark:border-amber-800 hover:border-amber-400 text-sm text-foreground transition-colors"
+                          className="flex items-center gap-3 p-2.5 rounded-xl bg-[hsl(var(--content-bg))] border border-amber-200 dark:border-amber-800 hover:border-amber-400 text-sm text-foreground transition-colors shadow-glass"
                         >
                           <span className="h-5 min-w-[22px] px-2 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center text-xs tabular-nums">
                             {item.count}
@@ -811,7 +811,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
             </section>
 
             {/* Card 2: Integrity & Contributions */}
-            <section className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
+            <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -925,7 +925,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
             </section>
 
             {/* Card 3: Recent Activity */}
-            <section className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
+            <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
               <div className="flex items-center gap-2.5 mb-3.5">
                 <div className="h-8 w-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
                   <Clock className="h-4 w-4" aria-hidden="true" />

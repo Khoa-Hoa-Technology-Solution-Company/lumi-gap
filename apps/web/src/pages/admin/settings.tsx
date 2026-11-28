@@ -166,7 +166,7 @@ export function AdminSettingsPage() {
       ) : (
         <>
           {/* Trusted Academic Institutions (Persisted & Editable) */}
-          <section className="space-y-4 rounded-xl border bg-card p-5">
+          <section className="space-y-4 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Building2 className="h-4 w-4 text-indigo-600" />
@@ -228,7 +228,7 @@ export function AdminSettingsPage() {
           </section>
 
           {/* Configured Academic API Providers (Persisted & Editable) */}
-          <section className="space-y-4 rounded-xl border bg-card p-5">
+          <section className="space-y-4 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Globe className="h-4 w-4 text-emerald-600" />
@@ -279,7 +279,7 @@ export function AdminSettingsPage() {
           </section>
 
           {/* Environment-Controlled Runtime Policies (Honest Read-Only) */}
-          <section className="space-y-4 rounded-xl border bg-card p-5">
+          <section className="space-y-4 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Lock className="h-4 w-4 text-muted-foreground" />

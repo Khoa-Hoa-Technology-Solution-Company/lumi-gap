@@ -208,7 +208,7 @@ export function OverviewTab({
       const isYtd = data.lastCompleteYear ? yearNum > data.lastCompleteYear : false;
 
       return (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-lg text-xs select-none space-y-1.5 max-w-[280px]">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-3.5 shadow-lg text-xs select-none space-y-1.5 max-w-[280px]">
           <p className="font-extrabold text-slate-900 dark:text-white">
             {label} {isYtd ? <span className="text-[10px] text-amber-600 dark:text-amber-400 font-extrabold ml-1.5 bg-amber-50 dark:bg-amber-950/30 px-1.5 py-0.5 rounded border border-amber-200/50">YTD</span> : ""}
           </p>
@@ -342,7 +342,7 @@ export function OverviewTab({
       </div>
 
       {/* Main Area Chart Upgraded */}
-      <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-5 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6 mb-6">
           <div className="flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -649,7 +649,7 @@ function TrendVerdictSummaryCard({
   }));
   const tested = verdictCounts ? testedTopicCount ?? topics.length : topics.length;
   return (
-    <div className="lg:col-span-2 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+    <div className="lg:col-span-2 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[10px] font-extrabold uppercase tracking-widest text-blue-600 dark:text-blue-400">{t("Trend verdicts in this scope")}</p>

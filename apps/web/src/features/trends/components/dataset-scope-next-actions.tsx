@@ -129,7 +129,7 @@ export function DatasetScopeNextActions({
               if (el) el.scrollIntoView({ behavior: "smooth" });
             }
           }}
-          className="w-full flex items-center justify-between p-3.5 bg-white dark:bg-slate-900 hover:bg-blue-50/20 dark:hover:bg-slate-855 border border-slate-200 dark:border-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-left transition-all active:scale-[0.98] shadow-sm group"
+          className="w-full flex items-center justify-between p-3.5 bg-[hsl(var(--content-bg))] hover:bg-blue-50/20 dark:hover:bg-slate-855 border border-[hsl(var(--glass-border))] dark:border-white/10 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-left transition-all active:scale-[0.98] shadow-sm group"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-1.5 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-650 dark:text-indigo-400 rounded-lg group-hover:scale-110 transition-transform shrink-0">
@@ -154,7 +154,7 @@ export function DatasetScopeNextActions({
               navigate(buildScopedUrl("/home", { q: scopeTarget }));
             }
           }}
-          className="w-full flex items-center justify-between p-3.5 bg-white dark:bg-slate-900 hover:bg-blue-50/20 dark:hover:bg-slate-855 border border-slate-200 dark:border-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-left transition-all active:scale-[0.98] shadow-sm group"
+          className="w-full flex items-center justify-between p-3.5 bg-[hsl(var(--content-bg))] hover:bg-blue-50/20 dark:hover:bg-slate-855 border border-[hsl(var(--glass-border))] dark:border-white/10 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-left transition-all active:scale-[0.98] shadow-sm group"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-1.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-650 dark:text-emerald-400 rounded-lg group-hover:scale-110 transition-transform shrink-0">
@@ -183,7 +183,7 @@ export function DatasetScopeNextActions({
               }));
             }
           }}
-          className="w-full flex items-center justify-between p-3.5 bg-white dark:bg-slate-900 hover:bg-blue-50/20 dark:hover:bg-slate-855 border border-slate-200 dark:border-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-left transition-all active:scale-[0.98] shadow-sm group"
+          className="w-full flex items-center justify-between p-3.5 bg-[hsl(var(--content-bg))] hover:bg-blue-50/20 dark:hover:bg-slate-855 border border-[hsl(var(--glass-border))] dark:border-white/10 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-left transition-all active:scale-[0.98] shadow-sm group"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-1.5 bg-purple-50 dark:bg-purple-950/60 text-purple-650 dark:text-purple-400 rounded-lg group-hover:scale-110 transition-transform shrink-0">

@@ -245,7 +245,7 @@ export function AdminSyncPage() {
       {/* Bento Stats & Actions Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         {/* Card 1: Total Papers Fetched */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-xs font-semibold text-[#787774] dark:text-slate-400 uppercase tracking-wide leading-snug break-words">Papers Fetched</span>
             <div className="p-1.5 rounded-lg bg-[#EDF3EC] dark:bg-[#1C2C20] shrink-0">
@@ -264,7 +264,7 @@ export function AdminSyncPage() {
         </div>
 
         {/* Card 2: Total Runs */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-xs font-semibold text-[#787774] dark:text-slate-400 uppercase tracking-wide leading-snug break-words">Total Sync Runs</span>
             <div className="p-1.5 rounded-lg bg-[#E1F3FE] dark:bg-[#1A2633] shrink-0">
@@ -280,7 +280,7 @@ export function AdminSyncPage() {
         </div>
 
         {/* Card 3: Pipeline Status */}
-        <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
+        <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-5 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-xs font-semibold text-[#787774] dark:text-slate-400 uppercase tracking-wide leading-snug break-words">Pipeline Status</span>
             <div className={`p-1.5 rounded-lg shrink-0 ${isPipelineRunning ? "bg-amber-500/10" : "bg-[#EDF3EC] dark:bg-[#1C2C20]"}`}>
@@ -304,7 +304,7 @@ export function AdminSyncPage() {
         </div>
 
         {/* Card 4: Action Control Card */}
-        <div className="bg-card dark:bg-[#111B27] border border-dashed border-[#EF4444]/30 dark:border-[#EF4444]/20 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
+        <div className="bg-[hsl(var(--content-bg))] border border-dashed border-[#EF4444]/30 dark:border-[#EF4444]/20 rounded-xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.01)] grid min-h-[150px] grid-rows-[auto_1fr_auto]">
           <div aria-hidden />
           <div className="flex min-w-0 flex-col justify-center gap-2">
             <Button
@@ -334,7 +334,7 @@ export function AdminSyncPage() {
       </div>
 
       {/* A1: Vector Embedding Status & Controls Card */}
-      <div className="bg-card dark:bg-[#111B27] border border-[#EAEAEA] dark:border-[#26334A] rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] space-y-6">
+      <div className="bg-[hsl(var(--content-bg))] border border-[#EAEAEA] dark:border-white/10 rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.01)] space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800/80 pb-4">
           <div>
             <h2 className="text-base font-bold tracking-tight text-[#111111] dark:text-white">Vector Embedding Pipeline</h2>
@@ -438,7 +438,7 @@ export function AdminSyncPage() {
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-[#EAEAEA] dark:border-[#26334A] bg-card text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-hidden">
+          <div className="rounded-xl border border-[#EAEAEA] dark:border-white/10 bg-[hsl(var(--content-bg))] text-card-foreground shadow-[0_2px_12px_rgba(0,0,0,0.015)] overflow-hidden">
             <TooltipProvider>
               <Table>
                 <TableHeader className="bg-[#FBFBFA] dark:bg-[#162235]/40 border-b border-[#EAEAEA] dark:border-[#26334A]">

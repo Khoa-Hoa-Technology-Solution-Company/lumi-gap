@@ -121,7 +121,7 @@ export function AdminAuditLogsPage() {
         }
       />
 
-      <section className="rounded-xl border bg-card">
+      <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
         {/* Filter Toolbar */}
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center">
           <div className="relative min-w-0 flex-1">

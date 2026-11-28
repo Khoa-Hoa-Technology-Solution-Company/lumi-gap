@@ -1,5 +1,5 @@
 /* Conversation controls and composer share the workspace's existing theme. */
-.project-conversation { --primary: 224 76% 48%; --primary-foreground: 0 0% 100%; --chat-text-size: 15px; --chat-text-leading: 1.62; --chat-message-width: 68ch; display: flex; flex-direction: column; height: clamp(460px, calc(100dvh - 244px), 900px); min-height: 440px; min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--background)); overflow: hidden; }
+.project-conversation { --primary: 224 76% 48%; --primary-foreground: 0 0% 100%; --chat-text-size: 15px; --chat-text-leading: 1.62; --chat-message-width: 68ch; display: flex; flex-direction: column; height: clamp(460px, calc(100dvh - 244px), 900px); min-height: 440px; min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 18px; background: hsl(var(--background)); overflow: hidden; }
 .project-chat-channels { display: flex; flex-shrink: 0; gap: 8px; padding: 0 16px; border-bottom: 1px solid hsl(var(--border)); background: hsl(var(--card)); }
 .project-chat-tabpanel { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; }
 .project-mentor-channel { display: flex; flex-direction: column; flex: 1 1 0; padding: 0; min-height: 0; min-width: 0; overflow: hidden; }
@@ -22,7 +22,7 @@
 .project-chat-empty h4 { margin: 0; color: hsl(var(--foreground)); font-size: 17px; font-weight: 600; }
 .project-chat-empty p { margin: 0; max-width: 440px; font-size: 13.5px; line-height: 1.6; }
 .project-chat-starters { display: grid; gap: 8px; width: 100%; max-width: 480px; margin-top: 8px; }
-.project-chat-starters button { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 13px; line-height: 1.45; text-align: left; transition: border-color .15s, background .15s; }
+.project-chat-starters button { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 13px; line-height: 1.45; text-align: left; transition: border-color .15s, background .15s; }
 .project-chat-starters button:hover { background: hsl(var(--muted) / .7); border-color: hsl(var(--primary) / .35); }
 .project-chat-starters svg { flex-shrink: 0; color: hsl(var(--primary)); }
 .project-chat-date { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 16px 0 10px; color: hsl(var(--muted-foreground)); font-size: 12px; }
@@ -56,10 +56,10 @@
 .project-chat-error { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 18px; color: hsl(var(--destructive)); font-size: 13px; background: hsl(var(--destructive) / .06); border-top: 1px solid hsl(var(--destructive) / .2); }
 .project-chat-error svg { flex-shrink: 0; }
 .project-chat-compose { flex-shrink: 0; padding: 10px 16px 14px; background: hsl(var(--background)); border-top: 1px solid hsl(var(--border) / .65); min-width: 0; }
-.project-chat-compose form { border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--card)); transition: border-color .15s, box-shadow .15s; }
+.project-chat-compose form { border: 1px solid hsl(var(--border)); border-radius: 18px; background: hsl(var(--card)); transition: border-color .15s, box-shadow .15s; }
 .project-chat-compose form:focus-within { border-color: hsl(var(--primary)); box-shadow: 0 0 0 2px hsl(var(--primary) / .12); }
 .project-chat-surface .project-chat-compose textarea,
-.project-conversation .project-chat-compose textarea { display: block; min-height: 48px; max-height: 160px; width: 100%; min-width: 0; padding: 11px 14px 6px; border: 0; border-radius: 12px; background: transparent; color: hsl(var(--foreground)); font-family: inherit; font-size: 14.5px; line-height: 1.55; resize: none; overflow-y: auto; box-shadow: none; outline: none; }
+.project-conversation .project-chat-compose textarea { display: block; min-height: 48px; max-height: 160px; width: 100%; min-width: 0; padding: 11px 14px 6px; border: 0; border-radius: 18px; background: transparent; color: hsl(var(--foreground)); font-family: inherit; font-size: 14.5px; line-height: 1.55; resize: none; overflow-y: auto; box-shadow: none; outline: none; }
 .project-chat-surface .project-chat-compose textarea:focus-visible,
 .project-conversation .project-chat-compose textarea:focus-visible { outline: none; }
 .project-chat-compose textarea:disabled { opacity: .6; }
@@ -69,7 +69,7 @@
 .project-chat-mobile-hint { display: none; }
 .project-chat-send-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .project-chat-send-actions small { color: hsl(var(--muted-foreground)); font-size: 11px; }
-.project-chat-send-actions button { min-height: 34px; gap: 6px; border-radius: 8px; padding: 0 13px; font-size: 13.5px; }
+.project-chat-send-actions button { min-height: 34px; gap: 6px; border-radius: 12px; padding: 0 13px; font-size: 13.5px; }
 /* AI uses the same bounded viewport and unified composer as Team & Mentor channels. */
 .project-conversation .project-chat-panel { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; border: 0; border-radius: 0; box-shadow: none; }
 .project-ai-feed { display: flex; flex-direction: column; gap: 20px; }
@@ -88,7 +88,7 @@
 .project-ai-prose h2 { font-size: 1.1em; }
 .project-ai-prose h3 { font-size: 1.02em; }
 .project-ai-prose code { font-size: 0.875em; }
-.project-ai-table-wrap { margin: 0.85em 0; max-width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid hsl(var(--border)); }
+.project-ai-table-wrap { margin: 0.85em 0; max-width: 100%; overflow-x: auto; border-radius: 14px; border: 1px solid hsl(var(--border)); }
 .project-ai-cite-btn { display: inline-flex; align-items: center; justify-content: center; margin-inline: 2px; padding: 0 5px; min-height: 20px; border-radius: 5px; border: 1px solid hsl(var(--primary) / .3); background: hsl(var(--primary) / .08); color: hsl(var(--primary)); font-size: 11.5px; font-weight: 600; line-height: 1.2; vertical-align: baseline; cursor: pointer; transition: background .15s, border-color .15s; }
 .project-ai-cite-btn:hover { background: hsl(var(--primary) / .16); border-color: hsl(var(--primary) / .55); }
 @media (hover: none) { .project-chat-message-footer button { opacity: 1; min-width: 36px; min-height: 32px; } }

@@ -116,7 +116,7 @@ function SubmissionDocumentReader({
   const canToggleMode = Boolean(version.hasPdf && version.contentSnapshot?.trim());
 
   return (
-    <section className="submission-viewer-card rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+    <section className="submission-viewer-card rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
       {/* Slim Single-Line Viewer Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-muted/20 px-3.5 py-2 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">

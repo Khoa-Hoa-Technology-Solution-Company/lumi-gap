@@ -224,7 +224,7 @@ export function AdminHomePage() {
                 key={key}
                 to={to}
                 className={cn(
-                  "group flex items-center justify-between rounded-xl border bg-card px-4 py-3.5 transition-colors hover:bg-muted/40",
+                  "group flex items-center justify-between rounded-xl border bg-[hsl(var(--content-bg))] px-4 py-3.5 transition-colors hover:bg-muted/40 shadow-glass",
                   hasAttention && "border-amber-500/35 bg-amber-500/[0.03]",
                   isUnavailable && "border-dashed border-border",
                 )}
@@ -271,7 +271,7 @@ export function AdminHomePage() {
         </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {/* Users */}
-          <Link to="/admin/users" className="rounded-xl border bg-card p-4 transition-colors hover:bg-muted/30 space-y-2">
+          <Link to="/admin/users" className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 transition-colors hover:bg-muted/30 space-y-2 shadow-glass">
             <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
               <span>{isVi ? "Tài khoản người dùng" : "User Accounts"}</span>
               <Users className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
@@ -298,7 +298,7 @@ export function AdminHomePage() {
           </Link>
 
           {/* Projects (Active vs Total clearly separated) */}
-          <div className="rounded-xl border bg-card p-4 space-y-2">
+          <div className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 space-y-2 shadow-glass">
             <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
               <span>{isVi ? "Dự án nghiên cứu" : "Research Projects"}</span>
               <FolderGit2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
@@ -329,7 +329,7 @@ export function AdminHomePage() {
           </div>
 
           {/* Mentorship & Communities */}
-          <div className="rounded-xl border bg-card p-4 space-y-2">
+          <div className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 space-y-2 shadow-glass">
             <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
               <span>{isVi ? "Cố vấn & Cộng đồng" : "Mentorship & Communities"}</span>
               <GraduationCap className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -357,7 +357,7 @@ export function AdminHomePage() {
           </div>
 
           {/* AI Runs vs Generated Outputs (strictly separated, never summed) */}
-          <Link to="/admin/ai-jobs" className="rounded-xl border bg-card p-4 transition-colors hover:bg-muted/30 space-y-2">
+          <Link to="/admin/ai-jobs" className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 transition-colors hover:bg-muted/30 space-y-2 shadow-glass">
             <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
               <span>{isVi ? "Tác vụ AI & Đầu ra nghiên cứu" : "AI Runs & Research Outputs"}</span>
               <Cpu className="h-4 w-4 text-purple-600 dark:text-purple-400" aria-hidden="true" />
@@ -389,7 +389,7 @@ export function AdminHomePage() {
         {/* Left 7 cols: Operational Health + Corpus Readiness */}
         <div className="lg:col-span-7 space-y-6">
           {/* Section C: Operational Health */}
-          <section aria-labelledby="health-heading" className="rounded-xl border bg-card p-5 space-y-4">
+          <section aria-labelledby="health-heading" className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 space-y-4 shadow-glass">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
@@ -454,7 +454,7 @@ export function AdminHomePage() {
           </section>
 
           {/* Section D: Research Data Readiness */}
-          <section aria-labelledby="corpus-heading" className="rounded-xl border bg-card p-5 space-y-4">
+          <section aria-labelledby="corpus-heading" className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 space-y-4 shadow-glass">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Database className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -544,7 +544,7 @@ export function AdminHomePage() {
         {/* Right 5 cols: Recent Admin Activity + AI vs Human Agreement */}
         <div className="lg:col-span-5 space-y-6">
           {/* Section E: Recent Administrative Activity */}
-          <section aria-labelledby="activity-heading" className="rounded-xl border bg-card p-5 space-y-4">
+          <section aria-labelledby="activity-heading" className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 space-y-4 shadow-glass">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
@@ -588,7 +588,7 @@ export function AdminHomePage() {
           </section>
 
           {/* AI vs Human Agreement Calibration (with honest scientific boundary) */}
-          <section aria-labelledby="agreement-heading" className="rounded-xl border bg-card p-5 space-y-3">
+          <section aria-labelledby="agreement-heading" className="rounded-xl border bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Scale className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
@@ -646,7 +646,7 @@ export function AdminHomePage() {
           </section>
 
           {/* Quick Corpus Link */}
-          <section className="rounded-xl border bg-card p-4 flex items-center justify-between gap-3 text-xs">
+          <section className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 flex items-center justify-between gap-3 text-xs shadow-glass">
             <div className="flex items-center gap-2.5 min-w-0">
               <BookOpen className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
               <div className="min-w-0">

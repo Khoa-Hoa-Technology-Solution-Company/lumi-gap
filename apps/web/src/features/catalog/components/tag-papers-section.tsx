@@ -68,7 +68,7 @@ export function TagPapersSection({ tag }: { tag: TagDetail }) {
       : t("Blocks this paper so automatic tagging does not add it back.");
 
   return (
-    <section className="rounded-xl border bg-card" aria-labelledby="tag-papers-heading">
+    <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass" aria-labelledby="tag-papers-heading">
       <div className="flex flex-col gap-3 border-b p-4 sm:p-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div>

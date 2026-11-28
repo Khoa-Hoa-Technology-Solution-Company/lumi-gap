@@ -57,7 +57,7 @@ export function TrendEvidencePanel({ statistics }: { statistics: TopicTrendStati
       <TrendEdaSection statistics={statistics} baselineLabel={baselineLabel} />
 
       {/* 5. Conclusion: badge, one number, one sentence, link to the docs */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+      <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
         <h3 className="mb-4 flex items-center gap-2.5 text-[15px] font-bold text-slate-900 dark:text-white">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white" aria-hidden="true">5</span>
           {t("Conclusion")}
@@ -122,7 +122,7 @@ export function TrendEvidencePanel({ statistics }: { statistics: TopicTrendStati
 
 function Collapsible({ heading, children }: { heading: string; children: ReactNode }) {
   return (
-    <details className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+    <details className="group rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-slate-800 dark:text-slate-200">
         {heading}
         <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -136,7 +136,7 @@ function TermShiftSection({ statistics }: { statistics: TopicTrendStatistics }) 
   const { t } = useI18n();
   const shift = statistics.termShift;
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
       <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">{t("What is changing inside the topic")}</h3>
       {shift ? (
         <>
@@ -203,7 +203,7 @@ function TermTable({ heading, rows, alpha, tone }: { heading: string; rows: Tren
 
 function ChartCard({ heading, note, children }: { heading: string; note: string; children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">{heading}</h3>
         <span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500 dark:bg-slate-800">{note}</span>

@@ -88,7 +88,7 @@ export function ScreeningPacket({
     }
   };
   return (
-    <section className="space-y-4 break-words rounded-lg border bg-card p-4" aria-label="Gói phân xử được chia sẻ">
+    <section className="space-y-4 break-words rounded-lg border bg-[hsl(var(--content-bg))] p-4" aria-label="Gói phân xử được chia sẻ">
       <div>
         <h3 className="text-base font-semibold">{packet.paper.title}</h3>
         <p className="mt-1 text-sm text-muted-foreground">

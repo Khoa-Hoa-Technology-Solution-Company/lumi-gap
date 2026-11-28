@@ -505,7 +505,7 @@ export function ReportsListPage() {
       </section>
 
       {/* Inline Generation Form */}
-      <div className="relative mb-12 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-[#121212]">
+      <div className="relative mb-12 overflow-hidden rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-sm sm:p-8 dark:border-white/10">
         <div className="absolute top-0 left-0 w-1 h-full bg-blue-600" />
         <div className="mb-7 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-2">
@@ -668,7 +668,7 @@ export function ReportsListPage() {
                     value={yearFrom}
                     onChange={(e) => setYearFrom(e.target.value)}
                     placeholder={t("From: 1900")}
-                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
+                    className="w-full h-10 rounded-lg border border-input bg-background/60 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
                   />
                   <input
                     id="year-to"
@@ -676,7 +676,7 @@ export function ReportsListPage() {
                     value={yearTo}
                     onChange={(e) => setYearTo(e.target.value)}
                     placeholder={t("To: {{year}}", { year: currentYear })}
-                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
+                    className="w-full h-10 rounded-lg border border-input bg-background/60 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
                   />
                 </div>
                 <div className="flex gap-1.5 pt-1">
@@ -979,7 +979,7 @@ export function ReportsListPage() {
                   : null;
 
                 return (
-                  <article key={paper.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:shadow-md hover:border-blue-200 dark:border-slate-800 dark:bg-slate-950/30 dark:hover:border-blue-900/50">
+                  <article key={paper.id} className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm transition-all hover:shadow-md hover:border-blue-200 dark:border-white/10 dark:hover:border-blue-900/50">
                     {/* Header: Badges & Actions */}
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1213,7 +1213,7 @@ export function ReportsListPage() {
         return (
           <div className="space-y-6">
             {/* Reports Search & Sort Toolbar */}
-            <div className="flex gap-4 flex-wrap items-center bg-white dark:bg-[#1c1f26] p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+            <div className="flex gap-4 flex-wrap items-center bg-[hsl(var(--content-bg))] p-4 rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 shadow-sm relative overflow-hidden">
               <div className="absolute left-0 top-0 w-1 h-full bg-blue-500" />
 
               {/* Search Box */}
@@ -1277,7 +1277,7 @@ export function ReportsListPage() {
                   <Link
                     key={report.id}
                     to={`/reports/${report.id}`}
-                    className="group flex flex-col bg-white dark:bg-[#1c1f26] border border-slate-200 dark:border-slate-800/80 hover:border-blue-400 dark:hover:border-blue-800 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-300 relative overflow-hidden h-full"
+                    className="group flex flex-col bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 hover:border-blue-400 dark:hover:border-blue-800 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-300 relative overflow-hidden h-full"
                   >
                     {/* Subtle background decoration */}
                     <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50/20 dark:bg-blue-900/5 rounded-bl-full -mr-10 -mt-10 opacity-40 group-hover:bg-blue-100/20 dark:group-hover:bg-blue-900/10 transition-colors pointer-events-none" />
@@ -1425,7 +1425,7 @@ export function ReportsListPage() {
                 if (e.key === "Enter") void handleSearchPapers();
               }}
               placeholder="Search title, keyword, topic, DOI..."
-              className="flex-1 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="flex-1 h-11 rounded-xl border border-input bg-background/60 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-glass"
             />
             
             <div className="relative">
@@ -1443,7 +1443,7 @@ export function ReportsListPage() {
               </Button>
               
               {evidenceFilterOpen && (
-                <div className="absolute right-0 top-[calc(100%+8px)] w-[300px] bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl z-50 p-4 animate-in fade-in zoom-in-95 duration-100">
+                <div className="absolute right-0 top-[calc(100%+8px)] w-[300px] bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl shadow-xl z-50 p-4 animate-in fade-in zoom-in-95 duration-100">
                   <div className="flex items-center justify-between mb-4">
                     <h4 className="text-sm font-bold text-slate-900 dark:text-white">Refine Evidence</h4>
                     <button

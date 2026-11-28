@@ -40,7 +40,7 @@ export function VerifyEmailPage() {
       await refresh().catch(() => undefined);
     }).catch(() => setStatus("This verification link is invalid or expired.")).finally(() => setBusy(false));
   }, [navigate, queryClient, token]);
-  return <div className="w-full rounded-2xl border bg-white p-8 text-center dark:bg-[#18181b]" data-no-i18n>
+  return <div className="w-full rounded-2xl border bg-[hsl(var(--content-bg))] p-8 text-center shadow-glass" data-no-i18n>
     <div className="mb-5 flex justify-end"><LanguageSwitcher /></div>
     <h1 className="text-2xl font-semibold">{t("Verify your email")}</h1>
     <p role="status" className="mt-4 text-sm leading-6 text-muted-foreground">{t(status)}</p>

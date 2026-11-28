@@ -8,7 +8,7 @@ function Skeleton({
     <div
       aria-hidden="true"
       className={cn(
-        "rounded-md bg-slate-200/75 dark:bg-zinc-800/80 motion-safe:animate-pulse motion-reduce:animate-none",
+        "rounded-lg bg-foreground/[0.07] dark:bg-white/[0.08] motion-safe:animate-pulse motion-reduce:animate-none",
         className,
       )}
       {...props}

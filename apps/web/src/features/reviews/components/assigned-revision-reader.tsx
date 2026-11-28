@@ -59,7 +59,7 @@ export function ReadOnlyReviewManuscript({
 
   return (
     <section className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-4 sm:px-6" data-no-i18n>
-      <header className="rounded-xl border border-border bg-card shadow-xs">
+      <header className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs">
         <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -161,7 +161,7 @@ export function ReadOnlyReviewManuscript({
         ) : null}
       </header>
 
-      <div className={revision.contentType === "PDF" ? "flex h-[78dvh] min-h-[460px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs" : "rounded-xl border border-border bg-card p-4 shadow-xs"}>
+      <div className={revision.contentType === "PDF" ? "flex h-[78dvh] min-h-[460px] flex-col overflow-hidden rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs" : "rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xs"}>
         <AssignedRevisionReader
           key={revision.id}
           submissionId={submissionId}

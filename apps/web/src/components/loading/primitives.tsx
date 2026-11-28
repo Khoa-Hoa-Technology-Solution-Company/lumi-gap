@@ -79,7 +79,7 @@ export function SkeletonCard({
     <div
       aria-hidden="true"
       className={cn(
-        "rounded-2xl border border-border/80 bg-card p-5 space-y-4",
+        "rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 space-y-4 shadow-glass",
         className,
       )}
     >
@@ -116,7 +116,7 @@ export function SkeletonTable({
           </div>
         </div>
       ) : null}
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+      <div className="overflow-hidden rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] shadow-glass">
         <div
           className="grid gap-4 border-b border-border/70 bg-muted/35 px-5 py-3"
           style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -160,7 +160,7 @@ export function SkeletonList({
       {Array.from({ length: items }, (_, idx) => (
         <div
           key={idx}
-          className="flex items-start gap-3.5 rounded-xl border border-border/80 bg-card p-4"
+          className="flex items-start gap-3.5 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass"
         >
           {showAvatar ? <SkeletonAvatar size="md" /> : null}
           <div className="min-w-0 flex-1 space-y-2.5">
@@ -250,7 +250,7 @@ export function AppLoading({
       aria-busy="true"
       data-no-i18n
       className={cn(
-        "flex min-h-dvh flex-col items-center justify-center bg-slate-50 px-6 text-center text-foreground dark:bg-[#09090b]",
+        "flex min-h-dvh flex-col items-center justify-center px-6 text-center text-foreground",
         className,
       )}
     >
@@ -267,7 +267,7 @@ export function AppLoading({
           <span>{resolvedMessage}</span>
         </div>
         {slow ? (
-          <div className="mt-2 space-y-3 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground shadow-xs">
+          <div className="mt-2 space-y-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-3 text-xs text-muted-foreground shadow-xs">
             <p>{slowMessage}</p>
             <Button
               type="button"
@@ -499,7 +499,7 @@ export function SectionErrorState({
     <div
       role="alert"
       className={cn(
-        "rounded-2xl border border-border bg-card text-center",
+        "rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] text-center shadow-glass",
         compact ? "p-5" : "px-6 py-10",
         className,
       )}

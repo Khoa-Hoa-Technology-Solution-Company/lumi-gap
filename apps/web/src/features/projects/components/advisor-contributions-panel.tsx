@@ -30,7 +30,7 @@ export function AdvisorContributionsPanel({ projectId }: Props) {
 
   return (
     <div className="space-y-6" data-no-i18n>
-      <header className="rounded-xl border border-border/80 bg-card p-5 space-y-2">
+      <header className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 space-y-2 shadow-glass">
         <div className="flex items-center gap-2">
           <GraduationCap className="h-5 w-5 text-primary" />
           <h3 className="text-base font-semibold">{t("Lecturer & Advisor Contributions")}</h3>
@@ -45,7 +45,7 @@ export function AdvisorContributionsPanel({ projectId }: Props) {
       {advisors.length > 0 ? (
         <div className="space-y-4">
           {advisors.map(adv => (
-            <div key={adv.mentorId} className="rounded-xl border border-border/70 bg-card p-5 space-y-4 shadow-2xs">
+            <div key={adv.mentorId} className="rounded-xl border border-border/70 bg-[hsl(var(--content-bg))] p-5 space-y-4 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
                 <div className="flex items-center gap-2.5">
                   <span className="font-semibold text-foreground text-sm">{adv.mentorName}</span>

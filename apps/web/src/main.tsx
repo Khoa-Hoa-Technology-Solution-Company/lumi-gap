@@ -14,6 +14,12 @@ import { RouteProgress } from "@/components/loading";
 import { useAuthStore } from "@/stores/auth-store";
 import { authApi } from "@/features/auth/api/auth.api";
 import { reloadOnceForStaleChunk } from "@/utils/stale-chunk";
+import "@fontsource/be-vietnam-pro/400.css";
+import "@fontsource/be-vietnam-pro/400-italic.css";
+import "@fontsource/be-vietnam-pro/500.css";
+import "@fontsource/be-vietnam-pro/600.css";
+import "@fontsource/be-vietnam-pro/700.css";
+import "@fontsource/be-vietnam-pro/800.css";
 import "./theme/globals.css";
 import "./theme/lumi-surface.css";
 

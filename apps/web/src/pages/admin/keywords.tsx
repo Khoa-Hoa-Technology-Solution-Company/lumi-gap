@@ -53,7 +53,7 @@ export function AdminKeywordsPage() {
         description="Clean up the keyword catalogue: rename, add aliases, hide noise and merge duplicates."
       />
 
-      <section className="rounded-xl border bg-card">
+      <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center">
           <div className="relative min-w-0 flex-1 lg:max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

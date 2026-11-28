@@ -85,7 +85,7 @@ export function QualityProjectMode({ paperId, language, enabled }: { paperId: st
   const inProject = Boolean(selected && (addedTo.includes(projectId) || selected.papers?.some((paper) => paperIdOf(paper.targetId) === paperId)));
   return <div className="space-y-4">
     <label className="block space-y-1"><span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{t("Choose a project")}</span>
-      <select value={projectId} onChange={(event) => setProjectId(event.target.value)} className="block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:bg-slate-900">
+      <select value={projectId} onChange={(event) => setProjectId(event.target.value)} className="block min-h-11 w-full rounded-md border border-input bg-background/60 px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">
         <option value="">{t("Choose a project")}</option>{projects.map((project) => <option key={projectIdOf(project)} value={projectIdOf(project)}>{project.title}</option>)}
       </select></label>
     {selected ? <QualityProjectBody key={projectId} paperId={paperId} projectId={projectId} language={language} enabled={enabled} inProject={inProject} onAdded={() => setAddedTo((ids) => [...ids, projectId])} />

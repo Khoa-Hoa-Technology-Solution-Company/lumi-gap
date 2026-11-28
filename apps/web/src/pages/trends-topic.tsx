@@ -154,7 +154,7 @@ export function TopicDetailPage() {
       <div className="grid grid-cols-1 gap-8 mb-8">
 
         {/* Chart 1: Publications Volume */}
-        <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-blue-600" />
@@ -202,7 +202,7 @@ export function TopicDetailPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
 
         {/* Top Journals */}
-        <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
           <div className="p-5 pb-4 border-b border-slate-100 dark:border-slate-800/50 flex items-center gap-2 select-none">
             <BookOpen className="w-4 h-4 text-emerald-600" />
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t("Top Journals & Sources")}</h3>
@@ -223,7 +223,7 @@ export function TopicDetailPage() {
         </div>
 
         {/* Top Authors */}
-        <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
           <div className="p-5 pb-4 border-b border-slate-100 dark:border-slate-800/50 flex items-center gap-2 select-none">
             <Users className="w-4 h-4 text-purple-600" />
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t("Top Key Authors")}</h3>
@@ -244,7 +244,7 @@ export function TopicDetailPage() {
         </div>
 
         {/* Top Keywords */}
-        <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
           <div className="p-5 pb-4 border-b border-slate-100 dark:border-slate-800/50 flex items-center gap-2 select-none">
             <Hash className="w-4 h-4 text-amber-500" />
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t("Co-occurring Keywords")}</h3>
@@ -267,7 +267,7 @@ export function TopicDetailPage() {
       </div>
 
       {/* Most-cited papers of the topic in the corpus: the step from the trend to its literature. */}
-      <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm mb-8">
+      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-6 shadow-sm mb-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 select-none">
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-blue-600" />
@@ -291,7 +291,7 @@ export function TopicDetailPage() {
 
       {/* Topic-specific Context Facets Panel */}
       {data.facets && (
-        <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm mb-8">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-6 shadow-sm mb-8">
           <div className="mb-6 select-none">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">{t("Topic Facets Context")}</h3>
             <p className="text-xs text-slate-500 mt-1">{t("Breakdown of active publications under this specific topic by scholarly facets.")}</p>
@@ -359,7 +359,7 @@ function CustomTooltip({ active, payload, label, metricName }: { active?: boolea
     const data = firstPayload.payload;
     const value = firstPayload.value ?? 0;
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-md text-xs select-none">
+      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-3 shadow-md text-xs select-none">
         <p className="font-extrabold text-slate-900 dark:text-white mb-1.5">{t("Year: {{year}}", { year: label ?? "" })}</p>
         <p className="font-bold text-blue-600 dark:text-blue-400">
           {metricName}: <span className="font-black text-slate-900 dark:text-white">{formatNumber(value)}</span>

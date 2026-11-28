@@ -162,7 +162,7 @@ function CreateCalibrationForm({ onCreated }: { onCreated: (calibration: Closure
           {t("Creating a calibration needs the research-gap validation capability, which verified experts have. You can still read every calibration.")}
         </p>
       )}
-      <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border bg-card p-4">
+      <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="space-y-1.5">
             <Label htmlFor="calibration-name">{t("Name")}</Label>
@@ -250,7 +250,7 @@ function CalibrationDetail({ id }: { id: string }) {
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border bg-card p-4">
+    <section className="space-y-4 rounded-2xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">{calibration.name}</h2>

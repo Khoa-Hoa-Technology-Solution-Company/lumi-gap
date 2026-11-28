@@ -306,7 +306,7 @@ export function ProjectSecurityPanel({ project, section = "all" }: Props) {
         section === "security" ? (
           <section
             aria-labelledby="project-security-controls-heading"
-            className="rounded-xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-5"
+            className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-5"
           >
             <div className="space-y-1">
               <h3 id="project-security-controls-heading" className="text-base font-semibold text-foreground">
@@ -319,7 +319,7 @@ export function ProjectSecurityPanel({ project, section = "all" }: Props) {
             {securityFormContent}
           </section>
         ) : (
-          <details className="group rounded-xl border border-border/80 bg-card shadow-xs">
+          <details className="group rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] shadow-xs">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 sm:px-6 select-none [&::-webkit-details-marker]:hidden">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
@@ -345,7 +345,7 @@ export function ProjectSecurityPanel({ project, section = "all" }: Props) {
       {showAudit ? (
       <section
         aria-labelledby="project-integrity-history-heading"
-        className="rounded-xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-4"
+        className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-4"
       >
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">

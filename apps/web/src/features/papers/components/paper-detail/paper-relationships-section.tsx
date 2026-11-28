@@ -127,7 +127,7 @@ function CitedPapersBlock({
   const inCorpusCount = inCorpus ?? (references ? references.length : 0);
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
@@ -208,7 +208,7 @@ function OpenAlexRelatedWorksBlock({
   const inCorpus = openAlexRelatedResponse?.inCorpus;
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
@@ -276,7 +276,7 @@ function SemanticallySimilarPapersBlock({
   const papers = relatedPapers ?? [];
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
       <div>
         <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />

@@ -28,7 +28,7 @@ export function TagCampaignsSection({ tagId }: { tagId: string }) {
   const list = campaigns.data;
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby={`tag-campaigns-heading-${tagId}`}>
+    <section className="space-y-3 rounded-xl border bg-[hsl(var(--content-bg))] p-4 sm:p-6 shadow-glass" aria-labelledby={`tag-campaigns-heading-${tagId}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id={`tag-campaigns-heading-${tagId}`} className="text-lg font-semibold">{t("OpenAlex campaigns")}</h2>

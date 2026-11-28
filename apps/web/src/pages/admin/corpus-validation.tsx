@@ -157,7 +157,7 @@ export function AdminCorpusValidationPage() {
         ) : (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5 rounded-xl border bg-card p-5">
+              <div className="space-y-1.5 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
                 <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>{isVi ? "Tỷ lệ đã tạo vector" : "Embedded Ratio"}</span>
                   <Database className="h-4 w-4 text-blue-600" />
@@ -174,7 +174,7 @@ export function AdminCorpusValidationPage() {
                 </p>
               </div>
 
-              <div className="space-y-1.5 rounded-xl border bg-card p-5">
+              <div className="space-y-1.5 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
                 <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>{isVi ? "Chờ tạo vector" : "Pending Embedding"}</span>
                   <Layers className="h-4 w-4 text-amber-500" />
@@ -191,7 +191,7 @@ export function AdminCorpusValidationPage() {
                 </p>
               </div>
 
-              <div className="space-y-1.5 rounded-xl border bg-card p-5">
+              <div className="space-y-1.5 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
                 <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>{isVi ? "Tổng số bài báo" : "Total Indexed Papers"}</span>
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -209,7 +209,7 @@ export function AdminCorpusValidationPage() {
               </div>
             </div>
 
-            <div className="space-y-3 rounded-xl border bg-card p-5">
+            <div className="space-y-3 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
                 <div
                   className="h-full rounded-full bg-blue-600 transition-all duration-500"
@@ -264,7 +264,7 @@ export function AdminCorpusValidationPage() {
           />
         ) : (
           <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
-            <div className="rounded-xl border bg-card">
+            <div className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
               <div className="border-b px-4 py-3 text-xs font-semibold text-muted-foreground">
                 {isVi ? `Danh sách chiến dịch (${campaigns.length})` : `Campaigns (${campaigns.length})`}
               </div>

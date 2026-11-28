@@ -14,7 +14,7 @@ const statusLabels: Record<string, string> = {
 export function SubmissionReviewProgress({ history, onRefresh, refreshing }: { history: SubmissionHistory; onRefresh?: () => void; refreshing?: boolean }) {
   const { t, language } = useI18n();
   const requests = history.reviewRequests ?? [];
-  return <section className="mt-6 rounded-lg border border-border bg-card p-5" data-no-i18n>
+  return <section className="mt-6 rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5" data-no-i18n>
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">{t("Review requests")}</h2>{onRefresh ? <Button size="sm" variant="outline" onClick={onRefresh} disabled={refreshing}>{t("Refresh review status")}</Button> : null}</div>
     {!requests.length && <p className="mt-1 text-sm leading-6 text-muted-foreground">{t("Saving a submission does not send it to a reviewer. The project owner sends review requests.")}</p>}
     {requests.length ? <ul className="mt-4 divide-y divide-border">{requests.map(request => <li key={request.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">

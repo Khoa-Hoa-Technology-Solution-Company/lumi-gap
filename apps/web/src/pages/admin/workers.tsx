@@ -152,7 +152,7 @@ export function AdminWorkersPage() {
           </section>
 
           {/* Section 1: Worker Heartbeat Table */}
-          <section className="rounded-xl border bg-card">
+          <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
             <div className="flex flex-col gap-1 border-b px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Server className="h-4 w-4 text-primary" />
@@ -227,7 +227,7 @@ export function AdminWorkersPage() {
           </section>
 
           {/* Section 2: Queue-Level Workload Table */}
-          <section className="rounded-xl border bg-card">
+          <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
             <div className="flex items-center justify-between border-b px-5 py-3.5">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Layers className="h-4 w-4 text-primary" />
@@ -302,7 +302,7 @@ export function AdminWorkersPage() {
           </section>
 
           {/* Section 3: Recent Failed Jobs Diagnostics */}
-          <section className="rounded-xl border bg-card">
+          <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
             <div className="flex items-center justify-between border-b px-5 py-3.5">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Clock className="h-4 w-4 text-rose-600 dark:text-rose-400" />
@@ -372,7 +372,7 @@ function SummaryTile({
     rose: "bg-rose-500/10 text-rose-700 dark:text-rose-400",
   };
   return (
-    <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
+    <div className="flex items-center gap-3 rounded-xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
       <div className={`rounded-lg p-2 ${tones[tone]}`}>
         <Icon className="h-4 w-4" />
       </div>

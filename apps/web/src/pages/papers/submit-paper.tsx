@@ -725,7 +725,7 @@ export function SubmitPaperPage({ isEmbedded = false }: { isEmbedded?: boolean }
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="rounded-xl border border-border/85 bg-card p-6 sm:p-8">{content}</div>
+      <div className="rounded-xl border border-border/85 bg-[hsl(var(--content-bg))] p-6 sm:p-8 shadow-glass">{content}</div>
     </main>
   );
 }

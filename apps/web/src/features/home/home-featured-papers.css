@@ -23,7 +23,7 @@
 .home-featured-read svg { width: 16px; height: 16px; }
 .home-featured-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; color: var(--home-muted); font-size: 14px; }
 .home-featured-footer [role=group] { display: flex; align-items: center; gap: 8px; }
-.home-featured-footer button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; min-width: 42px; border: 1px solid var(--home-line); border-radius: 8px; background: transparent; color: var(--home-ink); font-size: 13px; font-weight: 550; }
+.home-featured-footer button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; min-width: 42px; border: 1px solid var(--home-line); border-radius: 12px; background: transparent; color: var(--home-ink); font-size: 13px; font-weight: 550; }
 .home-featured-autoplay-btn { padding-inline: 13px; color: var(--home-muted); }
 .home-featured-autoplay-btn svg { width: 14px; height: 14px; }
 .home-featured-autoplay-btn[aria-pressed="true"] { background: var(--home-soft); border-color: color-mix(in oklch, var(--home-accent) 45%, var(--home-line)); color: var(--home-accent); }

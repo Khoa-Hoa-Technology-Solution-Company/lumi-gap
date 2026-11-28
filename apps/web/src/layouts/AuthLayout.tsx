@@ -12,7 +12,7 @@ const ThreeBackgroundParticle = lazy(() =>
 
 export function AuthLayout() {
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-x-clip overflow-y-auto bg-slate-50 px-4 py-16 [padding-bottom:max(4rem,env(safe-area-inset-bottom))] [padding-top:max(4rem,env(safe-area-inset-top))] dark:bg-black">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-x-clip overflow-y-auto bg-transparent px-4 py-16 [padding-bottom:max(4rem,env(safe-area-inset-bottom))] [padding-top:max(4rem,env(safe-area-inset-top))]">
       <Suspense fallback={null}>
         <ThreeBackgroundParticle />
       </Suspense>
@@ -22,7 +22,7 @@ export function AuthLayout() {
       <div className="z-10 w-full max-w-sm">
         <Suspense
           fallback={(
-            <div className="min-h-80 space-y-4 rounded-2xl border border-border/80 bg-card/90 p-6" role="status" aria-live="polite" aria-busy="true">
+            <div className="glass-strong min-h-80 space-y-4 rounded-3xl p-6" role="status" aria-live="polite" aria-busy="true">
               <Skeleton className="mx-auto h-7 w-36" />
               <Skeleton className="mx-auto h-4 w-52" />
               <div className="space-y-3 pt-3">

@@ -248,7 +248,7 @@ export function TopicsTab({
             {strongestTopic && (
               <button
                 onClick={() => navigate(getTopicTrendTarget(strongestTopic.topic))}
-                className="mt-5 relative z-10 px-3.5 py-1.5 bg-white hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-blue-200/50 dark:border-blue-900/40 text-blue-700 dark:text-blue-400 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
+                className="mt-5 relative z-10 px-3.5 py-1.5 bg-[hsl(var(--content-bg))] hover:bg-blue-50 dark:hover:bg-slate-800 border border-blue-200/50 dark:border-blue-900/40 text-blue-700 dark:text-blue-400 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
               >
                 Open trend details
                 <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform duration-350" />
@@ -287,7 +287,7 @@ export function TopicsTab({
             {earlyKeyword && (
               <button
                 onClick={() => navigate(getScopedSearchTarget(earlyKeyword.keyword))}
-                className="mt-5 relative z-10 px-3.5 py-1.5 bg-white hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-emerald-250/30 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-400 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
+                className="mt-5 relative z-10 px-3.5 py-1.5 bg-[hsl(var(--content-bg))] hover:bg-emerald-50 dark:hover:bg-slate-800 border border-emerald-250/30 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-400 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
               >
                 Explore papers
                 <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform duration-350" />
@@ -326,7 +326,7 @@ export function TopicsTab({
             {exploratorySignal && (
               <button
                 onClick={() => navigate(getScopedSearchTarget(exploratorySignal.keyword))}
-                className="mt-5 relative z-10 px-3.5 py-1.5 bg-white hover:bg-amber-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-amber-250/30 dark:border-amber-900/40 text-amber-700 dark:text-amber-400 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
+                className="mt-5 relative z-10 px-3.5 py-1.5 bg-[hsl(var(--content-bg))] hover:bg-amber-50 dark:hover:bg-slate-800 border border-amber-250/30 dark:border-amber-900/40 text-amber-700 dark:text-amber-400 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
               >
                 Analyze exploratory papers
                 <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform duration-350" />
@@ -341,7 +341,7 @@ export function TopicsTab({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
           {/* Left: Ranked Topics Table (7 columns) */}
-          <div className="lg:col-span-7 bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
+          <div className="lg:col-span-7 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
             <div className="p-5 pb-4 border-b border-slate-100 dark:border-slate-800/50 select-none">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
@@ -552,7 +552,7 @@ export function TopicsTab({
           </div>
 
           {/* Right: Emerging Keywords Table (5 columns) */}
-          <div className="lg:col-span-5 bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
+          <div className="lg:col-span-5 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-0 shadow-sm overflow-hidden flex flex-col">
             <div className="p-5 pb-4 border-b border-slate-100 dark:border-slate-800/50 select-none">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">Emerging Keywords</h3>
               <p className="text-xs text-slate-550 dark:text-slate-400 mt-0.5 font-medium">

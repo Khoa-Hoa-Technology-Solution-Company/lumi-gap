@@ -146,7 +146,7 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
   return (
     <form
       onSubmit={save}
-      className="rounded-xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-5"
+      className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-5"
       aria-labelledby="project-general-heading"
     >
       <div className="space-y-1">
@@ -342,7 +342,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
 
   return (
     <form
-      className="rounded-xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-5"
+      className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-5"
       aria-labelledby="project-privacy-heading"
       onSubmit={event => {
         event.preventDefault();

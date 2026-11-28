@@ -593,7 +593,7 @@ export function MentorReviewFollowUp({
       </div>
 
       {/* Unified Contextual Request Header Card */}
-      <header className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+      <header className="overflow-hidden rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs">
         <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -865,7 +865,7 @@ export function MentorReviewFollowUp({
             ) : null}
 
             {/* Latest Submitted Feedback Summary */}
-            <section className="rounded-xl border border-border bg-card p-5 space-y-3">
+            <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
               {latest ? (
                 <>
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -918,7 +918,7 @@ export function MentorReviewFollowUp({
           </div>
 
           {/* Verified Review Lifecycle Timeline */}
-          <section className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
             <h3 className="text-sm font-semibold text-foreground">{t("mentorLifecycle.timeline")}</h3>
             <ol className="space-y-3.5 border-l border-border pl-4">
               {visibleTimeline.map(event => (
@@ -951,7 +951,7 @@ export function MentorReviewFollowUp({
       {tab === "feedback" && (
         <div className="space-y-4">
           {!submitted.length ? (
-            <section className="rounded-xl border border-border bg-card px-6 py-10 text-center space-y-2">
+            <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-6 py-10 text-center space-y-2 shadow-glass">
               <p className="text-sm font-medium text-foreground">{t("mentorLifecycle.noFeedback")}</p>
               {canReview ? (
                 <p className="text-xs text-muted-foreground">
@@ -998,7 +998,7 @@ export function MentorReviewFollowUp({
             return (
               <>
                 {/* Round Selector Bar (only dropdown when > 1 submitted round) */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-3 shadow-glass">
                   <div className="flex flex-wrap items-center gap-2.5">
                     {submitted.length > 1 ? (
                       <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -1042,7 +1042,7 @@ export function MentorReviewFollowUp({
                 </div>
 
                 {/* Focused Result Summary Card */}
-                <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+                <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-4 shadow-glass">
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/75 pb-4">
                     <div className="space-y-1">
                       <p className="text-xs font-medium text-muted-foreground">
@@ -1095,7 +1095,7 @@ export function MentorReviewFollowUp({
 
                 {/* Compact Rubric Result Table (historical template snapshot) */}
                 {review.responses.length > 0 ? (
-                  <section className="overflow-hidden rounded-xl border border-border bg-card">
+                  <section className="overflow-hidden rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-glass">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/75 px-5 py-3.5">
                       <h3 className="text-sm font-semibold text-foreground">
                         {t("mentorLifecycle.rubricTableTitle")}
@@ -1235,7 +1235,7 @@ export function MentorReviewFollowUp({
 
                 {/* Round-to-Round Score Comparison (only when >= 2 compatible official rubric rounds exist) */}
                 {roundComparison ? (
-                  <section className="overflow-hidden rounded-xl border border-border bg-card">
+                  <section className="overflow-hidden rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-glass">
                     <div className="border-b border-border/75 px-5 py-3.5 space-y-1">
                       <h3 className="text-sm font-semibold text-foreground">{t("mentorLifecycle.compareRoundsTitle")}</h3>
                       <p className="text-xs text-muted-foreground">{t("mentorLifecycle.compareRoundsNote")}</p>
@@ -1290,7 +1290,7 @@ export function MentorReviewFollowUp({
 
                 {/* Independent Integrity Summary Card */}
                 {integritySummary ? (
-                  <section className="rounded-xl border border-border bg-card p-5 space-y-3">
+                  <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
@@ -1355,7 +1355,7 @@ export function MentorReviewFollowUp({
 
                 {/* Immutable Historical Revision Items Raised in This Round */}
                 {review.requiredRevisions.length > 0 ? (
-                  <section className="rounded-xl border border-border bg-card p-5 space-y-3">
+                  <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-foreground">
                         {t("mentorLifecycle.roundRevisionsTitle", { round: review.roundNumber })}
@@ -1403,7 +1403,7 @@ export function MentorReviewFollowUp({
       {tab === "revisions" && (
         <div className="space-y-4">
           {/* Progress Summary + Compact Filters */}
-          <section className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 space-y-3 shadow-glass">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant="secondary" className="font-semibold tabular-nums">
@@ -1473,7 +1473,7 @@ export function MentorReviewFollowUp({
           </section>
 
           {!filteredTracking.length ? (
-            <section className="rounded-xl border border-border bg-card px-6 py-10 text-center space-y-2" role="status">
+            <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-6 py-10 text-center space-y-2 shadow-glass" role="status">
               <p className="text-sm text-muted-foreground">{t("mentorLifecycle.revEmptyFilter")}</p>
               {revFilter !== "ALL" || revRoundFilter !== "ALL" ? (
                 <Button
@@ -1526,7 +1526,7 @@ export function MentorReviewFollowUp({
                 const itemSaved = verifySuccess[item.id];
 
                 return (
-                  <article key={item.id} className="rounded-xl border border-border bg-card p-5 space-y-3">
+                  <article key={item.id} className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

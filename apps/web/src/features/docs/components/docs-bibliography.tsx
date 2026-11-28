@@ -13,7 +13,7 @@ import { DocsRichText } from "./docs-rich-text";
 export function DocsSourcesList({ ids, text }: { ids: DocsSourceId[]; text?: string }) {
   const { ui } = useDocsContext();
   return (
-    <section className="rounded-lg border bg-card p-4">
+    <section className="rounded-lg border bg-[hsl(var(--content-bg))] p-4">
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{ui.sourcesHeading}</h2>
       {text ? <p className="mb-2 text-sm leading-6"><DocsRichText text={text} /></p> : null}
       <ul className="space-y-2 text-sm leading-6">
@@ -68,7 +68,7 @@ function BibliographyEntry({ source, sectionId }: { source: DocsSource; sectionI
   const verified = source.verification.status === "verified";
 
   return (
-    <li id={anchor} tabIndex={-1} className="scroll-mt-[calc(var(--app-header-height)+1.5rem)] rounded-lg border bg-card p-4 focus:outline-none target:ring-2 target:ring-blue-400 focus-visible:ring-2 focus-visible:ring-ring">
+    <li id={anchor} tabIndex={-1} className="scroll-mt-[calc(var(--app-header-height)+1.5rem)] rounded-lg border bg-background/60 p-4 focus:outline-none target:ring-2 target:ring-blue-400 focus-visible:ring-2 focus-visible:ring-ring">
       <p className="leading-7 text-foreground [overflow-wrap:anywhere]">
         {source.authors} ({year}). <em className="font-medium">{source.work}</em>. {source.venue}.{" "}
         <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-blue-700 underline decoration-blue-300 underline-offset-2 hover:decoration-blue-700 dark:text-blue-300 dark:decoration-blue-700">

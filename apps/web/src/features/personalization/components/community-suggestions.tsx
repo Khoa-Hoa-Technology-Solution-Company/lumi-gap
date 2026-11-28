@@ -18,7 +18,7 @@ export function CommunitySuggestions({ className = "mt-7" }: { className?: strin
   return <section className={className} aria-labelledby="for-you-communities">
     <h2 id="for-you-communities" className="text-sm font-semibold">{t("Communities you may like")}</h2>
     <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {communities.map((community) => <li key={community.id} className="flex flex-col justify-between gap-3 rounded-xl border bg-card p-4">
+      {communities.map((community) => <li key={community.id} className="flex flex-col justify-between gap-3 rounded-xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
         <div className="min-w-0">
           <Link to={`/communities/${community.slug}`} className="font-semibold hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{community.name}</Link>
           {community.researchField ? <p className="mt-1 text-xs font-medium text-blue-700">{community.researchField}</p> : null}

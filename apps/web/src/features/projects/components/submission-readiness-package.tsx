@@ -134,7 +134,7 @@ export function SubmissionReadinessPackage({
 
   if (overviewQuery.isLoading) {
     return (
-      <div className="rounded-xl border border-border bg-card p-8">
+      <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-8 shadow-glass">
         <div className="h-64 animate-pulse rounded-lg bg-muted" />
       </div>
     );
@@ -217,7 +217,7 @@ export function SubmissionReadinessPackage({
   return (
     <div className="space-y-6">
       {/* Top Banner: Readiness Checklist */}
-      {!section && <section className="rounded-xl border border-border bg-card p-6 shadow-xs">
+      {!section && <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b">
           <div>
             <div className="flex items-center gap-2">
@@ -388,7 +388,7 @@ export function SubmissionReadinessPackage({
             )}
           </div>
 
-          <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
             <table className="w-full text-left text-xs">
               <thead className="bg-muted/40 border-b text-muted-foreground font-semibold">
                 <tr>
@@ -554,7 +554,7 @@ export function SubmissionReadinessPackage({
               </p>
             ) : (
               mentors.map(mentor => (
-                <div key={mentor.userId} className="rounded-xl border border-border bg-card p-4 space-y-3">
+                <div key={mentor.userId} className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 space-y-3 shadow-glass">
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="font-semibold text-sm text-foreground">{mentor.name}</span>
@@ -606,7 +606,7 @@ export function SubmissionReadinessPackage({
               </div>
             ) : (
               overview.aiTransparency.items.map(item => (
-                <div key={item.id} className="rounded-xl border border-border bg-card p-4 text-xs space-y-2">
+                <div key={item.id} className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 text-xs space-y-2 shadow-glass">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Bot className="h-4 w-4 text-primary" />
@@ -659,7 +659,7 @@ export function SubmissionReadinessPackage({
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
             <table className="w-full text-left text-xs">
               <thead className="bg-muted/40 border-b text-muted-foreground font-semibold">
                 <tr>
@@ -812,7 +812,7 @@ export function SubmissionReadinessPackage({
       {/* Modal: Dispute */}
       {showDisputeDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl border bg-card p-6 shadow-xl space-y-4">
+          <div className="w-full max-w-md rounded-xl border bg-[hsl(var(--content-bg))] p-6 shadow-xl space-y-4">
             <h3 className="font-bold text-base text-foreground">Gửi ý kiến khiếu nại / Không đồng thuận</h3>
             <p className="text-xs text-muted-foreground">
               Ý kiến của bạn sẽ được ghi nhận vào lịch sử liêm chính của dự án để nhóm cùng thảo luận và giải quyết trước khi nộp bài.

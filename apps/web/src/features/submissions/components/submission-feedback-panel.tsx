@@ -308,7 +308,7 @@ export function SubmissionFeedbackPanel({
 
   return (
     <section
-      className={embedded ? "overflow-hidden" : "rounded-xl border border-border bg-card shadow-xs overflow-hidden"}
+      className={embedded ? "overflow-hidden" : "rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden"}
       aria-label={t("Phản hồi từ giảng viên")}
     >
       {/* Panel Header */}
@@ -641,7 +641,7 @@ export function SubmissionFeedbackPanel({
                       return (
                         <li
                           key={item.id}
-                          className="rounded-lg border border-border bg-card p-3.5 text-xs transition-colors"
+                          className="rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3.5 text-xs transition-colors"
                         >
                           {/* Top Meta Row */}
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -835,7 +835,7 @@ export function SubmissionFeedbackPanel({
                     </div>
 
                     {allAssessmentItems.length > 0 && (
-                      <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border/80 bg-card">
+                      <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border/80 bg-[hsl(var(--content-bg))]">
                         {allAssessmentItems.map((resp, idx) => {
                           const cleanKey = resp.criterionKey.replace(/^rubric:/, "");
                           const title = resp.criterionTitle || LEGACY_RUBRIC_LABELS[cleanKey] || cleanKey;

@@ -108,7 +108,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
 
       <Button
         variant="outline"
-        className="w-full rounded-xl bg-white dark:bg-[#2a2a2a] border-slate-200 dark:border-[#3a3a3a] hover:bg-slate-50 dark:hover:bg-[#333] text-slate-900 dark:text-white h-12 font-bold shadow-sm"
+        className="h-12 w-full font-bold"
         type="button"
         onClick={startGoogleLogin}
       >
@@ -144,7 +144,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
         </div>
       </div>
 
-      <div className="w-full rounded-3xl border border-slate-200 dark:border-[#333] bg-slate-50/95 dark:bg-[#222222]/95 backdrop-blur-3xl p-6 sm:p-8 shadow-2xl">
+      <div className="glass-strong w-full rounded-3xl p-6 shadow-float sm:p-8">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-5">
             <FormField
@@ -155,7 +155,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Email <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
                     <Input
-                      className="rounded-xl h-12 bg-white dark:bg-[#2a2a2a] border-slate-300 dark:border-[#3a3a3a] text-slate-900 dark:text-gray-100 focus-visible:ring-[#42bdf5] placeholder:text-slate-400 dark:placeholder:text-gray-500 shadow-sm"
+                      className="h-12 rounded-2xl text-base"
                       type="text"
                       autoComplete="username"
                       placeholder="example@gmail.com"
@@ -175,7 +175,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
                   <FormLabel className="text-sm font-bold text-slate-900 dark:text-white">Password <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
                     <PasswordInput
-                      className="h-12 rounded-xl border-slate-300 bg-white text-slate-900 shadow-sm placeholder:text-slate-400 focus-visible:ring-[#42bdf5] dark:border-[#3a3a3a] dark:bg-[#2a2a2a] dark:text-gray-100 dark:placeholder:text-gray-500"
+                      className="h-12 rounded-2xl text-base"
                       autoComplete="current-password"
                       maxLength={128}
                       placeholder="********"
@@ -214,7 +214,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
               </Link>
             </div>
 
-            <Button type="submit" className="w-full rounded-xl h-12 mt-2 bg-[#1da1f2] hover:bg-[#1a91da] text-white text-base font-bold shadow-md" disabled={login.isPending}>
+            <Button type="submit" className="mt-2 h-12 w-full text-base font-bold" disabled={login.isPending}>
               {login.isPending ? "Logging in..." : "Login"}
             </Button>
           </form>

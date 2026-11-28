@@ -192,7 +192,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
           ) : isError ? (
             <SectionErrorState error={error} onRetry={() => void refetch()} retrying={isFetching} />
           ) : filteredItems.length === 0 ? (
-            <div className="text-center py-16 bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <div className="text-center py-16 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl shadow-glass">
               <Bell className="w-12 h-12 text-slate-300 dark:text-zinc-700 mx-auto mb-4" />
               <p className="text-slate-500 dark:text-slate-400 font-medium">No notifications found.</p>
               <p className="text-sm text-slate-400 dark:text-zinc-500 mt-1">We will notify you here about updates.</p>

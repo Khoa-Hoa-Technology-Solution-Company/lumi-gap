@@ -112,7 +112,7 @@
   height: 44px;
   padding: 0 42px 0 36px;
   border: 1px solid var(--home-line);
-  border-radius: 8px;
+  border-radius: 12px;
   background: transparent;
   color: var(--home-ink);
   font-size: 14px;
@@ -304,7 +304,7 @@
   width: 44px;
   height: 44px;
   border: 1px solid var(--home-line);
-  border-radius: 8px;
+  border-radius: 12px;
   background: transparent;
   color: var(--home-ink);
 }
@@ -333,8 +333,8 @@
 
 /* Existing detailed profile dialog. */
 .home-researcher-modal-content {
-  --home-page: oklch(0.995 0.002 252);
-  --home-surface: #ffffff;
+  --home-page: transparent;
+  --home-surface: hsl(var(--content-bg));
   --home-soft: #f8fafc;
   --home-line: #e2e8f0;
   --home-ink: #0f172a;
@@ -342,7 +342,7 @@
   --home-accent: #0284c7;
   --home-accent-hover: #0369a1;
 
-  background-color: #ffffff !important;
+  background-color: hsl(var(--content-bg)) !important;
   color: #0f172a !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 22px !important;
@@ -356,8 +356,8 @@
 }
 
 .dark .home-researcher-modal-content {
-  --home-page: oklch(0.18 0.013 252);
-  --home-surface: #0f172a;
+  --home-page: transparent;
+  --home-surface: hsl(var(--content-bg));
   --home-soft: #1e293b;
   --home-line: #334155;
   --home-ink: #f8fafc;
@@ -365,7 +365,7 @@
   --home-accent: #38bdf8;
   --home-accent-hover: #0ea5e9;
 
-  background-color: #0f172a !important;
+  background-color: hsl(var(--content-bg)) !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
   box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7) !important;
@@ -382,7 +382,7 @@
   position: relative;
   width: 80px;
   height: 80px;
-  border-radius: 16px;
+  border-radius: 22px;
   background-size: cover;
   background-position: center top;
   background-repeat: no-repeat;
@@ -394,14 +394,14 @@
   position: absolute;
   bottom: -2px;
   right: -2px;
-  background: #ffffff;
+  background: hsl(var(--content-bg));
   border-radius: 50%;
   color: #0284c7;
   display: flex;
 }
 
 .dark .home-modal-avatar-verified {
-  background: #0f172a;
+  background: hsl(var(--content-bg));
 }
 
 .home-modal-avatar-verified svg {
@@ -533,7 +533,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid var(--home-line);
   background: color-mix(in oklch, var(--home-page) 60%, var(--home-surface));
 }
@@ -610,7 +610,7 @@
   gap: 7px;
   min-height: 46px;
   padding: 0 16px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid var(--home-line);
   background: var(--home-soft);
   color: var(--home-ink);

@@ -89,7 +89,7 @@ export function AdminTaxonomyPage() {
 
       <section aria-label={t("Taxonomy statistics")} className="space-y-3">
         {stats.isError ? (
-          <div className="rounded-xl border bg-card"><ErrorState onRetry={() => stats.refetch()} /></div>
+          <div className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass"><ErrorState onRetry={() => stats.refetch()} /></div>
         ) : (
           <>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -133,7 +133,7 @@ export function AdminTaxonomyPage() {
         )}
       </section>
 
-      <section className="rounded-xl border bg-card">
+      <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
         <div className="flex flex-col gap-3 border-b p-4">
           <div role="group" aria-label={t("Taxonomy level")} className="flex flex-wrap gap-1.5">
             {LEVELS.map((item) => (

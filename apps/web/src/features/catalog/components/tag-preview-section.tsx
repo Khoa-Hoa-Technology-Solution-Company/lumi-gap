@@ -12,7 +12,7 @@ export function TagPreviewSection({ tagId }: { tagId: string }) {
   const preview = useTagPreview(tagId);
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="tag-preview-heading">
+    <section className="space-y-3 rounded-xl border bg-[hsl(var(--content-bg))] p-4 sm:p-6 shadow-glass" aria-labelledby="tag-preview-heading">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 id="tag-preview-heading" className="text-lg font-semibold">{t("Preview")}</h2>

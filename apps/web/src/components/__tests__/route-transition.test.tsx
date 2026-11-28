@@ -60,6 +60,17 @@ describe("Route transitions", () => {
     expect(container.textContent).toBe("Destination ready");
   });
 
+  it("rises out of depth on forward navigation and settles from the front on back", async () => {
+    function Page() { const navigate = useNavigate(); return <div><Link to="/next">Next</Link><button onClick={() => navigate(-1)}>Back</button></div>; }
+    await act(async () => root.render(<MemoryRouter initialEntries={["/start"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RouteTransition><Routes><Route path="*" element={<Page />} /></Routes></RouteTransition></MemoryRouter>));
+    await act(async () => container.querySelector<HTMLAnchorElement>("a")!.click());
+    const keyframesOf = (call: number) => (animate.mock.calls[call] as unknown as [Keyframe[]])[0];
+    expect(String(keyframesOf(1)[0]!.transform)).toContain("-140px");
+    expect(keyframesOf(1)[0]!.filter).toBe("blur(4px)");
+    await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
+    expect(String(keyframesOf(2)[0]!.transform)).toContain("90px");
+  });
+
   it("honors reduced motion", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     await act(async () => root.render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ReadingPage /></MemoryRouter>));

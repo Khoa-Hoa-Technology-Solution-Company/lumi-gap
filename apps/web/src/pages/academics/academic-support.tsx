@@ -2582,7 +2582,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               <Button size="sm" variant="outline" onClick={() => void historyList.refetch()}>{t("Try again")}</Button>
             </div>
           ) : filteredHistoryRequests.length > 0 ? (
-            <div className="rounded-xl border border-border/80 bg-card overflow-hidden">
+            <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
               <MentorshipList items={filteredHistoryRequests} currentProjectId={projectId} variant="history" showEmpty={false} />
             </div>
           ) : (

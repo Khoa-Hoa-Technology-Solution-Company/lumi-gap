@@ -84,7 +84,7 @@ export function SubmissionAiPreReview({
 
   return (
     <details
-      className="group rounded-xl border border-border bg-card shadow-xs overflow-hidden"
+      className="group rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden"
       open={versionJobRunning || isFailed || Boolean(otherVersionActiveJob)}
       data-testid="ai-prereview-panel"
     >
@@ -342,7 +342,7 @@ export function SubmissionAiPreReview({
                     const key = `claim_${completedResult.id}_${idx}`;
                     const checked = Boolean(addressedItems[key]);
                     return (
-                      <li key={key} className="flex items-start gap-2 rounded border bg-card p-2">
+                      <li key={key} className="flex items-start gap-2 rounded border bg-[hsl(var(--content-bg))] p-2">
                         <input
                           type="checkbox"
                           id={key}

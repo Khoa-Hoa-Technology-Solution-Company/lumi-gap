@@ -114,7 +114,7 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
 
   return (
     <section
-      className={plain ? "space-y-3" : "space-y-4 rounded-xl border bg-card p-4"}
+      className={plain ? "space-y-3" : "space-y-4 rounded-xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass"}
       data-no-i18n
     >
       {lecturer ? (

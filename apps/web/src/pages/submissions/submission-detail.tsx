@@ -438,7 +438,7 @@ export function SubmissionDetailPage({
       )}
 
       {/* A. Unified Header + Integrated Review Status Bar */}
-      <header className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+      <header className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
         <div className="flex flex-col gap-3 px-4 py-3 sm:px-5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -595,7 +595,7 @@ export function SubmissionDetailPage({
 
       {/* Optional Revision Upload Drawer (for non-mentor/standalone submissions) */}
       {showRevision && canRevise && (
-        <section className="mt-4 rounded-xl border border-primary/30 bg-card p-5 shadow-xs">
+        <section className="mt-4 rounded-xl border border-primary/30 bg-[hsl(var(--content-bg))] p-5 shadow-xs">
           <h3 className="text-sm font-semibold">{t("Upload a new PDF version")}</h3>
           <FormRequiredLegend className="mt-1" />
           <fieldset disabled={revisionPending}>
@@ -718,7 +718,7 @@ export function SubmissionDetailPage({
 
       {/* Accessible Version Selector Bar (when history loaded with >= 1 version) */}
       {!history.error && versions.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs shadow-2xs">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-3.5 py-2 text-xs shadow-2xs">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <label className="inline-flex items-center gap-2 text-muted-foreground">
               <History className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
@@ -849,7 +849,7 @@ export function SubmissionDetailPage({
 
           {/* Shared Research Context (collapsed progressive disclosure; only shown when non-empty) */}
           {(data.abstract?.trim() || researchDetails.length > 0) && (
-            <details className="group rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+            <details className="group rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium transition-colors hover:bg-muted/30">
                 <span className="flex items-center gap-2">
                   <Info className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -885,7 +885,7 @@ export function SubmissionDetailPage({
             : `${layoutMode === "pdf" ? "lg:hidden" : layoutMode === "feedback" ? "lg:col-span-12" : "lg:col-span-5 lg:sticky lg:top-20 lg:self-start"} ${mobileTab === "document" ? "hidden lg:block" : "block"}`
             }`}
         >
-          <div className="rounded-xl border border-border bg-card shadow-xs divide-y divide-border/75 overflow-hidden">
+          <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs divide-y divide-border/75 overflow-hidden">
             <SubmissionFeedbackPanel
               embedded
               submissionId={id}
@@ -921,7 +921,7 @@ export function SubmissionDetailPage({
           {contributions.length > 0 && effectiveProjectId && (
             <Link
               to={`/projects/${encodeURIComponent(effectiveProjectId)}?tab=contributions`}
-              className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-xs transition-colors hover:bg-muted/30"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-2.5 text-xs transition-colors hover:bg-muted/30 shadow-glass"
             >
               <span className="flex items-center gap-2 font-medium text-foreground">
                 <Award className="h-4 w-4 text-primary" aria-hidden="true" />

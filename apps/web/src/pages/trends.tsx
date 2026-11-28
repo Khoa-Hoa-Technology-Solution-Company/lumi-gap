@@ -518,7 +518,7 @@ export function TrendsPage() {
       </div>
 
       {/* 2. Trend Control Center */}
-      <div className="bg-white dark:bg-[#121212] p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm mb-6 w-full space-y-4">
+      <div className="bg-[hsl(var(--content-bg))] p-5 rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 shadow-sm mb-6 w-full space-y-4">
         {/* Row 1: Search, Year range, Sort, Min papers, AI report */}
         <div className="flex flex-col md:flex-row items-stretch md:items-start gap-4 flex-wrap w-full">
           <div className="flex-1 w-full md:w-auto min-w-[200px] relative">
@@ -537,7 +537,7 @@ export function TrendsPage() {
               <input
                 type="text"
                 placeholder="Search a topic to open detail..."
-                className="w-full h-10 pl-10 pr-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-600 transition-shadow"
+                className="w-full h-10 pl-10 pr-4 bg-background/60 border border-input rounded-lg text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-600 transition-shadow"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     const val = e.currentTarget.value.trim();
@@ -560,7 +560,7 @@ export function TrendsPage() {
               onBlur={() => commitNumericInput(yearFromInput, DEFAULT_TREND_YEAR_FROM, 1900, setYearFrom, setYearFromInput)}
               onKeyDown={(e) => handleNumericInputKeyDown(e, () => commitNumericInput(yearFromInput, DEFAULT_TREND_YEAR_FROM, 1900, setYearFrom, setYearFromInput))}
               placeholder={t("From")}
-              className="w-full md:w-20 h-10 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
+              className="w-full md:w-20 h-10 border border-input bg-background/60 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
             />
             <span className="text-slate-400">-</span>
             <input
@@ -570,7 +570,7 @@ export function TrendsPage() {
               onBlur={() => commitNumericInput(yearToInput, DEFAULT_TREND_YEAR_TO, 1900, setYearTo, setYearToInput)}
               onKeyDown={(e) => handleNumericInputKeyDown(e, () => commitNumericInput(yearToInput, DEFAULT_TREND_YEAR_TO, 1900, setYearTo, setYearToInput))}
               placeholder={t("To")}
-              className="w-full md:w-20 h-10 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
+              className="w-full md:w-20 h-10 border border-input bg-background/60 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
             />
           </div>
 
@@ -582,7 +582,7 @@ export function TrendsPage() {
               onChange={(e) => {
                 setSortBy(parseTrendSortKey(e.target.value));
               }}
-              className="w-full md:w-auto h-10 pl-3 pr-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600 appearance-none cursor-pointer"
+              className="w-full md:w-auto h-10 pl-3 pr-8 bg-background/60 border border-input rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600 appearance-none cursor-pointer"
             >
               <option value="trend">{t("Trend (default)")}</option>
               <option value="total">{t("Total papers")}</option>
@@ -600,7 +600,7 @@ export function TrendsPage() {
               onChange={(e) => setMinPapersInput(e.target.value)}
               onBlur={() => commitNumericInput(minPapersInput, 2, 1, setMinPapers, setMinPapersInput)}
               onKeyDown={(e) => handleNumericInputKeyDown(e, () => commitNumericInput(minPapersInput, 2, 1, setMinPapers, setMinPapersInput))}
-              className="w-full md:w-16 h-10 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
+              className="w-full md:w-16 h-10 border border-input bg-background/60 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
               title="Hide noisy topics with fewer than this many papers in the selected window."
             />
           </div>
@@ -764,12 +764,12 @@ export function TrendsPage() {
 
       {/* Empty / Error States or Tabs Content */}
       {isError ? (
-        <div className="w-full min-h-[350px] flex flex-col items-center justify-center text-center bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-8 shadow-sm">
+        <div className="w-full min-h-[350px] flex flex-col items-center justify-center text-center bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-8 shadow-sm">
           <p className="text-lg font-bold text-slate-900 dark:text-white">Failed to load trends data.</p>
           <p className="text-sm text-slate-500 mt-2">Please check your network connection or adjust your filters and try again.</p>
         </div>
       ) : !data?.topics?.length ? (
-        <div className="w-full min-h-[350px] flex flex-col items-center justify-center text-center bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-8 shadow-sm select-none">
+        <div className="w-full min-h-[350px] flex flex-col items-center justify-center text-center bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-8 shadow-sm select-none">
           <AlertCircle className="w-10 h-10 text-amber-500 mb-4 animate-bounce" />
           <p className="text-lg font-bold text-slate-900 dark:text-white">No trends found for this scope.</p>
 

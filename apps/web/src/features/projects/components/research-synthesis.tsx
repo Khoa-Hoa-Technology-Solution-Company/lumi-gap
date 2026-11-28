@@ -136,7 +136,7 @@ function SynthesisComparisonAndLatex({ projectId, value }: { projectId: string; 
   return (
     <div className="space-y-3 my-3">
       {/* Methodology, Findings & Limitations Comparison Table */}
-      <details className="rounded-xl border border-border/80 bg-card p-3.5 text-xs">
+      <details className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 text-xs shadow-glass">
         <summary className="cursor-pointer font-semibold text-foreground flex items-center justify-between">
           <span className="inline-flex items-center gap-2">
             <Scale className="h-4 w-4 text-indigo-500" />
@@ -203,7 +203,7 @@ function SynthesisComparisonAndLatex({ projectId, value }: { projectId: string; 
       </details>
 
       {/* LaTeX Manuscript Integration */}
-      <details className="rounded-xl border border-border/80 bg-card p-3.5 text-xs">
+      <details className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 text-xs shadow-glass">
         <summary className="cursor-pointer font-semibold text-foreground flex items-center justify-between">
           <span className="inline-flex items-center gap-2">
             <FileCode2 className="h-4 w-4 text-emerald-600" />

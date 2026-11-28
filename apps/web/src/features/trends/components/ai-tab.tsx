@@ -144,7 +144,7 @@ export function AITab({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Cột Trái: Topic co-occurrence graph preview (5 columns) */}
-        <div className="lg:col-span-5 bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between min-h-[460px]">
+        <div className="lg:col-span-5 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-6 shadow-sm flex flex-col justify-between min-h-[460px]">
           <div>
             <div className="flex flex-col gap-3 mb-4 select-none">
               <h3 className="min-w-0 text-lg font-bold leading-snug text-slate-900 dark:text-white">
@@ -187,7 +187,7 @@ export function AITab({
                   value={topicSearch}
                   onChange={(event) => setTopicSearch(event.target.value)}
                   placeholder="Search any topic inside the current scope..."
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:focus:ring-blue-950/40"
+                  className="h-9 w-full rounded-lg border border-input bg-background/60 pl-9 pr-3 text-xs font-semibold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:text-slate-200 dark:focus:ring-blue-950/40"
                 />
               </div>
 
@@ -196,7 +196,7 @@ export function AITab({
               </div>
 
               {debouncedTopicSearch.length > 0 ? (
-                <div className="mt-3 max-h-52 overflow-y-auto rounded-lg border border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-950">
+                <div className="mt-3 max-h-52 overflow-y-auto rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] dark:border-white/10">
                   {topicCandidatesQuery.isFetching ? (
                     <div className="flex items-center gap-2 px-3 py-3 text-xs font-semibold text-slate-500">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -357,7 +357,7 @@ export function AITab({
 
         {/* Cột Phải: AI "Why This Trend Matters" (7 columns) */}
         {/* lg: h-0 + min-h-full pins the card to the row height set by the left column, so the body scrolls inside it */}
-        <div className="lg:col-span-7 bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col min-h-[460px] lg:h-0 lg:min-h-full">
+        <div className="lg:col-span-7 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-6 shadow-sm flex flex-col min-h-[460px] lg:h-0 lg:min-h-full">
           <div className="border-b border-slate-100 dark:border-slate-800/50 pb-4 mb-4 select-none">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Cpu className="w-5 h-5 text-blue-600" />
@@ -437,7 +437,7 @@ export function AITab({
                   </div>
                 ) : null}
 
-                <div className="bg-white dark:bg-slate-950 border border-slate-100 dark:border-slate-800/60 rounded-xl p-4">
+                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-glass">
                   <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase text-[9px] tracking-wider">Metric Trace</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {(currentExplanation.metricTrace ?? []).map((trace) => (
@@ -518,7 +518,7 @@ export function AITab({
         </div>
       </div>
 
-      <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-3">
           <Clock className="w-4 h-4 text-blue-600" />
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Explain History</h3>

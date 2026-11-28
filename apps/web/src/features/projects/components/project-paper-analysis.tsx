@@ -361,7 +361,7 @@ export function ProjectPaperAnalysis({
 
       {/* Topic, Keywords & Category Card */}
       {(mergedKeywords.length > 0 || projectTags.length > 0 || paper?.paperKind) && (
-        <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-2.5">
+        <div className="rounded-xl border border-border/70 bg-[hsl(var(--content-bg))] p-3.5 space-y-2.5 shadow-glass">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-indigo-500 shrink-0" />
@@ -484,7 +484,7 @@ export function ProjectPaperAnalysis({
 
       {/* Relevance to Project's Research Questions */}
       {(paper?.proposalReason || projectQuestions.length > 0) && (
-        <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-2.5">
+        <div className="rounded-xl border border-border/70 bg-[hsl(var(--content-bg))] p-3.5 space-y-2.5 shadow-glass">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Compass className="h-4 w-4 text-blue-600 shrink-0" />
@@ -548,7 +548,7 @@ export function ProjectPaperAnalysis({
 
       {/* Project Evidence Extractions for this Paper */}
       {paperEvidence.length > 0 && (
-        <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-2.5">
+        <div className="rounded-xl border border-border/70 bg-[hsl(var(--content-bg))] p-3.5 space-y-2.5 shadow-glass">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />

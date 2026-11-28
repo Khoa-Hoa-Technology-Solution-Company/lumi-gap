@@ -81,10 +81,10 @@ export function CommunityListPage() {
       {facets.data.map((facet) => <FieldChip key={facet.name} active={field === facet.name} onClick={() => setField(field === facet.name ? undefined : facet.name)}>{facet.name} <span className="tabular-nums opacity-70">{facet.count}</span></FieldChip>)}
     </div> : null}
 
-    {list.isLoading ? <div className="mt-7 divide-y overflow-hidden rounded-xl border bg-card">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="h-36 animate-pulse bg-muted/40" />)}</div>
+    {list.isLoading ? <div className="mt-7 divide-y overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="h-36 animate-pulse bg-muted/40" />)}</div>
       : list.error ? <div className="mt-7 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{t("Unable to load communities. Please try again.")}</div>
         : communities.length ? <>
-          <div className="mt-7 divide-y overflow-hidden rounded-xl border bg-card">{communities.map((community) => <CommunityRow key={community.id} community={community} t={t} />)}</div>
+          <div className="mt-7 divide-y overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">{communities.map((community) => <CommunityRow key={community.id} community={community} t={t} />)}</div>
           <div className="mt-5 flex flex-col items-center gap-2">
             <p className="text-xs text-muted-foreground">{communities.length} / {total}</p>
             {list.hasNextPage ? <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t(list.isFetchingNextPage ? "Loading…" : "Load more")}</Button> : null}
@@ -96,7 +96,7 @@ export function CommunityListPage() {
             {debouncedQuery || field ? <Button type="button" variant="outline" className="mt-4" onClick={() => { setQuery(""); setField(undefined); }}>{t("Clear filters")}</Button> : null}
             {noTextMatch && suggested.length ? <div className="mt-8 border-t pt-6 text-left">
               <p className="text-sm font-medium">{t("No communities match your search. You might be interested in:")}</p>
-              <div className="mt-3 divide-y overflow-hidden rounded-xl border bg-card">{suggested.map((community) => <CommunityRow key={community.id} community={community} t={t} />)}</div>
+              <div className="mt-3 divide-y overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">{suggested.map((community) => <CommunityRow key={community.id} community={community} t={t} />)}</div>
             </div> : null}
           </div>}
   </main>;

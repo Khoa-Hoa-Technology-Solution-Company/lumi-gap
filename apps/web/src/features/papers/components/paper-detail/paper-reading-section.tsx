@@ -52,7 +52,7 @@ export function PaperReadingSection({
       </h2>
 
       {/* Abstract Block */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+      <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -121,7 +121,7 @@ export function PaperReadingSection({
       </div>
 
       {/* Research Topics and Keywords */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+      <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
         <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
           <Tag className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
           Research topics and keywords
@@ -180,7 +180,7 @@ export function PaperReadingSection({
       </div>
 
       {/* Structured Paper Knowledge */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+      <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
         <div>
           <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
             <Cpu className="h-4 w-4 text-purple-600 dark:text-purple-400" />

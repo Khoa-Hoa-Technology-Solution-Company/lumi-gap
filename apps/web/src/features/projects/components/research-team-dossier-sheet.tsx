@@ -281,7 +281,7 @@ export function ResearchTeamDossierSheet({
               {renderBlockedBanner(dossier)}
 
               {/* Section 1 — Overview */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-card p-4" aria-label={isVi ? "Tổng quan nghiên cứu" : "Research overview"}>
+              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Tổng quan nghiên cứu" : "Research overview"}>
                 <div className="flex items-center gap-2">
                   <BookOpen className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                   <h3 className="text-sm font-semibold text-foreground">
@@ -375,7 +375,7 @@ export function ResearchTeamDossierSheet({
               </section>
 
               {/* Section 2 — Consented Team Members */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-card p-4" aria-label={isVi ? "Thành viên nghiên cứu" : "Research team members"}>
+              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Thành viên nghiên cứu" : "Research team members"}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
@@ -485,7 +485,7 @@ export function ResearchTeamDossierSheet({
 
               {/* Section 3 — Progress */}
               {dossier.progress.hasSharedProgress ? (
-                <section className="space-y-2.5 rounded-xl border border-border/80 bg-card p-4" aria-label={isVi ? "Tiến độ và mức độ chuẩn bị" : "Progress and preparation"}>
+                <section className="space-y-2.5 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Tiến độ và mức độ chuẩn bị" : "Progress and preparation"}>
                   <div className="flex items-center gap-2">
                     <Clock3 className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                     <h3 className="text-sm font-semibold text-foreground">
@@ -534,7 +534,7 @@ export function ResearchTeamDossierSheet({
               ) : null}
 
               {/* Section 4 — Mentoring Needs & Expectations */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-card p-4" aria-label={isVi ? "Nhu cầu và kỳ vọng hướng dẫn" : "Mentoring needs and expectations"}>
+              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Nhu cầu và kỳ vọng hướng dẫn" : "Mentoring needs and expectations"}>
                 <div className="flex items-center gap-2">
                   <Target className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                   <h3 className="text-sm font-semibold text-foreground">
@@ -628,7 +628,7 @@ export function ResearchTeamDossierSheet({
               </section>
 
               {/* Section 5 — Introductory Documents & Prospective Access Policy */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-card p-4" aria-label={isVi ? "Tài liệu và điều kiện hợp tác" : "Documents and collaboration terms"}>
+              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Tài liệu và điều kiện hợp tác" : "Documents and collaboration terms"}>
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                   <h3 className="text-sm font-semibold text-foreground">
