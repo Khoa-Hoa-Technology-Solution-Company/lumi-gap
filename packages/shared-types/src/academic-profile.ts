@@ -571,6 +571,8 @@ export interface AcademicProfile {
   externalIdentities: AcademicExternalIdentity[];
   academicIdentityLinks: AcademicIdentityLink[];
   featuredWorks: AcademicFeaturedWork[];
+  orcidImportedRecords?: OrcidImportedRecordView[];
+  orcidSync?: OrcidSyncStatusView | null;
   portfolio?: ProfilePortfolio;
   supportAvailability: AcademicAvailability<ResearchSupportType>;
   reviewAvailability: AcademicAvailability<AcademicReviewType>;
@@ -715,4 +717,205 @@ export interface LecturerDirectoryResponse {
 export interface OrcidConnectionAvailability {
   configured: boolean;
   environment: "SANDBOX" | "PRODUCTION";
+}
+
+export type OrcidRecordType = "WORK" | "EDUCATION" | "EMPLOYMENT" | "KEYWORD" | "URL" | "BIOGRAPHY";
+export type OrcidAssertionOrigin = "ORCID_RECORD_HOLDER" | "ORGANIZATION_ASSERTED" | "EXTERNAL_SOURCE";
+export type OrcidReconciliationStatus =
+  | "IMPORTED_FROM_ORCID"
+  | "MATCHED_LUMIGAP_PAPER"
+  | "MATCHED_OPENALEX"
+  | "UNMATCHED_EXTERNAL"
+  | "CONFLICTING_METADATA"
+  | "USER_CONFIRMED";
+export type OrcidSyncStatusKind =
+  | "NEVER_SYNCED"
+  | "SYNCING"
+  | "SYNCED"
+  | "PARTIAL"
+  | "ERROR"
+  | "DISCONNECTED";
+
+export interface OrcidExternalIdentifier {
+  type: string;
+  value: string;
+  url?: string;
+  relationship?: "SELF" | "PART_OF" | "VERSION_OF" | "FUNDED_BY" | string;
+}
+
+export interface OrcidImportedRecordView {
+  id: string;
+  orcid: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  recordType: OrcidRecordType;
+  sourceKey: string;
+  putCode?: string;
+  title?: string;
+  subtitle?: string;
+  organizationName?: string;
+  departmentName?: string;
+  roleTitle?: string;
+  publicationYear?: number;
+  startYear?: number;
+  endYear?: number;
+  workType?: string;
+  isPreprint: boolean;
+  journalTitle?: string;
+  doi?: string;
+  externalIds: OrcidExternalIdentifier[];
+  url?: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  reconciliationStatus: OrcidReconciliationStatus;
+  matchedPaperId?: string;
+  matchedPaperTitle?: string;
+  matchedOpenAlexId?: string;
+  reconciliationNote?: string;
+  visibility: AcademicIdentityVisibility;
+  withdrawnAt?: ISODateString;
+  lastSeenAt: ISODateString;
+  importedAt: ISODateString;
+}
+
+export interface OrcidSyncStatusView {
+  connected: boolean;
+  orcid?: string;
+  profileUrl?: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  status: OrcidSyncStatusKind;
+  lastSyncedAt?: ISODateString;
+  lastAttemptedAt?: ISODateString;
+  lastErrorCode?: string;
+  lastErrorSummary?: string;
+  importedWorksCount: number;
+  importedEducationCount: number;
+  importedEmploymentCount: number;
+  importedKeywordsCount: number;
+  withdrawnCount: number;
+}
+
+export interface OrcidPreviewWorkItem {
+  sourceKey: string;
+  putCode?: string;
+  title: string;
+  publicationYear?: number;
+  workType?: string;
+  isPreprint: boolean;
+  journalTitle?: string;
+  doi?: string;
+  externalIds: OrcidExternalIdentifier[];
+  url?: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  reconciliationStatus: OrcidReconciliationStatus;
+  matchedPaperId?: string;
+  matchedPaperTitle?: string;
+  matchedOpenAlexId?: string;
+  reconciliationNote?: string;
+  alreadyImported: boolean;
+  previouslyRemovedByUser: boolean;
+}
+
+export interface OrcidPreviewAffiliationItem {
+  sourceKey: string;
+  putCode?: string;
+  recordType: "EDUCATION" | "EMPLOYMENT";
+  organizationName: string;
+  departmentName?: string;
+  roleTitle?: string;
+  startYear?: number;
+  endYear?: number;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  alreadyImported: boolean;
+  previouslyRemovedByUser: boolean;
+}
+
+export interface OrcidPreviewKeywordItem {
+  sourceKey: string;
+  value: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  alreadyInProfile: boolean;
+}
+
+export interface OrcidPreviewWebsiteItem {
+  sourceKey: string;
+  name?: string;
+  url: string;
+  sourceName?: string;
+  assertionOrigin: OrcidAssertionOrigin;
+  alreadyImported: boolean;
+}
+
+export interface OrcidImportPreviewResponse {
+  previewToken: string;
+  expiresAt: ISODateString;
+  orcid: string;
+  profileUrl: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  fetchedAt: ISODateString;
+  partialWarnings: string[];
+  biography: {
+    available: boolean;
+    value?: string;
+    hasExistingProfileBiography: boolean;
+    existingProfileBiographyPreview?: string;
+  };
+  keywords: OrcidPreviewKeywordItem[];
+  websites: OrcidPreviewWebsiteItem[];
+  educations: OrcidPreviewAffiliationItem[];
+  employments: OrcidPreviewAffiliationItem[];
+  works: OrcidPreviewWorkItem[];
+  summary: {
+    worksCount: number;
+    matchedWorksCount: number;
+    educationsCount: number;
+    employmentsCount: number;
+    keywordsCount: number;
+    websitesCount: number;
+    hasBiography: boolean;
+  };
+  nonCommercialNotice: string;
+}
+
+export interface OrcidImportRequest {
+  previewToken: string;
+  importBiography?: "SKIP" | "KEEP_EXISTING" | "REPLACE";
+  selectedKeywordKeys?: string[];
+  selectedWebsiteKeys?: string[];
+  selectedEducationKeys?: string[];
+  selectedEmploymentKeys?: string[];
+  selectedWorkKeys?: string[];
+  addSelectedWorksToFeatured?: boolean;
+  visibility?: AcademicIdentityVisibility;
+}
+
+export interface OrcidImportResult {
+  orcid: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  importedAt: ISODateString;
+  biographyAction: "SKIPPED" | "KEPT_EXISTING" | "APPLIED";
+  addedInterestsCount: number;
+  importedWebsitesCount: number;
+  importedEducationsCount: number;
+  importedEmploymentsCount: number;
+  importedWorksCount: number;
+  featuredWorksAddedCount: number;
+  syncStatus: OrcidSyncStatusView;
+}
+
+export interface OrcidRefreshResult {
+  orcid: string;
+  environment: "PRODUCTION" | "SANDBOX";
+  refreshedAt: ISODateString;
+  updatedRecordsCount: number;
+  withdrawnRecordsCount: number;
+  newAvailableCount: number;
+  partialWarnings: string[];
+  syncStatus: OrcidSyncStatusView;
+}
+
+export interface OrcidDisconnectInput {
+  removeImportedRecords?: boolean;
 }

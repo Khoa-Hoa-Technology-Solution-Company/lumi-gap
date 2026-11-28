@@ -13,6 +13,7 @@ import { mentorWorkspaceEn } from "@/i18n/locales/mentor-workspace";
 import { mentorLifecycleEn } from "@/i18n/locales/mentor-lifecycle";
 import { vi as vietnameseDictionary } from "@/i18n/locales/vi";
 import { mentorWorkspaceDestination } from "../utils/mentor-workspace-navigation";
+import * as confirmation from "@/services/confirmation";
 
 // These cases render several complete dashboards; allow for loaded CI and developer machines.
 vi.setConfig({ testTimeout: 15_000 });
@@ -85,6 +86,7 @@ it("resets server pagination on filters and never accepts another assignee as a 
 it("groups only the current server page and exposes next-page navigation", async () => {
   data.meta = { page: 1, pageSize: 20, total: 21, totalPages: 2 };
   const change = vi.fn(); await mount(queue(change));
+  await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Filters"))!.click());
   const group = host.querySelector<HTMLSelectElement>('select[aria-label="Group by"]')!;
   await act(async () => { group.value = "project"; group.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(host.textContent).toContain("Groups apply to the current page");
@@ -282,11 +284,11 @@ it("reads a selected task from page one while retaining the queue's later page i
   expect(mocks.read).toHaveBeenCalledWith(expect.objectContaining({ page: 1, item: "TASK:task-id", status: "ALL", projectId: "project" }));
   expect(host.textContent).toContain("Please assess our methods");
 });
-it("uses server facets for all five tabs and preserves filters when opening waiting work", async () => {
+it("uses server facets for the four non-overlapping primary tabs and preserves filters when opening waiting work", async () => {
   data.facets = { ACTIONABLE: 2, IN_PROGRESS: 1, WAITING: 4, DONE: 5, ALL: 11, TODO: 1, BLOCKED: 0, OVERDUE: 0 };
   data.items[0]!.status = "WAITING"; data.items[0]!.href = "/review-requests/request";
   await mount(queue(vi.fn(), { query: { page: 2, status: "WAITING", q: "study", kind: "REVIEW" } }), "/mentor-workspace?view=work&workPage=2&workStatus=WAITING&workQ=study&workKind=REVIEW");
-  expect([...host.querySelectorAll('[role="tab"] span')].map(count => count.textContent)).toEqual(["2", "1", "4", "5", "11"]);
+  expect([...host.querySelectorAll('[role="tab"] span')].map(count => count.textContent)).toEqual(["2", "4", "5", "11"]);
   const link = [...host.querySelectorAll<HTMLAnchorElement>("a")].find(link => link.textContent?.includes("Track revisions"))!;
   const target = new URL(link.href);
   const back = new URL(target.searchParams.get("returnTo")!, "http://localhost");
@@ -341,19 +343,19 @@ it("uses server-side project filters, accurate facets, sort, canChat guard, read
 
   // Accurate pre-pagination range & server counts (25 total, not page length 3!)
   expect(host.textContent).toContain("Showing 1–3 of 25 teams");
-  expect(host.textContent).toContain("1 work item needs your action");
+  expect(host.textContent).toContain("1 item to handle");
   expect(host.textContent).toContain("1 overdue");
-  expect(host.textContent).toContain("No pending work");
+  expect(host.textContent).toContain("No action needed from you");
   expect(host.textContent).not.toContain("All caught up");
   expect(host.textContent).toContain("View team");
 
-  // Chat link appears ONLY for projects with canChat !== false and not read-only
+  // Chat requires an explicit permission and an active project.
   const chatLinks = [...host.querySelectorAll<HTMLAnchorElement>("a")].filter(a => a.getAttribute("href")?.includes("tab=chat"));
   expect(chatLinks).toHaveLength(1);
   expect(chatLinks[0]!.getAttribute("href")).toContain("projectId=project");
 
   // Clicking "Needs action" triggers server-side projectFilter=ATTENTION and resets page to 1
-  const needsActionTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Needs action"))!;
+  const needsActionTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Needs attention"))!;
   expect(needsActionTab.textContent).toContain("7");
   await act(async () => needsActionTab.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
@@ -365,16 +367,178 @@ it("uses server-side project filters, accurate facets, sort, canChat guard, read
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
   expect(mocks.read).toHaveBeenLastCalledWith(expect.objectContaining({ projectSort: "name", projectFilter: "ATTENTION", projectPage: 1 }));
 
-  // Primary CTA "Handle work (1)" opens Work Queue scoped to that project
-  const handleWorkBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Handle work (1)"))!;
-  await act(async () => handleWorkBtn.click());
+  // Each active team keeps Open team as primary; its single count link opens the canonical queue.
+  const actions = host.querySelector(".mentor-project-card-actions")!;
+  expect(actions.querySelector("a")?.textContent).toContain("Open team");
+  expect(actions.querySelector("a")?.className).toContain("bg-primary");
+  expect(host.textContent).not.toContain("Handle work");
+  const workLink = host.querySelector<HTMLAnchorElement>(".mentor-project-work-link")!;
+  expect(workLink.getAttribute("href")).toContain("workProjectId=project");
+  await act(async () => workLink.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
   expect(mocks.read).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: "project", status: "ACTIONABLE", sort: "priority" }));
-});
+}, 60_000);
 
 it("shows honest API error without fake counts on mentored projects failure", async () => {
   mocks.read.mockRejectedValue(new Error("server unavailable"));
   await mount(<MentorWorkspacePage />, "/mentor-workspace?view=projects");
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load your mentored teams.");
   expect(host.querySelector('[role="tablist"]')).toBeNull();
+});
+
+it("separates current Round 2 draft from Round 1 submitted feedback, hides default review priority and undated noise, and groups by status", async () => {
+  data.items = [
+    {
+      id: "REVIEW:lumigap",
+      sourceId: "req-lumigap",
+      kind: "MANUSCRIPT_REVIEW",
+      title: "LumiGap",
+      description: "",
+      projectId: "project",
+      projectTitle: "LumiGap",
+      sender: "Nguyễn Đình Thanh",
+      status: "IN_PROGRESS",
+      priority: "HIGH",
+      prioritySource: "DEFAULT",
+      dueAt: null,
+      updatedAt: "2026-11-26T09:57:00.000Z",
+      needsAction: true,
+      overdue: false,
+      blocked: false,
+      version: 2,
+      roundNumber: 2,
+      reviewContext: {
+        assignmentId: "assign-1",
+        revisionId: "rev-2",
+        version: 2,
+        roundNumber: 2,
+        requestStatus: "IN_REVIEW",
+        currentReview: {
+          reviewId: "rev-round-2",
+          revisionId: "rev-2",
+          roundNumber: 2,
+          status: "DRAFT",
+          updatedAt: "2026-11-26T09:57:00.000Z",
+        },
+        previousFeedback: {
+          reviewId: "rev-round-1",
+          revisionId: "rev-1",
+          roundNumber: 1,
+          version: 1,
+          submittedAt: "2026-11-25T10:20:00.000Z",
+          href: "/review-requests/req-lumigap?detailTab=feedback&reviewId=rev-round-1",
+        },
+        unresolvedRevisionCount: 2,
+      },
+      href: "/reviews/assign-1",
+      action: "REVIEW",
+    },
+    {
+      id: "TASK:explicit-high",
+      sourceId: "task-1",
+      kind: "TASK",
+      title: "Review ethics consent template",
+      description: "Needs urgent check",
+      projectId: "project",
+      projectTitle: "LumiGap",
+      sender: "Nguyễn Đình Thanh",
+      status: "TODO",
+      priority: "HIGH",
+      prioritySource: "USER",
+      dueAt: "2026-12-05T12:00:00.000Z",
+      updatedAt: "2026-11-26T09:00:00.000Z",
+      needsAction: true,
+      overdue: false,
+      blocked: false,
+      version: null,
+      href: "/projects/project?tab=tasks&workItem=TASK:task-1",
+      action: "VIEW",
+    },
+  ];
+  data.meta = { page: 1, pageSize: 20, total: 2, totalPages: 1 };
+  data.facets = { ACTIONABLE: 2, IN_PROGRESS: 1, TODO: 1, BLOCKED: 0, WAITING: 0, DONE: 0, OVERDUE: 0, ALL: 2 };
+
+  await mount(queue(vi.fn(), { projectOnly: true }), "/mentor-workspace?view=project&projectId=project&tab=tasks");
+
+  // Unambiguous smart title when manuscript title matches project title
+  expect(host.textContent).toContain("Manuscript feedback: LumiGap");
+  expect(host.textContent).toContain("Version 2");
+  expect(host.textContent).toContain("Round 2");
+  expect(host.textContent).toContain("Requested by: Nguyễn Đình Thanh");
+  expect(host.textContent).toContain("Drafting feedback");
+  expect(host.textContent).toContain("Previous feedback: Round 1");
+  expect(host.textContent).toContain("2 revision request(s) to check");
+  expect(host.textContent).toContain("Continue feedback");
+
+  // Previous feedback links directly to the verified historical review
+  const prevLink = host.querySelector<HTMLAnchorElement>('a.mentor-context-link');
+  expect(prevLink?.getAttribute("href")).toContain("reviewId=rev-round-1");
+
+  // No "No deadline set" noise on undated review; default HIGH priority hidden on review, visible on explicit USER task
+  expect(host.textContent).not.toContain("No deadline set");
+  const rows = [...host.querySelectorAll<HTMLLIElement>(".mentor-work-row")];
+  expect(rows).toHaveLength(2);
+  expect(rows[0]!.querySelector(".mentor-priority-pill")).toBeNull();
+  expect(rows[1]!.querySelector(".mentor-priority-pill")?.textContent).toBe("High priority");
+
+  // Default grouping on ACTIONABLE separates In progress & Not started without empty groups
+  const groupTitles = [...host.querySelectorAll<HTMLHeadingElement>(".mentor-group-title")].map(el => el.textContent);
+  expect(groupTitles).toEqual(["In progress(1)", "Not started(1)"]);
+});
+
+
+it("keeps group actions stable for zero, one and multiple items, while distinguishing waiting and explicit chat permission", async () => {
+  data.projects = [0, 1, 3].map((count, index) => ({ ...data.projects[0]!, id: `team-${index}`, title: `Research team ${index}`, pendingCount: count, waitingCount: index === 0 || index === 2 ? 2 : 0, canChat: index === 1 ? true : undefined }));
+  await mount(<MentorWorkspacePage />, "/mentor-workspace?view=projects");
+  const cards = [...host.querySelectorAll(".mentor-project-card")];
+  cards.forEach(card => {
+    expect(card.querySelector(".mentor-project-card-actions a")?.textContent).toContain("Open team");
+    expect(card.querySelector(".mentor-project-card-actions a")?.className).toContain("bg-primary");
+  });
+  expect(cards[0]!.textContent).toContain("2 waiting for the team");
+  expect(cards[0]!.textContent).not.toContain("No action needed from you");
+  expect(cards[1]!.querySelectorAll('.mentor-project-work-link:not(.mentor-project-waiting-link)')).toHaveLength(1);
+  expect(cards[2]!.querySelectorAll('.mentor-project-work-link:not(.mentor-project-waiting-link)')).toHaveLength(1);
+  expect(cards[2]!.textContent).toContain("3 items to handle");
+  expect(cards[2]!.textContent).toContain("2 waiting for the team");
+  expect(host.querySelectorAll('a[href*="tab=chat"]')).toHaveLength(1);
+  const waiting = cards[0]!.querySelector<HTMLAnchorElement>(".mentor-project-waiting-link")!;
+  expect(waiting.getAttribute("aria-label")).toContain("Research team 0");
+  await act(async () => waiting.click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  expect(mocks.read).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: "team-0", status: "WAITING", page: 1 }));
+  expect(host.querySelector('[aria-label="Active project filter"]')).not.toBeNull();
+});
+
+it("removes only the project filter and preserves the queue status, search, type and sort", async () => {
+  const change = vi.fn();
+  await mount(queue(change, { query: { page: 3, projectId: "project", status: "WAITING", kind: "REVIEW", q: "methods", sort: "deadline" } }), "/mentor-workspace?view=work&workProjectId=project");
+  expect(host.querySelector('[aria-label="Active project filter"]')?.textContent).toContain("Actual research team");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove project filter"]')!.click());
+  expect(change).toHaveBeenCalledWith({ page: 1, projectId: undefined, status: "WAITING", kind: "REVIEW", q: "methods", sort: "deadline" });
+});
+
+it("never invents group facet totals from a single page when server facets are unavailable", async () => {
+  data.projectFacets = undefined;
+  data.projectMeta = { page: 1, pageSize: 20, total: 30, totalPages: 2 };
+  await mount(<MentorWorkspacePage />, "/mentor-workspace?view=projects");
+  expect(host.querySelectorAll(".mentor-chip-count")).toHaveLength(0);
+  expect(host.textContent).toContain("Showing 1–1 of 30 teams");
+});
+
+it("keeps a draft's navigation protection when opening work through a project summary", async () => {
+  const stopLeaving = (event: Event) => event.preventDefault();
+  const confirm = vi.spyOn(confirmation, "confirmUnsavedChanges").mockResolvedValue(false);
+  window.addEventListener("project-workspace-leave", stopLeaving);
+  try {
+    await mount(<MentorWorkspacePage />, "/mentor-workspace?view=projects");
+    const work = host.querySelector<HTMLAnchorElement>(".mentor-project-work-link")!;
+    await act(async () => work.click());
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(host.querySelector("h1")?.textContent).toBe("Mentored projects");
+    expect(mocks.read.mock.calls.some(([query]) => query.projectId === "project")).toBe(false);
+  } finally {
+    window.removeEventListener("project-workspace-leave", stopLeaving);
+    confirm.mockRestore();
+  }
 });

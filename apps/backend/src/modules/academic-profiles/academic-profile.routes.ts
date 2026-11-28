@@ -85,37 +85,37 @@ const avatarUploadLimiter = createRateLimiter("academic-profiles:avatarUploadLim
 
 export const academicProfileRouter: Router = Router();
 mountOrcidOauthRoutes(academicProfileRouter);
-academicProfileRouter.get("/me", requireAuth, academicProfileController.mine);
+academicProfileRouter.get("/me", requireVerifiedAuth, academicProfileController.mine);
 academicProfileRouter.get("/me/featured-work-options", requireVerifiedAuth, validate(FeaturedWorkOptionsQuerySchema, "query"), academicProfileController.featuredWorkOptions);
-academicProfileRouter.patch("/me", requireAuth, validate(UpdateAcademicProfileDetailsSchema), academicProfileController.updateMine);
-academicProfileRouter.get("/me/academic-identities", requireAuth, academicProfileController.listAcademicIdentities);
-academicProfileRouter.post("/me/academic-identities", requireAuth, validate(CreateAcademicIdentityLinkSchema), academicProfileController.createAcademicIdentity);
-academicProfileRouter.patch("/me/academic-identities/:identityId", requireAuth, validate(AcademicIdentityLinkParamsSchema, "params"), validate(UpdateAcademicIdentityLinkSchema), academicProfileController.updateAcademicIdentity);
-academicProfileRouter.delete("/me/academic-identities/:identityId", requireAuth, validate(AcademicIdentityLinkParamsSchema, "params"), academicProfileController.deleteAcademicIdentity);
-academicProfileRouter.patch("/me/public-handle", requireAuth, publicHandleLimiter, validate(UpdatePublicHandleSchema), academicProfileController.setPublicHandle);
-academicProfileRouter.post("/me/avatar", requireAuth, avatarUploadLimiter, uploadProfileAvatar, academicProfileController.uploadAvatar);
-academicProfileRouter.delete("/me/avatar", requireAuth, academicProfileController.removeAvatar);
-academicProfileRouter.post("/me/cover", requireAuth, coverUploadLimiter, uploadProfileCover, academicProfileController.uploadCover);
-academicProfileRouter.delete("/me/cover", requireAuth, academicProfileController.removeCover);
-academicProfileRouter.get("/me/verification-status", requireAuth, validate(VerificationStatusQuerySchema, "query"), academicProfileController.verificationStatus);
-academicProfileRouter.get("/me/verification-requests/:requestId/evidence", requireAuth, validate(VerificationDecisionParamsSchema, "params"), academicProfileController.ownVerificationEvidenceFile);
+academicProfileRouter.patch("/me", requireVerifiedAuth, validate(UpdateAcademicProfileDetailsSchema), academicProfileController.updateMine);
+academicProfileRouter.get("/me/academic-identities", requireVerifiedAuth, academicProfileController.listAcademicIdentities);
+academicProfileRouter.post("/me/academic-identities", requireVerifiedAuth, validate(CreateAcademicIdentityLinkSchema), academicProfileController.createAcademicIdentity);
+academicProfileRouter.patch("/me/academic-identities/:identityId", requireVerifiedAuth, validate(AcademicIdentityLinkParamsSchema, "params"), validate(UpdateAcademicIdentityLinkSchema), academicProfileController.updateAcademicIdentity);
+academicProfileRouter.delete("/me/academic-identities/:identityId", requireVerifiedAuth, validate(AcademicIdentityLinkParamsSchema, "params"), academicProfileController.deleteAcademicIdentity);
+academicProfileRouter.patch("/me/public-handle", requireVerifiedAuth, publicHandleLimiter, validate(UpdatePublicHandleSchema), academicProfileController.setPublicHandle);
+academicProfileRouter.post("/me/avatar", requireVerifiedAuth, avatarUploadLimiter, uploadProfileAvatar, academicProfileController.uploadAvatar);
+academicProfileRouter.delete("/me/avatar", requireVerifiedAuth, academicProfileController.removeAvatar);
+academicProfileRouter.post("/me/cover", requireVerifiedAuth, coverUploadLimiter, uploadProfileCover, academicProfileController.uploadCover);
+academicProfileRouter.delete("/me/cover", requireVerifiedAuth, academicProfileController.removeCover);
+academicProfileRouter.get("/me/verification-status", requireVerifiedAuth, validate(VerificationStatusQuerySchema, "query"), academicProfileController.verificationStatus);
+academicProfileRouter.get("/me/verification-requests/:requestId/evidence", requireVerifiedAuth, validate(VerificationDecisionParamsSchema, "params"), academicProfileController.ownVerificationEvidenceFile);
 academicProfileRouter.post("/me/verification-evidence", requireVerifiedAuth, evidenceUploadLimiter, uploadStagedVerificationEvidence, validate(EvidenceUploadSchema), academicProfileController.stageVerificationEvidence);
-academicProfileRouter.get("/me/institutional-email/status", requireAuth, academicProfileController.institutionalEmailStatus);
+academicProfileRouter.get("/me/institutional-email/status", requireVerifiedAuth, academicProfileController.institutionalEmailStatus);
 academicProfileRouter.post(
   "/me/institutional-email/challenge",
-  requireAuth,
+  requireVerifiedAuth,
   emailChallengeLimiter,
   validate(InstitutionalEmailChallengeSchema),
   academicProfileController.requestInstitutionalEmailChallenge,
 );
 academicProfileRouter.post(
   "/me/institutional-email/verify",
-  requireAuth,
+  requireVerifiedAuth,
   emailVerifyLimiter,
   validate(InstitutionalEmailVerifySchema),
   academicProfileController.verifyInstitutionalEmail,
 );
-academicProfileRouter.post("/me/verification-request", requireAuth, verificationRequestLimiter, uploadPositionEvidence, validate(VerificationRequestSchema), academicProfileController.requestVerification);
+academicProfileRouter.post("/me/verification-request", requireVerifiedAuth, verificationRequestLimiter, uploadPositionEvidence, validate(VerificationRequestSchema), academicProfileController.requestVerification);
 academicProfileRouter.get("/lecturers", validate(LecturerListQuerySchema, "query"), academicProfileController.listLecturers);
 academicProfileRouter.get("/by-handle/:handle", optionalAuth, validate(PublicHandleParamsSchema, "params"), academicProfileController.publicProfileByHandle);
 academicProfileRouter.get("/:userId/avatar", optionalAuth, validate(PublicProfileParamsSchema, "params"), academicProfileController.publicAvatar);

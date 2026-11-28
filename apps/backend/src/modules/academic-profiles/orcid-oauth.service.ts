@@ -14,6 +14,7 @@ import { orcidCallbackSchema } from "./dto/orcid-oauth.schema.js";
 import { orcidCache, orcidLatestKey, orcidStateDigest, orcidStateKey } from "./orcid-oauth-state.js";
 import { cancelPendingOrcid } from "./orcid-oauth-state.js";
 import { resolveOAuthReturnOrigin } from "../auth/google-oidc.service.js";
+import { orcidImportService } from "./orcid-import.service.js";
 
 const stateSchema = z.object({ userId: z.string().uuid(), sessionId: z.string(), createdAt: z.number(), config: z.string(), identity: z.object({ id: z.string(), updatedAt: z.string() }).nullable() });
 const invalidState = () => AppError.forbidden("ORCID connection expired. Start again with the original LumiGap account.");
@@ -148,16 +149,22 @@ export const orcidOAuthService = {
     if (result.cancelled) throw AppError.badRequest("ORCID authorization was cancelled");
     return { link: result.identity, returnTo: "/profile", returnOrigin: resolveOAuthReturnOrigin() };
   },
-  async disconnect(input: string) {
+  async disconnect(input: string, options?: { removeImportedRecords?: boolean }) {
     const userId = await actor(input);
     const removed = await getPrisma().$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM users WHERE id=${userId}::uuid FOR NO KEY UPDATE`;
       await cancelPendingOrcid(userId);
       const identity = await tx.academicIdentityLink.findFirst({ where: { userId, provider: "ORCID" } });
       if (identity) await tx.academicIdentityLink.delete({ where: { id: identity.id, userId, updatedAt: identity.updatedAt } });
+      await orcidImportService.handleOrcidDisconnected(tx, userId, options);
       return identity;
     });
-    await auditService.log("academic_profile.orcid.disconnected", { userId, targetTableName: "academic_identity_links", targetRecordId: removed?.id });
+    await auditService.log("academic_profile.orcid.disconnected", {
+      userId,
+      targetTableName: "academic_identity_links",
+      targetRecordId: removed?.id,
+      details: { removeImportedRecords: Boolean(options?.removeImportedRecords) },
+    });
     return { disconnected: true as const };
   },
 };

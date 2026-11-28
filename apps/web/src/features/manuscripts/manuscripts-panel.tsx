@@ -1,10 +1,29 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileCode2, Plus, ArrowUpRight, X, Clock, Search, Sparkles, Users, Trash2, Shield, ChevronDown, ChevronUp, MessagesSquare } from "lucide-react";
+import {
+  Archive,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  FileCode2,
+  FileInput,
+  GitBranch,
+  Github,
+  Lock,
+  MessagesSquare,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { MANUSCRIPT_TYPES, MANUSCRIPT_DOCUMENT_TYPES, MANUSCRIPT_TEMPLATE_REGISTRY, isManuscriptTemplateCompatible, type CreateManuscript, type ManuscriptSummary, type ManuscriptType, type ManuscriptTemplate } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
@@ -24,6 +43,69 @@ export const templateLabel = Object.fromEntries(Object.values(MANUSCRIPT_TEMPLAT
 
 export type ManuscriptCreationDraft = Pick<CreateManuscript, "title" | "description" | "documentType" | "documentTypeLabel" | "template" | "researchLink">;
 
+type ScopeFilter = "ALL" | "COLLABORATIVE" | "PERSONAL_DRAFT";
+
+function personInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
+function formatUpdatedTimestamp(iso: string, language: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const locale = language === "vi" ? "vi-VN" : "en-GB";
+  const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const day = date.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
+  return `${time} ${day}`;
+}
+
+function ContributorCluster({
+  row,
+  t,
+}: {
+  row: ManuscriptSummary;
+  t: (key: string, values?: Record<string, string | number>) => string;
+}) {
+  const people = row.governance?.contributors?.length
+    ? row.governance.contributors
+    : row.collaborators ?? [];
+  if (!people.length) return null;
+
+  const isCollaborative = row.governance?.ownershipScope === "COLLABORATIVE";
+  const label = (
+    row.governance?.contributors?.length
+      ? t(isCollaborative ? "Contributors" : "Created by")
+      : t("Project collaborators")
+  ).replace(/:\s*$/, "");
+  const visibleAvatars = people.slice(0, 3);
+  const overflowCount = Math.max(0, people.length - visibleAvatars.length);
+  const namesSummary =
+    people.length <= 2
+      ? people.map(p => p.name).join(", ")
+      : `${people.slice(0, 2).map(p => p.name).join(", ")} +${people.length - 2}`;
+  const fullNames = people.map(p => p.name).join(", ");
+
+  return (
+    <span className="writing-doc-contributors" title={`${label}: ${fullNames}`}>
+      <span className="writing-avatar-stack" aria-hidden="true">
+        {visibleAvatars.map(person => (
+          <span key={person.id} className="writing-avatar-chip">
+            {personInitials(person.name)}
+          </span>
+        ))}
+        {overflowCount > 0 ? (
+          <span className="writing-avatar-chip writing-avatar-overflow">+{overflowCount}</span>
+        ) : null}
+      </span>
+      <span className="writing-doc-contributors-text">
+        {label}: {namesSummary}
+      </span>
+    </span>
+  );
+}
+
 export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }: { projectId: string; readOnly: boolean; draft?: ManuscriptCreationDraft; onDraftConsumed?: () => void }) {
   const { t, language } = useI18n(), navigate = useNavigate(), client = useQueryClient();
   const userId = useAuthStore(s => s.user?.id);
@@ -31,8 +113,11 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
   const trashedQuery = useQuery({ queryKey: ["manuscripts-trash", userId, projectId], queryFn: () => manuscriptsApi.listDeleted(projectId), enabled: !readOnly, refetchInterval: 30000 });
   const [form, setForm] = useState(Boolean(draft) && !readOnly);
   const [importOpen, setImportOpen] = useState(false);
+  const [pdfImportOpen, setPdfImportOpen] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
+  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("ALL");
   const [showTrash, setShowTrash] = useState(false);
 
   const refreshManuscriptQueries = (id: string) => {
@@ -41,38 +126,113 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
     void client.invalidateQueries({ queryKey: ["manuscript", userId, projectId, id] });
   };
 
+  const hasBothScopes = useMemo(() => {
+    const rows = query.data ?? [];
+    let hasCollaborative = false;
+    let hasPersonal = false;
+    for (const row of rows) {
+      if (row.governance?.ownershipScope === "COLLABORATIVE") hasCollaborative = true;
+      if (row.governance?.ownershipScope === "PERSONAL_DRAFT") hasPersonal = true;
+      if (hasCollaborative && hasPersonal) return true;
+    }
+    return false;
+  }, [query.data]);
+
+  const recentManuscript = useMemo(() => {
+    const rows = query.data ?? [];
+    if (rows.length < 2) return null;
+    const active = rows.filter(item => !item.archived);
+    const pool = active.length ? active : rows;
+    return [...pool].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0] ?? null;
+  }, [query.data]);
+
   const filteredManuscripts = useMemo(() => {
     if (!query.data) return [];
-    return query.data.filter((item) => {
-      const q = search.trim().toLowerCase();
-      const matchesSearch = !q ||
+    const q = search.trim().toLowerCase();
+    return query.data.filter(item => {
+      const matchesSearch =
+        !q ||
         item.title.toLowerCase().includes(q) ||
         item.description?.toLowerCase().includes(q);
       const matchesType = typeFilter === "ALL" || item.documentType === typeFilter;
-      return matchesSearch && matchesType;
+      const matchesScope =
+        scopeFilter === "ALL" || item.governance?.ownershipScope === scopeFilter;
+      return matchesSearch && matchesType && matchesScope;
     });
-  }, [query.data, search, typeFilter]);
+  }, [query.data, search, typeFilter, scopeFilter]);
+
+  const hasActiveFilters = Boolean(search.trim() || typeFilter !== "ALL" || scopeFilter !== "ALL");
+  const resetFilters = () => {
+    setSearch("");
+    setTypeFilter("ALL");
+    setScopeFilter("ALL");
+  };
+
+  const documentTypeDisplay = (row: ManuscriptSummary) =>
+    row.documentType === "OTHER" && row.documentTypeLabel
+      ? row.documentTypeLabel
+      : t(typeLabel[row.documentType]);
+
+  const handleImported = (id: string) => {
+    void client.invalidateQueries({ queryKey: ["manuscripts", userId, projectId] });
+    navigate(`/projects/${projectId}/manuscripts/${id}`);
+  };
 
   return <Dialog open={form} onOpenChange={open => { if (open) setForm(true); }}><section className="writing-overview" data-no-i18n>
     <header className="writing-section-heading">
-      <div>
-        <div className="writing-section-badge">
-          <Sparkles size={13} aria-hidden="true" />
-          <span>{t("Manuscript Workspace")}</span>
-        </div>
+      <div className="writing-heading-copy">
         <h2>{t("Manuscripts")}</h2>
-        <p>{t("Write together, keep source versions and request academic feedback.")}</p>
+        <p>{t("Write and refine your team's research documents together.")}</p>
       </div>
       {!readOnly ? (
         <div className="writing-actions">
-          <ManuscriptGithub project={projectId} />
-          <ImportManuscriptPdf project={projectId} onImported={id => { void client.invalidateQueries({ queryKey: ["manuscripts", userId, projectId] }); navigate(`/projects/${projectId}/manuscripts/${id}`); }} />
-          <ImportManuscript project={projectId} open={importOpen} onOpenChange={setImportOpen} onImported={id => { void client.invalidateQueries({ queryKey: ["manuscripts", userId, projectId] }); navigate(`/projects/${projectId}/manuscripts/${id}`); }} />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="writing-header-secondary"
+            aria-label="GitHub"
+            title="GitHub"
+            onClick={() => setGithubOpen(true)}
+          >
+            <Github size={15} aria-hidden="true" />
+            <span>GitHub</span>
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="writing-header-secondary">
+                <Upload size={15} aria-hidden="true" />
+                <span>{t("Import manuscript")}</span>
+                <ChevronDown size={14} aria-hidden="true" className="opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56" data-no-i18n>
+              <DropdownMenuItem onSelect={() => setGithubOpen(true)}>
+                <Github size={15} aria-hidden="true" />
+                <span>{t("Import from GitHub")}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setPdfImportOpen(true)}>
+                <FileInput size={15} aria-hidden="true" />
+                <span>{t("PDF to LaTeX")}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+                <Upload size={15} aria-hidden="true" />
+                <span>{t("Import source ZIP")}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           <DialogTrigger asChild>
-            <Button className="writing-create-btn">
-              <Plus className="h-4 w-4 mr-1.5" />{t("Create manuscript")}
+            <Button size="sm" className="writing-create-btn">
+              <Plus size={16} aria-hidden="true" />
+              <span>{t("Create manuscript")}</span>
             </Button>
           </DialogTrigger>
+
+          <ManuscriptGithub project={projectId} open={githubOpen} onOpenChange={setGithubOpen} hideTrigger />
+          <ImportManuscriptPdf project={projectId} open={pdfImportOpen} onOpenChange={setPdfImportOpen} hideTrigger onImported={handleImported} />
+          <ImportManuscript project={projectId} open={importOpen} onOpenChange={setImportOpen} hideTrigger onImported={handleImported} />
         </div>
       ) : null}
     </header>
@@ -89,10 +249,50 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
     {query.isLoading ? (
       <div aria-busy="true" className="writing-skeleton">{t("Loading manuscripts…")}</div>
     ) : query.error ? (
-      <div role="alert" className="writing-notice"><p>{t("Manuscripts are unavailable or you do not have access.")}</p><Button variant="outline" onClick={() => void query.refetch()}>{t("Try again")}</Button></div>
+      <div role="alert" className="writing-notice writing-error-banner">
+        <p>{t("Manuscripts are unavailable or you do not have access.")}</p>
+        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>{t("Try again")}</Button>
+      </div>
     ) : query.data?.length ? (
       <>
-        {query.data.length > 2 && (
+        {recentManuscript && !hasActiveFilters ? (
+          <section className="writing-recent-bar" aria-label={t("Recently updated")}>
+            <div className="writing-recent-main">
+              <span className="writing-recent-kicker">{t("Recently updated")}</span>
+              <div className="writing-recent-headline">
+                <Link to={`/projects/${projectId}/manuscripts/${recentManuscript.id}`} className="writing-recent-title">
+                  {recentManuscript.title}
+                </Link>
+              </div>
+              <div className="writing-recent-meta">
+                <span>{documentTypeDisplay(recentManuscript)}</span>
+                {recentManuscript.governance ? (
+                  <>
+                    <span className="writing-meta-sep" aria-hidden="true">·</span>
+                    <span>
+                      {recentManuscript.governance.ownershipScope === "COLLABORATIVE"
+                        ? t("Collaborative draft ({{count}})", { count: recentManuscript.governance.contributorCount })
+                        : t("Personal draft")}
+                    </span>
+                  </>
+                ) : null}
+                <span className="writing-meta-sep" aria-hidden="true">·</span>
+                <span className="writing-meta-inline">
+                  <Clock size={12} aria-hidden="true" />
+                  {t("Updated")} {formatUpdatedTimestamp(recentManuscript.updatedAt, language)}
+                </span>
+              </div>
+            </div>
+            <Button asChild size="sm" variant={recentManuscript.canWrite && !recentManuscript.archived && !readOnly ? "default" : "outline"} className="writing-recent-cta">
+              <Link to={`/projects/${projectId}/manuscripts/${recentManuscript.id}`}>
+                <span>{recentManuscript.canWrite && !recentManuscript.archived && !readOnly ? t("Continue writing") : t("View manuscript")}</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </Button>
+          </section>
+        ) : null}
+
+        {query.data.length > 2 ? (
           <div className="writing-manuscript-toolbar">
             <div className="writing-search-box">
               <Search size={15} aria-hidden="true" />
@@ -100,15 +300,44 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder={t("Search manuscripts…")}
+                aria-label={t("Search manuscripts…")}
                 maxLength={160}
               />
-              {search && (
-                <Button variant="ghost" size="icon" onClick={() => setSearch("")} aria-label={t("Clear search")}>
+              {search ? (
+                <button
+                  type="button"
+                  className="writing-search-clear"
+                  onClick={() => setSearch("")}
+                  aria-label={t("Clear search")}
+                >
                   <X size={14} aria-hidden="true" />
-                </Button>
-              )}
+                </button>
+              ) : null}
             </div>
+
             <div className="writing-filter-row">
+              {hasBothScopes ? (
+                <div className="writing-scope-segment" role="group" aria-label={t("Filter by scope")}>
+                  {(
+                    [
+                      ["ALL", "All"],
+                      ["COLLABORATIVE", "Shared drafts"],
+                      ["PERSONAL_DRAFT", "Personal drafts"],
+                    ] as const
+                  ).map(([value, labelKey]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={scopeFilter === value}
+                      className={scopeFilter === value ? "is-active" : ""}
+                      onClick={() => setScopeFilter(value)}
+                    >
+                      {t(labelKey)}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               <select
                 value={typeFilter}
                 onChange={e => setTypeFilter(e.target.value)}
@@ -120,123 +349,196 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
                   <option key={val} value={val}>{t(typeLabel[val])}</option>
                 ))}
               </select>
-              {(search || typeFilter !== "ALL") && (
-                <Button variant="ghost" size="sm" onClick={() => { setSearch(""); setTypeFilter("ALL"); }}>
+
+              {hasActiveFilters ? (
+                <Button type="button" variant="ghost" size="sm" className="writing-reset-btn" onClick={resetFilters}>
                   {t("Reset")}
                 </Button>
-              )}
+              ) : null}
+
+              <span className="writing-result-count" role="status">
+                {hasActiveFilters
+                  ? t("Showing {{shown}} of {{total}} manuscripts", {
+                      shown: filteredManuscripts.length,
+                      total: query.data.length,
+                    })
+                  : t("{{count}} manuscripts", { count: query.data.length })}
+              </span>
             </div>
           </div>
-        )}
+        ) : null}
 
-        <div className="writing-manuscript-list">
-          {filteredManuscripts.map(row => (
-            <article key={row.id} className="writing-manuscript-item">
-              <Link to={`/projects/${projectId}/manuscripts/${row.id}`} className="writing-manuscript-row">
-                <div className="writing-manuscript-icon-box" aria-hidden="true">
-                  <FileCode2 size={22} />
+        <div className="writing-directory" role="list" aria-label={t("Manuscripts")}>
+          {filteredManuscripts.map(row => {
+            const isEditable = row.canWrite && !row.archived && !readOnly;
+            return (
+              <article key={row.id} role="listitem" className={`writing-doc-row ${row.archived ? "is-archived" : ""}`}>
+                <div className="writing-doc-body">
+                  <div className="writing-doc-icon" aria-hidden="true">
+                    <FileCode2 size={18} />
+                  </div>
+                  <div className="writing-doc-content">
+                    <div className="writing-doc-head">
+                      <Link to={`/projects/${projectId}/manuscripts/${row.id}`} className="writing-doc-title">
+                        {row.title}
+                      </Link>
+                      {row.archived ? (
+                        <span className="writing-state-tag is-archived">
+                          <Archive size={11} aria-hidden="true" />
+                          {t("Archived (Read-only)")}
+                        </span>
+                      ) : !row.canWrite ? (
+                        <span className="writing-state-tag is-readonly">
+                          <Lock size={11} aria-hidden="true" />
+                          {t("Read-only")}
+                        </span>
+                      ) : null}
+                      {row.governance?.hasReviewsOrSubmissions ? (
+                        <span className="writing-state-tag is-protected">
+                          {t("Submitted / Reviewed")}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {row.description ? (
+                      <p className="writing-doc-desc">{row.description}</p>
+                    ) : null}
+
+                    <div className="writing-doc-meta">
+                      <span>
+                        {documentTypeDisplay(row)} · {t(templateLabel[row.template] || "Article template")}
+                      </span>
+                      {row.governance ? (
+                        <>
+                          <span className="writing-meta-sep" aria-hidden="true">·</span>
+                          <span>
+                            {row.governance.ownershipScope === "COLLABORATIVE"
+                              ? t("Collaborative draft ({{count}})", { count: row.governance.contributorCount })
+                              : t("Personal draft")}
+                          </span>
+                        </>
+                      ) : null}
+                      {row.governance?.remoteBinding ? (
+                        <>
+                          <span className="writing-meta-sep" aria-hidden="true">·</span>
+                          <span className="writing-meta-inline writing-meta-repo" title={`GitHub: ${row.governance.remoteBinding.repository} (${row.governance.remoteBinding.branch})`}>
+                            <GitBranch size={12} aria-hidden="true" />
+                            <span>{row.governance.remoteBinding.repository}</span>
+                          </span>
+                        </>
+                      ) : null}
+                      <span className="writing-meta-sep" aria-hidden="true">·</span>
+                      <span className="writing-meta-inline">
+                        <Clock size={12} aria-hidden="true" />
+                        {t("Updated")} {formatUpdatedTimestamp(row.updatedAt, language)}
+                      </span>
+                      {(row.governance?.contributors?.length || row.collaborators?.length) ? (
+                        <>
+                          <span className="writing-meta-sep" aria-hidden="true">·</span>
+                          <ContributorCluster row={row} t={t} />
+                        </>
+                      ) : null}
+                    </div>
+
+                    {row.latestFeedback ? (
+                      <div className="writing-doc-feedback">
+                        <ManuscriptFeedbackLink projectId={projectId} manuscriptId={row.id} feedback={row.latestFeedback} />
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="writing-manuscript-main">
-                  <div className="writing-manuscript-badges">
-                    <span className="writing-type-pill">{row.documentType === "OTHER" && row.documentTypeLabel ? row.documentTypeLabel : t(typeLabel[row.documentType])}</span>
-                    <span className="writing-template-pill">{t(templateLabel[row.template] || "Article template")}</span>
-                    <span className="writing-status-pill" data-archived={row.archived}>
-                      <i aria-hidden="true" />
-                      {row.archived ? t("Archived (Read-only)") : t("Working draft")}
-                    </span>
-                    {row.governance ? (
-                      <span
-                        className="writing-scope-pill"
-                        data-scope={row.governance.hasReviewsOrSubmissions ? "protected" : row.governance.ownershipScope === "COLLABORATIVE" ? "shared" : "personal"}
+
+                <div className="writing-doc-actions">
+                  {!readOnly ? (
+                    <>
+                      <Link
+                        className="writing-integrity-link"
+                        to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
+                        title={t("Research Integrity Center")}
+                        aria-label={`${t("Research Integrity Center")} — ${row.title}`}
                       >
-                        <Shield size={11} aria-hidden="true" />
-                        {row.governance.hasReviewsOrSubmissions
-                          ? t("Submitted / Reviewed")
-                          : row.governance.ownershipScope === "COLLABORATIVE"
-                            ? t("Collaborative draft ({{count}})", { count: row.governance.contributorCount })
-                            : t("Personal draft")}
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className="writing-manuscript-title">{row.title}</h3>
-                  {row.description ? <p className="writing-manuscript-desc">{row.description}</p> : null}
-                  <div className="writing-manuscript-meta-row">
-                    <span className="writing-meta-date">
-                      <Clock size={13} aria-hidden="true" />
-                      {t("Edited")} {new Date(row.updatedAt).toLocaleTimeString(language === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit" })} {new Date(row.updatedAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric" })}
-                    </span>
-                    {(row.governance?.contributors?.length || row.collaborators?.length) ? (
-                      <span className="writing-meta-collab">
-                        <Users size={13} aria-hidden="true" />
-                        {row.governance?.contributors?.length
-                          ? `${t(row.governance.ownershipScope === "COLLABORATIVE" ? "Contributors" : "Author")}: ${row.governance.contributors.map(person => person.name).join(", ")}`
-                          : `${t("Project collaborators")}: ${row.collaborators!.map(person => person.name).join(", ")}`}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="writing-manuscript-open-link" aria-hidden="true">
-                  <ArrowUpRight size={18} />
-                </div>
-              </Link>
-              {!readOnly ? (
-                <div className="writing-manuscript-actions-col">
-                  <Link className="text-xs text-primary underline underline-offset-4" to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}>{t("Research Integrity Center")}</Link>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="writing-actions-trigger"
-                    aria-label={t("Trao đổi với nhóm")}
-                    title={t("Trao đổi với nhóm")}
-                    onClick={() => {
-                      if (row.latestFeedback?.snapshotId) {
-                        useQuickChatStore.getState().openChat(projectId, {
-                          kind: "MANUSCRIPT_SNAPSHOT",
-                          id: row.latestFeedback.snapshotId,
-                        });
-                      } else {
-                        useQuickChatStore.getState().openChat(projectId);
-                      }
-                    }}
-                  >
-                    <MessagesSquare size={16} className="text-muted-foreground hover:text-primary" />
+                        <ShieldCheck size={14} aria-hidden="true" />
+                        <span>{t("Integrity")}</span>
+                      </Link>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="writing-actions-trigger"
+                        aria-label={t("Team discussion")}
+                        title={t("Team discussion")}
+                        onClick={() => {
+                          if (row.latestFeedback?.snapshotId) {
+                            useQuickChatStore.getState().openChat(projectId, {
+                              kind: "MANUSCRIPT_SNAPSHOT",
+                              id: row.latestFeedback.snapshotId,
+                            });
+                          } else {
+                            useQuickChatStore.getState().openChat(projectId);
+                          }
+                        }}
+                      >
+                        <MessagesSquare size={15} aria-hidden="true" />
+                      </Button>
+                      <ManuscriptActionsMenu
+                        projectId={projectId}
+                        manuscript={row}
+                        onRefresh={() => void query.refetch()}
+                        onDeleted={() => {
+                          client.setQueryData<ManuscriptSummary[]>(["manuscripts", userId, projectId], rows => rows?.filter(item => item.id !== row.id));
+                          refreshManuscriptQueries(row.id);
+                          setShowTrash(true);
+                        }}
+                        onChanged={() => refreshManuscriptQueries(row.id)}
+                      />
+                    </>
+                  ) : (
+                    <Link
+                      className="writing-integrity-link"
+                      to={`/projects/${projectId}/manuscripts/${row.id}/integrity`}
+                      title={t("Research Integrity Center")}
+                      aria-label={`${t("Research Integrity Center")} — ${row.title}`}
+                    >
+                      <ShieldCheck size={14} aria-hidden="true" />
+                      <span>{t("Integrity")}</span>
+                    </Link>
+                  )}
+                  <Button asChild size="sm" variant="outline" className="writing-open-doc-btn">
+                    <Link to={`/projects/${projectId}/manuscripts/${row.id}`}>
+                      {isEditable ? t("Open") : t("View")}
+                    </Link>
                   </Button>
-                  <ManuscriptActionsMenu
-                    projectId={projectId}
-                    manuscript={row}
-                    onRefresh={() => void query.refetch()}
-                    onDeleted={() => {
-                      client.setQueryData<ManuscriptSummary[]>(["manuscripts", userId, projectId], rows => rows?.filter(item => item.id !== row.id));
-                      refreshManuscriptQueries(row.id);
-                      setShowTrash(true);
-                    }}
-                    onChanged={() => refreshManuscriptQueries(row.id)}
-                  />
                 </div>
-              ) : null}
-              {row.latestFeedback ? (
-                <p className="writing-feedback-row">
-                  <ManuscriptFeedbackLink projectId={projectId} manuscriptId={row.id} feedback={row.latestFeedback} />
-                </p>
-              ) : null}
-            </article>
-          ))}
-          {filteredManuscripts.length === 0 && (
+              </article>
+            );
+          })}
+          {filteredManuscripts.length === 0 ? (
             <div className="writing-no-results" role="status">
               <p>{t("No manuscripts match your search.")}</p>
-              <Button variant="outline" size="sm" onClick={() => { setSearch(""); setTypeFilter("ALL"); }}>
+              <Button variant="outline" size="sm" onClick={resetFilters}>
                 {t("Clear filters")}
               </Button>
             </div>
-          )}
+          ) : null}
         </div>
       </>
     ) : (
-      <div className="writing-empty">
+      <div className="writing-empty writing-empty-panel">
         <FileCode2 aria-hidden="true" />
         <h3>{t("Start your first manuscript")}</h3>
         <p>{t("Create a LaTeX draft when your team is ready. Literature, evidence and research questions remain available as you write.")}</p>
+        {!readOnly ? (
+          <div className="writing-empty-actions">
+            <Button size="sm" className="writing-create-btn" onClick={() => setForm(true)}>
+              <Plus size={15} aria-hidden="true" />
+              <span>{t("Start writing")}</span>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload size={14} aria-hidden="true" />
+              <span>{t("Import source ZIP")}</span>
+            </Button>
+          </div>
+        ) : null}
       </div>
     )}
 
@@ -249,10 +551,10 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
           onClick={() => setShowTrash(current => !current)}
         >
           <span className="writing-trash-toggle-label">
-            <Trash2 size={15} aria-hidden="true" />
+            <Trash2 size={14} aria-hidden="true" />
             {t("Manuscript Trash")} ({trashedQuery.data!.length})
           </span>
-          {showTrash ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          {showTrash ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
         </button>
         {showTrash ? (
           <div className="writing-trash-list">
@@ -264,7 +566,7 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
                     {item.deletedAt
                       ? `${t("Moved to trash")} ${new Date(item.deletedAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric" })}`
                       : t("Personal draft")}
-                    {item.governance?.createdBy ? ` · ${t("Created by")}: ${item.governance.createdBy.name}` : ""}
+                    {item.governance?.createdBy ? ` · ${t("Created by").replace(/:\s*$/, "")}: ${item.governance.createdBy.name}` : ""}
                     {item.governance?.snapshotCount ? ` · ${item.governance.snapshotCount} ${t("snapshots preserved")}` : ""}
                   </span>
                 </div>

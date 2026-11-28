@@ -45,3 +45,8 @@ it.each([["ECONNREFUSED", "PENDING", true], ["ETIMEDOUT", "UNCERTAIN", false]] a
   else await deliverMentorshipEmail(id);
   expect(mocks.db.notification.update).toHaveBeenCalledWith({where: {id}, data: {emailStatus: status}});
 });
+it("records permanent 5xx rejection as FAILED without retrying indefinitely", async () => {
+  mocks.mail.mockRejectedValue(Object.assign(new Error("Mailbox rejected"), {responseCode: 550}));
+  await deliverMentorshipEmail(id);
+  expect(mocks.db.notification.update).toHaveBeenCalledWith({where: {id}, data: {emailStatus: "FAILED"}});
+});

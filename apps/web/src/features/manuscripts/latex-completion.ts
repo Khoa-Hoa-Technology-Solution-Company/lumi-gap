@@ -25,7 +25,7 @@ export function completeLatex(context: CompletionContext, citationKeys: string[]
     else if (["begin", "end"].includes(command)) values = environments;
     else if (command === "usepackage") values = packages;
     else if (command === "documentclass") values = ["article", "report", "book", "letter", "beamer", "IEEEtran"];
-    else values = filePaths.filter(path => command === "includegraphics" ? /\.(png|jpe?g|pdf)$/.test(path) : command === "addbibresource" ? path.endsWith(".bib") : path.endsWith(".tex"));
+    else values = filePaths.filter(path => command === "includegraphics" ? /\.(png|jpe?g|webp|pdf|svg|eps)$/i.test(path) : command === "addbibresource" ? path.endsWith(".bib") : path.endsWith(".tex"));
     return { from, options: options(values), validFor: /^[A-Za-z0-9_:/ .-]*$/ };
   }
   const command = context.matchBefore(/\\[A-Za-z]*/);

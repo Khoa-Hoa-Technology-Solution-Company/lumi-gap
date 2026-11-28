@@ -168,9 +168,51 @@ export interface AcademicOnboardingOptions {
   };
 }
 
+export type EmailVerificationDeliveryStatus = "SENT" | "DISABLED" | "FAILED";
+
+export interface EmailVerificationState {
+  email: string;
+  emailVerified: boolean;
+  emailVerifiedAt?: ISODateString;
+  deliveryState: "PENDING" | "SENT" | "DISABLED" | "FAILED" | "NONE";
+  cooldownSecondsRemaining: number;
+  nextResendAvailableAt?: ISODateString;
+  remainingHourly: number;
+  remainingDaily: number;
+  tokenTtlHours: number;
+  canCorrectEmail: boolean;
+}
+
+export interface ResendEmailVerificationResponse {
+  accepted: boolean;
+  delivery?: EmailVerificationDeliveryStatus;
+  retryAfterSeconds?: number;
+  remainingHourly?: number;
+  remainingDaily?: number;
+  nextResendAvailableAt?: ISODateString;
+}
+
+export interface VerifyEmailResponse {
+  verified: boolean;
+  purpose: "PRIMARY_EMAIL_VERIFICATION" | "SECONDARY_EMAIL_VERIFICATION";
+  alreadyVerified?: boolean;
+  sessionMismatch?: boolean;
+}
+
+export interface UpdateUnverifiedEmailRequest {
+  newEmail: string;
+  currentPassword: string;
+}
+
+export interface UpdateUnverifiedEmailResponse {
+  user: User;
+  verificationEmailDelivery: EmailVerificationDeliveryStatus;
+  verificationState: EmailVerificationState;
+}
+
 export interface AuthResponse {
   /** Registration succeeds independently of verification-email delivery. */
-  verificationEmailDelivery?: "SENT" | "DISABLED" | "FAILED";
+  verificationEmailDelivery?: EmailVerificationDeliveryStatus;
   user: User;
   tokens: AuthTokens;
 }

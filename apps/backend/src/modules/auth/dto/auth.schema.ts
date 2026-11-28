@@ -10,6 +10,7 @@ export const RegisterSchema = z.object({
     .regex(/[0-9]/, "Password must include a number"),
   fullName: z.string().min(1).max(120),
   invitationToken: z.string().min(32).max(256).optional(),
+  locale: z.enum(["vi", "en"]).optional(),
 }).strict();
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 
@@ -102,10 +103,23 @@ export const AddEmailSchema = z.object({
 }).strict();
 export type AddEmailInput = z.infer<typeof AddEmailSchema>;
 
-export const ResendEmailVerificationSchema = z.object({ email: z.string().email().toLowerCase() }).strict();
+export const ResendEmailVerificationSchema = z.object({
+  email: z.string().email().toLowerCase(),
+  locale: z.enum(["vi", "en"]).optional(),
+}).strict();
 export type ResendEmailVerificationInput = z.infer<typeof ResendEmailVerificationSchema>;
 
-export const ForgotPasswordSchema = ResendEmailVerificationSchema;
+export const UpdateUnverifiedEmailSchema = z.object({
+  newEmail: z.string().email().toLowerCase(),
+  currentPassword: z.string().min(1).max(128),
+  locale: z.enum(["vi", "en"]).optional(),
+}).strict();
+export type UpdateUnverifiedEmailInput = z.infer<typeof UpdateUnverifiedEmailSchema>;
+
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email().toLowerCase(),
+  locale: z.enum(["vi", "en"]).optional(),
+}).strict();
 export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
 
 export const ResetPasswordSchema = z.object({

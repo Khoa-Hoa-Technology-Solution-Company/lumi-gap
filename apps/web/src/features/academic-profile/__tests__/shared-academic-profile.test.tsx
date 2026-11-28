@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({ save: vi.fn(), saveMentoring: vi.fn(), close: 
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "en" }) }));
 vi.mock("../hooks/use-academic-profile", () => ({
   useAcademicAvatar: (url?: string) => url ?? null,
+  useRemoveOrcidRecord: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateOrcidRecordVisibility: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useAcademicCover: () => null,
   useUpdateAcademicProfile: () => ({ mutateAsync: mocks.save, isPending: false }),
   useSetPublicHandle: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -269,14 +271,14 @@ describe("shared academic profile presentation and editing", () => {
     );
     expect(container.querySelector("header")?.textContent).toContain(role === "LECTURER" ? "Senior Lecturer" : "Research Engineer");
     expect(container.querySelector("header")?.textContent).not.toContain("Software Engineering");
-    if (role === "LECTURER") expect(container.textContent).toContain("Lecturer position is self-declared");
+    if (role === "LECTURER") expect(container.querySelector('header button[aria-label="academicIdentity.verification"]')).toBeNull();
   });
 
   it.each([
-    [false, "VERIFIED", false],
-    [true, "PENDING", false],
-    [true, "VERIFIED", true],
-  ] as const)("renders precise FPT badge only for host=%s and status=%s", async (host, status, expected) => {
+    [false, "VERIFIED"],
+    [true, "PENDING"],
+    [true, "VERIFIED"],
+  ] as const)("renders only the verified affiliation scope for host=%s and status=%s", async (host, status) => {
     await render(
       <AcademicProfileView
         profile={profile({
@@ -289,7 +291,13 @@ describe("shared academic profile presentation and editing", () => {
         })}
       />,
     );
-    expect(Boolean(container.querySelector('[aria-label="FPT Education affiliation verified"]'))).toBe(expected);
+    const badge = container.querySelector('header button[aria-label="academicIdentity.verification"]');
+    expect(Boolean(badge)).toBe(status === "VERIFIED");
+    if (badge) {
+      await act(async () => { (badge as HTMLButtonElement).click(); });
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(host ? "FPT University" : "Other university");
+      expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("academicIdentity.scope.position");
+    }
   });
 
   it("displays Lecturer position verification separately from affiliation and marks Demo accounts clearly", async () => {
@@ -310,9 +318,12 @@ describe("shared academic profile presentation and editing", () => {
         })}
       />,
     );
-    expect(container.textContent).toContain("Lecturer position verified");
     expect(container.textContent).toContain("profileRedesign.demoBadge");
-    expect(container.querySelector('[aria-label="FPT Education affiliation verified"]')).toBeNull();
+    const badge = container.querySelector('header button[aria-label="academicIdentity.verification"]') as HTMLButtonElement;
+    expect(badge).not.toBeNull();
+    await act(async () => { badge.click(); });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("academicIdentity.scope.position");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("academicIdentity.demo");
   });
 
   it("preserves legacy deep links (?tab=affiliation, ?tab=identities) by mapping to Academic Profile tab", async () => {

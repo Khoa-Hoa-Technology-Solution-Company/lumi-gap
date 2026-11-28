@@ -99,7 +99,9 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
   it("pins Mentor access and v1 PDF while the live source changes", async () => {
     await requests.accept(result.requestId, mentor);
     expect((await reviews.getReview(result.assignmentId, mentor)).artifactRevision?.id).toBe(result.revisionId);
-    expect((await submissions.resolveDownload(result.submissionId, result.revisionId, mentor, "USER")).kind).toBe("local");
+    const download = await submissions.resolveDownload(result.submissionId, result.revisionId, mentor, "USER");
+    expect(download.kind).toBe("buffer");
+    if (download.kind === "buffer") expect(Buffer.from(download.content).subarray(0, 5).toString("ascii")).toBe("%PDF-");
     await expect(writing.detail(project, mentor, draft)).rejects.toThrow();
     await db.manuscriptFile.update({ where: { id: main }, data: { crdtState: sourceState("\\documentclass{article}\n\\begin{document}Revised methods and evaluation.\\end{document}"), sequence: { increment: 1 }, version: { increment: 1 } } });
     await db.draftWorkspace.update({ where: { id: draft }, data: { version: { increment: 1 } } });

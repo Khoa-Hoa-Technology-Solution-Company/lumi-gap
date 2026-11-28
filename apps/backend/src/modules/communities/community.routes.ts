@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { env } from "../../config/env.js";
-import { optionalAuth, requireAuth } from "../../common/middleware/auth.js";
+import { optionalAuth, requireVerifiedAuth as requireAuth } from "../../common/middleware/auth.js";
 import { requirePermission } from "../../common/middleware/permission.js";
 import { validate } from "../../common/middleware/validate.js";
 import { communityController } from "./community.controller.js";

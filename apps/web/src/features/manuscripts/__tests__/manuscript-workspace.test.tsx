@@ -43,12 +43,12 @@ vi.mock("../collaboration-provider", async () => {
 });
 vi.mock("@/features/projects/api/workspace.api", () => ({ workspaceApi: { discussion: data.discussion } }));
 vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({ default: () => <div>Rendered private PDF</div> }));
-const data = vi.hoisted(() => ({ lastProvider: null as any, userId: "", canWrite: true, available: false, detailFailed: false, removedFiles: [] as string[], changeFile: vi.fn(), olderComments: [] as ManuscriptComment[], discussion: vi.fn(), versions: [] as ManuscriptSnapshot[], viewSnapshot: vi.fn(), extraFiles: [] as ManuscriptFile[], references: [] as ManuscriptReference[], insertCitation: vi.fn(), state: { latest: null, successful: null } as ManuscriptCompilationState, compile: vi.fn(), snapshot: vi.fn(), assist: vi.fn(), aiRun: vi.fn(), comments: [] as ManuscriptComment[], comment: vi.fn(), reply: vi.fn() }));
+const data = vi.hoisted(() => ({ lastProvider: null as any, userId: "", canWrite: true, available: false, compilerReason: "COMPILER_NOT_CONFIGURED" as string, detailFailed: false, removedFiles: [] as string[], changeFile: vi.fn(), olderComments: [] as ManuscriptComment[], discussion: vi.fn(), versions: [] as ManuscriptSnapshot[], viewSnapshot: vi.fn(), extraFiles: [] as ManuscriptFile[], references: [] as ManuscriptReference[], insertCitation: vi.fn(), state: { latest: null, successful: null } as ManuscriptCompilationState, compile: vi.fn(), snapshot: vi.fn(), assist: vi.fn(), aiRun: vi.fn(), comments: [] as ManuscriptComment[], comment: vi.fn(), reply: vi.fn() }));
 const file = (id: string, path: string, kind: ManuscriptFile["kind"] = "TEXT"): ManuscriptFile => ({ id, path, kind, version: 1, sequence: 0, sizeBytes: 0, mimeType: null, checksum: null, updatedAt: "2026-10-19" });
 vi.mock("../github-connection.api", () => ({ githubConnectionApi: { status: async () => ({ configured: false, connected: false }) } }));
 vi.mock("../manuscripts.api", () => ({ manuscriptsApi: {
   remote: async () => null, remoteHistory: async () => [],
-  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: "READY" }, version: 2, mainFileId: "main", canWrite: data.canWrite, canManageGithub: data.canWrite }; },
+  detail: async () => { if (data.detailFailed) throw new Error("Network interrupted"); return { id: "draft", title: "Team research paper", files: [{ id: "main", path: "main.tex", kind: "TEXT", version: 1 }, { id: "intro", path: "sections/introduction.tex", kind: "TEXT", version: 1 }, ...data.extraFiles].filter(file => !data.removedFiles.includes(file.id)), collaborators: [], compiler: { available: data.available, reason: data.available ? "READY" : data.compilerReason }, version: 2, mainFileId: "main", canWrite: data.canWrite, canManageGithub: data.canWrite }; },
   changeFile: data.changeFile,
   compilations: async () => data.state, compile: data.compile, snapshot: data.snapshot,
   assist: data.assist, aiRun: data.aiRun,
@@ -64,7 +64,7 @@ beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
-afterEach(async () => { await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.available = false; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
+afterEach(async () => { await cleanup?.(); vi.unstubAllGlobals(); data.userId = ""; data.canWrite = true; data.available = false; data.compilerReason = "COMPILER_NOT_CONFIGURED"; data.detailFailed = false; data.removedFiles = []; data.olderComments = []; data.versions = []; data.state = { latest: null, successful: null }; data.comments = []; data.extraFiles = []; data.references = []; vi.clearAllMocks(); });
 async function render(node: React.ReactNode, githubConnected = false) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
@@ -549,4 +549,25 @@ it("deduplicates multiple presence sessions for the same user into a single avat
   expect(avatars).toHaveLength(1);
   expect(avatars[0]!.getAttribute("title")).toBe("Nguyen Dinh");
   expect(avatars[0]!.textContent).toBe("ND");
+});
+
+it.each([
+  ["COMPILER_UNAVAILABLE", "The PDF compiler service is temporarily unavailable."],
+  ["WORKER_UNAVAILABLE", "The PDF compilation queue worker is temporarily offline."],
+  ["COMPILER_NOT_CONFIGURED", "PDF compilation is not available on this server."],
+] as const)("renders truthful state-specific PDF copy and export recovery for %s", async (reason, detail) => {
+  data.available = false;
+  data.compilerReason = reason;
+  const host = await render(workspace());
+  expect(host.textContent).toContain("Cannot compile PDF yet.");
+  expect(host.textContent).toContain(detail);
+  expect(host.querySelector(".writing-preview")?.textContent).toContain("Export source");
+  expect(host.querySelector(".writing-mentor-trigger")?.textContent).toContain("Send for mentor feedback");
+});
+
+it("renders compile prompt when compiler is ready and uses localized Cite literature toolbar label", async () => {
+  data.available = true;
+  const host = await render(workspace());
+  expect(host.querySelector(".writing-preview")?.textContent).toContain("Compile manuscript to preview PDF.");
+  expect(button(host, "Cite literature")).not.toBeNull();
 });

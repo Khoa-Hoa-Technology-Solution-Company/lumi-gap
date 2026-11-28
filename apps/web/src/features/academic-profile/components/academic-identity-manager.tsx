@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type {
   AcademicIdentityLink,
   AcademicIdentityProvider,
@@ -10,13 +11,14 @@ import {
   ArrowLeft,
   BookOpen,
   Database,
+  Download,
   ExternalLink,
-  Fingerprint,
   GraduationCap,
   Link2,
   MoreHorizontal,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { academicProfileApi } from "../api/academic-profile.api";
@@ -40,9 +42,15 @@ import {
   useAcademicIdentityLinks,
   useCreateAcademicIdentity,
   useDeleteAcademicIdentity,
+  useDisconnectOrcid,
   useOrcidAvailability,
+  useOrcidSyncStatus,
+  useRefreshOrcid,
   useUpdateAcademicIdentity,
 } from "../hooks/use-academic-profile";
+import { OrcidImportDialog } from "./orcid-import-dialog";
+import { OrcidIdIcon, OrcidIdentityLink } from "./orcid-identity-link";
+import { resolveOrcidIdentity } from "../utils/academic-identity-presentation";
 
 type ProfileWithAcademicIdentities = AcademicProfile | PublicAcademicProfile;
 
@@ -81,8 +89,8 @@ type DraftIdentity = {
   visibility: AcademicIdentityVisibility;
 };
 
-function providerIcon(provider: AcademicIdentityProvider) {
-  if (provider === "ORCID") return <Fingerprint className="h-4 w-4" />;
+function providerIcon(provider: AcademicIdentityProvider, authenticated = false) {
+  if (provider === "ORCID") return <OrcidIdIcon authenticated={authenticated} />;
   if (provider === "OPENALEX") return <Database className="h-4 w-4" />;
   if (provider === "GOOGLE_SCHOLAR") return <GraduationCap className="h-4 w-4" />;
   if (provider === "SEMANTIC_SCHOLAR") return <BookOpen className="h-4 w-4" />;
@@ -99,7 +107,7 @@ function providerTone(provider: AcademicIdentityProvider): string {
 
 function isProviderConnected(identity: AcademicIdentityLink): boolean {
   return identity.provider === "ORCID" && identity.connectionMethod === "OAUTH"
-    && identity.verificationStatus === "PROVIDER_CONNECTED";
+    && identity.status === "CONNECTED" && identity.verificationStatus === "PROVIDER_CONNECTED";
 }
 
 type Translate = ReturnType<typeof useI18n>["t"];
@@ -109,6 +117,7 @@ function visibilityLabel(visibility: AcademicIdentityVisibility, t: Translate): 
 }
 
 function safeViewUrl(identity: AcademicIdentityLink): string | undefined {
+  if (identity.provider === "ORCID") return resolveOrcidIdentity(identity, { owner: true })?.href;
   if (identity.profileUrl) {
     try {
       const url = new URL(identity.profileUrl);
@@ -119,7 +128,6 @@ function safeViewUrl(identity: AcademicIdentityLink): string | undefined {
   }
   const identifier = identity.identifier?.trim();
   if (!identifier) return undefined;
-  if (identity.provider === "ORCID" && /^\d{4}-\d{4}-\d{4}-[\dX]{4}$/i.test(identifier)) return `https://orcid.org/${encodeURIComponent(identifier)}`;
   if (identity.provider === "OPENALEX" && /^A\d+$/i.test(identifier)) return `https://openalex.org/${encodeURIComponent(identifier)}`;
   if (identity.provider === "SEMANTIC_SCHOLAR") return `https://www.semanticscholar.org/author/${encodeURIComponent(identifier)}`;
   return undefined;
@@ -186,12 +194,23 @@ function valueForIdentity(identity: AcademicIdentityLink): string {
 }
 
 export function AcademicIdentityManager({ profile, editable }: { profile: ProfileWithAcademicIdentities; editable: boolean }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
+  const [searchParams, setSearchParams] = useSearchParams();
   const linksQuery = useAcademicIdentityLinks(editable);
   const availability = useOrcidAvailability(editable);
+  const syncStatusQuery = useOrcidSyncStatus(editable);
+  const refreshOrcid = useRefreshOrcid();
+  const disconnectOrcid = useDisconnectOrcid();
   const sandbox = availability.data?.environment === "SANDBOX";
+  const orcidUnavailable = availability.isError || !availability.data?.configured;
+  const orcidAvailabilityMessage = availability.isError
+    ? "ORCID connection is temporarily unavailable. Please try again."
+    : availability.isLoading ? "Checking ORCID availability…" : "ORCID connection is not configured yet.";
   const userId = useAuthStore(state => state.user?.id);
   const [connecting, setConnecting] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [removeImportedOnDisconnect, setRemoveImportedOnDisconnect] = useState(false);
   const create = useCreateAcademicIdentity();
   const update = useUpdateAcademicIdentity();
   const remove = useDeleteAcademicIdentity();
@@ -205,6 +224,25 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
   const [notice, setNotice] = useState<string | null>(null);
 
   const links = useMemo(() => editable && linksQuery.data ? linksQuery.data : profile.academicIdentityLinks, [editable, linksQuery.data, profile.academicIdentityLinks]);
+  const connectedOrcidLink = useMemo(
+    () => links.find((identity) => isProviderConnected(identity)) ?? null,
+    [links],
+  );
+
+  useEffect(() => {
+    if (!editable || !connectedOrcidLink) return;
+    if (searchParams.get("orcidImport") === "1") {
+      setImportOpen(true);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("orcidImport");
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [editable, connectedOrcidLink, searchParams, setSearchParams]);
 
   async function connectOrcid() {
     if (connecting || !userId) return;
@@ -258,14 +296,39 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
 
   async function confirmDelete(identity: AcademicIdentityLink) {
     try {
-      await remove.mutateAsync(identity.id);
+      if (isProviderConnected(identity)) {
+        await disconnectOrcid.mutateAsync({ removeImportedRecords: removeImportedOnDisconnect });
+      } else {
+        await remove.mutateAsync(identity.id);
+      }
       setDeleteId(null);
       setMenuId(null);
+      setRemoveImportedOnDisconnect(false);
       setNotice(t("Academic identity removed."));
       toast.success(t("Academic identity removed"));
     } catch (error) {
       const response = error as { response?: { data?: { error?: { message?: string } } } };
       setNotice(response.response?.data?.error?.message ?? t("Could not remove this academic identity."));
+    }
+  }
+
+  async function handleRefreshOrcid() {
+    try {
+      const result = await refreshOrcid.mutateAsync();
+      toast.success(
+        isVi
+          ? `Đã làm mới ORCID (${result.updatedRecordsCount} mục cập nhật${result.newAvailableCount > 0 ? `, có ${result.newAvailableCount} mục mới sẵn sàng nhập` : ""}).`
+          : `ORCID refreshed (${result.updatedRecordsCount} updated${result.newAvailableCount > 0 ? `, ${result.newAvailableCount} new item(s) available to import` : ""}).`,
+      );
+    } catch (error) {
+      const msg = (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
+        ?.error?.message;
+      toast.error(
+        msg ||
+          (isVi
+            ? "Không thể làm mới dữ liệu ORCID lúc này. Kết nối ORCID vẫn được giữ nguyên."
+            : "Could not refresh ORCID right now. Your connection remains intact."),
+      );
     }
   }
 
@@ -289,6 +352,56 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
         {editable && <Button type="button" size="sm" onClick={openCreate} className="shrink-0 gap-1.5"><Plus className="h-4 w-4" />{t("Add academic identity")}</Button>}
       </div>
       {notice && <p role="status" className="text-xs font-medium text-[#0f6870] dark:text-teal-300">{notice}</p>}
+      {editable && !connectedOrcidLink && (
+        <section
+          aria-label="ORCID"
+          className="flex flex-col gap-3 rounded-xl border border-border/85 bg-muted/15 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <OrcidIdIcon className="mt-0.5 h-8 w-8" />
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-sm font-semibold text-foreground">
+                  {isVi ? "Kết nối ORCID iD" : "Connect your ORCID iD"}
+                </h4>
+                {sandbox && (
+                  <Badge variant="outline" className="h-5 text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                    Sandbox
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs leading-5 text-muted-foreground">
+                {isVi
+                  ? "Liên kết định danh học thuật ORCID để nhập công trình khoa học công khai, hỗ trợ đối chiếu cố vấn và đính kèm ORCID có đồng thuận vào bản thảo. Kết nối mới mặc định ở chế độ riêng tư."
+                  : "Connect your scholarly identifier to import public publications, enrich research evidence, and optionally share your authenticated ORCID on manuscripts. New links default to private."}
+              </p>
+              {orcidUnavailable && <p role="status" className="text-xs text-muted-foreground">{t(orcidAvailabilityMessage)}</p>}
+              {formError && !dialogOpen && <p role="alert" className="text-xs text-destructive">{formError}</p>}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={connecting || orcidUnavailable}
+              onClick={() => void connectOrcid()}
+              className="gap-1.5"
+            >
+              <span>{t(connecting ? "Connecting ORCID…" : "Connect ORCID")}</span>
+            </Button>
+            {availability.isError && <Button type="button" variant="outline" size="sm" disabled={availability.isFetching} onClick={() => void availability.refetch()}>{t("Try again")}</Button>}
+            <Button type="button" variant="ghost" size="sm" asChild className="text-xs text-muted-foreground">
+              <a
+                href={sandbox ? "https://sandbox.orcid.org/register" : "https://orcid.org/register"}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {isVi ? "Tạo tài khoản ORCID" : "Create ORCID"}
+              </a>
+            </Button>
+          </div>
+        </section>
+      )}
       {editable && linksQuery.isLoading && <div className="space-y-2" role="status" aria-label={t("Loading academic identities")}><div className="h-16 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-900" /><div className="h-16 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-900" /></div>}
       {editable && linksQuery.isError && <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[#f0c9c3] bg-[#fff6f4] px-1 py-3 text-sm text-[#9c3d34] dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200"><span>{t("Could not load academic identities.")}</span><Button type="button" variant="outline" size="sm" onClick={() => linksQuery.refetch()}>{t("Try again")}</Button></div>}
       {!linksQuery.isLoading && !linksQuery.isError && links.length === 0 && <p className="py-3 text-sm text-muted-foreground">{t("No academic profiles added yet.")}</p>}
@@ -296,14 +409,15 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
         const viewUrl = safeViewUrl(identity);
         const isDeleting = deleteId === identity.id;
         const connected = isProviderConnected(identity);
+        const orcid = identity.provider === "ORCID" ? resolveOrcidIdentity(identity, { owner: editable, authenticated: Boolean(userId) }) : null;
         return <article key={identity.id} className="relative flex flex-wrap items-center gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-3.5 dark:border-white/10 shadow-glass">
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${providerTone(identity.provider)}`}>{providerIcon(identity.provider)}</span>
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${identity.provider === "ORCID" ? "bg-transparent" : providerTone(identity.provider)}`}>{providerIcon(identity.provider, connected)}</span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 data-no-i18n className="text-sm font-semibold">{identity.label || providerLabels[identity.provider]}</h3>
               <Badge variant="outline" className={connected ? "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-200" : "text-muted-foreground"}>{t(connected ? identity.profileUrl?.startsWith("https://sandbox.orcid.org/") ? "ORCID Sandbox connected" : "Connected" : "Self-declared")}</Badge>
             </div>
-            <p className="mt-1 break-all text-xs text-muted-foreground">{identity.identifier || identity.profileUrl}</p>
+            <div className="mt-1 break-all text-xs text-muted-foreground">{orcid ? <OrcidIdentityLink identity={orcid} owner={editable} /> : identity.identifier || identity.profileUrl}</div>
             {!connected && <p className="mt-1 text-[11px] text-muted-foreground">{visibilityLabel(identity.visibility, t)}</p>}
           </div>
           <div className="flex items-center gap-1">
@@ -316,12 +430,87 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
               </div>}
             </div>)}
           </div>
-          {connected && (editable ? <div className="w-full border-t border-border pt-3">
-            <Label htmlFor={`identity-visibility-${identity.id}`} className="text-xs">{t("Profile visibility")}</Label>
-            <select id={`identity-visibility-${identity.id}`} className={`${selectClass} mt-2 sm:max-w-56`} value={identity.visibility} disabled={update.isPending} onChange={(event) => void changeVisibility(identity, event.target.value as AcademicIdentityVisibility)}>{visibilityOptions.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select>
-            <p className="mt-1.5 text-xs text-muted-foreground">{t("Visibility only determines who can view this profile.")}</p>
+          {connected && (editable ? <div className="w-full space-y-3 border-t border-border pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={() => setImportOpen(true)}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>{isVi ? "Nhập dữ liệu từ ORCID" : "Import from ORCID"}</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 gap-1.5 text-xs"
+                  disabled={refreshOrcid.isPending}
+                  onClick={() => void handleRefreshOrcid()}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshOrcid.isPending ? "animate-spin" : ""}`} />
+                  <span>{isVi ? "Làm mới từ ORCID" : "Refresh from ORCID"}</span>
+                </Button>
+              </div>
+              {syncStatusQuery.data?.lastSyncedAt && (
+                <span className="text-[11px] text-muted-foreground">
+                  {isVi ? "Đồng bộ gần nhất: " : "Last synced: "}
+                  {new Date(syncStatusQuery.data.lastSyncedAt).toLocaleString(language)}
+                  {syncStatusQuery.data.importedWorksCount > 0
+                    ? isVi
+                      ? ` · ${syncStatusQuery.data.importedWorksCount} công trình`
+                      : ` · ${syncStatusQuery.data.importedWorksCount} works`
+                    : ""}
+                </span>
+              )}
+            </div>
+            <div>
+              <Label htmlFor={`identity-visibility-${identity.id}`} className="text-xs">{t("Profile visibility")}</Label>
+              <select id={`identity-visibility-${identity.id}`} className={`${selectClass} mt-2 sm:max-w-56`} value={identity.visibility} disabled={update.isPending} onChange={(event) => void changeVisibility(identity, event.target.value as AcademicIdentityVisibility)}>{visibilityOptions.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select>
+              <p className="mt-1.5 text-xs text-muted-foreground">{t("Visibility only determines who can view this profile.")}</p>
+            </div>
           </div> : <p className="w-full text-xs text-muted-foreground">{visibilityLabel(identity.visibility, t)}</p>)}
-          {isDeleting && <div className="flex w-full flex-wrap items-center justify-end gap-2 border-t border-border pt-3 text-xs"><span className="mr-auto text-muted-foreground">{t(connected ? "Disconnect ORCID from LumiGap?" : "Remove this identity?")}</span><Button type="button" variant="ghost" size="sm" onClick={() => setDeleteId(null)}>{t("Cancel")}</Button><Button type="button" variant="destructive" size="sm" disabled={remove.isPending} onClick={() => void confirmDelete(identity)}>{remove.isPending ? t("Removing…") : t(connected ? "Disconnect" : "Remove")}</Button></div>}
+          {isDeleting && <div className="w-full space-y-2.5 border-t border-border pt-3 text-xs">
+            <p className="font-medium text-foreground">{t(connected ? "Disconnect ORCID from LumiGap?" : "Remove this identity?")}</p>
+            {connected && (
+              <div className="space-y-1.5 text-muted-foreground">
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={removeImportedOnDisconnect}
+                    onChange={(e) => setRemoveImportedOnDisconnect(e.target.checked)}
+                  />
+                  <span>
+                    {isVi
+                      ? "Đồng thời xóa các công trình và mục học vấn/công tác đã nhập từ ORCID khỏi hồ sơ (tiểu sử đã chỉnh sửa và bản ghi đóng góp lịch sử vẫn được giữ nguyên)."
+                      : "Also remove imported ORCID works and affiliation items from my profile (edited biography text and sealed historical snapshots are preserved)."}
+                  </span>
+                </label>
+                <p className="text-[11px]">
+                  {isVi
+                    ? "Để thu hồi quyền ứng dụng phía ORCID, bạn cũng có thể gỡ LumiGap trong mục Trusted Organizations trên "
+                    : "To also revoke app authorization on ORCID's side, remove LumiGap under Trusted Organizations at "}
+                  <a
+                    href={identity.profileUrl?.startsWith("https://sandbox.orcid.org/") ? "https://sandbox.orcid.org/account" : "https://orcid.org/account"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline"
+                  >
+                    orcid.org/account
+                  </a>
+                  .
+                </p>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setDeleteId(null); setRemoveImportedOnDisconnect(false); }}>{t("Cancel")}</Button>
+              <Button type="button" variant="destructive" size="sm" disabled={remove.isPending || disconnectOrcid.isPending} onClick={() => void confirmDelete(identity)}>{remove.isPending || disconnectOrcid.isPending ? t("Removing…") : t(connected ? "Disconnect" : "Remove")}</Button>
+            </div>
+          </div>}
         </article>;
       })}</div>}
 
@@ -334,12 +523,13 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
           {!editing && step === "choice" ? <div className="space-y-5 pt-1">
             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
             <section className="space-y-3 rounded-lg border border-border p-4" aria-label="ORCID">
-              <div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#a6ce39] text-white text-xs font-semibold" aria-hidden="true">iD</span><h4 className="text-sm font-semibold">ORCID</h4></div>
+              <div className="flex items-center gap-2"><OrcidIdIcon /><h4 className="text-sm font-semibold">ORCID</h4></div>
               {links.filter(identity => identity.provider === "ORCID").map(identity => <div key={identity.id} className="space-y-1 text-sm"><p className="break-all text-muted-foreground">{identity.identifier || identity.profileUrl}</p><p>{t(isProviderConnected(identity) ? "ORCID connected" : "Self-declared")}</p></div>)}
               {!links.some(identity => identity.provider === "ORCID" && isProviderConnected(identity)) && <>
                 <p className="text-sm leading-6 text-muted-foreground">{t("Connect ORCID to link your scholarly identifier with LumiGap.")}</p>
-                <Button type="button" variant="outline" className="w-full" disabled={connecting || !availability.data?.configured} onClick={() => void connectOrcid()}>{t(connecting ? "Connecting ORCID…" : "Connect ORCID")}</Button>
-                {!availability.data?.configured && <p role="status" className="text-xs text-muted-foreground">{t(availability.isError ? "ORCID connection is temporarily unavailable. Please try again." : availability.isLoading ? "Checking ORCID availability…" : "ORCID connection is not configured yet.")}</p>}
+                <Button type="button" variant="outline" className="w-full" disabled={connecting || orcidUnavailable} onClick={() => void connectOrcid()}>{t(connecting ? "Connecting ORCID…" : "Connect ORCID")}</Button>
+                {orcidUnavailable && <p role="status" className="text-xs text-muted-foreground">{t(orcidAvailabilityMessage)}</p>}
+                {availability.isError && <Button type="button" variant="outline" size="sm" disabled={availability.isFetching} onClick={() => void availability.refetch()}>{t("Try again")}</Button>}
                 {sandbox && <p className="text-xs text-muted-foreground">{t("ORCID Sandbox uses test accounts, separate from production ORCID.")}</p>}
                 <p className="text-xs text-muted-foreground">{t("ORCID confirms account ownership only, not your lecturer role, affiliation or expertise. New connections are private.")}</p>
               </>}
@@ -373,6 +563,14 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
           </form>}
         </DialogContent>
       </Dialog>
+
+      {editable && connectedOrcidLink && (
+        <OrcidImportDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          defaultVisibility={connectedOrcidLink.visibility}
+        />
+      )}
     </div>
   );
 }

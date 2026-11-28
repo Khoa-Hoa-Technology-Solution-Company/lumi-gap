@@ -54,6 +54,8 @@ export const saveManuscriptAttributionSchema = z
             email: z.string().trim().email().max(254).optional(),
             affiliation: z.string().trim().max(240).optional(),
             orcid: z.string().regex(/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/).refine(isValidOrcid, "Invalid ORCID checksum").optional(),
+            orcidSource: z.enum(["AUTHENTICATED", "MANUAL"]).optional(),
+            orcidSharingConsent: z.boolean().optional(),
             corresponding: z.boolean().optional(),
           })
           .strict(),
@@ -102,6 +104,7 @@ export const manuscriptAttributionDecisionSchema = z
     expectedVersion: z.number().int().positive().optional(),
     expectedDecisionId: z.string().uuid().nullable().optional(),
     note: z.string().trim().max(2000).optional().default(""),
+    orcidSharingConsent: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -238,6 +241,37 @@ async function gatherScopeState(
         orderBy: { createdAt: "asc" },
       })
     : [];
+  const orcidConsentEvents = latestCheck
+    ? await tx.researchEvidenceEvent.findMany({
+        where: {
+          projectId,
+          eventType: "MANUSCRIPT_ATTRIBUTION_DECIDED",
+          resourceKind: "MANUSCRIPT_ATTRIBUTION",
+          resourceId: latestCheck.id,
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { actorId: true, metadata: true },
+      })
+    : [];
+  type RecordedOrcidConsent = {
+    consented: boolean;
+    orcid?: string;
+    authenticatedAt?: string;
+    environment?: "PRODUCTION" | "SANDBOX";
+  };
+  const orcidConsentByAuthor = new Map<string, RecordedOrcidConsent>();
+  for (const ev of orcidConsentEvents) {
+    if (!ev.actorId || !ev.metadata || typeof ev.metadata !== "object" || Array.isArray(ev.metadata)) continue;
+    const meta = ev.metadata as Record<string, unknown>;
+    if (typeof meta.orcidConsented === "boolean") {
+      orcidConsentByAuthor.set(ev.actorId, {
+        consented: meta.orcidConsented,
+        orcid: typeof meta.orcidIdentifier === "string" ? meta.orcidIdentifier : undefined,
+        authenticatedAt: typeof meta.orcidAuthenticatedAt === "string" ? meta.orcidAuthenticatedAt : undefined,
+        environment: meta.orcidEnvironment === "SANDBOX" ? "SANDBOX" : "PRODUCTION",
+      });
+    }
+  }
 
   // Only a participant's later response can clear their objection across snapshots.
   const checks = await tx.manuscriptAttributionCheck.findMany({ where: { projectId, workspaceId: manuscriptId }, select: { id: true } });
@@ -363,6 +397,21 @@ async function gatherScopeState(
     ...openIntegrityCases.map(c => c.reporterId),
   ];
   const people = await workspacePeople(tx, allUserIds);
+  const connectedOrcidRows = allUserIds.length
+    ? await tx.academicIdentityLink.findMany({
+        where: {
+          userId: { in: [...new Set(allUserIds)] },
+          provider: "ORCID",
+          verificationStatus: "PROVIDER_CONNECTED",
+        },
+        select: { userId: true, identifier: true, profileUrl: true, updatedAt: true },
+      })
+    : [];
+  const connectedOrcidByUser = new Map(
+    connectedOrcidRows
+      .filter((r): r is typeof r & { identifier: string } => Boolean(r.identifier))
+      .map(r => [r.userId, r]),
+  );
 
   // Latest decision per user on this check
   const latestDecisionByUser = new Map<string, typeof decisions[number]>();
@@ -408,8 +457,27 @@ async function gatherScopeState(
     .sort((a, b) => a.order - b.order)
     .map(a => {
       const dec = latestDecisionByUser.get(a.userId);
+      const consent = orcidConsentByAuthor.get(a.userId);
+      const mergedOrcid =
+        consent?.consented === true && consent.orcid
+          ? {
+              orcid: consent.orcid,
+              orcidSource: "AUTHENTICATED" as const,
+              orcidSharingConsent: true,
+              orcidAuthenticatedAt: consent.authenticatedAt,
+              orcidEnvironment: consent.environment ?? ("PRODUCTION" as const),
+            }
+          : consent?.consented === false
+            ? {
+                ...(a.orcidSource === "MANUAL" && a.orcid ? { orcid: a.orcid, orcidSource: "MANUAL" as const } : { orcid: undefined, orcidSource: undefined }),
+                orcidSharingConsent: false,
+                orcidAuthenticatedAt: undefined,
+                orcidEnvironment: undefined,
+              }
+            : {};
       return {
         ...a,
+        ...mergedOrcid,
         userId: a.userId,
         name: people.get(a.userId)?.name ?? "Researcher",
         order: a.order,
@@ -531,6 +599,7 @@ async function gatherScopeState(
     mentorUserSet,
     historicalUserSet,
     latestCheck,
+    connectedOrcidByUser,
     detectedContributors,
     proposedAuthors,
     acknowledgements,
@@ -562,6 +631,19 @@ function buildView(
     state.omittedContributors.some(o => o.userId === actorId) ||
     state.detectedContributors.some(c => c.userId === actorId) || state.decisionViews.some(d => d.userId === actorId);
 
+  const proposedAuthorsWithViewerOrcid = state.proposedAuthors.map(author => {
+    const viewerLink = author.userId === actorId ? state.connectedOrcidByUser.get(actorId) : undefined;
+    return {
+      ...author,
+      ...(viewerLink
+        ? {
+            viewerCanAttachAuthenticatedOrcid: true,
+            viewerAuthenticatedOrcid: viewerLink.identifier,
+          }
+        : {}),
+    };
+  });
+
   return {
     viewerId: actorId,
     checkId: state.latestCheck?.id ?? null,
@@ -574,7 +656,7 @@ function buildView(
     hasSucceededCompilation: state.hasSucceededCompilation,
     version: state.latestCheck?.version ?? 0,
     status: state.computedStatus,
-    proposedAuthors: state.proposedAuthors,
+    proposedAuthors: proposedAuthorsWithViewerOrcid,
     acknowledgements: state.acknowledgements,
     acknowledgementText: state.latestCheck?.acknowledgementText ?? "",
     omittedContributors: state.omittedContributors,
@@ -650,9 +732,38 @@ export const manuscriptAttributionService = {
   async statement(projectId: string, actorId: string, manuscriptId: string, snapshotId: string): Promise<CreditContributionStatement> {
     const check = await this.getAttributionCheck(projectId, actorId, manuscriptId, snapshotId);
     if (!check.checkId || !check.readyForInternalSubmission) throw AppError.conflict("Complete attribution, individual approvals and unresolved disputes before exporting the final CRediT statement.");
-    const authors = check.proposedAuthors.map(author => ({ userId: author.userId, name: author.displayName || author.name || "Researcher", order: author.order, corresponding: author.corresponding === true, email: author.email ?? "", affiliation: author.affiliation ?? "", ...(author.orcid ? { orcid: author.orcid } : {}), roles: canonicalCreditRoles(author.creditRoles).map(code => ({ code, id: creditRoleMetadata[code].id, name: creditRoleMetadata[code].name, source: creditRoleMetadata[code].source })) }));
-    const text = authors.map(author => `${author.name}: ${author.roles.map(role => role.name).join(", ")}.`).join("\n");
-    const latex = "\\section*{CRediT author contribution statement}\n" + authors.map(author => `${escapeCreditLatex(author.name)}: ${author.roles.map(role => escapeCreditLatex(role.name)).join(", ")}.`).join("\n\n");
+    const authors = check.proposedAuthors.map(author => {
+      const orcidUri = author.orcid
+        ? `${author.orcidEnvironment === "SANDBOX" ? "https://sandbox.orcid.org" : "https://orcid.org"}/${author.orcid}`
+        : undefined;
+      return {
+        userId: author.userId,
+        name: author.displayName || author.name || "Researcher",
+        order: author.order,
+        corresponding: author.corresponding === true,
+        email: author.email ?? "",
+        affiliation: author.affiliation ?? "",
+        ...(author.orcid
+          ? {
+              orcid: author.orcid,
+              orcidSource: author.orcidSource ?? ("MANUAL" as const),
+              orcidUri,
+            }
+          : {}),
+        roles: canonicalCreditRoles(author.creditRoles).map(code => ({ code, id: creditRoleMetadata[code].id, name: creditRoleMetadata[code].name, source: creditRoleMetadata[code].source })),
+      };
+    });
+    const text = authors
+      .map(author => `${author.name}${author.orcidUri ? ` (ORCID: ${author.orcidUri})` : ""}: ${author.roles.map(role => role.name).join(", ")}.`)
+      .join("\n");
+    const latex =
+      "\\section*{CRediT author contribution statement}\n" +
+      authors
+        .map(author => {
+          const orcidTex = author.orcidUri ? ` (ORCID: ${escapeCreditLatex(author.orcidUri)})` : "";
+          return `${escapeCreditLatex(author.name)}${orcidTex}: ${author.roles.map(role => escapeCreditLatex(role.name)).join(", ")}.`;
+        })
+        .join("\n\n");
     await researchLedgerService.record({ projectId, actorId, eventType: "CREDIT_STATEMENT_EXPORTED", resourceKind: "MANUSCRIPT_ATTRIBUTION", resourceId: check.checkId, artifactVersion: String(check.version), checksumSha256: check.snapshotDigestSha256, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD", metadata: { manuscriptId, snapshotId, standard: CREDIT_STANDARD } });
     return { standard: CREDIT_STANDARD, projectId, manuscriptId, snapshotId, snapshotChecksum: check.snapshotChecksum, attributionCheckId: check.checkId, attributionDigest: check.snapshotDigestSha256!, authors, acknowledgements: check.acknowledgements, policy: check.publicationPolicy, text, latex };
   },
@@ -711,7 +822,60 @@ export const manuscriptAttributionService = {
       if (input.expectedVersion !== undefined && input.expectedVersion !== currentVersion) throw AppError.conflict("Attribution changed. Reload before saving.");
       const publicationPolicy = input.publicationPolicy ?? { name: "Team publication policy", version: "1", requireAcknowledgementPermission: true };
 
-      const sortedAuthors = [...input.proposedAuthors].sort((a, b) => a.order - b.order);
+      const priorAuthorByUserId = new Map(state.proposedAuthors.map(a => [a.userId, a]));
+      const sortedAuthors = [...input.proposedAuthors]
+        .sort((a, b) => a.order - b.order)
+        .map(author => {
+          const prior = priorAuthorByUserId.get(author.userId);
+          const liveLink = state.connectedOrcidByUser.get(author.userId);
+          const wantsAuth = author.orcidSharingConsent === true || author.orcidSource === "AUTHENTICATED";
+
+          // Only the author themselves can grant fresh authenticated ORCID sharing consent.
+          if (wantsAuth && author.userId === actorId) {
+            if (!liveLink) {
+              throw AppError.conflict("Connect your ORCID account before attaching an authenticated ORCID to this manuscript.");
+            }
+            const isSandbox = Boolean(liveLink.profileUrl?.startsWith("https://sandbox.orcid.org/"));
+            return {
+              ...author,
+              orcid: liveLink.identifier,
+              orcidSource: "AUTHENTICATED" as const,
+              orcidSharingConsent: true,
+              orcidAuthenticatedAt: liveLink.updatedAt.toISOString(),
+              orcidEnvironment: isSandbox ? ("SANDBOX" as const) : ("PRODUCTION" as const),
+            };
+          }
+
+          // Preserve an author's previously recorded authenticated ORCID consent if unchanged.
+          if (
+            prior?.orcidSource === "AUTHENTICATED" &&
+            prior.orcidSharingConsent === true &&
+            prior.orcid &&
+            author.orcid === prior.orcid &&
+            author.orcidSharingConsent !== false
+          ) {
+            return {
+              ...author,
+              orcid: prior.orcid,
+              orcidSource: "AUTHENTICATED" as const,
+              orcidSharingConsent: true,
+              orcidAuthenticatedAt: prior.orcidAuthenticatedAt,
+              orcidEnvironment: prior.orcidEnvironment,
+            };
+          }
+
+          // Any manually entered ORCID (especially by another team member) is strictly MANUAL.
+          if (author.orcid) {
+            return {
+              ...author,
+              orcidSource: "MANUAL" as const,
+              orcidSharingConsent: false,
+            };
+          }
+
+          const { orcidSource: _s, orcidSharingConsent: _c, ...rest } = author;
+          return rest;
+        });
       if (
         new Set(sortedAuthors.map(a => a.userId)).size !== sortedAuthors.length ||
         sortedAuthors.some((a, idx) => a.order !== idx + 1)
@@ -880,8 +1044,31 @@ export const manuscriptAttributionService = {
             : "CONTRIBUTOR";
 
       const latestOwn = state.decisionViews.filter(d => d.userId === actorId).at(-1);
-      if (latestOwn?.decision === input.decision && latestOwn.note === input.note) return buildView(state, actorId);
+      const updatingOrcidConsent = isAuthor && input.orcidSharingConsent !== undefined;
+      if (!updatingOrcidConsent && latestOwn?.decision === input.decision && latestOwn.note === input.note) return buildView(state, actorId);
       if ((latestOwn?.id ?? null) !== (input.expectedDecisionId ?? null)) throw AppError.conflict("Your attribution response changed. Reload before replacing it.");
+
+      // Record author ORCID sharing consent immutably in the research ledger (never mutating sealed proposedAuthors JSONB)
+      let recordedOrcidConsent:
+        | { consented: boolean; orcid?: string; authenticatedAt?: string; environment?: "PRODUCTION" | "SANDBOX" }
+        | undefined;
+      if (updatingOrcidConsent) {
+        const liveLink = state.connectedOrcidByUser.get(actorId);
+        if (input.orcidSharingConsent === true) {
+          if (!liveLink) {
+            throw AppError.conflict("Connect your ORCID account before authorizing authenticated ORCID sharing on this manuscript.");
+          }
+          const isSandbox = Boolean(liveLink.profileUrl?.startsWith("https://sandbox.orcid.org/"));
+          recordedOrcidConsent = {
+            consented: true,
+            orcid: liveLink.identifier,
+            authenticatedAt: liveLink.updatedAt.toISOString(),
+            environment: isSandbox ? "SANDBOX" : "PRODUCTION",
+          };
+        } else {
+          recordedOrcidConsent = { consented: false };
+        }
+      }
 
       await tx.manuscriptAttributionDecision.create({
         data: {
@@ -892,15 +1079,6 @@ export const manuscriptAttributionService = {
           decision: input.decision,
           note: input.note ?? "",
           createdAt: new Date(),
-        },
-      });
-
-      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId);
-      await tx.manuscriptAttributionCheck.update({
-        where: { id: check.id },
-        data: {
-          status: refreshed.computedStatus,
-          verifiedAt: refreshed.computedStatus === "VERIFIED" ? new Date() : null,
         },
       });
 
@@ -921,7 +1099,23 @@ export const manuscriptAttributionService = {
           snapshotId: check.snapshotId,
           decision: input.decision,
           participantKind,
-          resultingStatus: refreshed.computedStatus,
+          ...(recordedOrcidConsent
+            ? {
+                orcidConsented: recordedOrcidConsent.consented,
+                ...(recordedOrcidConsent.orcid ? { orcidIdentifier: recordedOrcidConsent.orcid } : {}),
+                ...(recordedOrcidConsent.authenticatedAt ? { orcidAuthenticatedAt: recordedOrcidConsent.authenticatedAt } : {}),
+                ...(recordedOrcidConsent.environment ? { orcidEnvironment: recordedOrcidConsent.environment } : {}),
+              }
+            : {}),
+        },
+      });
+
+      const refreshed = await gatherScopeState(tx, projectId, manuscriptId, check.snapshotId);
+      await tx.manuscriptAttributionCheck.update({
+        where: { id: check.id },
+        data: {
+          status: refreshed.computedStatus,
+          verifiedAt: refreshed.computedStatus === "VERIFIED" ? new Date() : null,
         },
       });
       if (check.createdById !== actorId) await notificationService.create({ userId: check.createdById, type: "MANUSCRIPT_ATTRIBUTION_RESPONSE", title: "Manuscript attribution updated", message: "A participant responded to the saved attribution declaration.", targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_RESPONSE:${check.id}:${state.decisionViews.length + 1}:${actorId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId: check.snapshotId } }, tx);

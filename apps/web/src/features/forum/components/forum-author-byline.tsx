@@ -1,6 +1,7 @@
 import type { ForumAuthorView } from "../api/forum.api";
 import { useI18n } from "@/i18n";
 import { AcademicIdentitySummary } from "@/features/academic-profile/components/academic-identity-summary";
+import { isDemoAcademicProfile } from "@/features/academic-profile/utils/academic-identity-presentation";
 import { ForumAuthorPopover } from "./forum-author-popover";
 
 export function ForumAuthorByline({ author, isOP = false, compact = false, onReply, canReply, onFilterPosts, authorTopicPostCount }: { author: ForumAuthorView; isOP?: boolean; compact?: boolean; onReply?: () => void; canReply?: boolean; onFilterPosts?: () => void; authorTopicPostCount?: number }) {
@@ -13,7 +14,7 @@ export function ForumAuthorByline({ author, isOP = false, compact = false, onRep
         {isOP ? <span className={compact ? "text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>{t("Author")}</span> : null}
       </div>
       {author.academicRole || author.academicProfileType || author.institution ? <div className="mt-0.5">
-        <AcademicIdentitySummary identity={{ academicRole, institutionName: author.institution, programMajor: author.programMajor, currentPosition: author.positionTitle, fptAffiliationVerified: author.fptAffiliationVerified === true }} showDetails={false} />
+        <AcademicIdentitySummary identity={{ academicRole, institutionName: author.institution, programMajor: author.programMajor, currentPosition: author.positionTitle, fptAffiliationVerified: author.fptAffiliationVerified === true, demo: isDemoAcademicProfile(author.fullName) }} showDetails={false} />
       </div> : null}
     </div>
   );

@@ -559,7 +559,11 @@ export const forumModerationService = {
       if ((row.type === "RESPONSE" ? report.commentId : report.commentId ? null : report.postId) !== row.id) throw AppError.badRequest("The source report refers to different content");
     }
     const token = randomBytes(32).toString("hex"); const claim = await getPrisma().copyrightClaim.create({ data: { claimantName: input.claimantName.trim().slice(0, 200), claimantEmail: email.slice(0, 320), claimantOrganization: input.claimantOrganization?.trim().slice(0, 240), targetType: row.type, targetId: row.id, copyrightedWorkDescription: input.copyrightedWorkDescription.trim().slice(0, 10000), ownershipBasis: input.ownershipBasis.trim().slice(0, 5000), originalSourceUrl: input.originalSourceUrl, details: input.details.trim().slice(0, 10000), sourceReportId, emailVerificationTokenHash: createHash("sha256").update(token).digest("hex"), emailVerificationExpiresAt: new Date(Date.now() + env.FORUM_COPYRIGHT_EMAIL_VERIFICATION_MINUTES * 60_000) } });
-    await authMailService.sendCopyrightVerification(email, token, claim.id);
+    await authMailService.sendCopyrightVerification(email, token, claim.id, {
+      claimantName: claim.claimantName,
+      expiresInMinutes: env.FORUM_COPYRIGHT_EMAIL_VERIFICATION_MINUTES,
+      locale: "vi",
+    });
     await auditService.log("COPYRIGHT_CLAIM_CREATED", { targetTableName: "copyright_claims", targetRecordId: claim.id, details: { targetType: row.type, targetId: row.id } });
     return { accepted: true, claimId: publicDatabaseId(claim) };
   },

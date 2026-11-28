@@ -1,18 +1,23 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcademicIdentityLink, AcademicProfile } from "@trend/shared-types";
 import { AcademicIdentityManager } from "../components/academic-identity-manager";
 
-const mocks = vi.hoisted(() => ({ links: [] as AcademicIdentityLink[], create: vi.fn(), update: vi.fn(), remove: vi.fn(), start: vi.fn(), redirect: vi.fn(), configured: false }));
+const mocks = vi.hoisted(() => ({ links: [] as AcademicIdentityLink[], create: vi.fn(), update: vi.fn(), remove: vi.fn(), start: vi.fn(), redirect: vi.fn(), configured: false, failed: false, refetch: vi.fn(), disconnect: vi.fn() }));
+vi.mock("../components/orcid-import-dialog", () => ({ OrcidImportDialog: () => null }));
 vi.mock("../api/academic-profile.api", () => ({ academicProfileApi: { startOrcid: mocks.start } }));
 vi.mock("../orcid-authorization", () => ({ redirectToOrcidAuthorization: mocks.redirect }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (value: unknown) => unknown) => select({ user: { id: "viewer" } }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("../hooks/use-academic-profile", () => ({
-  useOrcidAvailability: () => ({ data: { configured: mocks.configured, environment: "SANDBOX" }, isLoading: false, isError: false }),
+  useOrcidAvailability: () => ({ data: { configured: mocks.configured, environment: "SANDBOX" }, isLoading: false, isError: mocks.failed, isFetching: false, refetch: mocks.refetch }),
+  useOrcidSyncStatus: () => ({ data: undefined }),
+  useRefreshOrcid: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDisconnectOrcid: () => ({ mutateAsync: mocks.disconnect, isPending: false }),
   useAcademicIdentityLinks: () => ({ data: mocks.links, isLoading: false, isError: false }),
   useCreateAcademicIdentity: () => ({ mutateAsync: mocks.create, isPending: false }),
   useUpdateAcademicIdentity: () => ({ mutateAsync: mocks.update, isPending: false }),
@@ -36,10 +41,10 @@ async function choose(provider: string) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
-async function mount(editable = true) { await act(async () => root.render(<AcademicIdentityManager profile={profile} editable={editable} />)); }
+async function mount(editable = true) { await act(async () => root.render(<MemoryRouter><AcademicIdentityManager profile={profile} editable={editable} /></MemoryRouter>)); }
 
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.links = []; mocks.configured = false;
+  vi.clearAllMocks(); mocks.links = []; mocks.configured = false; mocks.failed = false;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -97,11 +102,11 @@ describe("Academic identity disclosure and ownership semantics", () => {
     expect(container.textContent).toContain("Disconnect ORCID from LumiGap?");
     const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).filter((item) => item.textContent === "Disconnect").at(-1)!;
     await act(async () => confirm.click());
-    expect(mocks.remove).toHaveBeenCalledWith(identity.id);
+    expect(mocks.disconnect).toHaveBeenCalledWith({ removeImportedRecords: false });
   });
 
   it("shows no editing or disconnect controls to a public viewer", async () => {
-    await act(async () => root.render(<AcademicIdentityManager profile={{ ...profile, academicIdentityLinks: [identity] }} editable={false} />));
+    await act(async () => root.render(<MemoryRouter><AcademicIdentityManager profile={{ ...profile, academicIdentityLinks: [identity] }} editable={false} /></MemoryRouter>));
     expect(button("Disconnect")).toBeUndefined();
     expect(button("Add academic identity")).toBeUndefined();
     expect(container.querySelector("select")).toBeNull();
@@ -117,4 +122,28 @@ it("starts the authenticated provider redirect when configured, including upgrad
 it("shows a start failure and leaves other profile functions available", async () => {
   mocks.configured = true; mocks.start.mockRejectedValue(new Error("provider unavailable")); await mount(); await click("Add academic identity"); await click("Connect ORCID");
   expect(document.querySelector('[role="alert"]')?.textContent).toContain("could not start"); expect(button("Add another academic profile").disabled).toBe(false);
+});
+
+it("explains why the inline connection is disabled when the server is not configured", async () => {
+  await mount();
+  expect(button("Connect ORCID").disabled).toBe(true);
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("ORCID connection is not configured yet.");
+  expect(mocks.start).not.toHaveBeenCalled();
+});
+
+it("offers a retry when availability fails instead of leaving a silent disabled button", async () => {
+  mocks.failed = true;
+  await mount();
+  expect(container.textContent).toContain("ORCID connection is temporarily unavailable.");
+  await click("Try again");
+  expect(mocks.refetch).toHaveBeenCalledOnce();
+  expect(mocks.start).not.toHaveBeenCalled();
+});
+
+it("shows start errors beside the inline button and allows retry", async () => {
+  mocks.configured = true;
+  mocks.start.mockRejectedValue(new Error("provider unavailable"));
+  await mount(); await click("Connect ORCID");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("could not start");
+  expect(button("Connect ORCID").disabled).toBe(false);
 });

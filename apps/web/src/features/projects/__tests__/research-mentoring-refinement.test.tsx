@@ -251,24 +251,23 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     expect(host.querySelector('[data-testid="mock-member-consent"]')).toBeNull();
     expect(host.textContent).not.toContain("Support offers from lecturers");
 
-    // Compact mentoring needs strip + neutral heading + natural availability wording
+    // Compact mentoring needs compass + neutral heading + natural availability wording
     expect(host.textContent).toContain("Đang mở tìm cố vấn");
     expect(host.textContent).toContain("Chưa xác định nhu cầu hướng dẫn cụ thể");
-    expect(findButton("Phân tích & xác nhận nhu cầu")).toBeDefined();
+    expect(findButton("Phân tích nhu cầu")).toBeDefined();
     expect(host.textContent).toContain("Giảng viên đang nhận hướng dẫn");
     expect(host.textContent).not.toContain("Giảng viên dành cho nhóm bạn");
     expect(host.textContent).toContain("Đang nhận nhóm mới");
     expect(host.textContent).not.toContain("Tự công bố đang nhận hướng dẫn");
 
-    // Profile-first action hierarchy
+    // Clean academic candidate card action hierarchy
     const card = host.querySelector(".mentor-result")!;
     expect(card.className).not.toContain("has-topic-match");
-    expect(card.querySelector(".mentor-profile-primary")?.textContent).toContain("Chuyên môn & hỗ trợ");
+    expect(card.textContent).toContain("Đánh giá & chuẩn bị");
     const profileLink = [...card.querySelectorAll<HTMLAnchorElement>('a[href="/academics/lect-1"]')]
-      .find(link => link.textContent?.includes("Xem hồ sơ"));
-    expect(profileLink?.textContent).toContain("Xem hồ sơ");
+      .find(link => link.textContent?.includes("Hồ sơ học thuật"));
+    expect(profileLink?.textContent).toContain("Hồ sơ học thuật");
     expect(profileLink?.getAttribute("href")).toBe("/academics/lect-1");
-    expect(card.textContent).toContain("Chuyên môn & hỗ trợ");
   });
 
   it("opens unified Mentoring Settings dialog with personal consent for owners and scopes non-owners to personal consent only", async () => {

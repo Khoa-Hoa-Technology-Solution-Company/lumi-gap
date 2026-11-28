@@ -254,6 +254,19 @@ export const mentorshipDiscoveryService = {
           matchedTerms: [...new Set(overlap([...r.areas, ...r.interests, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords], wanted))],
           matchExplanation: explainMentorRelevance({ classification, terms: wanted, supportTypes: project?.mentorshipSupportTypes ?? [] }, { classification: candidateClassification, areas: r.areas, specializations: r.specializations, skills: r.skills, interests: r.interests, keywords: r.keywords, supportTypes: supportMeta.types, preferredTopics: supportMeta.preferredTopics, preferredTopicIds: supportMeta.preferredTopicIds }),
           ...(scored ? { recommendation: scored.recommendation } : {}),
+          ...(scored && scored.publicationEvidence.length > 0
+            ? {
+                representativePublications: scored.publicationEvidence.slice(0, 2).map(pub => ({
+                  title: pub.title,
+                  ...(pub.year !== undefined ? { year: pub.year } : {}),
+                  ...(pub.venue ? { venue: pub.venue } : {}),
+                  ...(pub.href ? { href: pub.href } : {}),
+                  relatedNeedIds: pub.relatedNeedIds,
+                  evidenceScope: pub.evidenceScope,
+                  attributionStatus: pub.attributionStatus,
+                })),
+              }
+            : {}),
           sameInstitution: Boolean(owner.institution && r.institution?.toLowerCase() === owner.institution.toLowerCase()),
         },
       };
@@ -274,13 +287,21 @@ export const mentorshipDiscoveryService = {
       });
     }
 
-    const sliced = project
-      ? enriched.slice((meta.page - 1) * meta.pageSize, meta.page * meta.pageSize)
+    const filteredEnriched = query.availability === "accepting"
+      ? enriched.filter(entry => !entry.dto.capacityReached && entry.scored?.recommendation.eligibility.canInvite !== false)
       : enriched;
+
+    const sliced = project
+      ? filteredEnriched.slice((meta.page - 1) * meta.pageSize, meta.page * meta.pageSize)
+      : filteredEnriched;
+
+    const totalCount = query.availability === "accepting"
+      ? filteredEnriched.length
+      : Number(count[0]?.total ?? 0);
 
     return {
       items: sliced.map(entry => entry.dto),
-      meta: pageMeta(Number(count[0]?.total ?? 0), query),
+      meta: pageMeta(totalCount, query),
     };
   },
   async opportunities(lecturer: User, profile: AcademicProfile, query: AcademicSearch) {

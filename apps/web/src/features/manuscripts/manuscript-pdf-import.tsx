@@ -12,9 +12,23 @@ const PdfPreview = lazy(() => import("@/features/academic-profile/components/pri
 const errorMessage = (failure: unknown, fallback: string) => (failure as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? fallback;
 const isMissingConversion = (failure: unknown) => (failure as { response?: { status?: number } })?.response?.status === 404;
 
-export function ImportManuscriptPdf({ project, onImported }: { project: string; onImported: (id: string) => void }) {
+export function ImportManuscriptPdf({
+  project,
+  onImported,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+}: {
+  project: string;
+  onImported: (id: string) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+}) {
   const { t } = useI18n(), userId = useAuthStore(s => s.user?.id);
-  const [open, setOpen] = useState(false), [title, setTitle] = useState(""), [file, setFile] = useState<File>();
+  const [localOpen, setLocalOpen] = useState(false), [title, setTitle] = useState(""), [file, setFile] = useState<File>();
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
   const [run, setRun] = useState<string>(), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [mode, setMode] = useState<"layout" | "structured">("layout"), [ai, setAi] = useState(false);
   const submitting = useRef(false), clientKey = useRef(crypto.randomUUID());
@@ -24,7 +38,7 @@ export function ImportManuscriptPdf({ project, onImported }: { project: string; 
   const converting = Boolean(run && !query.error && !["ready", "failed"].includes(result?.status ?? ""));
   const reset = () => { setRun(undefined); setError(""); clientKey.current = crypto.randomUUID(); };
   return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
-    <DialogTrigger asChild><Button variant="outline"><FileInput size={16} />{t("PDF to LaTeX")}</Button></DialogTrigger>
+    {!hideTrigger ? <DialogTrigger asChild><Button variant="outline"><FileInput size={16} />{t("PDF to LaTeX")}</Button></DialogTrigger> : null}
     <DialogContent className="writing-pdf-import-dialog" data-no-i18n closeLabel={t("Close")} showClose={!busy} onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }}>
       <DialogHeader><DialogTitle>{t("PDF to LaTeX")}</DialogTitle><DialogDescription>{t("Preserve page layout, then review before creating a new manuscript.")}</DialogDescription></DialogHeader>
       {result?.status !== "ready" ? <form className="writing-create-form" onSubmit={async event => {

@@ -1,9 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useState } from "react";
-import { ArrowLeft, Info } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowLeft } from "lucide-react";
 import type { AxiosError } from "axios";
 import logoImage from "@/assets/logo.png";
 import logoDarkImage from "@/assets/logo-dark.png";
@@ -37,7 +35,6 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
   const location = useLocation();
   const login = useLogin();
   const { t } = useI18n();
-  const [authNotice, setAuthNotice] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -54,7 +51,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
   };
 
   const onSubmit = (values: LoginFormValues) => {
-    setAuthNotice(false);
+    form.clearErrors("root.server");
     login.mutate(values, {
       onSuccess: (data) => {
         const previousLocation = (location.state as LocationState | null)?.from;
@@ -67,17 +64,29 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
       },
       onError: (err) => {
         const axiosErr = err as AxiosError<{ error?: { message?: string }; message?: string }>;
-        if (axiosErr?.response?.status === 401) {
-          setAuthNotice(true);
+        const status = axiosErr?.response?.status;
+        if (status === 401) {
+          form.setError("root.server", {
+            type: "server",
+            message: t("Invalid email or password. Please try again."),
+          });
           return;
         }
-        if (axiosErr?.response?.status === 429) {
+        if (status === 429) {
           const rateMsg = axiosErr.response?.data?.error?.message ?? axiosErr.response?.data?.message;
-          toast.error(typeof rateMsg === "string" ? rateMsg : t("Too many login attempts. Please wait a moment and try again."));
+          form.setError("root.server", {
+            type: "server",
+            message: typeof rateMsg === "string"
+              ? rateMsg
+              : t("Too many login attempts. Please wait a moment and try again."),
+          });
           return;
         }
         const errorMsg = axiosErr?.response?.data?.error?.message ?? axiosErr?.response?.data?.message;
-        toast.error(typeof errorMsg === "string" ? errorMsg : t("Login failed"));
+        form.setError("root.server", {
+          type: "server",
+          message: typeof errorMsg === "string" ? t(errorMsg) : t("Login failed"),
+        });
       },
     });
   };
@@ -187,30 +196,15 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
               )}
             />
 
-            {authNotice && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100" role="alert">
-                <div className="flex gap-3">
-                  <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-300" />
-                  <div className="space-y-3">
-                    <p className="leading-6">
-                      {t("We could not sign you in with that email and password. If you used Google before, choose Continue with Google or request a password reset.")}
-                    </p>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <Button type="button" size="sm" className="rounded-xl bg-slate-950 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200" onClick={startGoogleLogin}>
-                        {t("Continue with Google")}
-                      </Button>
-                      <Button type="button" size="sm" variant="outline" className="rounded-xl border-amber-300 bg-white/70 text-amber-950 hover:bg-white dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-100" onClick={() => navigate("/forgot-password")}>
-                        {t("Reset password")}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {form.formState.errors.root?.server?.message && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {form.formState.errors.root.server.message}
+              </p>
             )}
 
             <div className="flex w-full justify-end pt-1">
               <Link to="/forgot-password" className="text-sm text-[#42bdf5] hover:text-[#20a5e3] transition-colors">
-                Forgot password?
+                {t("Forgot password?")}
               </Link>
             </div>
 

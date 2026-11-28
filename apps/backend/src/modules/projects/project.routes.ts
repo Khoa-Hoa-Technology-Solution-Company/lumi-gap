@@ -124,8 +124,10 @@ const myContributionsQuerySchema = z.object({
   projectId: z.string().uuid().optional(),
   role: z.string().trim().max(60).optional(),
   source: z.enum(["SYSTEM_RECORDED", "SELF_DECLARED", "TEAM_DECLARED", "MENTOR_RECORDED", "IMPORTED"]).optional(),
+  recordKind: z.enum(["WORK_CONTRIBUTION", "ADVISOR_FEEDBACK", "ADVISOR_AGREEMENT", "ACADEMIC_REVIEW", "MANUSCRIPT_ATTRIBUTION", "SYSTEM_ACTIVITY"]).optional(),
   status: z.enum(["RECORDED", "SELF_DECLARED", "PENDING_RESPONSE", "CLARIFICATION_REQUESTED", "ACKNOWLEDGED", "DISPUTED", "HISTORICAL"]).optional(),
   view: z.enum(["mine", "pending", "saved"]).optional(),
+  exportScope: z.enum(["FULL_HISTORY", "CONFIRMED_ONLY"]).optional(),
   q: z.string().trim().max(200).optional(),
   from: z.string().trim().max(40).optional(),
   to: z.string().trim().max(40).optional(),
@@ -134,11 +136,11 @@ const myContributionsQuerySchema = z.object({
 }).strict();
 const myContributionsExportLimiter = createRateLimiter("projects:my-contributions-export", { windowMs: 60 * 60 * 1000, limit: 60, keyGenerator: req => req.user!.sub, standardHeaders: true, legacyHeaders: false });
 // Global Personal Contribution Profile — independent of active workspace access & CONTRIBUTIONS_VIEW
-projectRouter.get("/my-contributions", requireAuth, validate(myContributionsQuerySchema, "query"), async (req, res) => {
+projectRouter.get("/my-contributions", requireAuth, requireResearchWorkflow, validate(myContributionsQuerySchema, "query"), async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ success: true, data: await contributionProtectionService.getGlobalPersonalContributions(req.user!.sub, myContributionsQuerySchema.parse(req.query)) });
 });
-projectRouter.get("/my-contributions/export", requireAuth, myContributionsExportLimiter, validate(myContributionsQuerySchema, "query"), async (req, res) => {
+projectRouter.get("/my-contributions/export", requireAuth, requireResearchWorkflow, myContributionsExportLimiter, validate(myContributionsQuerySchema, "query"), async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Content-Disposition", `attachment; filename="my-research-contributions.json"`);
   res.json({ success: true, data: await contributionProtectionService.exportGlobalPersonalContributions(req.user!.sub, myContributionsQuerySchema.parse(req.query)) });

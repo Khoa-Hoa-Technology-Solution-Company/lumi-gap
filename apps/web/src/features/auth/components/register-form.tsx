@@ -30,7 +30,7 @@ interface RegisterFormProps {
 export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps) {
   const navigate = useNavigate();
   const register = useRegister();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const submitting = useRef(false);
 
   const form = useForm<RegisterFormValues>({
@@ -42,8 +42,10 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
     if (submitting.current) return;
     submitting.current = true;
     form.clearErrors();
-    register.mutate({ ...values, invitationToken }, {
+    const locale = language === "vi" ? "vi" : "en";
+    register.mutate({ ...values, invitationToken, locale }, {
       onSuccess: ({ user, verificationEmailDelivery }) => {
+        storeAuthReturnTo(redirectTo);
         toast.success(`Account created successfully. Welcome, ${user.fullName}!`);
         const target = resolvePostAuthPath(user, redirectTo);
         navigate(target, { state: { from: redirectTo, verificationEmailDelivery }, replace: true });
@@ -56,7 +58,6 @@ export function RegisterForm({ redirectTo, invitationToken }: RegisterFormProps)
           : status === 429 ? t("Too many registration attempts. Please wait before trying again.")
           : t(axiosErr?.response?.data?.error?.message ?? "Registration failed");
         form.setError(status === 409 ? "email" : "root.server", { type: "server", message });
-        toast.error(message);
       },
       onSettled: () => { submitting.current = false; },
     });

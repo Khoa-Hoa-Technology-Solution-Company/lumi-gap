@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
-import { requireAuth } from "../../common/middleware/auth.js";
+import { optionalAuth, requireAuth, requireVerifiedAuth } from "../../common/middleware/auth.js";
 import { validate } from "../../common/middleware/validate.js";
 import { authController } from "./auth.controller.js";
 import {
@@ -15,6 +15,7 @@ import {
   type RankingsQueryInput,
   VerifyEmailSchema,
   ResendEmailVerificationSchema,
+  UpdateUnverifiedEmailSchema,
   ForgotPasswordSchema,
   ResetPasswordSchema,
   AddEmailSchema,
@@ -51,23 +52,25 @@ authRouter.post("/register", credentialLimiter, validate(RegisterSchema), authCo
 authRouter.post("/login", credentialLimiter, validate(LoginSchema), authController.login);
 authRouter.post("/refresh", tokenLimiter, validate(RefreshSchema), authController.refresh);
 authRouter.post("/logout", validate(RefreshSchema), authController.logout);
-authRouter.post("/email/verify", tokenLimiter, validate(VerifyEmailSchema), authController.verifyEmail);
-authRouter.post("/email/resend", recoveryLimiter, validate(ResendEmailVerificationSchema), authController.resendEmailVerification);
-authRouter.post("/me/emails", requireAuth, recoveryLimiter, validate(AddEmailSchema), authController.addEmail);
+authRouter.post("/email/verify", optionalAuth, tokenLimiter, validate(VerifyEmailSchema), authController.verifyEmail);
+authRouter.post("/email/resend", optionalAuth, recoveryLimiter, validate(ResendEmailVerificationSchema), authController.resendEmailVerification);
+authRouter.get("/email/verification-state", requireAuth, authController.emailVerificationState);
+authRouter.patch("/email/unverified", requireAuth, recoveryLimiter, validate(UpdateUnverifiedEmailSchema), authController.updateUnverifiedEmail);
+authRouter.post("/me/emails", requireVerifiedAuth, recoveryLimiter, validate(AddEmailSchema), authController.addEmail);
 authRouter.post("/password/forgot", recoveryLimiter, validate(ForgotPasswordSchema), authController.forgotPassword);
 authRouter.post("/password/reset", recoveryLimiter, validate(ResetPasswordSchema), authController.resetPassword);
 authRouter.post("/oauth/exchange", validate(OAuthExchangeSchema), authController.exchangeOAuthCode);
 authRouter.get("/me", requireAuth, authController.me);
 authRouter.get("/status", requireAuth, authController.status);
 authRouter.get("/academic-onboarding/options", requireAuth, authController.academicOnboardingOptions);
-authRouter.patch("/me", requireAuth, validate(UpdateProfileSchema), authController.updateProfile);
+authRouter.patch("/me", requireVerifiedAuth, validate(UpdateProfileSchema), authController.updateProfile);
 authRouter.patch(
   "/me/academic-profile",
-  requireAuth,
+  requireVerifiedAuth,
   validate(UpdateAcademicProfileSchema),
   authController.updateAcademicProfile,
 );
-authRouter.post("/change-password", requireAuth, validate(ChangePasswordSchema), authController.changePassword);
+authRouter.post("/change-password", requireVerifiedAuth, validate(ChangePasswordSchema), authController.changePassword);
 
 authRouter.get("/google", recoveryLimiter, authController.googleStart);
 authRouter.get("/google/callback", authController.googleCallback);
@@ -75,7 +78,7 @@ authRouter.get("/google/callback", authController.googleCallback);
 /**
  * GET /auth/search?email=... — Search users by email for adding to projects.
  */
-authRouter.get("/search", requireAuth, async (req: Request, res: Response) => {
+authRouter.get("/search", requireVerifiedAuth, async (req: Request, res: Response) => {
   const emailQuery = req.query.email as string;
   if (!emailQuery || emailQuery.length < 2) {
     res.json({ success: true, data: [] });
@@ -145,7 +148,7 @@ authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (r
  * GET /auth/rankings/me — Get current user's rank and detailed stats.
  * Returns { success, data: { rank, user, stats } } for the "Your Position" sidebar.
  */
-authRouter.get("/rankings/me", requireAuth, async (req: Request, res: Response) => {
+authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Response) => {
   const userId = (req as any).user?.sub?.toString();
   if (!userId) {
     res.status(401).json({ success: false, message: "Unauthorized" });

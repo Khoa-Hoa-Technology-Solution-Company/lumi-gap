@@ -1,6 +1,7 @@
 import { backendRoot } from "./load-env.js";
 import { resolve } from "node:path";
 import { z } from "zod";
+import { resolveMailEnvironment } from "./mail-environment.js";
 
 const optionalEnvString = z.preprocess((value) => (value === "" ? undefined : value), z.string().optional());
 const optionalEnvEmail = z.preprocess((value) => (value === "" ? undefined : value), z.string().email().optional());
@@ -18,6 +19,9 @@ export const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   CORS_ORIGIN: z.string().default("http://localhost:3000,http://localhost:5173"),
+  // Canonical public web origin for security email links (verification, password reset, welcome).
+  // Falls back to the first CORS_ORIGIN entry when unset. Never derived from Host headers.
+  PUBLIC_WEB_ORIGIN: optionalEnvUrl,
 
   DATABASE_URL: optionalPostgresUri,
   PERSISTENCE_PROVIDER: z.literal("postgresql").default("postgresql"),
@@ -99,6 +103,15 @@ export const EnvSchema = z.object({
   SMTP_USER: optionalEnvString,
   SMTP_PASS: optionalEnvString,
   SMTP_FROM: optionalEnvEmail,
+  BREVO_SMTP_LOGIN: optionalEnvString,
+  BREVO_SMTP_KEY: optionalEnvString,
+  MAIL_FROM: optionalEnvEmail,
+  MAIL_FROM_NAME: z.preprocess(value => value === "" ? undefined : value,
+    z.string().trim().min(1).max(200).regex(/^[^\r\n]*$/, "MAIL_FROM_NAME must be a single line").default("LumiGap")),
+  MAIL_REPLY_TO: optionalEnvEmail,
+  EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(10).max(600).default(60),
+  EMAIL_VERIFICATION_RESEND_MAX_PER_HOUR: z.coerce.number().int().min(1).max(30).default(5),
+  EMAIL_VERIFICATION_RESEND_MAX_PER_DAY: z.coerce.number().int().min(1).max(100).default(10),
   ACADEMIC_EMAIL_OTP_SECRET: z.preprocess(
     (value) => value === "" ? undefined : value,
     z.string().min(32).optional(),
@@ -364,7 +377,7 @@ export const EnvSchema = z.object({
     .transform((v) => v === "true"),
 
   INITIAL_USER_CREDITS: z.coerce.number().int().nonnegative().default(1000),
-}).superRefine((value, ctx) => {
+}).transform(resolveMailEnvironment).superRefine((value, ctx) => {
   if (!value.DATABASE_URL) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -404,6 +417,14 @@ export const EnvSchema = z.object({
   }
 
   if (value.EMAIL_DELIVERY_MODE === "smtp") {
+    if (value.BREVO_SMTP_LOGIN || value.BREVO_SMTP_KEY) {
+      for (const key of ["BREVO_SMTP_LOGIN", "BREVO_SMTP_KEY"] as const) {
+        if (!value[key]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: "Both Brevo SMTP credentials are required" });
+      }
+      if (value.SMTP_HOST !== "smtp-relay.brevo.com") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["SMTP_HOST"], message: "Brevo SMTP credentials require SMTP_HOST=smtp-relay.brevo.com" });
+      }
+    }
     for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"] as const) {
       if (!value[key]) {
         ctx.addIssue({

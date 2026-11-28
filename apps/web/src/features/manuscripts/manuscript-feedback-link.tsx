@@ -15,7 +15,10 @@ export function ManuscriptFeedbackLink({ projectId, manuscriptId, feedback, onCl
   onClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const { t } = useI18n();
-  return <Link className="writing-feedback-link" onClick={onClick} to={`/projects/${projectId}/manuscripts/${manuscriptId}?snapshot=${feedback.snapshotId}`}>
-    {t(feedbackLabels[feedback.status])} · {feedback.snapshotLabel}
+  return <Link className="writing-feedback-link" data-feedback-status={feedback.status} onClick={onClick} to={`/projects/${projectId}/manuscripts/${manuscriptId}?snapshot=${feedback.snapshotId}`}>
+    <span className="writing-feedback-dot" aria-hidden="true" />
+    <span>{t(feedbackLabels[feedback.status])}</span>
+    <span className="writing-feedback-sep" aria-hidden="true">·</span>
+    <span className="writing-feedback-snapshot">{feedback.snapshotLabel}</span>
   </Link>;
 }

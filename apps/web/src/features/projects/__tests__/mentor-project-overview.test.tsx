@@ -36,6 +36,8 @@ it("uses one horizontal navigation with a labelled panel and clear project/team 
   expect(host.querySelector('[role="tablist"]')?.getAttribute("aria-orientation")).toBe("horizontal");
   expect(host.querySelectorAll("h1")).toHaveLength(1);
   expect(host.querySelector("h1")?.textContent).toBe("Research team");
+  expect(host.querySelector("#project-content-tab-tasks")?.textContent).toContain("mentorWorkspace.myWork");
+  expect(host.querySelector(".mentor-project-context")?.textContent).not.toContain("Dự án hướng dẫn");
   expect(host.querySelector("#project-panel-overview")?.getAttribute("aria-labelledby")).toBe("project-content-tab-overview");
   expect(host.querySelector(".mentor-project-summary")?.textContent).toContain("Our research objectives");
   expect(host.querySelector(".mentor-project-roster")?.textContent).toContain("Team owner");

@@ -7,9 +7,11 @@
  */
 import { normalizeResearchTerm, type ResearchSupportNeed } from "@trend/shared-types";
 import {
+  buildDeterministicTemplateExplanation,
   cosineSimilarity,
   evaluateCandidateRecommendation,
   evaluateLecturerEligibility,
+  validateMentorAiExplanation,
   type ProjectRecommendationInput,
   type RecommendationCandidateProfile,
 } from "../src/modules/projects/mentor-recommendation.engine.js";
@@ -292,7 +294,67 @@ const proposedHybrid = evaluateMethod("Proposed — Hybrid Need-Level Recommenda
   }).sort((a, b) => Number(b.eligible) - Number(a.eligible) || b.score - a.score || a.id.localeCompare(b.id)),
 );
 
+// Controlled AI Decision-Preparation Grounding & Quality Audit (multi-dimensional, non-single-score)
+function evaluateDecisionPreparationFixtures() {
+  const s1 = BASE_SCENARIOS[0]!;
+  const richCand = CANDIDATES.find(c => c.profile.lecturerId === "A")!.profile;
+  const declaredOnlyCand = CANDIDATES.find(c => c.profile.lecturerId === "E")!.profile;
+  const capacityFullCand = CANDIDATES.find(c => c.profile.lecturerId === "G")!.profile;
+
+  const fixtures = [
+    { label: "Rich linked publications + declared support (Lecturer A)", scored: evaluateCandidateRecommendation(s1.project, richCand) },
+    { label: "Declared support only, no linked publications (Lecturer E)", scored: evaluateCandidateRecommendation(s1.project, declaredOnlyCand) },
+    { label: "Capacity-reached candidate (Lecturer G)", scored: evaluateCandidateRecommendation(s1.project, capacityFullCand) },
+  ];
+
+  return fixtures.map(({ label, scored }) => {
+    const prep = buildDeterministicTemplateExplanation(scored, undefined, { locale: "vi" });
+    const allEvIds = new Set(scored.evidenceItems.map(e => e.id));
+    const citedEvIds = [
+      ...(prep.collaborationApproach?.evidenceIds ?? []),
+      ...(prep.proposedSupportRequests ?? []).flatMap(r => r.evidenceIds),
+    ];
+    const allEvidenceGrounded = citedEvIds.every(id => allEvIds.has(id));
+    const hasUncertaintiesPreserved = scored.recommendation.uncertainties.length === 0 || prep.uncertainties.length > 0;
+    const hasActionablePrep = (prep.preparationItems?.length ?? 0) > 0 && (prep.proposedSupportRequests?.length ?? 0) > 0;
+    const hasCriticalQuestions = (prep.criticalQuestions?.length ?? 0) > 0 && prep.criticalQuestions!.every(q => q.reason.length > 8);
+    const hasProvisionalBrief = Boolean(prep.invitationBrief?.text && prep.invitationBrief.requiresUserReview);
+    const passesValidator = validateMentorAiExplanation(
+      {
+        collaborationApproach: prep.collaborationApproach,
+        proposedSupportRequests: prep.proposedSupportRequests,
+        preparationItems: prep.preparationItems,
+        discussionQuestions: prep.criticalQuestions,
+        invitationBrief: prep.invitationBrief,
+      },
+      scored,
+    ) !== null;
+
+    return {
+      fixture: label,
+      dimensions: {
+        factualGrounding: allEvidenceGrounded && passesValidator,
+        evidenceAttribution: allEvidenceGrounded,
+        appropriateUncertainty: hasUncertaintiesPreserved,
+        actionability: hasActionablePrep,
+        contextSpecificity: hasCriticalQuestions,
+        absenceOfUnsupportedCompetenceClaims: passesValidator,
+        absenceOfRepetition: prep.collaborationApproach?.text !== scored.recommendation.summary,
+        invitationPreparationUsefulness: hasProvisionalBrief,
+      },
+      humanReviewSample: {
+        collaborationApproach: prep.collaborationApproach?.text,
+        firstSupportRequest: prep.proposedSupportRequests?.[0]?.requestedSupport,
+        firstPreparationArtifact: prep.preparationItems?.[0]?.artifact,
+        firstCriticalQuestion: prep.criticalQuestions?.[0]?.question,
+        invitationBrief: prep.invitationBrief?.text,
+      },
+    };
+  });
+}
+
 console.log(JSON.stringify({
-  disclaimer: "Controlled synthetic fixture benchmark (n=24 scenarios, 8 synthetic lecturer personas). NOT human expert validation.",
+  disclaimer: "Controlled synthetic fixture benchmark (n=24 scenarios, 8 synthetic lecturer personas) + multi-dimensional AI preparation fixture audit. NOT human expert validation.",
   results: [baselineKeyword, baselineSemantic, proposedHybrid],
+  decisionPreparationAudit: evaluateDecisionPreparationFixtures(),
 }, null, 2));

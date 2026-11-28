@@ -26,9 +26,21 @@ export function buildLecturerMatch(requirements: Requirements, application: Pick
     if ([...profile?.expertiseAreas ?? [], ...profile?.researchInterests ?? [], ...profile?.researchSpecializations ?? [], ...profile?.skills ?? [], ...profile?.researchKeywords ?? [], ...profile?.researchClassification?.nodes.map(node => node.name) ?? [], ...profile?.researchClassification?.keywords.map(keyword => keyword.name) ?? [], ...profile?.researchClassification?.skillIds.map(id => TECHNICAL_SKILLS.find(skill => skill.id === id)?.label ?? id) ?? []].some(value => same(value, term))) topics.push({ term, source: "PROFILE_DECLARATION" });
     if (appAreas.some(value => same(value, term))) topics.push({ term, source: "APPLICATION_DECLARATION" });
   }
+  // Visible non-sandbox ORCID-imported public works (stored locally; zero outbound call)
+  const orcidImported: Publication[] = (profile?.orcidImportedRecords ?? [])
+    .filter(record => record.recordType === "WORK" && record.environment === "PRODUCTION" && !record.withdrawnAt && Boolean(record.title))
+    .map(record => ({
+      title: record.title!,
+      year: record.publicationYear,
+      source: record.matchedPaperId ? "ORCID_CORPUS" : "ORCID",
+      href: safeEvidenceLink(record.doi ? `https://doi.org/${record.doi}` : record.url),
+      matchedTerms: requestedTopics.filter(term => containsEvidenceTerm(record.title!, term)),
+      attribution: "LINKED_IDENTITY" as const,
+    }));
   // Featuring a paper is a claim of attribution, even if its metadata is canonical.
   const featured: Publication[] = (profile?.featuredWorks ?? []).filter(work => work.visibility === "PUBLIC" && (work.kind ?? "PAPER") === "PAPER" && work.title).map(work => ({ title: work.title!, year: work.year, source: work.source, href: safeEvidenceLink(work.href), matchedTerms: requestedTopics.filter(term => containsEvidenceTerm(work.title!, term)), attribution: "SELF_DECLARED" }));
-  const publications = [...linked, ...featured].filter(work => work.matchedTerms.length).filter((work, index, all) => all.findIndex(other => same(other.title, work.title)) === index).slice(0, 8);
+  const allLinked = [...linked, ...orcidImported];
+  const publications = [...allLinked, ...featured].filter(work => work.matchedTerms.length).filter((work, index, all) => all.findIndex(other => same(other.title, work.title)) === index).slice(0, 8);
   for (const term of requestedTopics.filter(term => publications.some(work => work.matchedTerms.includes(term)))) topics.push({ term, source: "PUBLICATION_TITLE" });
   const methodologies = requirements.methodologies.filter(term => appMethodologies.some(value => same(value, term)));
   const mentoringNeeds = appCapabilities.filter(term => containsEvidenceTerm(requirements.needs, term));
@@ -40,7 +52,7 @@ export function buildLecturerMatch(requirements: Requirements, application: Pick
     ...(!topics.length ? ["No shared research topics were established from available evidence."] : []),
     ...(!requirements.methodologies.length ? ["The project has not specified required methodologies."] : requirements.methodologies.filter(term => !methodologies.includes(term)).map(term => `Methodology not established: ${term}`)),
     ...(!publications.length ? ["No relevant public publications are available in the local evidence."] : []),
-    ...(!linked.length ? ["Publication authorship has not been established through a verified public identity."] : []),
+    ...(!allLinked.length ? ["Publication authorship has not been established through a verified public identity."] : []),
     "Declared expertise and availability are not independent assessments of mentoring quality.",
     "Relevance uses explicit terms and publication titles; absence of a match is not proof of missing expertise.",
   ];

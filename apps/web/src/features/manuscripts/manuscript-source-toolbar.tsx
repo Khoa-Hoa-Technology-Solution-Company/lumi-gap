@@ -23,7 +23,7 @@ export function ManuscriptSourceToolbar({ getView, canEdit, canSearch, canCommen
     <span className="writing-tool-divider" />
     {tools.map(({ action, label, Icon }) => <button key={action} title={t(label)} aria-label={t(label)} disabled={!canEdit || !latexFile} onClick={() => edit(action)}><Icon /></button>)}
     {onStructure ? <><button title={t("Table editor")} aria-label={t("Table editor")} disabled={!canStructure || !latexFile} onClick={() => onStructure("table")}><Table2 /></button><button title={t("Equation editor")} aria-label={t("Equation editor")} disabled={!canStructure || !latexFile} onClick={() => onStructure("equation")}><FunctionSquare /></button></> : null}
-    {onOpenCitationPicker ? <button type="button" className="writing-cite-toolbar-btn" title={t("Open citation picker")} aria-label={t("Open citation picker")} disabled={!canCite || !latexFile} onClick={onOpenCitationPicker}><BookMarked /><span>{t("Chèn trích dẫn")}</span></button> : null}
+    {onOpenCitationPicker ? <button type="button" className="writing-cite-toolbar-btn" title={t("Cite literature")} aria-label={t("Cite literature")} disabled={!canCite || !latexFile} onClick={onOpenCitationPicker}><BookMarked /><span>{t("Cite literature")}</span></button> : null}
     <span className="writing-tool-divider" />
     <button title={t("Comment on selection")} aria-label={t("Comment on selection")} disabled={!canComment} onClick={onComment}><MessageSquarePlus /></button>
     <span className="writing-source-mode">{t(language)}</span>

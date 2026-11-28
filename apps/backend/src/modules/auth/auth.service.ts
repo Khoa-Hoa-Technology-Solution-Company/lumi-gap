@@ -3,7 +3,9 @@ import { enqueueRecomputeForumTopics } from "../personalization/personalization-
 import crypto from "node:crypto";
 import {
   classifyAcademicPosition, isAdminSystemRole, type AcademicRole, type AuthResponse, type AuthTokens,
-  type PrimaryPosition, type SystemRole, type User,
+  type EmailVerificationDeliveryStatus, type EmailVerificationState, type PrimaryPosition,
+  type ResendEmailVerificationResponse, type SystemRole, type UpdateUnverifiedEmailResponse,
+  type User, type VerifyEmailResponse,
 } from "@trend/shared-types";
 import { env } from "../../config/env.js";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -19,21 +21,35 @@ import { isEligibleVerifiedLecturer, normalizeEmail } from "../identity/identity
 import { participantScopeForUser } from "../identity/participant-scope.service.js";
 import { applyDisplayNameChangeLimit } from "../academic-profiles/display-name-policy.service.js";
 import { affiliationService } from "../verification/affiliation.service.js";
-import { authMailService } from "./auth-mail.service.js";
+import { authMailService, PASSWORD_RESET_TOKEN_TTL_MINUTES, type MailLocale } from "./auth-mail.service.js";
+import {
+  EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
+  EMAIL_VERIFICATION_TOKEN_TTL_MS,
+  invalidatePendingEmailVerificationTokens,
+  replaceActiveEmailVerificationToken,
+  type EmailVerificationPurpose,
+} from "./email-verification-token.service.js";
+import { emailVerificationRateLimitService } from "./email-verification-rate-limit.service.js";
 import { replaceActivePasswordResetToken } from "./password-reset-token.service.js";
 import { canProposeCommunity } from "../communities/community.rules.js";
 import { passwordService } from "./password.service.js";
 import { createOpaqueToken, hashOpaqueToken, tokenService } from "./token.service.js";
 import type {
   AddEmailInput, ChangePasswordInput, LoginInput, RegisterInput, ResetPasswordInput,
-  UpdateAcademicProfileInput, UpdateProfileInput,
+  UpdateAcademicProfileInput, UpdateProfileInput, UpdateUnverifiedEmailInput,
 } from "./dto/auth.schema.js";
 
-const EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1_000;
-const RESET_TOKEN_TTL_MS = 30 * 60 * 1_000;
+const RESET_TOKEN_TTL_MS = PASSWORD_RESET_TOKEN_TTL_MINUTES * 60 * 1_000;
 
 export interface SessionContext { userAgent?: string; ipAddress?: string }
-export interface GoogleIdentity { subject: string; email: string; emailVerified: boolean; name: string; picture?: string }
+export interface GoogleIdentity {
+  subject: string;
+  email: string;
+  emailVerified: boolean;
+  name: string;
+  picture?: string;
+  hostedDomain?: string;
+}
 
 function userWhere(userId: string): { id: string } | { legacyMongoId: string } | null {
   const parsed = parseDatabaseId(userId);
@@ -134,7 +150,88 @@ function policyFlag(policy: unknown, keys: string[]): boolean {
   });
 }
 
-async function createEmailVerification(user: PrismaUser, requestedEmail?: string): Promise<boolean> {
+async function safeAuditLog(
+  action: string,
+  payload: Parameters<typeof auditService.log>[1],
+): Promise<void> {
+  try {
+    await auditService.log(action, payload);
+  } catch (error) {
+    logger.warn({ event: "auth.audit.write_failed", action, err: error instanceof Error ? error.message : "unknown" }, "Failed to record auth audit event");
+  }
+}
+
+async function runPostActivationHooks(input: {
+  userId: string;
+  email: string;
+  fullName: string;
+  isPrimary: boolean;
+  sendWelcome: boolean;
+  locale?: MailLocale;
+}): Promise<void> {
+  try {
+    await affiliationService.verifyFromEmail(input.userId, input.email);
+  } catch (error) {
+    logger.warn({ event: "auth.post_activation.affiliation_failed", userId: input.userId, err: error instanceof Error ? error.message : "unknown" }, "Affiliation verification after email activation failed");
+  }
+  try {
+    await capabilityService.evaluate(input.userId);
+  } catch (error) {
+    logger.warn({ event: "auth.post_activation.capability_failed", userId: input.userId, err: error instanceof Error ? error.message : "unknown" }, "Capability evaluation after email activation failed");
+  }
+  if (input.isPrimary && input.sendWelcome) {
+    await sendWelcomeEmailOnce(input.userId, input.email, input.fullName, input.locale ?? "vi");
+  }
+}
+
+async function sendWelcomeEmailOnce(
+  userId: string,
+  email: string,
+  fullName: string,
+  locale: MailLocale = "vi",
+): Promise<boolean> {
+  if (env.EMAIL_DELIVERY_MODE === "disabled") return false;
+  const prisma = getPrisma();
+  const now = new Date();
+  const claimed = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      welcomeEmailSentAt: null,
+      emailVerifiedAt: { not: null },
+      isActive: true,
+      accountStatus: "ACTIVE",
+    },
+    data: { welcomeEmailSentAt: now },
+  });
+  if (claimed.count !== 1) return false;
+
+  try {
+    const delivered = await authMailService.sendWelcomeEmail(email, fullName, locale);
+    if (!delivered) {
+      await prisma.user.updateMany({ where: { id: userId, welcomeEmailSentAt: now }, data: { welcomeEmailSentAt: null } });
+      return false;
+    }
+    await safeAuditLog("WELCOME_EMAIL_ACCEPTED", {
+      userId,
+      targetTableName: "users",
+      targetRecordId: userId,
+    });
+    return true;
+  } catch (error) {
+    await prisma.user.updateMany({ where: { id: userId, welcomeEmailSentAt: now }, data: { welcomeEmailSentAt: null } }).catch(() => undefined);
+    logger.warn(
+      { event: "auth.welcome_email.delivery_failed", userId, err: error instanceof Error ? error.message : "unknown" },
+      "Welcome email delivery failed without affecting account verification",
+    );
+    return false;
+  }
+}
+
+async function createEmailVerification(
+  user: PrismaUser,
+  requestedEmail?: string,
+  options: { locale?: MailLocale; recordRateLimit?: boolean } = {},
+): Promise<EmailVerificationDeliveryStatus> {
   const prisma = getPrisma();
   const email = normalizeEmail(requestedEmail ?? user.email);
   let userEmail = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
@@ -144,16 +241,63 @@ async function createEmailVerification(user: PrismaUser, requestedEmail?: string
     });
   }
   if (userEmail.userId !== user.id) throw AppError.conflict("Email is already linked to another account");
-  if (userEmail.verifiedAt) return true;
+  if (userEmail.verifiedAt) return "SENT";
+
+  const purpose: EmailVerificationPurpose = userEmail.isPrimary
+    ? "PRIMARY_EMAIL_VERIFICATION"
+    : "SECONDARY_EMAIL_VERIFICATION";
   const rawToken = createOpaqueToken();
   const now = new Date();
-  await prisma.$transaction(async (tx) => {
-    await tx.emailVerificationToken.deleteMany({ where: { userEmailId: userEmail.id, consumedAt: null } });
-    await tx.emailVerificationToken.create({
-      data: { userId: user.id, userEmailId: userEmail.id, tokenHash: hashOpaqueToken(rawToken), expiresAt: new Date(now.getTime() + EMAIL_TOKEN_TTL_MS) },
+  const initialDeliveryState = env.EMAIL_DELIVERY_MODE === "disabled" ? "DISABLED" : "PENDING";
+
+  const createdToken = await prisma.$transaction(async (tx) => {
+    return replaceActiveEmailVerificationToken(tx, {
+      userId: user.id,
+      userEmailId: userEmail!.id,
+      email,
+      purpose,
+      tokenHash: hashOpaqueToken(rawToken),
+      deliveryState: initialDeliveryState,
+      issuedAt: now,
+      expiresAt: new Date(now.getTime() + EMAIL_VERIFICATION_TOKEN_TTL_MS),
     });
   });
-  return authMailService.sendEmailVerification(email, rawToken);
+
+  let delivery: EmailVerificationDeliveryStatus;
+  try {
+    const sent = await authMailService.sendEmailVerification(email, rawToken, {
+      name: user.fullName,
+      locale: options.locale ?? "vi",
+    });
+    delivery = sent ? "SENT" : "DISABLED";
+  } catch {
+    delivery = "FAILED";
+    logger.warn(
+      { event: "auth.email_verification.delivery_failed", userId: user.id, purpose },
+      "Verification email delivery failed; token recorded for safe recovery",
+    );
+  }
+
+  await prisma.emailVerificationToken.update({
+    where: { id: createdToken.id },
+    data: { deliveryState: delivery },
+  }).catch(() => undefined);
+
+  if (options.recordRateLimit) {
+    await emailVerificationRateLimitService.record(email, user.id, delivery);
+  }
+
+  await safeAuditLog(
+    delivery === "FAILED" ? "EMAIL_VERIFICATION_DELIVERY_FAILED" : "EMAIL_VERIFICATION_REQUESTED",
+    {
+      userId: user.id,
+      targetTableName: "user_emails",
+      targetRecordId: userEmail.id,
+      details: { purpose, delivery },
+    },
+  );
+
+  return delivery;
 }
 
 async function issueTokens(user: PrismaUser, context: SessionContext = {}, familyId = crypto.randomUUID()): Promise<AuthTokens> {
@@ -271,15 +415,19 @@ export const authService = {
       if ((error as { code?: string }).code === "P2002") throw AppError.conflict("Email already registered");
       throw error;
     }
-    let verificationEmailDelivery: NonNullable<AuthResponse["verificationEmailDelivery"]>;
-    try { verificationEmailDelivery = await createEmailVerification(user) ? "SENT" : "DISABLED"; }
-    catch {
+    let verificationEmailDelivery: EmailVerificationDeliveryStatus;
+    try {
+      verificationEmailDelivery = await createEmailVerification(user, email, {
+        locale: input.locale ?? "vi",
+        recordRateLimit: true,
+      });
+    } catch {
       // The account is already committed. Never tell the user registration failed
       // because mail is unavailable, and never mark an unsent email as verified.
       verificationEmailDelivery = "FAILED";
       logger.warn({ event: "auth.registration.verification_delivery_failed", userId: user.id }, "Account created; verification email requires retry");
     }
-    await auditService.log("ACCOUNT_CREATED", { userId: user.id, targetTableName: "users", targetRecordId: user.id, details: { admissionBasis: admission.basis } });
+    await safeAuditLog("ACCOUNT_CREATED", { userId: user.id, targetTableName: "users", targetRecordId: user.id, details: { admissionBasis: admission.basis } });
     const tokens = await issueTokens(user, context);
     return { user: await toUserDto(user), tokens, verificationEmailDelivery };
   },
@@ -312,63 +460,144 @@ export const authService = {
     const providerIdentity = await prisma.oAuthAccount.findUnique({
       where: { provider_providerAccountId: { provider: "GOOGLE", providerAccountId: identity.subject } },
     });
-    let user = providerIdentity
+    let matchedUser: PrismaUser | null = providerIdentity
       ? await prisma.user.findUnique({ where: { id: providerIdentity.userId } })
       : null;
-    if (!user) {
-      const linkedEmail = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
-      user = linkedEmail
-        ? await prisma.user.findUnique({ where: { id: linkedEmail.userId } })
-        : await prisma.user.findUnique({ where: { email } });
+    let matchedUserEmail = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
+
+    if (!matchedUser) {
+      if (matchedUserEmail) {
+        // Never silently merge or take over another account via an unverified secondary email.
+        if (!matchedUserEmail.isPrimary && !matchedUserEmail.verifiedAt) {
+          throw AppError.conflict("This email is pending verification on another account and cannot be linked automatically");
+        }
+        matchedUser = await prisma.user.findUnique({ where: { id: matchedUserEmail.userId } });
+      } else {
+        matchedUser = await prisma.user.findUnique({ where: { email } });
+      }
     }
-    const admission = user ? null : await admissionPolicyService.evaluateRegistration(email, invitationToken);
+
+    if (matchedUser) {
+      if (!matchedUser.isActive || matchedUser.accountStatus !== "ACTIVE") {
+        throw AppError.forbidden("Account cannot access the platform");
+      }
+      if (!providerIdentity && matchedUser.googleId && matchedUser.googleId !== identity.subject) {
+        throw AppError.conflict("This account is already linked to a different Google identity");
+      }
+    }
+
+    const admission = matchedUser ? null : await admissionPolicyService.evaluateRegistration(email, invitationToken);
     const linkedIdentity = !providerIdentity;
-    user = await prisma.$transaction(async (tx) => {
-      if (!user) {
-        user = await tx.user.create({
+    const now = new Date();
+    let revokedUntrustedPreVerification = false;
+    let isNewlyActivated = false;
+
+    const user = await prisma.$transaction(async (tx) => {
+      if (!matchedUser) {
+        isNewlyActivated = true;
+        const created = await tx.user.create({
           data: {
             email, fullName: identity.name || "Google User", avatarUrl: identity.picture,
             googleId: identity.subject, role: "user", systemRole: "USER", accountStatus: "ACTIVE",
-            emailVerifiedAt: new Date(), credits: env.INITIAL_USER_CREDITS,
+            emailVerifiedAt: now, lastLoginAt: now, credits: env.INITIAL_USER_CREDITS,
             admissionBasis: admission!.basis, admissionSourceId: admission!.sourceId,
           },
         });
-        await tx.academicProfile.create({ data: { userId: user.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" } });
-        await tx.userCapability.create({ data: { userId: user.id, capability: "BASIC_RESEARCH", source: "SYSTEM_POLICY_V1" } });
-      } else {
-        if (providerIdentity && providerIdentity.userId !== user.id) {
-          throw AppError.conflict("This Google identity is already linked to another account");
-        }
-        user = await tx.user.update({
-          where: { id: user.id },
-          data: { googleId: user.googleId ?? identity.subject, avatarUrl: user.avatarUrl ?? identity.picture, emailVerifiedAt: normalizeEmail(user.email) === email ? user.emailVerifiedAt ?? new Date() : user.emailVerifiedAt, lastLoginAt: new Date() },
+        await tx.academicProfile.create({ data: { userId: created.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" } });
+        await tx.userCapability.create({ data: { userId: created.id, capability: "BASIC_RESEARCH", source: "SYSTEM_POLICY_V1" } });
+        await tx.userEmail.create({
+          data: { userId: created.id, normalizedEmail: email, isPrimary: true, purpose: "ACCOUNT", verifiedAt: now },
         });
-        await tx.academicProfile.upsert({
-          where: { userId: user.id },
-          create: { userId: user.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
-          update: { emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
-        });
+        await tx.oAuthAccount.create({ data: { userId: created.id, provider: "GOOGLE", providerAccountId: identity.subject, email } });
+        return created;
       }
+
+      await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${matchedUser.id}::uuid FOR UPDATE`;
+      const liveUser = await tx.user.findUnique({ where: { id: matchedUser.id } });
+      if (!liveUser || !liveUser.isActive || liveUser.accountStatus !== "ACTIVE") {
+        throw AppError.forbidden("Account cannot access the platform");
+      }
+      if (providerIdentity && providerIdentity.userId !== liveUser.id) {
+        throw AppError.conflict("This Google identity is already linked to another account");
+      }
+      if (!providerIdentity && liveUser.googleId && liveUser.googleId !== identity.subject) {
+        throw AppError.conflict("This account is already linked to a different Google identity");
+      }
+
       const existingEmail = await tx.userEmail.findUnique({ where: { normalizedEmail: email } });
-      if (existingEmail && existingEmail.userId !== user.id) {
+      if (existingEmail && existingEmail.userId !== liveUser.id) {
         throw AppError.conflict("Verified email is already linked to another account");
       }
-      const verifiedEmail = await tx.userEmail.upsert({
-        where: { normalizedEmail: email },
-        create: { userId: user.id, normalizedEmail: email, isPrimary: normalizeEmail(user.email) === email, purpose: "ACCOUNT", verifiedAt: new Date() },
-        update: { verifiedAt: new Date() },
+      if (existingEmail && !existingEmail.isPrimary && !existingEmail.verifiedAt) {
+        throw AppError.conflict("This email is pending verification on another account and cannot be linked automatically");
+      }
+
+      const isPrimaryMatch = normalizeEmail(liveUser.email) === email;
+      const wasUnverifiedPreHijackRisk = isPrimaryMatch && !liveUser.emailVerifiedAt;
+
+      if (wasUnverifiedPreHijackRisk) {
+        // Account pre-hijacking mitigation: the legitimate mailbox owner proved email ownership
+        // via Google OIDC. Clear any untrusted password set before verification, revoke all
+        // pre-verification sessions, invalidate pending tokens, and drop unverified secondary emails.
+        revokedUntrustedPreVerification = true;
+        isNewlyActivated = true;
+        await tx.refreshToken.updateMany({
+          where: { userId: liveUser.id, revokedAt: null },
+          data: { revokedAt: now, revocationReason: "UNTRUSTED_PRE_VERIFICATION_REVOKED" },
+        });
+        await invalidatePendingEmailVerificationTokens(tx, liveUser.id, now);
+        await tx.passwordResetToken.updateMany({
+          where: { userId: liveUser.id, consumedAt: null },
+          data: { consumedAt: now },
+        });
+        await tx.userEmail.deleteMany({
+          where: { userId: liveUser.id, isPrimary: false, verifiedAt: null },
+        });
+      }
+
+      const updatedUser = await tx.user.update({
+        where: { id: liveUser.id },
+        data: {
+          googleId: liveUser.googleId ?? identity.subject,
+          avatarUrl: liveUser.avatarUrl ?? identity.picture,
+          emailVerifiedAt: isPrimaryMatch ? (liveUser.emailVerifiedAt ?? now) : liveUser.emailVerifiedAt,
+          ...(wasUnverifiedPreHijackRisk ? { passwordHash: null } : {}),
+          lastLoginAt: now,
+        },
       });
-      if (verifiedEmail.userId !== user.id) {
-        throw AppError.conflict("Verified email is already linked to another account");
+      await tx.academicProfile.upsert({
+        where: { userId: liveUser.id },
+        create: { userId: liveUser.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+        update: { emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+      });
+      await tx.userEmail.upsert({
+        where: { normalizedEmail: email },
+        create: { userId: liveUser.id, normalizedEmail: email, isPrimary: isPrimaryMatch, purpose: "ACCOUNT", verifiedAt: now },
+        update: { verifiedAt: existingEmail?.verifiedAt ?? now },
+      });
+      if (!providerIdentity) {
+        await tx.oAuthAccount.create({ data: { userId: liveUser.id, provider: "GOOGLE", providerAccountId: identity.subject, email } });
       }
-      if (!providerIdentity) await tx.oAuthAccount.create({ data: { userId: user.id, provider: "GOOGLE", providerAccountId: identity.subject, email } });
-      return user;
+      return updatedUser;
     });
-    if (user.accountStatus !== "ACTIVE") throw AppError.forbidden("Account cannot access the platform");
-    if (admission) await auditService.log("ACCOUNT_CREATED", { userId: user.id, targetTableName: "users", targetRecordId: user.id, details: { admissionBasis: admission.basis } });
-    if (linkedIdentity) await auditService.log("IDENTITY_LINKED", { userId: user.id, targetTableName: "oauth_accounts", details: { provider: "GOOGLE" } });
-    await affiliationService.verifyFromEmail(user.id, email);
-    await capabilityService.evaluate(user.id);
+
+    if (admission) await safeAuditLog("ACCOUNT_CREATED", { userId: user.id, targetTableName: "users", targetRecordId: user.id, details: { admissionBasis: admission.basis } });
+    if (linkedIdentity) await safeAuditLog("IDENTITY_LINKED", { userId: user.id, targetTableName: "oauth_accounts", details: { provider: "GOOGLE" } });
+    if (revokedUntrustedPreVerification) {
+      await safeAuditLog("UNTRUSTED_PRE_VERIFICATION_REVOKED", {
+        userId: user.id,
+        targetTableName: "users",
+        targetRecordId: user.id,
+        details: { provider: "GOOGLE", reason: "PRE_HIJACK_MITIGATION" },
+      });
+    }
+    await runPostActivationHooks({
+      userId: user.id,
+      email,
+      fullName: user.fullName,
+      isPrimary: normalizeEmail(user.email) === email,
+      sendWelcome: isNewlyActivated,
+    });
     return { user: await toUserDto(user), tokens: await issueTokens(user, context) };
   },
 
@@ -432,29 +661,161 @@ export const authService = {
     return toUserDto(user);
   },
 
-  async resendEmailVerification(emailInput: string): Promise<void> {
-    const email = normalizeEmail(emailInput);
-    const linked = await getPrisma().userEmail.findUnique({ where: { normalizedEmail: email } });
-    const user = linked ? await getPrisma().user.findUnique({ where: { id: linked.userId } }) : null;
-    if (user && !linked?.verifiedAt && user.accountStatus === "ACTIVE") await createEmailVerification(user, email);
+  async getEmailVerificationState(userId: string): Promise<EmailVerificationState> {
+    const user = await findUser(userId);
+    if (!user || !user.isActive || user.accountStatus !== "ACTIVE") throw AppError.unauthorized();
+    const prisma = getPrisma();
+    const normalized = normalizeEmail(user.email);
+    const [latestToken, rateStatus] = await Promise.all([
+      prisma.emailVerificationToken.findFirst({
+        where: { userId: user.id, purpose: "PRIMARY_EMAIL_VERIFICATION" },
+        orderBy: { createdAt: "desc" },
+        select: { deliveryState: true },
+      }),
+      emailVerificationRateLimitService.inspect(normalized, user.id),
+    ]);
+
+    return {
+      email: user.email,
+      emailVerified: Boolean(user.emailVerifiedAt),
+      emailVerifiedAt: user.emailVerifiedAt?.toISOString(),
+      deliveryState: (latestToken?.deliveryState as EmailVerificationState["deliveryState"]) ?? "NONE",
+      cooldownSecondsRemaining: rateStatus.retryAfterSeconds,
+      nextResendAvailableAt: rateStatus.nextAllowedAt,
+      remainingHourly: rateStatus.remainingHourly,
+      remainingDaily: rateStatus.remainingDaily,
+      tokenTtlHours: EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
+      canCorrectEmail: !user.emailVerifiedAt && Boolean(user.passwordHash),
+    };
   },
 
-  async verifyEmail(token: string): Promise<void> {
+  async resendEmailVerification(
+    emailInput: string,
+    options: { authenticatedUserId?: string; locale?: MailLocale } = {},
+  ): Promise<ResendEmailVerificationResponse> {
+    const prisma = getPrisma();
+    const email = normalizeEmail(emailInput);
+    const [linked, authenticatedUser] = await Promise.all([
+      prisma.userEmail.findUnique({ where: { normalizedEmail: email } }),
+      options.authenticatedUserId ? findUser(options.authenticatedUserId) : Promise.resolve(null),
+    ]);
+    const user = linked ? await prisma.user.findUnique({ where: { id: linked.userId } }) : null;
+    const isAuthenticatedOwner = Boolean(
+      authenticatedUser && user && authenticatedUser.id === user.id && user.isActive && user.accountStatus === "ACTIVE",
+    );
+
+    const rateStatus = await emailVerificationRateLimitService.inspect(
+      email,
+      isAuthenticatedOwner ? user!.id : undefined,
+    );
+
+    if (!rateStatus.allowed) {
+      if (user) {
+        await safeAuditLog("EMAIL_VERIFICATION_RATE_LIMITED", {
+          userId: user.id,
+          targetTableName: "user_emails",
+          targetRecordId: linked?.id,
+          details: { reason: rateStatus.reason, retryAfterSeconds: rateStatus.retryAfterSeconds },
+        });
+      }
+      if (isAuthenticatedOwner) {
+        throw new AppError(
+          429,
+          rateStatus.reason === "COOLDOWN" ? "EMAIL_RESEND_COOLDOWN" : "EMAIL_RESEND_RATE_LIMITED",
+          rateStatus.reason === "COOLDOWN"
+            ? `Please wait ${rateStatus.retryAfterSeconds} seconds before requesting another verification email.`
+            : "Verification email request limit reached. Please try again later.",
+          {
+            retryAfterSeconds: rateStatus.retryAfterSeconds,
+            nextResendAvailableAt: rateStatus.nextAllowedAt,
+            remainingHourly: rateStatus.remainingHourly,
+            remainingDaily: rateStatus.remainingDaily,
+          },
+        );
+      }
+      // Unauthenticated requests must remain indistinguishable to prevent account enumeration.
+      return { accepted: true };
+    }
+
+    if (user && !linked?.verifiedAt && user.isActive && user.accountStatus === "ACTIVE") {
+      const delivery = await createEmailVerification(user, email, {
+        locale: options.locale ?? "vi",
+        recordRateLimit: true,
+      });
+      if (isAuthenticatedOwner) {
+        const updatedStatus = await emailVerificationRateLimitService.inspect(email, user.id);
+        return {
+          accepted: delivery !== "FAILED",
+          delivery,
+          retryAfterSeconds: updatedStatus.retryAfterSeconds,
+          remainingHourly: updatedStatus.remainingHourly,
+          remainingDaily: updatedStatus.remainingDaily,
+          nextResendAvailableAt: updatedStatus.nextAllowedAt,
+        };
+      }
+      // Never expose SMTP failures or delivery status to unauthenticated callers.
+      return { accepted: true };
+    }
+
+    // Record rate-limit hit on unknown/already-verified targets to prevent abuse probing.
+    await emailVerificationRateLimitService.record(email, undefined, "SENT");
+    return { accepted: true };
+  },
+
+  async verifyEmail(token: string, authenticatedUserId?: string): Promise<VerifyEmailResponse> {
     const prisma = getPrisma();
     const row = await prisma.emailVerificationToken.findUnique({ where: { tokenHash: hashOpaqueToken(token) } });
     const now = new Date();
-    if (!row || row.consumedAt || row.expiresAt <= now) throw AppError.badRequest("Email verification token is invalid or expired");
-    let verifiedEmail: string | null = null;
-    await prisma.$transaction(async (tx) => {
-      const claimed = await tx.emailVerificationToken.updateMany({
-        where: { id: row.id, consumedAt: null, expiresAt: { gt: now } }, data: { consumedAt: now },
-      });
-      if (claimed.count !== 1) throw AppError.badRequest("Email verification token is invalid or expired");
+    if (!row) {
+      throw new AppError(400, "EMAIL_VERIFICATION_INVALID", "Email verification token is invalid or expired");
+    }
+    if (row.consumedAt) {
+      throw new AppError(400, "EMAIL_VERIFICATION_USED", "This verification link has already been used");
+    }
+    if (row.invalidatedAt) {
+      throw new AppError(400, "EMAIL_VERIFICATION_SUPERSEDED", "This verification link is no longer valid because a newer link was issued or the email changed");
+    }
+    if (row.expiresAt <= now) {
+      throw new AppError(400, "EMAIL_VERIFICATION_EXPIRED", "This verification link has expired");
+    }
+
+    const txResult = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${row.userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: row.userId } });
+      if (!user || !user.isActive || user.accountStatus !== "ACTIVE") {
+        throw new AppError(403, "ACCOUNT_UNAVAILABLE", "Account is unavailable and cannot be verified");
+      }
+
       const linked = row.userEmailId ? await tx.userEmail.findUnique({ where: { id: row.userEmailId } }) : null;
-      if (!linked || linked.userId !== row.userId) throw AppError.badRequest("Email verification token is invalid or expired");
-      await tx.userEmail.update({ where: { id: linked.id }, data: { verifiedAt: now } });
-      verifiedEmail = linked.normalizedEmail;
-      if (linked.isPrimary) await tx.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: now } });
+      if (!linked || linked.userId !== row.userId) {
+        throw new AppError(400, "EMAIL_VERIFICATION_INVALID", "Email verification token is invalid or expired");
+      }
+      if (row.email && normalizeEmail(row.email) !== linked.normalizedEmail) {
+        throw new AppError(400, "EMAIL_VERIFICATION_SUPERSEDED", "Email address has changed since this verification link was issued");
+      }
+      const expectedPurpose: EmailVerificationPurpose = linked.isPrimary
+        ? "PRIMARY_EMAIL_VERIFICATION"
+        : "SECONDARY_EMAIL_VERIFICATION";
+      if (row.purpose && row.purpose !== expectedPurpose) {
+        throw new AppError(400, "EMAIL_VERIFICATION_INVALID", "Email verification token purpose mismatch");
+      }
+
+      const claimed = await tx.emailVerificationToken.updateMany({
+        where: { id: row.id, consumedAt: null, invalidatedAt: null, expiresAt: { gt: now } },
+        data: { consumedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError(400, "EMAIL_VERIFICATION_USED", "Email verification token is invalid or expired");
+      }
+
+      const alreadyVerified = Boolean(linked.verifiedAt);
+      const wasPrimaryUnverified = linked.isPrimary && !user.emailVerifiedAt;
+      if (!linked.verifiedAt) {
+        await tx.userEmail.update({ where: { id: linked.id }, data: { verifiedAt: now } });
+      }
+      if (linked.isPrimary && !user.emailVerifiedAt) {
+        await tx.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: now } });
+      }
       // NOTE: `identityStatus: "VERIFIED"` here records verified account ownership (email/OAuth control)
       // for legacy schema compatibility only. It NEVER establishes real-world identity,
       // institutional affiliation, or Lecturer employment verification.
@@ -463,10 +824,158 @@ export const authService = {
         create: { userId: row.userId, emailStatus: linked.isPrimary ? "VERIFIED" : "NOT_SUBMITTED", identityStatus: "VERIFIED" },
         update: linked.isPrimary ? { emailStatus: "VERIFIED", identityStatus: "VERIFIED" } : { identityStatus: "VERIFIED" },
       });
+
+      return {
+        userId: user.id,
+        fullName: user.fullName,
+        email: linked.normalizedEmail,
+        isPrimary: linked.isPrimary,
+        purpose: expectedPurpose,
+        alreadyVerified,
+        wasPrimaryUnverified,
+      };
     });
-    if (verifiedEmail) await affiliationService.verifyFromEmail(row.userId, verifiedEmail);
-    await auditService.log("EMAIL_VERIFIED", { userId: row.userId, targetTableName: "user_emails", targetRecordId: row.userEmailId ?? undefined });
-    await capabilityService.evaluate(row.userId);
+
+    await safeAuditLog("EMAIL_VERIFIED", {
+      userId: txResult.userId,
+      targetTableName: "user_emails",
+      targetRecordId: row.userEmailId ?? undefined,
+      details: { purpose: txResult.purpose, alreadyVerified: txResult.alreadyVerified },
+    });
+
+    await runPostActivationHooks({
+      userId: txResult.userId,
+      email: txResult.email,
+      fullName: txResult.fullName,
+      isPrimary: txResult.isPrimary,
+      sendWelcome: txResult.wasPrimaryUnverified,
+    });
+
+    let sessionMismatch = false;
+    if (authenticatedUserId) {
+      const caller = await findUser(authenticatedUserId);
+      if (caller && caller.id !== txResult.userId) {
+        sessionMismatch = true;
+      }
+    }
+
+    return {
+      verified: true,
+      purpose: txResult.purpose,
+      alreadyVerified: txResult.alreadyVerified,
+      sessionMismatch,
+    };
+  },
+
+  async updateUnverifiedEmail(
+    userId: string,
+    input: UpdateUnverifiedEmailInput,
+  ): Promise<UpdateUnverifiedEmailResponse> {
+    const prisma = getPrisma();
+    const user = await findUser(userId);
+    if (!user || !user.isActive || user.accountStatus !== "ACTIVE") {
+      throw AppError.unauthorized();
+    }
+    if (user.emailVerifiedAt) {
+      throw AppError.forbidden("Verified primary email cannot be changed through registration recovery");
+    }
+    if (!user.passwordHash) {
+      throw AppError.forbidden("Password authentication is required to update an unverified email");
+    }
+    const passwordCheck = await passwordService.verify(user.passwordHash, input.currentPassword);
+    if (!passwordCheck.valid) {
+      throw AppError.unauthorized("Current password is incorrect");
+    }
+
+    const currentEmail = normalizeEmail(user.email);
+    const nextEmail = normalizeEmail(input.newEmail);
+
+    if (nextEmail === currentEmail) {
+      const delivery = await createEmailVerification(user, currentEmail, {
+        locale: input.locale ?? "vi",
+        recordRateLimit: true,
+      });
+      return {
+        user: await toUserDto(user),
+        verificationEmailDelivery: delivery,
+        verificationState: await this.getEmailVerificationState(user.id),
+      };
+    }
+
+    const [existingEmailRow, existingUserRow] = await Promise.all([
+      prisma.userEmail.findUnique({ where: { normalizedEmail: nextEmail }, select: { id: true, userId: true } }),
+      prisma.user.findUnique({ where: { email: nextEmail }, select: { id: true } }),
+    ]);
+    if (
+      (existingEmailRow && existingEmailRow.userId !== user.id)
+      || (existingUserRow && existingUserRow.id !== user.id)
+    ) {
+      throw AppError.conflict("This email address cannot be used");
+    }
+
+    const admission = await admissionPolicyService.evaluateRegistration(nextEmail);
+    const now = new Date();
+
+    let updatedUser: PrismaUser;
+    try {
+      updatedUser = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${user.id}::uuid FOR UPDATE`;
+        const liveUser = await tx.user.findUnique({ where: { id: user.id } });
+        if (!liveUser || !liveUser.isActive || liveUser.accountStatus !== "ACTIVE") {
+          throw AppError.unauthorized();
+        }
+        if (liveUser.emailVerifiedAt) {
+          throw AppError.forbidden("Verified primary email cannot be changed through registration recovery");
+        }
+
+        await invalidatePendingEmailVerificationTokens(tx, liveUser.id, now);
+        const primaryEmailRow = await tx.userEmail.findFirst({
+          where: { userId: liveUser.id, isPrimary: true },
+        });
+        if (primaryEmailRow) {
+          await tx.userEmail.update({
+            where: { id: primaryEmailRow.id },
+            data: { normalizedEmail: nextEmail, verifiedAt: null },
+          });
+        } else {
+          await tx.userEmail.create({
+            data: { userId: liveUser.id, normalizedEmail: nextEmail, isPrimary: true, purpose: "ACCOUNT" },
+          });
+        }
+
+        return tx.user.update({
+          where: { id: liveUser.id },
+          data: {
+            email: nextEmail,
+            admissionBasis: admission.basis,
+            admissionSourceId: admission.sourceId,
+          },
+        });
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") {
+        throw AppError.conflict("This email address cannot be used");
+      }
+      throw error;
+    }
+
+    await safeAuditLog("UNVERIFIED_EMAIL_CORRECTED", {
+      userId: updatedUser.id,
+      targetTableName: "users",
+      targetRecordId: updatedUser.id,
+      details: { admissionBasis: admission.basis },
+    });
+
+    const delivery = await createEmailVerification(updatedUser, nextEmail, {
+      locale: input.locale ?? "vi",
+      recordRateLimit: true,
+    });
+
+    return {
+      user: await toUserDto(updatedUser),
+      verificationEmailDelivery: delivery,
+      verificationState: await this.getEmailVerificationState(updatedUser.id),
+    };
   },
 
   async addEmail(userId: string, input: AddEmailInput): Promise<void> {
@@ -487,7 +996,7 @@ export const authService = {
     await createEmailVerification(user, email);
   },
 
-  async forgotPassword(emailInput: string): Promise<void> {
+  async forgotPassword(emailInput: string, options: { locale?: MailLocale } = {}): Promise<void> {
     const prisma = getPrisma();
     const email = normalizeEmail(emailInput);
     const linked = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
@@ -495,6 +1004,15 @@ export const authService = {
       ? await prisma.user.findUnique({ where: { id: linked.userId } })
       : await prisma.user.findUnique({ where: { email } });
     if (!user || user.accountStatus !== "ACTIVE") return;
+    const profile = await prisma.academicProfile.findUnique({
+      where: { userId: user.id },
+      select: { notificationLocale: true },
+    });
+    const locale: MailLocale = profile?.notificationLocale === "en"
+      ? "en"
+      : profile?.notificationLocale === "vi"
+        ? "vi"
+        : (options.locale ?? "vi");
     const rawToken = createOpaqueToken();
     const issuedAt = new Date();
     await prisma.$transaction(async (tx) => {
@@ -506,7 +1024,10 @@ export const authService = {
       });
     });
     try {
-      await authMailService.sendPasswordReset(email, user.fullName, rawToken);
+      await authMailService.sendPasswordReset(email, user.fullName, rawToken, {
+        locale,
+        ttlMinutes: PASSWORD_RESET_TOKEN_TTL_MINUTES,
+      });
     } catch {
       // Keep the response indistinguishable for active and unknown addresses.
       // Never log the recipient, raw token, or reset URL.
@@ -521,15 +1042,64 @@ export const authService = {
     const now = new Date();
     if (!row || row.consumedAt || row.expiresAt <= now) throw AppError.badRequest("Password reset token is invalid or expired");
     const passwordHash = await passwordService.hash(input.newPassword);
-    await prisma.$transaction(async (tx) => {
+    const resetResult = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${row.userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: row.userId } });
+      if (!user || !user.isActive || user.accountStatus !== "ACTIVE") {
+        throw AppError.forbidden("Account cannot access the platform");
+      }
       const claimed = await tx.passwordResetToken.updateMany({
         where: { id: row.id, consumedAt: null, expiresAt: { gt: now } }, data: { consumedAt: now },
       });
       if (claimed.count !== 1) throw AppError.badRequest("Password reset token is invalid or expired");
-      await tx.user.update({ where: { id: row.userId }, data: { passwordHash } });
+
+      const wasUnverified = !user.emailVerifiedAt;
+      await tx.user.update({
+        where: { id: row.userId },
+        data: {
+          passwordHash,
+          ...(wasUnverified ? { emailVerifiedAt: now } : {}),
+        },
+      });
       await tx.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: now, revocationReason: "PASSWORD_RESET" } });
+
+      if (wasUnverified) {
+        // Password reset proved ownership of the primary email mailbox. Atomically mark primary
+        // email verified, invalidate pending verification tokens, and drop any unverified
+        // secondary emails that could have been attached before verification.
+        await tx.userEmail.updateMany({
+          where: { userId: row.userId, isPrimary: true, verifiedAt: null },
+          data: { verifiedAt: now },
+        });
+        await tx.userEmail.deleteMany({
+          where: { userId: row.userId, isPrimary: false, verifiedAt: null },
+        });
+        await invalidatePendingEmailVerificationTokens(tx, row.userId, now);
+        await tx.academicProfile.upsert({
+          where: { userId: row.userId },
+          create: { userId: row.userId, emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+          update: { emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+        });
+      }
+      return { userId: user.id, email: normalizeEmail(user.email), fullName: user.fullName, wasUnverified };
     });
-    await auditService.log("auth.password_reset.completed", { userId: row.userId, targetTableName: "users", targetRecordId: row.userId });
+
+    await safeAuditLog("auth.password_reset.completed", { userId: resetResult.userId, targetTableName: "users", targetRecordId: resetResult.userId });
+    if (resetResult.wasUnverified) {
+      await safeAuditLog("EMAIL_VERIFIED", {
+        userId: resetResult.userId,
+        targetTableName: "users",
+        targetRecordId: resetResult.userId,
+        details: { via: "PASSWORD_RESET" },
+      });
+      await runPostActivationHooks({
+        userId: resetResult.userId,
+        email: resetResult.email,
+        fullName: resetResult.fullName,
+        isPrimary: true,
+        sendWelcome: true,
+      });
+    }
   },
 
   async updateProfile(userId: string, input: UpdateProfileInput): Promise<User> {

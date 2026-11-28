@@ -54,6 +54,8 @@ vi.mock("@/i18n", () => ({
 
 vi.mock("../hooks/use-academic-profile", () => ({
   useAcademicAvatar: () => null,
+  useRemoveOrcidRecord: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateOrcidRecordVisibility: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useAcademicCover: () => null,
   useUpdateAcademicProfile: () => ({ mutateAsync: mocks.saveProfile, isPending: false }),
 }));

@@ -54,9 +54,11 @@ export function ManuscriptAttributionDialog({
   onPublished,
   defaultOpen = false,
 }: Props) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(defaultOpen);
+  const [shareOwnOrcid, setShareOwnOrcid] = useState(false);
 
   const queryKey = ["manuscript-attribution-check", projectId, manuscriptId, snapshotId];
 
@@ -121,8 +123,13 @@ export function ManuscriptAttributionDialog({
     },
   });
 
+  const viewerAuthorEntry = check?.proposedAuthors.find(a => a.userId === check.viewerId);
+  useEffect(() => {
+    setShareOwnOrcid(Boolean(viewerAuthorEntry?.orcidSharingConsent));
+  }, [viewerAuthorEntry?.orcidSharingConsent, snapshotId]);
+
   const decideMutation = useMutation({
-    mutationFn: (data: { decision: "CONFIRM" | "CLARIFY" | "DISPUTE"; note?: string }) =>
+    mutationFn: (data: { decision: "CONFIRM" | "CLARIFY" | "DISPUTE"; note?: string; orcidSharingConsent?: boolean }) =>
       manuscriptsApi.decideAttributionCheck(projectId, manuscriptId, check!.checkId!, { ...data, expectedVersion: check!.version, expectedDecisionId: check!.decisions.filter(d => d.userId === check!.viewerId).at(-1)?.id ?? null }),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKey, updated);
@@ -169,7 +176,7 @@ export function ManuscriptAttributionDialog({
   const setContributorAsOmitted = (userId: string) => {
     setDirty(true);
     setAcks(prev => prev.filter(a => a.userId !== userId));
-    setProposedAuthors((prev) => prev.filter((a) => a.userId !== userId).map((a,i) => ({ ...a, order: i+1 })));
+    setProposedAuthors((prev) => prev.filter((a) => a.userId !== userId).map((a, i) => ({ ...a, order: i + 1 })));
     setOmittedContributors((prev) => {
       if (prev.some((o) => o.userId === userId)) return prev;
       return [...prev, { userId, justification: "" }];
@@ -394,10 +401,10 @@ export function ManuscriptAttributionDialog({
               </div>
             </section>
 
-            <AttributionAuthorFields authors={proposedAuthors} onAuthors={values => {setProposedAuthors(values);setDirty(true);}} acknowledgements={acks} onAcknowledgements={values=>{setAcks(values);setDirty(true);}} policy={policy} onPolicy={value=>{setPolicy(value);setDirty(true);}} disabled={!canWrite || !check.viewerCanManage || saveMutation.isPending || decideMutation.isPending} />
+            <AttributionAuthorFields authors={proposedAuthors} onAuthors={values => { setProposedAuthors(values); setDirty(true); }} acknowledgements={acks} onAcknowledgements={values => { setAcks(values); setDirty(true); }} policy={policy} onPolicy={value => { setPolicy(value); setDirty(true); }} disabled={!canWrite || !check.viewerCanManage || saveMutation.isPending || decideMutation.isPending} />
             {canWrite && check.viewerCanManage && <Button disabled={!dirty || saveMutation.isPending} onClick={handleSaveDeclaration}>{t("Save Attribution Declaration")}</Button>}
             {dirty && <p role="status" className="text-sm text-muted-foreground">{t("Save changes before confirming or sealing. Material changes require new individual approvals.")}</p>}
-            {(saveMutation.error || decideMutation.error || publishMutation.error) && <div role="alert" className="text-sm text-destructive">{(saveMutation.error || decideMutation.error || publishMutation.error)?.message}<Button variant="outline" onClick={()=>{setDirty(false);void query.refetch();}}>{t("Reload saved declaration")}</Button></div>}
+            {(saveMutation.error || decideMutation.error || publishMutation.error) && <div role="alert" className="text-sm text-destructive">{(saveMutation.error || decideMutation.error || publishMutation.error)?.message}<Button variant="outline" onClick={() => { setDirty(false); void query.refetch(); }}>{t("Reload saved declaration")}</Button></div>}
             <CreditStatement key={check.checkId} projectId={projectId} manuscriptId={manuscriptId} snapshotId={snapshotId} enabled={!dirty && check.readyForInternalSubmission} />
             {/* Section 3: Author Decision & Dispute Action */}
             {check.viewerCanDecide && (
@@ -410,6 +417,22 @@ export function ManuscriptAttributionDialog({
                 </p>
 
                 <div className="space-y-2">
+                  {viewerAuthorEntry?.viewerCanAttachAuthenticatedOrcid && viewerAuthorEntry.viewerAuthenticatedOrcid && (
+                    <label className="flex items-start gap-2 rounded-md border border-border/80 bg-background p-2.5 text-xs">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 shrink-0"
+                        checked={shareOwnOrcid}
+                        onChange={(e) => setShareOwnOrcid(e.target.checked)}
+                      />
+                      <span className="leading-5">
+                        {isVi
+                          ? `Đồng ý đính kèm ORCID iD đã xác thực của tôi (${viewerAuthorEntry.viewerAuthenticatedOrcid}) vào bản chụp bản thảo và bản xuất CRediT này (tùy chọn).`
+                          : `Authorize sharing my authenticated ORCID iD (${viewerAuthorEntry.viewerAuthenticatedOrcid}) on this manuscript snapshot and CRediT statement (optional).`}
+                      </span>
+                    </label>
+                  )}
+
                   <textarea
                     className="w-full text-xs p-2 rounded border bg-background"
                     rows={2}
@@ -424,7 +447,13 @@ export function ManuscriptAttributionDialog({
                       variant="default"
                       disabled={dirty || decideMutation.isPending}
                       onClick={() =>
-                        decideMutation.mutate({ decision: "CONFIRM", note: decisionNote })
+                        decideMutation.mutate({
+                          decision: "CONFIRM",
+                          note: decisionNote,
+                          ...(viewerAuthorEntry?.viewerCanAttachAuthenticatedOrcid
+                            ? { orcidSharingConsent: shareOwnOrcid }
+                            : {}),
+                        })
                       }
                     >
                       <CheckCircle2 className="h-4 w-4 mr-1.5" />

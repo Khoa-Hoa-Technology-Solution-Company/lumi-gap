@@ -4,6 +4,7 @@ import {
   creditRoles,
   inferContributionCategoryFromRoles,
   type ContributionCategoryKey,
+  type ContributorOrcidReference,
   type CreditRole,
   type GlobalPersonalContributionProjectSummary,
   type GlobalPersonalContributionsView,
@@ -14,9 +15,14 @@ import {
   type PersonalAcademicReviewItem,
   type PersonalAdvisorContributionItem,
   type PersonalAllocationHistoryItem,
+  type PersonalContributionAcknowledgement,
+  type PersonalContributionConfirmationScope,
+  type PersonalContributionEvidenceItem,
+  type PersonalContributionExportScope,
   type PersonalContributionHistoryExport,
   type PersonalContributionHistoryItem,
   type PersonalContributionRecord,
+  type PersonalContributionRecordKind,
   type PersonalIntegrityCaseSummary,
   type PersonalManuscriptAttributionItem,
   type PersonalPublicationOutcomeItem,
@@ -119,15 +125,84 @@ function categoryFromActivityType(type: string): ContributionCategoryKey {
 
 function safeEvidenceRefs(raw: unknown): Array<{ kind: string; id: string }> {
   if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
   const out: Array<{ kind: string; id: string }> = [];
   for (const item of raw) {
     if (item && typeof item === "object" && "kind" in item && "id" in item) {
       const kind = String((item as { kind: unknown }).kind);
       const id = String((item as { id: unknown }).id);
-      if (kind && id) out.push({ kind, id });
+      const key = `${kind}:${id}`;
+      if (kind && id && !seen.has(key)) {
+        seen.add(key);
+        out.push({ kind, id });
+      }
     }
   }
   return out;
+}
+
+function safeExternalEvidence(raw: unknown): Array<{ kind: string; url: string; label: string; version?: string }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ kind: string; url: string; label: string; version?: string }> = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as { kind?: unknown; url?: unknown; label?: unknown; version?: unknown };
+    const urlStr = typeof rec.url === "string" ? rec.url.trim() : "";
+    if (!urlStr) continue;
+    try {
+      const parsed = new URL(urlStr);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+      const href = parsed.href;
+      if (seen.has(href)) continue;
+      seen.add(href);
+      out.push({
+        kind: typeof rec.kind === "string" && rec.kind ? rec.kind : "LINK",
+        url: href,
+        label: typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : parsed.hostname,
+        ...(typeof rec.version === "string" && rec.version.trim() ? { version: rec.version.trim() } : {}),
+      });
+    } catch {
+      // Skip malformed external URLs
+    }
+  }
+  return out;
+}
+
+function isConfirmedContributionRecord(item: PersonalContributionRecord): boolean {
+  if (
+    item.confirmationScope === "INDEPENDENT_PEER" ||
+    item.confirmationScope === "AGREEMENT_CONSENT" ||
+    item.confirmationScope === "ATTRIBUTION_CONFIRMATION"
+  ) {
+    return true;
+  }
+  if (item.confirmationScope === "ACTIVITY_RESOLUTION") {
+    return false;
+  }
+  return item.reconciliationState === "ACKNOWLEDGED";
+}
+
+function evidenceKindLabelVi(kind: string): string {
+  const map: Record<string, string> = {
+    TASK: "Nhiệm vụ nghiên cứu",
+    MANUSCRIPT: "Bản thảo nghiên cứu",
+    MANUSCRIPT_SNAPSHOT: "Phiên bản bản thảo",
+    SUBMISSION: "Hồ sơ bản nộp",
+    SUBMISSION_REVISION: "Phiên bản bản nộp",
+    HUMAN_REVIEW: "Bản ghi phản biện học thuật",
+    PAPER: "Tài liệu tham khảo",
+    EVIDENCE: "Minh chứng trích xuất",
+    GAP: "Khoảng trống nghiên cứu",
+    PLAN: "Kế hoạch nghiên cứu",
+    PLAN_REVISION: "Phiên bản kế hoạch",
+    RESEARCH_DECISION: "Quyết định nghiên cứu",
+    SYNTHESIS: "Tổng hợp tài liệu",
+    MENTOR_FEEDBACK: "Góp ý hướng dẫn",
+    MENTOR_AGREEMENT: "Thỏa thuận hướng dẫn",
+    RESULTING_REVISION: "Phiên bản cập nhật sau góp ý",
+  };
+  return map[kind] ?? kind.replaceAll("_", " ");
 }
 
 const VALID_MEANINGFUL_TYPES = [
@@ -147,8 +222,10 @@ export type GlobalPersonalContributionsQuery = {
   projectId?: string;
   role?: string;
   source?: "SYSTEM_RECORDED" | "SELF_DECLARED" | "TEAM_DECLARED" | "MENTOR_RECORDED" | "IMPORTED";
+  recordKind?: PersonalContributionRecordKind;
   status?: PersonalReconciliationState;
   view?: "mine" | "pending" | "saved";
+  exportScope?: PersonalContributionExportScope;
   q?: string;
   from?: string;
   to?: string;
@@ -285,15 +362,29 @@ export const contributionProtectionService = {
         : [[], []];
 
       const proposalIds = allProjectProposals.map(p => p.id);
-      const historicalParticipantRecords = proposalIds.length
-        ? await tx.projectContributionHistory.findMany({
-            where: { proposalId: { in: proposalIds } },
-            select: { proposalId: true, snapshot: true },
-            orderBy: { createdAt: "desc" },
-          })
-        : [];
+      const milestoneIds = [...new Set(allProjectProposals.map(p => p.milestoneId).filter((id): id is string => Boolean(id)))];
+      const [historicalParticipantRecords, milestoneRows] = await Promise.all([
+        proposalIds.length
+          ? tx.projectContributionHistory.findMany({
+              where: { proposalId: { in: proposalIds } },
+              select: { id: true, proposalId: true, action: true, version: true, actorId: true, note: true, snapshot: true, createdAt: true },
+              orderBy: { createdAt: "desc" },
+            })
+          : [],
+        milestoneIds.length
+          ? tx.projectMilestone.findMany({
+              where: { id: { in: milestoneIds }, projectId: project.id },
+              select: { id: true, title: true },
+            })
+          : [],
+      ]);
+      const milestoneMap = new Map(milestoneRows.map(m => [m.id, m.title]));
+      const historyByProposal = new Map<string, typeof historicalParticipantRecords>();
       const historicalRoles = new Map<string, CreditRole[]>();
       for (const record of historicalParticipantRecords) {
+        const list = historyByProposal.get(record.proposalId) ?? [];
+        list.push(record);
+        historyByProposal.set(record.proposalId, list);
         const snapshot = record.snapshot as { participants?: { userId: string; roles?: CreditRole[] }[] };
         const participant = snapshot.participants?.find(person => person.userId === actorRow.id);
         if (participant && !historicalRoles.has(record.proposalId)) {
@@ -372,9 +463,6 @@ export const contributionProtectionService = {
         (isActiveMember || isActiveMentor) && project.status !== "ARCHIVED" && !projectDeleted;
       const canFileReviewRequest = !accountRestricted;
 
-      const reviewerUserIds = [...new Set(allReviewRows.map(r => r.userId))];
-      const reviewerMap = reviewerUserIds.length ? await workspacePeople(tx, reviewerUserIds) : new Map();
-
       const myParticipantByProposal = new Map(myParticipantRows.map(p => [p.proposalId, p]));
       const myProposals = allProjectProposals.filter(
         p =>
@@ -447,7 +535,7 @@ export const contributionProtectionService = {
         });
 
       const accessIds = mentorAccesses.map(a => a.id);
-      const [mentorFeedbackRows, mentorAgreementRows] = accessIds.length
+      const [mentorFeedbackRows, mentorAgreementRows, mentorShareRows] = accessIds.length
         ? await Promise.all([
             tx.mentorFeedback.findMany({
               where: { accessId: { in: accessIds }, authorId: actorRow.id },
@@ -457,8 +545,58 @@ export const contributionProtectionService = {
               where: { accessId: { in: accessIds } },
               orderBy: { createdAt: "desc" },
             }),
+            tx.mentorResourceShare.findMany({
+              where: { accessId: { in: accessIds } },
+              select: { id: true, kind: true, resourceId: true, title: true, revokedAt: true },
+            }),
           ])
-        : [[], []];
+        : [[], [], []];
+      const mentorShareMap = new Map(mentorShareRows.map(s => [s.id, s]));
+
+      const allPeopleIds = [
+        ...new Set([
+          actorRow.id,
+          ...allReviewRows.map(r => r.userId),
+          ...myProposals.map(p => p.proposedById),
+          ...allParticipantRows.map(p => p.userId),
+          ...historicalParticipantRecords.map(h => h.actorId),
+          ...mentorFeedbackRows.map(f => f.handledById).filter((id): id is string => Boolean(id)),
+          ...mentorAgreementRows.map(a => a.proposedById),
+          ...mentorAgreementRows.map(a => a.respondedById).filter((id): id is string => Boolean(id)),
+        ]),
+      ];
+      const peopleMap = allPeopleIds.length ? await workspacePeople(tx, allPeopleIds) : new Map();
+      const actorDisplayName = actorRow.fullName || peopleMap.get(actorRow.id)?.name || "Researcher";
+
+      // Resolve actual artifact titles & availability for work contribution evidence refs (batch, zero N+1)
+      const allWorkEvidenceRefs = myProposals.flatMap(row => safeEvidenceRefs(row.evidenceRefs));
+      const taskRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "TASK").map(r => r.id))];
+      const gapRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "GAP").map(r => r.id))];
+      const decisionRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "RESEARCH_DECISION").map(r => r.id))];
+      const evidenceRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "EVIDENCE").map(r => r.id))];
+      const snapshotRefIds = [...new Set(allWorkEvidenceRefs.filter(r => r.kind === "MANUSCRIPT_SNAPSHOT").map(r => r.id))];
+      const [refTasks, refGaps, refDecisions, refEvidenceItems, refSnapshots] = await Promise.all([
+        taskRefIds.length
+          ? tx.projectTask.findMany({ where: { id: { in: taskRefIds }, projectId: project.id, deletedAt: null }, select: { id: true, title: true, updatedAt: true } })
+          : [],
+        gapRefIds.length
+          ? tx.researchGap.findMany({ where: { id: { in: gapRefIds }, projectId: project.id }, select: { id: true, title: true, updatedAt: true } })
+          : [],
+        decisionRefIds.length
+          ? tx.projectDecision.findMany({ where: { id: { in: decisionRefIds }, projectId: project.id }, select: { id: true, decision: true, createdAt: true } })
+          : [],
+        evidenceRefIds.length
+          ? tx.projectEvidenceItem.findMany({ where: { id: { in: evidenceRefIds }, projectId: project.id }, select: { id: true, claim: true, createdAt: true } })
+          : [],
+        snapshotRefIds.length
+          ? tx.manuscriptSnapshot.findMany({ where: { id: { in: snapshotRefIds }, projectId: project.id }, select: { id: true, label: true, sourceVersion: true, createdAt: true } })
+          : [],
+      ]);
+      const refTaskMap = new Map(refTasks.map(r => [r.id, r]));
+      const refGapMap = new Map(refGaps.map(r => [r.id, r]));
+      const refDecisionMap = new Map(refDecisions.map(r => [r.id, r]));
+      const refEvidenceMap = new Map(refEvidenceItems.map(r => [r.id, r]));
+      const refSnapshotMap = new Map(refSnapshots.map(r => [r.id, r]));
 
       const advisorContributions: PersonalAdvisorContributionItem[] = [
         ...mentorAgreementRows.map(a => ({
@@ -479,7 +617,7 @@ export const contributionProtectionService = {
           status: f.status,
           acknowledgementOrSummary:
             isActiveMember || isActiveMentor
-              ? f.body.slice(0, 240)
+              ? f.body.slice(0, 500)
               : `Recorded ${f.kind.toLowerCase()} guidance (${f.status.toLowerCase()})`,
           resultingRevisionRef: f.resultingRevisionRef ?? null,
           createdAt: f.createdAt.toISOString(),
@@ -630,6 +768,7 @@ export const contributionProtectionService = {
       // 1. Work contributions
       for (const row of myProposals) {
         const myPart = myParticipantByProposal.get(row.id);
+        const proposalParticipants = allParticipantRows.filter(p => p.proposalId === row.id);
         const reviews = allReviewRows.filter(r => r.proposalId === row.id && r.version === row.version);
         const myRoles = (myPart?.roles.length ? myPart.roles : historicalRoles.get(row.id) ?? row.roles) as CreditRole[];
         const myHasResponded = reviews.some(
@@ -644,13 +783,130 @@ export const contributionProtectionService = {
           Boolean(myPart) &&
           !myHasResponded &&
           ["SUBMITTED", "ACCEPTED", "SELF_RECORDED"].includes(row.status);
+
         const refs = safeEvidenceRefs(row.evidenceRefs);
-        const evidenceSources = refs.map(ref => ({
-          kind: ref.kind,
-          id: ref.id,
-          label: `${ref.kind.replaceAll("_", " ")}`,
-          accessible: isActiveMember,
-        }));
+        const workspaceEvidence: PersonalContributionEvidenceItem[] = refs.map(ref => {
+          let label = evidenceKindLabelVi(ref.kind);
+          let versionLabel: string | undefined;
+          let recordedAt: string | null = null;
+          let availableInProject = true;
+          let href: string | undefined;
+
+          if (ref.kind === "TASK") {
+            const found = refTaskMap.get(ref.id);
+            availableInProject = Boolean(found);
+            if (found && !privacyRedacted) label = found.title;
+            if (found) recordedAt = found.updatedAt.toISOString();
+            if (isActiveMember && found) href = `/projects/${encodeURIComponent(project.id)}?tab=tasks`;
+          } else if (ref.kind === "MANUSCRIPT") {
+            const title = draftMap.get(ref.id);
+            availableInProject = Boolean(title);
+            if (title && !privacyRedacted) label = title;
+            if (isActiveMember && title) href = `/projects/${encodeURIComponent(project.id)}?tab=manuscripts`;
+          } else if (ref.kind === "MANUSCRIPT_SNAPSHOT") {
+            const snap = refSnapshotMap.get(ref.id);
+            availableInProject = Boolean(snap);
+            if (snap) {
+              if (!privacyRedacted) label = snap.label;
+              versionLabel = `v${snap.sourceVersion}`;
+              recordedAt = snap.createdAt.toISOString();
+            }
+            if (isActiveMember && snap) href = `/projects/${encodeURIComponent(project.id)}?tab=manuscripts`;
+          } else if (ref.kind === "SUBMISSION") {
+            const sub = submissionMap.get(ref.id);
+            availableInProject = Boolean(sub);
+            if (sub && !privacyRedacted) label = sub.title;
+            if (isActiveMember && sub) href = `/submissions/${encodeURIComponent(sub.id)}`;
+          } else if (ref.kind === "GAP") {
+            const gap = refGapMap.get(ref.id);
+            availableInProject = Boolean(gap);
+            if (gap && !privacyRedacted) label = gap.title;
+            if (gap) recordedAt = gap.updatedAt.toISOString();
+            if (isActiveMember && gap) href = `/projects/${encodeURIComponent(project.id)}?tab=gaps`;
+          } else if (ref.kind === "RESEARCH_DECISION") {
+            const dec = refDecisionMap.get(ref.id);
+            availableInProject = Boolean(dec);
+            if (dec && !privacyRedacted) label = dec.decision.slice(0, 120);
+            if (dec) recordedAt = dec.createdAt.toISOString();
+          } else if (ref.kind === "EVIDENCE") {
+            const ev = refEvidenceMap.get(ref.id);
+            availableInProject = Boolean(ev);
+            if (ev && !privacyRedacted) label = ev.claim.slice(0, 120);
+            if (ev) recordedAt = ev.createdAt.toISOString();
+          }
+
+          const accessible = isActiveMember && availableInProject;
+          return {
+            kind: ref.kind,
+            id: ref.id,
+            label,
+            accessible,
+            ...(versionLabel ? { versionLabel } : {}),
+            ...(recordedAt ? { recordedAt } : {}),
+            relationship: "LINKED_WORKSPACE_ARTIFACT",
+            destinationKind: accessible && href ? "EXACT_RECORD" : "METADATA_ONLY",
+            unavailableReason: !availableInProject
+              ? "Tài liệu gốc không còn tồn tại trong dự án."
+              : !isActiveMember
+                ? "Ngoài phạm vi truy cập không gian dự án hiện tại."
+                : null,
+            ...(accessible && href ? { href } : {}),
+          };
+        });
+
+        const externalLinks: PersonalContributionEvidenceItem[] = !privacyRedacted
+          ? safeExternalEvidence(row.externalEvidence).map((ext, idx) => ({
+              kind: ext.kind,
+              id: `ext:${row.id}:${idx}`,
+              label: ext.label,
+              accessible: true,
+              ...(ext.version ? { versionLabel: ext.version } : {}),
+              relationship: "EXTERNAL_LINK",
+              destinationKind: "EXTERNAL_URL",
+              href: ext.url,
+            }))
+          : [];
+
+        const evidenceSources: PersonalContributionEvidenceItem[] = [...workspaceEvidence, ...externalLinks];
+        const accessibleEvidenceCount = evidenceSources.filter(e => e.accessible).length;
+
+        const independentReview = reviews.find(
+          r =>
+            r.decision === "ACCEPT" &&
+            r.userId !== row.proposedById &&
+            !proposalParticipants.some(p => p.userId === r.userId),
+        );
+        const participantAck = reviews.find(r => r.decision === "ACKNOWLEDGE");
+        const confirmationScope: PersonalContributionConfirmationScope = independentReview
+          ? "INDEPENDENT_PEER"
+          : participantAck
+            ? "PARTICIPANT_ACKNOWLEDGEMENT"
+            : "NONE";
+
+        const acknowledgements: PersonalContributionAcknowledgement[] = reviews.map(r => {
+          const isParticipant = proposalParticipants.some(p => p.userId === r.userId);
+          const scope: PersonalContributionAcknowledgement["scope"] =
+            r.decision === "ACCEPT" && r.userId !== row.proposedById && !isParticipant
+              ? "INDEPENDENT_PEER"
+              : r.decision === "ACKNOWLEDGE"
+                ? isParticipant
+                  ? "SELF"
+                  : "AFFECTED_CONTRIBUTOR"
+                : "UNDETERMINED";
+          return {
+            userId: r.userId,
+            name: peopleMap.get(r.userId)?.name ?? "Thành viên",
+            decision: r.decision,
+            scope,
+            version: r.version,
+            note: privacyRedacted && r.userId !== actorRow.id ? undefined : r.note || undefined,
+            createdAt: r.createdAt.toISOString(),
+          };
+        });
+
+        const historyRows = historyByProposal.get(row.id) ?? [];
+        const trimmedOutcome = row.outcome?.trim() || null;
+        const trimmedEvidenceNote = !privacyRedacted && row.evidence?.trim() ? row.evidence.trim() : null;
 
         unifiedRecords.push({
           id: `work:${row.id}`,
@@ -663,8 +919,14 @@ export const contributionProtectionService = {
           recordKind: "WORK_CONTRIBUTION",
           title: row.title || row.description.slice(0, 120),
           summary: privacyRedacted ? row.description.slice(0, 180) : row.description,
+          outcome: privacyRedacted && trimmedOutcome ? trimmedOutcome.slice(0, 180) : trimmedOutcome,
+          milestoneTitle: row.milestoneId ? (milestoneMap.get(row.milestoneId) ?? null) : null,
+          contributorName: actorDisplayName,
+          recordedByName: peopleMap.get(row.proposedById)?.name ?? null,
           category: resolveCategory(row.category, myRoles),
           workDate: row.workDate.toISOString(),
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
           roles: myRoles,
           sourceKind:
             row.source === "LEGACY"
@@ -677,17 +939,31 @@ export const contributionProtectionService = {
             needsMyAction,
             row.proposedById === actorRow.id && reviews.length === 0,
           ),
+          rawStatus: row.status,
+          confirmationScope,
+          confirmedVersion: confirmationScope !== "NONE" ? row.version : null,
           version: row.version,
-          evidenceCount: Math.max(evidenceSources.length + (row.evidence?.trim() ? 1 : 0), 0),
+          evidenceCount: evidenceSources.length + (trimmedEvidenceNote ? 1 : 0),
+          accessibleEvidenceCount: accessibleEvidenceCount + (trimmedEvidenceNote ? 1 : 0),
           evidenceSources,
-          evidenceAccessRestricted: privacyRedacted && evidenceSources.length > 0,
-          acknowledgements: reviews.map(r => ({
-            userId: r.userId,
-            name: reviewerMap.get(r.userId)?.name ?? "Thành viên",
-            decision: r.decision,
-            note: privacyRedacted && r.userId !== actorRow.id ? undefined : r.note || undefined,
-            createdAt: r.createdAt.toISOString(),
+          evidenceAccessRestricted: evidenceSources.some(e => !e.accessible),
+          acknowledgements,
+          historyEvents: historyRows.slice(0, 15).map(h => ({
+            id: h.id,
+            action: h.action,
+            version: h.version,
+            actorName: peopleMap.get(h.actorId)?.name ?? "Thành viên",
+            note: privacyRedacted && h.actorId !== actorRow.id ? null : h.note,
+            createdAt: h.createdAt.toISOString(),
           })),
+          workContext: {
+            evidenceNote: trimmedEvidenceNote,
+            participants: proposalParticipants.map(p => ({
+              userId: p.userId,
+              name: peopleMap.get(p.userId)?.name ?? "Thành viên",
+              roles: p.roles as CreditRole[],
+            })),
+          },
           manuscriptContext: latestPubStatus
             ? { title: project.title, publicationStatus: latestPubStatus }
             : undefined,
@@ -705,10 +981,14 @@ export const contributionProtectionService = {
       }
 
       const agreementById = new Map(mentorAgreementRows.map(a => [a.id, a]));
+      const feedbackById = new Map(mentorFeedbackRows.map(f => [f.id, f]));
       // 2. Advisor contributions (Agreements & Feedback)
       for (const adv of advisorContributions) {
         const isAgreement = adv.recordType === "AGREEMENT";
         const rawAgreement = isAgreement ? agreementById.get(adv.id) : undefined;
+        const rawFeedback = !isAgreement ? feedbackById.get(adv.id) : undefined;
+        const sharedResource = rawFeedback?.shareId ? mentorShareMap.get(rawFeedback.shareId) : undefined;
+
         const agreementNeedsMyAction = Boolean(
           isAgreement &&
             rawAgreement &&
@@ -723,8 +1003,20 @@ export const contributionProtectionService = {
             !projectDeleted &&
             (adv.status === "PROPOSED" || adv.status === "PENDING"),
         );
+
+        // Distinguish accepted scholarly agreement/feedback from resolved activity (RESOLVED != independent scholarly credit)
+        const confirmationScope: PersonalContributionConfirmationScope = isAgreement
+          ? adv.status === "ACCEPTED"
+            ? "AGREEMENT_CONSENT"
+            : "NONE"
+          : adv.status === "ACCEPTED"
+            ? "PARTICIPANT_ACKNOWLEDGEMENT"
+            : adv.status === "RESOLVED"
+              ? "ACTIVITY_RESOLUTION"
+              : "NONE";
+
         const state: PersonalReconciliationState =
-          adv.status === "ACCEPTED" || adv.status === "RESOLVED"
+          adv.status === "ACCEPTED"
             ? "ACKNOWLEDGED"
             : adv.status === "REJECTED"
               ? "DISPUTED"
@@ -733,6 +1025,83 @@ export const contributionProtectionService = {
                 : projectDeleted
                   ? "HISTORICAL"
                   : "RECORDED";
+
+        const acknowledgements: PersonalContributionAcknowledgement[] = [];
+        if (rawAgreement?.respondedById && rawAgreement.respondedAt) {
+          acknowledgements.push({
+            userId: rawAgreement.respondedById,
+            name: peopleMap.get(rawAgreement.respondedById)?.name ?? "Thành viên dự án",
+            decision: rawAgreement.status,
+            scope: "AGREEMENT_PARTY",
+            version: 1,
+            note: rawAgreement.note || undefined,
+            createdAt: rawAgreement.respondedAt.toISOString(),
+          });
+        }
+        if (rawFeedback?.handledById && rawFeedback.handledAt) {
+          acknowledgements.push({
+            userId: rawFeedback.handledById,
+            name: peopleMap.get(rawFeedback.handledById)?.name ?? "Thành viên dự án",
+            decision: rawFeedback.status,
+            scope: "FEEDBACK_HANDLER",
+            version: rawFeedback.version,
+            note: !privacyRedacted && rawFeedback.response?.trim() ? rawFeedback.response.trim() : undefined,
+            createdAt: rawFeedback.handledAt.toISOString(),
+          });
+        }
+
+        const evidenceSources: PersonalContributionEvidenceItem[] = [];
+        if (isAgreement && rawAgreement) {
+          evidenceSources.push({
+            kind: "MENTOR_AGREEMENT",
+            id: rawAgreement.id,
+            label: "Bản ghi thỏa thuận hướng dẫn",
+            accessible: canViewWorkspace,
+            recordedAt: rawAgreement.createdAt.toISOString(),
+            excerpt: rawAgreement.acknowledgement.slice(0, 220),
+            relationship: "PRIMARY_SOURCE",
+            destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : "METADATA_ONLY",
+            ...(canViewWorkspace
+              ? { href: `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=contributions` }
+              : {}),
+          });
+        } else if (rawFeedback) {
+          evidenceSources.push({
+            kind: "MENTOR_FEEDBACK",
+            id: rawFeedback.id,
+            label: sharedResource?.title
+              ? `${advisorFeedbackTitle(rawFeedback.kind)} · ${sharedResource.title}`
+              : `${advisorFeedbackTitle(rawFeedback.kind)} (kênh cố vấn)`,
+            accessible: canViewWorkspace,
+            versionLabel: `v${rawFeedback.version}`,
+            recordedAt: rawFeedback.createdAt.toISOString(),
+            excerpt: canViewWorkspace ? rawFeedback.body.slice(0, 220) : null,
+            relationship: "RELATED_CONVERSATION",
+            destinationKind: canViewWorkspace ? "RELATED_CONVERSATION" : "METADATA_ONLY",
+            ...(canViewWorkspace
+              ? {
+                  href: `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=chat&channel=mentors&feedbackId=${encodeURIComponent(rawFeedback.id)}`,
+                }
+              : {}),
+          });
+          if (rawFeedback.resultingRevisionRef?.trim()) {
+            evidenceSources.push({
+              kind: "RESULTING_REVISION",
+              id: rawFeedback.resultingRevisionRef.trim(),
+              label: `Phiên bản cập nhật sau góp ý: ${rawFeedback.resultingRevisionRef.trim()}`,
+              accessible: canViewWorkspace,
+              versionLabel: rawFeedback.resultingRevisionRef.trim(),
+              relationship: "RESULTING_ARTIFACT",
+              destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : "METADATA_ONLY",
+              ...(canViewWorkspace
+                ? { href: `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=overview` }
+                : {}),
+            });
+          }
+        }
+
+        const accessibleEvidenceCount = evidenceSources.filter(e => e.accessible).length;
+
         unifiedRecords.push({
           id: `advisor:${adv.recordType.toLowerCase()}:${adv.id}`,
           sourceRecordId: adv.id,
@@ -746,27 +1115,61 @@ export const contributionProtectionService = {
             ? "Thỏa thuận ghi nhận vai trò hướng dẫn"
             : advisorFeedbackTitle(adv.kind),
           summary: adv.acknowledgementOrSummary,
+          outcome: rawFeedback?.response?.trim() || null,
+          contributorName: actorDisplayName,
+          recordedByName: rawAgreement
+            ? (peopleMap.get(rawAgreement.proposedById)?.name ?? null)
+            : actorDisplayName,
           category: "WRITING_REVISION",
           workDate: adv.createdAt,
+          createdAt: adv.createdAt,
+          updatedAt:
+            rawAgreement?.respondedAt?.toISOString() ??
+            rawFeedback?.handledAt?.toISOString() ??
+            adv.createdAt,
           roles: adv.creditRoles,
           suggestedRoles: !isAgreement && adv.creditRoles.length === 0 ? ["SUPERVISION"] : undefined,
           sourceKind: "MENTOR_RECORDED",
           reconciliationState: state,
-          version: 1,
-          evidenceCount: adv.resultingRevisionRef ? 2 : 1,
-          evidenceSources: [
-            {
-              kind: isAgreement ? "MENTOR_AGREEMENT" : "MENTOR_FEEDBACK",
-              id: adv.id,
-              label: isAgreement ? "Thỏa thuận ghi nhận hướng dẫn" : advisorFeedbackTitle(adv.kind),
-              accessible: canViewWorkspace,
-              ...(canViewWorkspace
-                ? { href: `/mentor-workspace?view=project&projectId=${encodeURIComponent(project.id)}&tab=chat&channel=mentors` }
-                : {}),
-            },
-          ],
-          evidenceAccessRestricted: !canViewWorkspace,
-          acknowledgements: [],
+          rawStatus: adv.status,
+          confirmationScope,
+          confirmedVersion: confirmationScope !== "NONE" ? (rawFeedback?.version ?? 1) : null,
+          version: rawFeedback?.version ?? 1,
+          evidenceCount: evidenceSources.length,
+          accessibleEvidenceCount,
+          evidenceSources,
+          evidenceAccessRestricted: !canViewWorkspace && evidenceSources.length > 0,
+          acknowledgements,
+          ...(rawFeedback
+            ? {
+                advisorFeedbackContext: {
+                  kind: rawFeedback.kind,
+                  status: rawFeedback.status,
+                  shareId: rawFeedback.shareId ?? null,
+                  shareTitle: sharedResource?.title ?? null,
+                  resultingRevisionRef: rawFeedback.resultingRevisionRef ?? null,
+                  response: !privacyRedacted && rawFeedback.response?.trim() ? rawFeedback.response.trim() : null,
+                  handledAt: rawFeedback.handledAt?.toISOString() ?? null,
+                  handledByName: rawFeedback.handledById
+                    ? (peopleMap.get(rawFeedback.handledById)?.name ?? null)
+                    : null,
+                },
+              }
+            : {}),
+          ...(rawAgreement
+            ? {
+                advisorAgreementContext: {
+                  status: rawAgreement.status,
+                  acknowledgement: rawAgreement.acknowledgement,
+                  note: rawAgreement.note?.trim() || null,
+                  proposedByName: peopleMap.get(rawAgreement.proposedById)?.name ?? null,
+                  respondedByName: rawAgreement.respondedById
+                    ? (peopleMap.get(rawAgreement.respondedById)?.name ?? null)
+                    : null,
+                  respondedAt: rawAgreement.respondedAt?.toISOString() ?? null,
+                },
+              }
+            : {}),
           waitingOnOthers,
           needsMyAction: agreementNeedsMyAction,
           canViewWorkspace,
@@ -792,14 +1195,46 @@ export const contributionProtectionService = {
           : undefined;
         const commentExcerpt =
           canOpenReview && rawReview?.overallComment?.trim()
-            ? rawReview.overallComment.trim().slice(0, 260)
+            ? rawReview.overallComment.trim().slice(0, 600)
+            : null;
+        const keyStrengths =
+          canOpenReview && rawReview?.keyStrengths?.trim()
+            ? rawReview.keyStrengths.trim().slice(0, 400)
+            : null;
+        const keyConcerns =
+          canOpenReview && rawReview?.keyConcerns?.trim()
+            ? rawReview.keyConcerns.trim().slice(0, 400)
             : null;
         const assessmentText = assessmentSummaryVi(rev.overallAssessment);
-        const summaryParts = [
-          privacyRedacted ? `Bản thảo nghiên cứu${revisionNumber ? ` (Phiên bản v${revisionNumber})` : ""}` : `${rev.submissionTitle}${revisionNumber ? ` · Phiên bản v${revisionNumber}` : ""}`,
-          assessmentText ? `Kết luận đánh giá: ${assessmentText}` : null,
-          commentExcerpt ? `Tóm tắt nhận xét: ${commentExcerpt}` : null,
-        ].filter(Boolean);
+        const reviewEvidence: PersonalContributionEvidenceItem[] = [
+          {
+            kind: "HUMAN_REVIEW",
+            id: rev.id,
+            label: `Bản ghi phản biện học thuật · Vòng ${rev.roundNumber}`,
+            versionLabel: revisionNumber ? `Bản thảo v${revisionNumber}` : undefined,
+            roundLabel: `Vòng ${rev.roundNumber}`,
+            recordedAt: rev.submittedAt ?? rawReview?.createdAt.toISOString() ?? null,
+            excerpt: commentExcerpt ? commentExcerpt.slice(0, 180) : null,
+            accessible: canOpenReview,
+            relationship: "PRIMARY_SOURCE",
+            destinationKind: canOpenReview ? "EXACT_REVIEW" : "METADATA_ONLY",
+            ...(exactReviewHref ? { href: exactReviewHref } : {}),
+          },
+          ...(revisionNumber && rawReview
+            ? [
+                {
+                  kind: "SUBMISSION_REVISION",
+                  id: rawReview.revisionId,
+                  label: privacyRedacted ? `Phiên bản bản thảo v${revisionNumber}` : `${rev.submissionTitle} (v${revisionNumber})`,
+                  versionLabel: `v${revisionNumber}`,
+                  accessible: canOpenReview,
+                  relationship: "REVIEWED_REVISION" as const,
+                  destinationKind: canOpenReview ? ("EXACT_REVIEW" as const) : ("METADATA_ONLY" as const),
+                  ...(exactReviewHref ? { href: exactReviewHref } : {}),
+                },
+              ]
+            : []),
+        ];
         unifiedRecords.push({
           id: `review:${rev.id}`,
           sourceRecordId: rev.id,
@@ -810,37 +1245,26 @@ export const contributionProtectionService = {
           membershipStatus,
           recordKind: "ACADEMIC_REVIEW",
           title: `Phản biện bản thảo · Vòng ${rev.roundNumber}`,
-          summary: summaryParts.join("\n"),
+          summary: commentExcerpt ?? assessmentText ?? (privacyRedacted ? "Đã nộp bản phản biện học thuật." : `Phản biện bản thảo ${rev.submissionTitle}`),
+          outcome: assessmentText,
+          contributorName: actorDisplayName,
+          recordedByName: actorDisplayName,
           category: "WRITING_REVISION",
           workDate: rev.submittedAt ?? new Date().toISOString(),
+          createdAt: rawReview?.createdAt.toISOString() ?? rev.submittedAt ?? new Date().toISOString(),
+          updatedAt: rawReview?.updatedAt.toISOString() ?? rev.submittedAt ?? new Date().toISOString(),
           roles: [],
           suggestedRoles: ["WRITING_REVIEW_EDITING"],
           sourceKind: "SYSTEM_RECORDED",
           reconciliationState: projectDeleted ? "HISTORICAL" : "RECORDED",
-          version: rev.roundNumber,
-          evidenceCount: revisionNumber ? 2 : 1,
-          evidenceSources: [
-            {
-              kind: "HUMAN_REVIEW",
-              id: rev.id,
-              label: `Bản ghi phản biện học thuật · Vòng ${rev.roundNumber}`,
-              versionLabel: revisionNumber ? `Bản thảo v${revisionNumber} · Vòng ${rev.roundNumber}` : `Vòng ${rev.roundNumber}`,
-              accessible: canOpenReview,
-              ...(exactReviewHref ? { href: exactReviewHref } : {}),
-            },
-            ...(revisionNumber && rawReview
-              ? [
-                  {
-                    kind: "SUBMISSION_REVISION",
-                    id: rawReview.revisionId,
-                    label: privacyRedacted ? `Phiên bản bản thảo v${revisionNumber}` : `${rev.submissionTitle} (v${revisionNumber})`,
-                    versionLabel: `v${revisionNumber}`,
-                    accessible: canOpenReview,
-                    ...(exactReviewHref ? { href: exactReviewHref } : {}),
-                  },
-                ]
-              : []),
-          ],
+          rawStatus: rev.status,
+          confirmationScope: "NONE",
+          confirmedVersion: null,
+          // Keep record version separate from review round number (stored in reviewContext.roundNumber)
+          version: 1,
+          evidenceCount: reviewEvidence.length,
+          accessibleEvidenceCount: reviewEvidence.filter(e => e.accessible).length,
+          evidenceSources: reviewEvidence,
           evidenceAccessRestricted: !canOpenReview,
           acknowledgements: [],
           manuscriptContext: {
@@ -855,8 +1279,11 @@ export const contributionProtectionService = {
             revisionNumber,
             roundNumber: rev.roundNumber,
             overallAssessment: rev.overallAssessment ?? null,
+            recommendation: rawReview?.recommendation ?? null,
             reviewStatus: rev.status,
             commentExcerpt,
+            keyStrengths,
+            keyConcerns,
             submittedAt: rev.submittedAt ?? new Date().toISOString(),
           },
           waitingOnOthers: false,
@@ -870,6 +1297,7 @@ export const contributionProtectionService = {
 
       // 4. Manuscript Attribution records
       for (const attr of manuscriptAttributions) {
+        const myDecisionRow = decisionByCheck.get(attr.checkId);
         const recState: PersonalReconciliationState =
           attr.myDecision === "DISPUTE" || attr.attributionStatus === "DISPUTED"
             ? "DISPUTED"
@@ -880,6 +1308,19 @@ export const contributionProtectionService = {
                 : attr.needsMyConfirmation
                   ? "PENDING_RESPONSE"
                   : "RECORDED";
+        const attrAcknowledgements: PersonalContributionAcknowledgement[] = myDecisionRow
+          ? [
+              {
+                userId: actorRow.id,
+                name: actorDisplayName,
+                decision: myDecisionRow.decision,
+                scope: "ATTRIBUTION_CONFIRMATION",
+                version: attr.version,
+                note: myDecisionRow.note || undefined,
+                createdAt: myDecisionRow.createdAt.toISOString(),
+              },
+            ]
+          : [];
         unifiedRecords.push({
           id: `attribution:${attr.checkId}`,
           sourceRecordId: attr.checkId,
@@ -892,27 +1333,49 @@ export const contributionProtectionService = {
           title: `Rà soát ghi nhận bản thảo: ${privacyRedacted ? "Bản thảo dự án" : attr.manuscriptTitle}`,
           summary:
             attr.omissionJustification ??
-            `Phiên bản ${attr.snapshotLabel} (v${attr.version})`,
+            `Xác nhận phân loại ghi nhận cho phiên bản ${attr.snapshotLabel} (v${attr.version})`,
+          outcome: null,
+          contributorName: actorDisplayName,
           category: "WRITING_REVISION",
           workDate: attr.updatedAt,
+          createdAt: attr.updatedAt,
+          updatedAt: myDecisionRow?.createdAt.toISOString() ?? attr.updatedAt,
           roles: attr.myRoles,
           sourceKind: "TEAM_DECLARED",
           reconciliationState: recState,
+          rawStatus: attr.attributionStatus,
+          confirmationScope:
+            attr.myDecision === "CONFIRM" || attr.attributionStatus === "VERIFIED"
+              ? "ATTRIBUTION_CONFIRMATION"
+              : "NONE",
+          confirmedVersion:
+            attr.myDecision === "CONFIRM" || attr.attributionStatus === "VERIFIED"
+              ? attr.version
+              : null,
           version: attr.version,
           evidenceCount: 1,
+          accessibleEvidenceCount: canViewWorkspace ? 1 : 0,
           evidenceSources: [
             {
               kind: "MANUSCRIPT_SNAPSHOT",
               id: attr.snapshotId,
               label: attr.snapshotLabel,
+              versionLabel: `v${attr.version}`,
+              recordedAt: attr.updatedAt,
               accessible: canViewWorkspace,
+              relationship: "PRIMARY_SOURCE",
+              destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : "METADATA_ONLY",
+              ...(canViewWorkspace
+                ? { href: `/projects/${encodeURIComponent(project.id)}?tab=manuscripts` }
+                : {}),
             },
           ],
           evidenceAccessRestricted: !canViewWorkspace,
-          acknowledgements: [],
+          acknowledgements: attrAcknowledgements,
           manuscriptContext: {
             manuscriptId: attr.manuscriptId,
             snapshotId: attr.snapshotId,
+            snapshotLabel: attr.snapshotLabel,
             title: privacyRedacted ? "Bản thảo dự án" : attr.manuscriptTitle,
             classification: attr.myClassification,
             attributionStatus: attr.attributionStatus,
@@ -939,21 +1402,33 @@ export const contributionProtectionService = {
           membershipStatus,
           recordKind: "SYSTEM_ACTIVITY",
           title: act.title,
-          summary: `Ghi nhận tự động từ ${act.sourceKind.toLowerCase()} (${act.evidenceCount} dấu vết liên quan)`,
+          summary: `Ghi nhận tự động từ ${evidenceKindLabelVi(act.sourceKind).toLowerCase()} (${act.evidenceCount} dấu vết liên quan)`,
+          outcome: null,
+          contributorName: actorDisplayName,
+          recordedByName: actorDisplayName,
           category: act.category,
           workDate: act.occurredAt,
+          createdAt: act.occurredAt,
+          updatedAt: act.occurredAt,
           roles: [],
           suggestedRoles: suggestedCreditRoles(act.type),
           sourceKind: "SYSTEM_RECORDED",
           reconciliationState: projectDeleted ? "HISTORICAL" : "RECORDED",
+          rawStatus: "RECORDED",
+          confirmationScope: "NONE",
+          confirmedVersion: null,
           version: 1,
           evidenceCount: act.evidenceCount,
+          accessibleEvidenceCount: canViewWorkspace ? act.evidenceCount : 0,
           evidenceSources: [
             {
               kind: act.sourceKind,
               id: act.sourceId,
               label: act.title,
+              recordedAt: act.occurredAt,
               accessible: canViewWorkspace,
+              relationship: "PRIMARY_SOURCE",
+              destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : "METADATA_ONLY",
             },
           ],
           evidenceAccessRestricted: !canViewWorkspace,
@@ -1146,6 +1621,8 @@ export const contributionProtectionService = {
     const summary = {
       recordedWorkCount: allItems.length,
       acknowledgedCount: allItems.filter(i => i.reconciliationState === "ACKNOWLEDGED").length,
+      independentConfirmedCount: allItems.filter(isConfirmedContributionRecord).length,
+      waitingOnOthersCount: allItems.filter(i => Boolean(i.waitingOnOthers)).length,
       needsMyResponseCount:
         allItems.filter(i => i.needsMyAction).length +
         allCases.filter(c => !["RESOLVED", "CLOSED"].includes(c.status) && c.myRole === "RESPONDENT").length,
@@ -1153,12 +1630,15 @@ export const contributionProtectionService = {
     };
 
     const view = query.view ?? "mine";
+    const exportScope: PersonalContributionExportScope = query.exportScope ?? "FULL_HISTORY";
     const qLower = query.q?.trim().toLowerCase() ?? "";
     const fromTime = query.from ? new Date(query.from).getTime() : null;
     const toTime = query.to ? new Date(query.to).getTime() : null;
 
     const filtered = allItems.filter(item => {
+      if (exportScope === "CONFIRMED_ONLY" && !isConfirmedContributionRecord(item)) return false;
       if (query.projectId && item.projectId !== query.projectId) return false;
+      if (query.recordKind && item.recordKind !== query.recordKind) return false;
       if (view === "pending" && !item.needsMyAction) return false;
       if (
         view === "saved" &&
@@ -1179,11 +1659,34 @@ export const contributionProtectionService = {
       if (fromTime && !Number.isNaN(fromTime) && new Date(item.workDate).getTime() < fromTime) return false;
       if (toTime && !Number.isNaN(toTime) && new Date(item.workDate).getTime() > toTime) return false;
       if (qLower) {
-        const hay = `${item.title} ${item.summary} ${item.projectTitle} ${item.roles.join(" ")}`.toLowerCase();
+        const hay = `${item.title} ${item.summary} ${item.outcome ?? ""} ${item.projectTitle} ${item.roles.join(" ")}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
     });
+
+    // Attach authenticated ORCID identity metadata (read-only, respects visibility/self-ownership; never write-back)
+    const orcidLink = await db.academicIdentityLink.findFirst({
+      where: {
+        userId: actorRow.id,
+        provider: "ORCID",
+        verificationStatus: "PROVIDER_CONNECTED",
+      },
+      select: { identifier: true, profileUrl: true, visibility: true },
+    });
+    const orcidProfileUrl = orcidLink?.profileUrl ?? null;
+    const isOrcidSandbox = Boolean(orcidProfileUrl?.startsWith("https://sandbox.orcid.org/"));
+    const orcidRef: ContributorOrcidReference | undefined =
+      orcidLink?.identifier && orcidLink.visibility !== "PRIVATE"
+        ? {
+            identifier: orcidLink.identifier,
+            profileUrl:
+              orcidProfileUrl ??
+              `${isOrcidSandbox ? "https://sandbox.orcid.org" : "https://orcid.org"}/${orcidLink.identifier}`,
+            authenticated: true,
+            environment: isOrcidSandbox ? "SANDBOX" : "PRODUCTION",
+          }
+        : undefined;
 
     const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
     const total = filtered.length;
@@ -1196,6 +1699,8 @@ export const contributionProtectionService = {
       userId: actorRow.id,
       userName: actorRow.fullName || "Researcher",
       accountRestricted,
+      ...(orcidRef ? { orcid: orcidRef } : {}),
+      exportScope,
       summary,
       projects: projects.sort((a, b) => b.recordCount - a.recordCount || a.title.localeCompare(b.title)),
       items,

@@ -450,7 +450,21 @@ export const reviewRequestService = {
       if (legacy) await tx.projectTask.updateMany({ where: { projectId: submission.projectId, assigneeId: reviewer.id, targetKind: "submission", targetId: submission.id, title: { startsWith: "Cần góp ý bản thảo" }, status: { not: "DONE" } }, data: { status: "DONE", completedAt: new Date(), completedById: actor.id } });
       await tx.submission.update({ where: { id: submission.id }, data: { status: "under_review" } });
       await markArtifactReviewing(tx, submission, actor.id);
-      const notification = await createReviewNotification({ userId: reviewer.id, title: "New academic review request", message: `${actor.fullName} invited you to review “${submission.title}”.`, type: "REVIEW_REQUESTED", targetKind: "review_request", targetId: request.id, eventKey: `REVIEW_REQUEST_CREATED:${request.id}` }, tx);
+      const notification = await createReviewNotification({
+        userId: reviewer.id,
+        title: "New academic review request",
+        message: `${actor.fullName} invited you to review “${submission.title}”.`,
+        type: "REVIEW_REQUESTED",
+        targetKind: "review_request",
+        targetId: request.id,
+        eventKey: `REVIEW_REQUEST_CREATED:${request.id}`,
+        emailStatus: "PENDING",
+        emailPayload: {
+          event: mentorGuidance ? "MENTOR_FEEDBACK_REQUESTED" : "REVIEW_REQUESTED",
+          requestId: request.id,
+          mentorGuidance,
+        },
+      }, tx);
       return { request, assignment, notification };
     });
     await Promise.all([
@@ -552,7 +566,17 @@ export const reviewRequestService = {
     if (!changed) return;
     await Promise.all([
       auditService.log("REVIEW_REQUEST_ACCEPTED", { userId: actor.id, targetTableName: "review_requests", targetRecordId: request.id }),
-      createReviewNotification({ userId: request.requesterId, title: "Review request accepted", message: `${actor.fullName} accepted your academic review request.`, type: "REVIEW_REQUEST_ACCEPTED", targetKind: "review_request", targetId: request.id }),
+      createReviewNotification({
+        userId: request.requesterId,
+        title: "Review request accepted",
+        message: `${actor.fullName} accepted your academic review request.`,
+        type: "REVIEW_REQUEST_ACCEPTED",
+        targetKind: "review_request",
+        targetId: request.id,
+        eventKey: `REVIEW_REQUEST_ACCEPTED:${request.id}:${request.requesterId}`,
+        emailStatus: "PENDING",
+        emailPayload: { event: "REVIEW_REQUEST_ACCEPTED", requestId: request.id },
+      }),
     ]);
   },
 
@@ -624,6 +648,9 @@ export const reviewRequestService = {
         type: "REVIEW_REQUEST_ACCEPTED",
         targetKind: "review_request",
         targetId: created.request.id,
+        eventKey: `REVIEW_REQUEST_ACCEPTED:${created.request.id}:${invitation.requesterId}`,
+        emailStatus: "PENDING",
+        emailPayload: { event: "REVIEW_REQUEST_ACCEPTED", requestId: created.request.id },
       }),
     ]);
     return summary(created.request);
@@ -666,7 +693,12 @@ export const reviewRequestService = {
         userId: request.requesterId,
         title: withdrawing ? "Reviewer withdrew" : "Review request declined",
         message: withdrawing ? `${actor.fullName} withdrew from the review. You can invite another reviewer.` : `${actor.fullName} declined the review request.`,
-        type: "REVIEW_REQUEST_DECLINED", targetKind: "review_request", targetId: request.id,
+        type: "REVIEW_REQUEST_DECLINED",
+        targetKind: "review_request",
+        targetId: request.id,
+        eventKey: `REVIEW_REQUEST_DECLINED:${request.id}:${request.requesterId}`,
+        emailStatus: "PENDING",
+        emailPayload: { event: "REVIEW_REQUEST_DECLINED", requestId: request.id },
       }),
     ]);
   },
@@ -783,7 +815,21 @@ export const reviewRequestService = {
       await tx.reviewerAssignment.update({ where: { id: assignment.id }, data: { status: "accepted", completedAt: null, artifactRevisionId: revised.id } });
       await tx.submission.updateMany({ where: { id: submission.id, currentRevisionNumber: { lt: revised.revisionNumber } }, data: { currentRevisionId: revised.id, currentRevisionNumber: revised.revisionNumber } });
       await refreshSubmissionReviewStatus(tx, submission.id);
-      pendingNotifications.push(await createReviewNotification({ userId: assignment.reviewerId, title: "Revision resubmitted", message: "A revised version of the assigned artifact is ready for review.", type: "REVISION_RESUBMITTED", targetKind: "review_request", targetId: request.id, eventKey: `REVISION_RESUBMITTED:${request.id}:${revised.id}` }, tx));
+      pendingNotifications.push(await createReviewNotification({
+        userId: assignment.reviewerId,
+        title: "Revision resubmitted",
+        message: "A revised version of the assigned artifact is ready for review.",
+        type: "REVISION_RESUBMITTED",
+        targetKind: "review_request",
+        targetId: request.id,
+        eventKey: `REVISION_RESUBMITTED:${request.id}:${revised.id}`,
+        emailStatus: "PENDING",
+        emailPayload: {
+          event: "REVISION_RESUBMITTED",
+          requestId: request.id,
+          revisionNumber: revised.revisionNumber,
+        },
+      }, tx));
       return revised;
     });
     if (replayed) return;

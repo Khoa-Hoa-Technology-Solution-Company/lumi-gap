@@ -92,8 +92,15 @@ export interface ResearchContributionRecord {
   link: ContributionArtifactLink | null; suggestedRoles: CreditRole[]; declaredRoles: CreditRole[];
   status: string; evidence: string;
 }
+export interface ContributorOrcidReference {
+  identifier: string;
+  profileUrl: string;
+  authenticated: boolean;
+  environment: "PRODUCTION" | "SANDBOX";
+}
 export interface ResearchContributionProfile extends WorkspacePerson {
   participantKind: "MEMBER" | "MENTOR"; recordCount: number; suggestedRoles: CreditRole[];
+  orcid?: ContributorOrcidReference;
 }
 export interface ResearchContributionResult extends WorkspacePage<ResearchContributionRecord> {
   profiles: ResearchContributionProfile[];
@@ -104,7 +111,7 @@ export interface ContributionStatement {
   generatedAt?: string; draftStatement?: string; consensusScope?: "DECLARED_CONTRIBUTIONS_ONLY";
   recordVersions?: { id: string; version: number | null; status: string }[];
   scopeKey: string; statement: string | null; ready: boolean; pendingCount: number;
-  contributors: { userId: string; name: string; roles: CreditRole[] }[];
+  contributors: { userId: string; name: string; roles: CreditRole[]; orcid?: ContributorOrcidReference }[];
   /** CRediT agreement never determines author eligibility or ordering. */
   determinesAuthorship: false;
 }

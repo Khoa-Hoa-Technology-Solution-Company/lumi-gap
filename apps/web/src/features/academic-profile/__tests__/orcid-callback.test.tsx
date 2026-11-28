@@ -24,7 +24,10 @@ it("completes once under StrictMode, strips secrets from the URL and refreshes t
   pending(); const invalidate = vi.spyOn(cache, "invalidateQueries"); await mount();
   expect(mocks.complete).toHaveBeenCalledTimes(1); expect(mocks.complete).toHaveBeenCalledWith({ state, code: "temporary-code" });
   expect(window.location.search).toBe(""); expect(sessionStorage.getItem(orcidPendingKey)).toBeNull(); expect(invalidate).toHaveBeenCalledWith({ queryKey: ["academic-profile"] });
-  expect(host.textContent).toContain("ORCID connected."); expect(host.textContent).not.toContain("temporary-code"); expect(host.querySelector('a')?.getAttribute('href')).toBe('/profile');
+  expect(host.textContent).toContain("ORCID connected."); expect(host.textContent).not.toContain("temporary-code");
+  const links = [...host.querySelectorAll('a')].map(anchor => anchor.getAttribute('href'));
+  expect(links).toContain('/profile?tab=academic&orcidImport=1');
+  expect(links).toContain('/profile?tab=academic');
 });
 it.each(["other-user", "expired", "missing", "logged-out"])("rejects %s browser state before calling the server", async condition => {
   if (condition !== "missing") pending(condition === "other-user" ? "another" : "viewer", condition === "expired" ? Date.now() - 600001 : Date.now());

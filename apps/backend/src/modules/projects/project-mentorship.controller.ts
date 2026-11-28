@@ -51,7 +51,11 @@ export const academicSearchSchema = z.object({
   area: z.string().trim().max(120).optional(), interest: z.string().trim().max(120).optional(),
   specialization: z.string().trim().max(120).optional(), technology: z.string().trim().max(120).optional(),
   position: z.string().trim().max(160).optional(),
+  availability: z.enum(["all", "accepting"]).optional(),
   view: z.enum(["all", "incoming", "outgoing", "active", "history"]).optional(),
+  historyCategory: z.enum(["all", "requests", "relationships"]).optional(),
+  historyOutcome: z.enum(["ACCEPTED", "DECLINED", "CANCELLED", "CANCELED_BY_PROJECT", "EXPIRED", "CLOSED_CAPACITY_REACHED", "SUPERSEDED"]).optional(),
+  historyDirection: z.enum(["PROJECT_TO_LECTURER", "LECTURER_TO_PROJECT"]).optional(),
 }).strict();
 export const mentorshipOfferSchema = requestBody.omit({ mentorUserId: true, access: true, candidateId: true, expectedPlanVersion: true, dossier: true, applicationId: true, expectedApplicationVersion: true }).refine(hasContent, "Add a message or an attachment to your invitation");
 

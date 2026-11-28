@@ -29,10 +29,12 @@ async function submit(times = 1) { await act(async () => { for (let i = 0; i < t
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); host = document.createElement("div"); document.body.append(host); root = createRoot(host); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: 3 } } }); });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); vi.unstubAllGlobals(); });
 
-it("shows an email-specific 409 and preserves name, email and password", async () => {
+it("shows an email-specific 409 once inline without firing a duplicate toast and preserves name, email and password", async () => {
   mocks.register.mockRejectedValue({ response: { status: 409, data: { error: { message: "Email already registered" } } } });
   await mount(); await fill(); await submit();
-  expect(host.textContent).toContain("This email already has an account. Sign in or reset your password.");
+  const matches = host.textContent?.match(/This email already has an account\. Sign in or reset your password\./g) ?? [];
+  expect(matches).toHaveLength(1);
+  expect(mocks.toastError).not.toHaveBeenCalled();
   expect(host.querySelector<HTMLInputElement>('input[name="password"]')?.value).toBe("SyntheticTest@123");
   expect(host.querySelector<HTMLInputElement>('input[name="fullName"]')?.value).toBe("Synthetic Registration");
   expect(mocks.register).toHaveBeenCalledTimes(1); expect(mocks.setAuth).not.toHaveBeenCalled();
@@ -42,13 +44,15 @@ it("shows a recoverable server error instead of raw Internal server error or an 
   await mount(); await fill(); await submit();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Your details are still here.");
   expect(host.textContent).not.toContain("Internal server error"); expect(mocks.register).toHaveBeenCalledTimes(1);
+  expect(mocks.toastError).not.toHaveBeenCalled();
 });
 it("does not submit twice before React has disabled the pending button", async () => {
   let reject!: (reason: unknown) => void;
   mocks.register.mockReturnValue(new Promise((_resolve, failure) => { reject = failure; }));
   await mount(); await fill(); await submit(2); expect(mocks.register).toHaveBeenCalledTimes(1);
   await act(async () => reject({ response: { status: 409 } })); await tick();
-  expect(mocks.toastError).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toContain("This email already has an account. Sign in or reset your password.");
+  expect(mocks.toastError).not.toHaveBeenCalled();
 });
 it("keeps successful account creation separate from verification delivery and redirects without losing the warning", async () => {
   const data = { user: { id: "synthetic", fullName: "Synthetic Registration", email: "synthetic@example.test", systemRole: "USER" }, tokens: { accessToken: "synthetic-token", refreshToken: "synthetic-refresh" }, verificationEmailDelivery: "FAILED" };

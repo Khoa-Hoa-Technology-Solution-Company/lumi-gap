@@ -9,12 +9,14 @@ import type {
   UpdateAcademicProfileInput,
   VerifyEmailInput,
   ResendEmailVerificationInput,
+  UpdateUnverifiedEmailInput,
   ForgotPasswordInput,
   ResetPasswordInput,
   AddEmailInput,
 } from "./dto/auth.schema.js";
 import { authService } from "./auth.service.js";
 import { env } from "../../config/env.js";
+import { resolveLocaleFromAcceptLanguage } from "../../infrastructure/mail/transactional-mail.js";
 import { oauthExchangeService } from "./oauth-exchange.service.js";
 import { googleOidcService } from "./google-oidc.service.js";
 import { AcademicOnboardingOptionsSchema } from "./dto/auth.schema.js";
@@ -101,13 +103,32 @@ export const authController = {
   },
 
   async verifyEmail(req: Request<unknown, unknown, VerifyEmailInput>, res: Response) {
-    await authService.verifyEmail(req.body.token);
-    res.json({ success: true, data: { verified: true } });
+    res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+    const result = await authService.verifyEmail(req.body.token, req.user?.sub);
+    res.json({ success: true, data: result });
   },
 
   async resendEmailVerification(req: Request<unknown, unknown, ResendEmailVerificationInput>, res: Response) {
-    await authService.resendEmailVerification(req.body.email);
-    res.status(202).json({ success: true, data: { accepted: true } });
+    res.set({ "Cache-Control": "private, no-store" });
+    const result = await authService.resendEmailVerification(req.body.email, {
+      authenticatedUserId: req.user?.sub,
+      locale: req.body.locale,
+    });
+    res.status(202).json({ success: true, data: result });
+  },
+
+  async emailVerificationState(req: Request, res: Response) {
+    if (!req.user) return res.status(401).json({ success: false, error: { message: "Unauthorized" } });
+    res.set({ "Cache-Control": "private, no-store" });
+    const state = await authService.getEmailVerificationState(req.user.sub);
+    res.json({ success: true, data: state });
+  },
+
+  async updateUnverifiedEmail(req: Request<unknown, unknown, UpdateUnverifiedEmailInput>, res: Response) {
+    if (!req.user) return res.status(401).json({ success: false, error: { message: "Unauthorized" } });
+    res.set({ "Cache-Control": "private, no-store" });
+    const result = await authService.updateUnverifiedEmail(req.user.sub, req.body);
+    res.json({ success: true, data: result });
   },
 
   async addEmail(req: Request<unknown, unknown, AddEmailInput>, res: Response) {
@@ -117,7 +138,8 @@ export const authController = {
   },
 
   async forgotPassword(req: Request<unknown, unknown, ForgotPasswordInput>, res: Response) {
-    await authService.forgotPassword(req.body.email);
+    const locale = req.body.locale ?? resolveLocaleFromAcceptLanguage(req.get("accept-language"), "vi");
+    await authService.forgotPassword(req.body.email, { locale });
     res.status(202).json({ success: true, data: { accepted: true } });
   },
 
@@ -133,7 +155,7 @@ export const authController = {
   },
 
   async googleCallback(req: Request, res: Response) {
-    const primaryOrigin = env.CORS_ORIGIN.split(',')[0]?.trim() ?? env.CORS_ORIGIN;
+    const primaryOrigin = env.PUBLIC_WEB_ORIGIN?.trim() || env.CORS_ORIGIN.split(",")[0]?.trim() || env.CORS_ORIGIN;
 
     try {
       const code = typeof req.query.code === "string" ? req.query.code : "";

@@ -6,7 +6,6 @@ import {
   Calendar,
   ChevronRight,
   FileText,
-  GraduationCap,
   ListChecks,
   Lock,
   MessageSquare,
@@ -40,6 +39,7 @@ import "../workspace-coordination.css";
 import "@/pages/academics/mentor-project.css";
 
 const MENTOR_PROJECT_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
+  tasks: "mentorWorkspace.myWork",
   contributions: "mentorWorkspace.myContributions",
 };
 
@@ -170,45 +170,36 @@ export function MentorProjectWorkspace({
   return (
     <div className="project-workspace coord-mentor-page" data-no-i18n>
       <div className="project-page-width mentor-project-shell-inner">
-        {/* Persistent Shared Project Header — identical position & chrome across every tab */}
+        {/* Persistent Shared Project Header — compact, identical position & chrome across every tab */}
         <header className="mentor-project-context">
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1">
             {!embedded && (
-              <Link to="/academic-support?view=active" className="text-sm text-muted-foreground hover:text-primary">
+              <Link to="/academic-support?view=active" className="text-xs text-muted-foreground hover:text-primary">
                 {isVi ? "Nhóm đang hướng dẫn" : "Mentored teams"}
               </Link>
             )}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mentor-project-context-label">
-                {isVi ? "Dự án hướng dẫn" : "Mentored project"}
-              </span>
-              {statusLabel ? (
-                <span className="mentor-project-stage">{statusLabel}</span>
-              ) : null}
-              <Badge variant="secondary" className="h-5 px-2 text-[11px] font-medium gap-1">
-                <GraduationCap className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>{mentorRoleLabel}</span>
-              </Badge>
-              {teamCount > 0 ? (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isVi ? `${teamCount} thành viên` : `${teamCount} members`}</span>
-                </span>
-              ) : null}
+              <h1>{data.title}</h1>
               {data.readOnly ? (
                 <Badge variant="outline" className="h-5 px-2 text-[11px] text-muted-foreground">
                   {isVi ? "Chỉ đọc" : "Read-only"}
                 </Badge>
               ) : null}
             </div>
-            <h1>{data.title}</h1>
-            {data.basics?.researchField ? (
-              <p className="mentor-project-field">{data.basics.researchField}</p>
-            ) : null}
+            <p className="mentor-project-meta-line">
+              {[
+                mentorRoleLabel,
+                teamCount > 0 ? (isVi ? `${teamCount} thành viên` : `${teamCount} members`) : null,
+                statusLabel,
+                data.basics?.researchField || null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           </div>
 
           {ownPolicy?.shares.length ? (
-            <Button asChild variant="outline" size="sm" className="shrink-0 gap-1.5 mt-1">
+            <Button asChild variant="outline" size="sm" className="shrink-0 gap-1.5">
               <Link to={href(`/academic-support/projects/${encodeURIComponent(data.projectId)}?view=resources`)}>
                 <FileText size={14} aria-hidden="true" />
                 <span>

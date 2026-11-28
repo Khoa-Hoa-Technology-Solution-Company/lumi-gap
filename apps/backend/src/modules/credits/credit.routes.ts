@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth } from "../../common/middleware/auth.js";
+import { requireVerifiedAuth as requireAuth } from "../../common/middleware/auth.js";
 import { creditController } from "./credit.controller.js";
 import { validate } from "../../common/middleware/validate.js";
 import { CreatePaymentLinkSchema, PayosWebhookSchema } from "./dto/credit.schema.js";

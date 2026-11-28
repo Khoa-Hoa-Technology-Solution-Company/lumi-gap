@@ -20,7 +20,7 @@ export function useRegister() {
   const setAuth = useAuthStore((s) => s.setAuth);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: RegisterRequest) => authApi.register(payload),
+    mutationFn: (payload: RegisterRequest & { locale?: "vi" | "en" }) => authApi.register(payload),
     retry: false,
     onSuccess: (data) => {
       setAuth(data);

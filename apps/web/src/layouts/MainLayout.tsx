@@ -53,8 +53,6 @@ const navGroups: readonly NavGroup[] = [
     items: [
       { to: "/reports", label: "Reports" },
       { to: "/projects", label: "Projects" },
-      { to: "/reviews", label: "Review Center" },
-      { to: "/review-templates", label: "Review Templates" },
     ],
   },
   {
@@ -229,12 +227,6 @@ export function MainLayout() {
   const currentUserData = currentUserQuery.data;
   const activeUser = currentUserData?.user ?? user;
   const canAccessLecturerWorkspace = isLecturerWorkspaceEligible(activeUser);
-  const visibleNavGroups = navGroups.map(group => ({
-    ...group,
-    items: group.items.filter(item => item.to !== "/academic-support" || !canAccessLecturerWorkspace)
-      .map(item => canAccessLecturerWorkspace && ["/reviews", "/review-templates"].includes(item.to)
-        ? { ...item, to: mentorWorkspaceDestination(item.to) } : item),
-  }));
   const { data: balanceData } = useCreditBalance({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserData?.user });
   const credits = balanceData?.credits ?? activeUser?.credits;
   const creditBalanceLabel = `${t("Balance:")} ${credits === undefined ? "—" : formatNumber(credits)} ${t("credits")}`;
@@ -325,7 +317,7 @@ export function MainLayout() {
             className="hidden items-center justify-self-center gap-0.5 whitespace-nowrap min-[1180px]:flex"
           >
             <HoverLens className="flex items-center gap-0.5">
-            {visibleNavGroups.map((group) => (
+            {navGroups.map((group) => (
               <DesktopNavDropdown
                 key={group.label}
                 label={t(group.label)}
@@ -383,7 +375,7 @@ export function MainLayout() {
                   <ThemeToggle />
                 </div>
               </div>
-              {visibleNavGroups.map((group) => (
+              {navGroups.map((group) => (
                 <div key={group.label} className="space-y-1">
                   <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t(group.label)}</p>
                   {group.items.map((item) => (

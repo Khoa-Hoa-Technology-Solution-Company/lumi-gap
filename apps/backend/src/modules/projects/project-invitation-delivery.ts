@@ -5,6 +5,7 @@ import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { classifySmtpFailure } from "../../infrastructure/mail/transactional-mail.js";
 import { sendProjectInvitationEmail } from "./project-invitation.mail.js";
 
 const payloadSchema = z.object({ invitationId: z.string().uuid(), tokenHash: z.string(), envelope: z.string() }).strict();
@@ -52,15 +53,32 @@ export async function deliverProjectInvitationEmail(notificationId: string) {
   const claim = await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SENDING", emailClaimedAt: new Date() } });
   if (!claim.count) return;
   try {
-    const inviter = await db.user.findUnique({ where: { id: invite.invitedById }, select: { fullName: true } });
-    const sent = await sendProjectInvitationEmail({ email: invite.email, projectTitle: project.title, inviterName: inviter?.fullName || "A LumiGap member", message: invite.message ?? undefined, token: open(payload.data.envelope, invite.id) });
+    const [inviter, invitedUser, invitedProfile] = await Promise.all([
+      db.user.findUnique({ where: { id: invite.invitedById }, select: { fullName: true } }),
+      invite.invitedUserId
+        ? db.user.findUnique({ where: { id: invite.invitedUserId }, select: { fullName: true } })
+        : Promise.resolve(null),
+      invite.invitedUserId
+        ? db.academicProfile.findUnique({ where: { userId: invite.invitedUserId }, select: { notificationLocale: true } })
+        : Promise.resolve(null),
+    ]);
+    const locale = invitedProfile?.notificationLocale === "en" ? "en" : "vi";
+    const sent = await sendProjectInvitationEmail({
+      email: invite.email,
+      projectTitle: project.title,
+      inviterName: inviter?.fullName || (locale === "vi" ? "Thành viên LumiGap" : "A LumiGap member"),
+      recipientName: invitedUser?.fullName ?? undefined,
+      message: invite.message ?? undefined,
+      expiresAt: invite.expiresAt,
+      token: open(payload.data.envelope, invite.id),
+      locale,
+    });
     await db.notification.update({ where: { id: notificationId }, data: { emailStatus: sent ? "SENT" : "SKIPPED", emailSentAt: sent ? new Date() : null, emailPayload: {} } });
   } catch (error) {
-    const failure = error as { code?: string; responseCode?: number };
-    const retry = Boolean(failure.responseCode || ["ECONNREFUSED", "ENOTFOUND", "EAUTH"].includes(failure.code ?? ""));
-    await db.notification.update({ where: { id: notificationId }, data: { emailStatus: retry ? "PENDING" : "UNCERTAIN" } });
-    logger.warn({ notificationId, code: failure.code, retry }, "Project invitation email delivery failed");
-    if (retry) throw error;
+    const classification = classifySmtpFailure(error);
+    await db.notification.update({ where: { id: notificationId }, data: { emailStatus: classification.outboxStatus } });
+    logger.warn({ notificationId, code: classification.errorCode, smtpCode: classification.smtpCode, retryable: classification.retryable }, "Project invitation email delivery failed");
+    if (classification.retryable) throw error;
   }
 }
 

@@ -74,7 +74,12 @@ export const affiliationVerificationService = {
     await auditService.log(resubmitted ? "AFFILIATION_REQUEST_RESUBMITTED" : "AFFILIATION_REQUEST_SUBMITTED", { userId, targetTableName: "verification_evidence", targetRecordId: request.id, details: { institutionId: institution.id } });
     await notificationService.create({ userId, title: "Affiliation request submitted", message: "Your request is awaiting review. Open Academic Profile to view its status.", type: "affiliation_request_submitted", targetKind: "academic_profile", targetId: profile.id });
     await capabilityService.evaluate(userId);
-    await authMailService.sendAffiliationStatus(user.email).catch(() => undefined);
+    await authMailService.sendAffiliationStatus(user.email, {
+      event: resubmitted ? "RESUBMITTED" : "SUBMITTED",
+      name: user.fullName,
+      institutionName: institution.name,
+      locale: profile.notificationLocale === "en" ? "en" : "vi",
+    }).catch(() => undefined);
   },
 };
 

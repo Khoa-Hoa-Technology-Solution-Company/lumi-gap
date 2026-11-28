@@ -9,16 +9,13 @@ import {
 } from "@trend/shared-types";
 import {
   Check,
-  CheckCircle2,
   Compass,
   Edit3,
-  FileText,
   Globe,
   Info,
   Loader2,
   Lock,
   Plus,
-  Settings2,
   Sparkles,
   X,
 } from "lucide-react";
@@ -32,29 +29,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { academicSupportApi } from "../api/academic-support.api";
-
-const CATEGORY_LABELS: Record<ResearchSupportNeedCategory, { vi: string; en: string }> = {
-  DOMAIN_EXPERTISE: { vi: "Chuyên môn lĩnh vực", en: "Domain expertise" },
-  RESEARCH_METHOD: { vi: "Phương pháp nghiên cứu", en: "Research method" },
-  TECHNICAL_EXPERTISE: { vi: "Kỹ thuật & hệ thống", en: "Technical expertise" },
-  RESEARCH_STAGE: { vi: "Định hướng giai đoạn", en: "Research stage" },
-  ACADEMIC_WRITING: { vi: "Viết học thuật", en: "Academic writing" },
-  EVALUATION: { vi: "Thiết kế & đánh giá", en: "Evaluation" },
-  OTHER: { vi: "Nhu cầu khác", en: "Other" },
-};
-
-const PRIORITY_LABELS: Record<ResearchSupportNeedPriority, { vi: string; en: string }> = {
-  ESSENTIAL: { vi: "Thiết yếu", en: "Essential" },
-  IMPORTANT: { vi: "Quan trọng", en: "Important" },
-  OPTIONAL: { vi: "Tùy chọn", en: "Optional" },
-};
+import {
+  formatNeedOrigin,
+  NEED_CATEGORY_LABELS,
+  NEED_PRIORITY_LABELS,
+} from "./mentor-recommendation-helpers";
 
 interface ResearchNeedsPanelProps {
   projectId: string;
   canManage: boolean;
   isSeeking: boolean;
   discoveryMode: string;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
   onOpenDossier?: () => void;
 }
 
@@ -63,8 +49,6 @@ export function ResearchNeedsPanel({
   canManage,
   isSeeking,
   discoveryMode,
-  onOpenSettings,
-  onOpenDossier,
 }: ResearchNeedsPanelProps) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
@@ -93,14 +77,14 @@ export function ResearchNeedsPanel({
 
   useEffect(() => {
     if (!needsQuery.data || dialogOpen) return;
-    setDraftNeeds(needsQuery.data.needs);
-    setSelectedChallenges(needsQuery.data.selectedChallenges);
+    setDraftNeeds(needsQuery.data.needs ?? []);
+    setSelectedChallenges(needsQuery.data.selectedChallenges ?? []);
   }, [needsQuery.data, dialogOpen]);
 
   const openAnalysisDialog = () => {
     if (needsQuery.data) {
-      setDraftNeeds(needsQuery.data.needs);
-      setSelectedChallenges(needsQuery.data.selectedChallenges);
+      setDraftNeeds(needsQuery.data.needs ?? []);
+      setSelectedChallenges(needsQuery.data.selectedChallenges ?? []);
     }
     setAnalysisNote(null);
     setEditingId(null);
@@ -117,8 +101,8 @@ export function ResearchNeedsPanel({
         locale,
       }),
     onSuccess: result => {
-      setDraftNeeds(result.needs);
-      setSelectedChallenges(result.selectedChallenges);
+      setDraftNeeds(result.needs ?? []);
+      setSelectedChallenges(result.selectedChallenges ?? []);
       setAnalysisNote(
         result.fallbackReason
           ?? (result.mode === "AI_ASSISTED"
@@ -157,6 +141,14 @@ export function ResearchNeedsPanel({
   const visibleNeeds = (needsQuery.data?.needs ?? []).filter(n => n.status !== "DISMISSED");
   const confirmedCount = visibleNeeds.filter(n => n.status === "CONFIRMED").length;
   const suggestedCount = visibleNeeds.filter(n => n.status === "SUGGESTED").length;
+  const allSharedAiUnconfirmed =
+    visibleNeeds.length > 0 &&
+    visibleNeeds.every(n => n.source === "AI_SUGGESTED" && n.status === "SUGGESTED");
+  const allSharedTeamConfirmed =
+    visibleNeeds.length > 0 &&
+    visibleNeeds.every(n => n.status === "CONFIRMED" && n.source !== "RESEARCH_PLAN" && n.source !== "LECTURER_CONFIRMED");
+  const hidePerRowOrigin = allSharedAiUnconfirmed || allSharedTeamConfirmed;
+  const missingContextHints = needsQuery.data?.missingContextHints ?? [];
 
   const toggleChallenge = (id: StudentResearchChallengeId) => {
     setSelectedChallenges(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
@@ -192,128 +184,181 @@ export function ResearchNeedsPanel({
     setAddingCustom(false);
   };
 
-  const statusOriginText = confirmedCount > 0
-    ? (isVi ? `Nhóm đã xác nhận ${confirmedCount} nhu cầu` : `${confirmedCount} confirmed by team`)
-    : suggestedCount > 0
-      ? (isVi ? "Được đề xuất dựa trên chủ đề và giai đoạn nghiên cứu hiện tại" : "Suggested from current research topic and stage")
-      : (isVi ? "Chưa xác định nhu cầu hướng dẫn cụ thể" : "No specific mentoring needs configured yet");
+  // Single contextual primary action label
+  const primaryActionLabel = !canManage
+    ? (isVi ? "Xem phân tích nhu cầu" : "View needs analysis")
+    : visibleNeeds.length === 0
+      ? (isVi ? "Phân tích nhu cầu" : "Analyze needs")
+      : confirmedCount === 0 && suggestedCount > 0
+        ? (isVi ? "Xác nhận nhu cầu" : "Confirm needs")
+        : (isVi ? "Chỉnh sửa nhu cầu" : "Edit needs");
+
+  const statusSummaryText = allSharedAiUnconfirmed
+    ? (isVi
+        ? `Gợi ý từ AI (chưa xác nhận) · ${suggestedCount} nhu cầu đang chờ nhóm rà soát`
+        : `AI-suggested (unconfirmed) · ${suggestedCount} needs awaiting team review`)
+    : confirmedCount > 0 && suggestedCount > 0
+      ? (isVi
+          ? `${confirmedCount} nhu cầu nhóm đã xác nhận · ${suggestedCount} gợi ý chưa xác nhận`
+          : `${confirmedCount} confirmed by team · ${suggestedCount} unconfirmed suggestions`)
+      : confirmedCount > 0
+        ? (isVi
+            ? `Nhóm đã xác nhận ${confirmedCount} nhu cầu hướng dẫn`
+            : `${confirmedCount} research needs confirmed by team`)
+        : suggestedCount > 0
+          ? (isVi
+              ? `${suggestedCount} nhu cầu gợi ý từ ngữ cảnh đề tài (chưa xác nhận)`
+              : `${suggestedCount} needs suggested from project context (unconfirmed)`)
+          : (isVi
+              ? "Chưa xác định nhu cầu hướng dẫn cụ thể"
+              : "No specific research support needs defined yet");
 
   return (
     <>
-      <section className="mentor-needs-strip" aria-label={isVi ? "Nhu cầu hướng dẫn của nhóm" : "Research Support Needs"}>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground/90 inline-flex items-center gap-1.5">
-              <Compass className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-              <span>{isVi ? "Nhu cầu hướng dẫn của nhóm" : "Team Research Needs"}</span>
-            </h3>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex cursor-help" tabIndex={0}>
-                  <Badge
-                    variant="secondary"
-                    className={`gap-1.5 px-2 py-0.5 text-[11px] font-medium border ${
-                      isSeeking
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
-                        : "bg-background text-muted-foreground border-border"
-                    }`}
-                    data-mode={discoveryMode}
-                  >
-                    {isSeeking ? <Globe className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Lock className="h-3 w-3" aria-hidden="true" />}
-                    <span>{isSeeking ? (isVi ? "Đang mở tìm cố vấn" : "Seeking Mentor") : (isVi ? "Chỉ mời trực tiếp" : "Direct invitations only")}</span>
-                  </Badge>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs leading-relaxed">
-                {isSeeking
-                  ? t("Verified lecturers can discover your shared project preview.")
-                  : t("Only lecturers you invite will see this preview. Project discovery is off.")}
-              </TooltipContent>
-            </Tooltip>
-            <span className="text-[11px] text-muted-foreground">{statusOriginText}</span>
+      <section
+        className="mentor-needs-section"
+        aria-label={isVi ? "Nhu cầu hướng dẫn của nhóm" : "Group Research Needs"}
+      >
+        <div className="mentor-needs-header">
+          <div className="mentor-needs-title-row">
+            <span className="mentor-needs-icon" aria-hidden="true">
+              <Compass className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="mentor-needs-title">
+                {isVi ? "Nhu cầu hướng dẫn của nhóm" : "Group Research Needs"}
+              </h3>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex cursor-help mt-1" tabIndex={0}>
+                    <span
+                      className={`mentor-discovery-mode-pill ${isSeeking ? "is-seeking" : "is-direct"}`}
+                      data-mode={discoveryMode}
+                    >
+                      {isSeeking ? (
+                        <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>
+                        {isSeeking
+                          ? (isVi ? "Đang mở tìm cố vấn" : "Open to lecturer proposals")
+                          : (isVi ? "Chỉ mời trực tiếp" : "Direct invitations only")}
+                      </span>
+                    </span>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs leading-relaxed">
+                  {isSeeking
+                    ? t("Verified lecturers can discover your shared project preview.")
+                    : t("Only lecturers you invite will see this preview. Project discovery is off.")}
+                </TooltipContent>
+              </Tooltip>
+            </div>
           </div>
 
-          {visibleNeeds.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {visibleNeeds.slice(0, 5).map(need => (
-                <span
-                  key={need.id}
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${
-                    need.status === "CONFIRMED"
-                      ? "border-primary/30 bg-primary/10 text-primary"
-                      : "border-border/80 bg-background text-foreground/85"
-                  }`}
-                >
-                  {need.status === "CONFIRMED" ? (
-                    <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <Sparkles className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  )}
-                  <span className="max-w-[220px] truncate">{need.title}</span>
-                </span>
-              ))}
-              {visibleNeeds.length > 5 && (
-                <span className="text-[11px] font-medium text-muted-foreground">+{visibleNeeds.length - 5}</span>
-              )}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {isVi
-                ? "Phân tích nhu cầu nghiên cứu giúp sinh viên xác định rõ chuyên môn và phương pháp cần cố vấn hỗ trợ."
-                : "Analyze your research context to identify what expertise and methodological guidance your team needs."}
-            </p>
-          )}
+          <p className={`mentor-needs-summary ${confirmedCount === 0 && suggestedCount > 0 ? "is-pending" : ""}`}>
+            {statusSummaryText}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          <Button type="button" size="sm" variant="default" className="h-8 gap-1.5 px-2.5 text-xs font-medium" onClick={openAnalysisDialog}>
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {confirmedCount > 0
-                ? (isVi ? "Xem phân tích" : "View analysis")
-                : (isVi ? "Phân tích & xác nhận nhu cầu" : "Analyze & confirm needs")}
-            </span>
-          </Button>
-          {canManage && onOpenDossier && (
-            <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground" onClick={onOpenDossier}>
-              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isVi ? "Hồ sơ nhóm" : "Team dossier"}</span>
-            </Button>
-          )}
-          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-2.5 text-xs font-medium" onClick={onOpenSettings}>
-            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{canManage ? (isVi ? "Cài đặt tìm cố vấn" : "Discovery settings") : (isVi ? "Quyền chia sẻ" : "My consent")}</span>
+        {visibleNeeds.length > 0 ? (
+          <ul className="mentor-needs-list" aria-label={isVi ? "Danh sách nhu cầu nghiên cứu" : "Research needs list"}>
+            {visibleNeeds.map(need => {
+              const origin = formatNeedOrigin(need.source, need.status, isVi);
+              const priorityLabel = isVi
+                ? NEED_PRIORITY_LABELS[need.priority].vi
+                : NEED_PRIORITY_LABELS[need.priority].en;
+              return (
+                <li
+                  key={need.id}
+                  className={`mentor-need-row ${origin.isConfirmed ? "is-confirmed" : "is-suggested"}`}
+                >
+                  <div className="mentor-need-row-main">
+                    <span
+                      className={`mentor-need-dot ${origin.isConfirmed ? "is-confirmed" : "is-suggested"}`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="mentor-need-title">{need.title}</p>
+                      <div className="mentor-need-meta">
+                        <span
+                          className={`mentor-need-priority ${
+                            need.priority === "ESSENTIAL" ? "is-essential" : ""
+                          }`}
+                        >
+                          {priorityLabel}
+                        </span>
+                        {!hidePerRowOrigin && (
+                          <>
+                            <span className="mentor-meta-sep" aria-hidden="true">·</span>
+                            <span
+                              className={`mentor-need-origin ${origin.isConfirmed ? "is-confirmed" : ""}`}
+                            >
+                              {origin.label}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-[13px] leading-5 text-muted-foreground">
+            {isVi
+              ? "Phân tích nhu cầu giúp xác định rõ chuyên môn và phương pháp cần giảng viên hỗ trợ trước khi đối chiếu hồ sơ."
+              : "Analyze your research context to identify the expertise and methodology guidance your team needs."}
+          </p>
+        )}
+
+        <div className="mentor-needs-footer">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={`mentor-needs-cta ${confirmedCount === 0 && suggestedCount > 0 ? "is-tonal-accent" : ""}`}
+            onClick={openAnalysisDialog}
+          >
+            {confirmedCount > 0 ? (
+              <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{primaryActionLabel}</span>
           </Button>
         </div>
       </section>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl" data-no-i18n>
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-3xl" data-no-i18n>
           <DialogHeader className="text-left space-y-1.5">
-            <DialogTitle className="text-base font-semibold">
-              {isVi ? "Phân tích nhu cầu hướng dẫn" : "Research Needs Analysis"}
+            <DialogTitle className="text-lg font-semibold">
+              {isVi ? "Phân tích & xác nhận nhu cầu hướng dẫn" : "Research Needs Analysis"}
             </DialogTitle>
-            <DialogDescription className="text-xs leading-5">
+            <DialogDescription className="text-sm leading-6">
               {isVi
                 ? "Hệ thống gợi ý các nội dung chuyên môn và phương pháp có thể cần cố vấn hỗ trợ. Nhóm toàn quyền xác nhận, chỉnh sửa hoặc bỏ qua trước khi áp dụng."
                 : "Suggested expertise and methodological support needs based on your project context. Confirm, edit, or dismiss items before applying."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 pt-1">
-            {/* Beginner-friendly challenge helper ("Nhóm đang gặp khó khăn ở đâu?") */}
-            <section className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-2.5">
-              <div className="space-y-0.5">
-                <h4 className="text-xs font-semibold text-foreground">
+          <div className="space-y-5 pt-1">
+            {/* Beginner-friendly challenge helper */}
+            <section className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+              <div className="space-y-1">
+                <h4 className="text-sm font-semibold text-foreground">
                   {isVi ? "Nhóm đang gặp khó khăn ở đâu? (không bắt buộc)" : "Where is your team stuck right now? (optional)"}
                 </h4>
-                <p className="text-[11.5px] text-muted-foreground">
+                <p className="text-[13px] leading-5 text-muted-foreground">
                   {isVi
-                    ? "Chọn một hoặc nhiều tình huống gần nhất để hệ thống đề xuất nhu cầu hướng dẫn dễ hiểu hơn."
+                    ? "Chọn một hoặc nhiều tình huống gần nhất để hệ thống đề xuất nhu cầu hướng dẫn rõ ràng hơn."
                     : "Select any challenges that apply so recommendations reflect your current stage."}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {STUDENT_RESEARCH_CHALLENGES.map(item => {
                   const active = selectedChallenges.includes(item.id);
                   return (
@@ -322,13 +367,13 @@ export function ResearchNeedsPanel({
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleChallenge(item.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
                         active
                           ? "border-primary bg-primary/10 text-primary"
                           : "border-border/80 bg-background text-foreground/85 hover:bg-muted/50"
                       }`}
                     >
-                      {active && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                       <span>{isVi ? item.labelVi : item.labelEn}</span>
                     </button>
                   );
@@ -341,13 +386,13 @@ export function ResearchNeedsPanel({
                   onChange={e => setExtraContext(e.target.value)}
                   maxLength={500}
                   placeholder={isVi ? "Mô tả thêm ngắn gọn (tùy chọn): VD: nhóm làm hệ thống tìm research gap bằng LLM..." : "Optional short note about your research topic or question..."}
-                  className="h-8.5 text-xs bg-background"
+                  className="h-9 text-sm bg-background"
                 />
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  className="h-8.5 shrink-0 gap-1.5 text-xs"
+                  className="h-9 shrink-0 gap-1.5 px-3.5 text-[13px]"
                   disabled={analyzeMutation.isPending}
                   onClick={() => analyzeMutation.mutate(true)}
                 >
@@ -358,28 +403,28 @@ export function ResearchNeedsPanel({
             </section>
 
             {analysisNote && (
-              <div role="status" className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/[0.05] px-3 py-2 text-xs text-foreground">
-                <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary" aria-hidden="true" />
+              <div role="status" className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/[0.05] px-3.5 py-2.5 text-[13px] leading-5 text-foreground">
+                <Info className="h-4 w-4 shrink-0 mt-0.5 text-primary" aria-hidden="true" />
                 <span>{analysisNote}</span>
               </div>
             )}
 
-            {Boolean(needsQuery.data?.missingContextHints.length) && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-900 dark:text-amber-200 space-y-1">
-                {needsQuery.data!.missingContextHints.map((hint, idx) => (
+            {missingContextHints.length > 0 && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-3.5 py-2.5 text-[13px] leading-5 text-amber-900 dark:text-amber-200 space-y-1">
+                {missingContextHints.map((hint, idx) => (
                   <p key={idx}>• {hint}</p>
                 ))}
               </div>
             )}
 
             {/* Structured Research Needs List with Confirm / Edit / Dismiss */}
-            <section className="space-y-2.5">
+            <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <h4 className="text-sm font-semibold text-foreground">
                   {isVi ? `Danh sách nhu cầu (${draftNeeds.filter(n => n.status !== "DISMISSED").length})` : `Support Needs (${draftNeeds.filter(n => n.status !== "DISMISSED").length})`}
                 </h4>
                 {canManage && (
-                  <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setAddingCustom(v => !v)}>
+                  <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-[13px]" onClick={() => setAddingCustom(v => !v)}>
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{isVi ? "Thêm nhu cầu khác" : "Add custom need"}</span>
                   </Button>
@@ -387,106 +432,111 @@ export function ResearchNeedsPanel({
               </div>
 
               {addingCustom && (
-                <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2.5">
-                  <div className="grid gap-2 sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-3">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <Label className="text-xs">{isVi ? "Tên nhu cầu" : "Need title"}</Label>
-                      <Input value={customTitle} onChange={e => setCustomTitle(e.target.value)} maxLength={140} className="h-8 text-xs bg-background" placeholder={isVi ? "VD: Phân tích thống kê định lượng" : "e.g. Quantitative statistical analysis"} />
+                      <Label className="text-[13px]">{isVi ? "Tên nhu cầu" : "Need title"}</Label>
+                      <Input value={customTitle} onChange={e => setCustomTitle(e.target.value)} maxLength={140} className="h-9 text-sm bg-background" placeholder={isVi ? "VD: Phân tích thống kê định lượng" : "e.g. Quantitative statistical analysis"} />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <Label className="text-xs">{isVi ? "Nhóm" : "Category"}</Label>
-                        <select value={customCategory} onChange={e => setCustomCategory(e.target.value as ResearchSupportNeedCategory)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs">
-                          {(Object.keys(CATEGORY_LABELS) as ResearchSupportNeedCategory[]).map(cat => (
-                            <option key={cat} value={cat}>{isVi ? CATEGORY_LABELS[cat].vi : CATEGORY_LABELS[cat].en}</option>
+                        <Label className="text-[13px]">{isVi ? "Nhóm" : "Category"}</Label>
+                        <select value={customCategory} onChange={e => setCustomCategory(e.target.value as ResearchSupportNeedCategory)} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-[13px]">
+                          {(Object.keys(NEED_CATEGORY_LABELS) as ResearchSupportNeedCategory[]).map(cat => (
+                            <option key={cat} value={cat}>{isVi ? NEED_CATEGORY_LABELS[cat].vi : NEED_CATEGORY_LABELS[cat].en}</option>
                           ))}
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs">{isVi ? "Mức ưu tiên" : "Priority"}</Label>
-                        <select value={customPriority} onChange={e => setCustomPriority(e.target.value as ResearchSupportNeedPriority)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs">
-                          {(Object.keys(PRIORITY_LABELS) as ResearchSupportNeedPriority[]).map(pr => (
-                            <option key={pr} value={pr}>{isVi ? PRIORITY_LABELS[pr].vi : PRIORITY_LABELS[pr].en}</option>
+                        <Label className="text-[13px]">{isVi ? "Mức ưu tiên" : "Priority"}</Label>
+                        <select value={customPriority} onChange={e => setCustomPriority(e.target.value as ResearchSupportNeedPriority)} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-[13px]">
+                          {(Object.keys(NEED_PRIORITY_LABELS) as ResearchSupportNeedPriority[]).map(pr => (
+                            <option key={pr} value={pr}>{isVi ? NEED_PRIORITY_LABELS[pr].vi : NEED_PRIORITY_LABELS[pr].en}</option>
                           ))}
                         </select>
                       </div>
                     </div>
                   </div>
-                  <Input value={customDesc} onChange={e => setCustomDesc(e.target.value)} maxLength={400} className="h-8 text-xs bg-background" placeholder={isVi ? "Mô tả ngắn nội dung mong muốn cố vấn hỗ trợ" : "Short description of what guidance you need"} />
-                  <div className="flex justify-end gap-1.5">
-                    <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setAddingCustom(false)}>{t("Cancel")}</Button>
-                    <Button type="button" size="sm" className="h-7 text-xs" disabled={customTitle.trim().length < 2} onClick={addCustomNeed}>{isVi ? "Thêm vào danh sách" : "Add need"}</Button>
+                  <Input value={customDesc} onChange={e => setCustomDesc(e.target.value)} maxLength={400} className="h-9 text-sm bg-background" placeholder={isVi ? "Mô tả ngắn nội dung mong muốn cố vấn hỗ trợ" : "Short description of what guidance you need"} />
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" size="sm" variant="ghost" className="h-8 text-[13px]" onClick={() => setAddingCustom(false)}>{t("Cancel")}</Button>
+                    <Button type="button" size="sm" className="h-8 text-[13px]" disabled={customTitle.trim().length < 2} onClick={addCustomNeed}>{isVi ? "Thêm vào danh sách" : "Add need"}</Button>
                   </div>
                 </div>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {draftNeeds.filter(n => n.status !== "DISMISSED").map(need => {
                   const isEditing = editingId === need.id;
+                  const origin = formatNeedOrigin(need.source, need.status, isVi);
                   return (
                     <article
                       key={need.id}
-                      className={`rounded-xl border p-3 space-y-2 transition-colors ${
+                      className={`rounded-xl border p-3.5 space-y-2 transition-colors ${
                         need.status === "CONFIRMED"
-                          ? "border-primary/35 bg-primary/[0.03]"
+                          ? "border-emerald-300/80 bg-emerald-50/30 dark:border-emerald-800/70 dark:bg-emerald-950/20"
                           : "border-border/80 bg-card"
                       }`}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           {isEditing ? (
                             <div className="space-y-2">
                               <Input
                                 value={need.title}
                                 onChange={e => updateNeedField(need.id, { title: e.target.value })}
-                                className="h-8 text-xs font-semibold"
+                                className="h-9 text-sm font-semibold"
                               />
                               <textarea
                                 rows={2}
                                 value={need.description}
                                 onChange={e => updateNeedField(need.id, { description: e.target.value })}
-                                className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs"
+                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                               />
                             </div>
                           ) : (
                             <>
+                              <h5 className="text-sm font-semibold leading-5 text-foreground">{need.title}</h5>
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <h5 className="text-sm font-semibold text-foreground">{need.title}</h5>
-                                <Badge variant="outline" className="text-[10.5px] font-medium">
-                                  {isVi ? CATEGORY_LABELS[need.category].vi : CATEGORY_LABELS[need.category].en}
+                                <Badge variant="outline" className="text-xs font-medium whitespace-nowrap">
+                                  {isVi ? NEED_CATEGORY_LABELS[need.category].vi : NEED_CATEGORY_LABELS[need.category].en}
                                 </Badge>
-                                <Badge variant="secondary" className="text-[10.5px] font-medium">
-                                  {isVi ? PRIORITY_LABELS[need.priority].vi : PRIORITY_LABELS[need.priority].en}
+                                <Badge variant="secondary" className="text-xs font-medium whitespace-nowrap">
+                                  {isVi ? NEED_PRIORITY_LABELS[need.priority].vi : NEED_PRIORITY_LABELS[need.priority].en}
                                 </Badge>
-                                <span className={`text-[10.5px] font-semibold ${need.status === "CONFIRMED" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>
-                                  {need.status === "CONFIRMED"
-                                    ? (isVi ? "· Đã xác nhận" : "· Confirmed")
-                                    : (isVi ? "· Gợi ý" : "· Suggested")}
+                                <span
+                                  className={`text-xs font-medium ${
+                                    need.status === "CONFIRMED"
+                                      ? "text-emerald-700 dark:text-emerald-400"
+                                      : "text-muted-foreground"
+                                  }`}
+                                >
+                                  {origin.label}
                                 </span>
                               </div>
-                              <p className="text-xs leading-5 text-foreground/85">{need.description}</p>
-                              <p className="text-[11.5px] leading-5 text-muted-foreground">
+                              <p className="text-sm leading-6 text-foreground/85">{need.description}</p>
+                              <p className="text-[13px] leading-5 text-muted-foreground">
                                 <strong className="font-medium text-foreground/80">{isVi ? "Lý do gợi ý:" : "Why suggested:"}</strong>{" "}
                                 {need.rationale}
                               </p>
                               {need.plainExplanation && need.plainExplanation !== need.description && (
-                                <p className="text-[11.5px] leading-5 text-muted-foreground italic">{need.plainExplanation}</p>
+                                <p className="text-[13px] leading-5 text-muted-foreground">{need.plainExplanation}</p>
                               )}
                             </>
                           )}
                         </div>
 
                         {canManage && (
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             {need.status !== "CONFIRMED" ? (
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="default"
-                                className="h-7 gap-1 px-2 text-xs"
+                                className="h-8 gap-1 px-2.5 text-xs"
                                 onClick={() => setNeedStatus(need.id, "CONFIRMED")}
                               >
-                                <Check className="h-3 w-3" aria-hidden="true" />
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>{isVi ? "Xác nhận" : "Confirm"}</span>
                               </Button>
                             ) : (
@@ -494,7 +544,7 @@ export function ResearchNeedsPanel({
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className="h-7 px-2 text-xs text-emerald-700 dark:text-emerald-400"
+                                className="h-8 px-2.5 text-xs text-emerald-700 dark:text-emerald-400"
                                 onClick={() => setNeedStatus(need.id, "SUGGESTED")}
                               >
                                 {isVi ? "Đã xác nhận" : "Confirmed"}
@@ -504,7 +554,7 @@ export function ResearchNeedsPanel({
                               type="button"
                               size="icon"
                               variant="ghost"
-                              className="h-7 w-7 text-muted-foreground"
+                              className="h-8 w-8 text-muted-foreground"
                               aria-label={isVi ? "Chỉnh sửa nhu cầu" : "Edit need"}
                               onClick={() => setEditingId(isEditing ? null : need.id)}
                             >
@@ -514,7 +564,7 @@ export function ResearchNeedsPanel({
                               type="button"
                               size="icon"
                               variant="ghost"
-                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
                               aria-label={isVi ? "Bỏ qua nhu cầu" : "Dismiss need"}
                               onClick={() => setNeedStatus(need.id, "DISMISSED")}
                             >
@@ -529,23 +579,24 @@ export function ResearchNeedsPanel({
               </div>
             </section>
 
-            <p className="flex items-start gap-1.5 text-[11.5px] leading-5 text-muted-foreground border-t border-border/70 pt-3">
-              <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="flex items-start gap-2 text-[13px] leading-5 text-muted-foreground border-t border-border/70 pt-3">
+              <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 {isVi
-                  ? "Xác nhận nhu cầu chỉ giúp cải thiện đề xuất cố vấn học thuật — hệ thống không tự ý thay đổi Kế hoạch nghiên cứu (Research Plan), phương pháp chính thức hay gửi lời mời."
-                  : "Confirming support needs only guides mentor recommendations — it never modifies your official Research Plan, classification, or sends invitations."}
+                  ? "Xác nhận nhu cầu chỉ giúp cải thiện việc đối chiếu và đề xuất giảng viên. Hệ thống không tự ý thay đổi Kế hoạch nghiên cứu hay gửi lời mời."
+                  : "Confirming support needs only guides mentor comparison. It never modifies your official Research Plan or sends invitations."}
               </span>
             </p>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setDialogOpen(false)}>
+              <Button type="button" variant="outline" size="sm" className="h-9 px-4" onClick={() => setDialogOpen(false)}>
                 {t("Close")}
               </Button>
               {canManage && (
                 <Button
                   type="button"
                   size="sm"
+                  className="h-9 px-4"
                   disabled={saveMutation.isPending}
                   onClick={() => saveMutation.mutate()}
                 >

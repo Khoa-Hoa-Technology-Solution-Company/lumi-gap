@@ -2,10 +2,15 @@ import type {
   AcademicOnboardingOptions,
   AuthResponse,
   AuthTokens,
+  EmailVerificationState,
   LoginRequest,
   RegisterRequest,
+  ResendEmailVerificationResponse,
   UpdateAcademicProfileRequest,
+  UpdateUnverifiedEmailRequest,
+  UpdateUnverifiedEmailResponse,
   User,
+  VerifyEmailResponse,
 } from "@trend/shared-types";
 import { api, API_BASE_URL } from "@/services/api-client";
 import { API_ROUTES } from "@/constants";
@@ -17,7 +22,7 @@ export const authApi = {
     if (invitationToken) url.searchParams.set("invitationToken", invitationToken);
     return url.toString();
   },
-  async register(payload: RegisterRequest): Promise<AuthResponse> {
+  async register(payload: RegisterRequest & { locale?: "vi" | "en" }): Promise<AuthResponse> {
     const res = await api.post(API_ROUTES.auth.register, payload);
     return res.data.data;
   },
@@ -58,11 +63,21 @@ export const authApi = {
   async changePassword(payload: ChangePasswordRequest): Promise<void> {
     await api.post(API_ROUTES.auth.changePassword, payload);
   },
-  async verifyEmail(token: string): Promise<void> {
-    await api.post(API_ROUTES.auth.verifyEmail, { token });
+  async verifyEmail(token: string): Promise<VerifyEmailResponse> {
+    const res = await api.post(API_ROUTES.auth.verifyEmail, { token });
+    return res.data.data;
   },
-  async resendEmailVerification(email: string): Promise<void> {
-    await api.post(API_ROUTES.auth.resendEmailVerification, { email });
+  async resendEmailVerification(email: string, locale?: "vi" | "en"): Promise<ResendEmailVerificationResponse> {
+    const res = await api.post(API_ROUTES.auth.resendEmailVerification, { email, ...(locale ? { locale } : {}) });
+    return res.data.data;
+  },
+  async emailVerificationState(): Promise<EmailVerificationState> {
+    const res = await api.get(API_ROUTES.auth.emailVerificationState);
+    return res.data.data;
+  },
+  async updateUnverifiedEmail(payload: UpdateUnverifiedEmailRequest & { locale?: "vi" | "en" }): Promise<UpdateUnverifiedEmailResponse> {
+    const res = await api.patch(API_ROUTES.auth.updateUnverifiedEmail, payload);
+    return res.data.data;
   },
   async forgotPassword(email: string): Promise<void> {
     await api.post(API_ROUTES.auth.forgotPassword, { email });

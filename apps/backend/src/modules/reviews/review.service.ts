@@ -771,7 +771,24 @@ export const reviewService = {
         const evidence = `Latest submitted review ${saved.id}; revision ${revisionId}; round ${roundNumber}`;
         if (contribution) await tx.researchContribution.update({ where: { id: contribution.id }, data: { evidence, verifiedAt: now, visibility: "PRIVATE" } });
         else await tx.researchContribution.create({ data: { contributorId: reviewer.id, projectId: submission.projectId, submissionId: submission.id, contributionType: "REVIEW", description: `Peer review of “${submission.title}”`, evidence, provenance: "LUMIGAP_REVIEW", verificationStatus: "VERIFIED_BY_LUMIGAP", visibility: "PRIVATE", verifiedById: reviewer.id, verifiedAt: now, sourceReviewAssignmentId: assignment.id } });
-        if (request) for (const userId of await reviewTeamRecipients(submission.projectId, submission.id, tx)) pendingNotifications.push(await createReviewNotification({ userId, title: "Academic review submitted", message: `Feedback for “${submission.title}” is ready.`, type: outcome.requestStatus === "REVISION_REQUESTED" ? "REVISION_REQUESTED" : "REVIEW_SUBMITTED", targetKind: "review_request", targetId: request.id, eventKey: `REVIEW_SUBMITTED:${saved.id}:${userId}` }, tx));
+        if (request) for (const userId of await reviewTeamRecipients(submission.projectId, submission.id, tx)) {
+          const reviewEvent = outcome.requestStatus === "REVISION_REQUESTED" ? "REVISION_REQUESTED" : "REVIEW_SUBMITTED";
+          pendingNotifications.push(await createReviewNotification({
+            userId,
+            title: "Academic review submitted",
+            message: `Feedback for “${submission.title}” is ready.`,
+            type: reviewEvent,
+            targetKind: "review_request",
+            targetId: request.id,
+            eventKey: `REVIEW_SUBMITTED:${saved.id}:${userId}`,
+            emailStatus: "PENDING",
+            emailPayload: {
+              event: reviewEvent,
+              requestId: request.id,
+              roundNumber,
+            },
+          }, tx));
+        }
       }
       return saved;
     });

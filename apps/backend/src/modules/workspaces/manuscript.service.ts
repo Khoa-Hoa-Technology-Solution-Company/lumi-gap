@@ -21,7 +21,7 @@ import { hashBytes, sourceState, sourceDocument, sourceText, validateDocument, m
 import type { ManuscriptEngine, CreateManuscriptSnapshot, ManuscriptSyncQuery, ManuscriptSyncLocation } from "@trend/shared-types";
 import { env } from "../../config/env.js";
 import { z } from "zod";
-import { compilerEndpoint, compilerAvailability, compilationDto, compilationSelect, enqueueCompilation } from "./manuscript-compiler.js";
+import { assertCompilerReady, compilerEndpoint, compilerAvailability, compilationDto, compilationSelect, enqueueCompilation, getCompilerAvailability } from "./manuscript-compiler.js";
 import { readSourceZip, prepareFigure } from "./manuscript-import.js";
 import { MANUSCRIPT_TEMPLATE_REGISTRY, type ManuscriptTemplateMetadata } from "@trend/shared-types";
 import { createManuscriptSchema } from "./dto/manuscript.schema.js";
@@ -361,6 +361,7 @@ export const manuscriptService = {
     }); notifyChange(projectId, result.id); return result;
   },
   async detail(projectId: string, actorId: string, id: string): Promise<ManuscriptDetail> {
+    const compiler = await getCompilerAvailability();
     return withWorkspace(projectId, actorId, {}, async context => {
       const row = await manuscript(context, id);
       if (!row.compilerEngine || !row.compilerRelease) {
@@ -374,7 +375,7 @@ export const manuscriptService = {
         loadManuscriptGovernanceMap(context.tx, context.project, context.actorId, context.role, [row]),
       ]);
       const evaluated = governanceMap.get(row.id);
-      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler: compilerAvailability, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
+      return { ...draftDto(row, context.project.status !== "ARCHIVED"), canDelete: evaluated?.canDelete ?? false, governance: evaluated?.governance, canManageGithub: context.role === "OWNER" && context.project.status !== "ARCHIVED" && !row.archivedAt, files: files.map(fileDto), collaborators: [...people.values()], latestFeedback: feedback.get(id) ?? null, compiler, compilerSettings: { engine: (row.compilerEngine ?? "pdflatex") as ManuscriptEngine, texLiveVersion: (row.compilerRelease ?? compiler.versions?.[0] ?? "2022") as import("@trend/shared-types").ManuscriptTexLive, revision: row.compilerRevision } };
     });
   },
   async compilerSettings(projectId: string, actorId: string, id: string, input: { engine: ManuscriptEngine; texLiveVersion: import("@trend/shared-types").ManuscriptTexLive; expectedRevision: number }) {
@@ -826,12 +827,14 @@ export const manuscriptService = {
     });
   },
   async compile(projectId: string, actorId: string, id: string, snapshotId: string, requestedEngine?: ManuscriptEngine, requestedRelease?: import("@trend/shared-types").ManuscriptTexLive) {
+    // Warm runtime compiler readiness cache BEFORE acquiring the workspace transaction lock.
+    await getCompilerAvailability();
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
       const draft = await manuscript(context, id, true);
-        if (!draft.compilerEngine || !draft.compilerRelease) {
-          const last = await context.tx.manuscriptCompilation.findFirst({ where: { snapshotId: { in: (await context.tx.manuscriptSnapshot.findMany({ where: { workspaceId: id }, select: { id: true } })).map(s => s.id) } }, orderBy: { createdAt: "desc" } });
-          draft.compilerEngine ??= last?.toolchain?.match(/^(pdflatex|xelatex|lualatex)/)?.[1] ?? null; draft.compilerRelease ??= last?.texLiveVersion ?? null;
-        }
+      if (!draft.compilerEngine || !draft.compilerRelease) {
+        const last = await context.tx.manuscriptCompilation.findFirst({ where: { snapshotId: { in: (await context.tx.manuscriptSnapshot.findMany({ where: { workspaceId: id }, select: { id: true } })).map(s => s.id) } }, orderBy: { createdAt: "desc" } });
+        draft.compilerEngine ??= last?.toolchain?.match(/^(pdflatex|xelatex|lualatex)/)?.[1] ?? null; draft.compilerRelease ??= last?.texLiveVersion ?? null;
+      }
       const engine = requestedEngine ?? (draft.compilerEngine as ManuscriptEngine | null) ?? "pdflatex";
       const texLiveVersion = requestedRelease ?? (draft.compilerRelease as import("@trend/shared-types").ManuscriptTexLive | null) ?? "2022";
       const row = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: context.project.id } });
@@ -839,12 +842,13 @@ export const manuscriptService = {
       compilerEndpoint(texLiveVersion);
       // Project lock in withWorkspace serializes duplicate requests, including multiple team members.
       const prior = await context.tx.manuscriptCompilation.findFirst({ where: { snapshotId, texLiveVersion, toolchain: { startsWith: engine }, status: { in: ["QUEUED", "COMPILING", "SUCCESS"] } }, orderBy: { createdAt: "desc" }, select: compilationSelect });
-      if (prior) return { job: compilationDto(prior, row.sourceVersion), enqueue: prior.status === "QUEUED" };
+      if (prior) return { job: compilationDto(prior, row.sourceVersion), enqueue: prior.status === "QUEUED", texLiveVersion };
+      await assertCompilerReady(texLiveVersion);
       const snapshots = await context.tx.manuscriptSnapshot.findMany({ where: { workspaceId: id }, select: { id: true } });
       if (await context.tx.manuscriptCompilation.count({ where: { snapshotId: { in: snapshots.map(s => s.id) }, status: { in: ["QUEUED", "COMPILING"] } } })) throw AppError.conflict("A compilation is already in progress for this manuscript.");
       if (await context.tx.manuscriptCompilation.count({ where: { requestedById: context.actorId, status: { in: ["QUEUED", "COMPILING"] } } }) >= 3) throw AppError.tooMany("Wait for your existing compilations to finish.");
       const job = await context.tx.manuscriptCompilation.create({ data: { snapshotId, requestedById: context.actorId, texLiveVersion, status: "QUEUED", toolchain: engine }, select: compilationSelect });
-      return { job: compilationDto(job, row.sourceVersion), enqueue: true };
+      return { job: compilationDto(job, row.sourceVersion), enqueue: true, texLiveVersion };
     });
     if (result.enqueue) await enqueueCompilation(result.job.id);
     return result.job;

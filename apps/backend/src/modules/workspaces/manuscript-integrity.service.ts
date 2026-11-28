@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import type { IntegrityAiCategory, IntegrityRightsInput, IntegrityPolicyInput, IntegrityRecordKind, IntegrityReadiness, IntegrityStoredRecord, ManuscriptManifest, ManuscriptAiResult, IntegrityAiOperation } from "@trend/shared-types";
+import type { AuthorOrcidEvidenceItem, IntegrityAiCategory, IntegrityRightsInput, IntegrityPolicyInput, IntegrityRecordKind, IntegrityReadiness, IntegrityStoredRecord, ManuscriptManifest, ManuscriptAiResult, IntegrityAiOperation } from "@trend/shared-types";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -105,6 +105,67 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   const policy = records.POLICY?.content as IntegrityPolicyInput ?? defaultPolicy;
   const rights = records.RIGHTS_DECLARATION?.content as IntegrityRightsInput | undefined;
   const authorIds = authorship.proposedAuthors.map(author => author.userId);
+  const liveOrcidLinks = authorIds.length
+    ? await c.tx.academicIdentityLink.findMany({
+        where: { userId: { in: authorIds }, provider: "ORCID", verificationStatus: "PROVIDER_CONNECTED" },
+        select: { userId: true, identifier: true, profileUrl: true },
+      })
+    : [];
+  const liveOrcidByUser = new Map(liveOrcidLinks.map(link => [link.userId, link]));
+  // Contextual scholarly identity evidence only — never an integrity score, accusation, or blocking gate.
+  const authorOrcidEvidence: AuthorOrcidEvidenceItem[] = authorship.proposedAuthors.map(author => {
+    const live = liveOrcidByUser.get(author.userId);
+    const liveEnv = live?.profileUrl?.startsWith("https://sandbox.orcid.org/") ? "SANDBOX" : "PRODUCTION";
+    const snapshotEnv = author.orcidEnvironment ?? "PRODUCTION";
+    const snapshotProfileUrl = author.orcid
+      ? `${snapshotEnv === "SANDBOX" ? "https://sandbox.orcid.org" : "https://orcid.org"}/${author.orcid}`
+      : undefined;
+
+    if (author.orcid && author.orcidSource === "AUTHENTICATED" && author.orcidSharingConsent === true) {
+      const stillMatches = Boolean(live?.identifier && live.identifier === author.orcid && liveEnv === snapshotEnv);
+      return {
+        userId: author.userId,
+        authorName: author.displayName || author.name || "Author",
+        order: author.order,
+        status: stillMatches ? "AUTHENTICATED_SHARED" : "CHANGED_SINCE_SNAPSHOT",
+        snapshotOrcid: author.orcid,
+        snapshotSource: "AUTHENTICATED",
+        snapshotEnvironment: snapshotEnv,
+        profileUrl: snapshotProfileUrl,
+        note: stillMatches
+          ? "Authenticated ORCID iD shared on this snapshot with author consent."
+          : "Authenticated ORCID iD was recorded on this snapshot, but the author's connected ORCID has since changed or been disconnected.",
+      };
+    }
+    if (author.orcid) {
+      return {
+        userId: author.userId,
+        authorName: author.displayName || author.name || "Author",
+        order: author.order,
+        status: "MANUALLY_DECLARED",
+        snapshotOrcid: author.orcid,
+        snapshotSource: "MANUAL",
+        profileUrl: snapshotProfileUrl,
+        note: "ORCID iD was manually declared on this manuscript and was not verified via ORCID OAuth.",
+      };
+    }
+    if (live?.identifier) {
+      return {
+        userId: author.userId,
+        authorName: author.displayName || author.name || "Author",
+        order: author.order,
+        status: "CONNECTED_NOT_SHARED",
+        note: "Author has a connected ORCID account, but has not authorized sharing it on this manuscript.",
+      };
+    }
+    return {
+      userId: author.userId,
+      authorName: author.displayName || author.name || "Author",
+      order: author.order,
+      status: "NOT_CONNECTED",
+      note: "No ORCID connected. ORCID is optional and does not restrict submission eligibility.",
+    };
+  });
   const acknowledged = (kind: "AI_DECLARATION" | "RIGHTS_DECLARATION", digest: string) => {
     const row = records[kind]; return Boolean(row && row.evidenceDigest === digest && authorIds.length && authorIds.every(userId => row.acknowledgedBy.some(ack => ack.userId === userId)));
   };
@@ -140,7 +201,7 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   const evidenceDigest = integrityDigest({ snapshot: snapshot.checksum, evidenceVersions, decisions: authorship.decisions.map(item => ({ id: item.id, decision: item.decision })), contributions: authorship.detectedContributors.map(person => ({ userId: person.userId, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), checks, mentors, cases, acknowledgements: [records.AI_DECLARATION?.acknowledgedBy, records.RIGHTS_DECLARATION?.acknowledgedBy], exportPolicy: c.project.exportPolicy, aiDataPolicy: c.project.aiDataPolicy, externalLookupPolicy: c.project.externalLookupPolicy, projectStatus: c.project.status, currentSnapshot });
   const blocking = checks.some(item => item.blocking);
   return { schemaVersion: "LUMIGAP_INTEGRITY_V1", algorithmVersion: "READINESS_V1", projectId: c.project.id, viewerId: c.actorId, manuscriptId, snapshotId, snapshotVersion: snapshot.sourceVersion, snapshotChecksum: snapshot.checksum, evaluatedAt: new Date().toISOString(), evidenceDigest,
-    state: blocking ? checks.some(item => item.state === "DISPUTED") ? "DISPUTED" : "PENDING" : checks.some(item => item.state === "STALE") ? "STALE" : checks.some(item => item.state !== "VERIFIED") ? "NEEDS_REVIEW" : "VERIFIED", maySubmit: !blocking, currentSnapshot, policy, checks, evidenceVersions, supportingEvidenceRefs, authorship, citations, aiOperations, legacyExternalAi, mentors, cases, records,
+    state: blocking ? checks.some(item => item.state === "DISPUTED") ? "DISPUTED" : "PENDING" : checks.some(item => item.state === "STALE") ? "STALE" : checks.some(item => item.state !== "VERIFIED") ? "NEEDS_REVIEW" : "VERIFIED", maySubmit: !blocking, currentSnapshot, policy, checks, evidenceVersions, supportingEvidenceRefs, authorship, authorOrcidEvidence, citations, aiOperations, legacyExternalAi, mentors, cases, records,
     history: rows.map(row => ({ id: row.id, kind: row.kind as IntegrityRecordKind, version: row.version, createdAt: row.createdAt.toISOString(), checksum: row.checksum })),
     permissions: { canManagePolicy: c.role === "OWNER", canDeclareRights: c.role === "OWNER", canWrite: !draft.archivedAt && !["ARCHIVED", "COMPLETED"].includes(c.project.status), canExport: c.project.exportPolicy !== "OWNER_ONLY" || c.role === "OWNER", canAcknowledge: authorIds.includes(c.actorId) }, notice };
 }
@@ -148,7 +209,7 @@ function reportContent(view: IntegrityReadiness) {
   return { schemaVersion: view.schemaVersion, algorithmVersion: view.algorithmVersion, projectId: view.projectId, manuscriptId: view.manuscriptId, snapshotId: view.snapshotId, snapshotVersion: view.snapshotVersion, snapshotChecksum: view.snapshotChecksum, evaluatedAt: view.evaluatedAt, evidenceDigest: view.evidenceDigest, state: view.state, maySubmit: view.maySubmit, currentSnapshot: view.currentSnapshot, checks: view.checks, evidenceVersions: view.evidenceVersions, supportingEvidenceRefs: view.supportingEvidenceRefs, policy: view.policy,
     citations: view.citations, aiOperations: view.aiOperations, legacyExternalAi: view.legacyExternalAi,
     aiDeclaration: view.records.AI_DECLARATION ?? null, rightsDeclaration: view.records.RIGHTS_DECLARATION ?? null,
-    authors: view.authorship.proposedAuthors.map(author => ({ userId: author.userId, name: author.name, order: author.order, creditRoles: author.creditRoles, confirmed: author.confirmed })), contributors: view.authorship.detectedContributors.map(person => ({ userId: person.userId, name: person.name, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), omittedContributors: view.authorship.omittedContributors, acknowledgements: view.authorship.acknowledgements, acknowledgementText: view.authorship.acknowledgementText, attributionCheckId: view.authorship.checkId,
+    authors: view.authorship.proposedAuthors.map(author => ({ userId: author.userId, name: author.name, order: author.order, creditRoles: author.creditRoles, confirmed: author.confirmed, ...(author.orcid ? { orcid: author.orcid, orcidSource: author.orcidSource ?? "MANUAL", orcidSharingConsent: author.orcidSharingConsent === true } : {}) })), authorOrcidEvidence: view.authorOrcidEvidence ?? [], contributors: view.authorship.detectedContributors.map(person => ({ userId: person.userId, name: person.name, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), omittedContributors: view.authorship.omittedContributors, acknowledgements: view.authorship.acknowledgements, acknowledgementText: view.authorship.acknowledgementText, attributionCheckId: view.authorship.checkId,
     confirmationTimes: view.authorship.decisions.map(decision => ({ userId: decision.userId, decision: decision.decision, createdAt: decision.createdAt })), mentors: view.mentors, cases: view.cases, notice };
 }
 /** Called under the existing publication transaction and project lock, after authoritative authorship checks. */

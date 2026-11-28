@@ -16,9 +16,9 @@ export function latexErrors(log: string) {
   return (actionable.length ? actionable : errors).slice(0, 20);
 }
 export const latexErrorHint = (message: string) => /Missing \\begin\{document\}/.test(message) ? "Place document content, including the abstract, after \\begin{document}." : /Environment abstract\s+.+ undefined/.test(message) ? "Use \\begin{abstract} and \\end{abstract}. Write the abstract text between these commands." : undefined;
-export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pending, available, compiling, onCompile, onSource, onRepair, sourceTarget }: {
+export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pending, available, compilerReason, compiling, onCompile, onExportSource, onSource, onRepair, sourceTarget }: {
   projectId: string; id: string; userId: string; state?: ManuscriptCompilationState; sourceVersion?: number;
-  pending: boolean; available: boolean; compiling: boolean; onCompile: () => void; onSource: (path: string, line: number) => void; onRepair?: (path?: string, line?: number) => void;
+  pending: boolean; available: boolean; compilerReason?: string; compiling: boolean; onCompile: () => void; onExportSource?: () => void; onSource: (path: string, line: number) => void; onRepair?: (path?: string, line?: number) => void;
   sourceTarget?: { path: string; line: number; key: number };
 }) {
   const { t } = useI18n(), latest = state?.latest, success = state?.successful;
@@ -51,6 +51,11 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
     } catch { if (token === request.current) setSyncError(t("SyncTeX unavailable. Compile again and retry.")); }
   };
   useEffect(() => () => { request.current++; }, [id, success?.id, stale]);
+  const unavailableDetail = compilerReason === "COMPILER_UNAVAILABLE"
+    ? t("The PDF compiler service is temporarily unavailable. Your saved source is safe — try again shortly or export LaTeX source.")
+    : compilerReason === "WORKER_UNAVAILABLE"
+      ? t("The PDF compilation queue worker is temporarily offline. Your saved source is safe — try again shortly or export LaTeX source.")
+      : t("PDF compilation is not available on this server.");
   return <div className="writing-pdf-panel">
     {running ? <div className="writing-compile-progress" role="status"><Loader2 className="h-4 w-4 animate-spin" />{t(latest?.status === "COMPILING" ? "Compiling PDF…" : "Waiting for compiler…")}</div> : null}
     {latest && failed ? <section className="writing-compile-errors" role="alert"><strong>{t(latest.status === "TIMED_OUT" ? "PDF compilation timed out" : "PDF compilation failed")}</strong><p>{t("Fix the source errors and compile again. Your saved source is retained.")}</p>{latexErrors(latest.diagnostics).map((error, index) => <button key={index} onClick={() => onSource(error.path, error.line)}><code>{error.path}:{error.line}</code><span>{error.message}{latexErrorHint(error.message) ? <small className="writing-error-hint">{t(latexErrorHint(error.message)!)}</small> : null}</span></button>)}{onRepair ? <Button size="sm" variant="outline" className="writing-ai-repair-button" aria-label={t("Ask AI to fix errors")} disabled={running} onClick={() => { const error = latexErrors(latest.diagnostics)[0]; onRepair(error?.path, error?.line); }}>{t("Ask AI to fix errors")}</Button> : null}{latest.diagnostics ? <details><summary>{t("Compiler log")}</summary><pre>{latest.diagnostics}</pre></details> : null}</section> : null}
@@ -60,6 +65,6 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
       {syncError ? <p role="status" className="writing-small">{syncError}</p> : null}
       {pdf.isLoading ? <p role="status">{t("Loading private PDF…")}</p> : pdf.error ? <div role="alert"><p>{t("Could not load the PDF. Check your access and try again.")}</p><Button size="sm" variant="outline" onClick={() => void pdf.refetch()}>{t("Try again")}</Button></div> : pdf.data ? <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}><PdfPreview blob={pdf.data} zoomable compact continuous target={target} onPoint={!stale ? (page, x, y) => void inverse(page, x, y) : undefined} /></Suspense> : null}
       {latest?.status === "SUCCESS" && latest.diagnostics ? <details className="writing-compile-log"><summary>{t("Compiler log")}</summary><pre>{latest.diagnostics}</pre></details> : null}
-    </> : !running ? <div className="writing-preview"><FileText className="h-10 w-10" /><h2>{t("PDF preview")}</h2><p>{t(available ? "Compile your saved source to preview the paper here." : "PDF compilation is not available on this server.")}</p>{available ? <Button size="sm" disabled={compiling} onClick={onCompile}>{t("Compile PDF")}</Button> : null}<p className="writing-small">{t("Saving source does not compile a PDF.")}</p></div> : null}
+    </> : !running ? <div className="writing-preview"><FileText className="h-10 w-10" /><h2>{available ? t("PDF preview") : t("Cannot compile PDF yet.")}</h2><p>{available ? t("Compile manuscript to preview PDF.") : unavailableDetail}</p>{available ? <Button size="sm" disabled={compiling} onClick={onCompile}>{t("Compile PDF")}</Button> : onExportSource ? <Button size="sm" variant="outline" onClick={onExportSource}><Download className="h-4 w-4 mr-1.5" aria-hidden="true" />{t("Export source")}</Button> : null}{!available && (!compilerReason || compilerReason === "COMPILER_NOT_CONFIGURED") ? <p className="writing-small">{t("Keep writing with your team, or export the source to compile it in your LaTeX tool.")}</p> : null}<p className="writing-small">{t("Saving source does not compile a PDF.")}</p></div> : null}
   </div>;
 }

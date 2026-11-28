@@ -16,7 +16,7 @@ import "../supervisor-invitation.css";
 
 type Lecturer = Pick<AvailableMentor, "_id" | "fullName"> & Partial<AvailableMentor>;
 type Draft = { summary: string; message: string; signature?: string; key?: string };
-type Props = { project: MentorPreview; mentor: Lecturer; onClose: () => void; onSent?: () => void; planned?: { candidate: MentorPlanCandidate; version: number }; application?: { id: string; version: number } };
+type Props = { project: MentorPreview; mentor: Lecturer; initialMessage?: string; onClose: () => void; onSent?: () => void; planned?: { candidate: MentorPlanCandidate; version: number }; application?: { id: string; version: number } };
 
 function recoverDraft(storageKey: string): Draft | undefined {
   try {
@@ -29,11 +29,17 @@ export function SupervisorInvitationForm(props: Props) {
   const actor = useAuthStore(s => s.user?.id);
   return <SupervisorInvitationFormInner key={`${actor}:${props.project.id}:${props.mentor._id}`} {...props} />;
 }
-function SupervisorInvitationFormInner({ project, mentor, onClose, onSent, planned, application }: Props) {
+function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClose, onSent, planned, application }: Props) {
   const { t } = useI18n(), actor = useAuthStore(s => s.user?.id), cache = useQueryClient();
   const storageKey = `lumigap-supervisor-invite:${actor}:${project.id}:${mentor._id}`;
   const [initial] = useState(() => recoverDraft(storageKey));
-  const [draft, setDraft] = useState<Draft>(initial ?? { summary: "", message: "" });
+  const [draft, setDraft] = useState<Draft>(() => {
+    const cleanedOverride = initialMessage?.trim();
+    if (cleanedOverride) {
+      return { summary: initial?.summary ?? "", message: cleanedOverride };
+    }
+    return initial ?? { summary: "", message: "" };
+  });
   const [attempted, setAttempted] = useState(false), [saved, setSaved] = useState(false);
   const seeded = useRef(Boolean(initial?.summary)), busy = useRef(false);
   const receipt = useRef<{ signature: string; key: string } | undefined>(initial?.signature && initial.key ? { signature: initial.signature, key: initial.key } : undefined);

@@ -185,6 +185,71 @@ export type PersonalReconciliationState =
   | "DISPUTED"
   | "HISTORICAL";
 
+export type PersonalContributionConfirmationScope =
+  | "INDEPENDENT_PEER"
+  | "PARTICIPANT_ACKNOWLEDGEMENT"
+  | "ACTIVITY_RESOLUTION"
+  | "AGREEMENT_CONSENT"
+  | "ATTRIBUTION_CONFIRMATION"
+  | "NONE";
+
+export type PersonalEvidenceRelationship =
+  | "PRIMARY_SOURCE"
+  | "RESULTING_ARTIFACT"
+  | "REVIEWED_REVISION"
+  | "LINKED_WORKSPACE_ARTIFACT"
+  | "EXTERNAL_LINK"
+  | "RELATED_CONVERSATION";
+
+export type PersonalEvidenceDestinationKind =
+  | "EXACT_RECORD"
+  | "EXACT_REVIEW"
+  | "SHARED_RESOURCE"
+  | "RELATED_CONVERSATION"
+  | "EXTERNAL_URL"
+  | "METADATA_ONLY";
+
+export interface PersonalContributionEvidenceItem {
+  kind: string;
+  id: string;
+  label: string;
+  accessible: boolean;
+  versionLabel?: string;
+  roundLabel?: string;
+  recordedAt?: string | null;
+  excerpt?: string | null;
+  relationship?: PersonalEvidenceRelationship;
+  destinationKind?: PersonalEvidenceDestinationKind;
+  unavailableReason?: string | null;
+  href?: string;
+}
+
+export interface PersonalContributionAcknowledgement {
+  userId: string;
+  name: string;
+  decision: string;
+  scope?:
+    | "SELF"
+    | "INDEPENDENT_PEER"
+    | "AFFECTED_CONTRIBUTOR"
+    | "AGREEMENT_PARTY"
+    | "FEEDBACK_HANDLER"
+    | "ATTRIBUTION_CONFIRMATION"
+    | "UNDETERMINED";
+  version?: number | null;
+  note?: string;
+  createdAt: string;
+}
+
+export interface PersonalContributionHistoryEvent {
+  id: string;
+  action: string;
+  version: number;
+  actorName?: string;
+  note?: string | null;
+  createdAt: string;
+}
+
 export interface PersonalContributionRecord {
   id: string;
   sourceRecordId: string;
@@ -196,33 +261,54 @@ export interface PersonalContributionRecord {
   recordKind: PersonalContributionRecordKind;
   title: string;
   summary: string;
+  outcome?: string | null;
+  milestoneTitle?: string | null;
+  contributorName?: string;
+  recordedByName?: string | null;
   category: ContributionCategoryKey;
   workDate: string;
+  createdAt?: string;
+  updatedAt?: string;
   roles: CreditRole[];
   suggestedRoles?: CreditRole[];
   sourceKind: "SYSTEM_RECORDED" | "SELF_DECLARED" | "TEAM_DECLARED" | "MENTOR_RECORDED" | "IMPORTED";
   reconciliationState: PersonalReconciliationState;
+  rawStatus?: string;
+  confirmationScope?: PersonalContributionConfirmationScope;
+  confirmedVersion?: number | null;
   version: number;
   evidenceCount: number;
-  evidenceSources: Array<{
-    kind: string;
-    id: string;
-    label: string;
-    accessible: boolean;
-    versionLabel?: string;
-    href?: string;
-  }>;
+  accessibleEvidenceCount?: number;
+  evidenceSources: PersonalContributionEvidenceItem[];
   evidenceAccessRestricted: boolean;
-  acknowledgements: Array<{
-    userId: string;
-    name: string;
-    decision: string;
-    note?: string;
-    createdAt: string;
-  }>;
+  acknowledgements: PersonalContributionAcknowledgement[];
+  historyEvents?: PersonalContributionHistoryEvent[];
+  workContext?: {
+    evidenceNote?: string | null;
+    participants: Array<{ userId: string; name: string; roles: CreditRole[] }>;
+  };
+  advisorFeedbackContext?: {
+    kind: string;
+    status: string;
+    shareId?: string | null;
+    shareTitle?: string | null;
+    resultingRevisionRef?: string | null;
+    response?: string | null;
+    handledAt?: string | null;
+    handledByName?: string | null;
+  };
+  advisorAgreementContext?: {
+    status: string;
+    acknowledgement: string;
+    note?: string | null;
+    proposedByName?: string | null;
+    respondedByName?: string | null;
+    respondedAt?: string | null;
+  };
   manuscriptContext?: {
     manuscriptId?: string;
     snapshotId?: string;
+    snapshotLabel?: string;
     title: string;
     classification?: "AUTHOR" | "ACKNOWLEDGED" | "OMITTED" | "UNREVIEWED";
     attributionStatus?: string;
@@ -236,8 +322,11 @@ export interface PersonalContributionRecord {
     revisionNumber?: number | null;
     roundNumber: number;
     overallAssessment?: string | null;
+    recommendation?: string | null;
     reviewStatus?: string | null;
     commentExcerpt?: string | null;
+    keyStrengths?: string | null;
+    keyConcerns?: string | null;
     submittedAt: string;
   };
   waitingOnOthers?: boolean;
@@ -262,13 +351,19 @@ export interface GlobalPersonalContributionProjectSummary {
   publicationStatus: string | null;
 }
 
+export type PersonalContributionExportScope = "FULL_HISTORY" | "CONFIRMED_ONLY";
+
 export interface GlobalPersonalContributionsView {
   userId: string;
   userName: string;
   accountRestricted: boolean;
+  orcid?: import("./project-contributions.js").ContributorOrcidReference;
+  exportScope?: PersonalContributionExportScope;
   summary: {
     recordedWorkCount: number;
     acknowledgedCount: number;
+    independentConfirmedCount?: number;
+    waitingOnOthersCount?: number;
     needsMyResponseCount: number;
     projectCount: number;
   };
@@ -348,10 +443,36 @@ export interface ProposedManuscriptAuthor {
   email?: string;
   affiliation?: string;
   orcid?: string;
+  orcidSource?: "AUTHENTICATED" | "MANUAL";
+  orcidSharingConsent?: boolean;
+  orcidAuthenticatedAt?: string;
+  orcidEnvironment?: "PRODUCTION" | "SANDBOX";
+  /** True when the viewer is this author and holds a live authenticated ORCID they can opt to share. */
+  viewerCanAttachAuthenticatedOrcid?: boolean;
+  viewerAuthenticatedOrcid?: string;
   corresponding?: boolean;
   confirmed?: boolean;
   decision?: "CONFIRM" | "CLARIFY" | "DISPUTE" | null;
   decisionNote?: string | null;
+}
+
+export type AuthorOrcidEvidenceStatus =
+  | "AUTHENTICATED_SHARED"
+  | "MANUALLY_DECLARED"
+  | "CONNECTED_NOT_SHARED"
+  | "NOT_CONNECTED"
+  | "CHANGED_SINCE_SNAPSHOT";
+
+export interface AuthorOrcidEvidenceItem {
+  userId: string;
+  authorName: string;
+  order: number;
+  status: AuthorOrcidEvidenceStatus;
+  snapshotOrcid?: string;
+  snapshotSource?: "AUTHENTICATED" | "MANUAL";
+  snapshotEnvironment?: "PRODUCTION" | "SANDBOX";
+  profileUrl?: string;
+  note: string;
 }
 
 export interface ProposedManuscriptAcknowledgement {
@@ -446,7 +567,7 @@ export interface CreditContributionStatement {
   snapshotChecksum: string;
   attributionCheckId: string;
   attributionDigest: string;
-  authors: Array<{ userId: string; name: string; order: number; corresponding: boolean; email: string; affiliation: string; orcid?: string; roles: Array<{ code: CreditRole; id: string; name: string; source: string }> }>;
+  authors: Array<{ userId: string; name: string; order: number; corresponding: boolean; email: string; affiliation: string; orcid?: string; orcidSource?: "AUTHENTICATED" | "MANUAL"; orcidUri?: string; roles: Array<{ code: CreditRole; id: string; name: string; source: string }> }>;
   acknowledgements: ProposedManuscriptAcknowledgement[];
   policy?: ManuscriptPublicationPolicy;
   text: string;
@@ -465,6 +586,8 @@ export interface SaveManuscriptAttributionInput {
     email?: string;
     affiliation?: string;
     orcid?: string;
+    orcidSource?: "AUTHENTICATED" | "MANUAL";
+    orcidSharingConsent?: boolean;
     corresponding?: boolean;
   }>;
   acknowledgements: Array<{

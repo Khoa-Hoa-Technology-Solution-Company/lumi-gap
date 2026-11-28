@@ -143,7 +143,7 @@ const responseDraftSchema = z.object({
 }).strict();
 
 export const reviewAvailabilityRouter: Router = Router();
-reviewAvailabilityRouter.use(requireAuth);
+reviewAvailabilityRouter.use(requireAuth, requireResearchWorkflow);
 reviewAvailabilityRouter.get("/me", async (req, res) => {
   res.json({ success: true, data: await reviewService.getAvailability(req.user!.sub) });
 });
@@ -187,7 +187,7 @@ humanReviewRouter.post("/:assignmentId/submit", validate(assignmentParamsSchema,
 });
 
 export const reviewTemplateRouter: Router = Router();
-reviewTemplateRouter.use(requireAuth);
+reviewTemplateRouter.use(requireAuth, requireResearchWorkflow);
 reviewTemplateRouter.get("/", validate(templateListQuerySchema, "query"), async (req, res) => {
   const includeArchived = req.query.includeArchived === "true";
   res.json({ success: true, data: await reviewTemplateService.list(req.user!.sub, { includeArchived, systemRole: req.user!.systemRole }) });
