@@ -2,6 +2,7 @@ import { mentorRecommendationEn } from "./mentor-recommendation";
 import { workflowSourceEn } from "./workflow-source";
 import { uiCoverageBackfillEn } from "./ui-coverage-backfill";
 import { mentorSharingEn } from "./mentor-sharing";
+import { conferencesEn } from "./conferences";
 import { submissionDetailEn } from "./submission-detail";
 import { registrationEn } from "./registration";
 import { mentorWorkspaceEn } from "./mentor-workspace";
@@ -1877,5 +1878,6 @@ export const en = {
   ...submissionWorkflowStrings,
   ...submissionDetailEn,
   ...mentorSharingEn,
+  ...conferencesEn,
 } as const;
 import { creditAttributionEn } from "./credit-attribution";

@@ -71,6 +71,7 @@ const AdminApiKeysPage = lazy(() => import("@/pages/admin/api-keys").then((m) =>
 const AdminHomePage = lazy(() => import("@/pages/admin").then((m) => ({ default: m.AdminHomePage })));
 const NotFoundPage = lazy(() => import("@/pages/not-found").then((m) => ({ default: m.NotFoundPage })));
 const RankingsPage = lazy(() => import("@/pages/rankings").then((m) => ({ default: m.RankingsPage })));
+const ConferencesPage = lazy(() => import("@/pages/conferences").then((m) => ({ default: m.ConferencesPage })));
 const ForumListPage = lazy(() => import("@/pages/forum/forum-list").then((m) => ({ default: m.ForumListPage })));
 const ForumCategoriesPage = lazy(() => import("@/pages/forum/forum-categories").then((m) => ({ default: m.ForumCategoriesPage })));
 const ForumCategoryDirectoryPage = lazy(() => import("@/pages/forum/forum-category-directory").then((m) => ({ default: m.ForumCategoryDirectoryPage })));
@@ -166,6 +167,7 @@ export function AppRoutes() {
           <Route path="/papers/:id" element={<PaperDetailPage />} />
           <Route path="/trends" element={<TrendsPage />} />
           <Route path="/trends/:topic" element={<TopicDetailPage />} />
+          <Route path="/conferences" element={<ConferencesPage />} />
           <Route path="/docs" element={<DocsPage />} />
           <Route path="/docs/:sectionId" element={<DocsPage />} />
           <Route path="/forum" element={<ForumListPage />} />

@@ -173,6 +173,12 @@ export const API_ROUTES = {
     forYou: "/personalization/for-you",
     communities: "/personalization/communities",
   },
+  conferences: {
+    list: "/conferences",
+    stats: "/conferences/stats",
+    detail: (id: string) => `/conferences/${id}`,
+    recommendations: "/conferences/recommendations",
+  },
   bookmarks: {
     list: "/bookmarks",
     create: "/bookmarks",

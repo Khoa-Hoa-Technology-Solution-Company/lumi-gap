@@ -23,6 +23,7 @@
     "db:migrate:status": "prisma migrate status --config prisma7.config.ts",
     "db:seed": "tsx prisma/seed.ts",
     "seed:providers": "tsx prisma/seed-providers.ts",
+    "seed:conferences": "tsx prisma/seed-conferences.ts",
     "db:seed:mentorship": "tsx prisma/seed-mentorship.ts",
     "db:seed:lecturer-workspace": "tsx prisma/seed-lecturer-workspace.ts",
     "db:studio": "prisma studio --config prisma7.config.ts",
