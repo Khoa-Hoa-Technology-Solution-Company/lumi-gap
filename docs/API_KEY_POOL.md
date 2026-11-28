@@ -37,7 +37,7 @@ key). Success puts a rejected or cooling-down key back into rotation. A new key 
 Keys are encrypted with AES-256-GCM (`user-ai.crypto.ts`, bound to the row id) and decrypted only
 when a call uses them. The API returns only the last 4 characters. Every change is written to the audit log.
 
-Use extra keys as backups. Spreading one workload over many free-tier projects to multiply quota can
+Each provider holds up to 100 keys. Use extra keys as backups. Spreading one workload over many free-tier projects to multiply quota can
 break the provider's terms.
 
 ## Code
