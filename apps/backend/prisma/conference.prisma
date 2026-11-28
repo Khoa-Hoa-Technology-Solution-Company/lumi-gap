@@ -20,6 +20,15 @@ model Conference {
   /// CORE rank: A* | A | B | C; null when unranked.
   coreRank           String?   @map("core_rank") @db.VarChar(4)
   rankSource         String?   @map("rank_source") @db.VarChar(40)
+  /// CCF (China Computer Federation) rank: A | B | C; null when unranked.
+  ccfRank            String?   @map("ccf_rank") @db.VarChar(2)
+  /// MANUAL (admin) | STARTER (estimated starter catalogue) | CCFDDL (synced from the ccf-deadlines dataset)
+  source             String    @default("MANUAL") @db.VarChar(16)
+  /// The record id in the source dataset, e.g. the ccf-deadlines edition id "aaai27".
+  externalId         String?   @map("external_id") @db.VarChar(80)
+  /// Set when an admin edits or archives the row; automatic sync never overwrites it afterwards.
+  adminEditedAt      DateTime? @map("admin_edited_at") @db.Timestamptz(6)
+  lastSyncedAt       DateTime? @map("last_synced_at") @db.Timestamptz(6)
   scopusIndexed      Boolean   @default(false) @map("scopus_indexed")
   /// SCOPUS | WOS | EI | IEEE_XPLORE | ACM_DL | DBLP | SPRINGER
   indexing           String[]  @default([])
@@ -41,5 +50,6 @@ model Conference {
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([status, submissionDeadline])
+  @@unique([source, externalId])
   @@map("conferences")
 }

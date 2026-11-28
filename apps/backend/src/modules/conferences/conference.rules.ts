@@ -44,6 +44,10 @@ export function deadlineState(c: Pick<ConferenceFacts, "abstractDeadline" | "sub
   return daysUntil(nextDeadline(c, now), now) <= CLOSING_SOON_DAYS ? "CLOSING_SOON" : "OPEN";
 }
 
+/** "TBA" is a placeholder, not a country. */
+const PLACEHOLDER_COUNTRIES = new Set(["tba", "tbd", "n/a"]);
+const knownCountry = (country: string | null) => Boolean(country && !PLACEHOLDER_COUNTRIES.has(country.trim().toLowerCase()));
+
 function countBy<K extends string>(values: Iterable<K>): ConferenceCount<K>[] {
   const counts = new Map<K, number>();
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
@@ -75,11 +79,11 @@ export function buildConferenceStats(rows: ConferenceFacts[], all: Pick<Conferen
     byIndexing: countBy(rows.flatMap((r) => r.indexing as ConferenceIndexing[])),
     byPaperType: countBy(rows.flatMap((r) => r.paperTypes as ConferencePaperType[])),
     byArea: countBy(rows.flatMap((r) => r.researchAreas)).slice(0, 12),
-    byCountry: countBy(rows.flatMap((r) => (r.country ? [r.country] : []))).slice(0, 12),
+    byCountry: countBy(rows.flatMap((r) => (knownCountry(r.country) ? [r.country!] : []))).slice(0, 12),
     byDeadlineMonth: countBy(open.map((r) => nextDeadline(r, now).toISOString().slice(0, 7)))
       .sort((a, b) => a.key.localeCompare(b.key)),
     areas: [...new Set(all.flatMap((r) => r.researchAreas))].sort((a, b) => a.localeCompare(b)),
-    countries: [...new Set(all.flatMap((r) => (r.country ? [r.country] : [])))].sort((a, b) => a.localeCompare(b)),
+    countries: [...new Set(all.flatMap((r) => (knownCountry(r.country) ? [r.country!] : [])))].sort((a, b) => a.localeCompare(b)),
   };
 }
 
@@ -179,6 +183,10 @@ export function scoreConference(project: ProjectProfile, conference: ConferenceF
       if (matched.length < 6) matched.push(topic);
     }
   }
+
+  // Synced conferences often only carry broad area topics; their full name ("... Computer Vision ...") still says a lot.
+  const nameOverlap = [...terms(conference.name)].filter((term) => term.includes(" ") && (keywordTerms.has(term) || textTerms.has(term))).length;
+  overlap += nameOverlap;
 
   const daysLeft = daysUntil(nextDeadline(conference, now), now);
   const readiness = readinessFor(project.researchStage, daysLeft);

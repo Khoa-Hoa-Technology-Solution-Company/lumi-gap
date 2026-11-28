@@ -180,6 +180,10 @@ export const API_ROUTES = {
     stats: "/conferences/stats",
     detail: (id: string) => `/conferences/${id}`,
     recommendations: "/conferences/recommendations",
+    adminList: "/conferences/admin/all",
+    importStarter: "/conferences/admin/import-starter",
+    discovery: "/conferences/admin/discovery",
+    runDiscovery: "/conferences/admin/discovery/run",
   },
   bookmarks: {
     list: "/bookmarks",

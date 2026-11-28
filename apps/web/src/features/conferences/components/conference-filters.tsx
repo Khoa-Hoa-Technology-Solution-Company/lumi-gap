@@ -11,6 +11,7 @@ import { PAPER_TYPE_LABELS, RANK_LABELS } from "../conference-format";
 export interface ConferenceFilterState {
   q: string;
   area: string;
+  country: string;
   coreRank: ConferenceCoreRank[];
   scopusOnly: boolean;
   paperType: ConferencePaperType | "";
@@ -22,6 +23,7 @@ export interface ConferenceFilterState {
 export const EMPTY_CONFERENCE_FILTERS: ConferenceFilterState = {
   q: "",
   area: "",
+  country: "",
   coreRank: [],
   scopusOnly: false,
   paperType: "",
@@ -35,10 +37,12 @@ const selectClass = "h-9 w-full rounded-md border border-input bg-background/60 
 export function ConferenceFilters({
   value,
   areas,
+  countries,
   onChange,
 }: {
   value: ConferenceFilterState;
   areas: string[];
+  countries: string[];
   onChange: (next: ConferenceFilterState) => void;
 }) {
   const { t } = useI18n();
@@ -49,7 +53,7 @@ export function ConferenceFilters({
 
   return (
     <section className="glass-content space-y-3 rounded-2xl p-4" aria-label={t("Conference filters")}>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))]">
         <label className="relative block">
           <span className="sr-only">{t("Search conferences")}</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -63,6 +67,10 @@ export function ConferenceFilters({
         <select aria-label={t("Research area")} className={selectClass} value={value.area} onChange={(event) => set("area", event.target.value)}>
           <option value="">{t("All research areas")}</option>
           {areas.map((area) => <option key={area} value={area}>{area}</option>)}
+        </select>
+        <select aria-label={t("Country")} className={selectClass} value={value.country} onChange={(event) => set("country", event.target.value)}>
+          <option value="">{t("All countries")}</option>
+          {countries.map((country) => <option key={country} value={country}>{country}</option>)}
         </select>
         <select aria-label={t("Paper type")} className={selectClass} value={value.paperType} onChange={(event) => set("paperType", event.target.value as ConferencePaperType | "")}>
           <option value="">{t("All paper types")}</option>

@@ -11,7 +11,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/utils/cn";
 import { formatConferenceDate, PAPER_TYPE_LABELS, READINESS_LABELS, READINESS_TONE } from "../conference-format";
 import { useConferenceRecommendations } from "../hooks/use-conferences";
-import { DeadlinePill, RankBadge } from "./conference-card";
+import { CcfBadge, DeadlinePill, RankBadge } from "./conference-card";
 
 const ALL_PROJECTS = "__all__";
 const selectClass = "h-10 w-full rounded-md border border-input bg-background/60 px-3 text-sm font-medium backdrop-blur-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20 sm:max-w-md";
@@ -41,6 +41,7 @@ function RecommendationRow({ item, rank }: { item: ConferenceRecommendationItem;
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-extrabold">{c.acronym}{c.edition ? ` ${c.edition}` : ""}</p>
               <RankBadge conference={c} />
+              <CcfBadge rank={c.ccfRank} />
               {c.scopusIndexed ? <Badge variant="secondary">Scopus</Badge> : null}
               <DeadlinePill conference={c} />
             </div>

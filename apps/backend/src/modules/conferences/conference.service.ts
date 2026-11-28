@@ -1,10 +1,12 @@
 import type {
   Conference,
+  ConferenceCcfRank,
   ConferenceCoreRank,
   ConferenceFormat,
   ConferenceIndexing,
   ConferencePaperType,
   ConferenceStats,
+  ConferenceSource,
   ConferenceStatus,
   ResponseMeta,
 } from "@trend/shared-types";
@@ -13,7 +15,9 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
+import { STARTER_CONFERENCES, STARTER_ESTIMATE_NOTE, type StarterConference } from "./conference.starter-catalogue.js";
 import type {
+  AdminListConferencesQuery,
   ConferenceFilter,
   CreateConferenceInput,
   ListConferencesQuery,
@@ -46,6 +50,7 @@ export function toConference(row: ConferenceRow, now: Date = new Date()): Confer
     pageLimit: row.pageLimit,
     coreRank: row.coreRank as ConferenceCoreRank | null,
     rankSource: row.rankSource,
+    ccfRank: row.ccfRank as ConferenceCcfRank | null,
     scopusIndexed: row.scopusIndexed,
     indexing: row.indexing as ConferenceIndexing[],
     publisher: row.publisher,
@@ -59,6 +64,9 @@ export function toConference(row: ConferenceRow, now: Date = new Date()): Confer
     sourceNote: row.sourceNote,
     lastVerifiedAt: iso(row.lastVerifiedAt),
     status: row.status as ConferenceStatus,
+    source: row.source as ConferenceSource,
+    lastSyncedAt: iso(row.lastSyncedAt),
+    adminEditedAt: iso(row.adminEditedAt),
     deadlineState: deadlineState(row, now),
     daysUntilDeadline: daysUntil(next, now),
     nextDeadline: next.toISOString(),
@@ -175,20 +183,66 @@ export const conferenceService = {
     const { markVerified, ...fields } = input;
     const row = await getPrisma().conference.update({
       where: { id },
-      data: { ...toData(fields), ...(markVerified ? { lastVerifiedAt: new Date() } : {}) },
+      // Marks the row as admin-owned: automatic discovery stops overwriting it.
+      data: { ...toData(fields), adminEditedAt: new Date(), ...(markVerified ? { lastVerifiedAt: new Date() } : {}) },
     });
     await auditService.log("conference.updated", { userId, targetTableName: "conferences", targetRecordId: id, details: input });
     return toConference(row);
+  },
+
+  /** Every conference, any status, for the admin screen. Free text and status filtering happen in memory (small catalogue). */
+  async adminList(query: AdminListConferencesQuery): Promise<{ data: Conference[]; meta: ResponseMeta }> {
+    const now = new Date();
+    const rows = await getPrisma().conference.findMany({
+      where: { ...(query.status ? { status: query.status } : {}), ...(query.source ? { source: query.source } : {}) },
+      orderBy: [{ submissionDeadline: "asc" }],
+    });
+    const filtered = rows.filter((row) => matchesText(row, query.q) && (!query.unverifiedOnly || !row.datesConfirmed));
+    const start = (query.page - 1) * query.pageSize;
+    return {
+      data: filtered.slice(start, start + query.pageSize).map((row) => toConference(row, now)),
+      meta: { page: query.page, pageSize: query.pageSize, total: filtered.length, totalPages: Math.max(1, Math.ceil(filtered.length / query.pageSize)) },
+    };
+  },
+
+  /** Adds the starter catalogue; existing slugs are skipped so admin corrections are never overwritten. */
+  async importStarter(userId: string | undefined): Promise<{ created: number; skipped: number }> {
+    const prisma = getPrisma();
+    const existing = new Set(
+      (await prisma.conference.findMany({ where: { slug: { in: STARTER_CONFERENCES.map((c) => c.slug) } }, select: { slug: true } })).map((r) => r.slug),
+    );
+    const missing = STARTER_CONFERENCES.filter((c) => !existing.has(c.slug));
+    if (missing.length) {
+      await prisma.conference.createMany({ data: missing.map((c) => starterRow(c, userId ?? null)), skipDuplicates: true });
+    }
+    await auditService.log("conference.starter_imported", { userId, targetTableName: "conferences", details: { created: missing.length } });
+    return { created: missing.length, skipped: STARTER_CONFERENCES.length - missing.length };
   },
 
   /** Archives instead of deleting, so recommendations already shown keep resolving. */
   async archive(userId: string | undefined, id: string): Promise<void> {
     const current = await getPrisma().conference.findUnique({ where: { id }, select: { id: true } });
     if (!current) throw AppError.notFound("Conference not found");
-    await getPrisma().conference.update({ where: { id }, data: { status: "ARCHIVED" } });
+    await getPrisma().conference.update({ where: { id }, data: { status: "ARCHIVED", adminEditedAt: new Date() } });
     await auditService.log("conference.archived", { userId, targetTableName: "conferences", targetRecordId: id });
   },
 };
+
+const utcDay = (value?: string) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+
+function starterRow(c: StarterConference, createdById: string | null): Prisma.ConferenceCreateManyInput {
+  return {
+    slug: c.slug, acronym: c.acronym, name: c.name, edition: c.edition, websiteUrl: c.websiteUrl, cfpUrl: null,
+    city: c.city ?? null, country: c.country ?? null, format: c.format ?? "IN_PERSON",
+    researchAreas: c.researchAreas, topics: c.topics, paperTypes: c.paperTypes, pageLimit: c.pageLimit ?? null,
+    coreRank: c.coreRank ?? null, rankSource: c.coreRank ? "CORE2023" : null, scopusIndexed: c.scopusIndexed,
+    indexing: c.indexing, publisher: c.publisher ?? null,
+    abstractDeadline: c.abstractDeadline ? new Date(c.abstractDeadline) : null,
+    submissionDeadline: new Date(c.submissionDeadline),
+    notificationDate: utcDay(c.notificationDate), eventStartDate: utcDay(c.eventStartDate), eventEndDate: utcDay(c.eventEndDate),
+    datesConfirmed: false, sourceNote: STARTER_ESTIMATE_NOTE, status: "PUBLISHED", createdById, source: "STARTER",
+  };
+}
 
 const toDate = (value: string | null | undefined) => (value === undefined ? undefined : value === null ? null : new Date(value));
 

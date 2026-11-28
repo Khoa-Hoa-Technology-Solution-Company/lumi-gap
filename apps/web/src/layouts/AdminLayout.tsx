@@ -30,6 +30,7 @@ import {
   Tag,
   GraduationCap,
   FolderOpen,
+  CalendarSearch,
 } from "lucide-react";
 import logoImage from "@/assets/logo.png";
 import { useCurrentUser, useLogout } from "@/features/auth";
@@ -131,6 +132,7 @@ export function AdminLayout() {
         { to: "/admin/taxonomy", labelVi: "Phân loại", labelEn: "Taxonomy", icon: Network },
         { to: "/admin/keywords", labelVi: "Từ khóa", labelEn: "Keywords", icon: Tags },
         { to: "/admin/tags", labelVi: "Thẻ chủ đề", labelEn: "Tags", icon: Tag },
+        { to: "/admin/conferences", labelVi: "Hội thảo khoa học", labelEn: "Conferences", icon: CalendarSearch },
       ],
     },
     {
