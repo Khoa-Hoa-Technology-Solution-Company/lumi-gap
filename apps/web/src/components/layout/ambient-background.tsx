@@ -10,6 +10,7 @@ export function AmbientBackground() {
       <span className="lumi-ambient-orb lumi-ambient-orb--1" />
       <span className="lumi-ambient-orb lumi-ambient-orb--2" />
       <span className="lumi-ambient-orb lumi-ambient-orb--3" />
+      <span className="lumi-ambient-spot" />
     </div>
   );
 }

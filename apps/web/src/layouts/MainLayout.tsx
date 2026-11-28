@@ -5,6 +5,7 @@ import { LogOut, User, Bookmark, ChevronDown, Coins, GraduationCap, KeyRound, Me
 import logoImage from "@/assets/logo.png";
 import logoDarkImage from "@/assets/logo-dark.png";
 import { Button } from "@/components/ui/button";
+import { HoverLens } from "@/components/ui/hover-lens";
 import { RouteTransition } from "@/components/route-transition";
 import { AppLoading, PageSkeleton, RouteAwarePageSkeleton } from "@/components/loading";
 import { prefetchRouteChunk } from "@/routes/route-prefetch";
@@ -323,6 +324,7 @@ export function MainLayout() {
             aria-label={t("Primary navigation")}
             className="hidden items-center justify-self-center gap-0.5 whitespace-nowrap min-[1180px]:flex"
           >
+            <HoverLens className="flex items-center gap-0.5">
             {visibleNavGroups.map((group) => (
               <DesktopNavDropdown
                 key={group.label}
@@ -335,6 +337,7 @@ export function MainLayout() {
                 onDismiss={dismissDesktopMenu}
               />
             ))}
+            </HoverLens>
           </nav>
 
           <div className="forum-app-controls flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-2">

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { DURATION, EASE_SPRING, pageEnterKeyframes, prefersReducedMotion } from "@/utils/motion";
+import { isViewTransitionActive } from "@/utils/view-transition";
 
 /**
  * LumiGlass 3D page entrance. The new page rises out of depth on forward
@@ -25,6 +26,8 @@ export function RouteTransition({ children }: { children: ReactNode }) {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
     if (prefersReducedMotion()) return;
+    // A View Transition (components/view-transition-links.tsx) is animating this navigation already.
+    if (changingPage && isViewTransitionActive()) return;
     // The workspace has a persistent sidebar and its own loading states. Moving
     // an ancestor while lazy routes resolve makes that navigation feel unstable.
     if (pathname === "/projects" || pathname.startsWith("/projects/")) return;

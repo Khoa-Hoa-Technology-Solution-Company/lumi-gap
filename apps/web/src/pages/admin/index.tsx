@@ -29,6 +29,7 @@ import {
   useQualityAgreement,
 } from "@/features/admin";
 import { useCurrentUser } from "@/features/auth";
+import { AdminOverviewCharts } from "@/features/admin/components/admin-overview-charts";
 import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { formatNumber } from "@/utils";
@@ -393,6 +394,19 @@ export function AdminHomePage() {
       </section>
 
       {/* Main Two-Column Operational Split */}
+      {/* Visual insights: charts drawn from the same /admin/stats payload, never placeholder data */}
+      <section aria-labelledby="insights-heading" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 id="insights-heading" className="text-sm font-bold tracking-tight text-foreground">
+            {isVi ? "Trực quan hóa vận hành" : "Operational insights"}
+          </h2>
+          <span className="text-[11px] text-muted-foreground">
+            {isVi ? "Biểu đồ dùng cùng số liệu thật ở trên" : "Charts use the same live figures as above"}
+          </span>
+        </div>
+        <AdminOverviewCharts stats={data} loading={isLoading} isVi={isVi} attention={attentionItems} />
+      </section>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left 7 cols: Operational Health + Corpus Readiness */}
         <div className="lg:col-span-7 space-y-6">

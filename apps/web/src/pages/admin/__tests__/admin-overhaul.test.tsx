@@ -333,6 +333,8 @@ let container: HTMLDivElement;
 let client: QueryClient;
 
 beforeEach(() => {
+  // Recharts ResponsiveContainer measures its parent; jsdom has no ResizeObserver.
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

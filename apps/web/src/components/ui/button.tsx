@@ -7,7 +7,7 @@ import { cn } from "@/utils/cn"
 
 const buttonVariants = cva(
   // LumiGlass: pill geometry, bold label, spring press feedback.
-  "inline-flex touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-pill text-sm font-semibold transition-[color,background-color,border-color,box-shadow,transform,filter] duration-base ease-spring motion-safe:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-pill text-sm font-semibold transition-[color,background-color,border-color,box-shadow,transform,filter,scale] duration-base ease-spring motion-safe:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -40,6 +40,9 @@ const buttonVariants = cva(
   }
 )
 
+/** Variants that get the liquid light (rim + specular) and the squash-on-press. */
+const LIQUID_VARIANTS = new Set(["default", "destructive", "outline", "glass", undefined, null]);
+
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
@@ -53,7 +56,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     if (asChild) {
       return (
         <Slot
-          className={cn(buttonVariants({ variant, size, className }))}
+          className={cn(buttonVariants({ variant, size, className }), LIQUID_VARIANTS.has(variant) && "lumi-liquid-press")}
+          data-liquid={LIQUID_VARIANTS.has(variant) ? "" : undefined}
           ref={ref}
           aria-busy={loading || undefined}
           {...props}
@@ -65,7 +69,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     return (
       <button
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(buttonVariants({ variant, size, className }), LIQUID_VARIANTS.has(variant) && "lumi-liquid-press")}
+        data-liquid={LIQUID_VARIANTS.has(variant) ? "" : undefined}
         ref={ref}
         disabled={Boolean(disabled || loading)}
         aria-busy={loading || undefined}

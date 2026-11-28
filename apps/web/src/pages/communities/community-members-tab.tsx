@@ -13,7 +13,7 @@ export function CommunityMembersTab({ community }: { community: CommunityView })
   const isAuthed = useAuthStore((state) => Boolean(state.tokens?.accessToken));
   const members = useCommunityPublicMembers(community.id, isAuthed);
 
-  if (!isAuthed) return <div className="rounded-xl border border-dashed px-6 py-12 text-center"><p className="text-sm text-muted-foreground">{t("Sign in to see members")}</p><Button asChild variant="outline" className="mt-4 min-h-11"><Link to="/login" state={{ from: location }}>{t("Sign in")}</Link></Button></div>;
+  if (!isAuthed) return <div className="rounded-xl border border-dashed px-6 py-12 text-center"><p className="text-sm text-muted-foreground">{t("Sign in to see members")}</p><Button asChild variant="outline" className="mt-4 min-h-11"><Link to="/login" state={{ from: location }} data-view-transition="off">{t("Sign in")}</Link></Button></div>;
   if (members.isLoading) return <div className="space-y-2">{[0, 1, 2].map((item) => <div key={item} className="h-16 animate-pulse rounded-lg bg-muted" />)}</div>;
   if (members.error) return <p className="text-sm text-red-600">{t("Unable to load members.")}</p>;
   const rows = members.data?.pages.flatMap((page) => page.data) ?? [];

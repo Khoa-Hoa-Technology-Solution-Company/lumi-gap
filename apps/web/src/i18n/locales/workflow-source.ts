@@ -2557,7 +2557,16 @@ export const workflowSourceEn = {
   "Your profile is Private; other teams cannot discover you or send collaboration requests.": "Your profile is Private; other teams cannot discover you or send collaboration requests.",
   "Your profile is visible to signed-in LumiGap members only.": "Your profile is visible to signed-in LumiGap members only.",
   "Your research contributions will appear here as they are recorded.": "Your research contributions will appear here as they are recorded.",
-  "Your response requested": "Your response requested"
+  "Your response requested": "Your response requested",
+  "Biểu đồ dùng cùng số liệu thật ở trên": "Biểu đồ dùng cùng số liệu thật ở trên",
+  "Charts use the same live figures as above": "Charts use the same live figures as above",
+  "Chưa có hoạt động nào được ghi nhận": "Chưa có hoạt động nào được ghi nhận",
+  "Không khả dụng — nguồn dữ liệu chưa trả về": "Không khả dụng — nguồn dữ liệu chưa trả về",
+  "No activity recorded yet": "No activity recorded yet",
+  "Operational insights": "Operational insights",
+  "tài khoản": "tài khoản",
+  "Trực quan hóa vận hành": "Trực quan hóa vận hành",
+  "Unavailable — this source did not respond": "Unavailable — this source did not respond",
 };
 
 export const workflowSourceVi = {
@@ -5118,5 +5127,14 @@ export const workflowSourceVi = {
   "Your profile is Private; other teams cannot discover you or send collaboration requests.": "Your profile is Private; other teams cannot discover you or send collaboration requests.",
   "Your profile is visible to signed-in LumiGap members only.": "Your profile is visible to signed-in LumiGap members only.",
   "Your research contributions will appear here as they are recorded.": "Your research contributions will appear here as they are recorded.",
-  "Your response requested": "Your response requested"
+  "Your response requested": "Your response requested",
+  "Biểu đồ dùng cùng số liệu thật ở trên": "Biểu đồ dùng cùng số liệu thật ở trên",
+  "Charts use the same live figures as above": "Charts use the same live figures as above",
+  "Chưa có hoạt động nào được ghi nhận": "Chưa có hoạt động nào được ghi nhận",
+  "Không khả dụng — nguồn dữ liệu chưa trả về": "Không khả dụng — nguồn dữ liệu chưa trả về",
+  "No activity recorded yet": "No activity recorded yet",
+  "Operational insights": "Operational insights",
+  "tài khoản": "tài khoản",
+  "Trực quan hóa vận hành": "Trực quan hóa vận hành",
+  "Unavailable — this source did not respond": "Unavailable — this source did not respond",
 } as const;

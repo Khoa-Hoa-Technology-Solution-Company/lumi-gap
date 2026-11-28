@@ -62,6 +62,14 @@
     --shadow-glass: 0 10px 40px -12px rgb(15 23 42 / 0.22), 0 2px 6px rgb(15 23 42 / 0.05);
     --shadow-float: 0 24px 60px -20px rgb(15 23 42 / 0.32), 0 4px 12px rgb(15 23 42 / 0.06);
 
+    /* Categorical chart palette (features/admin/components/admin-overview-charts.tsx) */
+    --chart-1: 211 100% 45%;
+    --chart-2: 258 70% 58%;
+    --chart-3: 168 76% 34%;
+    --chart-4: 32 95% 48%;
+    --chart-5: 340 75% 52%;
+    --chart-6: 215 16% 60%;
+
     /* Ambient wallpaper behind the glass */
     --ambient-1: 214 100% 72%;
     --ambient-2: 258 100% 78%;
@@ -115,6 +123,13 @@
     --shadow-float: 0 24px 60px -20px rgb(0 0 0 / 0.8), 0 4px 12px rgb(0 0 0 / 0.45);
 
     --ambient-opacity: 0.4;
+
+    --chart-1: 211 100% 64%;
+    --chart-2: 258 85% 74%;
+    --chart-3: 168 62% 52%;
+    --chart-4: 36 95% 60%;
+    --chart-5: 340 85% 68%;
+    --chart-6: 215 16% 55%;
   }
 }
 
@@ -1548,4 +1563,147 @@
   @media (prefers-reduced-transparency: reduce) {
     .lumi-ambient-orb { display: none; }
   }
+}
+
+/*
+ * LumiGlass liquid light (components/layout/liquid-pointer.tsx sets the vars).
+ * ::before is a glossy rim that brightens towards the pointer, ::after a soft
+ * specular spot that follows it. Both are pointer-events: none.
+ */
+@layer components {
+  [data-liquid] { position: relative; isolation: isolate; }
+
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      radial-gradient(180px circle at var(--lg-x, 30%) var(--lg-y, 0%), hsl(0 0% 100% / 0.95), transparent 70%),
+      linear-gradient(135deg, hsl(0 0% 100% / 0.75), transparent 32%, transparent 68%, hsl(0 0% 100% / 0.35));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0.55;
+    transition: opacity var(--dur-slow) var(--ease-spring);
+  }
+
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(260px circle at var(--lg-x, 50%) var(--lg-y, 50%), hsl(0 0% 100% / 0.38), transparent 62%);
+    mix-blend-mode: overlay;
+    opacity: 0;
+    transition: opacity var(--dur-slow) var(--ease-spring);
+  }
+
+  .dark :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::before { opacity: 0.3; }
+  .dark :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::after {
+    background: radial-gradient(260px circle at var(--lg-x, 50%) var(--lg-y, 50%), hsl(0 0% 100% / 0.16), transparent 62%);
+    mix-blend-mode: screen;
+  }
+
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])[data-lg-hover]::before { opacity: 1; }
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])[data-lg-hover]::after { opacity: 1; }
+
+  /* Reading surfaces: a faint tinted glow and a lift, never a glare over text. */
+  .glass-content {
+    transition: box-shadow var(--dur-slow) var(--ease-spring), border-color var(--dur-slow) ease-out;
+  }
+  .glass-content[data-lg-hover] {
+    border-color: hsl(var(--primary) / 0.22);
+    box-shadow: var(--shadow-float);
+    background-image: radial-gradient(320px circle at var(--lg-x, 50%) var(--lg-y, 50%), hsl(var(--primary) / 0.06), transparent 65%);
+  }
+
+  /* Liquid press: the surface squashes like a drop, then springs back. */
+  .lumi-liquid-press { transition-property: color, background-color, border-color, box-shadow, transform, filter, scale; }
+  .lumi-liquid-press:active:not(:disabled) { scale: 1.05 0.9; transition-duration: 120ms; }
+
+  /* Ambient spotlight that trails the cursor. */
+  .lumi-ambient-spot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 46vmax;
+    height: 46vmax;
+    border-radius: 9999px;
+    background: radial-gradient(closest-side, hsl(var(--ambient-2) / 0.45), hsl(var(--ambient-1) / 0.18) 55%, transparent);
+    opacity: var(--ambient-opacity);
+    transform: translate3d(calc(var(--cursor-x, 50vw) - 50%), calc(var(--cursor-y, 30vh) - 50%), 0);
+    transition: transform 1100ms var(--ease-out-soft);
+    will-change: transform;
+  }
+
+  /* Sliding hover lens for navigation rows (components/ui/hover-lens.tsx). */
+  .lumi-hover-lens {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: 9999px;
+    background: hsl(var(--glass-bg-strong));
+    box-shadow: 0 6px 18px -8px rgb(15 23 42 / 0.35), inset 0 1px 0 hsl(var(--glass-highlight));
+    border: 1px solid hsl(var(--glass-border));
+    pointer-events: none;
+    opacity: 0;
+    transition: transform var(--dur-slow) var(--ease-spring), width var(--dur-slow) var(--ease-spring), height var(--dur-slow) var(--ease-spring), opacity var(--dur-base) ease-out;
+  }
+  .dark .lumi-hover-lens { background: hsl(0 0% 100% / 0.1); }
+  .lumi-hover-lens ~ * { position: relative; z-index: 1; }
+  .lumi-hover-lens[data-visible] { opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lumi-ambient-spot { display: none; }
+    .lumi-liquid-press:active:not(:disabled) { scale: none; }
+    .lumi-hover-lens { transition: opacity var(--dur-base) ease-out; }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::after { display: none; }
+  }
+}
+
+/*
+ * LumiGlass View Transitions (utils/view-transition.ts). The page recedes into
+ * depth while the next one arrives from the front; the glass header stays put.
+ */
+/* Named only while a transition runs: a named element is a backdrop root, which
+   would stop glass inside the page from blurring the ambient wallpaper. */
+html[data-view-transition] .app-route-content { view-transition-name: lumi-page; }
+html[data-view-transition] .lumi-app-header { view-transition-name: lumi-header; }
+
+::view-transition-group(lumi-header) { animation: none; }
+::view-transition-group(lumi-page) { animation: none; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 260ms; }
+
+::view-transition-old(lumi-page) {
+  transform-origin: 50% 0;
+  animation: lumi-vt-out 340ms var(--ease-out-soft) both;
+}
+::view-transition-new(lumi-page) {
+  transform-origin: 50% 0;
+  animation: lumi-vt-in 640ms var(--ease-spring) both;
+}
+
+@keyframes lumi-vt-out {
+  to { opacity: 0; transform: perspective(1400px) translate3d(0, -12px, -180px) rotateX(-7deg) scale(0.94); filter: blur(10px); }
+}
+@keyframes lumi-vt-in {
+  from { opacity: 0; transform: perspective(1400px) translate3d(0, 46px, 120px) rotateX(9deg); filter: blur(10px); }
+  60% { filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
 }
