@@ -65,7 +65,7 @@ describe.skipIf(!enabled).sequential("student affiliation with real PostgreSQL a
     id = created.user.id; ids.push(id); studentToken = created.tokens.accessToken;
     expect(created.user.admissionBasis).toBe("PERSONAL_EMAIL");
     expect(created.user.emailVerifiedAt).toBeUndefined();
-    expect(mail).toHaveBeenCalledWith(email, expect.any(String));
+    expect(mail).toHaveBeenCalledWith(email, expect.any(String), expect.objectContaining({ name: "Personal Email Student", locale: "vi" }));
     expect(created.user.capabilities).toEqual([]);
     expect(created.user.participantScope).toBe("PENDING");
     await expect(authService.updateAcademicProfile(id, { academicRole: "STUDENT", programName: "Software Engineering", institutionName: "FPT University", researchAreas: ["Software Engineering"] })).rejects.toMatchObject({ statusCode: 403 });
