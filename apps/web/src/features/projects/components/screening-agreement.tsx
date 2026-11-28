@@ -25,7 +25,7 @@ export function ScreeningAgreementPanel({ projectId, round, readOnly }: { projec
   const label = (value: string) => value === "NEEDS_MORE_INFO" ? "Cần đọc thêm / bổ sung thông tin" : value === "INCLUDED" ? (round.phase === "TITLE_ABSTRACT" ? "Giữ bài qua vòng sàng lọc" : "Chọn bài cho phân tích") : "Loại bài theo tiêu chí";
   const trimmedReasonLen = reason.trim().length;
 
-  return <section aria-label="Quyết định chung sau thảo luận" className="rounded-xl border border-border/80 bg-card p-4 space-y-4 shadow-xs">
+  return <section aria-label="Quyết định chung sau thảo luận" className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-4 shadow-xs">
     <header className="space-y-1">
       <h4 className="font-semibold text-sm text-foreground m-0">Quyết định chung sau thảo luận</h4>
       <p className="text-xs leading-relaxed text-muted-foreground m-0">

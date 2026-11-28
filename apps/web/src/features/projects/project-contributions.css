@@ -163,7 +163,7 @@
 .research-contribution-record footer a { color:hsl(var(--primary)); }
 .research-contribution-secondary { display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:28px; padding-top:18px; border-top:1px solid hsl(var(--border)); }
 .research-contribution-secondary button { min-height:44px; color:hsl(var(--primary)); font-size:.8rem; text-align:left; }
-.research-contribution-statement { margin-top:24px; padding:20px; background:hsl(var(--muted)/.4); border:1px solid hsl(var(--border)); border-radius:8px; }
+.research-contribution-statement { margin-top:24px; padding:20px; background:hsl(var(--muted)/.4); border:1px solid hsl(var(--border)); border-radius:12px; }
 .research-contribution-statement h3 { font-size:1rem; font-weight:600; }
 .research-contribution-statement p { margin-block:12px; max-width:70ch; font-size:.85rem; line-height:1.65; }
 .research-contribution-statement pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.85rem; margin-block:16px; }

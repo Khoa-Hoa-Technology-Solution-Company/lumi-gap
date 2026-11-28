@@ -178,7 +178,7 @@ export function ReviewDashboardPage() {
       </nav>
 
       {items.length ? (
-        <div className="divide-y rounded-xl border bg-card">
+        <div className="divide-y rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
           {items.map((item) => (
             <article key={item.id} className="p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

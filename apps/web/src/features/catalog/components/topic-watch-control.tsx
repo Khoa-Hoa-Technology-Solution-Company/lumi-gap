@@ -70,7 +70,7 @@ export function TopicWatchControl({ targetKind, targetId }: { targetKind: TopicB
   const headingId = `topic-watch-heading-${targetId}`;
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby={headingId} data-testid="topic-watch-control">
+    <section className="space-y-3 rounded-xl border bg-[hsl(var(--content-bg))] p-4 sm:p-6 shadow-glass" aria-labelledby={headingId} data-testid="topic-watch-control">
       <div>
         <h2 id={headingId} className="text-lg font-semibold">{t("Daily follow")}</h2>
         <p className="text-sm text-muted-foreground">

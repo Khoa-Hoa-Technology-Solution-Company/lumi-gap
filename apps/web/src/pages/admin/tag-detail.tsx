@@ -88,7 +88,7 @@ export function AdminTagDetailPage() {
       </Button>
 
       {query.isError ? (
-        <div className="rounded-xl border bg-card"><ErrorState onRetry={() => query.refetch()} message={t("Could not load this tag.")} /></div>
+        <div className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass"><ErrorState onRetry={() => query.refetch()} message={t("Could not load this tag.")} /></div>
       ) : !tag ? (
         <div className="space-y-3">
           <Skeleton className="h-9 w-1/3" />

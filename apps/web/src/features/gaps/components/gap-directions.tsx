@@ -115,7 +115,7 @@ export function GapDirectionsPanel({
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{d.rationale}</p>
               )}
               {d.suggestedApproach && (
-                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed bg-white dark:bg-slate-900/40 p-2.5 rounded-lg border border-slate-100/50 dark:border-slate-800/40">
+                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed bg-[hsl(var(--content-bg))] p-2.5 rounded-lg border border-[hsl(var(--glass-border))] dark:border-white/10">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">{t("Approach:")} </span>
                   {d.suggestedApproach}
                 </p>

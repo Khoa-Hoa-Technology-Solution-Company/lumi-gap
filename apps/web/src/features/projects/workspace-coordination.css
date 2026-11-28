@@ -31,7 +31,7 @@
 .coord-project-picker > summary {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 50px; cursor: pointer; padding: 8px 12px;
-  border-radius: 12px; background: var(--coord-hover);
+  border-radius: 18px; background: var(--coord-hover);
   border: 1px solid var(--coord-line);
   transition: all 180ms ease;
   list-style: none;
@@ -59,7 +59,7 @@
   z-index: 60;
   background: var(--coord-surface);
   border: 1px solid var(--coord-line);
-  border-radius: 16px;
+  border-radius: 22px;
   padding: 12px;
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.05);
   scrollbar-width: thin;
@@ -88,7 +88,7 @@
 .coord-project-picker .project-directory-heading-title,
 .coord-project-picker .project-directory-results { display: none; }
 .coord-project-picker .project-switcher-item {
-  border-radius: 10px;
+  border-radius: 14px;
   padding: 9px 11px;
   box-shadow: none;
   cursor: pointer;
@@ -136,7 +136,7 @@
   padding: 8px 12px;
   margin-block: 2px;
   text-align: left;
-  border-radius: 10px;
+  border-radius: 14px;
   font-size: 14px;
   font-weight: 500;
   color: var(--coord-muted);
@@ -318,12 +318,12 @@
 .coord-stage {
   display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 14px;
   margin-top: 16px; padding: 12px 18px;
-  background: var(--coord-hover); border-radius: 14px; border: 1px solid var(--coord-line);
+  background: var(--coord-hover); border-radius: 20px; border: 1px solid var(--coord-line);
   font-size: 14px; color: var(--coord-muted);
 }
 .coord-stage label, .coord-stage a { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .coord-stage select {
-  max-width: 220px; border: 1px solid var(--coord-line); border-radius: 8px;
+  max-width: 220px; border: 1px solid var(--coord-line); border-radius: 12px;
   background: var(--coord-surface); color: var(--coord-text);
   padding: 6px 12px; font-size: 13.5px; font-weight: 600;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
@@ -379,7 +379,7 @@
 .coord-activity p { font-size: 13.5px; line-height: 1.7; }
 .coord-activity strong { font-weight: 600; }
 .coord-activity time { color: var(--coord-muted); font-size: 12px; }
-.coord-error { display: flex; gap: 10px; padding: 14px; margin-block: 12px; border: 1px solid #efc9c1; border-radius: 8px; background: var(--coord-surface); color: #a03625; font-size: 14px; }
+.coord-error { display: flex; gap: 10px; padding: 14px; margin-block: 12px; border: 1px solid #efc9c1; border-radius: 12px; background: var(--coord-surface); color: #a03625; font-size: 14px; }
 .coord-error > svg { flex-shrink: 0; margin-top: 2px; }
 .coord-error button { margin-top: 8px; }
 .coord-loading { min-height: 280px; padding-block: 16px; }
@@ -551,7 +551,7 @@
 .living-plan-document > section, .living-plan-detail-content > section { min-width: 0; margin-bottom: 32px; }
 .living-plan-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .living-plan-section-heading > button { gap: 6px; color: hsl(var(--muted-foreground)); }
-.living-plan-document textarea, .living-plan-document select { display: block; width: 100%; min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 8px; padding: 12px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 14px; line-height: 1.7; }
+.living-plan-document textarea, .living-plan-document select { display: block; width: 100%; min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 12px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 14px; line-height: 1.7; }
 .living-plan-document textarea { resize: vertical; }
 .living-plan-document textarea:focus-visible, .living-plan-document select:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 .living-plan-document label { font-size: 13px; }
@@ -576,7 +576,7 @@
 .living-plan-history { min-width: 0; }
 .living-plan-history > ul > li { padding-block: 16px; border-bottom: 1px solid hsl(var(--border)); }
 .living-plan-history small, .living-plan-feedback-list small { color: hsl(var(--muted-foreground)); font-size: 12px; }
-.living-plan-comparison, .living-plan-conflict { display: grid; gap: 16px; margin-block: 18px; padding: 16px; border: 1px solid hsl(var(--border)); border-radius: 8px; }
+.living-plan-comparison, .living-plan-conflict { display: grid; gap: 16px; margin-block: 18px; padding: 16px; border: 1px solid hsl(var(--border)); border-radius: 12px; }
 .living-plan-comparison pre, .living-plan-conflict pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 13px; line-height: 1.7; max-height: 300px; overflow: auto; padding: 12px; background: hsl(var(--muted)); border-radius: 6px; }
 .living-plan-feedback-list > li { border-bottom: 1px solid hsl(var(--border)); }
 .living-plan-feedback-list button { display: block; width: 100%; text-align: left; padding-block: 16px; }

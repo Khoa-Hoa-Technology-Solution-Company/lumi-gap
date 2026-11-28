@@ -108,7 +108,7 @@ export function AddToProjectDropdown({ paperId, paper, children }: AddToProjectD
       <DropdownMenuTrigger asChild>
         {triggerContent}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-68 bg-white dark:bg-slate-950 p-2 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800" onClick={(e) => e.stopPropagation()}>
+      <DropdownMenuContent align="end" className="w-68 bg-[hsl(var(--content-bg))] p-2 rounded-xl shadow-xl border border-[hsl(var(--glass-border))] dark:border-white/10" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuLabel className="flex items-center text-slate-500 dark:text-slate-400 font-semibold text-xs uppercase tracking-wider mb-1">
           <FolderPlus className="w-3.5 h-3.5 mr-2" />
           {t("Add to Project") || "Thêm vào dự án"}

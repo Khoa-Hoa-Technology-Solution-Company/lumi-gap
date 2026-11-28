@@ -40,7 +40,7 @@ export function PlatformEmbeddingSettings() {
   };
 
   const canSave = draft && draft.name.trim() && draft.baseUrl.trim() && draft.model.trim();
-  return <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+  return <section className="space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-sm sm:p-6 dark:border-white/10">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"><Layers className="h-4 w-4 text-blue-600" />Embedding connection</h2>

@@ -21,7 +21,7 @@ function render(path: string) {
   return renderToStaticMarkup(<StaticRouter location={path}><MainLayout /></StaticRouter>);
 }
 
-/** The "Community" dropdown trigger; it is active when its class carries the blue underline. */
+/** The "Community" dropdown trigger; it is marked `data-active` when the current page belongs to it. */
 function communityLink(markup: string) {
   return markup.match(/<button[^>]*>Community<svg/)?.[0] ?? "";
 }
@@ -47,27 +47,26 @@ describe("Community area shell", () => {
     for (const path of ["/trends", "/docs", "/lecturers", "/communities-archive"]) {
       const markup = render(path);
       expect(markup, path).not.toContain("lumi-surface");
-      expect(markup, path).toContain("bg-slate-50");
+      expect(markup, path).toContain("lumi-glass-canvas");
     }
   });
 
   it("highlights the Community menu on forum and community pages only", () => {
     for (const path of ["/forum", "/forum/categories", "/u/x/activity", "/communities", "/communities/new", "/communities/data-science"]) {
       const link = communityLink(render(path));
-      expect(link, path).toContain("border-blue-600");
+      expect(link, path).toContain('data-active="true"');
     }
     const other = communityLink(render("/trends"));
-    expect(other).toContain("border-transparent");
-    expect(other).not.toContain("border-blue-600");
+    expect(other).not.toContain("data-active");
   });
 
   it("restyles the footer only on community pages", () => {
     const footer = (path: string) => render(path).match(/<footer class="[^"]*"/)?.[0] ?? "";
     expect(footer("/communities")).toContain("font-sans");
     expect(footer("/communities")).toContain("dark:bg-[var(--lumi-surface)]");
-    expect(footer("/communities")).not.toContain("#0f0f11");
+    expect(footer("/communities")).not.toContain("lumi-app-footer");
     for (const path of ["/trends", "/docs", "/lecturers"]) {
-      expect(footer(path), path).toContain("dark:bg-[#0f0f11]");
+      expect(footer(path), path).toContain("lumi-app-footer");
       expect(footer(path), path).not.toContain("font-sans");
       expect(footer(path), path).not.toContain("--lumi-surface");
     }

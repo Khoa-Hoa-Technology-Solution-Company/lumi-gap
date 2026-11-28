@@ -507,7 +507,7 @@ export function PaperDetailPage() {
                     <button
                       type="button"
                       onClick={() => setShowAllAuthors((v) => !v)}
-                      className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-800 dark:bg-zinc-900 dark:text-slate-300 dark:hover:border-blue-900/60 dark:hover:bg-blue-950/20 dark:hover:text-blue-300 min-h-[36px]"
+                      className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-800 dark:text-slate-300 dark:hover:border-blue-900/60 dark:hover:bg-blue-950/20 dark:hover:text-blue-300 min-h-[36px]"
                     >
                       {showAllAuthors ? "Show fewer authors" : `Show all ${paper.authors.length} authors`}
                     </button>
@@ -642,7 +642,7 @@ export function PaperDetailPage() {
                       aria-label="Translate paper"
                       onClick={(e) => e.stopPropagation()}
                       style={{ left: translationMenuOffset }}
-                      className="absolute mt-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-white dark:bg-[#181818] rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 text-xs animate-in fade-in zoom-in-95 duration-100"
+                      className="absolute mt-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-[hsl(var(--content-bg))] rounded-xl shadow-2xl border border-[hsl(var(--glass-border))] dark:border-white/10 z-50 text-xs animate-in fade-in zoom-in-95 duration-100"
                     >
                       <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100 dark:border-slate-800">
                         <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -780,7 +780,7 @@ export function PaperDetailPage() {
           {/* Section E: Operational PDF Workflow */}
           {paper.dataStatus === "active" && <PaperKnowledgePanel paperId={paper.id} />}
           {shouldShowPdfPanel && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+            <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
               <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <FileText className="w-5 h-5 text-indigo-500" />
                 {pdfPanel.mode === "upload"
@@ -917,7 +917,7 @@ export function PaperDetailPage() {
                     <div className="max-w-md mx-auto">
                       <label
                         htmlFor="pdf-upload"
-                        className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-zinc-800 hover:border-indigo-500 dark:hover:border-indigo-400/50 rounded-lg p-6 bg-white dark:bg-zinc-950 cursor-pointer transition-all group"
+                        className="flex flex-col items-center justify-center border-2 border-dashed border-[hsl(var(--glass-border))] dark:border-white/10 hover:border-indigo-500 dark:hover:border-indigo-400/50 rounded-lg p-6 bg-[hsl(var(--content-bg))] cursor-pointer transition-all group"
                       >
                         <Upload className="w-8 h-8 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 mb-2 transition-colors" />
                         <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Upload internal PDF</span>

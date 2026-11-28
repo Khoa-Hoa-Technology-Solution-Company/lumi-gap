@@ -93,7 +93,7 @@ function DeterministicResearchSignalCard({ aiScore }: { aiScore: PaperAiScore })
   const metadataPct = Math.round(aiScore.metadataQualityScore * 100);
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-[#11161F] space-y-5">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xs sm:p-6 dark:border-white/10 space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -201,7 +201,7 @@ function UploadCompletenessCard({ paper }: { paper: Paper }) {
   const qualityScore = paper.qualityScore;
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-[#11161F] space-y-4">
+    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xs sm:p-6 dark:border-white/10 space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">

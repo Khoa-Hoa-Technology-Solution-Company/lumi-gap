@@ -36,7 +36,7 @@
   grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.3);
 }
@@ -54,7 +54,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 12px;
   flex-shrink: 0;
   background: hsl(var(--background));
   border: 1px solid hsl(var(--border) / 0.8);
@@ -71,7 +71,7 @@
 
 .miv-topic-card {
   padding: 16px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--primary) / 0.22);
   background: linear-gradient(155deg, hsl(var(--primary) / 0.05) 0%, hsl(var(--card)) 48%);
 }

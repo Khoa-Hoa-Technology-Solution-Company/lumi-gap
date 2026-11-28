@@ -23,7 +23,7 @@ export function MentorRecruitmentPlan({ projectId, onSend }: { projectId: string
   if (!plan.data) return <div role="alert" className="space-y-2 text-sm"><p>Chưa tải được kế hoạch mời người hướng dẫn.</p><Button variant="outline" size="sm" onClick={() => void plan.refetch()}>Thử lại</Button></div>;
   const data = plan.data, busy = update.isPending || plan.isFetching, writable = data.canManage && !busy;
   return (
-    <section className="mentor-recruitment-box rounded-2xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-5 mb-6" aria-label="Người hướng dẫn" data-no-i18n>
+    <section className="mentor-recruitment-box rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-5 mb-6" aria-label="Người hướng dẫn" data-no-i18n>
       <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border/70">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20 shadow-2xs">
@@ -88,7 +88,7 @@ export function MentorRecruitmentPlan({ projectId, onSend }: { projectId: string
               )}
 
               {relationship && (
-                <div className="mt-3.5 flex items-center gap-3 p-3 rounded-lg bg-card border border-border/80 shadow-2xs">
+                <div className="mt-3.5 flex items-center gap-3 p-3 rounded-lg bg-[hsl(var(--content-bg))] border border-border/80 shadow-2xs">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 font-bold text-xs ring-1 ring-emerald-500/30">
                     {relationship.fullName.charAt(0) || "M"}
                   </div>

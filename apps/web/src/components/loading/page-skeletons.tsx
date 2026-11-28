@@ -94,7 +94,7 @@ export function PageSkeleton({
           </div>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
             {[0, 1, 2].map(i => (
-              <div key={i} className="rounded-2xl border border-border/80 bg-card p-5 space-y-3">
+              <div key={i} className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-8 w-24" />
                 <Skeleton className="h-3 w-40" />
@@ -105,7 +105,7 @@ export function PageSkeleton({
         </div>
       ) : variant === "profile" ? (
         <div className="mx-auto max-w-[1120px] space-y-6 px-4 py-6 sm:px-6" aria-hidden="true">
-          <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+          <div className="overflow-hidden rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] shadow-glass">
             <Skeleton className="h-28 w-full rounded-none sm:h-36" />
             <div className="px-5 pb-5 sm:px-7">
               <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
@@ -252,7 +252,7 @@ export function PageSkeleton({
         </div>
       ) : variant === "review-workspace" ? (
         <div className={cn("space-y-4", !embedded && "mx-auto max-w-[1440px] px-4 py-4")} aria-hidden="true">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] px-4 py-3 shadow-glass">
             <div className="flex items-center gap-3">
               <Skeleton className="h-6 w-48" />
               <Skeleton className="h-5 w-20 rounded-full" />
@@ -263,14 +263,14 @@ export function PageSkeleton({
             </div>
           </div>
           <div className="grid gap-4 lg:grid-cols-12">
-            <div className="rounded-2xl border border-border/80 bg-card p-4 lg:col-span-7">
+            <div className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 lg:col-span-7 shadow-glass">
               <div className="mb-3 flex items-center justify-between">
                 <Skeleton className="h-5 w-32" />
                 <Skeleton className="h-7 w-28 rounded-md" />
               </div>
               <Skeleton className="h-[520px] w-full rounded-xl" />
             </div>
-            <div className="space-y-4 rounded-2xl border border-border/80 bg-card p-4 lg:col-span-5">
+            <div className="space-y-4 rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 lg:col-span-5 shadow-glass">
               <div className="flex gap-2">
                 <Skeleton className="h-8 flex-1 rounded-lg" />
                 <Skeleton className="h-8 flex-1 rounded-lg" />
@@ -311,7 +311,7 @@ export function PageSkeleton({
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[0, 1, 2, 3].map(i => (
-              <div key={i} className="rounded-2xl border border-border/80 bg-card p-4 space-y-2.5">
+              <div key={i} className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-2.5 shadow-glass">
                 <Skeleton className="h-3.5 w-24" />
                 <Skeleton className="h-7 w-14" />
                 <Skeleton className="h-3 w-32" />
@@ -380,7 +380,7 @@ export function PageSkeleton({
                 <Skeleton key={i} className="h-10 w-full rounded-lg" />
               ))}
             </div>
-            <div className="space-y-5 rounded-2xl border border-border/80 bg-card p-6">
+            <div className="space-y-5 rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-6 shadow-glass">
               <Skeleton className="h-6 w-44" />
               <div className="space-y-4">
                 <div className="space-y-2">
@@ -422,7 +422,7 @@ export function PageSkeleton({
         <div className="space-y-4 p-4" aria-hidden="true">
           <div className="flex items-start gap-3">
             <SkeletonAvatar size="sm" />
-            <div className="max-w-[75%] flex-1 space-y-2 rounded-2xl border border-border/70 bg-card p-3.5">
+            <div className="max-w-[75%] flex-1 space-y-2 rounded-2xl border border-border/70 bg-[hsl(var(--content-bg))] p-3.5 shadow-glass">
               <Skeleton className="h-3.5 w-24" />
               <SkeletonText lines={2} />
             </div>
@@ -435,7 +435,7 @@ export function PageSkeleton({
           </div>
           <div className="flex items-start gap-3">
             <SkeletonAvatar size="sm" />
-            <div className="max-w-[70%] flex-1 space-y-2 rounded-2xl border border-border/70 bg-card p-3.5">
+            <div className="max-w-[70%] flex-1 space-y-2 rounded-2xl border border-border/70 bg-[hsl(var(--content-bg))] p-3.5 shadow-glass">
               <Skeleton className="h-3.5 w-28" />
               <SkeletonText lines={3} />
             </div>

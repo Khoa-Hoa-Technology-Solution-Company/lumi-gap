@@ -487,7 +487,7 @@ export function PaperReviewPage() {
                       return (
                         <div
                           key={key}
-                          className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/70 flex flex-col justify-between shadow-sm transition-all hover:border-indigo-300 dark:hover:border-indigo-700"
+                          className="p-3.5 rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 bg-[hsl(var(--content-bg))] flex flex-col justify-between shadow-sm transition-all hover:border-indigo-300 dark:hover:border-indigo-700"
                         >
                           <div>
                             <span className="text-xs text-slate-800 dark:text-slate-200 font-bold block leading-tight">

@@ -26,7 +26,7 @@
   gap: 8px 14px;
   padding: 8px 14px;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
 }
 
@@ -112,7 +112,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.4);
 }
@@ -143,7 +143,7 @@
   flex-shrink: 0;
   margin-top: 8px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.45);
   gap: 4px;
@@ -156,7 +156,7 @@
   justify-content: center;
   gap: 6px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 0.8rem;
   font-weight: 600;
   color: hsl(var(--muted-foreground));
@@ -218,7 +218,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
 }
@@ -271,7 +271,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.18);
   padding: 14px 16px;
@@ -448,7 +448,7 @@
 }
 
 .rw-pdf-page-slot {
-  background: #ffffff;
+  background: hsl(var(--content-bg));
   border-radius: 6px;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);
   overflow: hidden;
@@ -462,7 +462,7 @@
 .rw-pdf-canvas {
   display: block;
   margin: 0 auto;
-  background: #ffffff;
+  background: hsl(var(--content-bg));
 }
 
 .rw-pdf-state {
@@ -481,7 +481,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   font-size: 0.8rem;
@@ -512,7 +512,7 @@
   display: inline-flex;
   align-items: center;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.45);
   gap: 3px;
@@ -553,7 +553,7 @@
   gap: 5px;
   height: 32px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   font-size: 0.76rem;
@@ -585,7 +585,7 @@
 .rw-request-note {
   flex-shrink: 0;
   padding: 11px 14px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--primary) / 0.25);
   background: hsl(var(--primary) / 0.05);
 }
@@ -596,7 +596,7 @@
   flex-direction: column;
   gap: 9px;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   border-left-width: 3px;
   background: hsl(var(--muted) / 0.18);
@@ -734,7 +734,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   cursor: pointer;
@@ -758,7 +758,7 @@
   gap: 8px;
   padding: 11px 13px;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
 }
 
@@ -817,7 +817,7 @@
   align-items: center;
   gap: 4px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.4);
   flex-shrink: 0;
@@ -892,7 +892,7 @@
 /* Compact Rubric Matrix Table */
 .rw-matrix-card {
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
 }
@@ -1300,7 +1300,7 @@
   margin: 0;
   padding: 6px;
   list-style: none;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   display: flex;
@@ -1332,7 +1332,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
 }
@@ -1443,7 +1443,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--primary) / 0.35);
   background: hsl(var(--background));
 }
@@ -1457,7 +1457,7 @@
 
 .rw-compact-item {
   border: 1px solid hsl(var(--border));
-  border-radius: 10px;
+  border-radius: 14px;
   background: hsl(var(--card));
   overflow: hidden;
   transition: border-color 120ms ease;
@@ -1659,7 +1659,7 @@
 .rw-card {
   flex-shrink: 0;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
   transition: border-color 150ms ease;
@@ -1850,7 +1850,7 @@
 .rw-descriptor-box {
   margin-top: 6px;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   font-size: 0.78rem;
@@ -1905,7 +1905,7 @@
 
 .rw-integrity-item {
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border) / 0.75);
   background: hsl(var(--muted) / 0.2);
 }
@@ -1913,7 +1913,7 @@
 /* Compact Research Integrity & Ethics Matrix */
 .rw-integrity-card {
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
 }
@@ -2161,7 +2161,7 @@
 .rw-integrity-evidence,
 .rw-integrity-concern-box {
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border) / 0.8);
   background: hsl(var(--background));
 }
@@ -2265,7 +2265,7 @@
 
 .rw-footer-missing-tray {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid rgba(217, 119, 6, 0.4);
   background: hsl(var(--card));
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
@@ -2301,7 +2301,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.2);
 }
@@ -2329,7 +2329,7 @@
   flex-wrap: wrap;
   gap: 8px 14px;
   padding: 9px 14px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
 }
@@ -2526,7 +2526,7 @@
   gap: 8px 14px;
   padding: 8px 12px;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
 }
 
@@ -2551,7 +2551,7 @@
   gap: 5px;
   height: 30px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   font-size: 0.74rem;
@@ -2614,7 +2614,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
   transition: width 160ms ease, flex-basis 160ms ease;
@@ -2666,7 +2666,7 @@
 
 .rw-feedback-section {
   border: 1px solid hsl(var(--border) / 0.85);
-  border-radius: 10px;
+  border-radius: 14px;
   background: hsl(var(--background) / 0.65);
   padding: 10px 12px;
 }
@@ -2712,7 +2712,7 @@
   display: none;
   flex-shrink: 0;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.45);
   gap: 4px;
@@ -2751,7 +2751,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
 }
@@ -2778,7 +2778,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   overflow: hidden;
 }

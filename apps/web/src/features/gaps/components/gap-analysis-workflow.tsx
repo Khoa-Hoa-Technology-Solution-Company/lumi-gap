@@ -267,7 +267,7 @@ export function GapAnalysisWorkflow({
   };
 
   return (
-    <section className="relative overflow-visible rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-all duration-300 dark:border-slate-800 dark:bg-[#12161f]">
+    <section className="relative overflow-visible rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-sm transition-all duration-300 dark:border-white/10">
       <div className="border-b border-slate-100/80 px-6 py-5 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3.5">
@@ -505,7 +505,7 @@ export function GapAnalysisWorkflow({
                     if (event.key === "Enter" && !inProject) void searchPapers();
                   }}
                   placeholder={inProject ? t("Filter included papers by title or DOI") : t("Enter a title, DOI, keyword, method, dataset, or research problem")}
-                  className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-cyan-500 dark:border-slate-700 dark:bg-slate-950"
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background/60 px-3 text-sm outline-none focus:ring-2 focus:ring-cyan-500"
                 />
                 {!inProject && <><div className="relative">
                   <Button
@@ -529,7 +529,7 @@ export function GapAnalysisWorkflow({
                   </Button>
 
                   {paperFilterOpen && (
-                    <div className="absolute right-0 top-12 z-50 w-[min(300px,calc(100vw-4rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-[#1e1e1e]">
+                    <div className="absolute right-0 top-12 z-50 w-[min(300px,calc(100vw-4rem))] rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xl dark:border-white/10">
                       <div className="mb-4 flex items-center justify-between">
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                           {t("Refine Evidence")}
@@ -667,7 +667,7 @@ export function GapAnalysisWorkflow({
                 </p>
               )}
               {visibleResults.length > 0 && (
-                <div ref={paperResultsRef} className="max-h-72 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950">
+                <div ref={paperResultsRef} className="max-h-72 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:divide-slate-800 dark:border-white/10">
                   {paginatedSearchResults.map((paper) => {
                     const added = selectedIds.includes(paper.id);
                     const meta = [

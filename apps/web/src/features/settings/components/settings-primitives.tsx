@@ -156,7 +156,7 @@ export function SettingsLayout({
           onClick={() => setDrawerOpen(true)}
           aria-expanded={drawerOpen}
           aria-controls="settings-mobile-drawer"
-          className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left text-sm font-semibold text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center justify-between gap-3 rounded-xl border border-input bg-background/60 px-4 py-3 text-left text-sm font-semibold text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shadow-glass"
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -205,7 +205,7 @@ export function SettingsLayout({
 
         <div className="min-w-0">
           <SettingsPanelTransition section={activeKey}>
-            <div className="min-w-0 rounded-xl border border-border/85 bg-card px-5 py-6 sm:px-8 sm:py-7">
+            <div className="min-w-0 rounded-xl border border-border/85 bg-[hsl(var(--content-bg))] px-5 py-6 sm:px-8 sm:py-7 shadow-glass">
               {children}
             </div>
           </SettingsPanelTransition>

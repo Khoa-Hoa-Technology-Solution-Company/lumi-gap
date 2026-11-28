@@ -43,7 +43,7 @@ export function BackfillRunsSection({ targetKind, targetId, embedded = false, li
   const Heading = embedded ? "h3" : "h2";
   return (
     <section
-      className={cn("space-y-3", !embedded && "rounded-xl border bg-card p-4 sm:p-6")}
+      className={cn("space-y-3", !embedded && "rounded-xl border bg-[hsl(var(--content-bg))] p-4 sm:p-6 shadow-glass")}
       aria-labelledby={headingId}
     >
       <div>

@@ -461,7 +461,7 @@ export function RankingsPage() {
 
             {/* ── Leaderboard Table ── */}
             <section>
-              <div className="bg-white dark:bg-[#0f1014] border border-slate-200 dark:border-white/[0.06] rounded-2xl shadow-sm overflow-hidden">
+              <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/[0.06] rounded-2xl shadow-sm overflow-hidden">
 
                 {/* Table header bar */}
                 <div className="px-6 py-5 border-b border-slate-100 dark:border-white/[0.05] flex items-center justify-between">
@@ -630,7 +630,7 @@ export function RankingsPage() {
             ) : null}
 
             {/* ── Trending ── */}
-            <div className="bg-white dark:bg-[#0f1014] border border-slate-200 dark:border-white/[0.06] rounded-2xl p-5 shadow-sm">
+            <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/[0.06] rounded-2xl p-5 shadow-sm">
               <h3 className="font-black text-slate-900 dark:text-white mb-4 flex items-center gap-2 text-sm">
                 <TrendingUp className="w-4 h-4 text-emerald-500" />
                 How Points Are Earned
@@ -655,7 +655,7 @@ export function RankingsPage() {
             </div>
 
             {/* ── Level Guide ── */}
-            <div className="bg-white dark:bg-[#0f1014] border border-slate-200 dark:border-white/[0.06] rounded-2xl p-5 shadow-sm">
+            <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/[0.06] rounded-2xl p-5 shadow-sm">
               <h3 className="font-black text-slate-900 dark:text-white mb-4 flex items-center gap-2 text-sm">
                 <Sparkles className="w-4 h-4 text-purple-500" />
                 Level Tiers

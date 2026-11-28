@@ -26,7 +26,7 @@ export function PaperKnowledgePanel({ paperId }: { paperId: string }) {
   const data = query.data;
   const busy = index.isPending || ["queued", "processing"].includes(data?.status ?? "");
   const nodeById = new Map(data?.nodes.map((node) => [node.id, node]) ?? []);
-  return <section aria-label="Paper knowledge and source evidence" className="space-y-4 rounded-2xl border bg-card p-6">
+  return <section aria-label="Paper knowledge and source evidence" className="space-y-4 rounded-2xl border bg-[hsl(var(--content-bg))] p-6 shadow-glass">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-lg font-semibold">Knowledge & source evidence</h2><p className="text-sm text-muted-foreground">Prepare this paper for evidence-based reports and research gaps.</p></div>
       {user && <Button disabled={busy || query.isLoading || query.isError} onClick={() => index.mutate()}>{busy ? "Indexing…" : data?.status === "ready" ? "Refresh index" : data?.status === "failed" ? "Retry indexing" : "Index paper"}</Button>}

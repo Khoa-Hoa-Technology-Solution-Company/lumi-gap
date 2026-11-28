@@ -223,7 +223,7 @@ export function LanguageSwitcher() {
           <button
             type="button"
             data-no-i18n
-            className="inline-flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-xs font-extrabold uppercase tracking-wide text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50/60 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-slate-800 dark:bg-[#111B27] dark:text-slate-300 dark:hover:border-blue-900/60 dark:hover:bg-blue-950/20 [&[data-state=open]>svg:last-child]:rotate-180"
+            className="inline-flex h-9 items-center gap-2 rounded-full bg-foreground/[0.06] px-3 text-xs font-extrabold uppercase tracking-wide text-foreground/80 transition duration-base ease-spring hover:bg-foreground/[0.1] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 motion-safe:active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12] [&[data-state=open]>svg:last-child]:rotate-180"
             aria-label="Change language"
           >
             <FlagIcon code={selectedLanguage.code} />
@@ -240,7 +240,7 @@ export function LanguageSwitcher() {
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse") scheduleClose();
           }}
-          className="w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-zinc-950"
+          className="w-44"
         >
           {languages.map((item) => (
             <DropdownMenuItem

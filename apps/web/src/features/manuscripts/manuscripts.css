@@ -8,7 +8,7 @@
   min-width: 0;
   padding: 24px 28px;
   border: 1px solid hsl(var(--border));
-  border-radius: 16px;
+  border-radius: 22px;
   background: hsl(var(--card));
   color: hsl(var(--foreground));
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
@@ -60,7 +60,7 @@
 
 .writing-actions a,
 .writing-actions button {
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 13px;
   font-weight: 500;
 }
@@ -100,7 +100,7 @@
   max-width: 420px;
   padding: 0 12px;
   border: 1px solid hsl(var(--border));
-  border-radius: 10px;
+  border-radius: 14px;
   background: hsl(var(--background));
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -141,7 +141,7 @@
   height: 40px;
   padding: 0 14px;
   border: 1px solid hsl(var(--border));
-  border-radius: 10px;
+  border-radius: 14px;
   background: hsl(var(--background));
   font-size: 13px;
   color: hsl(var(--foreground));
@@ -161,7 +161,7 @@
   align-items: center;
   padding: 18px 20px;
   border: 1px solid hsl(var(--border));
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--card));
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
@@ -312,7 +312,7 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: 12px;
   color: hsl(var(--muted-foreground));
   opacity: 0.5;
   transition: all 0.15s ease;
@@ -346,7 +346,7 @@
 
 .writing-actions-trigger {
   color: hsl(var(--muted-foreground));
-  border-radius: 8px;
+  border-radius: 12px;
   transition: all 0.15s ease;
 }
 
@@ -387,7 +387,7 @@
   display: grid;
   gap: 5px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.35);
 }
@@ -447,7 +447,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #0284c710;
   border: 1px solid #0284c728;
   font-size: 12px;
@@ -475,7 +475,7 @@
 .writing-trash-section {
   margin-top: 20px;
   border: 1px dashed hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--muted) / 0.25);
   overflow: hidden;
 }
@@ -512,7 +512,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
 }
@@ -543,7 +543,7 @@
   grid-column: 1 / -1;
   margin-top: 12px;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: hsl(var(--primary) / 0.05);
   border: 1px solid hsl(var(--primary) / 0.15);
   font-size: 13px;
@@ -2040,7 +2040,7 @@
 
 .writing-pdf-page {
   flex: none;
-  background: white;
+  background: hsl(var(--content-bg));
   box-shadow: 0 2px 9px oklch(.2 .01 258/.15);
   overflow: hidden
 }
@@ -2294,7 +2294,7 @@
   max-height: 90dvh !important;
   overflow-y: auto !important;
   padding: 28px !important;
-  border-radius: 16px !important;
+  border-radius: 22px !important;
   border: 1px solid hsl(var(--border)) !important;
   background: hsl(var(--card)) !important;
   color: hsl(var(--foreground)) !important;
@@ -2310,7 +2310,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 12px;
   color: hsl(var(--muted-foreground));
   background: transparent;
   border: none;
@@ -2518,7 +2518,7 @@
 
 .writing-template-card {
   border: 1.5px solid hsl(var(--border));
-  border-radius: 10px;
+  border-radius: 14px;
   text-align: left;
   padding: 12px;
   display: grid;
@@ -2575,7 +2575,7 @@
   padding: 0 18px;
   font-size: 13.5px;
   font-weight: 500;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
 .writing-create-actions button[type="submit"] {
@@ -2596,7 +2596,7 @@
 .writing-error {
   margin-top: 14px;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: hsl(var(--destructive) / 0.1);
   border: 1px solid hsl(var(--destructive) / 0.25);
   color: hsl(var(--destructive));
@@ -2737,7 +2737,7 @@
   gap: 7px;
   padding: 16px 12px;
   border: 1px solid #ddd;
-  background: #fff;
+  background: hsl(var(--content-bg));
   aspect-ratio: 1.5;
   color: #333;
   box-shadow: 0 2px 5px #00000009;
@@ -3545,7 +3545,7 @@
   margin: 10px 0;
   padding: 10px 14px;
   background: hsl(var(--muted)/0.4);
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px dashed hsl(var(--border));
 }
 
@@ -4025,7 +4025,7 @@
   gap: 8px;
   padding: 0 10px;
   border: 1px solid hsl(var(--border));
-  border-radius: 8px;
+  border-radius: 12px;
   background: hsl(var(--background));
 }
 .writing-citation-search-wrap input {
@@ -4049,7 +4049,7 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.45);
 }
@@ -4110,7 +4110,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 12px;
   line-height: 1.45;
   background: rgba(245, 158, 11, 0.1);
@@ -4137,7 +4137,7 @@
   gap: 10px;
   justify-items: center;
   border: 1px dashed hsl(var(--border));
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 13px;
   color: hsl(var(--muted-foreground));
 }
@@ -4148,7 +4148,7 @@
   justify-content: space-between;
   gap: 14px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   transition: border-color 0.15s ease;
@@ -4333,7 +4333,7 @@
   display: grid;
   gap: 4px;
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.3);
   font-size: 11.5px;
@@ -4430,7 +4430,7 @@
 
 .mc-empty-note {
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px dashed hsl(var(--border));
   background: hsl(var(--muted) / 0.25);
 }
@@ -4442,7 +4442,7 @@
   gap: 7px;
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 11.5px;
   line-height: 1.45;
   background: rgba(217, 119, 6, 0.1);
@@ -4916,7 +4916,7 @@
   display: grid;
   gap: 8px;
   padding: 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
 }
@@ -4946,7 +4946,7 @@
 .mc-granularity-note {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.35);
   font-size: 11.5px;
@@ -5234,7 +5234,7 @@
   display: grid;
   gap: 8px;
   padding: 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--destructive) / 0.35);
   background: hsl(var(--destructive) / 0.06);
 }
@@ -5278,7 +5278,7 @@
   width: 100%;
   min-width: 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--background));
   color: hsl(var(--foreground));
@@ -5307,7 +5307,7 @@
   display: grid;
   gap: 10px;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.25);
   margin: 0;
@@ -5325,7 +5325,7 @@
   display: grid;
   gap: 8px;
   padding: 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
 }

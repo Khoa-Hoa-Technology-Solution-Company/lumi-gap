@@ -558,7 +558,7 @@ export function LegacyScreeningConflictResolution({ projectId, round, paper, peo
 
         {/* Inline Reassessment / Consensus Update Form matching user request */}
         {!readOnly && round.active && !round.finalDecision && isReviewerOnRound && (
-          <div className="screening-inline-reassess-card rounded-xl border border-border/80 bg-card p-4 space-y-3.5 shadow-xs">
+          <div className="screening-inline-reassess-card rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-3.5 shadow-xs">
             <div className="flex items-center justify-between">
               <h5 className="text-xs sm:text-sm font-semibold text-foreground flex items-center gap-1.5">
                 <Edit3 size={14} className="text-primary" />

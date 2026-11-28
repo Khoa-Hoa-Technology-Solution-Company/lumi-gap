@@ -40,7 +40,7 @@
   .about-project-document #plan-problem { min-height: 300px; padding: 14px; font-size: 16px; }
 }
 
-.project-readme { min-width: 0; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--card)); }
+.project-readme { min-width: 0; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 18px; background: hsl(var(--card)); }
 .project-readme-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 20px; border-bottom: 1px solid hsl(var(--border)); background: hsl(var(--muted) / .35); }
 .project-readme-filename { display: inline-flex; align-items: center; gap: 9px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 550; }
 .project-readme-filename svg { color: hsl(var(--muted-foreground)); }
@@ -58,7 +58,7 @@
 .project-readme-content ol { list-style: decimal; padding-left: 24px; margin-block: 16px; }
 .project-readme-content li + li { margin-top: 5px; }
 .project-readme-content a { color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; }
-.project-readme-content pre { overflow-x: auto; margin-block: 18px; padding: 16px; border-radius: 8px; background: hsl(var(--muted)); font-size: 13px; line-height: 1.7; }
+.project-readme-content pre { overflow-x: auto; margin-block: 18px; padding: 16px; border-radius: 12px; background: hsl(var(--muted)); font-size: 13px; line-height: 1.7; }
 .project-readme-content code { padding: 2px 5px; border-radius: 4px; background: hsl(var(--muted)); font-size: .875em; }
 .project-readme-content pre code { padding: 0; }
 .project-readme-content blockquote { margin-block: 18px; padding: 12px 18px; border: 1px solid hsl(var(--border)); border-radius: 6px; color: hsl(var(--muted-foreground)); }
@@ -73,7 +73,7 @@
 .project-readme-editor-bar button { padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: hsl(var(--muted-foreground)); font-size: 13px; }
 .project-readme-editor-bar button[aria-selected="true"] { border-color: hsl(var(--primary)); color: hsl(var(--foreground)); font-weight: 600; }
 .project-readme-editor { padding: 20px; }
-.project-readme-editor textarea { display: block; width: 100%; min-height: 380px; resize: vertical; padding: 16px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; line-height: 1.8; }
+.project-readme-editor textarea { display: block; width: 100%; min-height: 380px; resize: vertical; padding: 16px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; line-height: 1.8; }
 .project-readme-editor textarea:focus-visible, .project-readme-editor-bar button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 .project-readme-editor-hint { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; color: hsl(var(--muted-foreground)); font-size: 12px; }
 .project-readme-notice { margin: 16px 20px; color: hsl(var(--muted-foreground)); font-size: 13px; }

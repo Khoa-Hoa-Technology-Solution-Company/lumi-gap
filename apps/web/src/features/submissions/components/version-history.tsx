@@ -45,7 +45,7 @@ export function VersionHistory({ id, history, readOnly }: { id: string; history:
     finally { setBusy(false); }
   }
 
-  return <section className="mt-8 min-w-0 rounded-2xl border bg-card p-4 sm:p-6" aria-labelledby="version-history-title">
+  return <section className="mt-8 min-w-0 rounded-2xl border bg-[hsl(var(--content-bg))] p-4 sm:p-6 shadow-glass" aria-labelledby="version-history-title">
     <header className="flex flex-wrap items-start justify-between gap-4"><div><h2 id="version-history-title" className="text-lg font-semibold">Phiên bản và tiến trình</h2><p className="mt-1 text-sm text-muted-foreground">Bản mới nhất: v{history.currentRevisionNumber} · Bản đã được review gần nhất: {versions.find((item) => item.id === history.latestReviewedRevisionId)?.revisionNumber ? `v${versions.find((item) => item.id === history.latestReviewedRevisionId)?.revisionNumber}` : "Chưa có"}</p></div>{canManage ? <Button variant="outline" onClick={() => { setContent(versions[0]?.contentSnapshot ?? ""); setSummary(""); setEditing(true); }}>Tạo bản Markdown mới</Button> : null}</header>
     {canManage ? <label className="mt-5 flex items-start gap-3 rounded-lg border p-3 text-sm"><input type="checkbox" checked={history.openForReview} disabled={busy} onChange={async (event) => { setBusy(true); try { await submissionsApi.setOpenForReview(id, event.target.checked); await refresh(); } catch { toast.error("Không thể cập nhật phạm vi review."); } finally { setBusy(false); } }} className="mt-1" /><span>Mở cơ hội phản biện cho giảng viên đã xác minh.<span className="mt-1 block text-xs text-muted-foreground">Reviewer đủ điều kiện thấy tóm tắt; nhận bài rồi mới được truy cập phiên bản được giao.</span></span></label> : null}
 

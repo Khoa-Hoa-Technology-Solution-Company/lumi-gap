@@ -15,7 +15,7 @@ export function ProjectMentorSummary({ projectId }: { projectId: string }) {
   const pendingRequests = mentorships.data.requests.filter(r => r.status === "PENDING");
 
   return (
-    <section className="project-mentor-showcase rounded-2xl border border-border/80 bg-card p-6 shadow-xs relative overflow-hidden" data-no-i18n>
+    <section className="project-mentor-showcase rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-6 shadow-xs relative overflow-hidden" data-no-i18n>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border/60">
         <div className="flex items-start gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20 shadow-xs mt-0.5">

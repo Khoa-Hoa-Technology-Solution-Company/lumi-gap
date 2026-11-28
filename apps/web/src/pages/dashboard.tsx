@@ -191,7 +191,7 @@ export function DashboardPage() {
         ) : isHistoryError ? (
           <SectionErrorState compact error={historyError} onRetry={() => void refetchHistory()} retrying={isHistoryFetching} />
         ) : !history || history.length === 0 ? (
-          <div className="py-10 text-center bg-white dark:bg-[#121212] border border-slate-200/80 dark:border-slate-800/80 border-dashed rounded-2xl p-6 select-none">
+          <div className="py-10 text-center bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 border-dashed rounded-2xl p-6 select-none shadow-glass">
             <p className="text-sm text-slate-500 mb-4">No recent searches logged yet. Start exploring now!</p>
             <Button
               onClick={() => navigate("/home")}
@@ -201,7 +201,7 @@ export function DashboardPage() {
             </Button>
           </div>
         ) : (
-          <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+          <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 dark:bg-slate-900/20">
@@ -327,7 +327,7 @@ export function DashboardPage() {
               </div>
 
               {/* Volume By Day Line Chart */}
-              <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+              <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-6 shadow-sm">
                 <div className="mb-6">
                   <h3 className="text-base font-extrabold text-slate-800 dark:text-white leading-tight">Search volume by day</h3>
                   <p className="text-xs text-slate-500 mt-1">Number of searches logged in the selected time range.</p>
@@ -373,7 +373,7 @@ export function DashboardPage() {
               </div>
 
               {/* Top Queries Bar Chart */}
-              <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+              <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-6 shadow-sm">
                 <div className="mb-6">
                   <h3 className="text-base font-extrabold text-slate-800 dark:text-white leading-tight">Top repeated queries</h3>
                   <p className="text-xs text-slate-500 mt-1">Most frequently searched text across users, useful for understanding research demand.</p>
@@ -470,7 +470,7 @@ function KPICard({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between h-28 relative overflow-hidden group hover:shadow-md transition-shadow">
+    <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm flex flex-col justify-between h-28 relative overflow-hidden group hover:shadow-md transition-shadow">
       <div className="absolute top-0 right-0 w-16 h-16 bg-gradient-to-br from-slate-500/3 to-blue-500/3 rounded-bl-full pointer-events-none" />
       <div className="flex items-start justify-between">
         <div>

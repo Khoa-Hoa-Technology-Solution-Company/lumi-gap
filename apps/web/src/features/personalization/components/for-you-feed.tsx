@@ -77,7 +77,7 @@ export function ForYouFeed() {
     </div>
 
     {hasPosts || hasPapers ? <div className={cn("mt-4 grid items-start gap-4", hasPosts && hasPapers && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
-      {hasPosts ? <div role="region" aria-labelledby="for-you-discussions" className="overflow-hidden rounded-xl border bg-card">
+      {hasPosts ? <div role="region" aria-labelledby="for-you-discussions" className="overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
         <h2 id="for-you-discussions" className="border-b px-4 py-3 text-sm font-semibold">{t(data.postsBasis === "personal" ? "Discussions for you" : "Discussions to explore")}</h2>
         <ul className="divide-y">
           {data.posts.map((item) => <li key={item.post.id}>
@@ -86,7 +86,7 @@ export function ForYouFeed() {
           </li>)}
         </ul>
       </div> : null}
-      {hasPapers ? <div role="region" aria-labelledby="for-you-papers" className="rounded-xl border bg-card p-4">
+      {hasPapers ? <div role="region" aria-labelledby="for-you-papers" className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass">
         <h2 id="for-you-papers" className="text-sm font-semibold">{t(data.papersBasis === "personal" ? "Papers for you" : "Papers on topics people are discussing")}</h2>
         <ul className="mt-3 space-y-3">
           {data.papers.map((paper) => <li key={paper.id}>

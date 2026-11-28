@@ -137,7 +137,7 @@ export function ProjectAuditHistoryDialog({ projectId, open, onOpenChange }: Pro
               <Badge variant="secondary">{t(getAuditCategoryLabel(selectedEvent.category))}</Badge>
             </div>
 
-            <div className="rounded-xl border bg-card p-4 space-y-4">
+            <div className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 space-y-4 shadow-glass">
               <div className="space-y-1">
                 <h4 className="text-base font-semibold text-foreground">
                   {t(getAuditEventLabel(selectedEvent.type))}
@@ -341,7 +341,7 @@ export function ProjectAuditHistoryDialog({ projectId, open, onOpenChange }: Pro
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-card">
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
               {eventsQuery.isLoading ? (
                 <div className="divide-y p-4 space-y-3" role="status" aria-label={t("Loading audit history…")}>
                   {[0, 1, 2, 3, 4].map(idx => (

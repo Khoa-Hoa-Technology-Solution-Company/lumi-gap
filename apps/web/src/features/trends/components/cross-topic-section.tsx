@@ -40,7 +40,7 @@ function CrossTopicContent({ analysis, getTopicTrendTarget }: { analysis: TrendC
   const anomalous = analysis.points.filter((point) => point.outlier).length;
 
   return (
-    <section aria-labelledby="cross-topic-heading" data-testid="cross-topic-section" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+    <section aria-labelledby="cross-topic-heading" data-testid="cross-topic-section" className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
       <h3 id="cross-topic-heading" className="text-base font-bold text-slate-900 dark:text-white">{t("Topics compared with each other")}</h3>
       <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
         {t("This compares the {{count}} topics of the whole Information Technology scope, whatever the filters above. It is descriptive: it never changes a topic's verdict.", { count: formatNumber(analysis.population) })}
@@ -278,7 +278,7 @@ function ScatterTooltip({ active, payload }: { active?: boolean; payload?: Array
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   return (
-    <div className="max-w-[240px] rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-700 shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+    <div className="max-w-[240px] rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-2.5 text-xs text-slate-700 shadow-md dark:border-white/10 dark:text-slate-200">
       <p className="font-bold text-slate-900 dark:text-white">{point.topic}</p>
       <p>{t("Papers")}: {formatNumber(point.totalPapers)}</p>
       <p>r: {formatSigned(point.r, 1)}% {t("per year")}</p>

@@ -357,7 +357,7 @@ function RoundContentInner({ projectId, initial, paper, people, readOnly: projec
                 return (
                   <li
                     key={r.id}
-                    className="p-3 rounded-lg border text-xs bg-card space-y-1.5 transition-shadow"
+                    className="p-3 rounded-lg border text-xs bg-[hsl(var(--content-bg))] space-y-1.5 transition-shadow"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -686,7 +686,7 @@ function RoundContentInner({ projectId, initial, paper, people, readOnly: projec
           )}
         </div>
         {round.myReview && !isEditingVote ? (
-          <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-2">
+          <div className="rounded-xl border border-border/70 bg-[hsl(var(--content-bg))] p-3.5 space-y-2 shadow-glass">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ScreeningStatusBadge tone={screeningChoiceTone(round.myReview.decision)}>{choiceLabels[round.myReview.decision]} · đã khóa</ScreeningStatusBadge>
@@ -863,7 +863,7 @@ function ClosedUnresolvedRound({ projectId, round, paper, people, readOnly, roun
           {round.reviews.map(current => ({ ...current, ...round.reviewHistory?.find(h => h.assignmentId === current.assignmentId && h.revision === 1) })).map(r => {
             const reviewerName = round.assignments.find(a => a.id === r.assignmentId)?.name ?? "Reviewer";
             return (
-              <div key={r.id} className="p-3 rounded-lg border text-xs bg-card space-y-1.5">
+              <div key={r.id} className="p-3 rounded-lg border text-xs bg-[hsl(var(--content-bg))] space-y-1.5">
                 <div className="flex items-center justify-between">
                   <strong>{reviewerName}</strong>
                   <ScreeningStatusBadge tone={screeningChoiceTone(r.decision)}>{choiceLabels[r.decision]}</ScreeningStatusBadge>

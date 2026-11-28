@@ -429,7 +429,7 @@ export function LiteratureTopicClustersView({
   return (
     <div className="space-y-4" data-no-i18n>
       {/* Compact Toolbar & Filters */}
-      <header className="literature-clusters-toolbar rounded-xl border border-border/80 bg-card p-3.5 shadow-xs space-y-2.5">
+      <header className="literature-clusters-toolbar rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 shadow-xs space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
@@ -574,7 +574,7 @@ export function LiteratureTopicClustersView({
       {/* Side-by-Side Paper Comparison Panel */}
       {comparedPapers.length > 0 && (
         <section
-          className="rounded-2xl border-2 border-indigo-500/30 bg-card p-5 shadow-sm space-y-4"
+          className="rounded-2xl border-2 border-indigo-500/30 bg-[hsl(var(--content-bg))] p-5 shadow-sm space-y-4"
           aria-label="Side-by-side paper comparison"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -837,7 +837,7 @@ export function LiteratureTopicClustersView({
 
       {/* Topic Clusters Grid */}
       {papers.length === 0 && !workspaceQuery.isError && !libraryQuery.isError ? (
-        <div className="rounded-2xl border border-dashed border-border/80 bg-card p-10 text-center space-y-3">
+        <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-3 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
           <h3 className="text-base font-bold text-foreground">
             Chưa có tài liệu để phân tích. Hãy thêm bài báo vào thư viện.
@@ -850,7 +850,7 @@ export function LiteratureTopicClustersView({
           </Button>
         </div>
       ) : clusters.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border/80 bg-card p-10 text-center space-y-2">
+        <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-2 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
           <h3 className="text-base font-bold text-foreground">No matching papers in this view</h3>
           <p className="text-xs text-muted-foreground max-w-md mx-auto">
@@ -862,7 +862,7 @@ export function LiteratureTopicClustersView({
           {clusters.map((cluster) => (
             <section
               key={cluster.key}
-              className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs space-y-4"
+              className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 shadow-xs space-y-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-3.5">
                 <div className="space-y-1">

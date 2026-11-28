@@ -334,6 +334,8 @@ let container: HTMLDivElement;
 let client: QueryClient;
 
 beforeEach(() => {
+  // Recharts ResponsiveContainer measures its parent; jsdom has no ResizeObserver.
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -406,6 +408,17 @@ describe("Admin Workspace Overhaul — Truthfulness & Workflows", () => {
     const alert = document.querySelector('[role="alert"]');
     expect(alert).not.toBeNull();
     expect(alert?.textContent).toContain("Unable to load admin overview");
+  });
+
+  it("explains an outdated backend instead of crashing when /admin/stats lacks the current sections", async () => {
+    // Shape returned by a backend image built before the attention/corpus contract.
+    const { attention: _attention, corpus: _corpus, unavailableSections: _unavailable, ...legacy } = MOCK_STATS as unknown as Record<string, unknown>;
+    mocks.getStats.mockResolvedValue({ ...legacy, systemHealth: { db: "healthy", redis: "healthy", workers: "active", api: "healthy", timestamp: "2026-11-05T00:00:00Z" } });
+    await renderPage(<AdminHomePage />);
+
+    const alert = document.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("Unable to load admin overview");
+    expect(alert?.textContent).toContain("Rebuild the backend");
   });
 
   it("renders live worker heartbeats (alive/stale/missing) and queue-level metrics separately", async () => {

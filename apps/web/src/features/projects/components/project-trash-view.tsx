@@ -123,7 +123,7 @@ export function ProjectTrashView({ backTo = "/projects" }: { backTo?: string }) 
           </Button>
         </div>
       ) : (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul className="divide-y rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
           {items.map((item) => {
             const deletedDate = new Date(item.deletedAt);
             const formattedDeletedDate = Number.isFinite(deletedDate.getTime())

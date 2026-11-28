@@ -24,7 +24,7 @@ export function ScreeningAnalytics({ projectId }: { projectId: string }) {
   return (
     <section className="screening-analytics space-y-6" data-no-i18n>
       {/* Overview Header Banner */}
-      <div className="rounded-2xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs">
+      <div className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold text-primary mb-1">
@@ -115,7 +115,7 @@ export function ScreeningAnalytics({ projectId }: { projectId: string }) {
       {/* Grid: Distribution & Workload */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Status Distribution */}
-        <div className="rounded-2xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2">
             <BookOpen size={16} className="text-primary" />
             <h4 className="text-base font-bold text-foreground">Phân bố trạng thái đánh giá</h4>
@@ -138,7 +138,7 @@ export function ScreeningAnalytics({ projectId }: { projectId: string }) {
         </div>
 
         {/* Workload by Reviewer */}
-        <div className="rounded-2xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2">
             <Users size={16} className="text-primary" />
             <h4 className="text-base font-bold text-foreground">Khối lượng đánh giá theo thành viên</h4>
@@ -176,7 +176,7 @@ export function ScreeningAnalytics({ projectId }: { projectId: string }) {
 
       {/* PRISMA Summary & Re-screening Integrity Notice */}
       {m.prismaSummary && (
-        <div className="rounded-2xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-base font-bold text-foreground">Tổng hợp PRISMA theo kết quả hiệu lực</h4>
@@ -230,7 +230,7 @@ export function ScreeningAnalytics({ projectId }: { projectId: string }) {
       )}
 
       {/* Exclusion Reasons */}
-      <div className="rounded-2xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-3">
+      <div className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-3">
         <h4 className="text-base font-bold text-foreground">Lý do loại trong các vòng đủ phiếu độc lập</h4>
         {m.exclusionReasons.length > 0 ? (
           <div className="flex flex-wrap gap-2">

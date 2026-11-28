@@ -13,7 +13,7 @@
   padding: 20px 24px;
   margin-bottom: 24px;
   border: 1px solid hsl(var(--border));
-  border-radius: 16px;
+  border-radius: 22px;
   background: linear-gradient(
     135deg,
     hsl(var(--card)) 0%,
@@ -76,7 +76,7 @@
   top: 84px;
   padding: 12px;
   border: 1px solid hsl(var(--border));
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--card));
 }
 
@@ -90,7 +90,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 14px;
   text-align: left;
   color: hsl(var(--muted-foreground));
   font-size: 0.9rem;
@@ -163,7 +163,7 @@
   gap: 8px;
   font-size: 0.825rem;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   color: hsl(var(--foreground) / 0.85);
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -201,7 +201,7 @@
   gap: 8px;
   margin-top: 14px;
   padding: 9px 10px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px dashed hsl(var(--border));
   color: hsl(var(--muted-foreground));
   font-size: 0.8125rem;
@@ -232,7 +232,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 13px 14px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   text-align: left;
@@ -341,7 +341,7 @@
   justify-content: space-between;
   gap: 10px 12px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
 }
@@ -357,7 +357,7 @@
   height: 36px;
   min-width: 158px;
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid hsl(var(--input));
   background: hsl(var(--background));
   color: hsl(var(--foreground));
@@ -388,7 +388,7 @@
   align-items: flex-start;
   gap: 14px;
   padding: 18px 20px;
-  border-radius: 14px;
+  border-radius: 20px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
 }
@@ -496,7 +496,7 @@
   justify-content: space-between;
   gap: 20px;
   padding: 16px 18px;
-  border-radius: 14px;
+  border-radius: 20px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
@@ -757,7 +757,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--muted) / 0.45);
 }
@@ -833,7 +833,7 @@
   gap: 8px;
   padding: 12px 14px;
   margin-bottom: 8px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
 }
@@ -861,7 +861,7 @@
   max-width: 230px;
   height: 38px;
   border: 1px solid hsl(var(--input));
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 0 28px 0 10px;
   background: hsl(var(--background));
   font-size: 0.8125rem;
@@ -905,7 +905,7 @@
 
 .mentor-work-row {
   padding: 16px 18px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -1028,7 +1028,7 @@
 .mentor-queue-empty {
   padding: 44px 20px;
   border: 1px dashed hsl(var(--border));
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--card) / 0.6);
   text-align: center;
 }
@@ -1077,7 +1077,7 @@
   align-items: center;
   gap: 12px;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   padding: 16px 18px;
   font-size: 0.9rem;
@@ -1265,7 +1265,7 @@
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
 }
@@ -1315,7 +1315,7 @@
   align-items: flex-start;
   gap: 14px;
   padding: 15px 16px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
@@ -1334,7 +1334,7 @@
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 14px;
   margin-top: 2px;
   background: hsl(var(--primary) / 0.1);
   color: hsl(var(--primary));
@@ -1551,7 +1551,7 @@
   align-items: center;
   gap: 14px;
   padding: 16px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
 }

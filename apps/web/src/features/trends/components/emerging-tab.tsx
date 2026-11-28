@@ -61,7 +61,7 @@ export function EmergingPanel({ data, isLoading, isError, onRetry }: EmergingPan
           )}
         </div>
       ) : isLoading && !data ? (
-        <div role="status" aria-busy="true" className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 dark:border-slate-800 dark:bg-[#121212] dark:text-slate-300">
+        <div role="status" aria-busy="true" className="flex items-center gap-3 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 text-sm text-slate-600 dark:border-white/10 dark:text-slate-300 shadow-glass">
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-600" />
           <span>{t("Counting keywords in OpenAlex. The first request can take about 15 seconds; later ones are faster.")}</span>
         </div>
@@ -103,7 +103,7 @@ function CriteriaCard({ data }: { data: TrendEmergingResponse }) {
   const { criteria, earlierPeriod, recentPeriod } = data;
   const shown = data.keywords.length;
   return (
-    <section aria-labelledby="emerging-criteria-heading" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+    <section aria-labelledby="emerging-criteria-heading" className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
       <h3 id="emerging-criteria-heading" className="text-base font-bold text-slate-900 dark:text-white">{t("How a signal is chosen")}</h3>
       <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
         <div>
@@ -143,7 +143,7 @@ function CriteriaCard({ data }: { data: TrendEmergingResponse }) {
 function SignalsTable({ data }: { data: TrendEmergingResponse }) {
   const { t } = useI18n();
   return (
-    <section aria-labelledby="emerging-table-heading" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+    <section aria-labelledby="emerging-table-heading" className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
       <h3 id="emerging-table-heading" className="text-base font-bold text-slate-900 dark:text-white">{t("Emerging keywords")}</h3>
       <p className="mb-3 mt-1 text-[11px] leading-relaxed text-slate-500">
         {t("Ordered by the log odds ratio (size of the rise), not by z, so a keyword with many papers does not outrank a sharper rise. The lighter dashed last bar is {{year}}, which is still running.", { year: data.lastCompleteYear + 1 })}

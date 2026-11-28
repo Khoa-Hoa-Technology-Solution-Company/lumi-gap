@@ -14,7 +14,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/utils/cn";
 
 const control = "w-full rounded-md border bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const card = "rounded-xl border bg-card p-5";
+const card = "rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass";
 const actionLabels: Record<ForumQueueAction, string> = {
   DISMISS_REPORT: "Dismiss report", ESCALATE_REPORT: "Escalate to Admin",
   HIDE_CONTENT: "Hide content", RESTORE_CONTENT: "Restore content", REMOVE_CONTENT: "Remove content",

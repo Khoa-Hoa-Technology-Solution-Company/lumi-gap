@@ -6,28 +6,31 @@ import { Loader2 } from "lucide-react"
 import { cn } from "@/utils/cn"
 
 const buttonVariants = cva(
-  "inline-flex touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  // LumiGlass: pill geometry, bold label, spring press feedback.
+  "inline-flex touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-pill text-sm font-semibold transition-[color,background-color,border-color,box-shadow,transform,filter,scale] duration-base ease-spring motion-safe:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow hover:bg-primary/90",
+          "bg-primary text-primary-foreground shadow-[0_8px_20px_-8px_hsl(var(--primary)/0.7),inset_0_1px_0_rgb(255_255_255/0.3)] hover:brightness-110 hover:shadow-[0_12px_24px_-8px_hsl(var(--primary)/0.75),inset_0_1px_0_rgb(255_255_255/0.3)]",
         discussion:
           "forum-discussion-button shadow-sm focus-visible:ring-2 focus-visible:ring-[var(--discussion-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground shadow-[0_8px_20px_-8px_hsl(var(--destructive)/0.7),inset_0_1px_0_rgb(255_255_255/0.25)] hover:brightness-110",
         outline:
-          "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
+          "border border-[hsl(var(--glass-border))] bg-[hsl(var(--glass-bg-strong))] shadow-[0_2px_8px_-2px_rgb(15_23_42/0.12),inset_0_1px_0_hsl(var(--glass-highlight))] backdrop-blur-md hover:bg-accent hover:text-accent-foreground dark:border-white/10",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
+          "bg-secondary/80 text-secondary-foreground backdrop-blur-md hover:bg-secondary",
+        glass:
+          "glass-strong text-foreground hover:brightness-[1.03]",
+        ghost: "hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-white/[0.08]",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "h-11 px-4 py-2 sm:h-9",
-        sm: "h-10 rounded-md px-3 text-xs sm:h-8",
-        lg: "h-11 rounded-md px-8 sm:h-10",
-        icon: "h-11 w-11 sm:h-9 sm:w-9",
+        sm: "h-10 px-3.5 text-xs sm:h-8",
+        lg: "h-12 px-8 text-[0.9375rem] sm:h-11",
+        icon: "h-11 w-11 rounded-full sm:h-9 sm:w-9",
       },
     },
     defaultVariants: {
@@ -36,6 +39,9 @@ const buttonVariants = cva(
     },
   }
 )
+
+/** Variants that get the liquid light (rim + specular) and the squash-on-press. */
+const LIQUID_VARIANTS = new Set(["default", "destructive", "outline", "glass", undefined, null]);
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
@@ -50,7 +56,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     if (asChild) {
       return (
         <Slot
-          className={cn(buttonVariants({ variant, size, className }))}
+          className={cn(buttonVariants({ variant, size, className }), LIQUID_VARIANTS.has(variant) && "lumi-liquid-press")}
+          data-liquid={LIQUID_VARIANTS.has(variant) ? "" : undefined}
           ref={ref}
           aria-busy={loading || undefined}
           {...props}
@@ -62,7 +69,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     return (
       <button
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(buttonVariants({ variant, size, className }), LIQUID_VARIANTS.has(variant) && "lumi-liquid-press")}
+        data-liquid={LIQUID_VARIANTS.has(variant) ? "" : undefined}
         ref={ref}
         disabled={Boolean(disabled || loading)}
         aria-busy={loading || undefined}

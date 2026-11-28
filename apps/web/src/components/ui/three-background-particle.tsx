@@ -41,8 +41,6 @@ export function ThreeBackgroundParticle() {
     const { resolvedTheme } = useTheme();
 
     useEffect(() => {
-        const isDark = resolvedTheme === "dark";
-        const bgColor = isDark ? "#09090b" : "#f8fafc"; // slate-50
         const particleColor = "#3b82f6"; // blue-500
         const glowColor = "#60a5fa"; // blue-400
 
@@ -63,15 +61,16 @@ export function ThreeBackgroundParticle() {
         const canvas = document.createElement("canvas");
         let renderer: THREE.WebGLRenderer;
         try {
-            const context = canvas.getContext("webgl2", { alpha: false, antialias: true });
+            const context = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
             if (!context) return;
             renderer = new THREE.WebGLRenderer({ canvas, context });
+            // Transparent clear: the LumiGlass ambient wallpaper is the backdrop.
+            renderer.setClearColor(0x000000, 0);
         } catch {
             return;
         }
 
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(bgColor);
 
         const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 1000);
         camera.position.set(0, 0, 0);

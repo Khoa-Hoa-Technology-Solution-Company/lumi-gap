@@ -214,7 +214,7 @@ export function MentorMatchEvidenceDialog({
 
               {/* C. Research Needs Coverage Table (Neutral — Never Pass/Fail Grades) */}
               {rec.needs.length > 0 && (
-                <section className="rounded-xl border border-border/80 bg-card overflow-hidden">
+                <section className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
                   <div className="border-b border-border/70 px-3.5 py-2.5 flex items-center justify-between gap-2">
                     <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground/90 flex items-center gap-1.5">
                       <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
@@ -238,7 +238,7 @@ export function MentorMatchEvidenceDialog({
               )}
 
               {/* D. Supporting Academic Evidence (Publications + Declared Expertise) */}
-              <section className="rounded-xl border border-border/80 bg-card p-3.5 space-y-3">
+              <section className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 space-y-3 shadow-glass">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground/90 flex items-center gap-1.5">
                   <BookOpen className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
                   <span>{isVi ? "Căn cứ học thuật hỗ trợ" : "Supporting Academic Evidence"}</span>
@@ -347,7 +347,7 @@ export function MentorMatchEvidenceDialog({
               )}
 
               {/* G. Expandable Provenance & Methodology Details */}
-              <details className="group rounded-xl border border-border/75 bg-card overflow-hidden">
+              <details className="group rounded-xl border border-border/75 bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />

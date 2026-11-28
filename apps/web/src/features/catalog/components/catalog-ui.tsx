@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTilt } from "@/hooks/use-tilt";
 import type { AxiosError } from "axios";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -120,10 +121,11 @@ export function StatCard({ label, value, hint, loading }: {
   hint?: string;
   loading?: boolean;
 }) {
+  const tilt = useTilt<HTMLDivElement>({ max: 5 });
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      {loading ? <Skeleton className="mt-1.5 h-7 w-16" /> : <div className="mt-1 text-2xl font-semibold tabular-nums">{value ?? 0}</div>}
+    <div {...tilt} className="rounded-xl border bg-[hsl(var(--content-bg))] p-4 shadow-glass dark:border-white/10">
+      <div className="text-xs font-semibold text-muted-foreground">{label}</div>
+      {loading ? <Skeleton className="mt-1.5 h-7 w-16" /> : <div className="mt-1 text-[1.75rem] font-extrabold leading-tight tracking-[-0.03em] tabular-nums">{value ?? 0}</div>}
       {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
     </div>
   );

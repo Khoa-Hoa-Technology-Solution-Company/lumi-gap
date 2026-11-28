@@ -90,14 +90,14 @@
   font-size: 11px;
   font-weight: 600;
 }
-.team-area-filter { max-width: 460px; padding: 14px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--card)); }
+.team-area-filter { max-width: 460px; padding: 14px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--card)); }
 .team-area-filter label { display: block; margin-bottom: 7px; font-size: 12px; font-weight: 500; }
 .academic-support-content [hidden] { display: none; }
 .team-results-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; font-size: 12px; color: hsl(var(--muted-foreground)); }
 .team-results-summary > span:first-child { color: hsl(var(--foreground)); font-weight: 500; }
 .team-results-summary button { height: 26px; gap: 5px; padding-inline: 5px; font-size: 12px; }
 .team-opportunities { display: flex; flex-direction: column; gap: 16px; }
-.team-opportunity { min-width: 0; padding: 22px 24px 0; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); }
+.team-opportunity { min-width: 0; padding: 22px 24px 0; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); }
 .team-opportunity-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
 .team-opportunity-areas { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 11px; font-weight: 600; color: hsl(var(--primary)); }
 .team-opportunity-stage { flex-shrink: 0; font-size: 11px; color: hsl(var(--muted-foreground)); }
@@ -115,7 +115,7 @@
 .team-opportunity-actions > button:first-child:hover { color: hsl(var(--primary)); }
 .team-opportunity-actions > button:first-child[aria-expanded="true"] svg { transform: rotate(180deg); }
 .team-opportunity-actions > button:last-child { gap: 8px; }
-.academic-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 36px 24px; border: 1px dashed hsl(var(--border)); border-radius: 12px; color: hsl(var(--muted-foreground)); font-size: 14px; line-height: 1.7; text-align: center; }
+.academic-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 36px 24px; border: 1px dashed hsl(var(--border)); border-radius: 18px; color: hsl(var(--muted-foreground)); font-size: 14px; line-height: 1.7; text-align: center; }
 .academic-empty-card {
   display: flex;
   flex-direction: column;
@@ -123,7 +123,7 @@
   gap: 10px;
   padding: 40px 24px;
   border: 1px dashed hsl(var(--border));
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--card) / 0.65);
   text-align: center;
 }
@@ -133,14 +133,14 @@
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--muted));
   color: hsl(var(--muted-foreground));
   margin-bottom: 2px;
 }
 .mentorship-history-card {
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--card));
   padding: 18px 20px;
   transition: border-color 140ms ease;

@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ExternalLink, Bookmark } from "lucide-react";
+import { useTilt } from "@/hooks/use-tilt";
 import { Button } from "@/components/ui/button";
 import { useCreateBookmark, useDeleteBookmark } from "@/features/bookmarks";
 import { AddToProjectDropdown } from "@/features/projects/components/add-to-project-dropdown";
@@ -64,6 +65,7 @@ export function PaperCard({
   searchMode = "semantic",
   detailSearch = "",
 }: PaperCardProps) {
+  const tilt = useTilt<HTMLDivElement>({ max: 3, lift: 4 });
   const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.user);
   const createBookmark = useCreateBookmark();
@@ -111,7 +113,8 @@ export function PaperCard({
     <div
       data-testid="paper-card"
       data-paper-id={id}
-      className="bg-gradient-to-br from-white via-white to-slate-50/40 dark:from-[#151518] dark:via-[#121212] dark:to-[#181820]/30 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 shadow-[0_2px_8px_-3px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_-6px_rgba(99,102,241,0.12)] hover:-translate-y-0.5 hover:border-indigo-200/80 dark:hover:border-indigo-900/60 transition-all duration-300 relative flex flex-col justify-between min-h-[190px]"
+      {...tilt}
+      className="glass-content relative flex min-h-[190px] flex-col justify-between rounded-2xl p-6 transition-shadow duration-base hover:shadow-float dark:border-white/10"
     >
       <div>
         {/* Title & Actions */}

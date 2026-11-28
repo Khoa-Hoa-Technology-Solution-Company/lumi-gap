@@ -24,7 +24,7 @@ function ActionCard({ action }: { action: ForumMyAction }) {
   const [reason, setReason] = useState("");
   const qc = useQueryClient();
   const submit = useMutation({ mutationFn: () => forumApi.submitAppeal(action.id, reason.trim()), onSuccess: async () => { toast.success(t("Appeal submitted")); await qc.invalidateQueries({ queryKey: ["forum", "my-moderation"] }); }, onError: () => toast.error(t("Could not submit the appeal. Refresh and try again.")) });
-  return <article className="space-y-4 rounded-xl border bg-card p-5">
+  return <article className="space-y-4 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">{t(action.action)}</h2><time className="text-xs text-muted-foreground">{new Date(action.createdAt).toLocaleString()}</time></div>
     <p className="whitespace-pre-wrap text-sm leading-6">{action.reason || t("No reason was recorded.")}</p>
     {action.postId ? <Link to={"/forum/" + encodeURIComponent(action.postId) + (action.commentId ? "#comment-" + encodeURIComponent(action.commentId) : "")} className="inline-block text-sm text-primary hover:underline">{t("Open discussion")}</Link> : null}

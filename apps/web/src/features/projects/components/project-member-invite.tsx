@@ -87,7 +87,7 @@ export function ProjectMemberInvite({ projectId, projectTitle, ownerId, members 
               <p className="text-xs leading-5 text-muted-foreground">{t("The email includes a secure invitation link. They join only after accepting in LumiGap.")}</p>
             </section>
             {inviteError ? <p role="alert" className="text-sm text-destructive">{inviteError}</p> : null}
-            <p className="text-xs leading-5 text-muted-foreground">{t("Looking for a lecturer?")} <Link className="text-primary underline underline-offset-4" to={`/projects/${encodeURIComponent(projectId)}?tab=support`} onClick={event => { if (invite.isPending || submitLock.current) event.preventDefault(); else changeOpen(false); }}>{t("Continue to Academic Support")}</Link></p>
+            <p className="text-xs leading-5 text-muted-foreground">{t("Looking for a lecturer?")} <Link data-view-transition="off" className="text-primary underline underline-offset-4" to={`/projects/${encodeURIComponent(projectId)}?tab=support`} onClick={event => { if (invite.isPending || submitLock.current) event.preventDefault(); else changeOpen(false); }}>{t("Continue to Academic Support")}</Link></p>
             <DialogFooter><Button type="button" variant="outline" disabled={invite.isPending} onClick={() => changeOpen(false)}>{t("Cancel")}</Button><Button type="submit" disabled={invite.isPending || (!selected && !email.trim())}>{t(invite.isPending ? "Sending..." : "Send invitation")}</Button></DialogFooter>
           </form>
         </DialogContent>

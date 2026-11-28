@@ -164,7 +164,7 @@ export function OwnerMentorSuggestionsInbox({
     <section
       id={`owner-mentor-suggestions-${projectId}`}
       aria-label="Đề xuất từ thành viên"
-      className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4"
+      className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 sm:p-5 shadow-sm space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -409,7 +409,7 @@ export function MemberMentorSuggestionsList({ projectId }: { projectId: string }
     <section
       id={`my-mentor-suggestions-${projectId}`}
       aria-label="Đề xuất của tôi"
-      className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-3"
+      className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 sm:p-5 shadow-sm space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">

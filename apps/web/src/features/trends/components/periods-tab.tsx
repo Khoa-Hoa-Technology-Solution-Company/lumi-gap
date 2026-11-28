@@ -62,7 +62,7 @@ export function PeriodsTab({ scope, onOpenTopic }: { scope: TrendPeriodsScope; o
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+      <section className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
             <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-blue-600 dark:text-blue-400">
@@ -181,7 +181,7 @@ function PeriodsContent({
         ))}
       </div>
 
-      <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+      <section className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t("Papers per period in this scope")}</h3>
         {running && (
           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -201,7 +201,7 @@ function PeriodsContent({
         </div>
       </section>
 
-      <section id="trend-period-topics" className="scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm dark:border-slate-800 dark:bg-[#121212]">
+      <section id="trend-period-topics" className="scroll-mt-24 overflow-hidden rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-sm dark:border-white/10">
         <div className="border-b border-slate-100 p-5 pb-4 dark:border-slate-800/50">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t("Topics by trend")}</h3>
           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -310,7 +310,7 @@ function PeriodsContent({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-slate-200/70 bg-white p-3 dark:border-slate-800 dark:bg-[#121212]">
+    <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3 dark:border-white/10 shadow-glass">
       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</p>
       <p className="mt-1 text-lg font-black text-slate-900 dark:text-white">{value}</p>
     </div>

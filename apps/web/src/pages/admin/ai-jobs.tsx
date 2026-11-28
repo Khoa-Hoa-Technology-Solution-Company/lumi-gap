@@ -158,7 +158,7 @@ export function AdminAiJobsPage() {
 
       {/* Summary KPI Cards */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="space-y-1 rounded-xl border bg-card p-5">
+        <div className="space-y-1 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span>{isVi ? "Lượt chạy AI (AI Runs)" : "AI Runs"}</span>
             <Sparkles className="h-4 w-4 text-primary" />
@@ -179,7 +179,7 @@ export function AdminAiJobsPage() {
           </p>
         </div>
 
-        <div className="space-y-1 rounded-xl border bg-card p-5">
+        <div className="space-y-1 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span>{isVi ? "Báo cáo tổng hợp (Reports)" : "Synthesis Reports"}</span>
             <FileText className="h-4 w-4 text-purple-600" />
@@ -200,7 +200,7 @@ export function AdminAiJobsPage() {
           </p>
         </div>
 
-        <div className="space-y-1 rounded-xl border bg-card p-5">
+        <div className="space-y-1 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span>{isVi ? "Phân tích & Khoảng trống" : "Gap Analyses & Gaps"}</span>
             <Lightbulb className="h-4 w-4 text-amber-500" />
@@ -221,7 +221,7 @@ export function AdminAiJobsPage() {
           </p>
         </div>
 
-        <div className="space-y-1 rounded-xl border bg-card p-5">
+        <div className="space-y-1 rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span>{isVi ? "Nhà cung cấp AI đang dùng" : "Active AI Provider"}</span>
             <Cpu className="h-4 w-4 text-blue-600" />
@@ -250,7 +250,7 @@ export function AdminAiJobsPage() {
         <>
           {/* AI Queues Table */}
           {data?.queues && data.queues.length > 0 ? (
-            <section className="rounded-xl border bg-card">
+            <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
               <div className="flex items-center justify-between border-b px-5 py-3.5">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <Layers className="h-4 w-4 text-primary" />
@@ -307,7 +307,7 @@ export function AdminAiJobsPage() {
           ) : null}
 
           {/* Operations Table */}
-          <section className="rounded-xl border bg-card">
+          <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
             <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-wrap items-center gap-1.5">
                 {KIND_OPTIONS.map((option) => (

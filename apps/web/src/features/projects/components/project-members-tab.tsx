@@ -40,7 +40,7 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
   const cancel = useCancelProjectInvitation(projectId);
   const remove = useRemoveMemberFromProject(projectId);
   const transferOwnership = useTransferProjectOwnership(projectId);
-  return <div className="project-members-card rounded-2xl border border-border/80 bg-card p-6 shadow-xs space-y-6" data-no-i18n>
+  return <div className="project-members-card rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-6 shadow-xs space-y-6" data-no-i18n>
     <header className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-border/60">
       <div>
         <div className="flex items-center gap-2.5">
@@ -99,7 +99,7 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
         const primaryOwner = id === ownerId;
         const name = user?.fullName || t("Unknown User");
         const initial = user?.fullName?.trim().charAt(0) || "";
-        return <li key={id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border/70 bg-card hover:border-primary/30 hover:shadow-xs transition-all duration-150">
+        return <li key={id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border/70 bg-[hsl(var(--content-bg))] hover:border-primary/30 hover:shadow-xs transition-all duration-150 shadow-glass">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className={cn("relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold text-base shadow-2xs transition-transform duration-150 group-hover:scale-105", primaryOwner ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 ring-2 ring-amber-500/30" : "bg-primary/10 text-primary ring-2 ring-primary/20")} aria-hidden="true">
               {initial || <Users className="h-5 w-5" />}

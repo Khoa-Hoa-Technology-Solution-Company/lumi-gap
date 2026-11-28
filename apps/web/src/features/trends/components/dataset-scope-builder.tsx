@@ -114,7 +114,7 @@ export function DatasetScopeBuilder({
       )}
 
       {/* Zone 2.1 — Taxonomy Controls */}
-      <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-6 shadow-sm">
         <div className="mb-5 select-none space-y-1">
           <h3 className="text-sm font-extrabold text-slate-950 dark:text-white uppercase tracking-wider flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded bg-blue-600 dark:bg-blue-500"></span> OpenAlex research area
@@ -159,7 +159,7 @@ export function DatasetScopeBuilder({
       {/* Zone 2.2 & 2.3 — Metadata and Citation Impact */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Publication filters (Metadata Section) */}
-        <div className="md:col-span-2 bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+        <div className="md:col-span-2 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-6 shadow-sm">
           <div className="mb-5 select-none space-y-1">
             <h3 className="text-sm font-extrabold text-slate-950 dark:text-white uppercase tracking-wider flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded bg-purple-600 dark:bg-purple-500"></span> Publication filters
@@ -214,7 +214,7 @@ export function DatasetScopeBuilder({
         </div>
 
         {/* Citation impact (Impact Filter Section) */}
-        <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
           <div className="space-y-4">
             <div className="select-none space-y-1">
               <h3 className="text-sm font-extrabold text-slate-950 dark:text-white uppercase tracking-wider flex items-center gap-2">

@@ -87,7 +87,7 @@
   justify-content: space-between;
   width: 100%;
   padding: 7px 10px;
-  border-radius: 10px;
+  border-radius: 14px;
   background: oklch(0.99 0.003 260);
 }
 .sidebar-brand-logo { width: 104px; height: 27px; object-fit: contain; }
@@ -97,8 +97,8 @@
 :is(.mentor-shell-sidebar, .mentor-mobile-sidebar) .workspace-switcher-sub { font-size: 0.68rem; }
 :is(.mentor-shell-sidebar, .mentor-mobile-sidebar) .workspace-switcher-icon-mentor { background: oklch(0.42 0.06 265); box-shadow: none; }
 :is(.mentor-shell-sidebar, .mentor-mobile-sidebar) .sidebar-main-nav { min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 0 12px; gap: 2px; }
-.mentor-shell-sidebar .sidebar-nav-item { min-height: 36px; border: 1px solid transparent; border-radius: 8px; font-size: 0.8125rem; }
-.mentor-mobile-sidebar .sidebar-nav-item { min-height: 44px; border: 1px solid transparent; border-radius: 8px; font-size: 0.85rem; }
+.mentor-shell-sidebar .sidebar-nav-item { min-height: 36px; border: 1px solid transparent; border-radius: 12px; font-size: 0.8125rem; }
+.mentor-mobile-sidebar .sidebar-nav-item { min-height: 44px; border: 1px solid transparent; border-radius: 12px; font-size: 0.85rem; }
 :is(.mentor-shell-sidebar, .mentor-mobile-sidebar) .sidebar-nav-item[data-active="true"] { background: oklch(0.35 0.025 260); border-color: transparent; box-shadow: none; }
 :is(.mentor-shell-sidebar, .mentor-mobile-sidebar) .sidebar-user-box { margin-top: auto; flex-shrink: 0; }
 :is(.mentor-shell-sidebar, .mentor-mobile-sidebar) .sidebar-footer { flex-shrink: 0; }

@@ -31,7 +31,7 @@ export function TopicWatchesPanel() {
   });
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="topic-watches-heading" data-testid="topic-watches-panel">
+    <section className="space-y-3 rounded-xl border bg-[hsl(var(--content-bg))] p-4 sm:p-6 shadow-glass" aria-labelledby="topic-watches-heading" data-testid="topic-watches-panel">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="topic-watches-heading" className="text-lg font-semibold">{t("Followed entries")}</h2>

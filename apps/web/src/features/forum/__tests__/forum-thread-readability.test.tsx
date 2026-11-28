@@ -103,7 +103,7 @@ describe("forum thread readability (§3)", () => {
       const card = container.querySelector(`#${id}`)!;
       expect(card.tagName).toBe("ARTICLE");
       expect(card.className).toContain("rounded-xl");
-      expect(card.className).toContain("bg-card");
+      expect(card.className).toContain("bg-[hsl(var(--content-bg))]");
       const actions = card.querySelector(".forum-post-actions")!;
       expect(card.contains(actions)).toBe(true);
       expect(actions.className).not.toContain("ml-auto");
@@ -111,7 +111,7 @@ describe("forum thread readability (§3)", () => {
       const body = card.querySelector(".prose, .forum-markdown, p")!;
       expect(before(body, actions)).toBe(true);
     }
-    expect(container.querySelector("#opening-post")!.className).toContain("border-slate-300");
+    expect(container.querySelector("#opening-post")!.className).toContain("border-primary/25");
     // 40px hit area for the icon-only actions, each labelled
     for (const label of ["Share", "More discussion actions"]) expect(container.querySelector(`#opening-post button[aria-label="${label}"]`)!.className).toContain("h-10 w-10");
     // replies sit in a column with a 12px gap

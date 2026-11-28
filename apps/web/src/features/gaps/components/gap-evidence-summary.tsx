@@ -111,17 +111,17 @@ export function GapEvidenceSummary({
       </span>
       <div className="text-slate-600 dark:text-slate-350 leading-relaxed">
         <strong className="text-slate-900 dark:text-white">{formatNumber(intersectionCount)}</strong> {t("papers exist at the intersection of")}{" "}
-        <code className="bg-white dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/50 px-1 rounded text-[10px] font-mono text-slate-800 dark:text-slate-200">
+        <code className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 px-1 rounded text-[10px] font-mono text-slate-800 dark:text-slate-200">
           "{probe.topicA}"
         </code>{" "}
         ×{" "}
-        <code className="bg-white dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/50 px-1 rounded text-[10px] font-mono text-slate-800 dark:text-slate-200">
+        <code className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 px-1 rounded text-[10px] font-mono text-slate-800 dark:text-slate-200">
           "{probe.topicB}"
         </code>
         {showParentInfo && parentTrend && (
           <>
             {t(" — whereas ")}
-            <code className="bg-white dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/50 px-1 rounded text-[10px] font-mono text-slate-800 dark:text-slate-200">
+            <code className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 px-1 rounded text-[10px] font-mono text-slate-800 dark:text-slate-200">
               "{parentTrend.topic}"
             </code>{" "}
             {t("has")} <strong className="text-slate-900 dark:text-white">{formatNumber(parentPaperCount ?? 0)}</strong> {t("papers")} (

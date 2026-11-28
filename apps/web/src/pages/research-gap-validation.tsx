@@ -62,7 +62,7 @@ function QueueItem({ gap }: { gap: GapValidationQueueItem }) {
   ];
 
   return (
-    <article className="rounded-2xl border bg-card p-5">
+    <article className="rounded-2xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline" className="text-[10px] uppercase">{gap.validationStatus.replaceAll("_", " ")}</Badge>
         {gap.gapType ? <Badge variant="secondary" className="text-[10px]">{gap.gapType.replaceAll("_", " ")}</Badge> : null}

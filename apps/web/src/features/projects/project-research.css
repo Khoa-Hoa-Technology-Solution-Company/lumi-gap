@@ -5,7 +5,7 @@
   padding: 6px;
   background: hsl(var(--muted) / 0.6);
   border: 1px solid hsl(var(--border) / 0.8);
-  border-radius: 14px;
+  border-radius: 20px;
   margin-bottom: 1.8rem;
 }
 .research-views button {
@@ -13,7 +13,7 @@
   white-space: nowrap;
   color: hsl(var(--muted-foreground));
   border: 0;
-  border-radius: 10px;
+  border-radius: 14px;
   font-size: 0.98rem;
   font-weight: 600;
   transition: all 160ms ease-out;
@@ -39,9 +39,9 @@
 .research-workflow input:focus-visible,.research-workflow button:focus-visible,.research-workflow select:focus-visible,.research-workflow textarea:focus-visible,.research-gap-evaluation :is(button,input,textarea,select):focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:3px; }
 .research-form { max-width:52rem; display:grid; gap:.35rem; }
 .research-editor { padding:1.5rem 0; border-block:1px solid hsl(var(--border)); margin-bottom:1.5rem; }
-.research-policy,.research-notice { padding:1.1rem 1.35rem; border:1px solid hsl(var(--border) / 0.8); border-radius:12px; font-size:0.98rem; background:hsl(var(--muted) / 0.35); margin-bottom:1rem; }
+.research-policy,.research-notice { padding:1.1rem 1.35rem; border:1px solid hsl(var(--border) / 0.8); border-radius:18px; font-size:0.98rem; background:hsl(var(--muted) / 0.35); margin-bottom:1rem; }
 .research-actions { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.9rem 0; }
-.research-source { border:1px solid hsl(var(--border) / 0.8); border-radius:14px; background:hsl(var(--card, #fff)); margin-bottom:.85rem; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.03); transition:all 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.research-source { border:1px solid hsl(var(--border) / 0.8); border-radius:20px; background:hsl(var(--card, #fff)); margin-bottom:.85rem; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.03); transition:all 180ms cubic-bezier(0.16, 1, 0.3, 1); }
 .research-source:hover { border-color:hsl(var(--primary) / 0.4); box-shadow:0 4px 14px rgba(0,0,0,0.06); }
 .research-source-title { display:flex; width:100%; align-items:flex-start; justify-content:space-between; gap:1.5rem; text-align:left; padding:1.2rem 1.4rem; transition:background-color 150ms ease; }
 .research-source-title:hover { background:hsl(var(--muted) / .35); }
@@ -60,7 +60,7 @@
 .research-workflow .research-check { display:flex; align-items:center; gap:.6rem; }
 .research-matrix-heading,.research-matrix-row { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1fr); gap:1.8rem; }
 .research-matrix-heading { font-size:.75rem; color:hsl(var(--muted-foreground)); padding:.7rem .5rem; border-bottom:1px solid hsl(var(--border)); }
-.research-matrix-row { padding:1.25rem; border:1px solid hsl(var(--border) / 0.8); border-radius:14px; background:hsl(var(--card, #fff)); margin-bottom:.85rem; font-size:.9rem; line-height:1.6; box-shadow:0 1px 3px rgba(0,0,0,0.03); }
+.research-matrix-row { padding:1.25rem; border:1px solid hsl(var(--border) / 0.8); border-radius:20px; background:hsl(var(--card, #fff)); margin-bottom:.85rem; font-size:.9rem; line-height:1.6; box-shadow:0 1px 3px rgba(0,0,0,0.03); }
 .research-matrix-row > div { min-width:0; overflow-wrap:anywhere; }
 .research-matrix-row h3 { font-size:1.02rem; font-weight:600; margin:.65rem 0; }
 .research-source-link { color:hsl(var(--primary)); font-size:.82rem; text-decoration:underline; text-underline-offset:3px; }
@@ -96,7 +96,7 @@
 }
 
 .research-candidates{display:flex;flex-direction:column;border-top:1px solid var(--project-line,#e2e8f0)}
-.research-candidate{display:grid;gap:10px;text-align:left;background:#fff;padding:24px 12px;border-bottom:1px solid var(--project-line,#e2e8f0);transition:background-color .16s ease-out}
+.research-candidate{display:grid;gap:10px;text-align:left;background:hsl(var(--content-bg));padding:24px 12px;border-bottom:1px solid var(--project-line,#e2e8f0);transition:background-color .16s ease-out}
 .research-candidate:hover{background:#f5f9ff}.research-candidate:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
 .research-candidate strong{font-size:18px;line-height:1.45;font-weight:600}.research-candidate p{max-width:75ch;font-size:14px;line-height:1.6;color:#475569}.research-candidate .research-state{justify-self:start}
 

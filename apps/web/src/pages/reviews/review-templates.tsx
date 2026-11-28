@@ -313,7 +313,7 @@ export function ReviewTemplatesPage() {
                   </p>
                 ) : null}
 
-                <div className="divide-y rounded-xl border bg-card">
+                <div className="divide-y rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
                   {rows.map(template => {
                     const isExpanded = expandedId === template.id;
                     const isVersionsOpen = versionsId === template.id;

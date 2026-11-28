@@ -33,7 +33,7 @@ export function ProjectTrendEvidence({ projectId, currentUserId, ownerId }: { pr
   };
 
   return (
-    <section className="bg-card rounded-2xl border border-border/80 p-6 sm:p-7 shadow-xs" aria-labelledby="project-trend-evidence">
+    <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-6 sm:p-7 shadow-xs" aria-labelledby="project-trend-evidence">
       <div className="mb-4 flex items-center gap-3">
         <TrendingUp className="h-5 w-5 text-emerald-600" />
         <div>

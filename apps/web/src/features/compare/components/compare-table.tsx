@@ -25,7 +25,7 @@ export function CompareTable({ comparison }: CompareTableProps) {
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121212] overflow-hidden shadow-sm">
+    <div className="rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 bg-[hsl(var(--content-bg))] overflow-hidden shadow-sm">
       <Table className="w-full border-collapse">
         <TableHeader className="bg-slate-50 dark:bg-slate-900/50">
           <TableRow className="border-b border-slate-200 dark:border-slate-800">

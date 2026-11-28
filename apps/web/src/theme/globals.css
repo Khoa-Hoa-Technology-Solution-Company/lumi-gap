@@ -10,77 +10,126 @@
   .account-settings-nav button { transition: none; }
 }
 
-@font-face {
-  font-family: "Source Sans 3";
-  font-style: normal;
-  font-weight: 200 900;
-  font-display: swap;
-  src: url("../assets/fonts/SourceSans3VF-Upright.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Source Sans 3";
-  font-style: italic;
-  font-weight: 200 900;
-  font-display: swap;
-  src: url("../assets/fonts/SourceSans3VF-Italic.woff2") format("woff2");
-}
-
+/*
+ * LumiGlass design tokens (docs/design/liquid-glass-plan.md).
+ * Navigation chrome (header, sidebar, menus, dialogs) uses the glass material;
+ * reading surfaces (cards, tables, editors) stay near-opaque for legibility.
+ * Be Vietnam Pro is self-hosted through @fontsource (imported in main.tsx).
+ */
 @layer base {
   :root {
-    --forum-font: "Source Sans 3", "Segoe UI", Arial, sans-serif;
+    --app-font: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --forum-font: var(--app-font);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     /* The shared app bar includes its 1px bottom border. */
-  --app-header-height: calc(5rem + 1px);
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --app-header-height: calc(5rem + 1px);
+
+    /* shadcn colour tokens (HSL channels). Primary is iOS blue, deepened so
+       text and button labels pass WCAG AA (≥ 4.5:1) on the glass surfaces. */
+    --background: 222 33% 95%;
+    --foreground: 222 47% 8%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --card-foreground: 222 47% 8%;
+    --primary: 211 100% 43%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 24% 92%;
+    --secondary-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 222 47% 8%;
+    --muted: 220 24% 93%;
+    --muted-foreground: 218 14% 40%;
+    --accent: 214 60% 93%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 20% 87%;
+    --input: 220 20% 85%;
+    --ring: 211 100% 43%;
+    --radius: 1rem;
+
+    /* Glass material */
+    --glass-bg: 0 0% 100% / 0.58;
+    --glass-bg-strong: 0 0% 100% / 0.76;
+    --glass-border: 0 0% 100% / 0.72;
+    --glass-edge: 222 47% 11% / 0.08;
+    --glass-highlight: 0 0% 100% / 0.65;
+    --glass-blur: 24px;
+    --glass-saturate: 180%;
+    --content-bg: 0 0% 100% / 0.88;
+    --shadow-glass: 0 10px 40px -12px rgb(15 23 42 / 0.22), 0 2px 6px rgb(15 23 42 / 0.05);
+    --shadow-float: 0 24px 60px -20px rgb(15 23 42 / 0.32), 0 4px 12px rgb(15 23 42 / 0.06);
+
+    /* Categorical chart palette (features/admin/components/admin-overview-charts.tsx) */
+    --chart-1: 211 100% 45%;
+    --chart-2: 258 70% 58%;
+    --chart-3: 168 76% 34%;
+    --chart-4: 32 95% 48%;
+    --chart-5: 340 75% 52%;
+    --chart-6: 215 16% 60%;
+
+    /* Ambient wallpaper behind the glass */
+    --ambient-1: 214 100% 72%;
+    --ambient-2: 258 100% 78%;
+    --ambient-3: 168 70% 64%;
+    --ambient-opacity: 0.8;
+
+    /* Shape */
+    --radius-md: 1rem;
+    --radius-lg: 1.375rem;
+    --radius-xl: 1.75rem;
+    --radius-pill: 9999px;
+
+    /* Motion */
+    --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-out-soft: cubic-bezier(0.2, 0.65, 0.3, 1);
+    --dur-fast: 180ms;
+    --dur-base: 300ms;
+    --dur-slow: 450ms;
+    --dur-page: 620ms;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 217.2 91.2% 59.8%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --background: 225 38% 4%;
+    --foreground: 220 30% 97%;
+    --card: 224 26% 11%;
+    --card-foreground: 220 30% 97%;
+    --primary: 211 100% 62%;
+    /* Navy label on the bright dark-mode blue: 6.6:1 (white would be 3:1). */
+    --primary-foreground: 222 47% 8%;
+    --secondary: 224 20% 17%;
+    --secondary-foreground: 220 30% 97%;
+    --popover: 224 26% 12%;
+    --popover-foreground: 220 30% 97%;
+    --muted: 224 20% 16%;
+    --muted-foreground: 218 16% 68%;
+    --accent: 220 30% 19%;
+    --accent-foreground: 220 30% 97%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 224 18% 20%;
+    --input: 224 18% 22%;
+    --ring: 211 100% 62%;
+
+    --glass-bg: 226 24% 14% / 0.52;
+    --glass-bg-strong: 226 24% 16% / 0.72;
+    --glass-border: 0 0% 100% / 0.12;
+    --glass-edge: 0 0% 0% / 0.4;
+    --glass-highlight: 0 0% 100% / 0.14;
+    --content-bg: 224 26% 10% / 0.84;
+    --shadow-glass: 0 10px 40px -12px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.4);
+    --shadow-float: 0 24px 60px -20px rgb(0 0 0 / 0.8), 0 4px 12px rgb(0 0 0 / 0.45);
+
+    --ambient-opacity: 0.4;
+
+    --chart-1: 211 100% 64%;
+    --chart-2: 258 85% 74%;
+    --chart-3: 168 62% 52%;
+    --chart-4: 36 95% 60%;
+    --chart-5: 340 85% 68%;
+    --chart-6: 215 16% 55%;
   }
 }
 
@@ -102,7 +151,10 @@
   }
 
   body {
-    @apply min-h-screen bg-slate-50 text-foreground dark:bg-[#09090b];
+    @apply min-h-screen bg-background text-foreground;
+    font-family: var(--app-font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-wrap: break-word;
     text-size-adjust: 100%;
     -webkit-text-size-adjust: 100%;
@@ -238,37 +290,39 @@
   .lumigap-toaster [data-sonner-toast][data-styled="true"] {
     width: min(22rem, calc(100vw - 2rem));
     padding: 0.75rem 1rem;
-    border-color: oklch(0.9 0.012 250);
-    border-radius: 0.75rem;
-    background: oklch(0.99 0.004 250);
+    border-color: hsl(var(--glass-border));
+    border-radius: 1.25rem;
+    background: hsl(var(--glass-bg-strong));
     color: oklch(0.2 0.025 255);
-    box-shadow: 0 10px 30px -16px oklch(0.2 0.03 255 / 35%);
+    box-shadow: var(--shadow-float), inset 0 1px 0 hsl(var(--glass-highlight));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="success"] {
     border-color: oklch(0.88 0.07 155);
-    background: oklch(0.97 0.025 155);
+    background: oklch(0.97 0.025 155 / 82%);
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="error"] {
     border-color: oklch(0.88 0.075 25);
-    background: oklch(0.97 0.025 25);
+    background: oklch(0.97 0.025 25 / 82%);
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="warning"] {
     border-color: oklch(0.88 0.075 80);
-    background: oklch(0.97 0.03 80);
+    background: oklch(0.97 0.03 80 / 82%);
   }
 
   .lumigap-toaster [data-sonner-toast][data-type="info"] {
     border-color: oklch(0.88 0.065 245);
-    background: oklch(0.97 0.025 245);
+    background: oklch(0.97 0.025 245 / 82%);
   }
 
   .lumigap-toaster [data-title] {
     padding-right: 1.25rem;
     font-size: 0.875rem;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1.25rem;
   }
 
@@ -303,36 +357,36 @@
 
   .lumigap-toaster [data-button] {
     min-height: 2rem;
-    border-radius: 0.5rem;
+    border-radius: 9999px;
     font-size: 0.75rem;
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-styled="true"] {
-    border-color: oklch(0.34 0.018 255);
-    background: oklch(0.18 0.018 255);
+    border-color: hsl(var(--glass-border));
+    background: hsl(var(--glass-bg-strong));
     color: oklch(0.95 0.008 255);
-    box-shadow: 0 12px 34px -16px oklch(0.02 0.01 255 / 65%);
+    box-shadow: var(--shadow-float), inset 0 1px 0 hsl(var(--glass-highlight));
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="success"] {
     border-color: oklch(0.4 0.07 155);
-    background: oklch(0.23 0.04 155);
+    background: oklch(0.23 0.04 155 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="error"] {
     border-color: oklch(0.4 0.08 25);
-    background: oklch(0.23 0.045 25);
+    background: oklch(0.23 0.045 25 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="warning"] {
     border-color: oklch(0.43 0.075 80);
-    background: oklch(0.24 0.04 80);
+    background: oklch(0.24 0.04 80 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-sonner-toast][data-type="info"] {
     border-color: oklch(0.42 0.07 245);
-    background: oklch(0.23 0.04 245);
+    background: oklch(0.23 0.04 245 / 82%);
   }
 
   .lumigap-toaster[data-sonner-theme="dark"] [data-description] {
@@ -1447,4 +1501,209 @@
   .lumi-fade-in {
     animation: none;
   }
+}
+
+/* LumiGlass ambient wallpaper (components/layout/ambient-background.tsx). */
+@layer components {
+  .lumi-ambient {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: hsl(var(--background));
+  }
+
+  .lumi-ambient-orb {
+    position: absolute;
+    border-radius: 9999px;
+    opacity: var(--ambient-opacity);
+    will-change: transform;
+    animation: ambient-drift 24s ease-in-out infinite;
+  }
+
+  .lumi-ambient-orb--1 {
+    top: -18vmax;
+    left: -12vmax;
+    width: 60vmax;
+    height: 60vmax;
+    background: radial-gradient(closest-side, hsl(var(--ambient-1) / 0.9), hsl(var(--ambient-1) / 0));
+  }
+
+  .lumi-ambient-orb--2 {
+    top: 20%;
+    right: -18vmax;
+    width: 55vmax;
+    height: 55vmax;
+    background: radial-gradient(closest-side, hsl(var(--ambient-2) / 0.9), hsl(var(--ambient-2) / 0));
+    animation-delay: -8s;
+  }
+
+  .lumi-ambient-orb--3 {
+    bottom: -22vmax;
+    left: 25%;
+    width: 50vmax;
+    height: 50vmax;
+    background: radial-gradient(closest-side, hsl(var(--ambient-3) / 0.9), hsl(var(--ambient-3) / 0));
+    animation-delay: -16s;
+  }
+
+  /* Transparent app shell so the ambient wallpaper shows through. */
+  .lumi-glass-canvas { background: transparent; }
+
+  @keyframes ambient-drift {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(3%, -3%, 0) scale(1.06); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lumi-ambient-orb { animation: none; }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .lumi-ambient-orb { display: none; }
+  }
+}
+
+/*
+ * LumiGlass liquid light (components/layout/liquid-pointer.tsx sets the vars).
+ * ::before is a glossy rim that brightens towards the pointer, ::after a soft
+ * specular spot that follows it. Both are pointer-events: none.
+ */
+@layer components {
+  [data-liquid] { position: relative; isolation: isolate; }
+
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      radial-gradient(180px circle at var(--lg-x, 30%) var(--lg-y, 0%), hsl(0 0% 100% / 0.95), transparent 70%),
+      linear-gradient(135deg, hsl(0 0% 100% / 0.75), transparent 32%, transparent 68%, hsl(0 0% 100% / 0.35));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0.55;
+    transition: opacity var(--dur-slow) var(--ease-spring);
+  }
+
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(260px circle at var(--lg-x, 50%) var(--lg-y, 50%), hsl(0 0% 100% / 0.38), transparent 62%);
+    mix-blend-mode: overlay;
+    opacity: 0;
+    transition: opacity var(--dur-slow) var(--ease-spring);
+  }
+
+  .dark :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::before { opacity: 0.3; }
+  .dark :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::after {
+    background: radial-gradient(260px circle at var(--lg-x, 50%) var(--lg-y, 50%), hsl(0 0% 100% / 0.16), transparent 62%);
+    mix-blend-mode: screen;
+  }
+
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])[data-lg-hover]::before { opacity: 1; }
+  :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])[data-lg-hover]::after { opacity: 1; }
+
+  /* Reading surfaces: a faint tinted glow and a lift, never a glare over text. */
+  .glass-content {
+    transition: box-shadow var(--dur-slow) var(--ease-spring), border-color var(--dur-slow) ease-out;
+  }
+  .glass-content[data-lg-hover] {
+    border-color: hsl(var(--primary) / 0.22);
+    box-shadow: var(--shadow-float);
+    background-image: radial-gradient(320px circle at var(--lg-x, 50%) var(--lg-y, 50%), hsl(var(--primary) / 0.06), transparent 65%);
+  }
+
+  /* Liquid press: the surface squashes like a drop, then springs back. */
+  .lumi-liquid-press { transition-property: color, background-color, border-color, box-shadow, transform, filter, scale; }
+  .lumi-liquid-press:active:not(:disabled) { scale: 1.05 0.9; transition-duration: 120ms; }
+
+  /* Ambient spotlight that trails the cursor. */
+  .lumi-ambient-spot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 46vmax;
+    height: 46vmax;
+    border-radius: 9999px;
+    background: radial-gradient(closest-side, hsl(var(--ambient-2) / 0.45), hsl(var(--ambient-1) / 0.18) 55%, transparent);
+    opacity: var(--ambient-opacity);
+    transform: translate3d(calc(var(--cursor-x, 50vw) - 50%), calc(var(--cursor-y, 30vh) - 50%), 0);
+    transition: transform 1100ms var(--ease-out-soft);
+    will-change: transform;
+  }
+
+  /* Sliding hover lens for navigation rows (components/ui/hover-lens.tsx). */
+  .lumi-hover-lens {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: 9999px;
+    background: hsl(var(--glass-bg-strong));
+    box-shadow: 0 6px 18px -8px rgb(15 23 42 / 0.35), inset 0 1px 0 hsl(var(--glass-highlight));
+    border: 1px solid hsl(var(--glass-border));
+    pointer-events: none;
+    opacity: 0;
+    transition: transform var(--dur-slow) var(--ease-spring), width var(--dur-slow) var(--ease-spring), height var(--dur-slow) var(--ease-spring), opacity var(--dur-base) ease-out;
+  }
+  .dark .lumi-hover-lens { background: hsl(0 0% 100% / 0.1); }
+  .lumi-hover-lens ~ * { position: relative; z-index: 1; }
+  .lumi-hover-lens[data-visible] { opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lumi-ambient-spot { display: none; }
+    .lumi-liquid-press:active:not(:disabled) { scale: none; }
+    .lumi-hover-lens { transition: opacity var(--dur-base) ease-out; }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :is(.glass, .glass-strong, .lumi-app-header, [data-liquid])::after { display: none; }
+  }
+}
+
+/*
+ * LumiGlass View Transitions (utils/view-transition.ts). The page recedes into
+ * depth while the next one arrives from the front; the glass header stays put.
+ */
+/* Named only while a transition runs: a named element is a backdrop root, which
+   would stop glass inside the page from blurring the ambient wallpaper. */
+html[data-view-transition] .app-route-content { view-transition-name: lumi-page; }
+html[data-view-transition] .lumi-app-header { view-transition-name: lumi-header; }
+
+::view-transition-group(lumi-header) { animation: none; }
+::view-transition-group(lumi-page) { animation: none; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 260ms; }
+
+::view-transition-old(lumi-page) {
+  transform-origin: 50% 0;
+  animation: lumi-vt-out 340ms var(--ease-out-soft) both;
+}
+::view-transition-new(lumi-page) {
+  transform-origin: 50% 0;
+  animation: lumi-vt-in 640ms var(--ease-spring) both;
+}
+
+@keyframes lumi-vt-out {
+  to { opacity: 0; transform: perspective(1400px) translate3d(0, -12px, -180px) rotateX(-7deg) scale(0.94); filter: blur(10px); }
+}
+@keyframes lumi-vt-in {
+  from { opacity: 0; transform: perspective(1400px) translate3d(0, 46px, 120px) rotateX(9deg); filter: blur(10px); }
+  60% { filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
 }

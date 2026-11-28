@@ -131,14 +131,14 @@ export function ProjectDetailPage() {
         </div>
 
         {project.status === "ARCHIVED" ? (
-          <p role="status" className="flex items-center gap-2 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground mb-4">
+          <p role="status" className="flex items-center gap-2 rounded-lg border bg-[hsl(var(--content-bg))] px-4 py-3 text-sm text-muted-foreground mb-4">
             <Archive className="h-4 w-4 shrink-0" />
             {t("Archived projects are read-only.")}
           </p>
         ) : null}
 
         {project.isPublicSummary ? (
-          <div className="rounded-lg border bg-card p-8 text-center">
+          <div className="rounded-lg border bg-[hsl(var(--content-bg))] p-8 text-center">
             <ShieldCheck className="mx-auto h-8 w-8 text-primary" />
             <h2 className="mt-3 text-lg font-semibold">{project.title}</h2>
             <p className="mt-1 text-sm font-medium text-muted-foreground">{t("Public project summary")}</p>

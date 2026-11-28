@@ -296,7 +296,7 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
         const viewUrl = safeViewUrl(identity);
         const isDeleting = deleteId === identity.id;
         const connected = isProviderConnected(identity);
-        return <article key={identity.id} className="relative flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-[#101923]">
+        return <article key={identity.id} className="relative flex flex-wrap items-center gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-3.5 dark:border-white/10 shadow-glass">
           <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${providerTone(identity.provider)}`}>{providerIcon(identity.provider)}</span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">

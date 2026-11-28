@@ -30,7 +30,7 @@
   padding: 14px 20px;
   background: hsl(var(--card));
   border: 1px solid hsl(var(--border) / 0.85);
-  border-radius: 12px;
+  border-radius: 18px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
   margin-bottom: 1.25rem;
   transition: all 150ms ease;
@@ -41,7 +41,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: 14px;
   background: color-mix(in oklch, #10b981 12%, transparent);
   flex-shrink: 0;
 }
@@ -92,7 +92,7 @@
 .gap-discovery-workbench {
   overflow: hidden;
   border: 1px solid hsl(var(--border) / 0.9);
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--card));
   box-shadow: 0 4px 18px -4px rgba(0, 0, 0, 0.04);
   margin-bottom: 1.5rem;
@@ -111,7 +111,7 @@
   max-width: 840px;
   max-height: 88vh;
   margin: auto;
-  border-radius: 16px;
+  border-radius: 22px;
   background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.05);
@@ -155,7 +155,7 @@
 .gap-modal-close-btn {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 12px;
   color: hsl(var(--muted-foreground));
   transition: all 140ms ease;
 }
@@ -194,7 +194,7 @@
   font-weight: 550;
   color: #2563eb;
   padding: 5px 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: color-mix(in oklch, #2563eb 8%, transparent);
   border: 1px solid color-mix(in oklch, #2563eb 18%, transparent);
   text-decoration: none;
@@ -274,7 +274,7 @@
   padding-left: 2.35rem;
   font-size: 0.84rem;
   border-color: hsl(var(--border) / 0.85);
-  border-radius: 8px;
+  border-radius: 12px;
   background: hsl(var(--background));
 }
 
@@ -432,7 +432,7 @@
   align-items: flex-start;
   gap: 0.85rem;
   padding: 13px 15px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid hsl(var(--border) / 0.75);
   background: hsl(var(--card));
   cursor: pointer;
@@ -472,7 +472,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: hsl(var(--muted) / 0.8);
   color: hsl(var(--muted-foreground));
   flex-shrink: 0;
@@ -755,7 +755,7 @@
   bottom: -3px;
   width: 7px;
   border-radius: 9999px;
-  background: #ffffff;
+  background: hsl(var(--content-bg));
   box-shadow: 0 0 12px 3px #60a5fa, 0 0 4px 1px #ffffff;
   animation: gapLaserHead 1.1s ease-in-out infinite alternate;
 }
@@ -835,7 +835,7 @@
   min-height: 2.65rem;
   padding-inline: 1.35rem;
   font-weight: 600;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .gap-analyze-btn--running {
   background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%) !important;
@@ -863,7 +863,7 @@
   gap: 12px;
   margin-top: 12px;
   padding: 10px 16px;
-  border-radius: 10px;
+  border-radius: 14px;
   background: color-mix(in oklch, #2563eb 7%, hsl(var(--card)));
   border: 1px solid color-mix(in oklch, #2563eb 22%, transparent);
   box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.12);
@@ -916,7 +916,7 @@
   padding: 1.6rem 2.2rem;
   margin: 0 auto 2rem;
   max-width: 46rem;
-  border-radius: 16px;
+  border-radius: 22px;
   background: color-mix(in oklch, #10b981 8%, hsl(var(--card)));
   border: 1px solid color-mix(in oklch, #10b981 28%, transparent);
   box-shadow: 0 10px 25px -5px rgba(16, 185, 129, 0.12), 0 0 0 1px color-mix(in oklch, #10b981 15%, transparent);
@@ -1002,7 +1002,7 @@
   max-width: 64rem;
   padding: 1.25rem;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 18px;
   background: hsl(var(--background));
 }
 
@@ -1042,7 +1042,7 @@
 .gap-discovery-direction {
   background: hsl(var(--card));
   border: 1px solid hsl(var(--border) / 0.85);
-  border-radius: 14px;
+  border-radius: 20px;
   padding: 20px 24px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
@@ -1132,7 +1132,7 @@
 .gap-question-callout {
   margin-top: 0.85rem;
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: 14px;
   background: color-mix(in oklch, #2563eb 4%, hsl(var(--card)));
   border: 1px solid color-mix(in oklch, #2563eb 16%, transparent);
 }
@@ -1157,7 +1157,7 @@
   gap: 8px;
   margin-top: 0.75rem;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: hsl(var(--muted) / 0.45);
   border: 1px solid hsl(var(--border) / 0.7);
 }
@@ -1241,7 +1241,7 @@
   margin-bottom: 1.25rem;
   padding: 1.25rem 1.5rem 1rem;
   border: 1px solid hsl(var(--border));
-  border-radius: 14px;
+  border-radius: 20px;
   background: hsl(var(--background));
 }
 .gap-analysis-progress-heading {

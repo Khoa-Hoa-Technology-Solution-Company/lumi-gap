@@ -27,7 +27,7 @@ export function DatasetScopeHealthCard({
   const isPartial = coveragePct >= 70 && coveragePct < 90;
 
   return (
-    <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4 select-none">
+    <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm space-y-4 select-none">
       {showCoverage && (
       <>
       <div className="space-y-1">

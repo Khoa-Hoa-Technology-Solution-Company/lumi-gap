@@ -93,7 +93,7 @@ export function GapCard({
   return (
     <article
       onClick={handleCardClick}
-      className="bg-white dark:bg-[#1c1f26] border border-slate-200 dark:border-slate-800/80 hover:border-cyan-400 dark:hover:border-cyan-800/60 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col h-full group relative overflow-hidden cursor-pointer"
+      className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 hover:border-cyan-400 dark:hover:border-cyan-800/60 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col h-full group relative overflow-hidden cursor-pointer"
     >
       {/* Subtle background decoration */}
       <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-50/20 dark:bg-cyan-900/5 rounded-bl-full -mr-10 -mt-10 opacity-40 group-hover:bg-cyan-100/20 dark:group-hover:bg-cyan-900/10 transition-colors pointer-events-none" />

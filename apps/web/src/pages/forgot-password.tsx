@@ -53,7 +53,7 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <div className="w-full rounded-3xl border border-slate-200 bg-white p-7 shadow-xl dark:border-slate-800 dark:bg-[#18181b] sm:p-8">
+    <div className="w-full rounded-3xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-7 shadow-xl dark:border-white/10 sm:p-8">
       {submitted ? (
         <div className="text-center">
           <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${requestFailed ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400"}`}>

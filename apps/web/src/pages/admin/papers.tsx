@@ -270,7 +270,7 @@ export function AdminPapersPage() {
       </div>
 
       {/* Control Bar: Filters & Search */}
-      <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs lg:flex-row lg:items-center dark:border-zinc-800/80 dark:bg-[#121212]">
+      <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3 shadow-xs lg:flex-row lg:items-center dark:border-white/10">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 lg:flex-nowrap">
           {/* Checkbox Select All */}
           <button
@@ -377,7 +377,7 @@ export function AdminPapersPage() {
               <div
                 key={paper.id}
                 className={cn(
-                  "relative space-y-3 rounded-xl border bg-white p-3 shadow-xs transition-all duration-200 sm:p-4 dark:bg-[#11161F]",
+                  "relative space-y-3 rounded-xl border bg-[hsl(var(--content-bg))] p-3 shadow-xs transition-all duration-200 sm:p-4",
                   isSelected
                     ? "border-blue-500/80 bg-blue-50/20 dark:border-blue-600/60 dark:bg-blue-950/10"
                     : "border-slate-200/80 dark:border-zinc-800/80 hover:border-slate-300 dark:hover:border-zinc-700"
@@ -574,7 +574,7 @@ export function AdminPapersPage() {
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
                         placeholder="Enter custom rejection detail (min 5 chars)..."
-                        className="h-11 min-w-0 flex-1 rounded-lg border border-rose-200 bg-white px-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-rose-500 sm:h-8 sm:text-xs dark:border-rose-900/60 dark:bg-zinc-950 dark:text-white"
+                        className="h-11 min-w-0 flex-1 rounded-lg border border-rose-200 bg-background/60 px-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-rose-500 sm:h-8 sm:text-xs dark:border-rose-900/60 dark:text-white"
                       />
                       <Button
                         size="sm"
@@ -685,7 +685,7 @@ export function AdminPapersPage() {
             >
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <span className="text-xs font-bold px-3 py-1 border rounded-lg dark:border-zinc-800 bg-white dark:bg-zinc-900">
+            <span className="text-xs font-bold px-3 py-1 border rounded-lg dark:border-white/10 bg-[hsl(var(--content-bg))]">
               {page} / {totalPages}
             </span>
             <Button

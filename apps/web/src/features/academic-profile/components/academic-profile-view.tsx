@@ -115,7 +115,7 @@ function isSameRoleLabel(positionTitle: string | undefined, roleKey: string, t: 
 }
 
 const cardClass =
-  "ap-card rounded-2xl border border-border/85 bg-card p-5 shadow-xs sm:p-6";
+  "ap-card rounded-2xl border border-border/85 bg-[hsl(var(--content-bg))] p-5 shadow-xs sm:p-6";
 
 export function AcademicProfileView({
   profile,
@@ -454,7 +454,7 @@ export function AcademicProfileView({
       {/* ================================================================ */}
       {/* MODERN ACADEMIC SAAS HEADER (NO DUPLICATE ROLE, NO USELESS STATS)*/}
       {/* ================================================================ */}
-      <header className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs">
+      <header className="overflow-hidden rounded-2xl border border-border/85 bg-[hsl(var(--content-bg))] shadow-xs">
         {/* Compact Optional Cover Strip */}
         <div className="relative h-24 w-full overflow-hidden bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 sm:h-32">
           {cover && cover !== failedCover ? (
@@ -1334,7 +1334,7 @@ export function AcademicProfileView({
               {/* Single Dominant Collaboration Availability Surface */}
               <section
                 aria-labelledby={`${tabId}-collab-heading`}
-                className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs"
+                className="overflow-hidden rounded-2xl border border-border/85 bg-[hsl(var(--content-bg))] shadow-xs"
               >
                 <div className="border-b border-border/75 px-5 py-4 sm:px-6">
                   <h2 id={`${tabId}-collab-heading`} className="text-base font-semibold tracking-tight text-foreground">
@@ -1684,7 +1684,7 @@ export function AcademicProfileView({
             <div className="space-y-5">
               <section
                 aria-labelledby={`${tabId}-public-collab-heading`}
-                className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs"
+                className="overflow-hidden rounded-2xl border border-border/85 bg-[hsl(var(--content-bg))] shadow-xs"
               >
                 <div className="border-b border-border/75 px-5 py-4 sm:px-6">
                   <h2 id={`${tabId}-public-collab-heading`} className="text-base font-semibold tracking-tight text-foreground">
@@ -1828,7 +1828,7 @@ export function AcademicProfileView({
 
               {/* Publicly Permitted Mentoring Experience (Visitor view ONLY — no private workload or internal review statuses) */}
               {lecturer && profile.portfolio?.mentoringActivity && profile.portfolio.mentoringActivity.currentProjects.length > 0 ? (
-                <section className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs">
+                <section className="overflow-hidden rounded-2xl border border-border/85 bg-[hsl(var(--content-bg))] shadow-xs">
                   <div className="border-b border-border/75 px-5 py-4 sm:px-6">
                     <h3 className="text-sm font-semibold text-foreground">
                       {language === "vi" ? "Dự án hướng dẫn công khai" : "Publicly shared mentored projects"}

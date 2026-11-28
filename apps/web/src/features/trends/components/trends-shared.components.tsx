@@ -37,7 +37,7 @@ export function CustomBarTooltip({ active, payload }: { active?: boolean, payloa
   if (active && payload && payload.length && payload[0]) {
     const data = payload[0].payload;
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-lg text-xs select-none">
+      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-3.5 shadow-lg text-xs select-none">
         <p className="font-extrabold text-slate-900 dark:text-white mb-2">{data.topic}</p>
         <div className="space-y-1.5 text-slate-600 dark:text-slate-400 font-medium">
           <p className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-bold bg-blue-50/50 dark:bg-blue-950/20 px-2 py-1 rounded">
@@ -134,7 +134,7 @@ export function KPICard({ title, value, trend, subtitle, icon }: { title: string
   const { t } = useI18n();
 
   return (
-    <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm flex flex-col justify-between">
+    <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-5 shadow-sm flex flex-col justify-between">
       <div className="flex items-start justify-between mb-4">
         <div>
           <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 tracking-wider mb-2 uppercase">{t(title)}</h4>

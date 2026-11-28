@@ -360,7 +360,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
       )}
 
       {/* Unified Header & Request Overview Card */}
-      <header className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+      <header className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
         <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -478,7 +478,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
       )}
 
       {/* Review History & Feedback Card */}
-      <section className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+      <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/20 px-5 py-3">
           <div className="flex items-center gap-2">
             <ClipboardList className="h-4 w-4 text-primary" aria-hidden="true" />

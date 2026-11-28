@@ -97,7 +97,7 @@ describe("Community navigation", () => {
     const cases: Array<[string, string | null]> = [["/forum", "/forum"], ["/u/x/activity", "/forum"], ["/communities", "/communities"], ["/communities/data-science", "/communities"], ["/trends", null]];
     for (const [path, activeHref] of cases) {
       await render(path);
-      expect(trigger().className.includes("border-blue-600"), path).toBe(activeHref !== null);
+      expect(trigger().getAttribute("data-active") === "true", path).toBe(activeHref !== null);
       const links = await openCommunityMenu();
       const current = links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.getAttribute("href"));
       expect(current, path).toEqual(activeHref ? [activeHref] : []);

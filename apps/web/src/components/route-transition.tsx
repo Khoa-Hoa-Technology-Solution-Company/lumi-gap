@@ -1,7 +1,13 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
+import { DURATION, EASE_SPRING, pageEnterKeyframes, prefersReducedMotion } from "@/utils/motion";
+import { isViewTransitionActive } from "@/utils/view-transition";
 
-/** Animate the new content without remounting forms or moving the app header. */
+/**
+ * LumiGlass 3D page entrance. The new page rises out of depth on forward
+ * navigation and settles from the front on browser back, without remounting
+ * forms or moving the app header.
+ */
 export function RouteTransition({ children }: { children: ReactNode }) {
   const { pathname, hash } = useLocation();
   const navigationType = useNavigationType();
@@ -19,19 +25,21 @@ export function RouteTransition({ children }: { children: ReactNode }) {
     if (changingPage && navigationType === "PUSH" && !hash && !replyPermalink) {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
+    // A View Transition (components/view-transition-links.tsx) is animating this navigation already.
+    if (changingPage && isViewTransitionActive()) return;
     // The workspace has a persistent sidebar and its own loading states. Moving
     // an ancestor while lazy routes resolve makes that navigation feel unstable.
     if (pathname === "/projects" || pathname.startsWith("/projects/")) return;
     // Forum navigation stays stationary while its reading surface settles in.
-    const surface = content.current?.querySelector<HTMLElement>(".forum-content") ?? content.current;
+    const reading = content.current?.querySelector<HTMLElement>(".forum-content");
+    const surface = reading ?? content.current;
     if (!surface?.animate) return;
+    // The first paint of the app gets the same entrance as a forward navigation.
+    const direction = navigationType === "POP" && changingPage ? "back" : "forward";
     const animation = surface.animate(
-      [
-        { opacity: 0.92, transform: "translateY(4px)" },
-        { opacity: 1, transform: "translate(0, 0)" },
-      ],
-      { duration: 180, easing: "cubic-bezier(0.2, 0.65, 0.3, 1)" },
+      pageEnterKeyframes(direction, reading ? "subtle" : "full"),
+      { duration: reading ? DURATION.slow : DURATION.page, easing: EASE_SPRING },
     );
     return () => animation.cancel();
   }, [pathname, hash, navigationType]);

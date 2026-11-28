@@ -549,7 +549,7 @@ export function SubmissionListPage({ projectId, readOnly = false }: { projectId?
               )}
             </div>
           ) : (
-            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+            <div className="divide-y divide-border overflow-hidden rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs">
               {visibleRows.map(({ submission, meta, typeLabel }) => {
                 const detailPath = projectSubmissionPath(projectId ?? submission.projectId, submission._id);
                 const updatedText = new Date(submission.updatedAt).toLocaleDateString(locale, {

@@ -21,47 +21,53 @@
 
 Project hỗ trợ **cả light + dark mode** (toggle qua `next-themes`). Mỗi mode có 1 palette riêng nhưng cùng visual identity.
 
-### 2.1. Light Mode (Default — đọc paper dài)
+### 2.1. LumiGlass (web, từ 2026-11-28)
 
-**Quy tắc nền:** Nền trang và bề mặt trắng mặc định phải là trắng tinh `#FFFFFF`.
-Không dùng trắng ngả vàng, kem, ivory, beige hoặc trắng ấm, trừ khi người dùng
-yêu cầu rõ ràng. Bề mặt phụ cần phân cấp có thể dùng xám trung tính; không tự
-pha sắc vàng vào nền. Quy tắc này áp dụng cho các thiết kế và chỉnh sửa UI sau này.
+Web dùng ngôn ngữ **LumiGlass**, lấy cảm hứng từ Liquid Glass của iOS 26. Kế hoạch và lý do: [docs/design/liquid-glass-plan.md](design/liquid-glass-plan.md); concept chạy được: [docs/design/liquid-glass-concept.html](design/liquid-glass-concept.html).
 
-Token thật (CSS variables, định dạng HSL của shadcn, `:root` trong `globals.css`):
+**Nguyên tắc lớp:**
+- **Lớp điều hướng = kính** (`glass`, `glass-strong`): header, sidebar, menu, dialog, sheet, toast, segmented control.
+- **Lớp nội dung = gần đặc** (`glass-content`, `--content-bg`, độ đục 88%): card bài báo, bảng, editor, PDF, biểu đồ. Không đặt chữ dài trực tiếp lên kính.
+- Nền app là **ambient wallpaper** (`components/layout/ambient-background.tsx`): vài quầng màu xanh, tím, ngọc chuyển động chậm, để kính có thứ phía sau mà làm mờ.
+- Khi trình duyệt không hỗ trợ `backdrop-filter`, hoặc người dùng bật `prefers-reduced-transparency`, kính tự chuyển về nền đặc.
+
+Token thật (`:root` trong `apps/web/src/theme/globals.css`, HSL của shadcn):
 
 ```
---background / --card / --popover   0 0% 100%          trắng tinh
---foreground                        222.2 84% 4.9%     gần đen xanh navy
---primary                           221.2 83.2% 53.3%  = #2563EB (blue-600): nút chính, link, tab đang chọn
---primary-foreground                210 40% 98%
---secondary / --muted / --accent    210 40% 96.1%
---muted-foreground                  215.4 16.3% 46.9%
---destructive                       0 84.2% 60.2%
---border / --input                  214.3 31.8% 91.4%
---ring                              221.2 83.2% 53.3%  cùng màu primary
---radius                            0.5rem
+--background            222 33% 95%    xám lạnh rất nhạt (nằm dưới ambient)
+--card / --popover      0 0% 100%
+--foreground            222 47% 8%
+--primary               211 100% 43%   xanh iOS đã làm đậm: chữ 5,1:1, chữ trắng trên nút 5,1:1 (AA)
+--primary-foreground    0 0% 100%
+--muted-foreground      218 14% 40%    6,0:1 trên --content-bg
+--border / --input      220 20% 87% / 85%
+--radius                1rem
+--glass-bg              0 0% 100% / 0.58
+--glass-bg-strong       0 0% 100% / 0.76
+--glass-border          0 0% 100% / 0.72
+--content-bg            0 0% 100% / 0.88
+--glass-blur            24px (+ saturate 180%)
 ```
 
-Màu nhấn của giao diện là **xanh dương `#2563EB`**, không phải navy. Navy `222.2 84% 4.9%` chỉ dùng cho chữ (`--foreground`) và nền chế độ tối.
+Không dùng lại `#0A84FF` gốc làm màu chữ hoặc nền nút: nó chỉ đạt khoảng 3,7:1.
 
-### 2.2. Dark Mode (Premium feel — code at night)
+### 2.2. Dark Mode
 
 Token thật (`.dark` trong `globals.css`):
 
 ```
---background / --card / --popover   222.2 84% 4.9%     navy rất đậm, không dùng đen thuần
---foreground                        210 40% 98%
---primary                           217.2 91.2% 59.8%  = #3B82F6 (blue-500)
---primary-foreground                0 0% 100%
---secondary / --muted / --accent    217.2 32.6% 17.5%
---muted-foreground                  215 20.2% 65.1%
---destructive                       0 62.8% 30.6%
---border / --input                  217.2 32.6% 17.5%
---ring                              217.2 91.2% 59.8%
+--background            225 38% 4%
+--card                  224 26% 11%
+--foreground            220 30% 97%
+--primary               211 100% 62%   chữ xanh 6,4:1 trên --content-bg
+--primary-foreground    222 47% 8%     chữ navy trên nút xanh: 6,6:1 (chữ trắng chỉ 3:1)
+--muted-foreground      218 16% 68%
+--glass-bg              226 24% 14% / 0.52
+--glass-border          0 0% 100% / 0.12
+--content-bg            224 26% 10% / 0.84
 ```
 
-Lưu ý tương phản: chữ trắng trên `#3B82F6` chỉ đạt khoảng 3,7:1, thấp hơn mức 4,5:1 cho chữ thường. Vùng Community và Projects của web dùng bộ riêng `.lumi-surface` (`apps/web/src/theme/lumi-surface.css`: nhấn `#60A5FA`, chữ trên nhấn `#0B1120`, đạt khoảng 7,4:1), và màu nhấn tối của mobile ở §11 theo bộ này (`#60A5FA`). Từ TORI-69 (2026-11-16), nền và card tối của mobile theo `.dark` chính của web (`#020817` / `#0F172A`), như mockup đã duyệt. Web hiện còn dùng lẫn vài nền tối khác (`slate-900`, `#121212`, `#09090b`, `#0B1120`); chưa thống nhất.
+Vùng Community (`theme/lumi-surface.css`), Home (`--home-*`) và Projects (`--workspace-*`) không còn bảng màu riêng cho nền: các biến `--*-surface` trỏ về `--content-bg`, nền trang trong suốt, màu nhấn theo `--primary`.
 
 ### 2.3. Biểu đồ và badge điểm AI
 
@@ -74,12 +80,12 @@ Bảng màu biểu đồ (Recharts) và thang màu badge điểm AI không đư�
 ### 3.1. Font Family
 
 ```
-Primary:    Source Sans 3 (self-hosted) — UI text, headings
-Body:       Source Sans 3 — abstracts, descriptions
-Mono:       system monospace stack (`ui-monospace, SFMono-Regular, Menlo, monospace`) — code, citation IDs, DOIs; no mono webfont is bundled
+Web:        Be Vietnam Pro (self-hosted qua @fontsource/be-vietnam-pro, 400–800 + italic 400) — UI, tiêu đề, nội dung
+Mobile:     Source Sans 3 (xem §11.2)
+Mono:       system monospace stack (`ui-monospace, SFMono-Regular, Menlo, monospace`) — code, citation IDs, DOIs
 ```
 
-Source Sans 3 là font đang được ứng dụng tải và sử dụng qua `--forum-font`. Dùng cùng font cho homepage và workspace; tạo khác biệt bằng scale, weight và layout. Không tự đổi sang Georgia/Times hoặc font serif để mô phỏng một ảnh tham khảo.
+Biến CSS: `--app-font`. `--forum-font` vẫn còn, là alias của `--app-font`. Be Vietnam Pro được chọn vì hình chữ gần SF Pro (SF Pro không được cấp phép cho web) và được thiết kế riêng cho dấu tiếng Việt. Tiêu đề dùng 700–800 với letter-spacing âm; nội dung dùng 400–500.
 
 ### 3.2. Type Scale
 
@@ -101,7 +107,7 @@ Source Sans 3 là font đang được ứng dụng tải và sử dụng qua `--
 - **Abstract text:** body-lg (18px) — readers will spend 30s-2min per abstract
 - **Long article body** (AI report): body (16px) with 1.6 line-height
 - **Max line length:** 75ch (prevents eye fatigue on 30+ page reports)
-- **Vietnamese:** Source Sans 3 supports đầy đủ — kiểm tra dấu và xuống dòng trong ảnh chụp thật
+- **Vietnamese:** Be Vietnam Pro hỗ trợ đầy đủ — vẫn kiểm tra dấu và xuống dòng trong ảnh chụp thật
 
 ---
 
@@ -130,28 +136,29 @@ Follow **8px grid** (Tailwind default). Each step doubles.
 ## 5. Border Radius
 
 ```
-sm    calc(var(--radius) - 4px) = 4px
-md    calc(var(--radius) - 2px) = 6px
-lg    var(--radius)             = 8px   (cards, inputs, buttons)
-xl+   Tailwind defaults (12px, 16px, ...) for modals and large surfaces
-full  9999px avatars, pills, status dots
+sm     calc(var(--radius) - 6px) = 10px
+md     calc(var(--radius) - 4px) = 12px   input
+lg     var(--radius)             = 16px
+xl     1.25rem                   = 20px
+2xl    var(--radius-lg)          = 22px   card
+3xl    var(--radius-xl)          = 28px   dialog, sheet, sidebar nổi
+pill   9999px                             button, badge, header, segmented control
 ```
 
-**Trong CSS:** `--radius: 0.5rem` (8px) trong `globals.css`; `tailwind.config.js` suy ra `sm/md/lg` từ biến này.
+CSS riêng của từng feature theo cùng thang (codemod `apps/web/scripts/codemods/lumiglass-css.mjs`: 8→12, 10→14, 12→18, 14→20, 16→22px). Góc ≤ 7px giữ nguyên cho chip và code inline.
 
 ---
 
-## 6. Shadows (Light Mode Only)
+## 6. Shadows và độ sâu
 
-Dark mode KHÔNG dùng shadow — dùng `border` để phân biệt elements.
+Cả light và dark đều dùng shadow, vì kính cần độ sâu để tách khỏi nền. Bóng tối hơn ở dark mode.
 
 ```
-shadow-xs    0 1px 2px rgba(0,0,0,0.05)         Default card resting state
-shadow-sm    0 1px 3px rgba(0,0,0,0.1)          Hover state
-shadow-md    0 4px 6px rgba(0,0,0,0.1)          Dropdown, popover
-shadow-lg    0 10px 15px rgba(0,0,0,0.1)        Modal, dialog
-shadow-xl    0 20px 25px rgba(0,0,0,0.1)        Hero image overlay
+shadow-glass   var(--shadow-glass)   card, header, menu đang nghỉ
+shadow-float   var(--shadow-float)   dialog, sheet, dropdown, hover của card bài báo
 ```
+
+Mặt kính có thêm viền sáng `inset 0 1px 0 hsl(var(--glass-highlight))` ở cạnh trên.
 
 ---
 
@@ -231,19 +238,24 @@ Inline trong markdown:
 
 ## 8. Animation Principles
 
+Token: `--ease-spring: cubic-bezier(0.32, 0.72, 0, 1)`, `--dur-fast/base/slow/page` = 180/300/450/620ms (CSS) và `utils/motion.ts` (Web Animations API).
+
 | Use case | Duration | Easing |
 |---|---|---|
-| Button hover | 150ms | ease-out |
-| Modal open | 200ms | ease-out (fade + scale 0.95 → 1) |
-| Tooltip | 100ms | ease-out |
-| Page transitions | Instant by default; project section changes use a 200ms opacity reveal, as requested |
-| Skeleton pulse | 1500ms loop | ease-in-out |
-| Toast slide-in | 250ms | spring |
+| Button press | 300ms | spring, `scale(0.96)` |
+| Dialog open | 520ms | spring, nghiêng `rotateX(10°)` → 0 + scale 0.92 → 1 |
+| Dropdown / menu | 300ms | spring, phóng ra từ nút (`zoom-in-90`) |
+| Sheet | 450ms | spring, trượt vào |
+| Chuyển trang | 560ms | spring; đi tới trang mới: trồi lên từ chiều sâu (`translateZ(-140px) rotateX(7°)` + blur); Back: lùi về từ phía trước. Forum dùng bản nhẹ, Projects không có animation |
+| Settings đổi mục | 450ms | spring, `rotateY(-6°)` |
+| Card tilt (`useTilt`) | theo chuột | tối đa 3–6°, chỉ chuột, trả về bằng spring |
 
-**Tránh trong màn hình làm việc:**
-- ❌ Decorative parallax
-- ❌ Auto-playing carousels
-- ❌ Spring physics trên cards (academic ≠ playful)
+**Luôn tôn trọng `prefers-reduced-motion`:** mọi animation ở trên đều tắt (`useReducedMotion`, `prefersReducedMotion()`, `motion-reduce:`).
+
+**Tránh:**
+- ❌ Parallax trang trí trong màn hình làm việc
+- ❌ Carousel tự chạy (trừ homepage, theo quy tắc bên dưới)
+- ❌ Animation chặn thao tác hoặc làm form remount
 
 Homepage có thể dùng carousel tự lướt khi người dùng yêu cầu. Phải có nút dừng, dừng khi hover/focus, tôn trọng reduced motion và ngừng khi khu vực không được nhìn thấy. Hover, reveal và kết nối trực quan được phép nếu giúp khám phá nội dung.
 
@@ -512,7 +524,8 @@ apps/flutter_mobile/lib/core/theme/lumi_chart.dart   (mobile Flutter: màu biể
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-05-25 | Dual-mode (light + dark) | Academic users đọc paper dài → cần light. Dark cho premium feel |
-| 2026-05-25 | Inter làm primary font (đã thay) | Hiện nay app dùng Source Sans 3 (xem §3.1) |
-| 2026-05-25 | `--radius: 0.75rem` (đã thay) | Hiện `--radius: 0.5rem` trong `globals.css` |
+| 2026-05-25 | Inter làm primary font (đã thay) | Web dùng Be Vietnam Pro, mobile dùng Source Sans 3 (xem §3.1) |
+| 2026-05-25 | `--radius: 0.75rem` (đã thay) | Hiện `--radius: 1rem` trong `globals.css` (LumiGlass, xem §5) |
 | 2026-05-25 | Recharts cho charts | Already in package.json, React-friendly, theme-aware |
 | 2026-05-25 | Skeleton thay vì spinner | List-heavy app, skeleton giảm perceived load time |
+| 2026-11-28 | Web chuyển sang LumiGlass (kính kiểu iOS 26, Be Vietnam Pro, chuyển cảnh 3D) | Theo yêu cầu refactor UI; giữ chữ dài trên lớp nội dung gần đặc và đạt WCAG AA (xem §2.1, §8) |
