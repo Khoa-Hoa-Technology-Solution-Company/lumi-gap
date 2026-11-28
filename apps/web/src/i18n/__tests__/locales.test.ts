@@ -135,6 +135,12 @@ describe("UI string collection", () => {
     `, strings);
     expect([...strings].sort()).toEqual(["Other activity", "Plan activity"]);
   });
+
+  it("does not collect partial keys used by dynamic translation lookups", () => {
+    const strings = new Set<string>();
+    scanSourceText("fixture.tsx", '<>{t(`academicIdentity.scope.${scope}`)}{t("academicIdentity.availability." + state)}{t(`orcidEvidence.${kind}`)}</>', strings);
+    expect([...strings]).toEqual([]);
+  });
 });
 
 function collectUiStrings(root: string) {
@@ -227,6 +233,8 @@ function isInJsxChildExpression(node: ts.Node) {
     // Receiver values and non-translation call arguments are inputs to a
     // computation, rather than text returned to React (e.g. .map or .includes).
     if (ts.isPropertyAccessExpression(current) && current.expression === child) return false;
+    if (ts.isCallExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === "t"
+      && current.arguments[0] === child && (ts.isTemplateExpression(child) || ts.isBinaryExpression(child))) return false;
     if (ts.isCallExpression(current) && current.arguments.some(argument => argument === child)
       && !ts.isArrowFunction(child) && !ts.isFunctionExpression(child)
       && !(ts.isIdentifier(current.expression) && current.expression.text === "t")) return false;

@@ -28,16 +28,19 @@ vi.mock("../orcid-oauth.service.js", () => ({
   },
 }));
 
-vi.mock("../../../common/middleware/auth.js", () => ({
-  requireAuth: (req: any, res: any, next: () => void) => {
+vi.mock("../../../common/middleware/auth.js", () => {
+  const requireAuth = (req: any, res: any, next: () => void) => {
     if (!mocks.authenticated) return res.status(401).json({ success: false, message: "Unauthorized" });
     req.user = { sub: "11111111-1111-4111-8111-111111111111", sessionId: "session-family-1" };
     next();
-  },
+  };
+  return {
+  requireAuth,
   optionalAuth: (_req: any, _res: any, next: () => void) => next(),
-  requireVerifiedAuth: (_req: any, _res: any, next: () => void) => next(),
+  requireVerifiedAuth: requireAuth,
   requireSystemRole: () => (_req: any, _res: any, next: () => void) => next(),
-}));
+  };
+});
 
 vi.mock("../../../common/middleware/rate-limit.js", () => ({
   createRateLimiter: () => (_req: any, _res: any, next: () => void) => next(),

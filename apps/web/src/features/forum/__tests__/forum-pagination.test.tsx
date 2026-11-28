@@ -75,9 +75,11 @@ describe("Forum readability and locale", () => {
     expect(markup).toContain('href="/academics/author"');
     expect(markup).not.toContain('aria-label="FPT Education affiliation verified"');
   });
-  it("shows the FPT affiliation label only when that affiliation is explicitly verified", () => {
+  it("shows academic verification details only when the FPT affiliation is explicitly verified", () => {
     const markup = renderToStaticMarkup(<ForumAuthorByline author={{ id: "author", fullName: "Researcher", academicRole: "LECTURER", institution: "FPT University", fptAffiliationVerified: true }} />);
-    expect(markup).toContain('aria-label="FPT Education affiliation verified"');
+    expect(markup).toContain('aria-label="academicIdentity.verification"');
+    const unverifiedMarkup = renderToStaticMarkup(<ForumAuthorByline author={{ id: "author", fullName: "Researcher", academicRole: "LECTURER", institution: "FPT University", fptAffiliationVerified: false }} />);
+    expect(unverifiedMarkup).not.toContain('aria-label="academicIdentity.verification"');
   });
   it("caps prose measure without allowing raw HTML execution", () => {
     const markup = renderToStaticMarkup(<ForumMarkdown content={'A readable paragraph.\n\n<script>alert(1)</script>\n\n[link](javascript:alert(1))'} />);

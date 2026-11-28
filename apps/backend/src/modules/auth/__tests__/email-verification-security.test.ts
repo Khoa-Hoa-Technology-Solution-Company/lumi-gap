@@ -129,6 +129,7 @@ describe.sequential("email verification security & account lifecycle (PostgreSQL
   const prisma = getPrisma();
   const createdEmails: string[] = [];
   const originalStore = env.RATE_LIMIT_STORE;
+  const originalDeliveryMode = env.EMAIL_DELIVERY_MODE;
 
   function uniqueEmail(prefix: string, domain = "example.test"): string {
     const email = `${prefix}-${crypto.randomUUID()}@${domain}`;
@@ -138,12 +139,14 @@ describe.sequential("email verification security & account lifecycle (PostgreSQL
 
   beforeEach(() => {
     env.RATE_LIMIT_STORE = "memory";
+    env.EMAIL_DELIVERY_MODE = "log";
     emailVerificationRateLimitService.resetForTests();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     env.RATE_LIMIT_STORE = originalStore;
+    env.EMAIL_DELIVERY_MODE = originalDeliveryMode;
     vi.restoreAllMocks();
   });
 
