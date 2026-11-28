@@ -13,6 +13,8 @@ RUN pnpm install --frozen-lockfile
 
 COPY apps/web apps/web
 COPY packages/shared-types packages/shared-types
+# `tsc -b` also type-checks web unit tests; some import shared fixtures from the repo-root tests/ folder.
+COPY tests/fixtures tests/fixtures
 
 ARG VITE_API_BASE=/api/v1
 ENV VITE_API_BASE=${VITE_API_BASE}
