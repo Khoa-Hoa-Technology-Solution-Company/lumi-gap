@@ -5,7 +5,10 @@ import { beforeAll, afterAll, beforeEach, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 const mocks = vi.hoisted(() => ({ status: vi.fn(), start: vi.fn(), complete: vi.fn(), repositories: vi.fn(), request: vi.fn(), initializeRepository: vi.fn(), disconnect: vi.fn(), authenticated: true }));
 vi.mock("../github.service.js", () => ({ githubService: mocks }));
-vi.mock("../../../common/middleware/auth.js", () => ({ requireAuth: (req: any, res: any, next: () => void) => { if (!mocks.authenticated) return res.status(401).end(); req.user = { sub: "authenticated-user", sessionId: "original-session" }; next(); } }));
+vi.mock("../../../common/middleware/auth.js", () => {
+  const requireAuth = (req: any, res: any, next: () => void) => { if (!mocks.authenticated) return res.status(401).end(); req.user = { sub: "authenticated-user", sessionId: "original-session" }; next(); };
+  return { requireAuth, requireVerifiedAuth: requireAuth };
+});
 vi.mock("../../../common/middleware/rate-limit.js", () => ({ createRateLimiter: () => (_req: any, _res: any, next: () => void) => next() }));
 import { githubRouter } from "../github.routes.js";
 const app = express(); app.use(express.json()); app.use("/github", githubRouter);

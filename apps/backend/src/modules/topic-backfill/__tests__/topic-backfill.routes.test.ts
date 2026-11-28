@@ -36,7 +36,7 @@ vi.mock("../../auth/token.service.js", () => ({
   },
 }));
 vi.mock("../../user-ai/user-ai.runtime.js", () => ({ withUserAi: (_id: string, run: () => unknown) => run() }));
-vi.mock("../../authorization/research-access.service.js", () => ({ assertResearchWorkflowAccess: vi.fn() }));
+vi.mock("../../authorization/research-access.service.js", () => ({ assertResearchWorkflowAccess: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({
   getPrisma: () => ({
     user: {

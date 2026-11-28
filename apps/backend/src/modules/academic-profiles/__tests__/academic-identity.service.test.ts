@@ -15,9 +15,11 @@ const mocks = vi.hoisted(() => ({
     },
   },
   auditLog: vi.fn(),
+  handleOrcidDisconnected: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("../orcid-oauth-state.js", () => ({ cancelPendingOrcid: vi.fn() }));
+vi.mock("../orcid-import.service.js", () => ({ orcidImportService: { handleOrcidDisconnected: mocks.handleOrcidDisconnected } }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.prisma }));
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: mocks.auditLog } }));
 
@@ -155,6 +157,7 @@ describe("academicIdentityService", () => {
     await expect(academicIdentityService.remove(USER_ID, IDENTITY_ID)).resolves.toBeUndefined();
 
     expect(mocks.prisma.academicIdentityLink.delete).toHaveBeenCalledWith({ where: { id: IDENTITY_ID, userId: USER_ID } });
+    expect(mocks.handleOrcidDisconnected).toHaveBeenCalledWith(mocks.prisma, USER_ID, { removeImportedRecords: false });
     expect(mocks.auditLog).toHaveBeenCalledWith(
       "academic_profile.identity.deleted",
       expect.objectContaining({ userId: USER_ID, targetRecordId: IDENTITY_ID }),

@@ -1,5 +1,6 @@
 import { mentorRecommendationEn } from "./mentor-recommendation";
 import { workflowSourceEn } from "./workflow-source";
+import { sourceUpdatesEn } from "./source-updates";
 import { uiCoverageBackfillEn } from "./ui-coverage-backfill";
 import { mentorSharingEn } from "./mentor-sharing";
 import { conferencesEn } from "./conferences";
@@ -51,6 +52,7 @@ import { loadingUxEn } from "./loading-ux";
 import { settingsRedesignEn } from "./settings-redesign";
 
 export const en = {
+  ...sourceUpdatesEn,
   ...workflowSourceEn,
   ...loadingUxEn,
   ...settingsRedesignEn,

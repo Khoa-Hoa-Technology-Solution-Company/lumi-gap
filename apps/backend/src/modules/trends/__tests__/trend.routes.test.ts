@@ -9,6 +9,7 @@ vi.mock("../../../infrastructure/redis.js", () => ({ redis: {} }));
 vi.mock("../../../common/middleware/auth.js", () => ({
   optionalAuth: (req: any, _res: unknown, next: () => void) => { const user = req.headers["x-test-user"]; if (user) req.user = { sub: user }; next(); },
   requireAuth: (_req: unknown, _res: unknown, next: () => void) => next(),
+  requireVerifiedAuth: (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 vi.mock("../trend.controller.js", () => ({
   trendController: new Proxy({}, { get: (_target, name) => (_req: unknown, res: any) => { mocks.handlers.push(String(name)); (name === "topic" ? mocks.topic : mocks.overview)(); res.json({ success: true, data: {} }); } }),
