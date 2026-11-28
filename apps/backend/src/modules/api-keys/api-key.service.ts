@@ -10,7 +10,7 @@ import { classifyGeminiKeyError, classifyOpenAlexKeyResponse } from "./api-key-e
 import { apiKeyScope, invalidateApiKeys } from "./api-key-pool.js";
 import type { CreateApiKeyInput, UpdateApiKeyInput } from "./api-key.schema.js";
 
-const MAX_KEYS_PER_PROVIDER = 20;
+const MAX_KEYS_PER_PROVIDER = 100;
 const PROVIDERS: PlatformApiKeyProvider[] = ["GEMINI", "OPENALEX"];
 
 type Row = Awaited<ReturnType<ReturnType<typeof getPrisma>["platformApiKey"]["findMany"]>>[number];
