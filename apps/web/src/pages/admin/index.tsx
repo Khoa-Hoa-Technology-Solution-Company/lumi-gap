@@ -55,7 +55,11 @@ export function AdminHomePage() {
     ]
     : [];
 
-  if (isError && !data) {
+  // A backend built before the current /admin/stats contract (e.g. a stale
+  // Docker image) answers without these sections; say so instead of crashing.
+  const staleBackend = Boolean(data) && !isCurrentAdminStats(data);
+
+  if ((isError && !data) || staleBackend) {
     return (
       <div className="space-y-5">
         <header>
@@ -70,9 +74,13 @@ export function AdminHomePage() {
         </header>
         <AdminErrorPanel
           title={isVi ? "Không thể tải thống kê tổng quan" : "Unable to load admin overview"}
-          message={isVi
-            ? "Yêu cầu đến /admin/stats thất bại. Hệ thống không hiển thị số liệu giả định."
-            : "The request to /admin/stats failed. No placeholder numbers are displayed."}
+          message={staleBackend
+            ? (isVi
+              ? "Backend đang chạy phiên bản cũ hơn giao diện, nên /admin/stats thiếu dữ liệu. Hãy build lại backend (docker compose up -d --build backend)."
+              : "The backend is older than this web build, so /admin/stats is missing sections. Rebuild the backend (docker compose up -d --build backend).")
+            : (isVi
+              ? "Yêu cầu đến /admin/stats thất bại. Hệ thống không hiển thị số liệu giả định."
+              : "The request to /admin/stats failed. No placeholder numbers are displayed.")}
           onRetry={() => void refetch()}
           retrying={isFetching}
         />
@@ -703,4 +711,12 @@ function CoverageBar({
       </div>
     </div>
   );
+}
+
+/** True when the payload has the sections this page renders (current /admin/stats contract). */
+export function isCurrentAdminStats(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const stats = value as Record<string, unknown>;
+  return ["attention", "corpus", "projects", "systemHealth", "aiOperations"].every((key) => stats[key] && typeof stats[key] === "object")
+    && Array.isArray(stats.unavailableSections);
 }

@@ -406,6 +406,17 @@ describe("Admin Workspace Overhaul — Truthfulness & Workflows", () => {
     expect(alert?.textContent).toContain("Unable to load admin overview");
   });
 
+  it("explains an outdated backend instead of crashing when /admin/stats lacks the current sections", async () => {
+    // Shape returned by a backend image built before the attention/corpus contract.
+    const { attention: _attention, corpus: _corpus, unavailableSections: _unavailable, ...legacy } = MOCK_STATS as unknown as Record<string, unknown>;
+    mocks.getStats.mockResolvedValue({ ...legacy, systemHealth: { db: "healthy", redis: "healthy", workers: "active", api: "healthy", timestamp: "2026-11-05T00:00:00Z" } });
+    await renderPage(<AdminHomePage />);
+
+    const alert = document.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("Unable to load admin overview");
+    expect(alert?.textContent).toContain("Rebuild the backend");
+  });
+
   it("renders live worker heartbeats (alive/stale/missing) and queue-level metrics separately", async () => {
     mocks.getWorkers.mockResolvedValue(MOCK_WORKERS);
     await renderPage(<AdminWorkersPage />);
