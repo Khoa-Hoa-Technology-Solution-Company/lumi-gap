@@ -1,4 +1,16 @@
 /* Minimal scoped helpers for AcademicProfileView. All layout uses Tailwind utilities. */
+.ap-research-cover {
+  background-color: #142c4c;
+}
+
+.ap-research-network {
+  color: #9ebbe0;
+  opacity: 0.26;
+}
+
+.dark .ap-research-cover {
+  background-color: #10223c;
+}
 .academic-profile-focus:focus-visible {
   outline: 2px solid hsl(var(--primary));
   outline-offset: 2px;

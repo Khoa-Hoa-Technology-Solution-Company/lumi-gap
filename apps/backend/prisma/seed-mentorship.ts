@@ -158,15 +158,18 @@ async function main() {
       const mentorUserId = id(input.key === "education" ? "mentor.ai" : input.key === "health" ? "mentor.health" : "mentor.security");
       const accepted = input.key === "security", offer = input.key === "health";
       const requestId = id(`request.${input.key}`);
+      const sentAt = new Date(now.getTime() - (accepted ? 2 * 3600_000 : 15 * 60_000));
+      const acceptedAt = accepted ? new Date(now.getTime() - 3600_000) : null;
       await tx.mentorshipRequest.create({ data: {
         id: requestId, projectId, mentorUserId, requestedBy: offer ? mentorUserId : ownerId,
         direction: offer ? "LECTURER_TO_PROJECT" : "PROJECT_TO_LECTURER", status: accepted ? "ACCEPTED" : "PENDING",
         message: offer ? "Tôi có thể hỗ trợ nhóm về phương pháp nghiên cứu và đánh giá LLM. (Lời đề nghị mẫu)" : "Nhóm mong thầy/cô hướng dẫn thiết kế nghiên cứu và góp ý định hướng. (Lời mời mẫu)",
-        respondedAt: accepted ? now : null, expiresAt: accepted ? null : new Date(now.getTime() + 7 * 86400000),
+        createdAt: sentAt,
+        respondedAt: acceptedAt, expiresAt: accepted ? null : new Date(now.getTime() + 7 * 86400000),
         idempotencyKey: `demo-${input.key}`,
       } });
       if (accepted) await tx.mentorRelationship.create({ data: {
-        id: id(`relationship.${input.key}`), projectId, mentorUserId, sourceRequestId: requestId, status: "ACTIVE", startedAt: now,
+        id: id(`relationship.${input.key}`), projectId, mentorUserId, sourceRequestId: requestId, status: "ACTIVE", startedAt: acceptedAt!,
       } });
     }
   }, { timeout: 30_000 });

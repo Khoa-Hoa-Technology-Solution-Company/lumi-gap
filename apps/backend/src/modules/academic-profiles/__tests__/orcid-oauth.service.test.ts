@@ -56,6 +56,8 @@ const mocks = vi.hoisted(() => {
       academicProfile: {
         updateMany: vi.fn(),
       },
+      orcidImportedRecord: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      orcidSyncState: { upsert: vi.fn().mockResolvedValue({}) },
     },
     auditLog: vi.fn(),
   };

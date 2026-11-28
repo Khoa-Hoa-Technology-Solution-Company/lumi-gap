@@ -593,6 +593,75 @@ export interface MentorshipInfoRequest {
   requestedAt: string;
   requestedByName?: string;
 }
+export type HistoricalDataSource =
+  | "INVITATION_SNAPSHOT"
+  | "ACCEPTED_REVISION"
+  | "ORIGINAL_REQUEST_RECORD"
+  | "CURRENT_AUTHORIZED_DATA"
+  | "UNAVAILABLE";
+
+export interface MentorshipDataProvenance {
+  projectSummarySource: HistoricalDataSource;
+  participantSource: HistoricalDataSource;
+  agreementSource: HistoricalDataSource;
+  initialAccessSource: HistoricalDataSource;
+  snapshotCompleteness: "COMPLETE" | "PARTIAL" | "LEGACY_FALLBACK";
+  missingFields?: string[];
+  timestampAnomaly?: boolean;
+}
+
+export interface MentorshipInitialAgreement {
+  acceptedRevision: number;
+  acceptedAt?: string;
+  acceptedRole: MentorRole;
+  agreedSupportAreas: import("./academic-profile.js").ResearchSupportType[];
+  needConfirmations?: import("./mentor-recommendation.js").NeedScopeConfirmation[];
+  availability?: MentorshipProposalAvailability;
+  initialAccess?: {
+    preset: import("./mentor-access.js").MentorPreset;
+    permissions: import("./mentor-access.js").MentorPermission[];
+    expiresAt: string | null;
+  };
+  hasStructuredScopeConfirmation: boolean;
+  source: HistoricalDataSource;
+}
+
+export interface MentorshipCurrentAccessSummary {
+  state: "ACTIVE" | "EXPIRED" | "REVOKED" | "INELIGIBLE" | "NOT_ESTABLISHED" | "UNAVAILABLE";
+  effective: boolean;
+  preset?: import("./mentor-access.js").MentorPreset;
+  permissions: import("./mentor-access.js").MentorPermission[];
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  sharedResourceCount?: number;
+  sharedResourceTitles?: string[];
+  assignedReviewCount?: number;
+  reasonCode?: string;
+}
+
+export interface MentorshipHistoryEvent {
+  id: string;
+  type: string;
+  occurredAt: string;
+  actor?: {
+    id: string;
+    displayName: string;
+  };
+  title: string;
+  description?: string;
+  requestId?: string;
+  relationshipId?: string;
+  proposalVersion?: number;
+  timestampNote?: string;
+}
+
+export interface MentorshipCommunicationSummary {
+  messageCount: number;
+  canView: boolean;
+  canSend: boolean;
+  readOnlyReason?: "TERMINAL_REQUEST" | "UNAUTHORIZED";
+}
+
 export interface MentorshipActions {
   accept: boolean; decline: boolean; cancel: boolean; end: boolean; openProject: boolean; requestInfo?: boolean; counterPropose?: boolean; clarify?: boolean;
 }
@@ -641,6 +710,11 @@ export interface MentorshipRequest {
     accessExpiresAt?: string | null;
     accessRevokedAt?: string | null;
   };
+  provenance?: MentorshipDataProvenance;
+  initialAgreement?: MentorshipInitialAgreement;
+  currentAccess?: MentorshipCurrentAccessSummary;
+  timeline?: MentorshipHistoryEvent[];
+  communication?: MentorshipCommunicationSummary;
   actions: MentorshipActions;
   createdAt: string;
   updatedAt: string;
@@ -656,10 +730,16 @@ export interface MentorRelationship {
   actions: MentorshipActions; createdAt: string; updatedAt: string;
 }
 export interface AcademicPageMeta { page: number; pageSize: number; total: number; totalPages: number }
+export type MentorshipHistoryCategory = "all" | "requests" | "relationships";
+
 export interface AcademicSupportSearch {
   q?: string; page?: number; pageSize?: number; institution?: string;
   area?: string; interest?: string; specialization?: string; technology?: string; position?: string;
+  availability?: "all" | "accepting";
   view?: "all" | "incoming" | "outgoing" | "active" | "history";
+  historyCategory?: MentorshipHistoryCategory;
+  historyOutcome?: MentorshipRequestStatus;
+  historyDirection?: "PROJECT_TO_LECTURER" | "LECTURER_TO_PROJECT";
 }
 export type MentorSuggestionStatus = "PENDING" | "INVITED" | "DISMISSED";
 export type MentorSuggestionScope = "pending" | "all" | "mine" | "history";
@@ -686,6 +766,7 @@ export interface MentorSuggestionsResponse {
 export interface MentorshipCollection {
   requests: MentorshipRequest[]; relationships: MentorRelationship[];
   counts: { pending: number; incoming: number; active: number };
+  historyCounts?: { all: number; requests: number; relationships: number };
   policy: { maxActiveMentors: number; maxPendingRequests: number | null; maxPendingPerRole?: number; expiryDays?: number | null };
   positions?: MentorPositions;
   requestMeta: AcademicPageMeta; relationshipMeta: AcademicPageMeta;
@@ -697,6 +778,15 @@ export interface AvailableMentor extends MentorshipPerson {
   pendingRequestDirection?: "PROJECT_TO_LECTURER" | "LECTURER_TO_PROJECT";
   matchExplanation?: { relevance: "HIGHLY_RELEVANT" | "RELEVANT" | "POTENTIAL"; topics: string[]; subfields: string[]; fields: string[]; skills: string[]; interests: string[]; supervisionTopics?: string[]; support: string[]; gaps: string[] };
   recommendation?: import("./mentor-recommendation.js").MentorRecommendationSummary;
+  representativePublications?: Array<{
+    title: string;
+    year?: number;
+    venue?: string;
+    href?: string;
+    relatedNeedIds: string[];
+    evidenceScope: import("./mentor-recommendation.js").PublicationEvidenceScope;
+    attributionStatus: import("./mentor-recommendation.js").PublicationAttributionStatus;
+  }>;
   capacityReached?: boolean;
   remainingSlots?: number | null;
   maxActiveProjects?: number | null;

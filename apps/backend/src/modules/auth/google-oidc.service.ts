@@ -21,7 +21,10 @@ function configured(): { clientId: string; clientSecret: string } {
 }
 
 export function resolveOAuthReturnOrigin(candidate?: string): string {
-  const allowed = env.CORS_ORIGIN.split(",").map((value) => value.trim()).filter(Boolean);
+  const allowed = [
+    ...(env.PUBLIC_WEB_ORIGIN ? [env.PUBLIC_WEB_ORIGIN.trim()] : []),
+    ...env.CORS_ORIGIN.split(",").map((value) => value.trim()),
+  ].filter(Boolean);
   const fallback = allowed[0] ?? "http://localhost:3000";
   if (!candidate) return fallback;
   try {
@@ -102,6 +105,7 @@ export const googleOidcService = {
         emailVerified: payload.email_verified,
         name: typeof payload.name === "string" ? payload.name : payload.email,
         picture: typeof payload.picture === "string" ? payload.picture : undefined,
+        hostedDomain: typeof payload.hd === "string" ? payload.hd : undefined,
       },
     };
   },

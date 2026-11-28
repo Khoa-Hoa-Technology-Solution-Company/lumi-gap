@@ -1,5 +1,5 @@
 import { MentorSharedResourceInbox } from "@/features/projects/components/mentor-paper-sharing";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
@@ -8,9 +8,7 @@ import {
   Clock3,
   FolderOpen,
   Inbox,
-  ListTodo,
   Menu,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -96,22 +94,16 @@ function MentorProjects({
   retry: () => void;
   returnTo: string;
   onChange: (patch: Partial<MentorProjectDirectoryQuery>) => void;
-  onOpenProjectWork: (projectId: string) => void;
+  onOpenProjectWork: (projectId: string, status?: MentorWorkQuery["status"]) => void;
 }) {
   const { t, language } = useI18n();
   const projects = !error && !loading && data ? data.projects : [];
-  const facets = !error && !loading && data
-    ? (data.projectFacets ?? {
-        ALL: data.projectMeta.total,
-        ATTENTION: data.projects.filter(p => p.pendingCount > 0).length,
-        NO_PENDING: data.projects.filter(p => p.pendingCount === 0).length,
-      })
-    : undefined;
+  const facets = !error && !loading ? data?.projectFacets : undefined;
   const total = !error && !loading && data ? data.projectMeta.total : 0;
   const pageSize = data?.projectMeta.pageSize || 20;
   const totalPages = data?.projectMeta.totalPages ?? 0;
   const hasFilters = Boolean(query.projectSearch || query.projectFilter !== "ALL" || query.projectSort !== "attention");
-  const isGlobalEmpty = !loading && !error && Boolean(data) && (facets?.ALL ?? 0) === 0 && !hasFilters;
+  const isGlobalEmpty = !loading && !error && Boolean(data) && (data?.projectMeta.total ?? 0) === 0 && !hasFilters;
   const showToolbar = !error && (!isGlobalEmpty || hasFilters);
 
   const rangeFrom = total > 0 ? (query.projectPage - 1) * pageSize + 1 : 0;
@@ -167,10 +159,21 @@ function MentorProjects({
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    tabIndex={active ? 0 : -1}
                     className="mentor-filter-chip"
                     data-active={active ? "true" : undefined}
                     data-tone={value === "ATTENTION" && (count ?? 0) > 0 ? "attention" : undefined}
                     onClick={() => onChange({ projectPage: 1, projectFilter: value })}
+                    onKeyDown={event => {
+                      const index = PROJECT_FILTER_OPTIONS.findIndex(option => option.value === value);
+                      const next = event.key === "ArrowRight" ? (index + 1) % PROJECT_FILTER_OPTIONS.length
+                        : event.key === "ArrowLeft" ? (index + PROJECT_FILTER_OPTIONS.length - 1) % PROJECT_FILTER_OPTIONS.length
+                          : event.key === "Home" ? 0 : event.key === "End" ? PROJECT_FILTER_OPTIONS.length - 1 : -1;
+                      if (next < 0) return;
+                      event.preventDefault();
+                      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button[role="tab"]')[next]?.focus();
+                      onChange({ projectPage: 1, projectFilter: PROJECT_FILTER_OPTIONS[next]!.value });
+                    }}
                   >
                     <span>{t(labelKey)}</span>
                     {count !== undefined ? <span className="mentor-chip-count">{count}</span> : null}
@@ -262,7 +265,7 @@ function MentorProjects({
           {projects.map(project => {
             const isReadOnly = ["ARCHIVED", "COMPLETED"].includes(project.status);
             const hasPending = !isReadOnly && project.pendingCount > 0;
-            const hasWaiting = !hasPending && (project.waitingCount ?? 0) > 0;
+            const hasWaiting = (project.waitingCount ?? 0) > 0;
             const hasOverdue = hasPending && (project.overdueCount ?? 0) > 0;
             const showSpecialStatus = ["ARCHIVED", "COMPLETED", "PAUSED"].includes(project.status);
             const openTeamHref = withMentorWorkReturn(
@@ -280,7 +283,14 @@ function MentorProjects({
             const roleKey =
               project.mentorRole && ["PRIMARY", "SECONDARY"].includes(project.mentorRole)
                 ? `mentorWorkspace.overview.role.${project.mentorRole}`
-                : null;
+                : "mentorWorkspace.overview.role.UNASSIGNED";
+            const scopedWorkHref = (status: MentorWorkQuery["status"]) =>
+              `/mentor-workspace?${writeMentorWorkFilters(new URLSearchParams({ view: "work" }), { projectId: project.id, status, sort: "priority", page: 1 })}`;
+            const openScopedWork = (event: MouseEvent<HTMLAnchorElement>, status: MentorWorkQuery["status"]) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              onOpenProjectWork(project.id, status);
+            };
 
             return (
               <li
@@ -290,7 +300,7 @@ function MentorProjects({
                 data-readonly={isReadOnly ? "true" : undefined}
               >
                 <div className="mentor-project-card-body">
-                  <span className="mentor-project-icon" data-pending={hasPending ? "true" : undefined} aria-hidden="true">
+                  <span className="mentor-project-icon" aria-hidden="true">
                     <FolderOpen size={17} />
                   </span>
 
@@ -332,86 +342,45 @@ function MentorProjects({
 
                     <div className="mentor-project-work-status">
                       {hasPending ? (
-                        <>
-                          <span className="mentor-pending-pill" data-pending="true">
-                            {project.pendingCount === 1
-                              ? t("mentorWorkspace.pendingWorkCountOne")
-                              : t("mentorWorkspace.pendingWorkCount", { count: project.pendingCount })}
-                          </span>
-                          {hasOverdue ? (
-                            <span className="mentor-overdue-pill">
-                              {t("mentorWorkspace.overdueShort", { count: project.overdueCount ?? 0 })}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : hasWaiting ? (
-                        <span className="mentor-pending-pill" data-tone="waiting">
-                          {t("mentorWorkspace.waitingOnTeam")}
+                        <Link className="mentor-project-work-link" to={scopedWorkHref("ACTIONABLE")}
+                          aria-label={t("mentorWorkspace.projectPendingLinkLabel", { count: project.pendingCount, project: project.title })}
+                          onClick={event => openScopedWork(event, "ACTIONABLE")}>
+                          <span>{t(project.pendingCount === 1 ? "mentorWorkspace.projectPendingLinkOne" : "mentorWorkspace.projectPendingLink", { count: project.pendingCount })}</span>
+                          <ArrowRight size={13} aria-hidden="true" />
+                        </Link>
+                      ) : null}
+                      {hasOverdue ? (
+                        <span className="mentor-overdue-pill">
+                          {t("mentorWorkspace.overdueShort", { count: project.overdueCount ?? 0 })}
                         </span>
-                      ) : (
-                        <span className="mentor-pending-pill">
-                          {t("mentorWorkspace.noPendingWork")}
-                        </span>
-                      )}
+                      ) : null}
+                      {hasWaiting ? (
+                        <Link className="mentor-project-work-link mentor-project-waiting-link" to={scopedWorkHref("WAITING")}
+                          aria-label={t("mentorWorkspace.projectWaitingLinkLabel", { count: project.waitingCount ?? 0, project: project.title })}
+                          onClick={event => openScopedWork(event, "WAITING")}>
+                          <span>{t("mentorWorkspace.projectWaitingLink", { count: project.waitingCount ?? 0 })}</span>
+                          <ArrowRight size={13} aria-hidden="true" />
+                        </Link>
+                      ) : null}
+                      {!hasPending && !hasWaiting ? (
+                        <span className="mentor-project-no-work">{t("mentorWorkspace.noPendingWork")}</span>
+                      ) : null}
                     </div>
                   </div>
                 </div>
 
                 <div className="mentor-project-card-actions">
-                  {isReadOnly ? (
-                    <Button asChild size="sm" variant="outline" className="w-full justify-center">
-                      <Link to={openTeamHref}>
-                        <span>{t("mentorWorkspace.viewTeam")}</span>
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </Link>
+                  <Button asChild size="sm" variant={isReadOnly ? "outline" : "default"}>
+                    <Link to={openTeamHref}>
+                      <span>{t(isReadOnly ? "mentorWorkspace.viewTeam" : "mentorWorkspace.openTeam")}</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  </Button>
+                  {!isReadOnly && project.canChat === true ? (
+                    <Button asChild size="sm" variant="ghost" className="mentor-shortcut-btn">
+                      <Link to={chatHref}>{t("mentorWorkspace.projectChat")}</Link>
                     </Button>
-                  ) : hasPending ? (
-                    <>
-                      <Button size="sm" className="w-full justify-center" onClick={() => onOpenProjectWork(project.id)}>
-                        <ListTodo size={14} aria-hidden="true" />
-                        <span>{t("mentorWorkspace.handleWork", { count: project.pendingCount })}</span>
-                      </Button>
-                      <div
-                        className="mentor-project-shortcuts"
-                        data-columns={project.canChat !== false ? "2" : "1"}
-                      >
-                        <Button asChild size="sm" variant="outline" className="mentor-project-secondary-btn">
-                          <Link to={openTeamHref}>
-                            <span>{t("mentorWorkspace.openTeam")}</span>
-                            <ArrowRight size={14} aria-hidden="true" />
-                          </Link>
-                        </Button>
-                        {project.canChat !== false ? (
-                          <Button asChild size="sm" variant="outline" className="mentor-project-secondary-btn mentor-shortcut-btn">
-                            <Link to={chatHref}>
-                              <MessageSquare size={14} aria-hidden="true" />
-                              <span>{t("mentorWorkspace.projectChat")}</span>
-                            </Link>
-                          </Button>
-                        ) : null}
-                      </div>
-                    </>
-                  ) : (
-                    <div
-                      className="mentor-project-shortcuts"
-                      data-columns={project.canChat !== false ? "2" : "1"}
-                    >
-                      <Button asChild size="sm" variant="default" className="mentor-project-secondary-btn">
-                        <Link to={openTeamHref}>
-                          <span>{t("mentorWorkspace.openTeam")}</span>
-                          <ArrowRight size={14} aria-hidden="true" />
-                        </Link>
-                      </Button>
-                      {project.canChat !== false ? (
-                        <Button asChild size="sm" variant="outline" className="mentor-project-secondary-btn mentor-shortcut-btn">
-                          <Link to={chatHref}>
-                            <MessageSquare size={14} aria-hidden="true" />
-                            <span>{t("mentorWorkspace.projectChat")}</span>
-                          </Link>
-                        </Button>
-                      ) : null}
-                    </div>
-                  )}
+                  ) : null}
                 </div>
               </li>
             );
@@ -988,8 +957,8 @@ function MentorWorkspaceContent() {
                     retry={() => void query.refetch()}
                     returnTo={projectsReturnTo}
                     onChange={setProjectFilters}
-                    onOpenProjectWork={projectId =>
-                      openWorkWithFilter({ projectId, status: "ACTIONABLE", sort: "priority" })
+                    onOpenProjectWork={(projectId, status = "ACTIONABLE") =>
+                      openWorkWithFilter({ projectId, status, sort: "priority" })
                     }
                   />
                 </>

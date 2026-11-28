@@ -23,6 +23,12 @@ import type {
   OrcidConnectionStatus,
   OrcidConnectStartResponse,
   OrcidConnectCompleteResponse,
+  OrcidImportPreviewResponse,
+  OrcidImportRequest,
+  OrcidImportResult,
+  OrcidImportedRecordView,
+  OrcidRefreshResult,
+  OrcidSyncStatusView,
 } from "@trend/shared-types";
 import { API_ROUTES } from "@/constants";
 import { api } from "@/services/api-client";
@@ -133,8 +139,49 @@ export const academicProfileApi = {
     const response = await api.post(API_ROUTES.academicProfiles.orcidCallback, input);
     return response.data.data;
   },
-  async disconnectOrcid(): Promise<{ disconnected: true }> {
-    const response = await api.delete(API_ROUTES.academicProfiles.orcid);
+  async disconnectOrcid(options?: { removeImportedRecords?: boolean }): Promise<{ disconnected: true }> {
+    const response = await api.delete(API_ROUTES.academicProfiles.orcid, {
+      data: options ?? {},
+    });
+    return response.data.data;
+  },
+  async orcidSyncStatus(signal?: AbortSignal): Promise<OrcidSyncStatusView> {
+    const response = await api.get(`${API_ROUTES.academicProfiles.orcid}/sync-status`, { signal });
+    return response.data.data;
+  },
+  async orcidImportPreview(signal?: AbortSignal): Promise<OrcidImportPreviewResponse> {
+    const response = await api.get(`${API_ROUTES.academicProfiles.orcid}/import-preview`, {
+      signal,
+      timeout: 30000,
+    });
+    return response.data.data;
+  },
+  async orcidConfirmImport(input: OrcidImportRequest): Promise<OrcidImportResult> {
+    const response = await api.post(`${API_ROUTES.academicProfiles.orcid}/import`, input, {
+      timeout: 30000,
+    });
+    return response.data.data;
+  },
+  async orcidRefresh(): Promise<OrcidRefreshResult> {
+    const response = await api.post(`${API_ROUTES.academicProfiles.orcid}/refresh`, {}, {
+      timeout: 30000,
+    });
+    return response.data.data;
+  },
+  async updateOrcidRecordVisibility(
+    recordId: string,
+    visibility: AcademicIdentityVisibility,
+  ): Promise<OrcidImportedRecordView> {
+    const response = await api.patch(
+      `${API_ROUTES.academicProfiles.orcid}/records/${encodeURIComponent(recordId)}`,
+      { visibility },
+    );
+    return response.data.data;
+  },
+  async removeOrcidRecord(recordId: string): Promise<{ removed: true }> {
+    const response = await api.delete(
+      `${API_ROUTES.academicProfiles.orcid}/records/${encodeURIComponent(recordId)}`,
+    );
     return response.data.data;
   },
   async requestVerification(input: { type?: "POSITION" | "AFFILIATION"; evidenceType?: "INSTITUTIONAL_EMAIL" | "INSTITUTIONAL_PROFILE" | "ORCID" | "EXTERNAL_ACADEMIC_PROFILE" | "DOCUMENT" | "OTHER"; reference?: string; file?: File; additionalFile?: File; sources?: LecturerEvidenceEntry[]; evidenceFiles?: File[]; onUploadProgress?: (percent: number) => void; path?: "STANDARD" | "MANUAL"; primarySourceType?: LecturerEvidenceType; additionalSourceType?: LecturerEvidenceType; additionalReference?: string; institutionId?: string; studentId?: string; staffId?: string; additionalNote?: string; proofType?: "STUDENT_CARD" | "ENROLLMENT" | "STAFF" | "APPOINTMENT" } = {}): Promise<AcademicProfile> {

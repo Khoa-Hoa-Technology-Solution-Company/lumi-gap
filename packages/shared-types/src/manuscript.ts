@@ -70,11 +70,22 @@ export interface ManuscriptSummary {
   latestFeedback?: ManuscriptFeedbackSummary | null;
   governance?: ManuscriptGovernanceSummary;
 }
+export type ManuscriptCompilerReason =
+  | "READY"
+  | "COMPILER_NOT_CONFIGURED"
+  | "COMPILER_UNAVAILABLE"
+  | "WORKER_UNAVAILABLE";
+export interface ManuscriptCompilerAvailability {
+  available: boolean;
+  reason: ManuscriptCompilerReason | string;
+  versions?: ManuscriptTexLive[];
+  configuredVersions?: ManuscriptTexLive[];
+}
 export interface ManuscriptDetail extends ManuscriptSummary {
   canManageGithub?: boolean;
   compilerSettings?: { engine: ManuscriptEngine; texLiveVersion: ManuscriptTexLive; revision: number };
   files: ManuscriptFile[]; collaborators: Array<{ id: string; name: string }>;
-  compiler: { available: boolean; reason: string; versions?: ManuscriptTexLive[] };
+  compiler: ManuscriptCompilerAvailability;
 }
 export type ManuscriptTexLive = "2022" | "2025";
 export type ManuscriptEngine = "pdflatex" | "xelatex" | "lualatex";

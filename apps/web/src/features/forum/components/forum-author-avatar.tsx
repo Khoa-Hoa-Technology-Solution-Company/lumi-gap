@@ -102,12 +102,12 @@ export function ForumAuthorAvatar({
       {showVerifiedBadge && author.fptAffiliationVerified && (
         <span
           className={cn(
-            "absolute rounded-full bg-background p-0.5 text-emerald-600 shadow-sm",
+            "absolute rounded-full bg-background p-0.5 text-primary shadow-sm",
             BADGE_SIZES[size]
           )}
           title={t("FPT Education affiliation verified")}
         >
-          <BadgeCheck className="h-full w-full fill-emerald-100 dark:fill-emerald-950" />
+          <BadgeCheck className="h-full w-full" />
         </span>
       )}
     </div>

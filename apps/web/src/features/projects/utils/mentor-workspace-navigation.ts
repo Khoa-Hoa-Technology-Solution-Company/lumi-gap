@@ -132,7 +132,7 @@ export function safeMentorWorkReturn(value: string | null | undefined): string |
   if (view !== "work" && view !== "project") return;
   const result = writeMentorWorkFilters(new URLSearchParams({ view }), readMentorWorkFilters(search));
   const group = search.get("workGroup");
-  if (group === "status" || group === "project" && view === "work") result.set("workGroup", group);
+  if (group === "status" || group === "none" || (group === "project" && view === "work")) result.set("workGroup", group);
   if (view === "project") {
     const project = search.get("projectId");
     if (!project || !UUID_PATTERN.test(project)) return;

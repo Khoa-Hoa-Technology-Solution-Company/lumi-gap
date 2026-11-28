@@ -401,7 +401,7 @@ describe.skipIf(!isolated).sequential("manuscripts in disposable PostgreSQL", ()
     await manuscriptAttributionService.decideAttributionCheck(d.project, owner, d.id, checkView.checkId!, { decision: "CONFIRM", note: "Explicit approval of this exact version" });
     const sealed = await writing.publish(d.project, member, d.id, v1.id, [owner, member]);
     await expect(writing.publish(d.project, member, d.id, v1.id, [member])).rejects.toMatchObject({ statusCode: 409 });
-    const template = await reviewTemplateService.create({ name: "Manuscript methods rubric", source: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", publish: true, guidelines: [], criteria: [{ key: "method", title: "Method", weight: 1, required: true, levels: [{ label: "Clear", score: 4 }] }] }, owner, "USER");
+    const template = await reviewTemplateService.create({ name: "Manuscript methods rubric", source: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", publish: true, guidelines: [], criteria: [{ key: "method", title: "Method", weight: 1, required: true, levels: [{ label: "Clear", score: 4 }, { label: "Needs revision", score: 1 }] }] }, owner, "USER");
     const request = await reviewRequestService.create({ submissionId: sealed.submissionId, reviewerId: reviewer, templateVersionId: template.activeVersion!.id }, owner);
     await expect(writing.viewSnapshot(d.project, reviewer, d.id, v1.id)).rejects.toMatchObject({ statusCode: 404 });
     await reviewRequestService.accept(request.id, reviewer);

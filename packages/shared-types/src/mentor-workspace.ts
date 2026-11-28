@@ -2,8 +2,35 @@ export const mentorWorkKinds = ["TASK", "MANUSCRIPT_REVIEW", "PROPOSAL_REVIEW", 
 export type MentorWorkKind = typeof mentorWorkKinds[number];
 export type MentorWorkStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "WAITING" | "DONE";
 export type MentorWorkPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+export type MentorWorkPrioritySource = "USER" | "DEFAULT";
 export type MentorProjectFilter = "ALL" | "ATTENTION" | "NO_PENDING";
 export type MentorProjectSort = "attention" | "updated" | "name";
+export interface MentorReviewCurrentState {
+  reviewId: string;
+  revisionId: string;
+  roundNumber: number;
+  status: string;
+  updatedAt?: string;
+  submittedAt?: string;
+}
+export interface MentorReviewPreviousFeedback {
+  reviewId: string;
+  revisionId: string;
+  roundNumber: number;
+  version?: number;
+  submittedAt: string;
+  href: string;
+}
+export interface MentorReviewWorkContext {
+  assignmentId: string;
+  revisionId: string;
+  version: number;
+  roundNumber: number;
+  requestStatus: string;
+  currentReview?: MentorReviewCurrentState;
+  previousFeedback?: MentorReviewPreviousFeedback;
+  unresolvedRevisionCount?: number;
+}
 export interface MentorWorkQuery {
   page?: number; pageSize?: number; q?: string; projectId?: string; kind?: MentorWorkKind | "REVIEW";
   status?: MentorWorkStatus | "ACTIONABLE" | "OVERDUE" | "ALL"; sort?: "priority" | "deadline";
@@ -12,14 +39,17 @@ export interface MentorWorkQuery {
 export interface MentorWorkItem {
   id: string; sourceId: string; kind: MentorWorkKind; title: string; description: string;
   projectId: string; projectTitle: string; sender: string; status: MentorWorkStatus;
-  priority: MentorWorkPriority; dueAt: string | null; updatedAt: string;
-  needsAction: boolean; overdue: boolean; blocked: boolean; version: number | null;
+  priority: MentorWorkPriority; prioritySource?: MentorWorkPrioritySource;
+  dueAt: string | null; updatedAt: string;
+  needsAction: boolean; overdue: boolean; blocked: boolean; blockedReason?: string | null;
+  version: number | null;
   href: string; action: "VIEW" | "REVIEW" | "RESPOND";
   accessIssue?: "MANUSCRIPT_NOT_SHARED";
   canContactTeam?: boolean;
   readOnly?: boolean;
   roundNumber?: number;
   submittedAt?: string;
+  reviewContext?: MentorReviewWorkContext;
 }
 export interface MentorProjectSummary {
   id: string; title: string; researchField: string | null; status: string;

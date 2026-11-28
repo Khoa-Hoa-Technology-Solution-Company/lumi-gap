@@ -1,3 +1,5 @@
+import { resolveMailEnvironment } from "./mail-environment.js";
+
 export type ProductionEnvironment = Record<string, string | undefined>;
 
 const REQUIRED_KEYS = [
@@ -31,7 +33,15 @@ function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function isMailFromAddress(value: string): boolean {
+  const trimmed = value.trim();
+  if (isEmail(trimmed)) return true;
+  const angleMatch = /^[^<>]+<\s*([^<>\s]+)\s*>$/.exec(trimmed);
+  return angleMatch?.[1] ? isEmail(angleMatch[1]) : false;
+}
+
 export function validateProductionEnvironment(values: ProductionEnvironment): string[] {
+  values = resolveMailEnvironment(values);
   const errors: string[] = [];
 
   for (const [key, value] of Object.entries(values)) {
@@ -93,6 +103,77 @@ export function validateProductionEnvironment(values: ProductionEnvironment): st
     errors.push("CORS_ORIGIN must contain only HTTPS production origins");
   }
 
+  if (isMissing(values.PUBLIC_WEB_ORIGIN)) {
+    errors.push("PUBLIC_WEB_ORIGIN is required in production");
+  } else if (!isHttpsUrl(values.PUBLIC_WEB_ORIGIN)) {
+    errors.push("PUBLIC_WEB_ORIGIN must be an HTTPS URL in production");
+  } else {
+    try {
+      const parsedOrigin = new URL(values.PUBLIC_WEB_ORIGIN!);
+      if (parsedOrigin.username || parsedOrigin.password) {
+        errors.push("PUBLIC_WEB_ORIGIN must not contain credentials");
+      }
+      if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(parsedOrigin.hostname.toLowerCase())) {
+        errors.push("PUBLIC_WEB_ORIGIN must not use localhost in production");
+      }
+      if ((parsedOrigin.pathname && parsedOrigin.pathname !== "/") || parsedOrigin.search || parsedOrigin.hash) {
+        errors.push("PUBLIC_WEB_ORIGIN must be a bare origin without a path, query, or hash");
+      }
+    } catch {
+      errors.push("PUBLIC_WEB_ORIGIN must be an HTTPS URL in production");
+    }
+  }
+
+  const emailMode = values.EMAIL_DELIVERY_MODE?.trim() || "disabled";
+  if (emailMode === "log") {
+    errors.push("EMAIL_DELIVERY_MODE=log is forbidden in production");
+  } else if (emailMode === "disabled") {
+    errors.push("EMAIL_DELIVERY_MODE must be smtp in production so verification emails can be delivered");
+  } else if (emailMode !== "smtp") {
+    errors.push("EMAIL_DELIVERY_MODE must be smtp in production");
+  } else {
+    if (values.BREVO_SMTP_LOGIN || values.BREVO_SMTP_KEY) {
+      if (isMissing(values.BREVO_SMTP_LOGIN) || isMissing(values.BREVO_SMTP_KEY)) {
+        errors.push("Both Brevo SMTP credentials are required");
+      }
+      if (values.SMTP_HOST !== "smtp-relay.brevo.com") {
+        errors.push("Brevo SMTP credentials require SMTP_HOST=smtp-relay.brevo.com");
+      }
+    }
+    for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"] as const) {
+      if (isMissing(values[key])) {
+        errors.push(`${key} is required when EMAIL_DELIVERY_MODE=smtp`);
+      }
+    }
+    if (!isMissing(values.SMTP_FROM) && !isMailFromAddress(values.SMTP_FROM!)) {
+      errors.push("SMTP_FROM must contain a valid sender email address when EMAIL_DELIVERY_MODE=smtp");
+    }
+    if (values.MAIL_FROM && !isEmail(values.MAIL_FROM)) {
+      errors.push("MAIL_FROM must be a valid sender email address");
+    }
+    if (values.MAIL_REPLY_TO && !isEmail(values.MAIL_REPLY_TO)) {
+      errors.push("MAIL_REPLY_TO must be a valid email address");
+    }
+    if (values.MAIL_FROM_NAME && (/[\r\n]/.test(values.MAIL_FROM_NAME) || !values.MAIL_FROM_NAME.trim() || values.MAIL_FROM_NAME.length > 200)) {
+      errors.push("MAIL_FROM_NAME must be a single line of 1 to 200 characters");
+    }
+    if (!isMissing(values.SMTP_PORT)) {
+      const port = Number(values.SMTP_PORT);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        errors.push("SMTP_PORT must be a valid TCP port (1-65535)");
+      } else if (port === 465 && values.SMTP_SECURE === "false") {
+        errors.push("SMTP_SECURE must be true when SMTP_PORT=465");
+      }
+    }
+    if (!isMissing(values.SMTP_SECURE) && values.SMTP_SECURE !== "true" && values.SMTP_SECURE !== "false") {
+      errors.push("SMTP_SECURE must be true or false");
+    }
+  }
+
+  if (!isMissing(values.RATE_LIMIT_STORE) && values.RATE_LIMIT_STORE !== "memory" && values.RATE_LIMIT_STORE !== "redis") {
+    errors.push("RATE_LIMIT_STORE must be memory or redis");
+  }
+
   if (!isHttpsUrl(values.GOOGLE_CALLBACK_URL)) {
     errors.push("GOOGLE_CALLBACK_URL must be an HTTPS URL");
   } else if (!values.GOOGLE_CALLBACK_URL?.endsWith("/api/v1/auth/google/callback")) {
@@ -108,8 +189,19 @@ export function validateProductionEnvironment(values: ProductionEnvironment): st
     if (isMissing(values.ORCID_CLIENT_ID) || isMissing(values.ORCID_CLIENT_SECRET) || isMissing(values.ORCID_REDIRECT_URI)) {
       errors.push("ORCID_CLIENT_ID, ORCID_CLIENT_SECRET, and ORCID_REDIRECT_URI must all be provided when ORCID OAuth is enabled");
     }
-    if (!isMissing(values.ORCID_REDIRECT_URI) && !isHttpsUrl(values.ORCID_REDIRECT_URI)) {
-      errors.push("ORCID_REDIRECT_URI must be an HTTPS URL in production");
+    if (!isMissing(values.ORCID_REDIRECT_URI)) {
+      if (!isHttpsUrl(values.ORCID_REDIRECT_URI)) {
+        errors.push("ORCID_REDIRECT_URI must be an HTTPS URL in production");
+      } else {
+        try {
+          const parsedRedirect = new URL(values.ORCID_REDIRECT_URI!);
+          if (parsedRedirect.pathname !== "/integrations/orcid/callback" || parsedRedirect.search || parsedRedirect.hash) {
+            errors.push("ORCID_REDIRECT_URI must use the exact /integrations/orcid/callback path");
+          }
+        } catch {
+          errors.push("ORCID_REDIRECT_URI must be an HTTPS URL in production");
+        }
+      }
     }
   }
   if (!isMissing(values.ORCID_BASE_URL) && values.ORCID_BASE_URL !== "https://orcid.org" && values.ORCID_BASE_URL !== "https://sandbox.orcid.org") {

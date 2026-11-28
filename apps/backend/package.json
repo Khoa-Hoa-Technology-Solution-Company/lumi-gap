@@ -27,6 +27,7 @@
     "db:seed:lecturer-workspace": "tsx prisma/seed-lecturer-workspace.ts",
     "db:studio": "prisma studio --config prisma7.config.ts",
     "env:validate:production": "tsx scripts/validate-production-env.ts",
+    "mail:preview": "tsx scripts/generate-email-previews.ts",
     "auth:keys:generate": "tsx scripts/generate-jwt-keys.ts",
     "workers:verify:heartbeats": "tsx scripts/verify-worker-heartbeats.ts",
     "gemini:probe": "tsx scripts/probe-gemini.ts",

@@ -115,8 +115,17 @@ export const institutionalEmailVerificationService = {
     });
     if (reused === "REUSED") return { ...await this.status(value), alreadyVerified: true };
     if (reused === "UNAVAILABLE") return { email: maskEmail(email), expiresAt: expiresAt.toISOString(), resendAt: new Date(Date.now() + env.ACADEMIC_EMAIL_RESEND_COOLDOWN_SECONDS * 1000).toISOString() };
+    const accountForMail = await db.user.findUnique({ where: { id }, select: { fullName: true } });
+    const locale = profile.notificationLocale === "en" ? "en" : "vi";
     try {
-      await academicEmailDelivery.sendVerificationCode({ email, code, expiresInMinutes: OTP_TTL_MINUTES });
+      await academicEmailDelivery.sendVerificationCode({
+        email,
+        code,
+        expiresInMinutes: OTP_TTL_MINUTES,
+        name: accountForMail?.fullName,
+        institutionName: institution.name,
+        locale,
+      });
     } catch (error) {
       await getPrisma().academicEmailVerificationChallenge.updateMany({
         where: { userId: id, email, codeHash }, data: { consumedAt: new Date() },

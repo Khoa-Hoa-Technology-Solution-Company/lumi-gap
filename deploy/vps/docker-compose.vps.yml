@@ -25,6 +25,7 @@
 # every worker get the public HTTPS values.
 x-public-urls: &public-urls
   CORS_ORIGIN: https://${LUMIGAP_DOMAIN:?Set LUMIGAP_DOMAIN in .env}
+  PUBLIC_WEB_ORIGIN: https://${LUMIGAP_DOMAIN:?Set LUMIGAP_DOMAIN in .env}
   GOOGLE_CALLBACK_URL: https://${API_DOMAIN:?Set API_DOMAIN in .env}/api/v1/auth/google/callback
 
 # Same working directory as `pnpm --filter backend ...`, so relative paths

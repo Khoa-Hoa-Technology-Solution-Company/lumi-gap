@@ -1,5 +1,5 @@
 import { Prisma } from "../../generated/prisma/client.js";
-import type { CreditRole, ResearchContributionRecord, ResearchContributionResult, ContributionStatement } from "@trend/shared-types";
+import type { CreditRole, ContributorOrcidReference, ResearchContributionRecord, ResearchContributionResult, ContributionStatement } from "@trend/shared-types";
 import type { z } from "zod";
 import { creditRoles } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -177,6 +177,42 @@ export async function withResearchContributions<T>(projectId: string, actorId: s
   });
 }
 
+async function visibleContributorOrcids(
+  tx: Prisma.TransactionClient,
+  userIds: string[],
+  viewerId: string,
+): Promise<Map<string, ContributorOrcidReference>> {
+  const uniqueIds = [...new Set(userIds)];
+  if (uniqueIds.length === 0) return new Map();
+  const links = await tx.academicIdentityLink.findMany({
+    where: {
+      userId: { in: uniqueIds },
+      provider: "ORCID",
+      verificationStatus: "PROVIDER_CONNECTED",
+    },
+    select: { userId: true, identifier: true, profileUrl: true, visibility: true },
+  });
+  const map = new Map<string, ContributorOrcidReference>();
+  for (const link of links) {
+    if (!link.identifier) continue;
+    const canSee =
+      link.userId === viewerId ||
+      link.visibility === "PUBLIC" ||
+      link.visibility === "REGISTERED_USERS";
+    if (!canSee) continue;
+    const isSandbox = Boolean(link.profileUrl?.startsWith("https://sandbox.orcid.org/"));
+    map.set(link.userId, {
+      identifier: link.identifier,
+      profileUrl:
+        link.profileUrl ??
+        `${isSandbox ? "https://sandbox.orcid.org" : "https://orcid.org"}/${link.identifier}`,
+      authenticated: true,
+      environment: isSandbox ? "SANDBOX" : "PRODUCTION",
+    });
+  }
+  return map;
+}
+
 export async function researchContributions(projectId: string, actorId: string, query: Query): Promise<ResearchContributionResult> {
   return withResearchContributions(projectId, actorId, async c => {
     const base = researchContributionSql(c);
@@ -218,8 +254,9 @@ export async function researchContributions(projectId: string, actorId: string, 
       for (const person of roster) if (!profiles.some(profile => profile.id===person.id && profile.participantKind===person.participantKind)) profiles.push({ ...person,recordCount:0n,types:[] });
       profiles.sort((a,b)=>a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     }
+    const orcids = await visibleContributorOrcids(c.tx, profiles.map(p => p.id), c.actorId);
     return { items: rows.map(row => presentResearchRecord(row, c.project.id)), page: query.page, pageSize: query.pageSize, total: Number(total[0]?.count ?? 0), hasNext: query.page*query.pageSize<Number(total[0]?.count ?? 0),
-      profiles: profiles.map(profile => ({ id: profile.id, name: profile.name, participantKind: profile.participantKind, recordCount: Number(profile.recordCount), suggestedRoles: [...new Set(profile.types.flatMap(suggestedCreditRoles))] })),
+      profiles: profiles.map(profile => ({ id: profile.id, name: profile.name, participantKind: profile.participantKind, recordCount: Number(profile.recordCount), suggestedRoles: [...new Set(profile.types.flatMap(suggestedCreditRoles))], ...(orcids.has(profile.id) ? { orcid: orcids.get(profile.id) } : {}) })),
       manuscripts: scopes, currentActorId: c.actorId, mentorScoped: !c.role };
   });
 }
@@ -238,12 +275,17 @@ export async function manuscriptContributionStatement(projectId: string, actorId
       person.roles = [...new Set([...person.roles, ...row.roles.filter(role => (creditRoles as readonly string[]).includes(role)) as CreditRole[]])];
       grouped.set(row.actorId, person);
     }
-    const contributors = [...grouped.values()].sort((a,b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
+    const contributorList = [...grouped.values()].sort((a,b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
+    const orcids = await visibleContributorOrcids(c.tx, contributorList.map(p => p.userId), c.actorId);
+    const contributors = contributorList.map(person => ({
+      ...person,
+      ...(orcids.has(person.userId) ? { orcid: orcids.get(person.userId) } : {}),
+    }));
     const ready = pending.length === 0 && contributors.length > 0 && contributors.every(person => person.roles.length>0);
     const generatedAt = new Date().toISOString();
     const versions = [...new Map(rows.map(row => [row.sourceId, { id: row.sourceId, version: row.version, status: row.status }])).values()];
     const draftStatement = ["DRAFT — declared contributions; this is not a team authorship agreement.", `Generated: ${generatedAt}`, ...rows.filter(row => row.status !== "REJECTED").map(row => `${row.name}: ${row.roles.join(", ") || "No roles declared"} (${row.status}, v${row.version}).`), "Record versions:", ...versions.map(row => `${row.id} · v${row.version} · ${row.status}`)].join("\n");
     return { scopeKey, ready, generatedAt, draftStatement, recordVersions: versions, consensusScope: "DECLARED_CONTRIBUTIONS_ONLY", pendingCount: new Set(pending.map(row => row.sourceId)).size, contributors,
-      statement: ready ? contributors.map(person => `${person.name}: ${person.roles.join(", ")}.`).join("\n") : null, determinesAuthorship: false };
+      statement: ready ? contributors.map(person => `${person.name}${person.orcid ? ` (ORCID: ${person.orcid.profileUrl})` : ""}: ${person.roles.join(", ")}.`).join("\n") : null, determinesAuthorship: false };
   });
 }

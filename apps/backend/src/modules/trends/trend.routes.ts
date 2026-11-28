@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
-import { optionalAuth, requireAuth } from "../../common/middleware/auth.js";
+import { optionalAuth, requireVerifiedAuth as requireAuth } from "../../common/middleware/auth.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { trendController } from "./trend.controller.js";
 

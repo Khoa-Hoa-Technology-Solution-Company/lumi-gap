@@ -9,7 +9,7 @@
 export const MENTOR_RECOMMENDATION_VERSION = "mentor-rec-v2.0";
 export const MENTOR_RANKING_CONFIG_VERSION = "mentor-hybrid-v1.0-experimental";
 export const MENTOR_NEEDS_ANALYSIS_VERSION = "mentor-needs-v1.0";
-export const MENTOR_AI_EXPLANATION_PROMPT_VERSION = "mentor-explain-v1.0";
+export const MENTOR_AI_EXPLANATION_PROMPT_VERSION = "mentor-prep-v2.0";
 
 export interface MentorRankingWeights {
   topicTaxonomy: number;
@@ -64,18 +64,20 @@ export const DEFAULT_MENTOR_RANKING_CONFIG: MentorRankingConfig = {
 };
 
 /**
- * Phrases prohibited in AI-generated recommendation explanations because they make
+ * Phrases prohibited in AI-generated recommendation preparation because they make
  * unsupported personal judgments, uncalibrated certainty claims, or quality rankings.
  */
 export const PROHIBITED_EXPLANATION_PATTERNS: readonly RegExp[] = [
   /\b\d{1,3}\s*%/,
-  /giảng viên (?:phù hợp|xuất sắc|giỏi|tốt) nhất/i,
-  /\bbest (?:mentor|supervisor|lecturer|match)\b/i,
-  /\bguaranteed (?:fit|suitability|success)\b/i,
-  /\bchắc chắn (?:phù hợp|thành công|có thể hỗ trợ)\b/i,
-  /\bnăng lực (?:cao|thấp|kém)\b/i,
-  /\bchuyên môn không đủ\b/i,
+  /giảng viên (?:phù hợp|xuất sắc|giỏi|tốt|uy tín) nhất/i,
+  /\b(?:best|top|most qualified|ideal|perfect) (?:mentor|supervisor|lecturer|match|candidate)\b/i,
+  /\bguaranteed (?:fit|suitability|success|mentorship|support)\b/i,
+  /\bchắc chắn (?:phù hợp|thành công|có thể hỗ trợ|sẽ hướng dẫn|đồng ý)\b/i,
+  /\bđảm bảo (?:hướng dẫn|phù hợp|thành công)\b/i,
+  /\bnăng lực (?:cao|thấp|kém|vượt trội)\b/i,
+  /\b(?:chuyên môn không đủ|thiếu năng lực|không đủ năng lực|insufficient expertise|lacks? expertise|unqualified)\b/i,
   /\bchất lượng hướng dẫn đã được xác minh\b/i,
-  /\bindependently verified (?:expertise|quality|mentoring)\b/i,
-  /\b(?:h-index|impact factor|citation count)\b/i,
+  /\bindependently verified (?:expertise|quality|mentoring|competence)\b/i,
+  /\b(?:orcid (?:verifies|proves|confirms) (?:academic )?(?:competence|expertise|quality)|orcid chứng nhận năng lực)\b/i,
+  /\b(?:h-index|impact factor|citation count|chỉ số h-index|lượt trích dẫn)\b/i,
 ];

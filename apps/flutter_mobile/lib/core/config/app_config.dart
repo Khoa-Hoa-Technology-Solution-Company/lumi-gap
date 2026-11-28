@@ -8,6 +8,6 @@ class AppConfig {
   /// Override with `--dart-define=WEB_ORIGIN=...` (no trailing slash).
   static const String webOrigin = String.fromEnvironment(
     'WEB_ORIGIN',
-    defaultValue: 'https://lumigap.uk',
+    defaultValue: 'https://lumigap.io.vn',
   );
 }

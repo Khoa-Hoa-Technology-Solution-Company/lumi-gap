@@ -1,214 +1,607 @@
-import nodemailer from "nodemailer";
-import { fileURLToPath } from "node:url";
 import { env } from "../../config/env.js";
-import { logger } from "../../infrastructure/logger.js";
+import {
+  emailUrls,
+  getCanonicalWebOrigin,
+  validatePublicWebOrigin,
+  validateWebUrl,
+} from "../../infrastructure/mail/email-url.js";
+import {
+  LUMIGAP_LOGO_ATTACHMENT,
+  normalizeDisplayName,
+  normalizeLocale,
+  renderTransactionalEmail,
+  resetMailTransporterForTests,
+  sendTransactionalMail,
+  type MailLocale,
+  type RenderedTransactionalEmail,
+} from "../../infrastructure/mail/transactional-mail.js";
+import { EMAIL_VERIFICATION_TOKEN_TTL_HOURS } from "./email-verification-token.service.js";
 
-type SecurityMessage = {
-  to: string;
-  subject: string;
-  text: string;
-  html?: string;
-  attachments?: Array<{ filename: string; path: string; cid: string }>;
-  event: "email_verification" | "password_reset" | "copyright_claim_verification" | "affiliation_status" | "academic_verification_status" | "mentorship" | "contributions";
-};
+export type { MailLocale };
+export { resetMailTransporterForTests };
 
-const LUMIGAP_LOGO_PATH = fileURLToPath(new URL("./assets/lumigap-logo.png", import.meta.url));
+export const PASSWORD_RESET_TOKEN_TTL_MINUTES = 30;
 
-function escapeHtml(value: string): string {
-  const entities: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  };
-  return value.replace(/[&<>"']/g, (character) => entities[character]!);
-}
+export type AffiliationMailEvent =
+  | "SUBMITTED"
+  | "RESUBMITTED"
+  | "MORE_INFO_REQUIRED"
+  | "APPROVED"
+  | "REJECTED"
+  | "REVOKED";
 
 /** Shared LumiGap layout for authenticated, non-token application notifications. */
-export function buildBrandedMail(input: { locale: "en" | "vi"; subject: string; greeting: string; paragraphs: string[]; cta: string; url: string; footer?: string }) {
-  const parsed = new URL(input.url);
-  if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error("Invalid application email link");
-  const url = escapeHtml(parsed.toString()), subject = escapeHtml(input.subject);
-  const footer = input.footer ?? (input.locale === "vi" ? "Email tự động từ LumiGap. Thay đổi tùy chọn email tại Hỗ trợ học thuật." : "Automated email from LumiGap. Manage email preferences in Academic Support.");
-  return { text: ["LumiGap", input.subject, input.greeting, ...input.paragraphs, input.cta, parsed.toString(), footer].join("\n\n"),
-    html: `<!doctype html><html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${subject}</title></head><body style="margin:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172b4d"><table role="presentation" width="100%" style="padding:32px 12px"><tr><td align="center"><table role="presentation" width="100%" style="max-width:600px;background:#fff;border:1px solid #e5eaf2;border-radius:16px"><tr><td align="center" style="padding:28px;border-bottom:1px solid #edf1f6"><img src="cid:lumigap-logo" width="220" alt="LumiGap"></td></tr><tr><td style="padding:32px 36px"><h1 style="font-size:24px;line-height:1.35;color:#102a56">${subject}</h1><p>${escapeHtml(input.greeting)}</p>${input.paragraphs.map(p => `<p style="font-size:15px;line-height:1.65">${escapeHtml(p)}</p>`).join("")}<p style="margin-top:28px"><a href="${url}" style="display:inline-block;background:#155eef;color:#fff;padding:14px 24px;border-radius:9px;text-decoration:none;font-weight:bold">${escapeHtml(input.cta)}</a></p></td></tr><tr><td style="padding:20px 36px;border-top:1px solid #edf1f6;color:#64748b;font-size:12px">${escapeHtml(footer)}</td></tr></table></td></tr></table></body></html>` };
+export function buildBrandedMail(input: {
+  locale: MailLocale;
+  subject: string;
+  heading?: string;
+  greeting: string;
+  paragraphs: string[];
+  cta: string;
+  url: string;
+  footer?: string;
+  eyebrow?: string;
+  preheader?: string;
+  contextRows?: Array<{ label: string; value: string }>;
+  notice?: { text: string; tone?: "neutral" | "warning" };
+  closingParagraphs?: string[];
+  kind?: "security" | "account" | "notification";
+  showFallbackLink?: boolean;
+}): { text: string; html: string } {
+  const defaultHeading = input.subject.replace(/\s*[—–-]\s*LumiGap$/i, "").trim() || input.subject;
+  const rendered = renderTransactionalEmail({
+    locale: input.locale,
+    subject: input.subject,
+    preheader: input.preheader,
+    eyebrow: input.eyebrow,
+    heading: input.heading ?? defaultHeading,
+    greeting: input.greeting,
+    paragraphs: input.paragraphs,
+    contextRows: input.contextRows,
+    cta: {
+      label: input.cta,
+      url: validateWebUrl(input.url, "Invalid application email link"),
+      showFallbackLink: input.showFallbackLink ?? false,
+    },
+    notice: input.notice,
+    closingParagraphs: input.closingParagraphs,
+    footer: input.footer,
+    kind: input.kind ?? "notification",
+  });
+  return { text: rendered.text, html: rendered.html };
 }
 
-export function buildPasswordResetContent(name: string, resetUrl: string): { text: string; html: string } {
-  const safeName = name.trim().replace(/\s+/g, " ") || "there";
-  const parsedUrl = new URL(resetUrl);
-  if ((parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") || parsedUrl.username || parsedUrl.password) {
-    throw new Error("Password reset URL must use HTTP(S) and must not contain credentials");
-  }
-  const normalizedResetUrl = parsedUrl.toString();
-  const greetingName = escapeHtml(safeName);
-  const safeUrl = escapeHtml(normalizedResetUrl);
+export function buildEmailVerificationContent(
+  name: string,
+  verifyUrl: string,
+  options: { locale?: MailLocale; ttlHours?: number } = {},
+): RenderedTransactionalEmail {
+  const locale: MailLocale = options.locale ?? "vi";
+  const ttlHours = options.ttlHours ?? EMAIL_VERIFICATION_TOKEN_TTL_HOURS;
+  const safeName = normalizeDisplayName(name, locale);
+  const normalizedUrl = validateWebUrl(verifyUrl, "Email verification URL");
 
-  return {
-    text: [
-      "LumiGap — Reset your password",
-      "",
-      `Hi ${safeName},`,
-      "",
-      "We received a request to reset the password for your LumiGap account.",
-      "Click the link below to choose a new password:",
-      normalizedResetUrl,
-      "",
-      "This link will expire in 30 minutes and can only be used once.",
-      "",
-      "If you didn't request a password reset, you can safely ignore this email. Your password will not be changed.",
-      "",
-      "LumiGap — Academic research & collaboration platform",
-      "This is an automated message. Please do not reply.",
-    ].join("\n"),
-    html: `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
-    <title>Reset your LumiGap password</title>
-  </head>
-  <body style="margin:0;padding:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172b4d;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">Choose a new password for your LumiGap account.</div>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f6fb;padding:32px 12px;">
-      <tr><td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#ffffff;border:1px solid #e5eaf2;border-radius:16px;overflow:hidden;">
-          <tr><td align="center" style="padding:28px 28px 24px;border-bottom:1px solid #edf1f6;">
-            <img src="cid:lumigap-logo" width="220" alt="LumiGap" style="display:block;width:220px;max-width:100%;height:auto;border:0;">
-          </td></tr>
-          <tr><td style="padding:34px 36px 12px;">
-            <p style="margin:0 0 10px;color:#64748b;font-size:13px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;">Account security</p>
-            <h1 style="margin:0;color:#102a56;font-size:28px;line-height:1.25;">Reset your password</h1>
-          </td></tr>
-          <tr><td style="padding:12px 36px 36px;color:#334155;font-size:16px;line-height:1.65;">
-            <p style="margin:0 0 18px;">Hi ${greetingName},</p>
-            <p style="margin:0 0 14px;">We received a request to reset the password for your LumiGap account.</p>
-            <p style="margin:0 0 24px;">Click the button below to choose a new password.</p>
-            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 24px;">
-              <tr><td align="center" style="border-radius:9px;background:#155eef;">
-                <a href="${safeUrl}" style="display:inline-block;padding:14px 28px;border:1px solid #155eef;border-radius:9px;color:#ffffff;font-size:16px;font-weight:700;line-height:1.2;text-decoration:none;">Reset password</a>
-              </td></tr>
-            </table>
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px;background:#f7f9fc;border-radius:10px;">
-              <tr><td style="padding:14px 16px;color:#52627a;font-size:14px;line-height:1.55;">This link will expire in <strong style="color:#263b5a;">30 minutes</strong> and can only be used once.</td></tr>
-            </table>
-            <p style="margin:0 0 22px;color:#64748b;font-size:14px;">If you didn't request a password reset, you can safely ignore this email. Your password will not be changed.</p>
-            <p style="margin:0 0 8px;color:#64748b;font-size:13px;">If the button doesn't work, copy and paste this link into your browser:</p>
-            <p style="margin:0;overflow-wrap:anywhere;word-break:break-all;font-size:13px;line-height:1.55;"><a href="${safeUrl}" style="color:#155eef;">${safeUrl}</a></p>
-          </td></tr>
-          <tr><td style="padding:20px 36px 24px;border-top:1px solid #edf1f6;text-align:center;">
-            <p style="margin:0 0 5px;color:#102a56;font-size:14px;font-weight:700;">LumiGap</p>
-            <p style="margin:0 0 8px;color:#64748b;font-size:13px;">Academic research &amp; collaboration platform</p>
-            <p style="margin:0;color:#94a3b8;font-size:12px;">This is an automated message. Please do not reply.</p>
-          </td></tr>
-        </table>
-      </td></tr>
-    </table>
-  </body>
-</html>`,
+  if (locale === "en") {
+    return renderTransactionalEmail({
+      locale: "en",
+      kind: "security",
+      subject: "Verify your email address — LumiGap",
+      preheader: "Confirm your email address to activate your LumiGap account.",
+      eyebrow: "Account verification",
+      heading: "Verify your email address",
+      greeting: `Hi ${safeName},`,
+      paragraphs: [
+        "Thank you for creating a LumiGap account. Please confirm that you own this email address to activate your account and continue setting up your academic profile.",
+      ],
+      cta: {
+        label: "Verify email",
+        url: normalizedUrl,
+        showFallbackLink: true,
+      },
+      notice: {
+        text: `This verification link expires in ${ttlHours} hours and can only be used once.`,
+      },
+      closingParagraphs: [
+        "If you did not create a LumiGap account, you can safely ignore this email. Your email address will not be verified without your confirmation.",
+      ],
+    });
+  }
+
+  return renderTransactionalEmail({
+    locale: "vi",
+    kind: "security",
+    subject: "Xác minh địa chỉ email của bạn — LumiGap",
+    preheader: "Xác nhận địa chỉ email để kích hoạt tài khoản LumiGap của bạn.",
+    eyebrow: "Xác minh tài khoản",
+    heading: "Xác minh địa chỉ email của bạn",
+    greeting: `Xin chào ${safeName},`,
+    paragraphs: [
+      "Cảm ơn bạn đã đăng ký tài khoản LumiGap. Vui lòng xác nhận quyền sở hữu địa chỉ email này để kích hoạt tài khoản và tiếp tục thiết lập hồ sơ học thuật của bạn.",
+    ],
+    cta: {
+      label: "Xác minh email",
+      url: normalizedUrl,
+      showFallbackLink: true,
+    },
+    notice: {
+      text: `Liên kết xác minh có hiệu lực trong ${ttlHours} giờ và chỉ sử dụng được một lần duy nhất.`,
+    },
+    closingParagraphs: [
+      "Nếu bạn không thực hiện đăng ký tài khoản LumiGap, bạn có thể an toàn bỏ qua email này. Địa chỉ email sẽ không được xác minh nếu bạn không nhấn xác nhận.",
+    ],
+  });
+}
+
+export function buildWelcomeEmailContent(
+  name: string,
+  appUrl: string,
+  options: { locale?: MailLocale } = {},
+): RenderedTransactionalEmail {
+  const locale: MailLocale = options.locale ?? "vi";
+  const safeName = normalizeDisplayName(name, locale);
+  const normalizedUrl = validateWebUrl(appUrl, "Welcome URL");
+
+  if (locale === "en") {
+    return renderTransactionalEmail({
+      locale: "en",
+      kind: "account",
+      subject: "Welcome to LumiGap!",
+      preheader: "Your LumiGap email is verified. Complete your academic profile to get started.",
+      eyebrow: "Account activated",
+      heading: "Welcome to LumiGap!",
+      greeting: `Hi ${safeName},`,
+      paragraphs: [
+        "Your email address has been verified and your LumiGap account is now active. Here is how to get started:",
+      ],
+      bulletItems: [
+        { lead: "1. Complete your academic profile", text: "Add your role, institution, and research areas." },
+        { lead: "2. Discover literature & trends", text: "Search scientific papers and analyze evidence-backed research gaps." },
+        { lead: "3. Collaborate on research projects", text: "Organize team manuscripts, academic reviews, and mentoring workspaces." },
+        { lead: "4. Optional ORCID connection", text: "Connect your ORCID iD in settings whenever you want to display verified public works." },
+      ],
+      cta: {
+        label: "Open LumiGap",
+        url: normalizedUrl,
+        showFallbackLink: false,
+      },
+      footer: "This is an automated account activation message from LumiGap. Please do not reply directly.",
+    });
+  }
+
+  return renderTransactionalEmail({
+    locale: "vi",
+    kind: "account",
+    subject: "Chào mừng bạn đến với LumiGap!",
+    preheader: "Email của bạn đã được xác minh. Hoàn thiện hồ sơ học thuật để bắt đầu trên LumiGap.",
+    eyebrow: "Kích hoạt tài khoản thành công",
+    heading: "Chào mừng bạn đến với LumiGap!",
+    greeting: `Xin chào ${safeName},`,
+    paragraphs: [
+      "Địa chỉ email của bạn đã được xác minh thành công và tài khoản LumiGap hiện đã sẵn sàng sử dụng. Bạn có thể bắt đầu ngay với các bước sau:",
+    ],
+    bulletItems: [
+      { lead: "1. Thiết lập hồ sơ học thuật", text: "Cập nhật vai trò, đơn vị công tác và hướng nghiên cứu của bạn." },
+      { lead: "2. Khám phá tài liệu & xu hướng", text: "Tra cứu bài báo khoa học và phân tích khoảng trống nghiên cứu có bằng chứng." },
+      { lead: "3. Cộng tác dự án nghiên cứu", text: "Quản lý bản thảo, phản biện học thuật và kết nối giảng viên hướng dẫn." },
+      { lead: "4. Liên kết ORCID (tùy chọn)", text: "Kết nối định danh ORCID trong cài đặt bất cứ lúc nào để đồng bộ công trình công khai." },
+    ],
+    cta: {
+      label: "Bắt đầu với LumiGap",
+      url: normalizedUrl,
+      showFallbackLink: false,
+    },
+    footer: "Đây là email xác nhận kích hoạt tài khoản tự động từ LumiGap. Vui lòng không trả lời trực tiếp.",
+  });
+}
+
+export function buildPasswordResetContent(
+  name: string,
+  resetUrl: string,
+  options: { locale?: MailLocale; ttlMinutes?: number } = {},
+): RenderedTransactionalEmail {
+  const locale: MailLocale = options.locale ?? "en";
+  const ttlMinutes = options.ttlMinutes ?? PASSWORD_RESET_TOKEN_TTL_MINUTES;
+  const safeName = normalizeDisplayName(name, locale);
+  const normalizedResetUrl = validateWebUrl(resetUrl, "Password reset URL");
+
+  if (locale === "vi") {
+    return renderTransactionalEmail({
+      locale: "vi",
+      kind: "security",
+      subject: "Đặt lại mật khẩu LumiGap của bạn",
+      preheader: "Chọn mật khẩu mới cho tài khoản LumiGap của bạn.",
+      eyebrow: "Bảo mật tài khoản",
+      heading: "Đặt lại mật khẩu của bạn",
+      greeting: `Xin chào ${safeName},`,
+      paragraphs: [
+        "Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản LumiGap của bạn. Nhấn nút bên dưới để chọn mật khẩu mới.",
+      ],
+      cta: {
+        label: "Đặt lại mật khẩu",
+        url: normalizedResetUrl,
+        showFallbackLink: true,
+      },
+      notice: {
+        text: `Liên kết này sẽ hết hạn sau ${ttlMinutes} phút và chỉ sử dụng được một lần duy nhất.`,
+      },
+      closingParagraphs: [
+        "Nếu bạn không yêu cầu đặt lại mật khẩu, bạn có thể an toàn bỏ qua email này. Mật khẩu hiện tại của bạn sẽ không thay đổi cho đến khi bạn hoàn tất đặt lại mật khẩu.",
+      ],
+    });
+  }
+
+  return renderTransactionalEmail({
+    locale: "en",
+    kind: "security",
+    subject: "Reset your LumiGap password",
+    preheader: "Choose a new password for your LumiGap account.",
+    eyebrow: "Account security",
+    heading: "Reset your password",
+    greeting: `Hi ${safeName},`,
+    paragraphs: [
+      "We received a request to reset the password for your LumiGap account. Click the button below to choose a new password.",
+    ],
+    cta: {
+      label: "Reset password",
+      url: normalizedResetUrl,
+      showFallbackLink: true,
+    },
+    notice: {
+      text: `This link will expire in ${ttlMinutes} minutes and can only be used once.`,
+    },
+    closingParagraphs: [
+      "If you didn't request a password reset, you can safely ignore this email. Your password will not be changed until you complete the reset process.",
+    ],
+  });
+}
+
+export function buildCopyrightVerificationContent(input: {
+  claimantName?: string;
+  verifyUrl: string;
+  expiresInMinutes: number;
+  locale?: MailLocale;
+}): RenderedTransactionalEmail {
+  const locale: MailLocale = input.locale ?? "vi";
+  const safeName = normalizeDisplayName(input.claimantName, locale);
+  const normalizedUrl = validateWebUrl(input.verifyUrl, "Copyright verification URL");
+
+  if (locale === "en") {
+    return renderTransactionalEmail({
+      locale: "en",
+      kind: "security",
+      subject: "Verify your email for a LumiGap copyright claim",
+      preheader: "Confirm control of your email address so administrators can receive your copyright claim.",
+      eyebrow: "Copyright claim verification",
+      heading: "Verify your email address",
+      greeting: `Hi ${safeName},`,
+      paragraphs: [
+        "A copyright claim was submitted on LumiGap using this email address. Please confirm that you control this email address so our moderation team can formally receive the submission for review.",
+      ],
+      cta: {
+        label: "Verify copyright claim email",
+        url: normalizedUrl,
+        showFallbackLink: true,
+      },
+      notice: {
+        text: `This verification link expires in ${input.expiresInMinutes} minutes and can only be used once. Verifying your email confirms address ownership only and does not establish the validity of the copyright claim.`,
+      },
+      closingParagraphs: [
+        "If you did not submit this copyright claim, you can safely ignore this email and no unverified claim will be queued for review.",
+      ],
+    });
+  }
+
+  return renderTransactionalEmail({
+    locale: "vi",
+    kind: "security",
+    subject: "Xác minh email cho yêu cầu bản quyền — LumiGap",
+    preheader: "Xác nhận quyền kiểm soát địa chỉ email để hoàn tất gửi yêu cầu bản quyền trên LumiGap.",
+    eyebrow: "Xác minh yêu cầu bản quyền",
+    heading: "Xác minh địa chỉ email của bạn",
+    greeting: `Xin chào ${safeName},`,
+    paragraphs: [
+      "Một yêu cầu phản ánh bản quyền trên LumiGap vừa được gửi kèm địa chỉ email này. Vui lòng xác nhận bạn là người kiểm soát địa chỉ email này để đội ngũ kiểm duyệt tiếp nhận và xem xét hồ sơ.",
+    ],
+    cta: {
+      label: "Xác minh email yêu cầu bản quyền",
+      url: normalizedUrl,
+      showFallbackLink: true,
+    },
+    notice: {
+      text: `Liên kết xác minh có hiệu lực trong ${input.expiresInMinutes} phút và chỉ sử dụng được một lần. Việc xác minh email chỉ xác nhận quyền sử dụng địa chỉ email, không đồng nghĩa với việc xác nhận tính hợp lệ của khiếu nại bản quyền.`,
+    },
+    closingParagraphs: [
+      "Nếu bạn không gửi yêu cầu bản quyền này, bạn có thể an toàn bỏ qua email này. Yêu cầu chưa xác minh sẽ không được chuyển sang hàng chờ xử lý.",
+    ],
+  });
+}
+
+export function buildAffiliationStatusContent(input: {
+  event: AffiliationMailEvent;
+  name?: string;
+  institutionName?: string;
+  locale?: MailLocale;
+  origin?: string;
+}): RenderedTransactionalEmail {
+  const locale: MailLocale = input.locale ?? "vi";
+  const safeName = normalizeDisplayName(input.name, locale);
+  const url = emailUrls.academicSettings(input.origin ?? getCanonicalWebOrigin());
+
+  const copy: Record<
+    AffiliationMailEvent,
+    {
+      subject: [string, string];
+      heading: [string, string];
+      body: [string, string];
+      cta: [string, string];
+      notice?: [string, string];
+    }
+  > = {
+    SUBMITTED: {
+      subject: ["Academic affiliation verification received — LumiGap", "Đã tiếp nhận yêu cầu xác minh đơn vị công tác — LumiGap"],
+      heading: ["Affiliation verification received", "Đã tiếp nhận yêu cầu xác minh đơn vị công tác"],
+      body: [
+        "Your institutional affiliation verification request has been received and is awaiting administrator review. You will be notified once a decision is made or if additional information is needed.",
+        "Yêu cầu xác minh đơn vị công tác của bạn đã được tiếp nhận và đang chờ quản trị viên xét duyệt. LumiGap sẽ thông báo ngay khi có kết quả hoặc khi cần bổ sung thông tin.",
+      ],
+      cta: ["View verification status", "Xem trạng thái xác minh"],
+    },
+    RESUBMITTED: {
+      subject: ["Updated affiliation verification received — LumiGap", "Đã tiếp nhận hồ sơ bổ sung xác minh đơn vị công tác — LumiGap"],
+      heading: ["Updated verification request received", "Đã tiếp nhận hồ sơ xác minh bổ sung"],
+      body: [
+        "Your updated affiliation verification request has been received and queued for review. Previous review history remains preserved in your academic profile settings.",
+        "Hồ sơ bổ sung xác minh đơn vị công tác của bạn đã được tiếp nhận và chuyển vào hàng chờ xét duyệt lại. Lịch sử xét duyệt trước đó vẫn được lưu giữ trong cài đặt hồ sơ học thuật.",
+      ],
+      cta: ["View verification status", "Xem trạng thái xác minh"],
+    },
+    MORE_INFO_REQUIRED: {
+      subject: ["Action required: supplement your affiliation verification — LumiGap", "Cần bổ sung thông tin xác minh đơn vị công tác — LumiGap"],
+      heading: ["More information required", "Cần bổ sung thông tin xác minh"],
+      body: [
+        "An administrator requested additional clarification or updated documents for your affiliation verification request. Sign in to LumiGap to read the review guidance and submit updated evidence.",
+        "Quản trị viên cần bạn làm rõ hoặc bổ sung minh chứng cho yêu cầu xác minh đơn vị công tác. Vui lòng đăng nhập vào LumiGap để xem hướng dẫn chi tiết và gửi tài liệu cập nhật.",
+      ],
+      cta: ["Review & supplement request", "Xem yêu cầu & bổ sung"],
+      notice: [
+        "For your privacy, detailed evidence instructions and document uploads are kept inside your authenticated LumiGap account.",
+        "Để bảo vệ thông tin cá nhân, hướng dẫn chi tiết và tài liệu minh chứng chỉ hiển thị bên trong tài khoản LumiGap đã đăng nhập.",
+      ],
+    },
+    APPROVED: {
+      subject: ["Your academic affiliation is verified — LumiGap", "Đã xác minh đơn vị công tác của bạn — LumiGap"],
+      heading: ["Academic affiliation verified", "Đã xác minh đơn vị công tác"],
+      body: [
+        "Your institutional affiliation has been verified on LumiGap. Your verified affiliation status is now active on your academic profile.",
+        "Đơn vị công tác của bạn đã được xác minh trên LumiGap. Trạng thái xác minh hiện đã được cập nhật trên hồ sơ học thuật của bạn.",
+      ],
+      cta: ["Open Academic Profile", "Mở Hồ sơ học thuật"],
+    },
+    REJECTED: {
+      subject: ["Update on your affiliation verification request — LumiGap", "Kết quả yêu cầu xác minh đơn vị công tác — LumiGap"],
+      heading: ["Affiliation verification not approved", "Yêu cầu xác minh chưa được chấp nhận"],
+      body: [
+        "Your institutional affiliation verification request could not be approved. Sign in to LumiGap to view the decision details and submit a new request with updated evidence when ready.",
+        "Yêu cầu xác minh đơn vị công tác của bạn chưa được chấp nhận. Vui lòng đăng nhập LumiGap để xem chi tiết quyết định và gửi lại yêu cầu mới với minh chứng cập nhật khi sẵn sàng.",
+      ],
+      cta: ["View decision details", "Xem chi tiết quyết định"],
+      notice: [
+        "For privacy and security, review reasons and submitted documents are viewable only after signing in to LumiGap.",
+        "Để bảo mật thông tin, lý do chi tiết và hồ sơ minh chứng chỉ hiển thị sau khi bạn đăng nhập vào LumiGap.",
+      ],
+    },
+    REVOKED: {
+      subject: ["Academic affiliation verification revoked — LumiGap", "Xác minh đơn vị công tác đã bị thu hồi — LumiGap"],
+      heading: ["Affiliation verification revoked", "Xác minh đơn vị công tác đã bị thu hồi"],
+      body: [
+        "Your institutional affiliation verification is no longer valid. Sign in to LumiGap to review the status and submit updated verification evidence if applicable.",
+        "Xác minh đơn vị công tác của bạn hiện không còn hiệu lực. Vui lòng đăng nhập LumiGap để xem trạng thái và nộp lại minh chứng cập nhật nếu phù hợp.",
+      ],
+      cta: ["Open verification settings", "Mở cài đặt xác minh"],
+    },
   };
-}
 
-async function deliver(message: SecurityMessage): Promise<boolean> {
-  if (env.EMAIL_DELIVERY_MODE === "disabled") return false;
-  if (env.EMAIL_DELIVERY_MODE === "log") {
-    // Security tokens and links must never enter application logs.
-    logger.info({ to: message.to, event: message.event }, "DEV email delivery suppressed; configure SMTP to receive the link");
-    return false;
-  }
-  const transporter = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure: env.SMTP_SECURE,
-    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 30000,
+  const idx = locale === "vi" ? 1 : 0;
+  const spec = copy[input.event];
+
+  return renderTransactionalEmail({
+    locale,
+    kind: "account",
+    eyebrow: locale === "vi" ? "Xác minh hồ sơ học thuật" : "Academic profile verification",
+    subject: spec.subject[idx],
+    heading: spec.heading[idx],
+    greeting: locale === "vi" ? `Xin chào ${safeName},` : `Hi ${safeName},`,
+    paragraphs: [spec.body[idx]],
+    contextRows: input.institutionName
+      ? [{ label: locale === "vi" ? "Đơn vị công tác" : "Institution", value: input.institutionName }]
+      : undefined,
+    cta: {
+      label: spec.cta[idx],
+      url,
+      showFallbackLink: false,
+    },
+    notice: spec.notice ? { text: spec.notice[idx] } : undefined,
+    footer: locale === "vi"
+      ? "Email tự động về trạng thái xác minh hồ sơ học thuật trên LumiGap."
+      : "Automated email about your academic profile verification status on LumiGap.",
   });
-  await transporter.sendMail({
-    from: env.SMTP_FROM,
-    to: message.to,
-    subject: message.subject,
-    text: message.text,
-    ...(message.html ? { html: message.html } : {}),
-    ...(message.attachments ? { attachments: message.attachments } : {}),
-  });
-  return true;
 }
 
 export function resolvePasswordResetOrigin(configuredOrigin: string, nodeEnv: string): string {
-  const parsedOrigin = new URL(configuredOrigin);
-  const isLocalHttp = nodeEnv !== "production"
-    && parsedOrigin.protocol === "http:"
-    && ["localhost", "127.0.0.1", "[::1]"].includes(parsedOrigin.hostname);
-  if (parsedOrigin.protocol !== "https:" && !isLocalHttp) {
-    throw new Error("Password reset links must use HTTPS outside local development");
-  }
-  if (parsedOrigin.username || parsedOrigin.password) {
-    throw new Error("Password reset origin must not contain credentials");
-  }
-  return parsedOrigin.origin;
+  return validatePublicWebOrigin(configuredOrigin, nodeEnv, { strictOriginOnly: false });
 }
 
 export function webOrigin(): string {
-  const configuredOrigin = env.CORS_ORIGIN.split(",")[0]?.trim() || "http://localhost:5173";
-  return resolvePasswordResetOrigin(configuredOrigin, env.NODE_ENV);
+  return getCanonicalWebOrigin();
 }
 
 export const authMailService = {
   sendContributions(email: string, subject: string, content: { text: string; html: string }) {
-    return deliver({ to: email, subject, ...content, event: "contributions", attachments: [{ filename: "lumigap-logo.png", path: LUMIGAP_LOGO_PATH, cid: "lumigap-logo" }] });
+    return sendTransactionalMail({
+      to: email,
+      subject,
+      ...content,
+      event: "contributions",
+      attachments: [LUMIGAP_LOGO_ATTACHMENT],
+      maxAttempts: 1,
+    });
   },
+
+  sendReview(email: string, subject: string, content: { text: string; html: string }) {
+    return sendTransactionalMail({
+      to: email,
+      subject,
+      ...content,
+      event: "review",
+      attachments: [LUMIGAP_LOGO_ATTACHMENT],
+      maxAttempts: 1,
+    });
+  },
+
   sendLecturerVerification(email: string, content: { subject: string; text: string; html: string }) {
-    return deliver({ to: email, ...content, event: "academic_verification_status" });
+    return sendTransactionalMail({
+      to: email,
+      ...content,
+      event: "academic_verification_status",
+      attachments: [LUMIGAP_LOGO_ATTACHMENT],
+      maxAttempts: 1,
+    });
   },
+
   sendMentorship(email: string, subject: string, content: { text: string; html: string }) {
-    return deliver({ to: email, subject, ...content, event: "mentorship", attachments: [{ filename: "lumigap-logo.png", path: LUMIGAP_LOGO_PATH, cid: "lumigap-logo" }] });
+    return sendTransactionalMail({
+      to: email,
+      subject,
+      ...content,
+      event: "mentorship",
+      attachments: [LUMIGAP_LOGO_ATTACHMENT],
+      maxAttempts: 1,
+    });
   },
-  sendAcademicVerificationStatus(email: string) {
-    return deliver({ to: email, event: "academic_verification_status", subject: "Your LumiGap Lecturer verification status", text: "Your Lecturer verification request has been updated. Sign in to LumiGap and open Academic Profile to view its status and review message." });
+
+  /** Legacy helper retained for compatibility; routes through branded renderer with CID logo. */
+  sendAcademicVerificationStatus(
+    email: string,
+    options: { name?: string; locale?: MailLocale } = {},
+  ) {
+    if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
+    const locale = normalizeLocale(options.locale, "vi");
+    const rendered = buildAffiliationStatusContent({
+      event: "SUBMITTED",
+      name: options.name,
+      locale,
+    });
+    return sendTransactionalMail({
+      to: email,
+      event: "academic_verification_status",
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+      attachments: rendered.attachments,
+    });
   },
-  sendAffiliationStatus(email: string) {
-    const url = new URL("/settings/academic", webOrigin());
-    return deliver({ to: email, event: "affiliation_status", subject: "Your LumiGap affiliation verification status", text: `Your affiliation request has been updated. Sign in to view its status and review message: ${url.toString()}` });
+
+  sendAffiliationStatus(
+    email: string,
+    options: {
+      event?: AffiliationMailEvent;
+      name?: string;
+      institutionName?: string;
+      locale?: MailLocale;
+    } = {},
+  ) {
+    if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
+    const rendered = buildAffiliationStatusContent({
+      event: options.event ?? "SUBMITTED",
+      name: options.name,
+      institutionName: options.institutionName,
+      locale: normalizeLocale(options.locale, "vi"),
+    });
+    return sendTransactionalMail({
+      to: email,
+      event: "affiliation_status",
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+      attachments: rendered.attachments,
+    });
   },
-  sendEmailVerification(email: string, token: string) {
+
+  sendEmailVerification(email: string, token: string, options: { name?: string; locale?: MailLocale } = {}) {
     // Disabled delivery must not build a security link or require a public origin.
     if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
-    const url = new URL("/verify-email", webOrigin());
-    url.searchParams.set("token", token);
-    return deliver({
+    const url = emailUrls.verifyEmail(token);
+    const content = buildEmailVerificationContent(options.name ?? "", url, {
+      locale: normalizeLocale(options.locale, "vi"),
+      ttlHours: EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
+    });
+    return sendTransactionalMail({
       to: email,
       event: "email_verification",
-      subject: "Verify your LumiGap email",
-      text: `Verify your LumiGap email by opening this link within 24 hours: ${url.toString()}`,
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
+      attachments: content.attachments,
     });
   },
 
-  sendCopyrightVerification(email: string, token: string, claimId: string) {
-    const url = new URL("/copyright/verify", webOrigin());
-    url.searchParams.set("token", token);
-    url.searchParams.set("claim", claimId);
-    return deliver({
+  sendWelcomeEmail(email: string, name: string, locale: MailLocale = "vi") {
+    if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
+    const url = emailUrls.onboardingAcademicProfile();
+    const content = buildWelcomeEmailContent(name, url, { locale: normalizeLocale(locale, "vi") });
+    return sendTransactionalMail({
+      to: email,
+      event: "welcome",
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
+      attachments: content.attachments,
+    });
+  },
+
+  sendCopyrightVerification(
+    email: string,
+    token: string,
+    claimId: string,
+    options: { claimantName?: string; expiresInMinutes?: number; locale?: MailLocale } = {},
+  ) {
+    if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
+    const url = emailUrls.copyrightVerify(token, claimId);
+    const content = buildCopyrightVerificationContent({
+      claimantName: options.claimantName,
+      verifyUrl: url,
+      expiresInMinutes: options.expiresInMinutes ?? env.FORUM_COPYRIGHT_EMAIL_VERIFICATION_MINUTES,
+      locale: normalizeLocale(options.locale, "vi"),
+    });
+    return sendTransactionalMail({
       to: email,
       event: "copyright_claim_verification",
-      subject: "Verify your LumiGap copyright claim",
-      text: `Verify your copyright claim by opening this link within the configured verification window: ${url.toString()}`,
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
+      attachments: content.attachments,
     });
   },
 
-  sendPasswordReset(email: string, name: string, token: string) {
-    const url = new URL("/reset-password", webOrigin());
-    url.searchParams.set("token", token);
-    const content = buildPasswordResetContent(name, url.toString());
-    return deliver({
+  sendPasswordReset(
+    email: string,
+    name: string,
+    token: string,
+    options: { locale?: MailLocale; ttlMinutes?: number } = {},
+  ) {
+    if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
+    const url = emailUrls.resetPassword(token);
+    const content = buildPasswordResetContent(name, url, {
+      locale: normalizeLocale(options.locale, "vi"),
+      ttlMinutes: options.ttlMinutes ?? PASSWORD_RESET_TOKEN_TTL_MINUTES,
+    });
+    return sendTransactionalMail({
       to: email,
       event: "password_reset",
-      subject: "Reset your LumiGap password",
-      ...content,
-      attachments: [{ filename: "lumigap-logo.png", path: LUMIGAP_LOGO_PATH, cid: "lumigap-logo" }],
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
+      attachments: content.attachments,
     });
   },
 };

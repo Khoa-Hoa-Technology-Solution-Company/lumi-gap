@@ -36,7 +36,7 @@ describe.skipIf(!enabled).sequential("registration failure recovery with Postgre
     expect(result.verificationEmailDelivery).toBe("DISABLED"); expect(result.tokens.accessToken).toBeTruthy(); expect(result.user.emailVerifiedAt).toBeUndefined();
     const linked = await db.userEmail.findUniqueOrThrow({ where: { normalizedEmail: body.email } });
     expect(linked.verifiedAt).toBeNull(); expect(await db.emailVerificationToken.count({ where: { userId: linked.userId, consumedAt: null } })).toBe(1);
-    await expect(authService.resendEmailVerification(body.email)).resolves.toBeUndefined();
+    await expect(authService.resendEmailVerification(body.email)).resolves.toMatchObject({ accepted: true });
     expect((await authService.login({ email: body.email, password })).user.id).toBe(result.user.id);
   });
   it("reports mail failure separately after account creation and allows login/resend without creating a duplicate", async () => {

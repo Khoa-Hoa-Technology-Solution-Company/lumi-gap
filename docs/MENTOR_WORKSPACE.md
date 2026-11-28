@@ -1,5 +1,55 @@
 # Mentor Workspace
 
+## Project directory and global work queue (2026-11-28)
+
+The Work Queue remains task-focused. The Mentored Projects directory shows the
+team, leader and size, field, actual mentoring role, stage/status and last update.
+Active teams consistently use **Open team** as the primary action;
+archived/completed teams retain **View team**. **Team chat** appears as a lightweight
+secondary action only when `canChat` is explicitly true and the team is active.
+
+Each directory row contains one contextual link for its actionable count. A
+separate waiting link remains visible even when actionable work is also present;
+overdue information is shown separately. Both links reuse the guarded
+`openWorkWithFilter` navigation and canonical Work Queue, with project and status
+encoded in the URL. The queue displays a removable project filter; removing it
+preserves search, work type, status and sort while resetting pagination. Existing
+project, review, draft and return routes remain unchanged.
+
+Directory facet counts come from the server, never the current page length.
+`ATTENTION` still means `pendingCount > 0`. `NO_PENDING` still means
+`pendingCount = 0`, including teams waiting for a reply. Its label is **No action
+needed from you / Chưa cần bạn xử lý**, not an assertion that all workflow has
+ended. Waiting teams retain their distinct waiting summary.
+
+All counters still use `mentor-workspace.service.ts`'s existing projection. No
+task records, independent counters, queue, schema or authorization rules were
+added. Advanced work filters stay collapsed for a simple project-scoped queue;
+the visible project filter supplies context without repeating its selector.
+
+Visual verification used the existing ignored lifecycle QA harness and real API
+routes on a disposable local PostgreSQL database: desktop and 390×844 mobile,
+Vietnamese/English, light/dark, actionable and waiting links, and removing project
+scope. The normal development database and production were not modified.
+
+Verification for this refinement:
+
+- 102 web tests passed across workspace, navigation, team overview and review
+  lifecycle suites. This includes zero/one/multiple work items, simultaneous
+  actionable/waiting states, scoped navigation, draft protection and explicit chat
+  permission. The directory interaction case allows extra time for loaded machines.
+- 36 isolated backend tests passed, with the interactive-only test skipped in the
+  automated run. The separate real-API browser audit run passed all 17 tests,
+  including its interactive fixture scenario.
+- Web production build, its TypeScript check and bundle budgets passed. Targeted
+  ESLint and diff whitespace checks passed.
+- The whole-repository locale suite currently has two failures outside this
+  refinement: an existing `Unassigned mentor` key mismatch and missing static
+  source-text translations across other in-progress profile/contribution screens.
+  The workspace-specific Vietnamese key/placeholder regression passed.
+
+No automatic commit, push or deployment was performed.
+
 > **2026-11-16 update:** [Version-scoped mentor review access and verification report](MENTOR_REVIEW_SCOPED_ACCESS.md) is the current behavior. New student deliveries atomically create a canonical review request and a grant for its pinned version; they no longer require broad `SUBMISSIONS_VIEW` plus manual sharing. Proven historical deliveries use the authorized recovery entry. The manual-sharing/blocker notes and earlier test counts below are retained as historical context and are superseded by that report.
 
 Implemented locally in `D:\lumi-gap` on 2026-11-14. No commit, push, or production deployment is part of this task.

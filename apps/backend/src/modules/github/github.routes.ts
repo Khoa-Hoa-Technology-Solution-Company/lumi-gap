@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth } from "../../common/middleware/auth.js";
+import { requireVerifiedAuth as requireAuth } from "../../common/middleware/auth.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { validate } from "../../common/middleware/validate.js";
 import { githubCompleteSchema, githubCreateRepoSchema, githubInitializeRepoSchema, githubPageSchema, githubRequestSchema, githubStartSchema } from "./github.schema.js";

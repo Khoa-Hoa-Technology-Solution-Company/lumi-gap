@@ -17,6 +17,7 @@ import { notificationQueue } from "../infrastructure/queue.js";
 import { deliverProjectInvitationEmail, recoverProjectInvitationEmails } from "../modules/projects/project-invitation-delivery.js";
 import { canDeliverWorkspaceNotification } from "../modules/projects/workspace-notification-access.js";
 import { deliverContributionsEmail } from "../modules/projects/contributions-mail.service.js";
+import { deliverReviewEmail } from "../modules/reviews/review-mail.service.js";
 import { trendFollowService } from "../modules/trends/trend-follow.service.js";
 import { trendService } from "../modules/trends/trend.service.js";
 import { env } from "../config/env.js";
@@ -55,9 +56,16 @@ async function sendPush(notificationId: string): Promise<void> {
     return;
   }
   if (notification.emailStatus === "PENDING") {
-    if (notification.eventKey?.startsWith("CONTRIBUTIONS:")) await deliverContributionsEmail(notification.id);
-    if (notification.eventKey?.startsWith("LECTURER_VERIFICATION_")) await deliverLecturerVerificationEmail(notification.id);
-    else if (notification.eventKey?.startsWith("MENTORSHIP_")) await deliverMentorshipEmail(notification.id);
+    const key = notification.eventKey ?? "";
+    if (key.startsWith("CONTRIBUTIONS:")) {
+      await deliverContributionsEmail(notification.id);
+    } else if (key.startsWith("LECTURER_VERIFICATION_")) {
+      await deliverLecturerVerificationEmail(notification.id);
+    } else if (key.startsWith("MENTORSHIP_")) {
+      await deliverMentorshipEmail(notification.id);
+    } else if (key.startsWith("REVIEW_") || key.startsWith("MENTOR_REVIEW_") || key.startsWith("REVISION_")) {
+      await deliverReviewEmail(notification.id);
+    }
   }
   if (notification.pushSentAt) return;
   if (!await canDeliverWorkspaceNotification(notification)) {

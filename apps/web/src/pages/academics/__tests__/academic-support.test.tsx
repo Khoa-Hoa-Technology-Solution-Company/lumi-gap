@@ -380,7 +380,7 @@ it('opens a compact invitation with the frozen summary and accepts directly once
   const accepted={...briefInvitation,status:'ACCEPTED',actions:{accept:false,decline:false,cancel:false,end:false,openProject:true}};
   mocks.requestDetail.mockResolvedValue(accepted); mocks.mine.mockResolvedValue({requests:[],relationships:[],counts:{incoming:0,active:1,pending:0},requestMeta:meta,relationshipMeta:meta}); await act(async()=>finish(accepted)); await tick();
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain('supervisor.accepted');
-  expect([...document.querySelectorAll('a')].some(link=>link.textContent==='Open project' && link.getAttribute('href')?.includes('mentor-workspace'))).toBe(true);
+  expect([...document.querySelectorAll('a')].some(link=>link.textContent==='Open Mentoring Workspace' && link.getAttribute('href')?.includes('mentor-workspace'))).toBe(true);
 });
 it('refreshes a cancelled invitation before permitting consent and shows its current state',async()=>{
   provideBrief(); mocks.requestDetail.mockResolvedValue({...briefInvitation,status:'CANCELED_BY_PROJECT',actions:{accept:false,decline:false,cancel:false,end:false,openProject:false}});
@@ -408,6 +408,6 @@ it('filters by specialization and technology on the backend without inventing a 
 });
 it('loads matching evidence only after a member requests it and never sends an invitation', async () => {
   mocks.mentorEvidence.mockResolvedValue({ method:'STRUCTURED_TERMS_V1',profileVisible:true,verifiedLecturer:true,topics:[],methodologies:[],mentoringNeeds:[],publications:[],identities:[],missing:['No matching evidence available.'],requestedTopics:[],requestedMethodologies:[] });
-  await mountMentorFinder(); expect(mocks.mentorEvidence).not.toHaveBeenCalled(); await click('View matching evidence');
-  expect(mocks.mentorEvidence).toHaveBeenCalledWith('project','mentor-0'); expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Review declared expertise'); expect(mocks.request).not.toHaveBeenCalled();
+  await mountMentorFinder(); expect(mocks.mentorEvidence).not.toHaveBeenCalled(); await click('Assess & prepare');
+  expect(mocks.mentorEvidence).toHaveBeenCalledWith('project','mentor-0','en'); expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Lecturer 1'); expect(document.querySelector('[role="dialog"]')?.textContent).toContain('No matching evidence available.'); expect(mocks.request).not.toHaveBeenCalled();
 });

@@ -9,9 +9,29 @@ import { manuscriptsApi } from "./manuscripts.api";
 import { ManuscriptGithubClient, validateRepository, type RepositoryFile, type RepositoryHead } from "./manuscript-github-client";
 import { GithubConnectionFields, useGithubConnection, useGithubDialogOpen } from "./github-connection";
 
-export function ManuscriptGithub({ project, manuscript, prepare }: { project: string; manuscript?: string; prepare?: () => Promise<{ files: RepositoryFile[] }> }) {
+export function ManuscriptGithub({
+  project,
+  manuscript,
+  prepare,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+}: {
+  project: string;
+  manuscript?: string;
+  prepare?: () => Promise<{ files: RepositoryFile[] }>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+}) {
   const { t } = useI18n(), navigate = useNavigate();
-  const [open, setOpen] = useGithubDialogOpen(), [repository, setRepository] = useState(""), [branch, setBranch] = useState("main"), [target, setTarget] = useState(`lumigap/source-${Date.now()}`);
+  const [oauthOpen, setOauthOpen] = useGithubDialogOpen();
+  const open = (controlledOpen ?? false) || oauthOpen;
+  const setOpen = (next: boolean) => {
+    setOauthOpen(next);
+    onOpenChange?.(next);
+  };
+  const [repository, setRepository] = useState(""), [branch, setBranch] = useState("main"), [target, setTarget] = useState(`lumigap/source-${Date.now()}`);
   const [title, setTitle] = useState(""), [main, setMain] = useState("");
   const [error, setError] = useState(""), [transferBusy, setBusy] = useState(false), [connectionBusy, setConnectionBusy] = useState(false), [progress, setProgress] = useState("");
   const busy = transferBusy || connectionBusy;
@@ -30,7 +50,7 @@ export function ManuscriptGithub({ project, manuscript, prepare }: { project: st
   };
   const report = (done: number, total: number) => setProgress(`${done} / ${total}`);
   return <Dialog open={open} onOpenChange={next => { if (!busy) { setOpen(next); if (!next) { abort.current?.abort(); setPlan(undefined); setResult(undefined); } } }}>
-    <DialogTrigger asChild><Button className="writing-github-trigger" variant="outline" size="sm" aria-label="GitHub" title="GitHub"><Github className="h-4 w-4" aria-hidden="true" /><span>GitHub</span></Button></DialogTrigger>
+    {!hideTrigger ? <DialogTrigger asChild><Button className="writing-github-trigger" variant="outline" size="sm" aria-label="GitHub" title="GitHub"><Github className="h-4 w-4" aria-hidden="true" /><span>GitHub</span></Button></DialogTrigger> : null}
     <DialogContent closeLabel={t("Close")} showClose={!busy} data-no-i18n onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }}>
       <DialogHeader><DialogTitle>{t("GitHub source sync")}</DialogTitle><DialogDescription>{t("Import a repository as a new draft, or publish a saved source version to a branch. Existing remote files are not deleted.")}</DialogDescription></DialogHeader>
       <div className="writing-create-form"><fieldset disabled={busy}>

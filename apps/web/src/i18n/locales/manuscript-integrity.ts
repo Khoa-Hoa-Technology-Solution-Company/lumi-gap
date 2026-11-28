@@ -73,10 +73,27 @@ const vi: Record<string, string> = {
   "CITATION_AUDIT": "Kiểm tra trích dẫn", "AI_DECLARATION": "Khai báo AI", "RIGHTS_DECLARATION": "Tuyên bố quyền", "POLICY": "Quy tắc nộp bài", "READINESS_REPORT": "Báo cáo trước khi nộp",
   "UNDEFINED_CITATION": "Khóa trích dẫn chưa có tài liệu", "DUPLICATE_IDENTIFIER": "Trùng mã tài liệu tham khảo", "INCOMPLETE_METADATA": "Thiếu thông tin thư mục", "DOI_FORMAT": "Cần kiểm tra định dạng DOI", "DOI_METADATA_MISMATCH": "Metadata của DOI chưa khớp", "SOURCE_RETRACTED": "Nguồn có cảnh báo thu hồi", "SOURCE_CORRECTED": "Nguồn có thông tin đính chính", "UNABLE_TO_VERIFY": "Chưa xác minh được nguồn", "BIBLIOGRAPHY_UNAVAILABLE": "Không tìm thấy tệp thư mục", "INPUT_UNAVAILABLE": "Không tìm thấy tệp được liên kết", "DYNAMIC_TEX": "Cần xem lại macro LaTeX", "BIBTEX_MACRO": "Cần xem lại macro thư mục", "BIBLIOGRAPHY_SYNTAX": "Cần xem lại cú pháp thư mục", "ANALYSIS_LIMIT": "Đã tới giới hạn kiểm tra", "MAIN_FILE_UNAVAILABLE": "Chưa xác định được tệp chính", "RETRACTED": "Có cảnh báo thu hồi", "CORRECTED": "Có thông tin đính chính", "UNKNOWN": "Chưa xác định tình trạng nguồn",
   "These checks record evidence and human accountability for a specific snapshot. They do not certify scientific correctness, ethical compliance, legal ownership, plagiarism-free work or absence of undisclosed AI use.": "Các kiểm tra ghi nhận bằng chứng và trách nhiệm con người cho một snapshot cụ thể. Chúng không chứng nhận tính đúng đắn khoa học, đạo đức, quyền sở hữu pháp lý, không đạo văn hay không dùng AI chưa khai báo.",
+  "Author ORCID identity context": "Thông tin ngữ cảnh ORCID của tác giả",
+  "ORCID is optional contextual identity evidence, never an integrity score or submission requirement.": "ORCID là bằng chứng ngữ cảnh định danh học thuật tùy chọn, không phải điểm liêm chính và không phải điều kiện bắt buộc để nộp bài.",
+  "Authenticated ORCID iD shared on this snapshot with author consent.": "ORCID iD đã xác thực được tác giả đồng ý chia sẻ cho phiên bản bản thảo này.",
+  "Authenticated ORCID iD was recorded on this snapshot, but the author's connected ORCID has since changed or been disconnected.": "Phiên bản này từng ghi nhận ORCID iD đã xác thực, nhưng liên kết ORCID hiện tại của tác giả đã thay đổi hoặc ngắt kết nối.",
+  "ORCID iD was manually declared on this manuscript and was not verified via ORCID OAuth.": "ORCID iD được khai báo thủ công trên bản thảo này và chưa được xác thực qua ORCID OAuth.",
+  "Author has a connected ORCID account, but has not authorized sharing it on this manuscript.": "Tác giả đã kết nối tài khoản ORCID nhưng chưa ủy quyền chia sẻ trên bản thảo này.",
+  "No ORCID connected. ORCID is optional and does not restrict submission eligibility.": "Chưa kết nối ORCID. ORCID là tùy chọn và không ảnh hưởng điều kiện nộp bài.",
+  "orcidEvidence.AUTHENTICATED_SHARED": "ORCID đã xác thực & chia sẻ",
+  "orcidEvidence.MANUALLY_DECLARED": "ORCID tự khai báo",
+  "orcidEvidence.CONNECTED_NOT_SHARED": "Đã kết nối (chưa chia sẻ)",
+  "orcidEvidence.NOT_CONNECTED": "Chưa kết nối ORCID",
+  "orcidEvidence.CHANGED_SINCE_SNAPSHOT": "Thay đổi sau snapshot",
 };
 // Domain enums are scoped so they cannot rename existing workflow labels elsewhere.
 export const manuscriptIntegrityVi = Object.fromEntries(Object.entries(vi).map(([key, value]) => [/^[A-Z][A-Z_]+$/.test(key) ? `integrity.${key}` : key, value]));
 const englishEnums: Record<string, string> = {
+  "orcidEvidence.AUTHENTICATED_SHARED": "Authenticated & shared",
+  "orcidEvidence.MANUALLY_DECLARED": "Manually declared",
+  "orcidEvidence.CONNECTED_NOT_SHARED": "Connected (not shared)",
+  "orcidEvidence.NOT_CONNECTED": "Not connected",
+  "orcidEvidence.CHANGED_SINCE_SNAPSHOT": "Changed since snapshot",
   LANGUAGE: "Language and grammar", TRANSLATION: "Translation", LATEX_DEBUGGING: "LaTeX debugging", STRUCTURE: "Structure suggestions", LITERATURE_DISCOVERY: "Literature discovery", CITATION_SUGGESTIONS: "Citation suggestions", DRAFT_TEXT: "Draft writing assistance", DATA_ANALYSIS: "Data analysis assistance", OTHER: "Other assistance",
   INDIVIDUAL_AUTHORS: "Individual authors", JOINT_CLAIM: "Joint rights claim", INSTITUTIONAL_AGREEMENT: "Institutional agreement", EMPLOYMENT: "Employment or commissioned work", LICENSE_OR_ASSIGNMENT: "License or assignment", UNDETERMINED: "Undetermined",
   CITATIONS: "Citations", AI: "AI disclosure", AUTHORSHIP: "Authorship", RIGHTS: "Manuscript rights", MENTORSHIP: "Mentorship", CASES: "Integrity cases", SNAPSHOT: "Manuscript snapshot",

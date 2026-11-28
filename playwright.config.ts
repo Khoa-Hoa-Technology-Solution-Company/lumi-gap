@@ -19,7 +19,12 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      use: {
+        ...devices["Desktop Chrome"],
+        ...(process.env.E2E_CHROME_CHANNEL
+          ? { channel: process.env.E2E_CHROME_CHANNEL as "chrome" | "msedge" }
+          : {}),
+      },
     },
   ],
   outputDir: "test-results/e2e",

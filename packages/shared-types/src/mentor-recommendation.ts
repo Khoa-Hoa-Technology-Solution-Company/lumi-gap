@@ -268,6 +268,37 @@ export interface MentorUncertaintyItem {
   message: string;
 }
 
+export interface MentorCollaborationApproach {
+  text: string;
+  needIds: string[];
+  evidenceIds: string[];
+}
+
+export interface MentorProposedSupportRequest {
+  needId: string;
+  requestedSupport: string;
+  evidenceIds: string[];
+  requiresConfirmation: true;
+}
+
+export interface MentorPreparationItem {
+  artifact: string;
+  purpose: string;
+  relatedNeedIds: string[];
+}
+
+export interface MentorCriticalDiscussionQuestion {
+  question: string;
+  reason: string;
+  relatedNeedIds: string[];
+  relatedUncertaintyCodes: string[];
+}
+
+export interface MentorInvitationBriefSuggestion {
+  text: string;
+  requiresUserReview: true;
+}
+
 export interface ValidatedMentorAiExplanation {
   summary: string;
   needNotes: Array<{
@@ -277,6 +308,14 @@ export interface ValidatedMentorAiExplanation {
   }>;
   discussionQuestions: string[];
   uncertainties: string[];
+  /** Structured decision-preparation workspace sections (v2+). */
+  collaborationApproach?: MentorCollaborationApproach;
+  proposedSupportRequests?: MentorProposedSupportRequest[];
+  preparationItems?: MentorPreparationItem[];
+  criticalQuestions?: MentorCriticalDiscussionQuestion[];
+  invitationBrief?: MentorInvitationBriefSuggestion;
+  /** Hash binding this preparation output to actor/project/lecturer/needs/evidence context. */
+  contextHash?: string;
   validated: true;
   source: "AI_VALIDATED" | "DETERMINISTIC_TEMPLATE";
   fallbackReason?: string;

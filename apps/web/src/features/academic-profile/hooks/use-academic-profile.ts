@@ -70,8 +70,82 @@ export function useCompleteOrcidConnection() {
 export function useDisconnectOrcid() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: academicProfileApi.disconnectOrcid,
-    onSuccess: () => refreshAcademicIdentityQueries(queryClient),
+    mutationFn: (options?: { removeImportedRecords?: boolean }) =>
+      academicProfileApi.disconnectOrcid(options),
+    onSuccess: () => {
+      refreshAcademicIdentityQueries(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["academic-profile", "orcid-sync"] });
+    },
+  });
+}
+
+export function useOrcidSyncStatus(enabled = true) {
+  return useQuery({
+    queryKey: ["academic-profile", "orcid-sync"],
+    queryFn: ({ signal }) => academicProfileApi.orcidSyncStatus(signal),
+    enabled,
+    retry: false,
+  });
+}
+
+export function useOrcidImportPreview(enabled = false) {
+  return useQuery({
+    queryKey: ["academic-profile", "orcid-import-preview"],
+    queryFn: ({ signal }) => academicProfileApi.orcidImportPreview(signal),
+    enabled,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+export function useConfirmOrcidImport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: academicProfileApi.orcidConfirmImport,
+    onSuccess: () => {
+      refreshAcademicIdentityQueries(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["academic-profile", "orcid-sync"] });
+      queryClient.invalidateQueries({ queryKey: ["current-user"] });
+    },
+  });
+}
+
+export function useRefreshOrcid() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: academicProfileApi.orcidRefresh,
+    onSuccess: () => {
+      refreshAcademicIdentityQueries(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["academic-profile", "orcid-sync"] });
+    },
+  });
+}
+
+export function useUpdateOrcidRecordVisibility() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      recordId,
+      visibility,
+    }: {
+      recordId: string;
+      visibility: "PUBLIC" | "REGISTERED_USERS" | "PRIVATE";
+    }) => academicProfileApi.updateOrcidRecordVisibility(recordId, visibility),
+    onSuccess: () => {
+      refreshAcademicIdentityQueries(queryClient);
+    },
+  });
+}
+
+export function useRemoveOrcidRecord() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (recordId: string) => academicProfileApi.removeOrcidRecord(recordId),
+    onSuccess: () => {
+      refreshAcademicIdentityQueries(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["academic-profile", "orcid-sync"] });
+    },
   });
 }
 
@@ -115,12 +189,14 @@ export function useRequestAcademicVerification() {
 }
 export function useSubmitLecturerVerification() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (input: Parameters<typeof academicProfileApi.submitLecturerVerification>[0]) => academicProfileApi.submitLecturerVerification(input), onSuccess: () => {
-    void queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
-    void queryClient.invalidateQueries({ queryKey: ["academic-profile", "verification-status"] });
-  }, onError: error => {
-    if ((error as { response?: { status?: number } }).response?.status === 409) void queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
-  } });
+  return useMutation({
+    mutationFn: (input: Parameters<typeof academicProfileApi.submitLecturerVerification>[0]) => academicProfileApi.submitLecturerVerification(input), onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
+      void queryClient.invalidateQueries({ queryKey: ["academic-profile", "verification-status"] });
+    }, onError: error => {
+      if ((error as { response?: { status?: number } }).response?.status === 409) void queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
+    }
+  });
 }
 export function useAcademicVerificationStatus(enabled = true) {
   return useQuery({ queryKey: ["academic-profile", "verification-status"], queryFn: () => academicProfileApi.verificationStatus(), enabled, refetchInterval: 30000 });
@@ -338,5 +414,5 @@ export function useRevokeAcademicVerification() {
 }
 
 export function useOrcidAvailability(enabled = true) {
-  return useQuery({ queryKey: ["academic-profile", "orcid-availability"], queryFn: academicProfileApi.orcidAvailability, enabled, retry: false });
+  return useQuery({ queryKey: ["academic-profile", "orcid-availability"], queryFn: academicProfileApi.orcidAvailability, enabled, retry: false, staleTime: 0, refetchOnWindowFocus: true });
 }

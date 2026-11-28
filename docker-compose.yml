@@ -21,6 +21,7 @@ x-backend-common: &backend-common
     JWT_PRIVATE_KEY_PATH: /run/secrets/jwt-private.pem
     JWT_PUBLIC_KEY_PATH: /run/secrets/jwt-public.pem
     CORS_ORIGIN: http://localhost:${WEB_PORT:-8080},http://localhost:3000
+    PUBLIC_WEB_ORIGIN: ${PUBLIC_WEB_ORIGIN:-http://localhost:8080}
     GOOGLE_CALLBACK_URL: http://localhost:${API_PORT:-4000}/api/v1/auth/google/callback
   depends_on: &backend-dependencies
     migrate:

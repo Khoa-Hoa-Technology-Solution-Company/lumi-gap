@@ -88,22 +88,22 @@ export function extractKeysFromBib(bibContent?: string): Set<string> {
   return keys;
 }
 
-function screeningLabel(status?: string) {
-  if (status === "INCLUDED") return "Đã chọn";
-  if (status === "EXCLUDED") return "Đã loại";
-  if (status === "BACKGROUND") return "Tài liệu nền";
-  if (status === "NEEDS_RESOLUTION" || status === "CONSENSUS_REQUIRED" || status === "CONSENSUS_IN_PROGRESS" || status === "ADJUDICATING") return "Cần thống nhất";
-  return "Chưa quyết định";
+function screeningLabel(status: string | undefined, isVi: boolean) {
+  if (status === "INCLUDED") return isVi ? "Đã chọn" : "Selected";
+  if (status === "EXCLUDED") return isVi ? "Đã loại" : "Excluded";
+  if (status === "BACKGROUND") return isVi ? "Tài liệu nền" : "Background";
+  if (status === "NEEDS_RESOLUTION" || status === "CONSENSUS_REQUIRED" || status === "CONSENSUS_IN_PROGRESS" || status === "ADJUDICATING") return isVi ? "Cần thống nhất" : "Needs consensus";
+  return isVi ? "Chưa quyết định" : "Undecided";
 }
 
-function evidenceLabel(ref: ManuscriptReference) {
+function evidenceLabel(ref: ManuscriptReference, isVi: boolean) {
   const status = ref.evidenceStatus ?? "NOT_STARTED";
   const count = ref.extractionCount ?? 0;
   const verified = ref.verifiedCount ?? 0;
-  if (status === "COMPLETED") return `Bằng chứng: Đã đối chiếu (${verified}/${count})`;
-  if (status === "AI_SUGGESTED") return `Bằng chứng: AI gợi ý · Cần kiểm chứng (${count})`;
-  if (status === "IN_PROGRESS") return `Bằng chứng: Đang phân tích (${count})`;
-  return "Bằng chứng: Chưa phân tích";
+  if (status === "COMPLETED") return isVi ? `Bằng chứng: Đã đối chiếu (${verified}/${count})` : `Evidence: Verified (${verified}/${count})`;
+  if (status === "AI_SUGGESTED") return isVi ? `Bằng chứng: AI gợi ý · Cần kiểm chứng (${count})` : `Evidence: AI suggested · Needs verification (${count})`;
+  if (status === "IN_PROGRESS") return isVi ? `Bằng chứng: Đang phân tích (${count})` : `Evidence: In progress (${count})`;
+  return isVi ? "Bằng chứng: Chưa phân tích" : "Evidence: Not analyzed";
 }
 
 export function ManuscriptCitationPicker({
@@ -133,7 +133,8 @@ export function ManuscriptCitationPicker({
   busy: boolean;
   onInsert: (paperId: string, command: string) => Promise<boolean | void>;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language !== "en";
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"ALL" | "SELECTED" | "CITED">("ALL");
   const [command, setCommand] = useState<string>("\\cite");
@@ -153,14 +154,25 @@ export function ManuscriptCitationPicker({
 
   const selectedCount = references.filter(r => r.screeningStatus === "INCLUDED").length;
   const citedCount = references.filter(r => r.inBib || bibKeys.has(r.citationKey) || citedKeys.has(r.citationKey)).length;
+  const setupWarning = bibSetup.warning
+    ? isVi
+      ? bibSetup.warning
+      : bibSetup.mode === "manual"
+        ? "This manuscript uses a manual \\begin{thebibliography} environment. LumiGap still saves BibTeX entries into references.bib without overwriting your preamble; to compile automatically from references.bib, replace it with \\bibliographystyle{plain} and \\bibliography{references}."
+        : "The LaTeX file does not declare \\bibliography{references} or \\printbibliography yet. LumiGap still inserts \\cite{...} and updates references.bib safely without altering your preamble."
+    : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel="Đóng" className="writing-citation-picker-dialog" data-no-i18n>
+      <DialogContent closeLabel={isVi ? "Đóng" : "Close"} className="writing-citation-picker-dialog" data-no-i18n>
         <div className="writing-citation-picker-header">
-          <DialogTitle>Trích dẫn tài liệu</DialogTitle>
+          <DialogTitle>{isVi ? "Trích dẫn tài liệu" : "Cite literature"}</DialogTitle>
           <DialogDescription>
-            Chọn tài liệu từ Thư viện đề tài để chèn lệnh trích dẫn LaTeX tại vị trí con trỏ và tự động đồng bộ mục BibTeX vào <code>{bibSetup.bibFiles[0] ?? "references.bib"}</code>.
+            {isVi ? (
+              <>Chọn tài liệu từ Thư viện đề tài để chèn lệnh trích dẫn LaTeX tại vị trí con trỏ và tự động đồng bộ mục BibTeX vào <code>{bibSetup.bibFiles[0] ?? "references.bib"}</code>.</>
+            ) : (
+              <>Choose a paper from the Project Library to insert a LaTeX citation at the cursor and sync its BibTeX entry into <code>{bibSetup.bibFiles[0] ?? "references.bib"}</code>.</>
+            )}
           </DialogDescription>
         </div>
 
@@ -168,15 +180,15 @@ export function ManuscriptCitationPicker({
           <div className="writing-citation-search-wrap">
             <Search className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
             <Input
-              aria-label="Tìm tên bài báo, tác giả hoặc DOI..."
-              placeholder="Tìm tên bài báo, tác giả hoặc DOI..."
+              aria-label={isVi ? "Tìm tên bài báo, tác giả hoặc DOI..." : "Search paper title, authors, or DOI..."}
+              placeholder={isVi ? "Tìm tên bài báo, tác giả hoặc DOI..." : "Search paper title, authors, or DOI..."}
               value={query}
               onChange={e => setQuery(e.target.value)}
             />
           </div>
 
           <div className="writing-citation-filter-bar">
-            <div className="writing-citation-tabs" role="tablist" aria-label="Bộ lọc tài liệu trích dẫn">
+            <div className="writing-citation-tabs" role="tablist" aria-label={isVi ? "Bộ lọc tài liệu trích dẫn" : "Citation literature filter"}>
               <button
                 type="button"
                 role="tab"
@@ -184,7 +196,7 @@ export function ManuscriptCitationPicker({
                 className={`writing-citation-tab ${tab === "ALL" ? "is-active" : ""}`}
                 onClick={() => setTab("ALL")}
               >
-                <span>Tất cả tài liệu</span>
+                <span>{isVi ? "Tất cả tài liệu" : "All papers"}</span>
                 <small>{references.length}</small>
               </button>
               <button
@@ -194,7 +206,7 @@ export function ManuscriptCitationPicker({
                 className={`writing-citation-tab ${tab === "SELECTED" ? "is-active" : ""}`}
                 onClick={() => setTab("SELECTED")}
               >
-                <span>Bài đã chọn</span>
+                <span>{isVi ? "Bài đã chọn" : "Selected"}</span>
                 <small>{selectedCount}</small>
               </button>
               <button
@@ -204,15 +216,15 @@ export function ManuscriptCitationPicker({
                 className={`writing-citation-tab ${tab === "CITED" ? "is-active" : ""}`}
                 onClick={() => setTab("CITED")}
               >
-                <span>Đã trích dẫn trong bản thảo này</span>
+                <span>{isVi ? "Đã trích dẫn trong bản thảo này" : "Cited in this manuscript"}</span>
                 <small>{citedCount}</small>
               </button>
             </div>
 
             {bibSetup.supportedCommands.length > 1 && (
               <label className="writing-citation-cmd-select">
-                <span>Lệnh LaTeX:</span>
-                <select aria-label="Lệnh trích dẫn LaTeX" value={command} onChange={e => setCommand(e.target.value)}>
+                <span>{isVi ? "Lệnh LaTeX:" : "LaTeX command:"}</span>
+                <select aria-label={isVi ? "Lệnh trích dẫn LaTeX" : "LaTeX citation command"} value={command} onChange={e => setCommand(e.target.value)}>
                   {bibSetup.supportedCommands.map(cmd => (
                     <option key={cmd} value={cmd}>{cmd}&#123;key&#125;</option>
                   ))}
@@ -222,14 +234,14 @@ export function ManuscriptCitationPicker({
           </div>
         </div>
 
-        {bibSetup.warning && (
+        {setupWarning && (
           <div role="status" className="writing-citation-setup-warning">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <p>{bibSetup.warning}</p>
+            <p>{setupWarning}</p>
           </div>
         )}
 
-        <div className="writing-citation-picker-list" role="region" aria-label="Danh sách tài liệu">
+        <div className="writing-citation-picker-list" role="region" aria-label={isVi ? "Danh sách tài liệu" : "Paper list"}>
           {isLoading ? (
             <p className="writing-small">{t("Loading references…")}</p>
           ) : !filtered.length ? (
@@ -237,12 +249,12 @@ export function ManuscriptCitationPicker({
               <BookOpen className="h-6 w-6 text-muted-foreground mx-auto mb-2" aria-hidden="true" />
               <p>
                 {references.length === 0
-                  ? "Thư viện đề tài chưa có bài báo nào. Hãy thêm tài liệu trong Thư viện trước khi trích dẫn."
-                  : "Không tìm thấy bài báo khớp với bộ lọc hiện tại."}
+                  ? (isVi ? "Thư viện đề tài chưa có bài báo nào. Hãy thêm tài liệu trong Thư viện trước khi trích dẫn." : "No papers in the Project Library yet. Add references in the Library before citing.")
+                  : (isVi ? "Không tìm thấy bài báo khớp với bộ lọc hiện tại." : "No papers match the current filter.")}
               </p>
               <Button asChild variant="outline" size="sm">
                 <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library`}>
-                  Mở Thư viện đề tài
+                  {isVi ? "Mở Thư viện đề tài" : "Open Project Library"}
                 </Link>
               </Button>
             </div>
@@ -257,34 +269,34 @@ export function ManuscriptCitationPicker({
                     <div className="writing-citation-card-top">
                       <code className="writing-citation-key">{command}&#123;{ref.citationKey}&#125;</code>
                       <span className={`writing-citation-badge is-screening-${(ref.screeningStatus ?? "NOT_REVIEWED").toLowerCase()}`}>
-                        {screeningLabel(ref.screeningStatus)}
+                        {screeningLabel(ref.screeningStatus, isVi)}
                       </span>
                       <span className={`writing-citation-badge is-evidence-${(ref.evidenceStatus ?? "NOT_STARTED").toLowerCase()}`}>
-                        {evidenceLabel(ref)}
+                        {evidenceLabel(ref, isVi)}
                       </span>
                       {inBib && (
                         <span className="writing-citation-badge is-in-bib">
                           <FileCode2 className="h-3 w-3" aria-hidden="true" />
-                          Có trong .bib
+                          {isVi ? "Có trong .bib" : "In .bib"}
                         </span>
                       )}
                       {inTex && (
                         <span className="writing-citation-badge is-in-tex">
                           <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                          Đã trích dẫn trong .tex
+                          {isVi ? "Đã trích dẫn trong .tex" : "Cited in .tex"}
                         </span>
                       )}
                       {isResolved && (
                         <span className="writing-citation-badge is-compiled">
-                          Đã biên dịch thành công
+                          {isVi ? "Đã biên dịch thành công" : "Compiled successfully"}
                         </span>
                       )}
                     </div>
 
                     <h4>{ref.title}</h4>
                     <p className="writing-citation-meta">
-                      {ref.authors.length ? ref.authors.join(", ") : "Chưa rõ tác giả"}
-                      {ref.year ? ` (${ref.year})` : " (Chưa rõ năm)"}
+                      {ref.authors.length ? ref.authors.join(", ") : (isVi ? "Chưa rõ tác giả" : "Unknown authors")}
+                      {ref.year ? ` (${ref.year})` : (isVi ? " (Chưa rõ năm)" : " (No year)")}
                       {ref.journalName ? ` · ${ref.journalName}` : ""}
                       {ref.doi ? ` · DOI: ${ref.doi}` : ""}
                     </p>
@@ -293,7 +305,9 @@ export function ManuscriptCitationPicker({
                       <p className="writing-citation-warning" role="status">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>
-                          Cảnh báo metadata: {ref.metadataWarnings!.join(", ")}. BibTeX sẽ chỉ ghi các trường hiện có, không tự suy diễn dữ liệu thiếu.
+                          {isVi
+                            ? `Cảnh báo metadata: ${ref.metadataWarnings!.join(", ")}. BibTeX sẽ chỉ ghi các trường hiện có, không tự suy diễn dữ liệu thiếu.`
+                            : `Metadata warnings: ${ref.metadataWarnings!.join(", ")}. BibTeX writes only available fields without guessing missing values.`}
                         </span>
                       </p>
                     )}
@@ -309,7 +323,7 @@ export function ManuscriptCitationPicker({
                       }}
                     >
                       <BookMarked className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                      Chèn trích dẫn
+                      {isVi ? "Chèn trích dẫn" : "Insert citation"}
                     </Button>
                     <div className="writing-citation-links">
                       <Link
@@ -318,7 +332,7 @@ export function ManuscriptCitationPicker({
                         onClick={() => onOpenChange(false)}
                       >
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                        <span>Bài báo</span>
+                        <span>{isVi ? "Bài báo" : "Paper"}</span>
                       </Link>
                       <Link
                         to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=evidence&extract=${encodeURIComponent(ref.id)}`}
@@ -326,7 +340,7 @@ export function ManuscriptCitationPicker({
                         onClick={() => onOpenChange(false)}
                       >
                         <FileText className="h-3 w-3" aria-hidden="true" />
-                        <span>Bằng chứng</span>
+                        <span>{isVi ? "Bằng chứng" : "Evidence"}</span>
                       </Link>
                     </div>
                   </div>

@@ -90,7 +90,7 @@ describe.skipIf(!isolated).sequential("manuscript deletion in disposable Postgre
     await manuscriptAttributionService.decideAttributionCheck(d.project, owner, d.row.id, checkView.checkId!, { decision: "CONFIRM" });
     await manuscriptAttributionService.decideAttributionCheck(d.project, author, d.row.id, checkView.checkId!, { decision: "CONFIRM", note: "Explicit approval of this exact version" });
     const sealed = await writing.publish(d.project, owner, d.row.id, snapshot.id, [owner, author]);
-    const template = await reviewTemplateService.create({ name: "Retained manuscript review", source: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", publish: true, guidelines: [], criteria: [{ key: "method", title: "Method", weight: 1, required: true, levels: [{ label: "Clear", score: 4 }] }] }, owner, "USER");
+    const template = await reviewTemplateService.create({ name: "Retained manuscript review", source: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", publish: true, guidelines: [], criteria: [{ key: "method", title: "Method", weight: 1, required: true, levels: [{ label: "Clear", score: 4 }, { label: "Needs revision", score: 1 }] }] }, owner, "USER");
     const request = await reviewRequestService.create({ submissionId: sealed.submissionId, reviewerId: outsider, templateVersionId: template.activeVersion!.id }, owner);
     await reviewRequestService.accept(request.id, outsider);
     await expect(writing.remove(d.project, owner, d.row.id, d.row.version)).rejects.toMatchObject({ statusCode: 409 });

@@ -128,12 +128,19 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
     await task(f, { targetKind: "submission", targetId: r.submission.id, title: "Cần góp ý bản thảo (v1): Pinned manuscript" });
     const newer = await db.submissionRevision.create({ data: { submissionId: r.submission.id, revisionNumber: 2, uploadedById: f.owner, contentType: "MARKDOWN", contentSnapshot: "NEWER PRIVATE VERSION", sizeBytes: Buffer.byteLength("NEWER PRIVATE VERSION") } });
     let result = await read(f.actor); expect(result.items).toHaveLength(1); expect(result.items[0]).toMatchObject({ kind: "MANUSCRIPT_REVIEW", version: 1, href: `/review-requests/${r.request.id}` });
+    expect(result.projects[0]?.pendingCount).toBe((await read(f.actor, { projectId: f.p.id })).meta.total);
     await db.reviewRequest.update({ where: { id: r.request.id }, data: { status: "IN_REVIEW" } });
     result = await read(f.actor); expect(result.items[0]?.href).toBe(`/reviews/${r.assignment.id}`);
     await db.reviewRequest.update({ where: { id: r.request.id }, data: { status: "REVISION_REQUESTED" } });
     expect((await read(f.actor)).items).toEqual([]); expect((await read(f.actor, { status: "WAITING" })).items).toHaveLength(1);
+    const waitingDirectory = await read(f.actor, { projectFilter: "NO_PENDING" });
+    expect(waitingDirectory.projects[0]).toMatchObject({ id: f.p.id, pendingCount: 0, waitingCount: 1 });
+    expect((await read(f.actor, { projectFilter: "ATTENTION" })).projects).toEqual([]);
     await db.reviewRequest.update({ where: { id: r.request.id }, data: { status: "COMPLETED", completedAt: new Date() } });
     expect((await read(f.actor)).summary.needsResponse).toBe(0); expect((await read(f.actor, { status: "DONE" })).items).toHaveLength(1);
+    expect((await read(f.actor)).projects[0]).toMatchObject({ pendingCount: 0, waitingCount: 0, completedCount: 1 });
+    expect(await db.projectTask.count({ where: { projectId: f.p.id } })).toBe(1);
+    expect(await db.reviewRequest.count({ where: { submissionId: r.submission.id } })).toBe(1);
     expect(JSON.stringify(result)).not.toContain("NEWER PRIVATE VERSION");
     await db.reviewRequest.update({ where: { id: r.request.id }, data: { status: "RESUBMITTED", artifactRevisionId: newer.id, completedAt: null } });
     // Do not label an assignment with a different, not-yet-assigned version.
@@ -251,6 +258,7 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
     expect((await db.reviewRequest.findUniqueOrThrow({ where: { id: r.request.id } })).status).toBe("COMPLETED");
     expect((await db.submission.findUniqueOrThrow({ where: { id: r.submission.id } })).status).not.toBe("READY_TO_ADVANCE");
     expect((await read(f.actor)).summary.needsResponse).toBe(0);
+    expect((await read(f.actor)).projects[0]).toMatchObject({ pendingCount: 0, completedCount: 1 });
     expect(await db.notification.count({ where: { userId: f.owner, eventKey: { startsWith: `REVIEW_SUBMITTED:${saved.id}:` } } })).toBe(1);
     await reviewService.saveReview(r.assignment.id, f.actor, input, true);
     expect(await db.humanReview.count({ where: { assignmentId: r.assignment.id, status: "SUBMITTED" } })).toBe(1);
@@ -273,5 +281,88 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
     await db.reviewerAssignment.update({ where: { id: r.assignment.id }, data: { artifactRevisionId: newer.id } });
     await expect(reviewService.saveReview(r.assignment.id, f.actor, { commentOnly: true, overallComment: "Some additional comments", responses: [], expectedRevisionId: newer.id, expectedRoundNumber: 2 }, true)).rejects.toMatchObject({ statusCode: 409 });
     expect((await db.reviewRequest.findUniqueOrThrow({ where: { id: r.request.id } })).status).toBe("RESUBMITTED");
+  });
+  it("separates Round 1 submitted feedback from Round 2 active draft, projects unresolved revision counts, prioritySource, and task blockedReason", async () => {
+    const f = await fixture(), r = await review(f);
+    const round1SubmittedAt = new Date("2026-11-25T10:20:51.000Z");
+    const round1 = await db.humanReview.create({
+      data: {
+        assignmentId: r.assignment.id,
+        submissionId: r.submission.id,
+        revisionId: r.revision.id,
+        reviewerId: f.actor,
+        templateVersionId: r.request.templateVersionId,
+        roundNumber: 1,
+        status: "SUBMITTED",
+        submittedAt: round1SubmittedAt,
+        overallAssessment: "MINOR_REVISION",
+        overallComment: "Round 1 feedback",
+      },
+    });
+    await db.reviewRevisionItem.createMany({
+      data: [
+        { reviewId: round1.id, position: 1, description: "Clarify baseline", priority: "MAJOR", status: "OPEN" },
+        { reviewId: round1.id, position: 2, description: "Add ablation table", priority: "MINOR", status: "OPEN" },
+      ],
+    });
+    const rev2 = await db.submissionRevision.create({
+      data: { submissionId: r.submission.id, revisionNumber: 2, uploadedById: f.owner, contentType: "MARKDOWN", contentSnapshot: "Revised draft v2", sizeBytes: 16 },
+    });
+    await db.reviewRequest.update({ where: { id: r.request.id }, data: { status: "IN_REVIEW", artifactRevisionId: rev2.id } });
+    await db.reviewerAssignment.update({ where: { id: r.assignment.id }, data: { artifactRevisionId: rev2.id } });
+    const round2 = await db.humanReview.create({
+      data: {
+        assignmentId: r.assignment.id,
+        submissionId: r.submission.id,
+        revisionId: rev2.id,
+        reviewerId: f.actor,
+        templateVersionId: r.request.templateVersionId,
+        roundNumber: 2,
+        status: "DRAFT",
+        submittedAt: null,
+      },
+    });
+    const blockedTask = await task(f, { title: "Blocked ethics review", status: "BLOCKED", priority: "HIGH", blockedReason: "Missing IRB form" });
+
+    const res = await read(f.actor, { projectId: f.p.id, status: "ACTIONABLE" });
+    const reviewItem = res.items.find(i => i.sourceId === r.request.id)!;
+    const taskItem = res.items.find(i => i.sourceId === blockedTask.id)!;
+
+    expect(reviewItem).toMatchObject({
+      kind: "MANUSCRIPT_REVIEW",
+      status: "IN_PROGRESS",
+      version: 2,
+      roundNumber: 2,
+      priority: "HIGH",
+      prioritySource: "DEFAULT",
+      reviewContext: {
+        assignmentId: r.assignment.id,
+        revisionId: rev2.id,
+        version: 2,
+        roundNumber: 2,
+        requestStatus: "IN_REVIEW",
+        currentReview: { reviewId: round2.id, revisionId: rev2.id, roundNumber: 2, status: "DRAFT" },
+        previousFeedback: {
+          reviewId: round1.id,
+          revisionId: r.revision.id,
+          roundNumber: 1,
+          version: 1,
+          submittedAt: round1SubmittedAt.toISOString(),
+          href: `/review-requests/${r.request.id}?detailTab=feedback&reviewId=${round1.id}`,
+        },
+        unresolvedRevisionCount: 2,
+      },
+    });
+    // Round 2 draft must NOT inherit Round 1's submittedAt
+    expect(reviewItem.submittedAt).toBeUndefined();
+    expect(reviewItem.reviewContext?.currentReview?.submittedAt).toBeUndefined();
+
+    expect(taskItem).toMatchObject({
+      kind: "TASK",
+      status: "BLOCKED",
+      priority: "HIGH",
+      prioritySource: "USER",
+      blockedReason: "Missing IRB form",
+    });
   });
 });

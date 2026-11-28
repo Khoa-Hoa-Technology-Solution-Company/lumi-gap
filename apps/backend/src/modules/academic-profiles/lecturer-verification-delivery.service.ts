@@ -5,6 +5,8 @@ import { env } from "../../config/env.js";
 import { logger } from "../../infrastructure/logger.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { authMailService, buildBrandedMail, webOrigin } from "../auth/auth-mail.service.js";
+import { emailUrls } from "../../infrastructure/mail/email-url.js";
+import { classifySmtpFailure } from "../../infrastructure/mail/transactional-mail.js";
 
 const events = [
   "LECTURER_VERIFICATION_SUBMITTED",
@@ -83,14 +85,42 @@ export async function lecturerVerificationNotification(tx: Prisma.TransactionCli
 
 export function buildLecturerVerificationMail(event: LecturerDeliveryEvent, requestId: string, name: string, locale: "en" | "vi", origin: string, context: MailContext = {}) {
   const vi = locale === "vi", subject = labels[event][vi ? 1 : 0];
-  const url = new URL("/settings/verification/lecturer", origin); url.searchParams.set("requestId", requestId);
-  const cta = event === "LECTURER_VERIFICATION_MORE_INFO_REQUIRED" ? vi ? "Xem yêu cầu bổ sung" : "View requested information" : event === "LECTURER_VERIFICATION_REJECTED" ? vi ? "Xem kết quả xét duyệt" : "View review result" : vi ? "Xem trạng thái xác minh" : "View verification status";
+  const url = emailUrls.lecturerVerification(requestId, origin);
+  const cta = event === "LECTURER_VERIFICATION_MORE_INFO_REQUIRED"
+    ? (vi ? "Xem yêu cầu bổ sung" : "View requested information")
+    : event === "LECTURER_VERIFICATION_REJECTED"
+      ? (vi ? "Xem kết quả xét duyệt" : "View review result")
+      : event === "LECTURER_VERIFICATION_REVOKED"
+        ? (vi ? "Nộp lại minh chứng cập nhật" : "Submit updated evidence")
+        : (vi ? "Xem trạng thái xác minh" : "View verification status");
   const claim = [context.institutionName, context.position].filter(Boolean).join(" · ");
   const feedback = ["LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REJECTED", "LECTURER_VERIFICATION_REVOKED"].includes(event) && context.applicantMessage;
-  return { subject, ...buildBrandedMail({ locale, subject, greeting: vi ? `Xin chào ${name},` : `Hi ${name},`,
-    paragraphs: [...(claim ? [claim] : []), messages[event][vi ? 1 : 0], ...(feedback ? [`${event === "LECTURER_VERIFICATION_MORE_INFO_REQUIRED" ? vi ? "Nội dung cần bổ sung" : "Requested information" : vi ? "Lý do" : "Reason"}: ${feedback}`] : []), ...(event === "LECTURER_VERIFICATION_SUPPLEMENTED" && context.revision ? [`${vi ? "Phiên bản hồ sơ" : "Request revision"}: ${context.revision}`] : [])],
-    cta, url: url.toString(), footer: vi ? "Email tự động về yêu cầu xác minh của bạn trên LumiGap." : "Automated email about your verification request on LumiGap.",
-  }) };
+  const contextRows: Array<{ label: string; value: string }> = [];
+  if (context.institutionName) contextRows.push({ label: vi ? "Đơn vị công tác" : "Institution", value: context.institutionName });
+  if (context.position) contextRows.push({ label: vi ? "Chức danh" : "Position", value: context.position });
+  if (event === "LECTURER_VERIFICATION_SUPPLEMENTED" && context.revision) {
+    contextRows.push({ label: vi ? "Phiên bản hồ sơ" : "Request revision", value: String(context.revision) });
+  }
+
+  return {
+    subject,
+    ...buildBrandedMail({
+      locale,
+      kind: "account",
+      eyebrow: vi ? "Xác minh hồ sơ học thuật" : "Lecturer verification",
+      subject,
+      greeting: vi ? `Xin chào ${name},` : `Hi ${name},`,
+      paragraphs: [
+        ...(claim && contextRows.length === 0 ? [claim] : []),
+        messages[event][vi ? 1 : 0],
+        ...(feedback ? [`${event === "LECTURER_VERIFICATION_MORE_INFO_REQUIRED" ? (vi ? "Nội dung cần bổ sung" : "Requested information") : (vi ? "Lý do" : "Reason")}: ${feedback}`] : []),
+      ],
+      contextRows: contextRows.length > 0 ? contextRows : undefined,
+      cta,
+      url,
+      footer: vi ? "Email tự động về yêu cầu xác minh của bạn trên LumiGap." : "Automated email about your verification request on LumiGap.",
+    }),
+  };
 }
 
 export async function deliverLecturerVerificationEmail(notificationId: string) {
@@ -127,12 +157,9 @@ export async function deliverLecturerVerificationEmail(notificationId: string) {
     const sent = await authMailService.sendLecturerVerification(user.email, mail);
     await db.notification.update({ where: { id: row.id }, data: { emailStatus: sent ? "SENT" : "SKIPPED", emailSentAt: sent ? new Date() : null } });
   } catch (error) {
-    const failure = error as { code?: string; responseCode?: number };
-    // SMTP cannot guarantee exactly-once after an ambiguous DATA timeout.
-    const permanent = Boolean(failure.responseCode && failure.responseCode >= 500);
-    const retryable = !permanent && Boolean(failure.responseCode || ["ECONNREFUSED", "ENOTFOUND", "EAUTH"].includes(failure.code ?? ""));
-    await db.notification.update({ where: { id: row.id }, data: { emailStatus: retryable ? "PENDING" : permanent ? "FAILED" : "UNCERTAIN" } });
-    logger.warn({ notificationId, code: failure.code, retryable }, "Lecturer verification email delivery failed");
-    if (retryable) throw error;
+    const classification = classifySmtpFailure(error);
+    await db.notification.update({ where: { id: row.id }, data: { emailStatus: classification.outboxStatus } });
+    logger.warn({ notificationId, code: classification.errorCode, smtpCode: classification.smtpCode, retryable: classification.retryable }, "Lecturer verification email delivery failed");
+    if (classification.retryable) throw error;
   }
 }

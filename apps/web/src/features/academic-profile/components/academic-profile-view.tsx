@@ -10,7 +10,6 @@ import {
   AlertCircle,
   ArrowRight,
   Award,
-  BadgeCheck,
   BookOpen,
   BriefcaseBusiness,
   Building2,
@@ -25,12 +24,12 @@ import {
   Link2,
   Lock,
   MessageSquareQuote,
+  MoreHorizontal,
   Pencil,
   Plus,
   Share2,
   ShieldCheck,
   Sparkles,
-  University,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -39,9 +38,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useAuthStore } from "@/stores/auth-store";
+import { AcademicVerificationBadge } from "./academic-verification-badge";
+import { ResearchAvailabilityIndicator } from "./research-availability-indicator";
+import { OrcidIdentityLink } from "./orcid-identity-link";
+import { resolveAcademicIdentity, reviewAvailabilityIsOpen } from "../utils/academic-identity-presentation";
 import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n";
-import { useAcademicAvatar, useAcademicCover, useUpdateAcademicProfile } from "../hooks/use-academic-profile";
+import {
+  useAcademicAvatar,
+  useAcademicCover,
+  useRemoveOrcidRecord,
+  useUpdateAcademicProfile,
+  useUpdateOrcidRecordVisibility,
+} from "../hooks/use-academic-profile";
 import type { EditSection } from "./academic-profile-inline-editor";
 import { AcademicIdentityManager } from "./academic-identity-manager";
 import { profileIdentity } from "./academic-identity-summary";
@@ -99,10 +110,6 @@ function resolveProfileTab(raw: string | null, owner: boolean): ProfileTab {
   return "overview";
 }
 
-function isDemoAccount(displayName: string, publicHandle?: string): boolean {
-  return /\(demo\)/i.test(displayName) || /^demo[._-]/i.test(publicHandle ?? "");
-}
-
 function isSameRoleLabel(positionTitle: string | undefined, roleKey: string, t: (k: string) => string): boolean {
   if (!positionTitle) return true;
   const clean = positionTitle.trim().toLowerCase();
@@ -147,15 +154,19 @@ export function AcademicProfileView({
   const avatar = useAcademicAvatar(profile.avatarUrl);
   const cover = useAcademicCover(profile.coverUrl);
   const updateProfile = useUpdateAcademicProfile();
+  const updateOrcidRecordVis = useUpdateOrcidRecordVisibility();
+  const removeOrcidRecord = useRemoveOrcidRecord();
 
   const owner = Boolean(editableProfile);
   const activeEdit = onEdit ? editingSection : localEdit;
   const identity = profileIdentity(profile);
+  const signedIn = useAuthStore(state => Boolean(state.user));
+  const identityPresentation = resolveAcademicIdentity(profile, { owner, authenticated: signedIn });
   const student = identity.academicRole === "STUDENT";
   const lecturer = identity.academicRole === "LECTURER";
   const RoleIcon = student ? GraduationCap : lecturer ? Award : BookOpen;
-  const roleKey = student ? "Student" : lecturer ? "Lecturer" : "Researcher";
-  const demoAccount = isDemoAccount(profile.displayName, profile.publicHandle);
+  const roleKey = identityPresentation.roleKey;
+  const demoAccount = identityPresentation.demo;
 
   // Deduplicated subtitle: avoid repeating "Giảng viên · Giảng viên"
   const rawDetail = student ? identity.programMajor : identity.currentPosition;
@@ -215,8 +226,19 @@ export function AcademicProfileView({
   );
   const portfolioProjects = profile.portfolio?.projects ?? [];
   const portfolioContributions = profile.portfolio?.contributions ?? [];
+  const orcidWorks = useMemo(
+    () => (profile.orcidImportedRecords ?? []).filter(r => r.recordType === "WORK"),
+    [profile.orcidImportedRecords],
+  );
+  const orcidAffiliations = useMemo(
+    () =>
+      (profile.orcidImportedRecords ?? []).filter(
+        r => r.recordType === "EDUCATION" || r.recordType === "EMPLOYMENT",
+      ),
+    [profile.orcidImportedRecords],
+  );
   const portfolioTotalCount =
-    publications.length + draftWorks.length + portfolioProjects.length + portfolioContributions.length;
+    publications.length + draftWorks.length + orcidWorks.length + portfolioProjects.length + portfolioContributions.length;
 
   // Verification & Availability states (strictly separated; configured vs effective)
   const publicPath = profile.publicHandle ? `/u/${profile.publicHandle}` : `/academics/${profile.userId}`;
@@ -233,12 +255,8 @@ export function AcademicProfileView({
     .map(word => word[0])
     .join("")
     .toUpperCase();
-  const positionVerified =
-    lecturer &&
-    profile.academicRoleVerificationStatus === "VERIFIED" &&
-    profile.verificationStatuses?.position === "VERIFIED";
+  const positionVerified = identityPresentation.positionVerified;
   const positionStatus = profile.verificationStatuses?.position ?? "NOT_SUBMITTED";
-  const affiliationVerified = profile.affiliation.affiliationVerificationStatus === "VERIFIED";
 
   const [mentoringDrawerOpen, setMentoringDrawerOpen] = useState(false);
   const [reviewDrawerOpen, setReviewDrawerOpen] = useState(false);
@@ -267,8 +285,8 @@ export function AcademicProfileView({
   const externalGroupCount =
     owner
       ? ((mentoringPrefQuery.data
-          ? mentoringPrefQuery.data.externalGroupCount
-          : (profile.portfolio?.mentoringActivity?.externalGroupCount ?? profile.supportAvailability.externalGroupCount)) ?? null)
+        ? mentoringPrefQuery.data.externalGroupCount
+        : (profile.portfolio?.mentoringActivity?.externalGroupCount ?? profile.supportAvailability.externalGroupCount)) ?? null)
       : null;
   const mentoringCapacityReached =
     owner && mentoringPrefQuery.data?.capacityReached !== undefined
@@ -312,12 +330,12 @@ export function AcademicProfileView({
     },
     ...(owner
       ? [
-          {
-            id: "contributions" as const,
-            label: language === "vi" ? "Đóng góp nghiên cứu" : "Research contributions",
-            icon: ShieldCheck,
-          },
-        ]
+        {
+          id: "contributions" as const,
+          label: language === "vi" ? "Đóng góp nghiên cứu" : "Research contributions",
+          icon: ShieldCheck,
+        },
+      ]
       : []),
     { id: "collaboration", label: t("profileRedesign.tab.collaboration"), icon: HandHeart },
   ];
@@ -456,7 +474,7 @@ export function AcademicProfileView({
       {/* ================================================================ */}
       <header className="overflow-hidden rounded-2xl border border-border/85 bg-[hsl(var(--content-bg))] shadow-xs">
         {/* Compact Optional Cover Strip */}
-        <div className="relative h-24 w-full overflow-hidden bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 sm:h-32">
+        <div className="ap-research-cover relative h-20 w-full overflow-hidden sm:h-24">
           {cover && cover !== failedCover ? (
             <>
               <img
@@ -471,26 +489,22 @@ export function AcademicProfileView({
               />
             </>
           ) : (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 opacity-35"
-              style={{
-                backgroundImage:
-                  "radial-gradient(circle at 18% 35%, rgba(59, 130, 246, 0.45), transparent 50%), radial-gradient(circle at 85% 65%, rgba(99, 102, 241, 0.35), transparent 50%)",
-              }}
-            />
+            <svg aria-hidden="true" className="ap-research-network absolute inset-0 h-full w-full" viewBox="0 0 1100 100" preserveAspectRatio="xMidYMid slice">
+              <g fill="none" stroke="currentColor" strokeWidth="0.7"><path d="M430 88 545 28 640 74 766 18 882 68 1008 23 1100 61M545 28 582 100M640 74 713 100M766 18 813 100M882 68 943 100M1008 23 1050 100M545 28 522 0M882 68 862 0" /></g>
+              <g fill="currentColor">{[[430,88],[545,28],[640,74],[766,18],[882,68],[1008,23]].map(([cx,cy]) => <circle key={cx} cx={cx} cy={cy} r="2.6" />)}</g>
+            </svg>
           )}
         </div>
 
-        <div className="relative px-5 pb-5 sm:px-7">
+        <div className="relative px-5 pb-4 sm:px-7">
           {/* Avatar + Clean Action Row */}
-          <div className="-mt-10 flex flex-col gap-3 sm:-mt-12 sm:flex-row sm:items-end sm:justify-between">
+          <div className="-mt-10 flex flex-wrap items-end justify-between gap-2 sm:-mt-12">
             <button
               type="button"
               disabled={!owner}
               onClick={() => setAvatarOpen(true)}
               aria-label={owner ? t("Change profile photo") : profile.displayName}
-              className="group relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-card bg-gradient-to-tr from-blue-600 via-indigo-600 to-blue-700 text-2xl font-bold text-white shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:h-24 sm:w-24"
+              className="group relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-card bg-primary text-2xl font-semibold text-primary-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:h-24 sm:w-24"
             >
               {avatar && avatar !== failedAvatar ? (
                 <img
@@ -514,141 +528,41 @@ export function AcademicProfileView({
                 <Button
                   size="sm"
                   onClick={() => edit("basic")}
-                  className="h-9 gap-1.5 rounded-lg px-4 text-xs font-semibold"
+                  className="h-9 gap-1.5 rounded-lg px-3 text-xs font-semibold"
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t("Edit profile")}</span>
                 </Button>
-                <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 rounded-lg px-3 text-xs">
-                  <Link to={publicPreviewPath}>
-                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                    <span>{t("Public view")}</span>
-                  </Link>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9 gap-1.5 rounded-lg px-3 text-xs"
-                  onClick={() => void copyPublicUrl()}
-                >
-                  <Share2 className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                  <span>{t(copied ? "Copied!" : "Share profile")}</span>
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="h-9 w-9 rounded-lg" aria-label={t("academicIdentity.profileActions")}><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild><Link to={publicPreviewPath}><ExternalLink aria-hidden="true" />{t("Public view")}</Link></DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void copyPublicUrl()}><Share2 aria-hidden="true" />{t(copied ? "Copied!" : "Share profile")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => edit("cover")}><Camera aria-hidden="true" />{t("academicIdentity.editCover")}</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             ) : null}
           </div>
 
-          {/* Identity Block — Single Clear Hierarchy */}
-          <div className="mt-3.5 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                {profile.displayName}
+          <div className="mt-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 aria-label={profile.displayName} className="min-w-0 max-w-full break-words text-2xl font-semibold tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-[28px] sm:leading-9">
+                {profile.displayName}{identityPresentation.scopes.length ? <> <AcademicVerificationBadge scopes={identityPresentation.scopes} demo={demoAccount} /></> : null}
               </h1>
-              {identity.fptAffiliationVerified ? (
-                <span title={t("FPT Education affiliation verified")}>
-                  <BadgeCheck
-                    className="h-5 w-5 text-blue-600 dark:text-blue-400"
-                    aria-label={t("FPT Education affiliation verified")}
-                  />
-                </span>
-              ) : null}
-              {demoAccount ? (
-                <Badge
-                  variant="outline"
-                  title={t("profileRedesign.demoTooltip")}
-                  className="h-5 border-amber-500/40 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
-                >
-                  {t("profileRedesign.demoBadge")}
-                </Badge>
-              ) : null}
+              {demoAccount ? <Badge variant="outline" className="h-5 border-border bg-muted/50 px-2 text-[11px] font-medium text-muted-foreground">{t("profileRedesign.demoBadge")}</Badge> : null}
             </div>
-
-            {/* Line 2: Academic Role + Specialty/Department (never repeats role!) */}
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-foreground/90">
-              <span className="inline-flex items-center gap-1.5 text-primary">
-                <RoleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t(roleKey)}</span>
-              </span>
-              {headerSpecialty ? (
-                <>
-                  <span className="text-muted-foreground/60" aria-hidden="true">·</span>
-                  <span className="break-words">{t(headerSpecialty)}</span>
-                </>
-              ) : null}
-              {!student && profile.academicTitle && !isSameRoleLabel(profile.academicTitle, roleKey, t) ? (
-                <>
-                  <span className="text-muted-foreground/60" aria-hidden="true">·</span>
-                  <span className="text-muted-foreground">{t(profile.academicTitle)}</span>
-                </>
-              ) : null}
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 text-foreground/85"><RoleIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />{t(roleKey)}</span>
+              {identity.institutionName ? <><span aria-hidden="true">·</span><span className="min-w-0 break-words">{identity.institutionName}</span></> : null}
             </p>
-
-            {/* Line 3: Institution + @handle */}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground sm:text-sm">
-              {identity.institutionName ? (
-                <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <University className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="break-words">{identity.institutionName}</span>
-                </span>
-              ) : null}
-              {profile.publicHandle ? (
-                <span className="font-mono text-xs text-muted-foreground">
-                  @{profile.publicHandle}
-                </span>
-              ) : null}
-            </div>
-
-            {/* Line 4: Precise Verification Scope + Real Availability Statuses (No numeric vanity metrics!) */}
-            <div className="flex flex-wrap items-center gap-2 pt-2">
-              {lecturer ? (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                    positionVerified
-                      ? "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300"
-                      : positionStatus === "PENDING"
-                        ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-                        : "border-border bg-muted/50 text-muted-foreground",
-                  )}
-                >
-                  {positionVerified ? (
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  ) : positionStatus === "PENDING" ? (
-                    <Clock3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  ) : null}
-                  <span>
-                    {t(
-                      positionVerified
-                        ? "Lecturer position verified"
-                        : positionStatus === "PENDING"
-                          ? "Lecturer position verification pending"
-                          : "Lecturer position is self-declared",
-                    )}
-                  </span>
-                </span>
-              ) : null}
-
-              {affiliationVerified && !lecturer ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t("profileRedesign.academic.scope.affiliation")}: {t("profileRedesign.academic.status.VERIFIED")}</span>
-                </span>
-              ) : null}
-
-              {openToCollaborate ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:text-emerald-300">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t("profileRedesign.openToCollaborate")}</span>
-                </span>
-              ) : null}
-
-              {mentoringActive ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-xs font-medium text-teal-800 dark:text-teal-300">
-                  <HandHeart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t("profileRedesign.acceptingMentoring")}</span>
-                </span>
-              ) : null}
-            </div>
+            {headerSpecialty || profile.academicTitle || profile.publicHandle || identityPresentation.orcid ? <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5 text-muted-foreground">
+              {headerSpecialty ? <span className="break-words">{t(headerSpecialty)}</span> : null}
+              {!student && profile.academicTitle && !isSameRoleLabel(profile.academicTitle, roleKey, t) ? <span>{t(profile.academicTitle)}</span> : null}
+              {identityPresentation.orcid ? <OrcidIdentityLink identity={identityPresentation.orcid} owner={owner} /> : null}
+              {profile.publicHandle ? <span className="break-all">@{profile.publicHandle}</span> : null}
+            </div> : null}
+            <ResearchAvailabilityIndicator role={identityPresentation.role} collaboration={openToCollaborate} mentoring={mentoringActive} review={reviewAvailable && reviewAvailabilityIsOpen(profile.reviewAvailability, Date.now())} />
           </div>
         </div>
 
@@ -1137,6 +1051,84 @@ export function AcademicProfileView({
                 {t("Scholarly profile links help people discover your work. They do not verify your academic position, affiliation, or expertise.")}
               </p>
             </ProfileSection>
+
+            {orcidAffiliations.length > 0 ? (
+              <ProfileSection
+                title={language === "vi" ? "Học vấn & quá trình công tác từ ORCID" : "Education & Employment from ORCID"}
+                subtitle={
+                  language === "vi"
+                    ? "Dữ liệu công khai nhập từ hồ sơ ORCID — độc lập với trạng thái xác minh đơn vị công tác trên LumiGap."
+                    : "Public items imported from ORCID — separate from LumiGap institutional verification."
+                }
+                icon={GraduationCap}
+              >
+                <ul className="divide-y divide-border/75">
+                  {orcidAffiliations.map(item => (
+                    <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-foreground">{item.organizationName}</span>
+                          <Badge variant="outline" className="h-5 text-[10px]">
+                            {item.recordType === "EDUCATION"
+                              ? language === "vi" ? "Học vấn" : "Education"
+                              : language === "vi" ? "Công tác" : "Employment"}
+                          </Badge>
+                          <Badge variant="secondary" className="h-5 text-[10px]">
+                            {item.assertionOrigin === "ORGANIZATION_ASSERTED"
+                              ? language === "vi" ? "Tổ chức ghi nhận trên ORCID" : "Organization-asserted on ORCID"
+                              : language === "vi" ? "Nhập từ ORCID" : "ORCID-imported"}
+                          </Badge>
+                          {item.withdrawnAt ? (
+                            <Badge variant="outline" className="h-5 text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                              {language === "vi" ? "Không còn công khai trên ORCID" : "Withdrawn on ORCID"}
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {[
+                            item.roleTitle,
+                            item.departmentName,
+                            item.startYear ? `${item.startYear}–${item.endYear ?? (language === "vi" ? "Nay" : "Present")}` : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                      {owner ? (
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label={language === "vi" ? "Quyền hiển thị" : "Visibility"}
+                            value={item.visibility}
+                            disabled={updateOrcidRecordVis.isPending}
+                            onChange={e =>
+                              void updateOrcidRecordVis.mutateAsync({
+                                recordId: item.id,
+                                visibility: e.target.value as "PUBLIC" | "REGISTERED_USERS" | "PRIVATE",
+                              })
+                            }
+                            className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+                          >
+                            <option value="PRIVATE">{language === "vi" ? "Riêng tư" : "Private"}</option>
+                            <option value="REGISTERED_USERS">{language === "vi" ? "Thành viên" : "Members"}</option>
+                            <option value="PUBLIC">{language === "vi" ? "Công khai" : "Public"}</option>
+                          </select>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-[11px] text-muted-foreground hover:text-destructive"
+                            disabled={removeOrcidRecord.isPending}
+                            onClick={() => void removeOrcidRecord.mutateAsync(item.id)}
+                          >
+                            {language === "vi" ? "Xóa" : "Remove"}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </ProfileSection>
+            ) : null}
           </div>
         ) : null}
 
@@ -1215,6 +1207,110 @@ export function AcademicProfileView({
                 </p>
               )}
             </ProfileSection>
+
+            {orcidWorks.length > 0 ? (
+              <ProfileSection
+                title={language === "vi" ? "Công trình nhập từ ORCID" : "Publications imported from ORCID"}
+                subtitle={
+                  language === "vi"
+                    ? "Công trình khoa học công khai được đồng bộ từ ORCID và đối chiếu với kho học liệu LumiGap."
+                    : "Public works imported from ORCID and reconciled against LumiGap's paper corpus."
+                }
+                icon={BookOpen}
+              >
+                <ul className="divide-y divide-border/75">
+                  {orcidWorks.map(work => {
+                    const doiHref = work.doi ? `https://doi.org/${encodeURIComponent(work.doi)}` : safeExternalUrl(work.url);
+                    return (
+                      <li key={work.id} className="flex flex-wrap items-start justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            {work.matchedPaperId ? (
+                              <Link
+                                to={`/papers/${work.matchedPaperId}`}
+                                className="text-sm font-semibold text-foreground hover:text-primary hover:underline"
+                              >
+                                {work.title}
+                              </Link>
+                            ) : doiHref ? (
+                              <a
+                                href={doiHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-sm font-semibold text-foreground hover:text-primary hover:underline"
+                              >
+                                <span>{work.title}</span>
+                                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span className="text-sm font-semibold text-foreground">{work.title}</span>
+                            )}
+                            {work.publicationYear ? (
+                              <Badge variant="secondary" className="h-5 text-[11px] tabular-nums">
+                                {work.publicationYear}
+                              </Badge>
+                            ) : null}
+                            {work.isPreprint ? (
+                              <Badge variant="outline" className="h-5 text-[10px]">
+                                Preprint
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            {work.journalTitle ? <span>{work.journalTitle}</span> : null}
+                            {work.doi ? <span className="font-mono text-[11px]">DOI: {work.doi}</span> : null}
+                            <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                              {work.reconciliationStatus === "MATCHED_LUMIGAP_PAPER"
+                                ? language === "vi" ? "Khớp kho LumiGap" : "Matched in LumiGap"
+                                : work.reconciliationStatus === "MATCHED_OPENALEX"
+                                  ? language === "vi" ? "Khớp OpenAlex" : "Matched via OpenAlex"
+                                  : work.reconciliationStatus === "CONFLICTING_METADATA"
+                                    ? language === "vi" ? "Cần kiểm tra siêu dữ liệu" : "Check metadata"
+                                    : language === "vi" ? "Nhập từ ORCID" : "Imported from ORCID"}
+                            </Badge>
+                            {work.withdrawnAt ? (
+                              <Badge variant="outline" className="h-4 px-1.5 text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                                {language === "vi" ? "Không còn công khai trên ORCID" : "Withdrawn on ORCID"}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
+                        {owner ? (
+                          <div className="flex items-center gap-2">
+                            <select
+                              aria-label={language === "vi" ? "Quyền hiển thị" : "Visibility"}
+                              value={work.visibility}
+                              disabled={updateOrcidRecordVis.isPending}
+                              onChange={e =>
+                                void updateOrcidRecordVis.mutateAsync({
+                                  recordId: work.id,
+                                  visibility: e.target.value as "PUBLIC" | "REGISTERED_USERS" | "PRIVATE",
+                                })
+                              }
+                              className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+                            >
+                              <option value="PRIVATE">{language === "vi" ? "Riêng tư" : "Private"}</option>
+                              <option value="REGISTERED_USERS">{language === "vi" ? "Thành viên" : "Members"}</option>
+                              <option value="PUBLIC">{language === "vi" ? "Công khai" : "Public"}</option>
+                            </select>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-[11px] text-muted-foreground hover:text-destructive"
+                              disabled={removeOrcidRecord.isPending}
+                              onClick={() => void removeOrcidRecord.mutateAsync(work.id)}
+                            >
+                              {language === "vi" ? "Xóa" : "Remove"}
+                            </Button>
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </ProfileSection>
+            ) : null}
 
             {/* Section 3.2: Dự án nghiên cứu (Reusing Project Membership & Mentor Relationships) */}
             <ProfileSection

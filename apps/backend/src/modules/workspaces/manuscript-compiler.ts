@@ -1,9 +1,16 @@
-import type { ManuscriptCompilation, ManuscriptEngine, ManuscriptManifest, ManuscriptTexLive } from "@trend/shared-types";
+import type {
+  ManuscriptCompilation,
+  ManuscriptCompilerAvailability,
+  ManuscriptEngine,
+  ManuscriptManifest,
+  ManuscriptTexLive,
+} from "@trend/shared-types";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { manuscriptCompileQueue } from "../../infrastructure/queue.js";
+import { redis } from "../../infrastructure/redis.js";
 import { withWorkspace } from "../projects/workspace-access.js";
 import { hashBytes, manuscriptPath } from "./manuscript-source.js";
 
@@ -13,7 +20,122 @@ export function compilerEndpoint(version: string) {
   if (!url) throw AppError.serviceUnavailable("The requested TeX Live release is not configured.");
   return url;
 }
-export const compilerAvailability = { available: Boolean(env.MANUSCRIPT_COMPILER_URL || env.MANUSCRIPT_COMPILER_2025_URL), reason: env.MANUSCRIPT_COMPILER_URL || env.MANUSCRIPT_COMPILER_2025_URL ? "READY" : "COMPILER_NOT_CONFIGURED", versions: ([...(env.MANUSCRIPT_COMPILER_URL ? ["2022"] : []), ...(env.MANUSCRIPT_COMPILER_2025_URL ? ["2025"] : [])] as ManuscriptTexLive[]) };
+export function configuredCompilerVersions(): ManuscriptTexLive[] {
+  return [
+    ...(env.MANUSCRIPT_COMPILER_URL ? (["2022"] as const) : []),
+    ...(env.MANUSCRIPT_COMPILER_2025_URL ? (["2025"] as const) : []),
+  ];
+}
+export const compilerAvailability = { available: Boolean(env.MANUSCRIPT_COMPILER_URL || env.MANUSCRIPT_COMPILER_2025_URL), reason: env.MANUSCRIPT_COMPILER_URL || env.MANUSCRIPT_COMPILER_2025_URL ? "READY" : "COMPILER_NOT_CONFIGURED", versions: configuredCompilerVersions() };
+
+const COMPILER_HEALTH_CACHE_TTL_MS = 15_000;
+const COMPILER_HEALTH_TIMEOUT_MS = 2_500;
+const COMPILE_WORKER_HEARTBEAT_KEY = "worker-heartbeat:worker:manuscript-compile";
+const healthResponseSchema = z.object({ available: z.boolean(), toolchain: z.string().max(200).optional() });
+
+let cachedHealth: { checkedAt: number; requireWorker: boolean; value: ManuscriptCompilerAvailability } | null = null;
+
+export function resetCompilerAvailabilityCache() {
+  cachedHealth = null;
+}
+
+async function probeCompilerHealth(version: ManuscriptTexLive): Promise<boolean> {
+  const endpoint = version === "2022" ? env.MANUSCRIPT_COMPILER_URL : env.MANUSCRIPT_COMPILER_2025_URL;
+  if (!endpoint) return false;
+  try {
+    const response = await fetch(new URL("health", `${endpoint.replace(/\/$/, "")}/`), {
+      method: "GET",
+      signal: AbortSignal.timeout(COMPILER_HEALTH_TIMEOUT_MS),
+      redirect: "error",
+    });
+    if (!response.ok) return false;
+    const parsed = healthResponseSchema.safeParse(await response.json());
+    return parsed.success && parsed.data.available;
+  } catch {
+    return false;
+  }
+}
+
+async function isCompileWorkerAlive(): Promise<boolean> {
+  try {
+    const raw = await redis.get(COMPILE_WORKER_HEARTBEAT_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { lastSeenAt?: string };
+    if (!parsed?.lastSeenAt) return true;
+    const ageMs = Date.now() - Date.parse(parsed.lastSeenAt);
+    return Number.isFinite(ageMs) ? ageMs < 240_000 : true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Runtime compiler readiness with bounded in-memory caching.
+ * Never marks a configured compiler healthy solely because its URL env var is set,
+ * and never exposes internal endpoints, ports, or service keys.
+ */
+export async function getCompilerAvailability(options?: {
+  forceRefresh?: boolean;
+  requireWorkerHeartbeat?: boolean;
+}): Promise<ManuscriptCompilerAvailability> {
+  const configured = configuredCompilerVersions();
+  if (!configured.length) {
+    return {
+      available: false,
+      reason: "COMPILER_NOT_CONFIGURED",
+      versions: [],
+      configuredVersions: [],
+    };
+  }
+  const requireWorker = options?.requireWorkerHeartbeat ?? env.NODE_ENV !== "test";
+  if (
+    !options?.forceRefresh &&
+    cachedHealth &&
+    cachedHealth.requireWorker === requireWorker &&
+    Date.now() - cachedHealth.checkedAt < COMPILER_HEALTH_CACHE_TTL_MS
+  ) {
+    return cachedHealth.value;
+  }
+  const probeResults = await Promise.all(configured.map(async version => ({ version, ok: await probeCompilerHealth(version) })));
+  const healthyVersions = probeResults.filter(entry => entry.ok).map(entry => entry.version);
+  let value: ManuscriptCompilerAvailability;
+  if (!healthyVersions.length) {
+    value = {
+      available: false,
+      reason: "COMPILER_UNAVAILABLE",
+      versions: [],
+      configuredVersions: configured,
+    };
+  } else if (requireWorker && !(await isCompileWorkerAlive())) {
+    value = {
+      available: false,
+      reason: "WORKER_UNAVAILABLE",
+      versions: healthyVersions,
+      configuredVersions: configured,
+    };
+  } else {
+    value = {
+      available: true,
+      reason: "READY",
+      versions: healthyVersions,
+      configuredVersions: configured,
+    };
+  }
+  cachedHealth = { checkedAt: Date.now(), requireWorker, value };
+  return value;
+}
+
+export async function assertCompilerReady(version: ManuscriptTexLive) {
+  compilerEndpoint(version);
+  if (env.NODE_ENV === "test") return;
+  const readiness = await getCompilerAvailability();
+  if (readiness.reason === "WORKER_UNAVAILABLE") {
+    throw AppError.serviceUnavailable("The PDF compilation worker is temporarily unavailable. Please try again shortly.");
+  }
+  if (!readiness.available || !readiness.versions?.includes(version)) {
+    throw AppError.serviceUnavailable("The isolated PDF compiler is temporarily unavailable. Please try again shortly.");
+  }
+}
 export const compilationSelect = { id: true, snapshotId: true, texLiveVersion: true, status: true, requestedById: true, diagnostics: true, checksum: true, toolchain: true, createdAt: true, completedAt: true } as const;
 type Row = { texLiveVersion: string; id: string; snapshotId: string; status: string; diagnostics: string; checksum: string | null; toolchain: string | null; createdAt: Date; completedAt: Date | null };
 const engineFromToolchain = (value: string | null): ManuscriptEngine => value?.startsWith("lualatex") ? "lualatex" : value?.startsWith("xelatex") ? "xelatex" : "pdflatex";

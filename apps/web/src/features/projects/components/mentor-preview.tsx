@@ -99,12 +99,14 @@ export function MentorInvitationAccessNotice() {
 export function MentorInvitationSender({ sender }: { sender: MentorshipPerson }) {
   const { t } = useI18n();
   const displayName = sender.fullName?.trim() || t("Member");
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(-2)
-    .map(w => w[0]?.toUpperCase() ?? "")
-    .join("") || "SV";
+  const cleanName = displayName
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\b(TS|ThS|GS|PGS|Dr|Prof)\b\.?/gi, " ")
+    .trim() || displayName;
+  const parts = cleanName.split(/\s+/).filter(Boolean);
+  const initials = parts.length >= 2
+    ? `${parts[parts.length - 2]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toLocaleUpperCase("vi-VN")
+    : (parts[0]?.slice(0, 2).toLocaleUpperCase("vi-VN") || "SV");
   const roleText = sender.academicRole ? t(sender.academicRole) : undefined;
   const formattedRole = roleText && roleText === roleText.toLocaleUpperCase("vi-VN") && roleText.length > 3
     ? roleText[0] + roleText.slice(1).toLocaleLowerCase("vi-VN")

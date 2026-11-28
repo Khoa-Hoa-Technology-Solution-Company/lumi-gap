@@ -82,8 +82,8 @@ it("places the lecturer workspace only in the avatar menu and opens it", async (
   await act(async () => { workspace.focus(); workspace.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
   expect(document.querySelector('[role="menu"] a[href="/mentor-workspace"]')).toBeNull();
   expect(document.querySelector('[role="menu"] a[href="/academic-support"]')).toBeNull();
-  expect(document.querySelector('[role="menu"] a[href="/mentor-workspace?view=reviews"]')).not.toBeNull();
-  expect(document.querySelector('[role="menu"] a[href="/mentor-workspace?view=templates"]')).not.toBeNull();
+  expect([...document.querySelectorAll('[role="menu"] a')].map(link => link.getAttribute("href")))
+    .toEqual(["/reports", "/projects"]);
   expect(document.querySelector('[role="menu"] a[href="/mentor-workspace?view=research-projects"]')).toBeNull();
   expect(document.querySelector('[role="menu"] a[href="/projects"]')).not.toBeNull();
   // Close the Workspace menu from inside it (Radix listens on the open content), then open the avatar menu.

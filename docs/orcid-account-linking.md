@@ -15,7 +15,7 @@ ORCID_REDIRECT_URI=http://localhost:8080/integrations/orcid/callback
 
 The exact local callback to register with ORCID is **`http://localhost:8080/integrations/orcid/callback`**. This is a web application route, following LumiGap's GitHub linking pattern. It submits the code to the authenticated backend callback, not to a public backend GET endpoint. Use the actual web origin/port if running Vite directly, for example `http://localhost:5173/integrations/orcid/callback`. Start and callback must use the same browser origin and tab; `localhost` and `127.0.0.1` are different origins.
 
-For production, use `ORCID_BASE_URL=https://orcid.org` and the registered HTTPS web callback `https://<your-web-host>/integrations/orcid/callback`. Only these two official ORCID origins are accepted. Redirect configuration rejects credentials, query strings, fragments, other callback paths and nonlocal HTTP. Sandbox and production use separate ORCID clients/accounts. Use separate application databases for sandbox testing; when intentionally reusing a database, disconnect old sandbox links before switching environments. Sandbox ownership is labeled separately and never used to infer production publication authorship.
+For production, use `ORCID_BASE_URL=https://orcid.org` and the registered HTTPS web callback `https://lumigap.io.vn/integrations/orcid/callback` (exact path `/integrations/orcid/callback`). Only these two official ORCID origins (`https://orcid.org` and `https://sandbox.orcid.org`) are accepted. Redirect configuration rejects credentials, query strings, fragments, other callback paths and nonlocal HTTP. Sandbox and production use separate ORCID clients/accounts. Use separate application databases for sandbox testing; when intentionally reusing a database, disconnect old sandbox links before switching environments. Sandbox ownership is labeled separately and never used to infer production publication authorship.
 
 Blank/missing client ID or secret disables the connection without breaking the app or other manual academic profiles. Availability returns `configured: false`; the button explains the missing setup. `.env.example` contains placeholders only. No production secret or deployment was changed.
 
@@ -62,3 +62,30 @@ Executed coverage includes provider success/denial/failure, malformed identifier
 ORCID files added: `orcid-oauth.service.ts`, `orcid-oauth-state.ts`, `orcid-oauth.routes.ts`, `dto/orcid-oauth.schema.ts`, `__tests__/orcid-oauth.persistence.test.ts` under backend academic-profiles; web `features/academic-profile/orcid-authorization.ts`, `pages/orcid-callback.tsx`, and `__tests__/orcid-callback.test.tsx`; the migration and this document. Existing identity service/schema/routes, environment validation, identity UI/API/hooks/tests, shared academic-profile types, API constants, app routes and EN/VI locales were integrated rather than replaced.
 
 Remaining real-provider steps: obtain sandbox credentials, register the exact callback, apply reviewed migrations to a development/staging database, restart with the four environment values, then test real grant/denial, reconnect, cross-account duplicates, disconnect and browser session changes. Repeat with separate production credentials and HTTPS only after review. Automated mocks do not establish compatibility with a real registered ORCID client. No commit, push or deployment is included.
+
+---
+
+## End-to-End ORCID Public Record Integration (Phases 2–13)
+
+Extended on 28 November 2026 to turn ORCID into a reusable scholarly identity and research evidence integration while strictly complying with the **ORCID Public API Terms of Service** (non-commercial academic use, `/authenticate` + `/read-public` only, no Member API scopes, no fake write-back).
+
+### Additional APIs (`/api/v1/academic-profiles/me/orcid/...`)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/me/orcid/sync-status` | Returns connection state, last sync/attempt timestamps, and imported record counts. |
+| GET | `/me/orcid/import-preview` | Fetches the user's public ORCID v3.0 record via backend `/read-public` client credentials, reconciles works by normalized DOI / external ID against LumiGap's `Paper` corpus (and bounded OpenAlex DOI lookup), and returns a short-lived server-bound preview token without mutating profile data. |
+| POST | `/me/orcid/import` | Validates the preview token and active ORCID link, idempotently imports user-selected works, education, employment, keywords, websites, and conflict-safe biography into `orcid_imported_records` / `orcid_sync_states`. Never modifies verified affiliations or lecturer verification. |
+| POST | `/me/orcid/refresh` | Controlled, rate-limited user-initiated refresh that updates previously imported items, flags withdrawn public ORCID items (`withdrawn_at`), respects user removal tombstones (`removed_by_user_at`), and never auto-publishes new records. |
+| PATCH | `/me/orcid/records/:recordId` | Updates per-record visibility (`PRIVATE` / `REGISTERED_USERS` / `PUBLIC`). |
+| DELETE | `/me/orcid/records/:recordId` | Marks an imported record as user-removed so future refreshes do not resurrect it. |
+| DELETE | `/me/orcid` | Accepts optional `{ removeImportedRecords?: boolean }`; cancels pending flows/previews, marks sync state `DISCONNECTED`, stops derived public exposure, and optionally removes imported records while preserving edited text and sealed historical snapshots. |
+
+### Downstream Integrations & Integrity Boundaries
+
+1. **Mentor & Reviewer Discovery**: `batchLoadLecturerPublications` and `lecturerMatchEvidence` batch-load visible, non-sandbox, non-withdrawn `orcid_imported_records` (`WORK`), deduplicated strictly by `paperId`, normalized DOI, and normalized title against `PaperAuthor` and `AcademicFeaturedWork`. Zero outbound ORCID calls occur during search or rendering, and lecturers without ORCID are never penalized.
+2. **Contribution Recognition**: `researchContributions` and `manuscriptContributionStatement` attach an optional authenticated ORCID reference when the contributor's ORCID link visibility allows it. ORCID never influences credit or authorship eligibility.
+3. **Manuscript Attribution & LaTeX Export**: Authors with a connected ORCID can explicitly authorize sharing their authenticated ORCID on a manuscript snapshot (`orcidSharingConsent: true` during attribution decision or self-edit). Owners cannot forge authenticated ORCID consent for co-authors; manually typed ORCIDs are tagged `MANUAL`. CRediT statements (`text` and `latex`) include consented ORCID URIs cleanly without requiring extra LaTeX packages.
+4. **Research Integrity Center**: Surfaces contextual `authorOrcidEvidence` (`AUTHENTICATED_SHARED`, `MANUALLY_DECLARED`, `CONNECTED_NOT_SHARED`, `NOT_CONNECTED`, `CHANGED_SINCE_SNAPSHOT`). Purely informational—never an integrity score, fraud accusation, or submission blocker.
+5. **Anonymous Peer Review**: Anonymous review payloads never expose reviewer or author ORCID data.
+6. **Flutter Mobile (`apps/flutter_mobile`)**: Mobile profile currently reads basic account metadata. Full native ORCID OAuth in Flutter requires registering a dedicated mobile redirect URI / custom scheme or Universal Link with ORCID and configuring `ASWebAuthenticationSession` / Chrome Custom Tabs; until registered, ORCID linking and import remain web-managed at `https://lumigap.io.vn/profile?tab=academic`.

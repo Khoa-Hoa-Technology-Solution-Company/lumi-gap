@@ -381,13 +381,21 @@ describe("Lecturer Workspace UX, Contributions & Mentorship Refinement", () => {
     );
 
     const bodyText = document.body.textContent ?? "";
-    expect(bodyText).toContain("Thỏa thuận ban đầu khi chấp nhận");
     expect(bodyText).toContain("Quan hệ hướng dẫn hiện tại: Đã kết thúc");
     expect(bodyText).toContain("Dự án đã hoàn tất học kỳ.");
-    // Must not render an active "Open project" link when accessEffective is false
-    const openLinks = Array.from(document.body.querySelectorAll("a")).filter(a =>
-      a.textContent?.includes("Open project"),
-    );
+    // Must not render an active "Open project" or mentoring workspace link when accessEffective is false
+    const openLinks = Array.from(document.body.querySelectorAll("footer a"));
     expect(openLinks).toHaveLength(0);
+
+    // Expanding original agreement in History tab still preserves original acceptance details
+    const viewOriginalBtn = Array.from(document.body.querySelectorAll("button")).find(b =>
+      b.textContent?.includes("Xem thỏa thuận gốc"),
+    );
+    expect(viewOriginalBtn).toBeDefined();
+    await act(async () => {
+      viewOriginalBtn!.click();
+    });
+    expect(document.body.textContent).toContain("Thỏa thuận gốc và chi tiết lời mời");
+    expect(document.body.textContent).toContain("Kính mời Thầy hướng dẫn đề tài tín dụng vi mô.");
   });
 });

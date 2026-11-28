@@ -1,13 +1,17 @@
 import { Prisma } from "../../generated/prisma/client.js";
-import type { MentorWorkItem, MentorProjectSummary, MentorWorkspaceData } from "@trend/shared-types";
+import type { MentorWorkItem, MentorProjectSummary, MentorWorkspaceData, MentorWorkPrioritySource } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { assertVerifiedLecturer } from "./academic-relationship-access.js";
 import type { MentorWorkspaceQuery } from "./dto/mentor-workspace.schema.js";
+import { resolveMentorReviewContext, type ProjectedHumanReviewRecord } from "./mentor-work-projection.js";
 
-type WorkRow = Omit<MentorWorkItem, "href" | "action" | "dueAt" | "updatedAt" | "overdue" | "accessIssue"> & {
+type WorkRow = Omit<MentorWorkItem, "href" | "action" | "dueAt" | "updatedAt" | "overdue" | "accessIssue" | "reviewContext"> & {
   accessIssue?: MentorWorkItem["accessIssue"] | null;
+  blockedReason?: string | null;
+  prioritySource: MentorWorkPrioritySource;
+  reviewRequestStatus: string | null;
   dueAt: Date | null; updatedAt: Date; revisionId: string | null; assignmentId: string | null; resourceId: string | null;
 };
 
@@ -44,13 +48,15 @@ function workspaceSql(actorId: string) {
       CASE WHEN legacy.id IS NOT NULL THEN 'MANUSCRIPT_REVIEW' ELSE 'TASK' END AS kind,
       t.title, t.description, s.id::text AS "projectId", s.title AS "projectTitle", sender.full_name AS sender,
       CASE WHEN access.requires_sharing AND t.status<>'DONE' THEN 'BLOCKED' ELSE t.status END AS status,
-      t.priority::text AS priority, t.due_at AS "dueAt", t.updated_at AS "updatedAt",
+      t.priority::text AS priority, 'USER'::text AS "prioritySource", t.due_at AS "dueAt", t.updated_at AS "updatedAt",
       (t.status IN ('TODO','IN_PROGRESS','BLOCKED') AND s.status NOT IN ('ARCHIVED','COMPLETED')) AS "needsAction",
       (t.status='BLOCKED' OR access.requires_sharing AND t.status<>'DONE') AS blocked,
+      CASE WHEN t.status='BLOCKED' AND NOT access.requires_sharing THEN t.blocked_reason ELSE NULL::text END AS "blockedReason",
       legacy.revision_number AS version, NULL::text AS "revisionId", legacy.id::text AS "assignmentId",
       CASE WHEN resource.can_open THEN t.target_id::text ELSE NULL END AS "resourceId",
       CASE WHEN access.requires_sharing THEN 'MANUSCRIPT_NOT_SHARED' ELSE NULL::text END AS "accessIssue",
-      ('MENTOR_CHAT'=ANY(s.permissions)) AS "canContactTeam"
+      ('MENTOR_CHAT'=ANY(s.permissions)) AS "canContactTeam",
+      NULL::text AS "reviewRequestStatus"
     FROM project_tasks t JOIN scope s ON s.id=t.project_id JOIN users sender ON sender.id=t.created_by_id
     LEFT JOIN LATERAL (SELECT assignment.id,revision.revision_number FROM reviewer_assignments assignment
       JOIN submissions submission ON submission.id=assignment.submission_id AND submission.project_id=s.id
@@ -75,17 +81,19 @@ function workspaceSql(actorId: string) {
       r.artifact_title, COALESCE(r.message,''), s.id::text, s.title, sender.full_name,
       CASE WHEN r.status='COMPLETED' THEN 'DONE' WHEN r.status='REVISION_REQUESTED' THEN 'WAITING'
         WHEN r.status='IN_REVIEW' THEN 'IN_PROGRESS' ELSE 'TODO' END,
-      'HIGH', r.due_at, r.updated_at,
+      'HIGH', 'DEFAULT'::text, r.due_at, r.updated_at,
       (r.status IN ('REQUESTED','ACCEPTED','IN_REVIEW','RESUBMITTED') AND s.status NOT IN ('ARCHIVED','COMPLETED')),
-      false, r.revision_number, r.artifact_revision_id::text, r.assignment_id::text, NULL::text, NULL::text, false
+      false, NULL::text, r.revision_number, r.artifact_revision_id::text, r.assignment_id::text, NULL::text, NULL::text, false,
+      r.status::text
     FROM reviews r JOIN scope s ON s.id=r.project_id JOIN users sender ON sender.id=r.requester_id
     UNION ALL
     SELECT 'QUESTION:'||d.id::text, d.id::text, 'MENTOR_QUESTION', d.title, d.body,
       s.id::text, s.title, sender.full_name,
       CASE WHEN d.status='RESOLVED' THEN 'DONE' WHEN reply.sender_id=${actorId}::uuid THEN 'WAITING' ELSE 'TODO' END,
-      'MEDIUM', NULL::timestamptz, d.updated_at,
+      'MEDIUM', 'DEFAULT'::text, NULL::timestamptz, d.updated_at,
       (d.status='OPEN' AND COALESCE(reply.sender_id,d.author_id)<>${actorId}::uuid AND s.status NOT IN ('ARCHIVED','COMPLETED')),
-      false, revision.version, d.target_id::text, NULL::text, NULL::text, NULL::text, false
+      false, NULL::text, revision.version, d.target_id::text, NULL::text, NULL::text, NULL::text, false,
+      NULL::text
     FROM project_discussions d JOIN scope s ON s.id=d.project_id AND s.relationship_id=d.mentor_relationship_id
     JOIN users sender ON sender.id=d.author_id
     JOIN plan_revisions revision ON revision.id=d.target_id AND revision.project_id=s.id
@@ -160,11 +168,39 @@ export const mentorWorkspaceService = {
       const recentRows = await tx.$queryRaw<WorkRow[]>`${base}
         SELECT * FROM work WHERE status IN ('DONE','WAITING') ${projectFilter}
         ORDER BY "updatedAt" DESC, id LIMIT 4`;
-      const roundReviews = await tx.humanReview.findMany({
-        where: { assignmentId: { in: [...rows, ...recentRows].flatMap(row => row.assignmentId ? [row.assignmentId] : []) } },
-        select: { assignmentId: true, revisionId: true, roundNumber: true, status: true, submittedAt: true },
-        orderBy: { roundNumber: "desc" },
-      });
+      const assignmentIds = [...new Set([...rows, ...recentRows].flatMap(row => (row.assignmentId ? [row.assignmentId] : [])))];
+      const roundReviews: ProjectedHumanReviewRecord[] = assignmentIds.length
+        ? await tx.humanReview.findMany({
+            where: { assignmentId: { in: assignmentIds } },
+            select: { id: true, assignmentId: true, revisionId: true, roundNumber: true, status: true, submittedAt: true, updatedAt: true },
+            orderBy: [{ roundNumber: "desc" }, { updatedAt: "desc" }],
+          })
+        : [];
+      const reviewsByAssignment = new Map<string, ProjectedHumanReviewRecord[]>();
+      for (const review of roundReviews) {
+        const list = reviewsByAssignment.get(review.assignmentId);
+        if (list) list.push(review);
+        else reviewsByAssignment.set(review.assignmentId, [review]);
+      }
+      const reviewRevisionIds = [...new Set(roundReviews.map(review => review.revisionId))];
+      const revisionVersionRows = reviewRevisionIds.length
+        ? await tx.submissionRevision.findMany({
+            where: { id: { in: reviewRevisionIds } },
+            select: { id: true, revisionNumber: true },
+          })
+        : [];
+      const revisionVersionById = new Map<string, number>(revisionVersionRows.map(r => [r.id, r.revisionNumber]));
+      const submittedReviewIds = roundReviews.filter(r => r.status === "SUBMITTED").map(r => r.id);
+      const unresolvedRevisionRows = submittedReviewIds.length
+        ? await tx.reviewRevisionItem.groupBy({
+            by: ["reviewId"],
+            where: { reviewId: { in: submittedReviewIds }, status: { notIn: ["VERIFIED", "RESOLVED"] } },
+            _count: { _all: true },
+          })
+        : [];
+      const unresolvedRevisionCountByReviewId = new Map<string, number>(
+        unresolvedRevisionRows.map(entry => [entry.reviewId, entry._count._all]),
+      );
       const invitationCounts = await tx.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) AS count FROM mentorship_requests invitation
         JOIN projects p ON p.id=invitation.project_id AND p.deleted_at IS NULL
         WHERE invitation.mentor_user_id=${actor.id}::uuid AND invitation.direction='PROJECT_TO_LECTURER' AND invitation.status='PENDING'
@@ -223,17 +259,59 @@ export const mentorWorkspaceService = {
             WHERE s.status NOT IN ('ARCHIVED','COMPLETED')) AS "totalStudents"`;
       const total = Number(totals[0]?.count ?? 0);
       const now = new Date();
-      const mapRow = (row: WorkRow) => ({ id: row.id, sourceId: row.sourceId, kind: row.kind, title: row.title, description: row.description,
-        projectId: row.projectId, projectTitle: row.projectTitle, sender: row.sender, status: row.status, priority: row.priority,
-        dueAt: row.dueAt?.toISOString() ?? null, updatedAt: row.updatedAt.toISOString(), needsAction: row.needsAction,
-        overdue: row.needsAction && Boolean(row.dueAt && row.dueAt < now), blocked: row.blocked, version: row.version,
-        readOnly: ["ARCHIVED", "COMPLETED"].includes(projectOptions.find(project => project.id === row.projectId)?.status ?? ""),
-        ...(row.assignmentId && row.revisionId ? {
-          roundNumber: roundReviews.find(review => review.assignmentId === row.assignmentId && review.revisionId === row.revisionId)?.roundNumber ?? (roundReviews.find(review => review.assignmentId === row.assignmentId)?.roundNumber ?? 0) + 1,
-          submittedAt: roundReviews.find(review => review.assignmentId === row.assignmentId && review.status === "SUBMITTED")?.submittedAt?.toISOString(),
-        } : {}),
-        ...(row.accessIssue ? { accessIssue: row.accessIssue, canContactTeam: row.canContactTeam } : {}),
-        href: mentorWorkHref(row), action: row.accessIssue && row.canContactTeam ? "RESPOND" as const : !row.needsAction || row.kind === "TASK" ? "VIEW" as const : row.kind === "MENTOR_QUESTION" ? "RESPOND" as const : "REVIEW" as const });
+      const mapRow = (row: WorkRow): MentorWorkItem => {
+        const resolvedReview =
+          row.assignmentId && row.revisionId && row.reviewRequestStatus
+            ? resolveMentorReviewContext({
+                requestId: row.sourceId,
+                assignmentId: row.assignmentId,
+                revisionId: row.revisionId,
+                version: row.version ?? 1,
+                requestStatus: row.reviewRequestStatus,
+                reviewsForAssignment: reviewsByAssignment.get(row.assignmentId) ?? [],
+                revisionVersionById,
+                unresolvedRevisionCountByReviewId,
+              })
+            : undefined;
+        return {
+          id: row.id,
+          sourceId: row.sourceId,
+          kind: row.kind,
+          title: row.title,
+          description: row.description,
+          projectId: row.projectId,
+          projectTitle: row.projectTitle,
+          sender: row.sender,
+          status: row.status,
+          priority: row.priority,
+          prioritySource: row.prioritySource,
+          dueAt: row.dueAt?.toISOString() ?? null,
+          updatedAt: row.updatedAt.toISOString(),
+          needsAction: row.needsAction,
+          overdue: row.needsAction && Boolean(row.dueAt && row.dueAt < now),
+          blocked: row.blocked,
+          ...(row.blockedReason ? { blockedReason: row.blockedReason } : {}),
+          version: row.version,
+          readOnly: ["ARCHIVED", "COMPLETED"].includes(projectOptions.find(project => project.id === row.projectId)?.status ?? ""),
+          ...(resolvedReview
+            ? {
+                roundNumber: resolvedReview.roundNumber,
+                ...(resolvedReview.submittedAt ? { submittedAt: resolvedReview.submittedAt } : {}),
+                reviewContext: resolvedReview.reviewContext,
+              }
+            : {}),
+          ...(row.accessIssue ? { accessIssue: row.accessIssue, canContactTeam: row.canContactTeam } : {}),
+          href: mentorWorkHref(row),
+          action:
+            row.accessIssue && row.canContactTeam
+              ? ("RESPOND" as const)
+              : !row.needsAction || row.kind === "TASK"
+                ? ("VIEW" as const)
+                : row.kind === "MENTOR_QUESTION"
+                  ? ("RESPOND" as const)
+                  : ("REVIEW" as const),
+        };
+      };
       return {
         items: rows.map(mapRow),
         facets: Object.fromEntries(Object.entries(facets[0] ?? {}).map(([key, count]) => [key, Number(count)])) as NonNullable<MentorWorkspaceData["facets"]>,

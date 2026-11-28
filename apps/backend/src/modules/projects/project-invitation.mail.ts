@@ -1,48 +1,119 @@
-import nodemailer from "nodemailer";
 import { env } from "../../config/env.js";
-import { logger } from "../../infrastructure/logger.js";
+import { emailUrls, getCanonicalWebOrigin } from "../../infrastructure/mail/email-url.js";
+import {
+  formatEmailDate,
+  normalizeDisplayName,
+  normalizeLocale,
+  renderTransactionalEmail,
+  sendTransactionalMail,
+  type MailLocale,
+  type RenderedTransactionalEmail,
+} from "../../infrastructure/mail/transactional-mail.js";
 
-function webOrigin() {
-  return env.CORS_ORIGIN.split(",")[0]?.trim() || "http://localhost:3000";
+function singleLine(value: string): string {
+  return value.replace(/[\r\n\0]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function singleLine(value: string) {
-  return value.replace(/[\r\n]+/g, " ").trim();
+export interface ProjectInvitationMailInput {
+  email: string;
+  projectTitle: string;
+  inviterName: string;
+  token: string;
+  message?: string;
+  expiresAt?: Date;
+  recipientName?: string;
+  locale?: MailLocale;
+  origin?: string;
 }
 
-export async function sendProjectInvitationEmail(input: { email: string; projectTitle: string; inviterName: string; token: string; message?: string }) {
-  if (env.NODE_ENV === "test") return false;
-  if (env.EMAIL_DELIVERY_MODE === "disabled") return false;
-  if (env.EMAIL_DELIVERY_MODE === "log") {
-    logger.info({ to: input.email, event: "project_invitation" }, "DEV project invitation email suppressed; configure SMTP to deliver it");
-    return false;
-  }
-  const transporter = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure: env.SMTP_SECURE,
-    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-  });
-  const url = new URL(`/invitations/${encodeURIComponent(input.token)}`, webOrigin());
+export function buildProjectInvitationEmailContent(
+  input: Omit<ProjectInvitationMailInput, "email">,
+): RenderedTransactionalEmail {
+  const locale = normalizeLocale(input.locale, "vi");
   const projectTitle = singleLine(input.projectTitle);
   const inviterName = singleLine(input.inviterName);
-  const message = input.message ? singleLine(input.message) : undefined;
-  await transporter.sendMail({
-    from: env.SMTP_FROM,
-    to: input.email,
-    subject: `${inviterName} invited you to collaborate on ${projectTitle}`,
-    text: [
-      "LumiGap",
-      "",
-      `${inviterName} invited you to collaborate on “${projectTitle}”.`,
-      message ? `Message: ${message}` : undefined,
-      "",
-      "View invitation:",
-      url.toString(),
-      "",
-      "Sign in or create a LumiGap account using this email address to respond to the invitation.",
-      "This invitation link opens a preview only. Accepting or declining happens inside LumiGap after sign-in.",
-    ].filter(Boolean).join("\n"),
+  const message = input.message ? singleLine(input.message).slice(0, 1000) : undefined;
+  const safeRecipient = normalizeDisplayName(input.recipientName, locale);
+  const inviteUrl = emailUrls.projectInvitation(input.token, input.origin ?? getCanonicalWebOrigin());
+  const expiryText = input.expiresAt ? formatEmailDate(input.expiresAt, locale) : undefined;
+
+  if (locale === "en") {
+    const contextRows = [
+      { label: "Project", value: projectTitle },
+      { label: "Invited by", value: inviterName },
+      ...(message ? [{ label: "Message", value: message }] : []),
+      ...(expiryText ? [{ label: "Expires", value: expiryText }] : []),
+    ];
+    return renderTransactionalEmail({
+      locale: "en",
+      kind: "account",
+      eyebrow: "Project collaboration invitation",
+      subject: `${inviterName} invited you to collaborate on ${projectTitle} — LumiGap`,
+      preheader: `${inviterName} invited you to join "${projectTitle}" on LumiGap.`,
+      heading: "You are invited to collaborate on a research project",
+      greeting: `Hi ${safeRecipient},`,
+      paragraphs: [
+        `${inviterName} invited you to collaborate on the research project “${projectTitle}” on LumiGap.`,
+      ],
+      contextRows,
+      cta: {
+        label: "View invitation",
+        url: inviteUrl,
+        showFallbackLink: true,
+      },
+      notice: {
+        text: "Opening this link displays a preview of the invitation only — it does not automatically accept it. Sign in or create a LumiGap account with this email address to accept or decline.",
+      },
+      closingParagraphs: [
+        "If you were not expecting this invitation, you can safely ignore this email.",
+      ],
+    });
+  }
+
+  const contextRows = [
+    { label: "Dự án", value: projectTitle },
+    { label: "Người mời", value: inviterName },
+    ...(message ? [{ label: "Lời nhắn", value: message }] : []),
+    ...(expiryText ? [{ label: "Hết hạn vào", value: expiryText }] : []),
+  ];
+
+  return renderTransactionalEmail({
+    locale: "vi",
+    kind: "account",
+    eyebrow: "Lời mời cộng tác dự án",
+    subject: `${inviterName} mời bạn tham gia dự án ${projectTitle} — LumiGap`,
+    preheader: `${inviterName} đã mời bạn cộng tác trong dự án "${projectTitle}" trên LumiGap.`,
+    heading: "Lời mời cộng tác dự án nghiên cứu",
+    greeting: `Xin chào ${safeRecipient},`,
+    paragraphs: [
+      `${inviterName} mời bạn tham gia cộng tác trong dự án nghiên cứu “${projectTitle}” trên LumiGap.`,
+    ],
+    contextRows,
+    cta: {
+      label: "Xem lời mời",
+      url: inviteUrl,
+      showFallbackLink: true,
+    },
+    notice: {
+      text: "Mở liên kết này chỉ hiển thị thông tin xem trước và không tự động chấp nhận lời mời. Vui lòng đăng nhập hoặc tạo tài khoản LumiGap bằng địa chỉ email này để chấp nhận hoặc từ chối.",
+    },
+    closingParagraphs: [
+      "Nếu bạn không mong đợi lời mời này, bạn có thể an toàn bỏ qua email.",
+    ],
   });
-  return true;
+}
+
+export async function sendProjectInvitationEmail(input: ProjectInvitationMailInput): Promise<boolean> {
+  if (env.NODE_ENV === "test") return false;
+  if (env.EMAIL_DELIVERY_MODE === "disabled") return false;
+  const rendered = buildProjectInvitationEmailContent(input);
+  return sendTransactionalMail({
+    to: input.email,
+    event: "project_invitation",
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+    attachments: rendered.attachments,
+    maxAttempts: 1,
+  });
 }

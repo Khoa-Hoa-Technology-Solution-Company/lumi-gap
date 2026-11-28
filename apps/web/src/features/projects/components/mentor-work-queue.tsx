@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, AlertCircle, CheckCircle2, Search, SlidersHorizontal, X } from "lucide-react";
-import type { MentorWorkItem, MentorWorkQuery, MentorWorkspaceData } from "@trend/shared-types";
+import { AlertCircle, ArrowRight, CheckCircle2, Clock3, Search, SlidersHorizontal, X } from "lucide-react";
+import type { MentorWorkItem, MentorWorkQuery, MentorWorkStatus, MentorWorkspaceData } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,25 +17,120 @@ export const mentorKindKeys = {
   MENTOR_QUESTION: "mentorQuestion",
 } as const;
 
+const STATUS_GROUP_ORDER: readonly MentorWorkStatus[] = ["BLOCKED", "IN_PROGRESS", "TODO", "WAITING", "DONE"];
+
 export function MentorQueueLoading() {
   const { t } = useI18n();
   return (
     <div role="status" aria-label={t("mentorWorkspace.loading")} className="mentor-queue-loading">
       {[1, 2, 3].map(n => (
-        <Skeleton key={n} className="h-24 w-full rounded-xl" />
+        <Skeleton key={n} className="h-[74px] w-full rounded-lg" />
       ))}
     </div>
   );
 }
 
-function resolveActionLabelKey(item: MentorWorkItem): string {
-  if (["MANUSCRIPT_REVIEW", "PROPOSAL_REVIEW"].includes(item.kind) && item.status === "WAITING") return "mentorLifecycle.track";
-  if (["MANUSCRIPT_REVIEW", "PROPOSAL_REVIEW"].includes(item.kind) && item.status === "DONE") return "mentorLifecycle.results";
-  if (["MANUSCRIPT_REVIEW", "PROPOSAL_REVIEW"].includes(item.kind) && item.needsAction && item.status === "TODO" && (item.roundNumber ?? 1) > 1) return "mentorLifecycle.reviewRevision";
+function formatDateShort(iso: string, language: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function formatDateTimeShort(iso: string, language: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString(language === "vi" ? "vi-VN" : "en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour12: false,
+  });
+}
+
+function isReviewKind(kind: MentorWorkItem["kind"]): boolean {
+  return kind === "MANUSCRIPT_REVIEW" || kind === "PROPOSAL_REVIEW";
+}
+
+function formatWorkTitle(item: MentorWorkItem, t: (k: string, v?: Record<string, string | number>) => string, language: string): { title: string; embeddedKind: boolean } {
+  const rawTitle = item.title.trim();
+  if (!isReviewKind(item.kind)) {
+    return { title: rawTitle, embeddedKind: false };
+  }
+  const kindLabel = t(`mentorWorkspace.${mentorKindKeys[item.kind]}`);
+  const sameAsProject = rawTitle.toLocaleLowerCase() === item.projectTitle.trim().toLocaleLowerCase();
+  const alreadyPrefixed = rawTitle.toLocaleLowerCase().startsWith(kindLabel.toLocaleLowerCase());
+  if (sameAsProject && !alreadyPrefixed) {
+    return {
+      title: language === "vi" ? `${kindLabel} ${rawTitle}` : `${kindLabel}: ${rawTitle}`,
+      embeddedKind: true,
+    };
+  }
+  return { title: rawTitle, embeddedKind: alreadyPrefixed };
+}
+
+function formatDeadline(item: MentorWorkItem, language: string, t: (k: string, v?: Record<string, string | number>) => string): { label: string; title: string; overdue: boolean } | null {
+  if (!item.dueAt) return null;
+  const due = new Date(item.dueAt);
+  if (Number.isNaN(due.getTime())) return null;
+  const dateText = formatDateShort(item.dueAt, language);
+  const fullTitle = formatDateTimeShort(item.dueAt, language);
+  if (item.overdue) {
+    const diffDays = Math.floor((Date.now() - due.getTime()) / 86_400_000);
+    return {
+      label: diffDays >= 1 ? t("mentorWorkspace.overdueDays", { days: diffDays }) : t("mentorWorkspace.overdue"),
+      title: fullTitle,
+      overdue: true,
+    };
+  }
+  return {
+    label: t("mentorWorkspace.dueShort", { date: dateText }),
+    title: fullTitle,
+    overdue: false,
+  };
+}
+
+export function resolveActionLabelKey(item: MentorWorkItem): string {
+  if (isReviewKind(item.kind)) {
+    if (item.status === "WAITING") return "mentorLifecycle.track";
+    if (item.status === "DONE") return "mentorLifecycle.results";
+    if (item.reviewContext?.requestStatus === "REQUESTED") return "mentorWorkspace.action.VIEW_REQUEST";
+    if (item.status === "IN_PROGRESS") return "mentorWorkspace.action.CONTINUE_REVIEW";
+    if (item.needsAction && (item.reviewContext?.requestStatus === "RESUBMITTED" || (item.roundNumber ?? 1) > 1)) {
+      return "mentorLifecycle.reviewRevision";
+    }
+    if (item.needsAction) {
+      return item.kind === "PROPOSAL_REVIEW" ? "mentorWorkspace.action.START_PROPOSAL_REVIEW" : "mentorWorkspace.action.START_REVIEW";
+    }
+    return "mentorLifecycle.results";
+  }
+  if (item.kind === "MENTOR_QUESTION") {
+    return item.needsAction ? "mentorWorkspace.action.REPLY" : "mentorWorkspace.action.VIEW_DISCUSSION";
+  }
   if (item.accessIssue && item.canContactTeam) return "mentorWorkspace.contactTeam";
+  if (item.accessIssue) return "mentorWorkspace.action.VIEW_BLOCKER";
   if (item.kind === "TASK" && item.href.startsWith("/submissions/")) return "mentorWorkspace.openManuscript";
-  if (item.action === "REVIEW" && item.status === "IN_PROGRESS") return "mentorWorkspace.action.CONTINUE_REVIEW";
-  return `mentorWorkspace.action.${item.action}`;
+  return "mentorWorkspace.action.VIEW_TASK";
+}
+
+function statusPillTone(status: MentorWorkStatus): string {
+  switch (status) {
+    case "IN_PROGRESS":
+      return "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300";
+    case "BLOCKED":
+      return "border-destructive/35 bg-destructive/10 text-destructive";
+    case "WAITING":
+      return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+    case "DONE":
+      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    default:
+      return "border-border bg-muted/60 text-muted-foreground";
+  }
 }
 
 export function MentorWorkRows({
@@ -48,87 +143,214 @@ export function MentorWorkRows({
   projectOnly?: boolean;
 }) {
   const { t, language } = useI18n();
-  const { pathname } = useLocation();
-  const { search } = useLocation();
-  const href = (path: string) => (pathname === "/mentor-workspace" ? withMentorWorkReturn(mentorWorkspaceDestination(path), `${pathname}${search}`) : path);
-  const groups = new Map<string, MentorWorkItem[]>();
-  for (const item of items) {
-    const key = groupBy === "project" ? item.projectId : groupBy === "status" ? item.status : "all";
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+  const { pathname, search } = useLocation();
+  const href = (path: string) =>
+    pathname === "/mentor-workspace" ? withMentorWorkReturn(mentorWorkspaceDestination(path), `${pathname}${search}`) : path;
+
+  const groups: Array<{ key: string; label?: string; rows: MentorWorkItem[] }> = [];
+  if (groupBy === "status") {
+    for (const statusKey of STATUS_GROUP_ORDER) {
+      const matching = items.filter(item => item.status === statusKey);
+      if (matching.length > 0) {
+        groups.push({ key: statusKey, label: t(`mentorWorkspace.group.${statusKey}`), rows: matching });
+      }
+    }
+  } else if (groupBy === "project") {
+    const byProject = new Map<string, MentorWorkItem[]>();
+    for (const item of items) {
+      const bucket = byProject.get(item.projectId);
+      if (bucket) bucket.push(item);
+      else byProject.set(item.projectId, [item]);
+    }
+    for (const [projId, rows] of byProject.entries()) {
+      groups.push({ key: projId, label: rows[0]!.projectTitle, rows });
+    }
+  } else {
+    groups.push({ key: "all", rows: items });
   }
 
   return (
     <div className="mentor-work-groups">
-      {[...groups.entries()].map(([key, rows]) => (
-        <section key={key}>
-          {groupBy !== "none" && (
+      {groups.map(group => (
+        <section key={group.key} className="mentor-work-group">
+          {group.label ? (
             <h3 className="mentor-group-title">
-              {groupBy === "project" ? rows[0]!.projectTitle : t(`mentorWorkspace.status.${key}`)}{" "}
-              <span>{rows.length}</span>
+              <span>{group.label}</span>
+              <span className="mentor-group-count">({group.rows.length})</span>
             </h3>
-          )}
+          ) : null}
           <ul className="mentor-work-list">
-            {rows.map(item => (
-              <li key={item.id} className="mentor-work-row">
-                <div className="mentor-row-context">
-                  <span className="mentor-kind-tag">{t(`mentorWorkspace.${mentorKindKeys[item.kind]}`)}</span>
-                  {item.version !== null && (
-                    <span className="mentor-version-tag">{t("mentorWorkspace.version", { version: item.version })}</span>
-                  )}
-                  {item.roundNumber ? <span>{t("mentorWorkspace.round", { round: item.roundNumber })}</span> : null}
-                  {item.overdue && <Badge variant="destructive">{t("mentorWorkspace.overdue")}</Badge>}
-                  {item.blocked && <Badge variant="destructive">{t("mentorWorkspace.blocked")}</Badge>}
-                </div>
+            {group.rows.map(item => {
+              const { title, embeddedKind } = formatWorkTitle(item, t, language);
+              const deadline = formatDeadline(item, language, t);
+              const review = item.reviewContext;
+              const currentReview = review?.currentReview;
+              const prevFeedback = review?.previousFeedback;
+              const isExplicitPriority = item.prioritySource === "USER" && (item.priority === "URGENT" || item.priority === "HIGH");
+              const showStatusBadge = groupBy !== "status";
 
-                <div className="mentor-row-main">
-                  <div className="mentor-row-copy">
-                    <Link className="mentor-row-title" to={href(item.href)}>
-                      {item.title}
+              // Build concise secondary metadata tokens (never dump irrelevant fields)
+              const metaTokens: Array<{ key: string; node: React.ReactNode }> = [];
+              if (!embeddedKind) {
+                metaTokens.push({
+                  key: "kind",
+                  node: <span className="mentor-meta-kind">{t(`mentorWorkspace.${mentorKindKeys[item.kind]}`)}</span>,
+                });
+              }
+              if (isReviewKind(item.kind)) {
+                if (item.version !== null) {
+                  metaTokens.push({ key: "version", node: <span>{t("mentorWorkspace.version", { version: item.version })}</span> });
+                }
+                if (item.roundNumber) {
+                  metaTokens.push({ key: "round", node: <span>{t("mentorWorkspace.round", { round: item.roundNumber })}</span> });
+                }
+              } else if (item.kind === "TASK" && item.version !== null) {
+                metaTokens.push({ key: "version", node: <span>{t("mentorWorkspace.version", { version: item.version })}</span> });
+              }
+              if (!projectOnly) {
+                metaTokens.push({
+                  key: "project",
+                  node: (
+                    <Link className="mentor-meta-project" to={href(`/projects/${encodeURIComponent(item.projectId)}?tab=tasks`)}>
+                      {item.projectTitle}
                     </Link>
-                    <p>
-                      {!projectOnly && <><Link to={href(`/projects/${encodeURIComponent(item.projectId)}?tab=tasks`)}>
-                        {item.projectTitle}
+                  ),
+                });
+              }
+              if (item.sender) {
+                const senderKey = item.kind === "MENTOR_QUESTION" ? "mentorWorkspace.sentBy" : "mentorWorkspace.requestedBy";
+                metaTokens.push({ key: "sender", node: <span>{t(senderKey, { name: item.sender })}</span> });
+              }
+
+              // Operational / feedback status line (strictly verified current vs previous feedback)
+              const currentFeedbackText = (() => {
+                if (!isReviewKind(item.kind)) return null;
+                if (currentReview?.status === "SUBMITTED" && currentReview.submittedAt) {
+                  return t("mentorWorkspace.feedbackSentRound", {
+                    round: currentReview.roundNumber,
+                    date: formatDateShort(currentReview.submittedAt, language),
+                  });
+                }
+                if (currentReview?.status === "DRAFT") {
+                  return currentReview.updatedAt
+                    ? `${t("mentorWorkspace.reviewDrafting")} · ${t("mentorWorkspace.reviewDraftSavedAt", { date: formatDateTimeShort(currentReview.updatedAt, language) })}`
+                    : t("mentorWorkspace.reviewDrafting");
+                }
+                // Legacy fallback only when no reviewContext exists and the item itself is already submitted/waiting/done
+                if (!review && item.submittedAt && (item.status === "WAITING" || item.status === "DONE")) {
+                  return t("mentorWorkspace.feedbackSentAt", { date: formatDateShort(item.submittedAt, language) });
+                }
+                return null;
+              })();
+
+              const hasOperationalLine = Boolean(
+                currentFeedbackText ||
+                prevFeedback ||
+                (review?.unresolvedRevisionCount && review.unresolvedRevisionCount > 0) ||
+                item.accessIssue ||
+                item.blockedReason ||
+                item.readOnly,
+              );
+
+              return (
+                <li key={item.id} className="mentor-work-row" data-status={item.status} data-blocked={item.blocked ? "true" : undefined}>
+                  <div className="mentor-work-row-main">
+                    <div className="mentor-work-row-title-line">
+                      <Link className="mentor-row-title" to={href(item.href)}>
+                        {title}
                       </Link>
-                      <span aria-hidden="true"> · </span></>}
-                      <span>{item.sender}</span>
-                    </p>
+                      {item.overdue && (
+                        <Badge variant="destructive" className="h-5 px-1.5 text-[11px] font-medium">
+                          {t("mentorWorkspace.overdue")}
+                        </Badge>
+                      )}
+                      {item.blocked && (
+                        <Badge variant="destructive" className="h-5 px-1.5 text-[11px] font-medium">
+                          {t("mentorWorkspace.blocked")}
+                        </Badge>
+                      )}
+                      {isExplicitPriority && (
+                        <span className="mentor-priority-pill" data-priority={item.priority}>
+                          {t(`mentorWorkspace.priority.${item.priority}`)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mentor-work-row-meta">
+                      {metaTokens.map((token, idx) => (
+                        <span key={token.key} className="inline-flex items-center">
+                          {idx > 0 ? <span className="mx-1.5 text-muted-foreground/50" aria-hidden="true">·</span> : null}
+                          {token.node}
+                        </span>
+                      ))}
+                    </div>
+
+                    {hasOperationalLine ? (
+                      <div className="mentor-work-row-context">
+                        {currentFeedbackText ? (
+                          <span className="mentor-context-note">{currentFeedbackText}</span>
+                        ) : null}
+                        {prevFeedback ? (
+                          <Link className="mentor-context-link" to={href(prevFeedback.href)}>
+                            {t("mentorWorkspace.previousFeedbackShort", {
+                              round: prevFeedback.roundNumber,
+                              date: formatDateShort(prevFeedback.submittedAt, language),
+                            })}
+                          </Link>
+                        ) : null}
+                        {review?.unresolvedRevisionCount && review.unresolvedRevisionCount > 0 ? (
+                          <span className="mentor-context-revisions">
+                            {t("mentorWorkspace.unresolvedRevisions", { count: review.unresolvedRevisionCount })}
+                          </span>
+                        ) : null}
+                        {item.accessIssue ? (
+                          <span className="mentor-context-warning">
+                            {t("mentorWorkspace.manuscriptNotShared")}
+                          </span>
+                        ) : null}
+                        {!item.accessIssue && item.blockedReason ? (
+                          <span className="mentor-context-warning">
+                            {t("mentorWorkspace.blockedReasonPrefix", { reason: item.blockedReason })}
+                          </span>
+                        ) : null}
+                        {item.readOnly ? (
+                          <span className="mentor-context-muted">{t("mentorWorkspace.workReadOnly")}</span>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
-                  <Badge variant="secondary" className="shrink-0 font-medium">
-                    {t(`mentorWorkspace.status.${item.status}`)}
-                  </Badge>
-                </div>
 
-                {item.accessIssue && (
-                  <p className="mt-2 max-w-prose text-sm leading-6 text-muted-foreground">
-                    {t("mentorWorkspace.manuscriptNotShared")}
-                  </p>
-                )}
-                {item.readOnly && <p className="mt-2 text-sm text-muted-foreground">{t("mentorWorkspace.workReadOnly")}</p>}
-                {item.submittedAt && <p className="mt-2 text-sm text-muted-foreground">{t("mentorWorkspace.feedbackSentAt", { date: new Date(item.submittedAt).toLocaleDateString(language) })}</p>}
-
-                <div className="mentor-row-footer">
-                  <div>
-                    <span className="mentor-priority-pill" data-priority={item.priority}>
-                      {t(`mentorWorkspace.priority.${item.priority}`)}
-                    </span>
-                    {item.dueAt ? (
-                      <time className={item.overdue ? "mentor-overdue" : undefined} dateTime={item.dueAt}>
-                        {t("mentorWorkspace.due")}{" "}
-                        {new Date(item.dueAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}
+                  <div className="mentor-work-row-aside">
+                    {deadline ? (
+                      <time
+                        dateTime={item.dueAt!}
+                        title={deadline.title}
+                        className={`mentor-row-deadline${deadline.overdue ? " is-overdue" : ""}`}
+                      >
+                        <Clock3 size={12} aria-hidden="true" />
+                        <span>{deadline.label}</span>
                       </time>
-                    ) : (
-                      <span>{t("mentorWorkspace.noDeadline")}</span>
-                    )}
+                    ) : null}
+                    {showStatusBadge ? (
+                      <Badge variant="outline" className={`h-5 px-2 text-[11px] font-medium ${statusPillTone(item.status)}`}>
+                        {t(`mentorWorkspace.status.${item.status}`)}
+                      </Badge>
+                    ) : null}
+                    <Button
+                      asChild
+                      size="sm"
+                      variant={item.needsAction ? "default" : "outline"}
+                      className="h-8 shrink-0 gap-1 px-3 text-xs"
+                    >
+                      <Link to={href(item.href)}>
+                        <span>{t(resolveActionLabelKey(item))}</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </Link>
+                    </Button>
                   </div>
-                  <Button asChild size="sm" variant={item.needsAction ? "default" : "outline"}>
-                    <Link to={href(item.href)}>
-                      {t(resolveActionLabelKey(item))}
-                      <ArrowUpRight size={14} aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}
@@ -138,7 +360,6 @@ export function MentorWorkRows({
 
 const WORK_TABS: Array<{ status: MentorWorkQuery["status"]; labelKey: string }> = [
   { status: "ACTIONABLE", labelKey: "mentorWorkspace.tab.actionable" },
-  { status: "IN_PROGRESS", labelKey: "mentorWorkspace.tab.inProgress" },
   { status: "WAITING", labelKey: "mentorWorkspace.tab.waiting" },
   { status: "DONE", labelKey: "mentorWorkspace.tab.done" },
   { status: "ALL", labelKey: "mentorWorkspace.tab.all" },
@@ -165,32 +386,45 @@ export function MentorWorkQueue({
 }) {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const groupValue = params.get("workGroup");
-  const groupBy = groupValue === "status" || groupValue === "project" && !projectOnly ? groupValue : "none";
-  const setGroupBy = (value: "none" | "project" | "status") => setParams(current => {
-    const next = new URLSearchParams(current);
-    if (value === "none") next.delete("workGroup"); else next.set("workGroup", value);
-    return next;
-  });
+  const currentStatus = query.status ?? "ACTIONABLE";
+  const groupParam = params.get("workGroup");
+  const defaultGroup: "none" | "status" =
+    currentStatus === "ACTIONABLE" || currentStatus === "ALL" ? "status" : "none";
+  const groupBy: "none" | "project" | "status" =
+    groupParam === "none"
+      ? "none"
+      : groupParam === "status"
+        ? "status"
+        : groupParam === "project" && !projectOnly
+          ? "project"
+          : defaultGroup;
+
+  const setGroupBy = (value: "none" | "project" | "status") =>
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (value === defaultGroup) next.delete("workGroup");
+      else next.set("workGroup", value);
+      return next;
+    });
+
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const update = (patch: Partial<MentorWorkQuery>) => onChange({ ...query, ...patch, page: 1 });
-  const currentStatus = query.status ?? "ACTIONABLE";
+  const isDetailedStatus = !["ACTIONABLE", "WAITING", "DONE", "ALL"].includes(currentStatus);
   const activeAdvancedCount =
     (query.projectId && !projectOnly ? 1 : 0) +
     (query.kind ? 1 : 0) +
-    (!["ACTIONABLE", "IN_PROGRESS", "WAITING", "DONE", "ALL"].includes(currentStatus) ? 1 : 0) +
-    (query.sort && query.sort !== "priority" ? 1 : 0);
-  const hasActiveFilter = Boolean(query.q || activeAdvancedCount > 0 || currentStatus !== "ACTIONABLE");
-  const totalCount = data?.meta.total ?? 0;
-  // Adaptive density: show advanced filter selects automatically when there are >3 items or active filters;
-  // otherwise keep the queue clean behind a single "Filters" toggle button.
-  const showAdvancedBar = filtersOpen || activeAdvancedCount > 0 || groupBy !== "none" || totalCount > 3;
+    (isDetailedStatus ? 1 : 0);
+  const hasActiveFilter = Boolean(query.q || activeAdvancedCount > 0 || currentStatus !== "ACTIONABLE" || (query.sort && query.sort !== "priority"));
+  const showAdvancedBar = filtersOpen || isDetailedStatus || Boolean(query.kind) || Boolean(groupParam);
+  const selectedProjectTitle = !error && !loading
+    ? data?.projectOptions.find(project => project.id === query.projectId)?.title
+    : undefined;
 
   return (
     <section className="mentor-queue" aria-label={t("mentorWorkspace.work")}>
-      {/* Primary View Tabs + Compact Search / Filter Toggle */}
-      <div className="mentor-queue-top">
+      {/* Primary Non-Overlapping Status Tabs */}
+      <div className="mentor-queue-tabs-row">
         <div className="mentor-work-tabs" role="tablist" aria-label={t("mentorWorkspace.statusFilter")}>
           {WORK_TABS.map(tab => {
             const active = currentStatus === tab.status;
@@ -200,13 +434,22 @@ export function MentorWorkQueue({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                tabIndex={active || !WORK_TABS.some(item => item.status === currentStatus) && tab === WORK_TABS[0] ? 0 : -1}
+                tabIndex={active || (!WORK_TABS.some(item => item.status === currentStatus) && tab === WORK_TABS[0]) ? 0 : -1}
                 className="mentor-work-tab"
                 data-active={active ? "true" : undefined}
                 onClick={() => update({ status: tab.status })}
                 onKeyDown={event => {
                   const index = WORK_TABS.indexOf(tab);
-                  const next = event.key === "ArrowRight" ? (index + 1) % WORK_TABS.length : event.key === "ArrowLeft" ? (index + WORK_TABS.length - 1) % WORK_TABS.length : event.key === "Home" ? 0 : event.key === "End" ? WORK_TABS.length - 1 : -1;
+                  const next =
+                    event.key === "ArrowRight"
+                      ? (index + 1) % WORK_TABS.length
+                      : event.key === "ArrowLeft"
+                        ? (index + WORK_TABS.length - 1) % WORK_TABS.length
+                        : event.key === "Home"
+                          ? 0
+                          : event.key === "End"
+                            ? WORK_TABS.length - 1
+                            : -1;
                   if (next < 0) return;
                   event.preventDefault();
                   event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button[role="tab"]')[next]?.focus();
@@ -214,33 +457,59 @@ export function MentorWorkQueue({
                 }}
               >
                 {t(tab.labelKey)}
-                <span className="ml-1.5 tabular-nums text-muted-foreground">{!error && !loading && data?.facets ? data.facets[tab.status!] : "—"}</span>
+                <span className="ml-1.5 tabular-nums text-muted-foreground">
+                  {!error && !loading && data?.facets ? data.facets[tab.status!] : "—"}
+                </span>
               </button>
             );
           })}
         </div>
 
+        <p role="status" aria-live="polite" className="mentor-queue-statusline">
+          {error
+            ? ""
+            : loading
+              ? t("mentorWorkspace.loading")
+              : data
+                ? t("mentorWorkspace.resultCount", { count: data.meta.total })
+                : ""}
+          {fetching && !loading ? ` · ${t("mentorWorkspace.updating")}` : ""}
+        </p>
+      </div>
+
+      {/* Compact Visible Search + Filter/Sort Bar */}
+      <div className="mentor-queue-toolbar-bar">
+        <div className="mentor-search mentor-search-compact">
+          <Search size={15} className="mentor-search-icon" aria-hidden="true" />
+          <Input
+            type="search"
+            className="h-9 pl-9 pr-8 text-xs sm:text-sm"
+            aria-label={t(projectOnly ? "mentorWorkspace.searchProjectWork" : "mentorWorkspace.searchWork")}
+            placeholder={t(projectOnly ? "mentorWorkspace.searchProjectWork" : "mentorWorkspace.searchWork")}
+            value={query.q ?? ""}
+            maxLength={160}
+            onChange={e => update({ q: e.target.value })}
+          />
+          {query.q ? (
+            <button
+              type="button"
+              className="mentor-search-clear"
+              aria-label={t("mentorWorkspace.clearProjectSearch")}
+              onClick={() => update({ q: "" })}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+
         <div className="mentor-queue-quick-actions">
-          {(totalCount > 1 || Boolean(query.q) || showAdvancedBar) && (
-            <label className="mentor-search mentor-search-compact">
-              <Search size={15} aria-hidden="true" />
-              <Input
-                type="search"
-                aria-label={t("mentorWorkspace.searchWork")}
-                placeholder={t("mentorWorkspace.searchWork")}
-                value={query.q ?? ""}
-                maxLength={160}
-                onChange={e => update({ q: e.target.value })}
-              />
-            </label>
-          )}
           <Button
             type="button"
             size="sm"
             variant={showAdvancedBar ? "secondary" : "outline"}
             aria-expanded={showAdvancedBar}
             onClick={() => setFiltersOpen(open => !open)}
-            className="gap-1.5 shrink-0"
+            className="h-9 gap-1.5 shrink-0 text-xs"
           >
             <SlidersHorizontal size={14} aria-hidden="true" />
             <span>{t("mentorWorkspace.filtersToggle")}</span>
@@ -250,12 +519,25 @@ export function MentorWorkQueue({
               </Badge>
             ) : null}
           </Button>
+          <select
+            aria-label={t("mentorWorkspace.sort")}
+            className="mentor-queue-sort-select"
+            value={query.sort ?? "priority"}
+            onChange={e => update({ sort: e.target.value as MentorWorkQuery["sort"] })}
+          >
+            <option value="priority">
+              {t("mentorWorkspace.sort")}: {t("mentorWorkspace.prioritySort")}
+            </option>
+            <option value="deadline">
+              {t("mentorWorkspace.sort")}: {t("mentorWorkspace.deadlineSort")}
+            </option>
+          </select>
           {hasActiveFilter ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="gap-1 shrink-0"
+              className="h-9 gap-1 shrink-0 px-2.5 text-xs"
               onClick={() => {
                 onChange({ page: 1, status: "ACTIONABLE", sort: "priority" });
               }}
@@ -267,7 +549,17 @@ export function MentorWorkQueue({
         </div>
       </div>
 
-      {/* Adaptive Advanced Controls */}
+      {!projectOnly && query.projectId ? (
+        <div className="mentor-queue-project-scope" role="group" aria-label={t("mentorWorkspace.activeProjectFilter")}>
+          <span>{t("mentorWorkspace.projectFilter")}: <strong>{selectedProjectTitle ?? t("mentorWorkspace.selectedProject")}</strong></span>
+          <button type="button" aria-label={t("mentorWorkspace.removeProjectFilter")}
+            onClick={() => update({ projectId: undefined })}>
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Advanced Filters (Work Type, Detailed Status, Group By, Global Project) */}
       {showAdvancedBar ? (
         <div className="mentor-queue-controls">
           {!projectOnly && (
@@ -310,55 +602,30 @@ export function MentorWorkQueue({
             ))}
           </select>
           <select
-            aria-label={t("mentorWorkspace.sort")}
-            value={query.sort ?? "priority"}
-            onChange={e => update({ sort: e.target.value as MentorWorkQuery["sort"] })}
-          >
-            <option value="priority">
-              {t("mentorWorkspace.sort")}: {t("mentorWorkspace.prioritySort")}
-            </option>
-            <option value="deadline">
-              {t("mentorWorkspace.sort")}: {t("mentorWorkspace.deadlineSort")}
-            </option>
-          </select>
-          <select
             aria-label={t("mentorWorkspace.group")}
             value={groupBy}
             onChange={e => setGroupBy(e.target.value as typeof groupBy)}
           >
-            <option value="none">
-              {t("mentorWorkspace.group")}: {t("mentorWorkspace.noGroup")}
+            <option value="status">
+              {t("mentorWorkspace.group")}: {t("mentorWorkspace.statusFilter")}
             </option>
             {!projectOnly && (
               <option value="project">
                 {t("mentorWorkspace.group")}: {t("mentorWorkspace.projectFilter")}
               </option>
             )}
-            <option value="status">
-              {t("mentorWorkspace.group")}: {t("mentorWorkspace.statusFilter")}
+            <option value="none">
+              {t("mentorWorkspace.group")}: {t("mentorWorkspace.noGroup")}
             </option>
           </select>
         </div>
       ) : null}
 
-      <div className="mentor-queue-statusline">
-        <p role="status" aria-live="polite">
-          {error
-            ? ""
-            : loading
-            ? t("mentorWorkspace.loading")
-            : data
-            ? t("mentorWorkspace.resultCount", { count: data.meta.total })
-            : ""}
-          {fetching && !loading ? ` · ${t("mentorWorkspace.updating")}` : ""}
-        </p>
-      </div>
-
       {error ? (
         <div role="alert" className="mentor-queue-empty">
           <AlertCircle size={22} aria-hidden="true" />
           <p>{t("mentorWorkspace.loadError")}</p>
-          <Button variant="outline" onClick={retry}>
+          <Button variant="outline" size="sm" onClick={retry}>
             {t("Try again")}
           </Button>
         </div>
@@ -370,9 +637,18 @@ export function MentorWorkQueue({
         </div>
       ) : (
         <div className="mentor-queue-empty">
-          <CheckCircle2 size={26} aria-hidden="true" />
-          <h3>{t(`mentorWorkspace.empty.${currentStatus}`)}</h3>
-          {currentStatus === "ACTIONABLE" && (data?.facets?.WAITING ?? 0) > 0 ? <><p>{t("mentorWorkspace.waitingHint", { count: data!.facets!.WAITING })}</p><Button variant="outline" onClick={() => update({ status: "WAITING" })}>{t("mentorWorkspace.viewWaiting")}</Button></> : <p>{t("mentorWorkspace.emptyWorkHint")}</p>}
+          <CheckCircle2 size={24} aria-hidden="true" />
+          <h3>{query.q || activeAdvancedCount > 0 ? t("mentorWorkspace.emptySearch") : t(`mentorWorkspace.empty.${currentStatus}`)}</h3>
+          {currentStatus === "ACTIONABLE" && !query.q && (data?.facets?.WAITING ?? 0) > 0 ? (
+            <>
+              <p>{t("mentorWorkspace.waitingHint", { count: data!.facets!.WAITING })}</p>
+              <Button variant="outline" size="sm" onClick={() => update({ status: "WAITING" })}>
+                {t("mentorWorkspace.viewWaiting")}
+              </Button>
+            </>
+          ) : (
+            <p>{t("mentorWorkspace.emptyWorkHint")}</p>
+          )}
           {hasActiveFilter ? (
             <Button
               variant="outline"

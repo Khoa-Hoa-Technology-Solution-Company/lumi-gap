@@ -39,6 +39,12 @@ import type { MentorPolicyInput } from "@trend/shared-types";
 import { ensureMentorPlan, prepareMentorCandidate } from "./mentor-plan.service.js";
 import { buildDossierDefaults, buildInvitationDossier, buildMentorInvitationContext, projectRequestDossiers, officialInvitationDossierSchema } from "./mentorship-dossier.js";
 import {
+  buildCurrentAccessSummary,
+  buildInitialAgreement,
+  buildMentorshipTimeline,
+  computeMentorshipProvenance,
+} from "./mentorship-history-detail.js";
+import {
   buildResearchTeamDossier,
   clarificationMessageSchema,
   counterProposalSchema,
@@ -131,7 +137,8 @@ async function record(tx: Db, p: Project, actorId: string | null, type: string, 
 async function expireInProject(tx: Db, p: Project) {
   const rows = await tx.mentorshipRequest.findMany({ where: { projectId: p.id, status: "PENDING", expiresAt: { lte: new Date() } } });
   for (const row of rows) {
-    const expired = await tx.mentorshipRequest.update({ where: { id: row.id }, data: { status: "EXPIRED", respondedAt: new Date(), closeReason: "REQUEST_EXPIRED" } });
+    const expiredAt = new Date(Math.max(Date.now(), row.createdAt.getTime()));
+    const expired = await tx.mentorshipRequest.update({ where: { id: row.id }, data: { status: "EXPIRED", respondedAt: expiredAt, closeReason: "REQUEST_EXPIRED" } });
     await syncApplicationRequest(tx, expired, p.ownerId);
     await record(tx, p, null, "MENTORSHIP_EXPIRED", row.id);
     await mentorshipNotification(tx, {
@@ -147,12 +154,16 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
     db.user.findMany({ where: { id: { in: ids } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true, isActive: true, emailVerifiedAt: true, accountStatus: true } }),
     db.academicProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, profileVisibility: true, positionTitle: true, supportAvailability: true, allowCollaborationRequests: true } }),
     db.project.findMany({ where: { id: { in: [...new Set([...requests, ...relationships].map(r => r.projectId))] } } }),
-    db.mentorRelationship.findMany({ where: { sourceRequestId: { in: requestIds } }, select: { id: true, sourceRequestId: true, status: true } }),
+    db.mentorRelationship.findMany({
+      where: { sourceRequestId: { in: requestIds } },
+      select: { id: true, sourceRequestId: true, status: true, mentorRole: true, startedAt: true, endedAt: true, endReason: true },
+    }),
     requestIds.length
       ? db.mentorshipRequestMessage.groupBy({ by: ["requestId"], where: { requestId: { in: requestIds } }, _count: { _all: true } })
       : Promise.resolve([]),
   ]);
   const userMap = new Map(users.map(u => [u.id, u])), profileMap = new Map(profiles.map(p => [p.userId, p])), projectMap = new Map(projects.map(p => [p.id, p]));
+  const linkedBySourceRequestId = new Map(linked.map(rel => [rel.sourceRequestId, rel]));
   const messageCountMap = new Map(messageCounts.map(row => [row.requestId, row._count._all]));
   const teamCounts = await mentorshipTeamCounts(projects, db);
   const positions = new Map(await Promise.all(projects.map(async p => [p.id, await mentorPositions(p.id, db)] as const)));
@@ -177,6 +188,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
   return {
     requests: requests.map(r => {
       const p = projectMap.get(r.projectId)!, manager = p.ownerId === actorId, mentor = r.mentorUserId === actorId;
+      const principal = manager || mentor;
       const pending = r.status === "PENDING" && (!r.expiresAt || r.expiresAt > new Date());
       const sender = r.direction === "PROJECT_TO_LECTURER" ? manager : mentor, receiver = r.direction === "PROJECT_TO_LECTURER" ? mentor : manager;
       const mentorProfileRow = profileMap.get(r.mentorUserId);
@@ -207,7 +219,22 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
 
       const canAccept = pending && receiver && !acceptBlockedReason;
       const canCounterPropose = pending && receiver && eligible && projectOpen && (r.direction !== "LECTURER_TO_PROJECT" || lecturerAccepting);
-      const canClarify = pending && (manager || mentor);
+      const canClarify = pending && principal;
+      const linkedRel = linkedBySourceRequestId.get(r.id);
+      const currentRelationship = linkedRel
+        ? {
+            id: linkedRel.id,
+            status: linkedRel.status as MentorRelationship["status"],
+            mentorRole: linkedRel.mentorRole as MentorRole,
+            startedAt: linkedRel.startedAt.toISOString(),
+            ...(linkedRel.endedAt ? { endedAt: linkedRel.endedAt.toISOString() } : {}),
+            ...(principal && linkedRel.endReason ? { endReason: linkedRel.endReason } : {}),
+            accessEffective: Boolean(accessPolicy?.effective && linkedRel.status === "ACTIVE"),
+            accessExpiresAt: accessPolicy?.expiresAt ?? null,
+            accessRevokedAt: accessPolicy?.revokedAt ?? null,
+          }
+        : undefined;
+      const provenance = computeMentorshipProvenance(r, terms, "UNAVAILABLE");
 
       return {
         kind: "REQUEST" as const, id: r.id, projectId: publicDatabaseId(p), project: snapshot?.project ?? mentorshipPreview(p, teamCounts.get(p.id)), mentorUser: person(r.mentorUserId), requestedBy: snapshot?.sender ?? person(r.requestedBy),
@@ -216,19 +243,21 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
         proposalVersion: r.proposalVersion,
         ...(r.previousRequestId ? { previousRequestId: r.previousRequestId } : {}),
         ...(terms ? { terms } : {}),
-        ...(manager || mentor ? { clarificationCount: messageCountMap.get(r.id) ?? 0 } : {}),
+        ...(principal ? { clarificationCount: messageCountMap.get(r.id) ?? 0 } : {}),
         ...(acceptBlockedReason ? { acceptBlockedReason } : {}),
         accessPolicy, attachments: fileLinks.filter(l => l.requestId === r.id).flatMap(l => files.filter(f => f.id === l.attachmentId).map(invitationAttachmentDto)),
         dossier: dossiers.get(r.id),
-        infoRequest: manager || mentor || r.requestedBy === actorId ? snapshot?.infoRequest : undefined,
+        infoRequest: principal || r.requestedBy === actorId ? snapshot?.infoRequest : undefined,
         direction: r.direction as "PROJECT_TO_LECTURER" | "LECTURER_TO_PROJECT", status: r.status as MentorshipRequestStatus, message: r.message ?? undefined,
-        responseNote: manager || mentor || r.requestedBy === actorId ? r.responseNote ?? undefined : undefined,
+        responseNote: principal || r.requestedBy === actorId ? r.responseNote ?? undefined : undefined,
         closeReason: r.closeReason ?? undefined,
-        relationshipId: linked.find(rel => rel.sourceRequestId === r.id)?.id,
+        relationshipId: linkedRel?.id,
+        ...(currentRelationship ? { currentRelationship } : {}),
+        provenance,
         expiresAt: r.expiresAt?.toISOString(), respondedAt: r.respondedAt?.toISOString(), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
         actions: {
           ...emptyActions, cancel: pending && sender, decline: pending && receiver,
-          openProject: linked.some(rel => rel.sourceRequestId === r.id && rel.status === "ACTIVE") && (manager || mentor && eligible && Boolean(accessPolicy?.effective)),
+          openProject: Boolean(linkedRel && linkedRel.status === "ACTIVE") && (manager || mentor && eligible && Boolean(accessPolicy?.effective)),
           ...(pending && receiver ? { requestInfo: true } : {}),
           ...(canCounterPropose ? { counterPropose: true } : {}),
           ...(canClarify ? { clarify: true } : {}),
@@ -256,26 +285,180 @@ async function collection(a: Awaited<ReturnType<typeof actor>>, query: AcademicS
   const where = p ? { projectId: p.id, ...(team ? {} : { mentorUserId: a.id }) } : { OR: [{ mentorUserId: a.id }, { projectId: { in: owned.map(p => p.id) } }] };
   const incomingWhere = { status: "PENDING", OR: [{ direction: "PROJECT_TO_LECTURER", mentorUserId: a.id }, { direction: "LECTURER_TO_PROJECT", projectId: { in: p?.ownerId === a.id ? [p.id] : owned.map(p => p.id) } }] };
   const outgoingWhere = { status: "PENDING", OR: [{ direction: "LECTURER_TO_PROJECT", mentorUserId: a.id }, { direction: "PROJECT_TO_LECTURER", requestedBy: a.id }] };
-  const requestWhere: Prisma.MentorshipRequestWhereInput = { AND: [where, ...(query.view === "incoming" ? [incomingWhere] : query.view === "outgoing" ? [outgoingWhere] : query.view === "active" ? [{ id: { in: [] } }] : query.view === "history" ? [{ status: { not: "PENDING" } }] : [])] };
-  const relationshipWhere: Prisma.MentorRelationshipWhereInput = { ...where, ...(query.view === "active" ? { status: "ACTIVE" } : query.view === "history" ? { status: "ENDED" } : query.view === "incoming" || query.view === "outgoing" ? { id: { in: [] } } : {}) };
+
+  const isHistory = query.view === "history";
+  const historyCategory = isHistory ? (query.historyCategory ?? "all") : undefined;
+  const trimmedQ = query.q?.trim();
+
+  // Parameterized server-side search across authorized visible fields (project title/topics, sender name, lecturer name)
+  let searchProjectIds: string[] | null = null;
+  let searchUserIds: string[] | null = null;
+  if (isHistory && trimmedQ) {
+    const [matchedProjects, matchedUsers] = await Promise.all([
+      db.project.findMany({
+        where: {
+          deletedAt: null,
+          OR: [
+            { title: { contains: trimmedQ, mode: "insensitive" } },
+            { researchField: { contains: trimmedQ, mode: "insensitive" } },
+            { mentorshipSummary: { contains: trimmedQ, mode: "insensitive" } },
+          ],
+        },
+        select: { id: true, researchAreas: true, mentorshipResearchAreas: true, mentorshipExpertise: true },
+        take: 200,
+      }),
+      db.user.findMany({
+        where: { fullName: { contains: trimmedQ, mode: "insensitive" } },
+        select: { id: true },
+        take: 200,
+      }),
+    ]);
+    // Also check array fields (researchAreas / mentorshipResearchAreas / mentorshipExpertise) within the actor's candidate projects
+    const candidateProjectRows = await db.mentorshipRequest.findMany({
+      where: { AND: [where, { status: { not: "PENDING" } }] },
+      select: { projectId: true },
+      distinct: ["projectId"],
+      take: 200,
+    });
+    const candidateProjects = candidateProjectRows.length
+      ? await db.project.findMany({
+          where: { id: { in: candidateProjectRows.map(r => r.projectId) }, deletedAt: null },
+          select: { id: true, researchAreas: true, mentorshipResearchAreas: true, mentorshipExpertise: true },
+        })
+      : [];
+    const lowerQ = trimmedQ.toLocaleLowerCase();
+    const topicMatchIds = candidateProjects
+      .filter(proj =>
+        [...proj.researchAreas, ...proj.mentorshipResearchAreas, ...proj.mentorshipExpertise]
+          .some(tag => tag.toLocaleLowerCase().includes(lowerQ)),
+      )
+      .map(proj => proj.id);
+
+    searchProjectIds = [...new Set([...matchedProjects.map(proj => proj.id), ...topicMatchIds])];
+    searchUserIds = matchedUsers.map(u => u.id);
+  }
+
+  const historyRequestFilters: Prisma.MentorshipRequestWhereInput[] = [];
+  const historyRelationshipFilters: Prisma.MentorRelationshipWhereInput[] = [];
+
+  if (isHistory) {
+    if (query.historyOutcome) {
+      const statuses = query.historyOutcome === "CANCELLED" ? ["CANCELLED", "CANCELED_BY_PROJECT"] : [query.historyOutcome];
+      historyRequestFilters.push({ status: { in: statuses } });
+      if (query.historyOutcome !== "ACCEPTED") {
+        historyRelationshipFilters.push({ id: { in: [] } });
+      }
+    }
+    if (query.historyDirection) {
+      historyRequestFilters.push({ direction: query.historyDirection });
+      const matchingDirReqIds = await db.mentorshipRequest.findMany({
+        where: { AND: [where, { status: "ACCEPTED" }, { direction: query.historyDirection }] },
+        select: { id: true },
+        take: 500,
+      });
+      historyRelationshipFilters.push({ sourceRequestId: { in: matchingDirReqIds.map(r => r.id) } });
+    }
+    if (trimmedQ) {
+      const pIds = searchProjectIds ?? [];
+      const uIds = searchUserIds ?? [];
+      historyRequestFilters.push({
+        OR: [
+          ...(pIds.length ? [{ projectId: { in: pIds } }] : []),
+          ...(uIds.length ? [{ requestedBy: { in: uIds } }, { mentorUserId: { in: uIds } }] : []),
+          ...(!pIds.length && !uIds.length ? [{ id: { in: [] } }] : []),
+        ],
+      });
+      // For relationships, also include relationships whose sourceRequestId matches a matched sender
+      const senderMatchedReqIds = uIds.length
+        ? (await db.mentorshipRequest.findMany({ where: { AND: [where, { requestedBy: { in: uIds } }] }, select: { id: true }, take: 500 })).map(r => r.id)
+        : [];
+      historyRelationshipFilters.push({
+        OR: [
+          ...(pIds.length ? [{ projectId: { in: pIds } }] : []),
+          ...(uIds.length ? [{ mentorUserId: { in: uIds } }] : []),
+          ...(senderMatchedReqIds.length ? [{ sourceRequestId: { in: senderMatchedReqIds } }] : []),
+          ...(!pIds.length && !uIds.length && !senderMatchedReqIds.length ? [{ id: { in: [] } }] : []),
+        ],
+      });
+    }
+  }
+
+  const baseHistoryRequestWhere: Prisma.MentorshipRequestWhereInput = { AND: [where, { status: { not: "PENDING" } }] };
+  const baseHistoryRelationshipWhere: Prisma.MentorRelationshipWhereInput = { ...where, status: "ENDED" };
+
+  const requestWhere: Prisma.MentorshipRequestWhereInput = {
+    AND: [
+      where,
+      ...(query.view === "incoming"
+        ? [incomingWhere]
+        : query.view === "outgoing"
+          ? [outgoingWhere]
+          : query.view === "active"
+            ? [{ id: { in: [] } }]
+            : isHistory
+              ? historyCategory === "relationships"
+                ? [{ id: { in: [] } }]
+                : [{ status: { not: "PENDING" } }, ...historyRequestFilters]
+              : []),
+    ],
+  };
+  const relationshipWhere: Prisma.MentorRelationshipWhereInput = {
+    AND: [
+      where,
+      ...(query.view === "active"
+        ? [{ status: "ACTIVE" }]
+        : isHistory
+          ? historyCategory === "requests"
+            ? [{ id: { in: [] } }]
+            : [{ status: "ENDED" }, ...historyRelationshipFilters]
+          : query.view === "incoming" || query.view === "outgoing"
+            ? [{ id: { in: [] } }]
+            : []),
+    ],
+  };
   // Access must not depend on which tab/page the caller selected.
   if (p && !team && !await db.mentorshipRequest.count({ where }) && !await db.mentorRelationship.count({ where })) throw AppError.forbidden();
-  const [totalRequests, totalRelationships, pending, incoming, active] = await Promise.all([
-    db.mentorshipRequest.count({ where: requestWhere }), db.mentorRelationship.count({ where: relationshipWhere }), db.mentorshipRequest.count({ where: { ...where, status: "PENDING" } }),
+  const [totalRequests, totalRelationships, pending, incoming, active, allHistoryRequestsCount, allHistoryRelationshipsCount] = await Promise.all([
+    db.mentorshipRequest.count({ where: requestWhere }),
+    db.mentorRelationship.count({ where: relationshipWhere }),
+    db.mentorshipRequest.count({ where: { ...where, status: "PENDING" } }),
     db.mentorshipRequest.count({ where: { AND: [where, { status: "PENDING" }, { OR: [{ direction: "PROJECT_TO_LECTURER", mentorUserId: a.id }, { direction: "LECTURER_TO_PROJECT", projectId: { in: p?.ownerId === a.id ? [p.id] : owned.map(p => p.id) } }] }] } }),
     db.mentorRelationship.count({ where: { ...where, status: "ACTIVE" } }),
+    isHistory ? db.mentorshipRequest.count({ where: baseHistoryRequestWhere }) : Promise.resolve(0),
+    isHistory ? db.mentorRelationship.count({ where: baseHistoryRelationshipWhere }) : Promise.resolve(0),
   ]);
   const meta = pageMeta(totalRequests, query), relationshipMeta = pageMeta(totalRelationships, query);
   const [requests, relationships] = await Promise.all([
-    // PENDING sorts before all terminal statuses allowed by the database constraint.
-    db.mentorshipRequest.findMany({ where: requestWhere, orderBy: [{ status: "desc" }, { createdAt: "desc" }, { id: "asc" }], take: meta.pageSize, skip: (meta.page - 1) * meta.pageSize }),
-    db.mentorRelationship.findMany({ where: relationshipWhere, orderBy: [{ status: "asc" }, { startedAt: "desc" }, { id: "asc" }], take: meta.pageSize, skip: (meta.page - 1) * meta.pageSize }),
+    db.mentorshipRequest.findMany({
+      where: requestWhere,
+      orderBy: isHistory
+        ? [{ respondedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "asc" }]
+        : [{ status: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+      take: meta.pageSize,
+      skip: (meta.page - 1) * meta.pageSize,
+    }),
+    db.mentorRelationship.findMany({
+      where: relationshipWhere,
+      orderBy: isHistory
+        ? [{ endedAt: { sort: "desc", nulls: "last" } }, { startedAt: "desc" }, { id: "asc" }]
+        : [{ status: "asc" }, { startedAt: "desc" }, { id: "asc" }],
+      take: relationshipMeta.pageSize,
+      skip: (relationshipMeta.page - 1) * relationshipMeta.pageSize,
+    }),
   ]);
   // Support paginates invitation history, but current supervisors must stay visible.
   const pinnedActive = p && meta.page > 1 && (!query.view || query.view === "all")
     ? await db.mentorRelationship.findMany({ where: { ...where, status: "ACTIVE" }, orderBy: { startedAt: "asc" } }) : [];
   const visibleRelationships = [...new Map([...pinnedActive, ...relationships].map(row => [row.id, row])).values()];
-  return { ...await present(requests, visibleRelationships, a.id), counts: { pending, incoming, active }, policy: policy(), positions: p ? await mentorPositions(p.id) : undefined, requestMeta: meta, relationshipMeta };
+  return {
+    ...await present(requests, visibleRelationships, a.id),
+    counts: { pending, incoming, active },
+    ...(isHistory ? { historyCounts: { all: allHistoryRequestsCount, requests: allHistoryRequestsCount, relationships: allHistoryRelationshipsCount } } : {}),
+    policy: policy(),
+    positions: p ? await mentorPositions(p.id) : undefined,
+    requestMeta: meta,
+    relationshipMeta,
+  };
 }
 
 export const projectMentorshipService = {
@@ -300,9 +483,8 @@ export const projectMentorshipService = {
     if (row.mentorUserId !== a.id) await assertTeam(p, a.id);
     const presented = (await present([row], [], a.id, db)).requests[0]!;
     const isPrincipal = p.ownerId === a.id || row.mentorUserId === a.id;
-    if (!isPrincipal) return presented;
 
-    // Walk version chain backwards (capped at 20 hops) for revision history and full clarification thread
+    // Walk version chain backwards (capped at 20 hops) for revision history and timeline
     const chain: MentorshipRequest[] = [row];
     let cursor = row.previousRequestId;
     while (cursor && chain.length < 20) {
@@ -311,43 +493,165 @@ export const projectMentorshipService = {
       chain.push(prev);
       cursor = prev.previousRequestId;
     }
+    const orderedChain = [...chain].reverse();
     const chainIds = chain.map(item => item.id);
-    const [messages, accessForChain, peopleRows, linkedRelationship] = await Promise.all([
-      db.mentorshipRequestMessage.findMany({
-        where: { requestId: { in: chainIds }, projectId: p.id },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        take: 100,
-      }),
+
+    const [
+      messages,
+      accessForChain,
+      linkedRelationship,
+      mentorUserRow,
+      mentorProfileRow,
+      roleActivities,
+    ] = await Promise.all([
+      isPrincipal
+        ? db.mentorshipRequestMessage.findMany({
+            where: { requestId: { in: chainIds }, projectId: p.id },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            take: 100,
+          })
+        : Promise.resolve([]),
       db.mentorAccess.findMany({
         where: { requestId: { in: chainIds } },
-        select: { requestId: true, preset: true, permissions: true },
-      }),
-      db.user.findMany({
-        where: { id: { in: [...new Set([p.ownerId, row.mentorUserId, ...chain.map(c => c.requestedBy)])] } },
-        select: { id: true, fullName: true },
+        select: { id: true, requestId: true, preset: true, permissions: true },
       }),
       row.status === "ACCEPTED"
         ? db.mentorRelationship.findFirst({
-          where: { projectId: p.id, sourceRequestId: row.id },
-          orderBy: { startedAt: "desc" },
-        })
+            where: { projectId: p.id, sourceRequestId: row.id },
+            orderBy: { startedAt: "desc" },
+          })
         : Promise.resolve(null),
+      db.user.findUnique({ where: { id: row.mentorUserId }, select: { isActive: true, accountStatus: true, emailVerifiedAt: true } }),
+      db.academicProfile.findUnique({ where: { userId: row.mentorUserId }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true } }),
+      row.status === "ACCEPTED"
+        ? db.projectActivity.findMany({
+            where: { projectId: p.id, type: "MENTOR_ROLES_APPLIED" },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            take: 30,
+            select: { id: true, actorId: true, metadata: true, createdAt: true },
+          })
+        : Promise.resolve([]),
     ]);
-    const currentRelationship = linkedRelationship
-      ? {
-        id: linkedRelationship.id,
-        status: linkedRelationship.status as MentorRelationship["status"],
-        mentorRole: linkedRelationship.mentorRole as MentorRole,
-        startedAt: linkedRelationship.startedAt.toISOString(),
-        ...(linkedRelationship.endedAt ? { endedAt: linkedRelationship.endedAt.toISOString() } : {}),
-        ...(linkedRelationship.endReason ? { endReason: linkedRelationship.endReason } : {}),
-        accessEffective: Boolean(presented.accessPolicy?.effective && linkedRelationship.status === "ACTIVE"),
-        accessExpiresAt: presented.accessPolicy?.expiresAt ?? null,
-        accessRevokedAt: presented.accessPolicy?.revokedAt ?? null,
-      }
-      : undefined;
+
+    const currentAccessRow = accessForChain.find(acc => acc.requestId === row.id);
+    const [accessEvents, sharedResourceRows, assignedReviewCount] = await Promise.all([
+      currentAccessRow
+        ? db.mentorAccessEvent.findMany({
+            where: { accessId: currentAccessRow.id },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            take: 50,
+            select: { id: true, type: true, actorId: true, details: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      isPrincipal && currentAccessRow && presented.accessPolicy?.effective
+        ? db.mentorResourceShare.findMany({
+            where: { accessId: currentAccessRow.id, revokedAt: null },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take: 25,
+            select: { title: true },
+          })
+        : Promise.resolve([]),
+      isPrincipal && currentAccessRow && presented.accessPolicy?.effective
+        ? db.reviewerAssignment.count({
+            where: { mentorAccessId: currentAccessRow.id, status: { in: ["assigned", "accepted"] } },
+          })
+        : Promise.resolve(0),
+    ]);
+
+    const actorIdsToLoad = [
+      p.ownerId,
+      row.mentorUserId,
+      ...chain.map(c => c.requestedBy),
+      ...(linkedRelationship?.endedById ? [linkedRelationship.endedById] : []),
+      ...roleActivities.flatMap(act => (act.actorId ? [act.actorId] : [])),
+      ...accessEvents.map(ev => ev.actorId),
+    ];
+    const peopleRows = await db.user.findMany({
+      where: { id: { in: [...new Set(actorIdsToLoad)] } },
+      select: { id: true, fullName: true },
+    });
     const nameMap = new Map(peopleRows.map(u => [u.id, u.fullName]));
     const accessMap = new Map(accessForChain.map(acc => [acc.requestId, acc]));
+
+    const currentRelationship = linkedRelationship
+      ? {
+          id: linkedRelationship.id,
+          status: linkedRelationship.status as MentorRelationship["status"],
+          mentorRole: linkedRelationship.mentorRole as MentorRole,
+          startedAt: linkedRelationship.startedAt.toISOString(),
+          ...(linkedRelationship.endedAt ? { endedAt: linkedRelationship.endedAt.toISOString() } : {}),
+          ...(isPrincipal && linkedRelationship.endReason ? { endReason: linkedRelationship.endReason } : {}),
+          accessEffective: Boolean(presented.accessPolicy?.effective && linkedRelationship.status === "ACTIVE"),
+          accessExpiresAt: presented.accessPolicy?.expiresAt ?? null,
+          accessRevokedAt: presented.accessPolicy?.revokedAt ?? null,
+        }
+      : undefined;
+
+    const initialAccessEvent =
+      accessEvents.find(ev => ev.type === "ACCESS_ACCEPTED") ??
+      accessEvents.find(ev => ev.type === "ACCESS_PROPOSED");
+    const terms = parseTermsSnapshot(row.termsSnapshot);
+    const initialAgreement = buildInitialAgreement(row, terms, initialAccessEvent);
+    const initialAccessSource = initialAgreement?.initialAccess
+      ? initialAccessEvent?.type === "ACCESS_ACCEPTED"
+        ? "ACCEPTED_REVISION"
+        : "ORIGINAL_REQUEST_RECORD"
+      : "UNAVAILABLE";
+    const provenance = computeMentorshipProvenance(row, terms, initialAccessSource);
+    const mentorEligible = isVerifiedLecturer(mentorUserRow, mentorProfileRow);
+    const currentAccess = buildCurrentAccessSummary({
+      requestStatus: row.status as MentorshipRequestStatus,
+      relationship: linkedRelationship,
+      accessPolicy: presented.accessPolicy,
+      mentorEligible,
+      isPrincipal,
+      sharedResourceTitles: sharedResourceRows.map(s => s.title.trim()).filter(Boolean),
+      assignedReviewCount,
+    });
+
+    const timeline = buildMentorshipTimeline({
+      chain: orderedChain.map(entry => ({
+        ...entry,
+        changeSummary: parseTermsSnapshot(entry.termsSnapshot)?.changeSummary,
+      })),
+      relationship: linkedRelationship,
+      roleActivities,
+      accessEvents,
+      clarificationSummary:
+        isPrincipal && messages.length > 0
+          ? { count: messages.length, firstAt: messages[0]!.createdAt.toISOString() }
+          : undefined,
+      nameMap,
+      ownerId: p.ownerId,
+      isPrincipal,
+    });
+
+    const communication = isPrincipal
+      ? {
+          messageCount: messages.length,
+          canView: true,
+          canSend: Boolean(presented.actions.clarify),
+          ...(row.status !== "PENDING" ? { readOnlyReason: "TERMINAL_REQUEST" as const } : {}),
+        }
+      : {
+          messageCount: 0,
+          canView: false,
+          canSend: false,
+          readOnlyReason: "UNAUTHORIZED" as const,
+        };
+
+    if (!isPrincipal) {
+      return {
+        ...presented,
+        ...(currentRelationship ? { currentRelationship } : {}),
+        ...(initialAgreement ? { initialAgreement } : {}),
+        provenance,
+        currentAccess,
+        timeline,
+        communication,
+      };
+    }
+
     const clarificationMessages = messages.map(msg => ({
       id: msg.id,
       requestId: msg.requestId,
@@ -357,7 +661,7 @@ export const projectMentorshipService = {
       body: msg.body,
       createdAt: msg.createdAt.toISOString(),
     }));
-    const revisionHistory = [...chain].reverse().map(entry => {
+    const revisionHistory = orderedChain.map(entry => {
       const entryTerms = parseTermsSnapshot(entry.termsSnapshot);
       const entryAccess = accessMap.get(entry.id);
       return {
@@ -377,6 +681,11 @@ export const projectMentorshipService = {
     return {
       ...presented,
       ...(currentRelationship ? { currentRelationship } : {}),
+      ...(initialAgreement ? { initialAgreement } : {}),
+      provenance,
+      currentAccess,
+      timeline,
+      communication,
       clarificationCount: clarificationMessages.length,
       clarificationMessages,
       revisionHistory,
@@ -653,6 +962,7 @@ export const projectMentorshipService = {
     if (!evidence.recommendation) {
       throw AppError.notFound("Mentor recommendation context unavailable");
     }
+    const needsFingerprint = `${p.version}:${p.updatedAt.toISOString()}`;
     return generateValidatedMentorExplanation(
       {
         lecturerId: evidence.recommendation.lecturerId,
@@ -662,7 +972,7 @@ export const projectMentorshipService = {
         evidenceItems: evidence.evidenceItems ?? [],
         publicationEvidence: evidence.publicationEvidence ?? [],
       },
-      { actorId: a.id, aiPolicyAllowed: p.aiDataPolicy !== "DISABLED", locale },
+      { actorId: a.id, aiPolicyAllowed: p.aiDataPolicy !== "DISABLED", locale, needsFingerprint },
     );
   },
   async suggestions(projectInput: string, actorInput: string, query: AcademicSearch & { scope?: MentorSuggestionScope } = {}) {
@@ -1153,6 +1463,7 @@ export const projectMentorshipService = {
           proposalVersion: 1,
           invitationSnapshot: snapshot,
           termsSnapshot,
+          createdAt: now,
           expiresAt: null,
         },
       });
@@ -1291,6 +1602,7 @@ export const projectMentorshipService = {
           previousRequestId: live.id,
           invitationSnapshot: snapshot,
           termsSnapshot,
+          createdAt: now,
           expiresAt: null,
         },
       });
@@ -1483,7 +1795,7 @@ export const projectMentorshipService = {
         previewToken: briefContext?.token ?? previewToken(live),
         ...(builtDossier ? { dossierConfig: input.dossier ?? {}, dossier: builtDossier } : {}),
       })) as Prisma.InputJsonValue;
-      const request = await tx.mentorshipRequest.create({ data: { projectId: p.id, mentorUserId: mentor.id, requestedBy: a.id, direction, mentorRole, message: input.message.trim(), idempotencyKey: input.idempotencyKey, candidateId: candidate?.id, applicationId: application?.id, invitationSnapshot: snapshot, expiresAt: expiresAtDate } });
+      const request = await tx.mentorshipRequest.create({ data: { projectId: p.id, mentorUserId: mentor.id, requestedBy: a.id, direction, mentorRole, message: input.message.trim(), idempotencyKey: input.idempotencyKey, candidateId: candidate?.id, applicationId: application?.id, invitationSnapshot: snapshot, createdAt: now, expiresAt: expiresAtDate } });
       if (application) {
         const invited = await tx.mentorshipApplication.update({ where: { id: application.id }, data: { status: "INVITED", version: { increment: 1 } } });
         await applicationEvent(tx, invited, a.id, "INVITED", { requestId: request.id });
@@ -1577,7 +1889,7 @@ export const projectMentorshipService = {
           }
         }
       }
-      const now = new Date();
+      const now = new Date(Math.max(Date.now(), live.createdAt.getTime()));
       let updatedTermsSnapshot: Prisma.InputJsonValue | undefined;
       if (action === "ACCEPTED" && needConfirmations?.length) {
         const existingTerms = parseTermsSnapshot(live.termsSnapshot);
@@ -1671,7 +1983,8 @@ export const projectMentorshipService = {
       const liveProject = await project(p.id, tx), live = await tx.mentorRelationship.findUniqueOrThrow({ where: { id: row.id } });
       if (a.id !== live.mentorUserId && a.id !== liveProject.ownerId) throw AppError.forbidden();
       if (live.status === "ENDED") return live;
-      const result = await tx.mentorRelationship.update({ where: { id: live.id }, data: { status: "ENDED", endedAt: new Date(), endedById: a.id, endReason: reason?.trim() } });
+      const endedAt = new Date(Math.max(Date.now(), live.startedAt.getTime()));
+      const result = await tx.mentorRelationship.update({ where: { id: live.id }, data: { status: "ENDED", endedAt, endedById: a.id, endReason: reason?.trim() } });
       const source = await tx.mentorshipRequest.findUniqueOrThrow({ where: { id: live.sourceRequestId } });
       await closeAcceptedApplication(tx, source, a.id, live.id);
       const access = await tx.mentorAccess.findUnique({ where: { relationshipId: live.id } });

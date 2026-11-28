@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth, requireSystemRole } from "../../common/middleware/auth.js";
+import { requireVerifiedAuth, requireAuth, requireSystemRole } from "../../common/middleware/auth.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { validate } from "../../common/middleware/validate.js";
 import { env } from "../../config/env.js";
@@ -25,7 +25,7 @@ const requestLimiter = createRateLimiter("topic-backfill-request", {
     }),
 });
 
-topicBackfillRouter.use(requireAuth);
+topicBackfillRouter.use(requireVerifiedAuth);
 topicBackfillRouter.post("/", requestLimiter, validate(SearchBackfillRequestSchema), topicBackfillController.requestFromSearch);
 topicBackfillRouter.get("/runs/:id", validate(BackfillRunParamsSchema, "params"), topicBackfillController.getRun);
 

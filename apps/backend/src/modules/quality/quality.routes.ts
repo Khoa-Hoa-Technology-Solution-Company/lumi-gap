@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { env } from "../../config/env.js";
-import { optionalAuth, requireAuth, requireRole } from "../../common/middleware/auth.js";
+import { optionalAuth, requireVerifiedAuth as requireAuth, requireRole } from "../../common/middleware/auth.js";
 import { validate } from "../../common/middleware/validate.js";
 import { qualityController } from "./quality.controller.js";
 import { EvaluateSchema, RateSchema, TargetParamsSchema, EvaluationJobParamsSchema, ViewQuerySchema, ReadingContextParamsSchema, ReadingContextQuerySchema } from "./dto/quality.schema.js";

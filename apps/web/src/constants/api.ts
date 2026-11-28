@@ -16,6 +16,8 @@ export const API_ROUTES = {
     changePassword: "/auth/change-password",
     verifyEmail: "/auth/email/verify",
     resendEmailVerification: "/auth/email/resend",
+    emailVerificationState: "/auth/email/verification-state",
+    updateUnverifiedEmail: "/auth/email/unverified",
     forgotPassword: "/auth/password/forgot",
     resetPassword: "/auth/password/reset",
   },

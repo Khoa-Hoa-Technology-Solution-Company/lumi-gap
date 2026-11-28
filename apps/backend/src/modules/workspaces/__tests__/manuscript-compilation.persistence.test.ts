@@ -222,11 +222,11 @@ describe.skipIf(!isolated).sequential("real manuscript compilation (disposable D
     const retry = await writing.compile(project, owner, id, timeoutSnapshot);
     expect((await complete(retry.id)).status).toBe("FAILED"); // Original invalid LaTeX reaches the real compiler again.
   });
-  it("grants mentors only the shared snapshot PDF and revokes access when mentorship ends", async () => {
+  it("denies mentors raw snapshot PDF access via discussion threads (mentors receive feedback artifacts only via explicit submission delivery)", async () => {
     auth.sub = mentor; expect((await call(`/compilations/${compilation}/pdf`)).status).toBe(404);
     await db.projectDiscussion.create({ data: { projectId: project, authorId: owner, category: "MENTOR_QUESTION", title: "Review sealed draft", body: "Please review", targetKind: "MANUSCRIPT_SNAPSHOT", targetId: snapshot, mentorRelationshipId: relationship, clientKey: crypto.randomUUID() } });
-    expect((await call(`/compilations/${compilation}/pdf`)).status).toBe(200);
-    expect((await call(`/compilations?snapshotId=${snapshot}`)).status).toBe(200);
+    expect((await call(`/compilations/${compilation}/pdf`)).status).toBe(404);
+    expect((await call(`/compilations?snapshotId=${snapshot}`)).status).toBe(404);
     expect((await call("/compilations")).status).toBe(404);
     expect((await call(`/snapshots/${snapshot}/compile`, {})).status).toBe(404);
     await db.mentorRelationship.update({ where: { id: relationship }, data: { status: "ENDED", endedAt: new Date(), endReason: "Test complete" } });

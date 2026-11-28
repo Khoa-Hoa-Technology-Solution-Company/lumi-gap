@@ -409,6 +409,8 @@ async function main() {
         },
       });
       const reqId = deterministicUuid("req-capacity-holder");
+      const capSentAt = new Date(now.getTime() - 2 * 3600_000);
+      const capAcceptedAt = new Date(now.getTime() - 3600_000);
       await tx.mentorshipRequest.create({
         data: {
           id: reqId,
@@ -418,9 +420,10 @@ async function main() {
           direction: "PROJECT_TO_LECTURER",
           mentorRole: "PRIMARY",
           status: "ACCEPTED",
-          respondedAt: now,
+          createdAt: capSentAt,
+          respondedAt: capAcceptedAt,
           message: "Synthetic capacity holder relationship",
-          idempotencyKey: "synth-cap-holder-1",
+          idempotencyKey: deterministicUuid("capacity-holder-idempotency"),
         },
       });
       await tx.mentorRelationship.create({
@@ -431,7 +434,7 @@ async function main() {
           mentorRole: "PRIMARY",
           sourceRequestId: reqId,
           status: "ACTIVE",
-          startedAt: now,
+          startedAt: capAcceptedAt,
         },
       });
     }

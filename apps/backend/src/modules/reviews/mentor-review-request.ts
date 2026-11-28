@@ -26,6 +26,21 @@ export async function createAssignedMentorReview(tx: Prisma.TransactionClient, i
     anonymousCode: `mentor-${request.id}`, status: "assigned",
   } });
   await tx.submission.update({ where: { id: submission.id }, data: { status: "under_review" } });
-  const notification = await createReviewNotification({ userId: input.reviewerId, type: "REVIEW_REQUESTED", title: "New mentor manuscript review", message: `Your team requested feedback on “${submission.title}” (v${revision.revisionNumber}).`, targetKind: "review_request", targetId: request.id, eventKey: `MENTOR_REVIEW_REQUEST:${request.id}` }, tx);
+  const notification = await createReviewNotification({
+    userId: input.reviewerId,
+    type: "REVIEW_REQUESTED",
+    title: "New mentor manuscript review",
+    message: `Your team requested feedback on “${submission.title}” (v${revision.revisionNumber}).`,
+    targetKind: "review_request",
+    targetId: request.id,
+    eventKey: `MENTOR_REVIEW_REQUEST:${request.id}`,
+    emailStatus: "PENDING",
+    emailPayload: {
+      event: "MENTOR_FEEDBACK_REQUESTED",
+      requestId: request.id,
+      revisionNumber: revision.revisionNumber,
+      mentorGuidance: true,
+    },
+  }, tx);
   return { request, assignment, notification };
 }

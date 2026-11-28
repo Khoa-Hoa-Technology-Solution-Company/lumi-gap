@@ -22,17 +22,31 @@ Configure the existing root `.env`, never a tracked secret file:
 
 ```dotenv
 EMAIL_DELIVERY_MODE=smtp
-SMTP_HOST=<provider SMTP host>
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER=<SMTP account>
-SMTP_PASS=<provider app password or SMTP credential>
-SMTP_FROM=<approved sender email>
+SMTP_HOST=smtp-relay.brevo.com
+SMTP_PORT=587
+SMTP_SECURE=false
+BREVO_SMTP_LOGIN=<Login from Brevo SMTP tab>
+BREVO_SMTP_KEY=<new private SMTP key>
+MAIL_FROM=lienhe@lumigap.io.vn
+MAIL_FROM_NAME=LumiGap
 ```
 
-For a provider using STARTTLS on port 587, set `SMTP_PORT=587` and
-`SMTP_SECURE=false`. Restart the backend and notification worker after changing
-environment values. The lightweight local launcher must include the
+LumiGap uses Node.js/Nodemailer, not Spring Mail. All three mail paths (auth and
+notifications, institutional OTP, project invitations) share the transport and
+sender configuration. Port 587 requires STARTTLS even in local development;
+certificate verification remains enabled. Connection, greeting and socket timeouts
+are 5 seconds. Port 465 uses implicit TLS with `SMTP_SECURE=true`.
+
+`BREVO_SMTP_LOGIN` is the relay login; it is separate from the public sender.
+`BREVO_SMTP_KEY` must be an SMTP key, not a REST API key. Verify the sender/domain
+in Brevo before sending, and rotate any key disclosed in chat or logs.
+`MAIL_FROM` defaults to `lienhe@lumigap.io.vn` and `MAIL_FROM_NAME` to `LumiGap`.
+Legacy `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` remain supported when their new
+counterparts are absent; the new variables take precedence. No email uses the
+relay login as its sender.
+
+Restart the backend and notification worker after changing
+environment values (recreate containers when using Compose). The lightweight local launcher must include the
 `notifications` worker. The recipient needs an actual mailbox, not a demo
 `@lumigap.test` address.
 

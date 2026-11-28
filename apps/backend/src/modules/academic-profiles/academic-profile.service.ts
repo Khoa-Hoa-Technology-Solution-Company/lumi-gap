@@ -27,6 +27,7 @@ import { capabilityService } from "../authorization/capability.service.js";
 import { resolveAcademicInstitution } from "../verification/affiliation.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { mapAcademicIdentity, visibleAcademicIdentityLinks } from "./academic-identity.service.js";
+import { orcidImportService } from "./orcid-import.service.js";
 import type { LecturerListQueryInput, UpdateAcademicProfileDetailsInput, VerificationDecisionInput, VerificationRequestInput } from "./dto/academic-profile.schema.js";
 import { isValidPublicHandle, isValidResolvablePublicHandle, normalizePublicHandle } from "./public-handle.js";
 import { verificationEvidenceStorage } from "./verification-evidence-storage.service.js";
@@ -418,6 +419,13 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
        visibility: identity.visibility as AcademicIdentityLink["visibility"],
      })),
     featuredWorks: await resolveFeaturedWorks(works.map(work => ({ kind: work.kind as AcademicFeaturedWork["kind"], paperId: work.paperId ?? undefined, projectId: work.projectId ?? undefined, submissionId: work.submissionId ?? undefined, reportId: work.reportId ?? undefined, gapId: work.gapId ?? undefined, doi: work.doi ?? undefined, title: work.title ?? undefined, year: work.year ?? undefined, source: work.source as AcademicFeaturedWork["source"] })), context.viewerId),
+    orcidImportedRecords: await orcidImportService.listImportedRecords(
+      user.id,
+      context.viewerId === publicUserId ? user.id : context.viewerId,
+    ).catch(() => []),
+    orcidSync: Boolean(context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId))
+      ? await orcidImportService.getSyncStatus(user.id).catch(() => null)
+      : null,
     portfolio: await buildSafePortfolio(
       user.id,
       Boolean(context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId)),
@@ -463,12 +471,22 @@ function visibleTo(setting: AcademicProfilePrivacy[keyof AcademicProfilePrivacy]
 }
 function toPublicProfile(profile: AcademicProfile, viewerId?: string): PublicAcademicProfile {
   const { id: _id, institutionalEmail: _email, displayNamePolicy: _displayNamePolicy, verification: _verification, verificationEvidence: _evidence,
-    verificationRequests: _requests, profileHistory: _history, privacy, affiliationHistory: _affiliationHistory,
+    verificationRequests: _requests, profileHistory: _history, privacy, affiliationHistory: _affiliationHistory, orcidSync: _orcidSync,
     affiliation, supportAvailability, reviewAvailability, ...safe } = profile;
   const unavailable = reviewAvailability.temporarilyUnavailableUntil ? new Date(reviewAvailability.temporarilyUnavailableUntil).getTime() > Date.now() : false;
   const capacityReached = safe.portfolio?.mentoringActivity?.capacityReached === true;
+  const visibleLinks = visibleAcademicIdentityLinks(safe.academicIdentityLinks, viewerId, profile.userId);
+  const orcidLinkVisible = visibleLinks.some(
+    (link) => link.provider === "ORCID" && link.verificationStatus === "PROVIDER_CONNECTED",
+  );
+  const visibleOrcidRecords = orcidLinkVisible
+    ? (safe.orcidImportedRecords ?? []).filter(
+        (record) => !record.withdrawnAt && visibleTo(record.visibility, viewerId),
+      )
+    : [];
   return {
     ...safe,
+    orcidImportedRecords: visibleOrcidRecords,
     researchInterests: visibleTo(privacy.researchInterests, viewerId) ? safe.researchInterests : [],
     expertiseAreas: visibleTo(privacy.expertise, viewerId) ? safe.expertiseAreas : [],
     researchClassification: visibleTo(privacy.expertise, viewerId) ? safe.researchClassification : undefined,
@@ -478,7 +496,7 @@ function toPublicProfile(profile: AcademicProfile, viewerId?: string): PublicAca
     researchKeywords: visibleTo(privacy.expertise, viewerId) ? safe.researchKeywords : [],
      // Backfilled scholarly rows must not bypass per-link visibility or resurrect deleted links.
      externalIdentities: safe.externalIdentities.filter((identity) => identity.provider === "GITHUB"),
-     academicIdentityLinks: visibleAcademicIdentityLinks(safe.academicIdentityLinks, viewerId, profile.userId),
+     academicIdentityLinks: visibleLinks,
     affiliation: { id: affiliation.id, institutionId: affiliation.institutionId, hostInstitution: affiliation.hostInstitution, programId: affiliation.programId, programName: affiliation.programName, institutionName: affiliation.institutionName, rorId: affiliation.rorId, department: affiliation.department, position: affiliation.position, positionTitle: affiliation.positionTitle, positionCategory: affiliation.positionCategory, positionSource: affiliation.positionSource, affiliationVerificationStatus: affiliation.affiliationVerificationStatus, positionVerificationStatus: affiliation.positionVerificationStatus, startYear: affiliation.startYear, startDate: affiliation.startDate, endDate: affiliation.endDate, isCurrent: affiliation.isCurrent, isPrimary: affiliation.isPrimary },
     supportAvailability: {
       enabled: supportAvailability.enabled && !capacityReached,
@@ -1003,8 +1021,18 @@ export const academicProfileService = {
     if (request.verificationType === "AFFILIATION") {
       await auditService.log(approved ? "AFFILIATION_VERIFICATION_APPROVED" : input.decision === "more_info" ? "AFFILIATION_MORE_INFO_REQUESTED" : "AFFILIATION_VERIFICATION_REJECTED", { userId: admin.id, targetTableName: "verification_evidence", targetRecordId: request.id, details: { targetUserId: request.userId } });
       await notificationService.create({ userId: request.userId, title: approved ? "FPT Education affiliation verified" : nextStatus === "NEEDS_MORE_INFORMATION" ? "More information needed" : "Affiliation request rejected", message: "Open Academic Profile to view your verification status and review message.", type: `affiliation_${nextStatus.toLowerCase()}`, targetKind: "academic_profile", targetId: profile.id });
-      const account = await prisma.user.findUnique({ where: { id: request.userId }, select: { email: true } });
-      if (account) await authMailService.sendAffiliationStatus(account.email).catch(() => undefined);
+      const account = await prisma.user.findUnique({ where: { id: request.userId }, select: { email: true, fullName: true } });
+      if (account) {
+        const meta = request.metadata && typeof request.metadata === "object" && !Array.isArray(request.metadata)
+          ? (request.metadata as Record<string, unknown>)
+          : {};
+        await authMailService.sendAffiliationStatus(account.email, {
+          event: approved ? "APPROVED" : input.decision === "more_info" ? "MORE_INFO_REQUIRED" : "REJECTED",
+          name: account.fullName,
+          institutionName: typeof meta.institutionName === "string" ? meta.institutionName : undefined,
+          locale: profile.notificationLocale === "en" ? "en" : "vi",
+        }).catch(() => undefined);
+      }
       return buildPrivateProfile(request.userId);
     }
     await auditService.log(`academic_profile.verification.${approved ? "approved" : input.decision === "more_info" ? "more_info" : "rejected"}`, { userId: admin.id, targetTableName: "verification_evidence", targetRecordId: request.id, details: { type: request.verificationType, targetUserId: request.userId } });

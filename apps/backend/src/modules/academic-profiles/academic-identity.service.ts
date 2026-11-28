@@ -10,6 +10,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { cancelPendingOrcid } from "./orcid-oauth-state.js";
+import { orcidImportService } from "./orcid-import.service.js";
 import { auditService } from "../audit/audit.service.js";
 import {
   AcademicIdentityLinkSchema,
@@ -222,6 +223,7 @@ export const academicIdentityService = {
         await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR NO KEY UPDATE`;
         await cancelPendingOrcid(user.id);
         await tx.academicIdentityLink.delete({ where: { id: identity.id, userId: user.id } });
+        await orcidImportService.handleOrcidDisconnected(tx, user.id, { removeImportedRecords: false });
       });
     } else await getPrisma().academicIdentityLink.delete({ where: { id: identity.id } });
     await auditService.log(identity.provider === "ORCID" && identity.verificationStatus === "PROVIDER_CONNECTED" ? "academic_profile.orcid.disconnected" : "academic_profile.identity.deleted", { userId: user.id, targetTableName: "academic_identity_links", targetRecordId: identity.id, details: { provider: identity.provider } });

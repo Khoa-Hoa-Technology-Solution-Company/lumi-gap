@@ -400,6 +400,8 @@ export const vi: Record<keyof typeof en, string> = {
     "Toggle institution suggestions": "Ẩn/hiện gợi ý tổ chức",
     "Toggle suggestions": "Ẩn/hiện gợi ý",
     "Undergraduate Student": "Sinh viên đại học",
+    "Invalid email or password. Please try again.": "Email hoặc mật khẩu không đúng. Vui lòng thử lại.",
+    "Reset password": "Đặt lại mật khẩu",
     "We could not sign you in with that email and password. If you used Google before, choose Continue with Google or request a password reset.": "Không thể đăng nhập bằng email và mật khẩu này. Nếu trước đây bạn dùng Google, hãy chọn Tiếp tục với Google hoặc yêu cầu đặt lại mật khẩu.",
     "What is your current academic or professional position?": "Vị trí học thuật hoặc nghề nghiệp hiện tại của bạn là gì?",
     "Research Communities": "Cộng đồng nghiên cứu",
