@@ -65,6 +65,7 @@ const AdminWorkersPage = lazy(() => import("@/pages/admin/workers").then((m) => 
 const AdminTaxonomyPage = lazy(() => import("@/pages/admin/taxonomy").then((m) => ({ default: m.AdminTaxonomyPage })));
 const AdminKeywordsPage = lazy(() => import("@/pages/admin/keywords").then((m) => ({ default: m.AdminKeywordsPage })));
 const AdminTagsPage = lazy(() => import("@/pages/admin/tags").then((m) => ({ default: m.AdminTagsPage })));
+const AdminConferencesPage = lazy(() => import("@/pages/admin/conferences").then((m) => ({ default: m.AdminConferencesPage })));
 const AdminTagDetailPage = lazy(() => import("@/pages/admin/tag-detail").then((m) => ({ default: m.AdminTagDetailPage })));
 const AdminSettingsPage = lazy(() => import("@/pages/admin/settings").then((m) => ({ default: m.AdminSettingsPage })));
 const AdminApiKeysPage = lazy(() => import("@/pages/admin/api-keys").then((m) => ({ default: m.AdminApiKeysPage })));
@@ -140,6 +141,7 @@ export function AppRoutes() {
             <Route path="keywords" element={<AdminKeywordsPage />} />
             <Route path="tags" element={<AdminTagsPage />} />
             <Route path="tags/:id" element={<AdminTagDetailPage />} />
+            <Route path="conferences" element={<AdminConferencesPage />} />
             <Route path="sync" element={<AdminSyncPage />} />
             <Route path="pipeline" element={<AdminPipelinePage />} />
             <Route path="corpus-validation" element={<AdminCorpusValidationPage />} />

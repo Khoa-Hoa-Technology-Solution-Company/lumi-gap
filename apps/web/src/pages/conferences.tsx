@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { isAdminSystemRole } from "@trend/shared-types";
 import type { ConferenceListQuery } from "@trend/shared-types";
 import { CalendarSearch, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -13,6 +14,7 @@ import { ConferenceRecommendations } from "@/features/conferences/components/con
 import { ConferenceStatsPanel } from "@/features/conferences/components/conference-stats";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
 
 type View = "calls" | "ai";
 const PAGE_SIZE = 12;
@@ -21,6 +23,7 @@ function toFilterQuery(state: ConferenceFilterState): ConferenceFilterQuery {
   return {
     q: state.q.trim() || undefined,
     area: state.area || undefined,
+    country: state.country || undefined,
     coreRank: state.coreRank.length ? state.coreRank : undefined,
     scopusOnly: state.scopusOnly || undefined,
     paperType: state.paperType || undefined,
@@ -36,6 +39,7 @@ export function ConferencesPage() {
   const [filters, setFilters] = useState<ConferenceFilterState>(EMPTY_CONFERENCE_FILTERS);
   const [page, setPage] = useState(1);
   const debouncedQ = useDebouncedValue(filters.q, 300);
+  const isAdmin = useAuthStore((state) => isAdminSystemRole(state.user?.systemRole));
 
   const filterQuery = useMemo(() => toFilterQuery({ ...filters, q: debouncedQ }), [filters, debouncedQ]);
   const listQuery: ConferenceListQuery = { ...filterQuery, sort: filters.sort, page, pageSize: PAGE_SIZE };
@@ -59,6 +63,7 @@ export function ConferencesPage() {
       <PageHeader
         title="Conference Submissions"
         description="Find conferences that are still accepting papers, compare their ranking and indexing, and get AI advice on where to submit your projects."
+        actions={isAdmin ? <Button variant="outline" asChild><Link to="/admin/conferences">{t("Manage conferences")}</Link></Button> : undefined}
       />
 
       <SegmentedControl
@@ -76,7 +81,7 @@ export function ConferencesPage() {
         <ConferenceRecommendations />
       ) : (
         <div className="space-y-5">
-          <ConferenceFilters value={filters} areas={stats.data?.areas ?? []} onChange={changeFilters} />
+          <ConferenceFilters value={filters} areas={stats.data?.areas ?? []} countries={stats.data?.countries ?? []} onChange={changeFilters} />
           <ConferenceStatsPanel stats={stats.data} isLoading={stats.isLoading} />
 
           <div className="flex items-center justify-between">

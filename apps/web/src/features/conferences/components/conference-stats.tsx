@@ -94,10 +94,11 @@ export function ConferenceStatsPanel({ stats, isLoading }: { stats: ConferenceSt
         <Tile icon={<BadgeCheck className="h-5 w-5" />} label={t("Scopus-indexed")} value={stats.scopusIndexed} tone="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" />
         <Tile icon={<Trophy className="h-5 w-5" />} label={t("CORE-ranked")} value={stats.ranked} tone="bg-violet-500/15 text-violet-600 dark:text-violet-300" />
       </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
         <BarList title={t("By CORE rank")} items={stats.byCoreRank} labelFor={(key) => t(RANK_LABELS[key as keyof typeof RANK_LABELS] ?? key)} />
         <BarList title={t("By indexing")} items={stats.byIndexing} labelFor={(key) => t(INDEXING_LABELS[key as keyof typeof INDEXING_LABELS] ?? key)} />
         <BarList title={t("Accepted paper types")} items={stats.byPaperType} labelFor={(key) => t(PAPER_TYPE_LABELS[key as keyof typeof PAPER_TYPE_LABELS] ?? key)} />
+        <BarList title={t("By country")} items={stats.byCountry} labelFor={(key) => key} />
         <MonthColumns items={stats.byDeadlineMonth} className="md:col-span-2" />
       </div>
     </div>

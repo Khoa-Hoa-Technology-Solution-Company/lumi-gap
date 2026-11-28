@@ -16,6 +16,13 @@ export type ConferenceFormat = (typeof CONFERENCE_FORMATS)[number];
 export const CONFERENCE_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
 export type ConferenceStatus = (typeof CONFERENCE_STATUSES)[number];
 
+export const CONFERENCE_CCF_RANKS = ["A", "B", "C"] as const;
+export type ConferenceCcfRank = (typeof CONFERENCE_CCF_RANKS)[number];
+
+/** MANUAL: added by an admin. STARTER: estimated starter catalogue. CCFDDL: synced from the ccf-deadlines dataset. */
+export const CONFERENCE_SOURCES = ["MANUAL", "STARTER", "CCFDDL"] as const;
+export type ConferenceSource = (typeof CONFERENCE_SOURCES)[number];
+
 export type ConferenceDeadlineState = "OPEN" | "CLOSING_SOON" | "CLOSED";
 
 export interface Conference {
@@ -37,6 +44,8 @@ export interface Conference {
   coreRank: ConferenceCoreRank | null;
   /** Ranking edition the rank comes from, e.g. "CORE2023". */
   rankSource: string | null;
+  /** China Computer Federation rank. */
+  ccfRank: ConferenceCcfRank | null;
   scopusIndexed: boolean;
   indexing: ConferenceIndexing[];
   publisher: string | null;
@@ -51,6 +60,11 @@ export interface Conference {
   sourceNote: string | null;
   lastVerifiedAt: ISODateString | null;
   status: ConferenceStatus;
+  source: ConferenceSource;
+  /** When automatic sync last refreshed this row. */
+  lastSyncedAt: ISODateString | null;
+  /** When an admin last edited the row; sync no longer overwrites it after that. */
+  adminEditedAt: ISODateString | null;
   /** Computed from the next deadline (abstract or full paper) at request time. */
   deadlineState: ConferenceDeadlineState;
   /** Whole days until the next deadline; negative once closed. */
@@ -120,6 +134,7 @@ export interface ConferenceUpsertRequest {
   pageLimit?: string | null;
   coreRank?: ConferenceCoreRank | null;
   rankSource?: string | null;
+  ccfRank?: ConferenceCcfRank | null;
   scopusIndexed?: boolean;
   indexing?: ConferenceIndexing[];
   publisher?: string | null;
@@ -132,6 +147,32 @@ export interface ConferenceUpsertRequest {
   datesConfirmed?: boolean;
   sourceNote?: string | null;
   status?: ConferenceStatus;
+}
+
+export interface ConferenceDiscoveryRunSummary {
+  source: "CCFDDL";
+  startedAt: ISODateString;
+  finishedAt: ISODateString;
+  /** Conference series read from the dataset. */
+  seriesRead: number;
+  created: number;
+  updated: number;
+  /** Starter rows replaced by synced data. */
+  replacedStarter: number;
+  /** Editions an admin added or edited, left untouched. */
+  skippedAdminEdited: number;
+  /** Current or future editions announced without a deadline yet (TBD). */
+  skippedNoDeadline: number;
+  error: string | null;
+}
+
+export interface ConferenceDiscoveryStatus {
+  sourceName: string;
+  sourceUrl: string;
+  schedule: string;
+  queued: boolean;
+  lastRun: ConferenceDiscoveryRunSummary | null;
+  syncedCount: number;
 }
 
 export interface ConferenceRecommendationRequest {

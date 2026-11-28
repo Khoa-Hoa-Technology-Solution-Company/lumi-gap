@@ -10,6 +10,11 @@ import { failStaleSyncRunsSafely } from "../modules/api-sync/stale-runs.js";
 import { runSync, type RunSyncJob } from "../modules/api-sync/sync.service.js";
 import { TOPIC_WATCH_DAILY_JOB, TOPIC_WATCH_RUN_JOB } from "../modules/topic-watch/topic-watch.rules.js";
 import { topicWatchService } from "../modules/topic-watch/topic-watch.service.js";
+import {
+  CONFERENCE_DISCOVERY_DAILY_JOB,
+  CONFERENCE_DISCOVERY_RUN_JOB,
+  conferenceDiscoveryService,
+} from "../modules/conferences/conference-discovery.service.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -21,7 +26,8 @@ const RETIRED_CRON_JOB = "scheduled-sync";
  * Run with: pnpm --filter backend worker:sync
  *
  * Consumes the "api-sync" BullMQ queue: admin-started syncs and the topic watches. Also registers the daily
- * topic-watch run (SYNC_CRON) as a repeatable job; it does nothing until an admin follows an entry.
+ * topic-watch run (SYNC_CRON) as a repeatable job; it does nothing until an admin follows an entry. Also runs the
+ * daily conference discovery (CONFERENCE_DISCOVERY_CRON) and admin-started discovery runs.
  */
 async function main() {
   await connectPostgres();
@@ -36,6 +42,7 @@ async function main() {
       if (job.name === RETIRED_CRON_JOB) return { ignored: true };
       await failStaleSyncRunsSafely();
       if (job.name === TOPIC_WATCH_DAILY_JOB || job.name === TOPIC_WATCH_RUN_JOB) return topicWatchService.runDaily();
+      if (job.name === CONFERENCE_DISCOVERY_DAILY_JOB || job.name === CONFERENCE_DISCOVERY_RUN_JOB) return conferenceDiscoveryService.run();
       let result: Awaited<ReturnType<typeof runSync>>;
       try {
         result = await runSync(job.data as RunSyncJob);
@@ -55,13 +62,18 @@ async function main() {
 
   // BullMQ keys a repeatable job by name + id + pattern, so a retired job or a changed SYNC_CRON would keep running.
   for (const existing of await apiSyncQueue.getRepeatableJobs()) {
-    if (existing.name === RETIRED_CRON_JOB || (existing.name === TOPIC_WATCH_DAILY_JOB && existing.pattern !== env.SYNC_CRON)) {
+    if (
+      existing.name === RETIRED_CRON_JOB ||
+      (existing.name === TOPIC_WATCH_DAILY_JOB && existing.pattern !== env.SYNC_CRON) ||
+      (existing.name === CONFERENCE_DISCOVERY_DAILY_JOB && existing.pattern !== env.CONFERENCE_DISCOVERY_CRON)
+    ) {
       await apiSyncQueue.removeRepeatableByKey(existing.key);
     }
   }
   await apiSyncQueue.add(TOPIC_WATCH_DAILY_JOB, {}, { repeat: { pattern: env.SYNC_CRON } });
+  await apiSyncQueue.add(CONFERENCE_DISCOVERY_DAILY_JOB, {}, { repeat: { pattern: env.CONFERENCE_DISCOVERY_CRON }, attempts: 2 });
 
-  logger.info({ cron: env.SYNC_CRON }, "sync worker listening on api-sync queue");
+  logger.info({ cron: env.SYNC_CRON, conferenceCron: env.CONFERENCE_DISCOVERY_CRON }, "sync worker listening on api-sync queue");
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "worker shutting down");

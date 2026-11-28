@@ -3,6 +3,7 @@ import { optionalAuth, requireAuth, requireSystemRole } from "../../common/middl
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { validate } from "../../common/middleware/validate.js";
 import {
+  AdminListConferencesQuerySchema,
   ConferenceFilterSchema,
   ConferenceParamsSchema,
   ConferenceRecommendationSchema,
@@ -33,6 +34,11 @@ conferenceRouter.post(
   validate(ConferenceRecommendationSchema),
   conferenceController.recommend,
 );
+// Admin curation. Declared before /:id.
+conferenceRouter.get("/admin/all", requireAuth, requireSystemRole("ADMIN"), validate(AdminListConferencesQuerySchema, "query"), conferenceController.adminList);
+conferenceRouter.post("/admin/import-starter", requireAuth, requireSystemRole("ADMIN"), conferenceController.importStarter);
+conferenceRouter.get("/admin/discovery", requireAuth, requireSystemRole("ADMIN"), conferenceController.discoveryStatus);
+conferenceRouter.post("/admin/discovery/run", requireAuth, requireSystemRole("ADMIN"), conferenceController.runDiscovery);
 conferenceRouter.get("/:id", optionalAuth, validate(ConferenceParamsSchema, "params"), conferenceController.get);
 
 conferenceRouter.post("/", requireAuth, requireSystemRole("ADMIN"), validate(CreateConferenceSchema), conferenceController.create);

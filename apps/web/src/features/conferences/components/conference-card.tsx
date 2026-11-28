@@ -43,6 +43,16 @@ export function RankBadge({ conference }: { conference: Pick<Conference, "coreRa
   );
 }
 
+export function CcfBadge({ rank }: { rank: string | null }) {
+  const { t } = useI18n();
+  if (!rank) return null;
+  return (
+    <span className="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-300" title={t("China Computer Federation ranking")}>
+      {t("CCF {{rank}}", { rank })}
+    </span>
+  );
+}
+
 const TOPIC_PREVIEW = 8;
 
 export function ConferenceCard({ conference }: { conference: Conference }) {
@@ -67,6 +77,7 @@ export function ConferenceCard({ conference }: { conference: Conference }) {
               {conference.edition ? <span className="font-semibold text-muted-foreground"> {conference.edition}</span> : null}
             </h3>
             <RankBadge conference={conference} />
+            <CcfBadge rank={conference.ccfRank} />
             {conference.scopusIndexed ? (
               <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">Scopus</span>
             ) : null}
@@ -89,6 +100,12 @@ export function ConferenceCard({ conference }: { conference: Conference }) {
         <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {t("Estimated dates. Check the official call for papers before planning your submission.")}
+        </p>
+      ) : null}
+
+      {conference.source === "CCFDDL" && conference.lastSyncedAt ? (
+        <p className="text-[11px] text-muted-foreground">
+          {t("Deadlines synced automatically from ccf-deadlines on {{date}}. Check the official call for papers.", { date: formatConferenceDate(conference.lastSyncedAt, language) ?? "" })}
         </p>
       ) : null}
 

@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
+  CONFERENCE_CCF_RANKS,
   CONFERENCE_CORE_RANKS,
   CONFERENCE_FORMATS,
   CONFERENCE_INDEXING,
   CONFERENCE_PAPER_TYPES,
+  CONFERENCE_SOURCES,
   CONFERENCE_STATUSES,
 } from "@trend/shared-types";
 import { databaseIdSchema } from "../../../common/validation/database-id.js";
@@ -46,6 +48,16 @@ export const ListConferencesQuerySchema = ConferenceFilterSchema.extend({
 });
 export type ListConferencesQuery = z.infer<typeof ListConferencesQuerySchema>;
 
+export const AdminListConferencesQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  status: z.enum(CONFERENCE_STATUSES).optional(),
+  source: z.enum(CONFERENCE_SOURCES).optional(),
+  unverifiedOnly: booleanQuery,
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type AdminListConferencesQuery = z.infer<typeof AdminListConferencesQuerySchema>;
+
 export const ConferenceParamsSchema = z.object({ id: databaseIdSchema });
 
 const optionalUrl = z.string().trim().url().max(500).nullable().optional();
@@ -71,6 +83,7 @@ const ConferenceBodyShape = {
   pageLimit: optionalText(200),
   coreRank: z.enum(CONFERENCE_CORE_RANKS).nullable().optional(),
   rankSource: optionalText(40),
+  ccfRank: z.enum(CONFERENCE_CCF_RANKS).nullable().optional(),
   scopusIndexed: z.boolean().optional(),
   indexing: z.array(z.enum(CONFERENCE_INDEXING)).max(CONFERENCE_INDEXING.length).optional(),
   publisher: optionalText(120),
