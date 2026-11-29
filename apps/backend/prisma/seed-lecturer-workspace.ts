@@ -1,4 +1,5 @@
 import "../src/config/load-env.js";
+import { ensureQaReviewTemplate } from "./fixtures/qa-review-template.js";
 import { createHash, randomBytes } from "node:crypto";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { env } from "../src/config/env.js";
@@ -304,7 +305,7 @@ export const DEMO_PROJECT_KEYS = [
   "lw-archived-edu",
 ] as const;
 
-export async function runLecturerWorkspaceSeed() {
+export async function runLecturerWorkspaceSeed(seedPassword?: string) {
   if (env.NODE_ENV === "production") {
     throw new Error("Lecturer Workspace demo seed is disabled in production");
   }
@@ -313,7 +314,7 @@ export async function runLecturerWorkspaceSeed() {
   }
 
   const prisma = getPrisma();
-  const password = `${randomBytes(18).toString("base64url")}aA1!`;
+  const password = seedPassword || `${randomBytes(18).toString("base64url")}aA1!`;
   const passwordHash = await passwordService.hash(password);
   const now = new Date();
   const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
@@ -459,7 +460,7 @@ export async function runLecturerWorkspaceSeed() {
             },
             supportAvailability: {
               enabled: verified && acc.available === true,
-              types: ["RESEARCH_DIRECTION", "METHODOLOGY", "PAPER_FEEDBACK"],
+              types: ["RESEARCH_DIRECTION", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"],
               preferredTopics: acc.areas,
             },
             mentorshipEmailEnabled: false,
@@ -523,8 +524,8 @@ export async function runLecturerWorkspaceSeed() {
       // =========================================================================
       const p1Id = demoId("project:lw-ai-edu");
       if (!(await tx.project.findUnique({ where: { id: p1Id } }))) {
-        const att1 = await ensureAttachment("edu-proposal", p1Id, u("lw.student.ai"), "De-cuong-tro-ly-AI-hoc-tap-Demo.pdf", introPdfEdu);
-        const att2 = await ensureAttachment("edu-timeline", p1Id, u("lw.student.ai"), "Ke-hoach-moc-nghien-cuu-2026-Demo.pdf", outlinePdfEdu);
+        const att1 = demoId("att:edu-proposal");
+        const att2 = demoId("att:edu-timeline");
 
         await tx.project.create({
           data: {
@@ -536,7 +537,7 @@ export async function runLecturerWorkspaceSeed() {
             description: "Dự án nghiên cứu thực nghiệm đánh giá hiệu quả trợ lý AI có dẫn chứng học liệu đối với kỹ năng tự học của sinh viên đại học.",
             researchField: "Artificial Intelligence",
             researchAreas: ["Artificial Intelligence", "Education", "Natural Language Processing"],
-            researchStage: "EXPERIMENTATION",
+            researchStage: "DESIGN",
             status: "ACTIVE",
             visibility: "PRIVATE",
             mentorshipDiscovery: "SEEKING_MENTOR",
@@ -544,7 +545,7 @@ export async function runLecturerWorkspaceSeed() {
             mentorshipResearchAreas: ["Artificial Intelligence", "Education"],
             mentorshipExpertise: ["LLM Evaluation", "Experimental Design", "Statistics"],
             mentorshipNeeds: "Cần cố vấn góp ý thiết kế nhóm đối chứng, bộ tiêu chí rubric đánh giá bản thảo và phương pháp kiểm định độ tin cậy kết quả.",
-            mentorshipSupportTypes: ["RESEARCH_DIRECTION", "METHODOLOGY", "PAPER_FEEDBACK", "DATA_ANALYSIS"],
+            mentorshipSupportTypes: ["RESEARCH_DIRECTION", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING", "DATA_ANALYSIS"],
             mentorshipMethodologies: ["Controlled Experiment", "Mixed Methods", "Rubric Evaluation"],
             mentorshipProfile: {
               researchProblem: "Sinh viên thường phụ thuộc vào câu trả lời tổng quát từ LLM mà thiếu cơ chế đối chiếu nguồn học thuật, dẫn đến hiểu sai khái niệm cốt lõi.",
@@ -582,6 +583,8 @@ export async function runLecturerWorkspaceSeed() {
           },
         });
 
+        await ensureAttachment("edu-proposal", p1Id, u("lw.student.ai"), "De-cuong-tro-ly-AI-hoc-tap-Demo.pdf", introPdfEdu);
+        await ensureAttachment("edu-timeline", p1Id, u("lw.student.ai"), "Ke-hoach-moc-nghien-cuu-2026-Demo.pdf", outlinePdfEdu);
         await tx.projectMember.createMany({
           data: [
             {
@@ -644,7 +647,7 @@ export async function runLecturerWorkspaceSeed() {
             termsSnapshot: {
               proposalKind: "INITIAL_PROPOSAL",
               mentorRole: "PRIMARY",
-              supportAreas: ["RESEARCH_DIRECTION", "METHODOLOGY", "PAPER_FEEDBACK"],
+              supportAreas: ["RESEARCH_DIRECTION", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"],
               availability: { frequency: "BIWEEKLY", duration: "2_SEMESTERS", mode: "HYBRID" },
               policyHash: prospectiveHash,
               consentConfirmedAt: daysAgo(25).toISOString(),
@@ -685,12 +688,11 @@ export async function runLecturerWorkspaceSeed() {
             id: share1Id,
             projectId: p1Id,
             accessId: access1Id,
-            kind: "PLAN",
-            resourceId: demoId("res:lw-ai-edu:plan"),
+            kind: "OVERVIEW",
+            resourceId: p1Id,
             title: "Kế hoạch thiết kế thực nghiệm 8 tuần (Phiên bản đã duyệt)",
             content: "Tóm tắt quy trình chia nhóm đối chứng (n=120), thang đo tiền/hậu kiểm tra và quy tắc bảo vệ dữ liệu người học.",
             sharedById: u("lw.student.ai"),
-            accessMode: "COMMENT",
           },
         });
 
@@ -806,7 +808,7 @@ export async function runLecturerWorkspaceSeed() {
               title: "Thẩm định thiết kế nhóm đối chứng và bộ câu hỏi pre-test",
               description: "Cố vấn đã rà soát toàn bộ kịch bản phân tầng mẫu n=120 và đề xuất điều chỉnh 4 câu hỏi bị dẫn dắt trong bài kiểm tra đầu vào.",
               roles: ["SUPERVISION", "METHODOLOGY"],
-              category: "DESIGN_METHODOLOGY",
+              category: "CONCEPTUALIZATION_METHODOLOGY",
               source: "TEAM_LOG",
               workDate: daysAgo(6),
               evidence: "Biên bản họp hướng dẫn tuần 4 và bản sửa đổi bộ câu hỏi pre-test v1.2.",
@@ -818,12 +820,12 @@ export async function runLecturerWorkspaceSeed() {
             {
               id: contribWaitingTeamId,
               projectId: p1Id,
-              contributorId: u("lw.mentor.lead"),
-              proposedById: u("lw.mentor.lead"),
+              contributorId: u("lw.student.member1"),
+              proposedById: u("lw.student.member1"),
               title: "Tư vấn trực tiếp phương pháp phân tích ANOVA hỗn hợp (ngoài hệ thống)",
               description: "Buổi làm việc trực tiếp tại phòng thí nghiệm kéo dài 90 phút hướng dẫn nhóm kiểm tra giả định phân phối chuẩn và chọn mô hình phân tích lặp lại.",
               roles: ["SUPERVISION", "FORMAL_ANALYSIS"],
-              category: "ANALYSIS_INTERPRETATION",
+              category: "EXECUTION_VALIDATION",
               source: "MANUAL",
               workDate: daysAgo(3),
               evidence: "Ghi chú buổi hướng dẫn trực tiếp ngày 23/11 và kịch bản R mẫu.",
@@ -840,7 +842,7 @@ export async function runLecturerWorkspaceSeed() {
               title: "Định hướng khung tổng quan tài liệu và tiêu chí chọn lọc PRISMA",
               description: "Hướng dẫn nhóm xây dựng tiêu chí đưa vào/loại trừ cho 45 bài báo nền tảng về trợ lý AI giáo dục giai đoạn 2021–2026.",
               roles: ["SUPERVISION", "CONCEPTUALIZATION"],
-              category: "CONCEPTUALIZATION",
+              category: "CONCEPTUALIZATION_METHODOLOGY",
               source: "TEAM_LOG",
               workDate: daysAgo(21),
               evidence: "Ma trận tổng quan tài liệu v1 và nhật ký sàng lọc PRISMA.",
@@ -857,7 +859,7 @@ export async function runLecturerWorkspaceSeed() {
         await tx.contributionParticipant.createMany({
           data: [
             { proposalId: contribPendingAckId, userId: u("lw.mentor.lead"), roles: ["SUPERVISION", "METHODOLOGY"] },
-            { proposalId: contribWaitingTeamId, userId: u("lw.mentor.lead"), roles: ["SUPERVISION", "FORMAL_ANALYSIS"] },
+            { proposalId: contribWaitingTeamId, userId: u("lw.student.member1"), roles: ["SUPERVISION", "FORMAL_ANALYSIS"] },
             { proposalId: contribAcknowledgedId, userId: u("lw.mentor.lead"), roles: ["SUPERVISION", "CONCEPTUALIZATION"] },
           ],
         });
@@ -886,34 +888,7 @@ export async function runLecturerWorkspaceSeed() {
         const ritem1Id = demoId("ritem:lw-ai-edu:1");
         const ritem2Id = demoId("ritem:lw-ai-edu:2");
 
-        await tx.reviewTemplate.upsert({
-          where: { id: tplId },
-          update: {},
-          create: {
-            id: tplId,
-            name: "Mẫu phản biện bản thảo nghiên cứu thực nghiệm (Demo)",
-            description: "Mẫu tiêu chí đánh giá học thuật nội bộ cho bản thảo thực nghiệm giáo dục & AI.",
-            submissionType: "MANUSCRIPT",
-            source: "SYSTEM",
-            status: "PUBLISHED",
-            activeVersionId: tplVerId,
-            active: true,
-          },
-        });
-        await tx.reviewTemplateVersion.upsert({
-          where: { id: tplVerId },
-          update: {},
-          create: {
-            id: tplVerId,
-            templateId: tplId,
-            versionNumber: 1,
-            reviewMode: "STRUCTURED_CRITERIA",
-            description: "Đánh giá tính mới, phương pháp thực nghiệm và tính minh bạch bằng chứng.",
-            guidelines: ["Kiểm tra căn cứ bằng chứng của từng kết luận.", "Đánh giá rõ giới hạn nghiên cứu."],
-            status: "PUBLISHED",
-            publishedAt: daysAgo(60),
-          },
-        });
+        await ensureQaReviewTemplate(tx, { templateId: tplId, versionId: tplVerId, name: "Mẫu phản biện nghiên cứu thực nghiệm (Demo)", publishedAt: daysAgo(60), id: demoId });
 
         await tx.submission.create({
           data: {
@@ -922,7 +897,7 @@ export async function runLecturerWorkspaceSeed() {
             createdById: u("lw.student.ai"),
             title: "Tác động của trợ lý AI có dẫn chứng nguồn lên năng lực tự học của sinh viên đại học (Demo)",
             abstractText: "Nghiên cứu thực nghiệm đối chứng trên 120 sinh viên nhằm đánh giá hiệu quả học tập và hành vi kiểm chứng nguồn khi sử dụng trợ lý AI giáo dục.",
-            submissionType: "MANUSCRIPT",
+            submissionType: "RESEARCH_PAPER",
             researchField: "Artificial Intelligence",
             researchGoal: "Đo lường hiệu quả học tập và mức độ kiểm chứng nguồn của sinh viên.",
             researchQuestions: [
@@ -932,7 +907,6 @@ export async function runLecturerWorkspaceSeed() {
             keywords: ["AI in Education", "LLM Evaluation", "Source Grounding"],
             status: "revised",
             currentRevisionNumber: 2,
-            currentRevisionId: rev2Id,
           },
         });
 
@@ -943,8 +917,8 @@ export async function runLecturerWorkspaceSeed() {
               submissionId: subId,
               revisionNumber: 1,
               uploadedById: u("lw.student.ai"),
-              originalFileName: "Ban-thao-tro-ly-AI-hoc-tap-v1-Demo.pdf",
-              contentType: "PDF",
+              originalFileName: "Ban-thao-tro-ly-AI-hoc-tap-v1-Demo.md",
+              contentType: "MARKDOWN",
               contentSnapshot: "Phiên bản v1 nộp phản biện vòng 1 (bao gồm tổng quan tài liệu, thiết kế thử nghiệm pilot và kết quả bước đầu).",
               sizeBytes: 184320,
               createdAt: daysAgo(15),
@@ -956,8 +930,8 @@ export async function runLecturerWorkspaceSeed() {
               uploadedById: u("lw.student.ai"),
               sourceRevisionId: rev1Id,
               responseToReview: "Nhóm đã bổ sung phân tích Threats to Validity, làm rõ phương pháp chọn mẫu phân tầng và cập nhật bảng thống kê Cohen's d theo góp ý vòng 1.",
-              originalFileName: "Ban-thao-tro-ly-AI-hoc-tap-v2-Demo.pdf",
-              contentType: "PDF",
+              originalFileName: "Ban-thao-tro-ly-AI-hoc-tap-v2-Demo.md",
+              contentType: "MARKDOWN",
               contentSnapshot: "Phiên bản v2 đã chỉnh sửa sau vòng phản biện 1, sẵn sàng rà soát lại ở vòng 2.",
               sizeBytes: 216540,
               createdAt: daysAgo(3),
@@ -965,6 +939,7 @@ export async function runLecturerWorkspaceSeed() {
           ],
         });
 
+        await tx.submission.update({ where: { id: subId }, data: { currentRevisionId: rev2Id } });
         await tx.reviewRequest.create({
           data: {
             id: rreqId,
@@ -974,7 +949,7 @@ export async function runLecturerWorkspaceSeed() {
             templateVersionId: tplVerId,
             artifactRevisionId: rev2Id,
             status: "IN_REVIEW",
-            origin: "MENTOR_WORKSPACE",
+            origin: "MENTOR_GUIDANCE",
             message: "Nhóm đã cập nhật bản thảo v2 theo toàn bộ góp ý vòng 1 và kính nhờ Thầy xem lại ở vòng 2.",
             dueAt: daysFromNow(7),
             createdAt: daysAgo(14),
@@ -992,7 +967,7 @@ export async function runLecturerWorkspaceSeed() {
             reviewerId: u("lw.mentor.lead"),
             assignedById: u("lw.student.ai"),
             anonymousCode: `LW-DEMO-${p1Id.slice(0, 6).toUpperCase()}`,
-            status: "in_progress",
+            status: "accepted",
             dueAt: daysFromNow(7),
             createdAt: daysAgo(14),
           },
@@ -1079,7 +1054,7 @@ export async function runLecturerWorkspaceSeed() {
       // =========================================================================
       const p2Id = demoId("project:lw-med-llm");
       if (!(await tx.project.findUnique({ where: { id: p2Id } }))) {
-        const attMed = await ensureAttachment("med-intro", p2Id, u("lw.student.health"), "Tom-tat-danh-gia-LLM-lam-sang-Demo.pdf", introPdfMed);
+        const attMed = demoId("att:med-intro");
         await tx.project.create({
           data: {
             id: p2Id,
@@ -1090,7 +1065,7 @@ export async function runLecturerWorkspaceSeed() {
             description: "Đánh giá mức độ chính xác và tỷ lệ ảo giác của các mô hình ngôn ngữ lớn trên tập tình huống lâm sàng công khai.",
             researchField: "AI in Healthcare",
             researchAreas: ["AI in Healthcare", "Medical Education", "Artificial Intelligence"],
-            researchStage: "DATA_COLLECTION",
+            researchStage: "EXTRACTION",
             status: "ACTIVE",
             visibility: "PRIVATE",
             mentorshipDiscovery: "SEEKING_MENTOR",
@@ -1098,7 +1073,7 @@ export async function runLecturerWorkspaceSeed() {
             mentorshipResearchAreas: ["AI in Healthcare", "Artificial Intelligence"],
             mentorshipExpertise: ["LLM Evaluation", "Statistics", "Systematic Review"],
             mentorshipNeeds: "Cần cố vấn phụ về đánh giá mô hình LLM và phân tích lỗi sai hệ thống.",
-            mentorshipSupportTypes: ["METHODOLOGY", "DATA_ANALYSIS", "PAPER_FEEDBACK"],
+            mentorshipSupportTypes: ["RESEARCH_METHODOLOGY", "DATA_ANALYSIS", "ACADEMIC_WRITING"],
             mentorshipMethodologies: ["Benchmark Evaluation", "Error Taxonomy"],
             mentorshipProfile: {
               researchProblem: "LLM thường tạo lập luận y khoa nghe thuyết phục nhưng vẫn chứa sai sót lâm sàng nguy hiểm khi thiếu kiểm định.",
@@ -1125,6 +1100,7 @@ export async function runLecturerWorkspaceSeed() {
             },
           },
         });
+        await ensureAttachment("med-intro", p2Id, u("lw.student.health"), "Tom-tat-danh-gia-LLM-lam-sang-Demo.pdf", introPdfMed);
         await tx.projectMember.create({
           data: {
             projectId: p2Id,
@@ -1183,7 +1159,7 @@ export async function runLecturerWorkspaceSeed() {
             termsSnapshot: {
               proposalKind: "INITIAL_PROPOSAL",
               mentorRole: "SECONDARY",
-              supportAreas: ["METHODOLOGY", "DATA_ANALYSIS"],
+              supportAreas: ["RESEARCH_METHODOLOGY", "DATA_ANALYSIS"],
               availability: { frequency: "BIWEEKLY", duration: "1_SEMESTER", mode: "ONLINE" },
               policyHash: prospectiveHash,
             },
@@ -1219,7 +1195,7 @@ export async function runLecturerWorkspaceSeed() {
             description: "Nghiên cứu trải nghiệm người dùng và đề xuất nguyên tắc thiết kế giao diện thân thiện với người cao tuổi.",
             researchField: "Human-Computer Interaction",
             researchAreas: ["Human-Computer Interaction", "Education"],
-            researchStage: "PLANNING",
+            researchStage: "DISCOVERY",
             status: "PLANNING",
             visibility: "PRIVATE",
             mentorshipDiscovery: "SEEKING_MENTOR",
@@ -1227,7 +1203,7 @@ export async function runLecturerWorkspaceSeed() {
             mentorshipResearchAreas: ["Human-Computer Interaction"],
             mentorshipExpertise: ["Qualitative Research", "Survey Design"],
             mentorshipNeeds: "Cần giảng viên định hướng khung khảo sát và tiêu chí đánh giá khả năng tiếp cận.",
-            mentorshipSupportTypes: ["RESEARCH_DIRECTION", "METHODOLOGY"],
+            mentorshipSupportTypes: ["RESEARCH_DIRECTION", "RESEARCH_METHODOLOGY"],
             mentorshipProfile: {
               expectedDuration: "1_SEMESTER",
               expectedFrequency: "FLEXIBLE",
@@ -1265,7 +1241,7 @@ export async function runLecturerWorkspaceSeed() {
             description: "Xây dựng bộ ngữ liệu và mô hình phân loại sắc thái góp ý học thuật tiếng Việt.",
             researchField: "Natural Language Processing",
             researchAreas: ["Natural Language Processing", "Artificial Intelligence"],
-            researchStage: "PLANNING",
+            researchStage: "DISCOVERY",
             status: "PLANNING",
             visibility: "PRIVATE",
             mentorshipDiscovery: "SEEKING_MENTOR",
@@ -1309,7 +1285,7 @@ export async function runLecturerWorkspaceSeed() {
             description: "Kết hợp chuỗi thời gian khí tượng và dữ liệu cảm biến mở để dự báo chỉ số PM2.5 ngắn hạn.",
             researchField: "Environmental Science",
             researchAreas: ["Environmental Science", "Data Science", "Machine Learning"],
-            researchStage: "LITERATURE_REVIEW",
+            researchStage: "SCREENING",
             status: "ACTIVE",
             visibility: "PRIVATE",
             mentorshipDiscovery: "SEEKING_MENTOR",
@@ -1317,7 +1293,7 @@ export async function runLecturerWorkspaceSeed() {
             mentorshipResearchAreas: ["Environmental Science", "Data Science"],
             mentorshipExpertise: ["Experimental Design", "Statistics", "Data Analysis"],
             mentorshipNeeds: "Cần cố vấn định hướng cách chia tập kiểm tra theo thời gian và đánh giá sai số mùa vụ.",
-            mentorshipSupportTypes: ["METHODOLOGY", "DATA_ANALYSIS"],
+            mentorshipSupportTypes: ["RESEARCH_METHODOLOGY", "DATA_ANALYSIS"],
             mentorshipProfile: {
               expectedDuration: "2_SEMESTERS",
               expectedFrequency: "BIWEEKLY",
@@ -1359,7 +1335,7 @@ export async function runLecturerWorkspaceSeed() {
             termsSnapshot: {
               proposalKind: "INITIAL_PROPOSAL",
               mentorRole: "SECONDARY",
-              supportAreas: ["METHODOLOGY", "DATA_ANALYSIS"],
+              supportAreas: ["RESEARCH_METHODOLOGY", "DATA_ANALYSIS"],
               availability: { frequency: "BIWEEKLY", duration: "1_SEMESTER", mode: "ONLINE", note: "Trao đổi chiều thứ Năm hàng hai tuần." },
               policyHash: prospectiveHash,
               consentConfirmedAt: daysAgo(3).toISOString(),
@@ -1407,7 +1383,7 @@ export async function runLecturerWorkspaceSeed() {
             description: "Đánh giá độ chính xác của công cụ phân tích tĩnh kết hợp quy tắc học máy trong phát hiện lỗi bảo mật phổ biến.",
             researchField: "Cybersecurity",
             researchAreas: ["Cybersecurity", "Software Engineering"],
-            researchStage: "EXPERIMENTATION",
+            researchStage: "DESIGN",
             status: "ACTIVE",
             visibility: "PRIVATE",
             mentorshipDiscovery: "CLOSED",
@@ -1479,7 +1455,7 @@ export async function runLecturerWorkspaceSeed() {
             description: "Mô hình hóa khái niệm môn học bằng biểu đồ tri thức nhằm gợi ý lộ trình ôn tập thích ứng.",
             researchField: "Education",
             researchAreas: ["Education", "Artificial Intelligence"],
-            researchStage: "IMPLEMENTATION",
+            researchStage: "DESIGN",
             status: "ACTIVE",
             visibility: "PRIVATE",
             mentorshipDiscovery: "SEEKING_MENTOR",
@@ -1487,7 +1463,7 @@ export async function runLecturerWorkspaceSeed() {
             mentorshipResearchAreas: ["Education", "Artificial Intelligence"],
             mentorshipExpertise: ["Machine Learning", "Experimental Design"],
             mentorshipNeeds: "Cần cố vấn phụ góp ý đánh giá thuật toán gợi ý lộ trình.",
-            mentorshipSupportTypes: ["METHODOLOGY", "DATA_ANALYSIS"],
+            mentorshipSupportTypes: ["RESEARCH_METHODOLOGY", "DATA_ANALYSIS"],
             mentorshipProfile: {
               recruitingRoles: ["SECONDARY"],
               prospectiveAccess: {
@@ -1669,6 +1645,29 @@ export async function runLecturerWorkspaceSeed() {
           data: { projectId: p10Id, userId: u("lw.student.hci"), role: "OWNER", status: "ACTIVE" },
         });
         createdProjects.push({ key: "lw-archived-edu", id: p10Id, title: "Khảo sát thói quen sử dụng công cụ trích dẫn khoa học (Demo)" });
+      }
+      // Current round is independently editable; a submitted prior round stays historical.
+      const assignmentId = demoId("rassign:lw-ai-edu:lead");
+      const pinnedRevisionId = demoId("subrev:lw-ai-edu:v2");
+      const assignment = await tx.reviewerAssignment.findUnique({ where: { id: assignmentId } });
+      const currentRound = await tx.humanReview.findUnique({ where: { assignmentId_roundNumber: { assignmentId, roundNumber: 2 } } });
+      if (assignment?.artifactRevisionId === pinnedRevisionId && assignment.status === "accepted" && !currentRound) {
+        const reviewId = demoId("hrev:lw-ai-edu:round2");
+        await tx.humanReview.create({ data: {
+          id: reviewId, assignmentId, roundNumber: 2, reviewerId: u("lw.mentor.lead"),
+          submissionId: demoId("sub:lw-ai-edu:manuscript"), revisionId: pinnedRevisionId,
+          templateId: demoId("rtpl:lw-demo:standard"), templateVersionId: demoId("rtplver:lw-demo:standard:v1"),
+          status: "DRAFT", overallComment: "Đang đối chiếu bản sửa v2 với góp ý vòng 1.",
+          reviewerAcademicRole: "LECTURER",
+        } });
+        for (const key of ["research_question", "methodology"]) {
+          const criterionId = demoId(`criterion:${demoId("rtplver:lw-demo:standard:v1")}:${key}`);
+          await tx.reviewResponse.create({ data: {
+            id: demoId(`response:lw-ai-edu:round2:${key}`), reviewId, criterionKey: key,
+            comment: "Bản sửa mô tả rõ hơn phạm vi và thiết kế nghiên cứu; cần đối chiếu thêm phần kết quả.",
+            performanceLevelId: demoId(`level:${criterionId}:4`), score: 4, rating: 4,
+          } });
+        }
       }
     },
     { timeout: 60_000 },

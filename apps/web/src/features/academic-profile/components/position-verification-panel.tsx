@@ -526,7 +526,8 @@ function LecturerForm({
 
 type PanelProps = ComponentProps<typeof LegacyPositionVerificationPanel> & { trackingMode?: boolean; supplement?: LecturerTrackingRequest };
 export function PositionVerificationPanel(props: PanelProps) {
-  return props.profile.academicRole === "LECTURER" ? <LecturerPanel {...props} /> : <LegacyPositionVerificationPanel {...props} />;
+  if (props.profile.academicRole !== "LECTURER" || !props.editable) return null;
+  return <LecturerPanel {...props} />;
 }
 
 function LecturerPanel({ profile, editable, onEditPosition, open: controlledOpen, onOpenChange, trackingMode, supplement }: PanelProps) {

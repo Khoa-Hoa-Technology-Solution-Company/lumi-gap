@@ -30,6 +30,7 @@ interface GapCardProps {
   rank?: number;
   filterStatus: GapStatus;
   onViewDetails?: (gap: ResearchGapItem) => void;
+  onProjectAction?: (gap: ResearchGapItem, mode: "select" | "create") => void;
   isShortlisted?: boolean;
   onToggleShortlist?: (gap: ResearchGapItem) => void;
   showReorderButtons?: boolean;
@@ -44,6 +45,7 @@ export function GapCard({
   rank,
   filterStatus,
   onViewDetails,
+  onProjectAction,
   isShortlisted = false,
   onToggleShortlist,
   showReorderButtons = false,
@@ -52,7 +54,7 @@ export function GapCard({
   isFirst = false,
   isLast = false
 }: GapCardProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { mutateAsync: patchStatus, isPending: isPatching } = usePatchGapStatus();
 
   const handleUpdateStatus = async (status: GapStatus) => {
@@ -296,7 +298,12 @@ export function GapCard({
       </div>
 
       {/* 4. Actions Footer */}
-      <div className="flex flex-row items-center justify-end gap-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 mt-auto relative z-10">
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-3.5 border-t border-slate-100 dark:border-slate-800 mt-auto relative z-10">
+        {onProjectAction && !gap.projectId && <div className="flex flex-wrap gap-2" data-no-i18n>
+          <Button size="sm" variant="outline" disabled={gap.status !== "active"} onClick={() => onProjectAction(gap, "select")}>{language === "vi" ? "Thêm vào dự án" : "Add to project"}</Button>
+          <Button size="sm" variant="ghost" disabled={gap.status !== "active"} onClick={() => onProjectAction(gap, "create")}>{language === "vi" ? "Tạo dự án từ ý tưởng" : "Create project from idea"}</Button>
+        </div>}
+        {onProjectAction && gap.projectId && <Link className="text-sm text-primary underline" to={`/projects/${encodeURIComponent(gap.projectId)}?tab=gaps&gap=${encodeURIComponent(gap.id)}`}>{language === "vi" ? "Mở trong dự án" : "Open in project"}</Link>}
         <div className="flex items-center gap-2">
           {onViewDetails && (
             <Button

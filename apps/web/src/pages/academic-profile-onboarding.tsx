@@ -67,7 +67,7 @@ export function AcademicProfileOnboardingPage() {
 }
 
 function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { user: User; accessToken: string; requestedPath?: string }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const navigate = useNavigate();
   const save = useUpdateAcademicProfile();
   const logout = useLogout();
@@ -93,6 +93,14 @@ function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { u
   useEffect(() => { const timer = setTimeout(() => setQuery(institutionSearch), 200); return () => clearTimeout(timer); }, [institutionSearch]);
   useEffect(() => { try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* Storage can be disabled. */ } }, [draft, draftKey]);
   const options = useQuery({ queryKey: ["academic-onboarding-options", query, draft.institutionId], queryFn: () => authApi.academicOnboardingOptions({ q: query, ...(draft.institutionId ? { institutionId: draft.institutionId } : {}) }), enabled: Boolean(accessToken && draft.step >= 2 && draft.academicRole), staleTime: 60_000 });
+  const recognized = options.data?.recognizedInstitution;
+  // Prefill once from a verified institutional email; the user can still change it freely.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !recognized || draft.institutionId || draft.customInstitution || (draft.institutionName.trim() && draft.institutionName.trim().toLocaleLowerCase() !== recognized.name.trim().toLocaleLowerCase())) return;
+    prefilled.current = true;
+    setDraft(prev => ({ ...prev, institutionId: recognized.id, institutionName: recognized.name, institutionSearch: recognized.name, customInstitution: false }));
+  }, [recognized, draft.institutionId, draft.customInstitution, draft.institutionName]);
   const names: Record<AcademicRole, string> = { STUDENT: "Student", RESEARCHER: "Researcher", LECTURER: "Lecturer" };
   const descriptions: Record<AcademicRole, string> = { STUDENT: "Enrolled in an educational program", RESEARCHER: "Research is my professional position", LECTURER: "Teaching or academic staff" };
   const isStudent = draft.academicRole === "STUDENT";
@@ -133,9 +141,6 @@ function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { u
       const result = await save.mutateAsync({ academicRole: draft.academicRole as AcademicRole, institutionName: draft.institutionName.trim(), ...(draft.institutionId ? { institutionId: draft.institutionId } : {}), ...(isStudent ? (draft.programId ? { programId: draft.programId } : { programName: draft.programName.trim() }) : { positionTitle: currentPosition }), researchAreas: draft.researchAreas, researchInterests: draft.researchInterests, skills: draft.skills, ...(isLecturer ? { researchClassification: classificationInput(draft.researchClassification), researchSpecializations: draft.researchSpecializations, researchKeywords: draft.researchKeywords, ...(draft.biography ? { biography: draft.biography } : {}), mentorshipPreferences: { preferredTopicIds: draft.preferredTopicIds ?? [], supportTypes: draft.mentoringSupportTypes ?? [], interested: draft.mentoringInterested, preferredTopics: draft.mentoringTopics } } : {}) });
       try {
         for (const version of ["v4", "v3", "v2"]) sessionStorage.removeItem(`lumigap.onboarding.${version}.${user.id}`);
-        if (isLecturer && !result.user.lecturerWorkspaceEligible) {
-          sessionStorage.setItem(`lumigap.lecturerVerifyPrompt.${user.id}`, "1");
-        }
       } catch { /* Optional persistence. */ }
       navigate(resolvePostAuthPath(result.user, requestedPath), { replace: true });
     } catch (failure) {
@@ -183,11 +188,12 @@ function AcademicProfileOnboardingForm({ user, accessToken, requestedPath }: { u
         {draft.step === 2 && <div className="space-y-6"><p className="text-sm text-muted-foreground">{t(names[draft.academicRole as AcademicRole] || "Academic Role")} · {t("You can change your role in the previous step.")}</p><div className="space-y-2"><Label htmlFor="institution-search">{t(questions?.institution ?? "Institution")} *</Label><Input id="institution-search" maxLength={200} value={institutionSearch} placeholder={t(questions?.search ?? "Search your institution")} onChange={event => { setInstitutionSearch(event.target.value); update({ institutionId: "", institutionName: "", customInstitution: false, programId: "", programName: "" }); }} />
           {!draft.institutionId && !draft.customInstitution && <div className="max-h-40 overflow-y-auto rounded-lg border" aria-label={t("Institutions")}>{options.isLoading ? <p className="p-3 text-sm" role="status">{t("Loading institution…")}</p> : (options.data?.institutions ?? []).map(item => <button key={item.id} type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { update({ institutionId: item.id, institutionName: item.name, customInstitution: false }); setInstitutionSearch(item.name); }}>{item.name}</button>)}{options.isError && <Button type="button" variant="ghost" onClick={() => void options.refetch()}>{t("Retry")}</Button>}{!options.isLoading && !options.isError && !options.data?.institutions?.length && <p className="p-3 text-sm text-muted-foreground">{t("Institution not found. You can add it below.")}</p>}</div>}
           {!draft.institutionId && <button type="button" className="text-sm text-primary dark:text-primary" onClick={() => update({ customInstitution: true, institutionName: institutionSearch.trim(), programId: "" })}>{t("Other institution")}</button>}{draft.customInstitution && <Input aria-label={t(questions?.institutionName ?? "Institution name")} value={draft.institutionName} maxLength={200} placeholder={t(questions?.institutionName ?? "Institution name")} onChange={event => update({ institutionName: event.target.value })} />}
+          {recognized && draft.institutionId === recognized.id && <p className="text-xs text-muted-foreground" data-testid="recognized-institution-hint">{language === "vi" ? `Đã nhận diện từ email @${recognized.domain}. Bạn có thể đổi nếu chưa đúng.` : `Recognised from your @${recognized.domain} email. You can change it if this is not right.`}</p>}
         </div><div className="space-y-3">{isStudent ? <>
           <Label htmlFor={programs.length && draft.programId ? "program-select" : "program-name"}>{t("Program / Major / Field of Study")} *</Label>
           {programs.length > 0 && <select id="program-select" aria-label={t("Available programs")} className="w-full rounded-md border bg-background p-2 text-sm" value={draft.programId} onChange={event => update({ programId: event.target.value, programName: programs.find(p => p.id === event.target.value)?.name ?? "" })}><option value="">{t("Other program or major")}</option>{programs.map(program => <option key={program.id} value={program.id}>{t(program.name)}</option>)}</select>}
           {!draft.programId && <Input id="program-name" maxLength={160} value={draft.programName} placeholder={t("e.g. Software Engineering")} onChange={event => update({ programName: event.target.value })} />}
-          <p className="text-xs text-muted-foreground">{t("Student ID is only requested later for optional affiliation verification.")}</p>
+          <p className="text-xs text-muted-foreground">{language === "vi" ? "Không cần mã số sinh viên, giấy tờ hoặc phê duyệt của quản trị viên." : "No student ID, documents or administrator approval are required."}</p>
         </> : isLecturer ? <>
           <div className="border-t pt-4">
             <button type="button" aria-expanded={showLecturerTitle} aria-controls="onboarding-position-fields"

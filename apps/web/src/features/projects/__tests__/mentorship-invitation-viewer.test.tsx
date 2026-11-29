@@ -63,3 +63,21 @@ it("requires explicit confirmation before withdrawing a sender's pending request
   await act(async () => button("Confirm withdraw")!.click()); await tick();
   expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: "request" }), "cancel", ""); expect(document.body.textContent).toContain("CANCELED_BY_PROJECT");
 });
+
+
+it.each(["CAN_SUPPORT", "NEEDS_DISCUSSION", "OUTSIDE_SCOPE"])("saves %s only through explicit lecturer acceptance of shared scope", async response => {
+  mocks.actor = "mentor";
+  const recipient = structuredClone(item);
+  recipient.viewer = "RECIPIENT";
+  recipient.actions = { ...item.actions, accept: true, decline: true, cancel: false };
+  recipient.dossier!.expectations.supportAreas = ["EXPERIMENT_DESIGN"];
+  mocks.detail.mockResolvedValue(recipient);
+  await mount();
+  expect(document.body.textContent).toContain("Choices are saved when you accept");
+  const label = { CAN_SUPPORT: "Can support", NEEDS_DISCUSSION: "Needs discussion", OUTSIDE_SCOPE: "Outside scope" }[response]!;
+  await act(async () => button(label)!.click());
+  expect(mocks.respond).not.toHaveBeenCalled();
+  await act(async () => button("Accept supervision")!.click());
+  await tick();
+  expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: "request" }), "accept", "", [expect.objectContaining({ needId: "support-experiment_design", response })]);
+});

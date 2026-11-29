@@ -93,7 +93,8 @@ export const googleOidcService = {
       } catch { /* Try Google's alternate canonical issuer. */ }
     }
     if (!payload || payload.nonce !== saved.nonce || typeof payload.sub !== "string"
-      || typeof payload.email !== "string" || typeof payload.email_verified !== "boolean") {
+      || typeof payload.email !== "string" || typeof payload.email_verified !== "boolean"
+      || (payload.hd !== undefined && (typeof payload.hd !== "string" || !payload.hd.trim()))) {
       throw AppError.unauthorized("Google identity token is invalid");
     }
     return {

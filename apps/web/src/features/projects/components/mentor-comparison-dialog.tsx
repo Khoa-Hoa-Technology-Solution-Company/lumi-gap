@@ -1,14 +1,19 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import type { AvailableMentor } from "@trend/shared-types";
-import { BookOpen, FileSearch, Send, X } from "lucide-react";
+import { ArrowUpRight, FileSearch, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import {
-  deduplicateStrings,
-  formatNeedRelationship,
-  formatSupportType,
-  isDemoLecturer,
+  formatPublicationAttribution, formatPublicationProvider, formatPublicationScope,
+  getLecturerInitials, isDemoLecturer, NEED_PRIORITY_LABELS,
 } from "./mentor-recommendation-helpers";
+import {
+  buildMentorComparison, comparisonAvailability, comparisonAvailabilityLabel, comparisonCanInvite, comparisonSafeHref, comparisonVisibleRows,
+  type ComparisonRow, type ComparisonValue, type SharedComparisonNote,
+} from "./mentor-comparison-model";
+import { comparisonOriginLabel, comparisonTermKey, relevanceLabel, type ComparisonTerm } from "./mentor-comparison-relevance";
 
 interface MentorComparisonDialogProps {
   mentors: AvailableMentor[];
@@ -19,251 +24,151 @@ interface MentorComparisonDialogProps {
   onClose: () => void;
 }
 
-export function MentorComparisonDialog({
-  mentors,
-  canInvite,
-  onRemove,
-  onAssess,
-  onInvite,
-  onClose,
-}: MentorComparisonDialogProps) {
+function Term({ term, isVi }: { term: ComparisonTerm; isVi: boolean }) {
+  const source = term.origins.map(origin => comparisonOriginLabel(origin, isVi)).join(" · ");
+  if (!term.relevance) return <span title={source}>{term.text}</span>;
+  const label = relevanceLabel(term.relevance.kind, isVi);
+  return <mark className={`mentor-comparison-term is-${term.relevance.kind}`} data-relevance={term.relevance.kind} title={[label, ...term.relevance.needTitles, source].filter(Boolean).join(" · ")}>
+    {term.text}<span className="sr-only"> ({label})</span>
+  </mark>;
+}
+
+function EvidenceText({ text, terms, isVi }: { text: string; terms: ComparisonTerm[]; isVi: boolean }) {
+  return <>{text.split(/([,;·|\n])/).map((part, index) => {
+    const term = terms.find(t => t.relevance && comparisonTermKey(t.text) === comparisonTermKey(part));
+    return term ? <Term key={index} term={{ ...term, text: part }} isVi={isVi} /> : part;
+  })}</>;
+}
+
+function ComparisonCell({ value, isVi }: { value: ComparisonValue; isVi: boolean }) {
+  const termList = !value.relationship && Boolean(value.terms?.length);
+  return <div className={`mentor-comparison-value ${value.missing ? "is-missing" : ""}`}>
+    {value.relevance && <p className={`mentor-comparison-relation is-${value.relevance}`}>{relevanceLabel(value.relevance, isVi)}</p>}
+    {termList && <ul className="mentor-comparison-terms">{value.terms!.map(term => <li key={comparisonTermKey(term.text)}><Term term={term} isVi={isVi} /></li>)}</ul>}
+    {!termList && value.lines.length > 0 && <ul className="mentor-comparison-lines">{value.lines.map(line => <li key={line}>{line}</li>)}</ul>}
+    {Boolean(value.evidence?.length) && <ul className="mentor-comparison-lines">{value.evidence!.map(item => <li key={item.id}>
+      <p title={item.sourceLabel}><EvidenceText text={item.label} terms={item.isPublication ? [] : value.terms ?? []} isVi={isVi} /></p>
+      {item.detail && <p className="mentor-comparison-provenance">{item.detail}</p>}
+      {(item.isPublication || item.scopeLabel) && <p className="mentor-comparison-provenance">{[item.sourceLabel, item.scopeLabel].filter(Boolean).join(" · ")}</p>}
+    </li>)}</ul>}
+    {value.publications && <ul className="mentor-comparison-publications">{value.publications.map((pub, index) => {
+      const href = comparisonSafeHref(pub.href);
+      return <li key={`${pub.title}:${index}`}>
+        {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="mentor-comparison-publication-link">{pub.title}<ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /></a> : <p className="font-medium">{pub.title}</p>}
+        <p className="mentor-comparison-provenance">{[pub.year, pub.venue, `${isVi ? "Nguồn" : "Source"}: ${pub.source ? formatPublicationProvider(pub.source, isVi) : (isVi ? "Chưa cung cấp" : "Not supplied")}`].filter(Boolean).join(" · ")}</p>
+        <p className="mentor-comparison-provenance">{formatPublicationScope(pub.evidenceScope, isVi)} · {formatPublicationAttribution(pub.attributionStatus, isVi)}</p>
+      </li>;
+    })}</ul>}
+  </div>;
+}
+
+function DataRow({ row, mentors, isVi }: { row: ComparisonRow; mentors: AvailableMentor[]; isVi: boolean }) {
+  const sharedCell = { ...row.cells[0]!, terms: row.cells[0]?.terms?.map(term => ({ ...term,
+    origins: [...new Set(row.cells.flatMap(cell => cell.terms?.find(other => comparisonTermKey(other.text) === comparisonTermKey(term.text))?.origins ?? []))],
+  })) };
+  return <tr data-comparison-row={row.id} className={row.shared ? "mentor-comparison-shared-row" : "mentor-comparison-different-row"}>
+    <th scope="row" className="mentor-comparison-label">
+      {row.priority && <span className="mentor-comparison-priority">{NEED_PRIORITY_LABELS[row.priority][isVi ? "vi" : "en"]}</span>}
+      {row.label}
+    </th>
+    {row.shared ? <td colSpan={mentors.length}>
+      <span className="sr-only">{isVi ? "Giống nhau giữa các ứng viên: " : "Same across candidates: "}</span>
+      <ComparisonCell value={sharedCell} isVi={isVi} />
+    </td> : row.cells.map((cell, index) => <td key={mentors[index]!._id}><ComparisonCell value={cell} isVi={isVi} /></td>)}
+  </tr>;
+}
+
+export function MentorComparisonDialog({ mentors, canInvite, onRemove, onAssess, onInvite, onClose }: MentorComparisonDialogProps) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
+  const [differencesOnly, setDifferencesOnly] = useState(false);
+  const comparison = useMemo(() => buildMentorComparison(mentors, isVi), [mentors, isVi]);
+  const groups = comparison.groups.map(group => ({ ...group, rows: comparisonVisibleRows(group, differencesOnly) }));
+  const sharedUncertainties = comparison.sharedUncertainties;
+  const sharedQuestions = comparison.sharedQuestions;
+  const renderNotes = (id: string, title: string, notes: SharedComparisonNote[]) => notes.length > 0 && <tr className="mentor-comparison-shared-row" key={id}>
+    <th scope="row" className="mentor-comparison-label">{title}</th>
+    <td colSpan={mentors.length}><ul className="mentor-comparison-lines">{notes.map(note => <li key={note.text}>
+      {note.mentorIds.length !== mentors.length && <span className="font-medium">{mentors.filter(m => note.mentorIds.includes(m._id)).map(m => m.fullName).join(" / ")}: </span>}
+      {note.text}
+    </li>)}</ul></td>
+  </tr>;
 
-  const uniqueNeeds = new Map<string, { needId: string; needTitle: string }>();
-  for (const m of mentors) {
-    for (const n of m.recommendation?.needs ?? []) {
-      if (!uniqueNeeds.has(n.needId)) {
-        uniqueNeeds.set(n.needId, { needId: n.needId, needTitle: n.needTitle });
-      }
-    }
-  }
-  const needRows = Array.from(uniqueNeeds.values());
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className="mentor-comparison-dialog" data-no-i18n>
+      <DialogHeader className="mentor-comparison-heading text-left">
+        <DialogTitle className="text-lg font-semibold">{isVi ? `So sánh ứng viên cố vấn (${mentors.length})` : `Compare Lecturer Candidates (${mentors.length})`}</DialogTitle>
+        <DialogDescription className="text-sm leading-6">{isVi
+          ? "Ưu tiên nhu cầu thiết yếu, căn cứ liên quan và điều kiện hướng dẫn."
+          : "Focus on essential needs, related evidence and mentoring conditions."}</DialogDescription>
+      </DialogHeader>
 
-  return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="mentor-comparison-dialog max-h-[88dvh] overflow-hidden p-0" data-no-i18n>
-        <DialogHeader className="px-6 py-4 border-b border-border/80 text-left">
-          <DialogTitle className="text-lg font-semibold">
-            {isVi ? `So sánh ứng viên cố vấn (${mentors.length})` : `Compare Lecturer Candidates (${mentors.length})`}
-          </DialogTitle>
-          <DialogDescription className="text-sm">
-            {isVi
-              ? "Đối chiếu song song theo nhu cầu nghiên cứu, căn cứ học thuật, trạng thái tiếp nhận và các điểm cần xác nhận."
-              : "Side-by-side comparison across research needs, academic evidence, availability, and open uncertainties."}
-          </DialogDescription>
-        </DialogHeader>
+      <div className="mentor-comparison-toolbar">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={differencesOnly} onChange={event => setDifferencesOnly(event.target.checked)} className="h-4 w-4 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          {isVi ? "Chỉ xem khác biệt" : "Differences only"}
+        </label>
+        <span className="text-xs text-muted-foreground" role="status">{isVi
+          ? `${comparison.differenceCount} mục khác nhau · ${comparison.sharedCount} mục chung`
+          : `${comparison.differenceCount} differing dimensions · ${comparison.sharedCount} shared dimensions`}</span>
+      </div>
 
-        <div className="overflow-auto p-6">
-          <div className="min-w-[640px]">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="w-[220px] py-3 pr-4 align-top text-xs font-semibold text-muted-foreground">
-                    {isVi ? "Tiêu chí đối chiếu" : "Comparison dimension"}
-                  </th>
-                  {mentors.map(m => (
-                    <th key={m._id} className="py-3 px-3 align-top min-w-[220px]">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-[15px] font-semibold text-foreground leading-snug">
-                            {m.fullName}
-                            {isDemoLecturer(m) && (
-                              <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">({t("supervisor.demo")})</span>
-                            )}
-                          </p>
-                          <p className="text-xs font-normal text-muted-foreground mt-0.5">
-                            {[m.positionTitle, m.institutionName].filter(Boolean).join(" · ")}
-                          </p>
-                        </div>
-                        {mentors.length > 2 && (
-                          <button
-                            type="button"
-                            aria-label={isVi ? `Bỏ ${m.fullName} khỏi so sánh` : `Remove ${m.fullName}`}
-                            className="p-1 text-muted-foreground hover:text-foreground shrink-0"
-                            onClick={() => onRemove(m._id)}
-                          >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/70">
-                <tr>
-                  <th className="py-3 pr-4 align-top text-xs font-semibold text-muted-foreground">
-                    {isVi ? "Trạng thái tiếp nhận" : "Availability"}
-                  </th>
-                  {mentors.map(m => {
-                    const full = Boolean(m.capacityReached || m.recommendation?.eligibility.currentAvailability === "CAPACITY_REACHED");
-                    return (
-                      <td key={m._id} className="py-3 px-3 align-top text-[13px]">
-                        <span className={`mentor-availability-inline ${full ? "is-full" : "is-open"}`}>
-                          <span className="mentor-avail-dot" aria-hidden="true" />
-                          <span>
-                            {full
-                              ? (isVi ? "Đã đủ chỉ tiêu" : "Capacity reached")
-                              : m.remainingSlots !== null && m.remainingSlots !== undefined
-                                ? (isVi ? `Đang nhận nhóm · còn ${m.remainingSlots} suất` : `Accepting · ${m.remainingSlots} left`)
-                                : (isVi ? "Đang nhận nhóm mới" : "Accepting new teams")}
-                          </span>
-                        </span>
-                      </td>
-                    );
-                  })}
-                </tr>
+      <div className="mentor-comparison-scroll" role="region" aria-label={isVi ? "Bảng so sánh cố vấn, cuộn ngang để xem các ứng viên" : "Mentor comparison, scroll horizontally to view candidates"} tabIndex={0}>
+        <section className="mentor-comparison-highlights" aria-label={isVi ? "Khác biệt đáng chú ý" : "Notable differences"}>
+          <h3>{isVi ? "Khác biệt đáng chú ý" : "Notable differences"}</h3>
+          {comparison.notableDifferences.length > 0 && <ul>{comparison.notableDifferences.map(item => <li key={item.id}>{item.text}</li>)}</ul>}
+          {comparison.insufficient && <p className="mentor-comparison-verdict">{isVi ? "Chưa đủ căn cứ để ưu tiên một ứng viên." : "There is not enough evidence to prioritize one candidate."}</p>}
+          <div className="mentor-comparison-legend">{(["declared", "academic", "confirmed", "unresolved"] as const).map(kind => <span key={kind} className={`is-${kind}`}>{relevanceLabel(kind, isVi)}</span>)}</div>
+        </section>
+        <table className="mentor-comparison-table">
+          <caption className="sr-only">{isVi ? "Năm nhóm đối chiếu ứng viên cố vấn theo nhu cầu dự án" : "Five groups comparing mentor candidates against project needs"}</caption>
+          <colgroup><col className="mentor-comparison-label-col" />{mentors.map(m => <col key={m._id} className="mentor-comparison-candidate-col" />)}</colgroup>
+          <thead><tr>
+            <th scope="col" className="mentor-comparison-corner">{isVi ? "Tiêu chí đối chiếu" : "Comparison dimension"}<p className="mentor-comparison-scroll-hint">{isVi ? "Cuộn ngang để xem đủ ứng viên" : "Scroll horizontally to see all candidates"}</p></th>
+            {mentors.map(mentor => {
+              const availability = comparisonAvailability(mentor);
+              return <th scope="col" key={mentor._id}>
+                <div className="mentor-comparison-candidate">
+                  <span className="mentor-comparison-initials" aria-hidden="true">{getLecturerInitials(mentor.fullName)}</span>
+                  <div className="min-w-0 flex-1">
+                    <Link to={`/academics/${encodeURIComponent(mentor._id)}`} target="_blank" rel="noopener noreferrer" className="font-semibold leading-5 hover:underline">{mentor.fullName}</Link>
+                    {isDemoLecturer(mentor) && !/\bdemo\b/i.test(mentor.fullName ?? "") && <p className="mentor-comparison-provenance">{t("supervisor.demo")}</p>}
+                    <p className="mentor-comparison-provenance">{[mentor.positionTitle, mentor.institutionName].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  <button type="button" className="mentor-comparison-remove" aria-label={isVi ? `Bỏ ${mentor.fullName} khỏi so sánh` : `Remove ${mentor.fullName} from comparison`} onClick={() => { if (mentors.length <= 2) onClose(); onRemove(mentor._id); }}><X className="h-4 w-4" aria-hidden="true" /></button>
+                </div>
+                <p className={`mentor-comparison-availability ${availability === "ACCEPTING" ? "is-accepting" : ""}`}>{comparisonAvailabilityLabel(availability, isVi)}</p>
 
-                {needRows.map(need => (
-                  <tr key={need.needId}>
-                    <th className="py-3 pr-4 align-top text-[13px] font-medium text-foreground leading-5">
-                      {need.needTitle}
-                    </th>
-                    {mentors.map(m => {
-                      const match = m.recommendation?.needs.find(n => n.needId === need.needId);
-                      if (!match) {
-                        return (
-                          <td key={m._id} className="py-3 px-3 align-top text-xs text-muted-foreground">
-                            —
-                          </td>
-                        );
-                      }
-                      const rel = formatNeedRelationship(match.relationship, isVi);
-                      return (
-                        <td key={m._id} className="py-3 px-3 align-top">
-                          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
-                            <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${rel.dotClass}`} aria-hidden="true" />
-                            <span>{rel.label}</span>
-                          </span>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-
-                <tr>
-                  <th className="py-3 pr-4 align-top text-xs font-semibold text-muted-foreground">
-                    {isVi ? "Công trình liên quan" : "Academic evidence"}
-                  </th>
-                  {mentors.map(m => {
-                    const pubs = m.representativePublications ?? [];
-                    return (
-                      <td key={m._id} className="py-3 px-3 align-top text-[13px]">
-                        {pubs.length > 0 ? (
-                          <ul className="space-y-1.5">
-                            {pubs.slice(0, 2).map((pub, idx) => (
-                              <li key={idx} className="flex items-start gap-1.5">
-                                <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                                <span className="text-foreground/90 leading-5">
-                                  {pub.title}
-                                  {pub.year ? ` (${pub.year})` : ""}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <span className="text-muted-foreground">
-                            {isVi ? "Chưa có công trình liên kết" : "No linked publications"}
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-
-                <tr>
-                  <th className="py-3 pr-4 align-top text-xs font-semibold text-muted-foreground">
-                    {isVi ? "Phạm vi hỗ trợ khai báo" : "Declared support"}
-                  </th>
-                  {mentors.map(m => {
-                    const labels = deduplicateStrings((m.supportTypes ?? []).map(st => formatSupportType(st, isVi)));
-                    return (
-                      <td key={m._id} className="py-3 px-3 align-top text-[13px] text-foreground/85">
-                        {labels.length > 0 ? labels.join(", ") : (isVi ? "Chưa khai báo chi tiết" : "Not declared")}
-                      </td>
-                    );
-                  })}
-                </tr>
-
-                <tr>
-                  <th className="py-3 pr-4 align-top text-xs font-semibold text-muted-foreground">
-                    {isVi ? "Điểm cần xác nhận" : "Unresolved points"}
-                  </th>
-                  {mentors.map(m => {
-                    const items = (m.recommendation?.uncertainties ?? []).slice(0, 2);
-                    return (
-                      <td key={m._id} className="py-3 px-3 align-top text-xs leading-5 text-muted-foreground">
-                        {items.length > 0 ? (
-                          <ul className="space-y-1 list-disc pl-4">
-                            {items.map((u, idx) => (
-                              <li key={idx}>{u.message}</li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <span>{isVi ? "Cần xác nhận phạm vi & lịch trao đổi trực tiếp." : "Confirm scope & schedule directly."}</span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-
-                <tr>
-                  <th className="py-3 pr-4 align-top text-xs font-semibold text-muted-foreground">
-                    {isVi ? "Hành động" : "Actions"}
-                  </th>
-                  {mentors.map(m => {
-                    const canDirectlyInvite =
-                      canInvite &&
-                      !m.mentorshipStatus &&
-                      !m.capacityReached &&
-                      (m.recommendation ? m.recommendation.eligibility.canInvite : true);
-                    return (
-                      <td key={m._id} className="py-3 px-3 align-top">
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-8 gap-1.5 text-xs"
-                            onClick={() => {
-                              onClose();
-                              onAssess(m);
-                            }}
-                          >
-                            <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{isVi ? "Đánh giá" : "Assess"}</span>
-                          </Button>
-                          {canDirectlyInvite && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-8 gap-1.5 text-xs"
-                              onClick={() => {
-                                onClose();
-                                onInvite(m);
-                              }}
-                            >
-                              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{t("supervisor.invite")}</span>
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    );
-                  })}
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end border-t border-border/80 px-6 py-3 bg-card">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            {t("Close")}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
+              </th>;
+            })}
+          </tr></thead>
+          <tbody className="mentor-comparison-action-row"><tr>
+            <th scope="row" className="mentor-comparison-label">{isVi ? "Tìm hiểu & liên hệ" : "Explore & contact"}</th>
+            {mentors.map(mentor => {
+              const inviteAllowed = comparisonCanInvite(mentor, canInvite);
+              const availability = comparisonAvailability(mentor);
+              return <td key={mentor._id}>
+                <div className="mentor-comparison-actions">
+                  <Button type="button" size="sm" variant="outline" onClick={() => { onClose(); onAssess(mentor); }} aria-label={`${isVi ? "Đánh giá" : "Assess"}: ${mentor.fullName}`}><FileSearch className="h-3.5 w-3.5" aria-hidden="true" />{isVi ? "Đánh giá" : "Assess"}</Button>
+                  {canInvite && <Button type="button" size="sm" disabled={!inviteAllowed} onClick={() => { if (inviteAllowed) { onClose(); onInvite(mentor); } }} aria-label={`${isVi ? "Mời hướng dẫn" : "Invite"}: ${mentor.fullName}`}><Send className="h-3.5 w-3.5" aria-hidden="true" />{isVi ? "Mời hướng dẫn" : "Invite"}</Button>}
+                  <Link to={`/academics/${encodeURIComponent(mentor._id)}`} target="_blank" rel="noopener noreferrer" className="mentor-comparison-profile-link">{isVi ? "Hồ sơ học thuật" : "Academic profile"}<ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /></Link>
+                </div>
+                {canInvite && !inviteAllowed && availability === "ACCEPTING" && <p className="mentor-comparison-provenance">{isVi ? "Hiện chưa thể gửi lời mời" : "Invitations currently unavailable"}</p>}
+              </td>;
+            })}
+          </tr></tbody>
+          {groups.map((group, index) => <tbody key={group.id} data-comparison-group={group.id}>
+            <tr className="mentor-comparison-group"><th colSpan={mentors.length + 1} scope="rowgroup"><span>{String(index + 1).padStart(2, "0")}</span>{group.title}{group.id === "expertise" && <p className="mentor-comparison-group-note">{isVi ? "Thông tin do giảng viên khai báo; chỉ tô màu thuật ngữ có liên kết với nhu cầu dự án." : "Lecturer-declared information; only terms linked to project needs are highlighted."}</p>}</th></tr>
+            {group.rows.map(row => <DataRow key={row.id} row={row} mentors={mentors} isVi={isVi} />)}
+            {group.id === "decision" && <>
+              {renderNotes("shared-uncertainties", isVi ? "Điểm cần xác nhận chung" : "Shared uncertainties", sharedUncertainties)}
+              {renderNotes("shared-questions", isVi ? "Câu hỏi trao đổi chung" : "Shared discussion questions", sharedQuestions)}
+            </>}
+            {group.rows.length === 0 && <tr className="mentor-comparison-empty-group"><td colSpan={mentors.length + 1}>{isVi ? "Không có khác biệt trong dữ liệu hiện có của nhóm này." : "No differences in the available data for this group."}</td></tr>}
+          </tbody>)}
+        </table>
+      </div>
+      <div className="mentor-comparison-footer"><p>{isVi ? "Thiếu dữ liệu không phản ánh năng lực hướng dẫn. Xác nhận phạm vi trước khi mời." : "Missing information does not indicate mentoring competence. Confirm scope before inviting."}</p><Button type="button" variant="outline" size="sm" onClick={onClose}>{t("Close")}</Button></div>
+    </DialogContent>
+  </Dialog>;
 }

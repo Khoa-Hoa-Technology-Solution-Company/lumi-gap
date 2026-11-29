@@ -39,6 +39,7 @@ export const projectResearchController = {
   reviewEvidence: async (req: Request, res: Response) => send(res, await evidence.review(id(req), actor(req), item(req), req.body)),
   evidenceHistory: async (req: Request, res: Response) => send(res, await evidence.history(id(req), actor(req), item(req))),
   gap: async (req: Request, res: Response) => send(res, await gaps.detail(id(req), actor(req), item(req))),
+  importGap: async (req: Request, res: Response) => send(res, await gaps.importCandidate(id(req), actor(req), req.body)),
   guidance: async (req: Request, res: Response) => send(res, await gaps.guidance(id(req), actor(req), item(req), req.body)),
   reviseGap: async (req: Request, res: Response) => send(res, await gaps.revise(id(req), actor(req), item(req), req.body)),
   assessGap: async (req: Request, res: Response) => send(res, await gaps.assess(id(req), actor(req), item(req), req.body)),

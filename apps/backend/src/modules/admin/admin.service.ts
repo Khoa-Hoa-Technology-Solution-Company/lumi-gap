@@ -18,6 +18,7 @@ import type {
   PrimaryPosition,
   SystemRole,
 } from "@trend/shared-types";
+import { lecturerVerificationRequestWhere } from "../academic-profiles/academic-identity.policy.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -585,7 +586,7 @@ export const adminService = {
         return { activeRelationships, pendingRequests };
       }),
       safeSection("pendingVerifications", unavailableSections, () =>
-        prisma.verificationEvidence.count({ where: { verificationType: { in: ["POSITION", "AFFILIATION"] }, status: "PENDING" } }),
+        prisma.verificationEvidence.count({ where: { ...lecturerVerificationRequestWhere, status: "PENDING" } }),
       ),
       safeSection("pendingPaperRequests", unavailableSections, () =>
         prisma.paper.count({ where: { paperStatus: "pending" } }),

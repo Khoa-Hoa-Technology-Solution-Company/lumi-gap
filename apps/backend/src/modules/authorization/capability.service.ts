@@ -31,6 +31,17 @@ async function userUuid(value: string): Promise<string> {
   return user.id;
 }
 
+/** A host contribution grant also requires a live verified position at an active host institution. */
+async function hasCurrentVerifiedHostPosition(userId: string): Promise<boolean> {
+  const prisma = getPrisma();
+  const institutions = await prisma.institution.findMany({ where: { hostInstitution: true, status: "ACTIVE", isActive: true }, select: { id: true } });
+  if (!institutions.length) return false;
+  return Boolean(await prisma.affiliation.findFirst({
+    where: { userId, isCurrent: true, verificationStatus: "VERIFIED", positionStatus: "VERIFIED", institutionId: { in: institutions.map(institution => institution.id) } },
+    select: { id: true },
+  }));
+}
+
 export const capabilityService = {
   async list(userId: string): Promise<Capability[]> {
     const id = await userUuid(userId);
@@ -48,6 +59,8 @@ export const capabilityService = {
       academicRoleVerificationStatus: profile?.roleVerificationStatus as never,
       positionVerified: profile?.positionStatus === "VERIFIED",
     });
+    const hostApproval = lecturer && scope === "INTERNAL" && rows.some(row => row.capability === "APPROVE_ACADEMIC_CONTRIBUTION")
+      ? await hasCurrentVerifiedHostPosition(id) : false;
     const core: Capability[] = user.systemRole === "ADMIN" ? ["MANAGE_SYSTEM"] : ["BASIC_RESEARCH", "CREATE_RESEARCH_PROJECT"];
     // Reconcile policy-guaranteed lecturer capabilities when live verification is valid
     // so a transient post-commit evaluation error cannot permanently desync access.
@@ -56,7 +69,7 @@ export const capabilityService = {
       ALL_CAPABILITIES.includes(value as Capability)
       && (!["REVIEW_ARTIFACT", "STRUCTURED_REVIEW", "MENTOR_PROJECT", "APPROVE_ACADEMIC_CONTRIBUTION"].includes(value) || lecturer)
       && (value !== "MANAGE_SYSTEM" || user.systemRole === "ADMIN")
-      && (value !== "APPROVE_ACADEMIC_CONTRIBUTION" || scope === "INTERNAL"))])];
+      && (value !== "APPROVE_ACADEMIC_CONTRIBUTION" || hostApproval))])];
   },
 
   /**
@@ -87,23 +100,7 @@ export const capabilityService = {
       participantScopeForUser(id),
     ]);
     if (!user) throw AppError.unauthorized();
-    const currentHostPosition = participantScope === "INTERNAL"
-      ? await prisma.affiliation.findFirst({
-        where: {
-          userId: id,
-          isCurrent: true,
-          verificationStatus: "VERIFIED",
-          positionStatus: "VERIFIED",
-          institutionId: {
-            in: (await prisma.institution.findMany({
-              where: { hostInstitution: true, status: "ACTIVE", isActive: true },
-              select: { id: true },
-            })).map((institution) => institution.id),
-          },
-        },
-        select: { id: true },
-      })
-      : null;
+    const currentHostPosition = participantScope === "INTERNAL" ? await hasCurrentVerifiedHostPosition(id) : false;
 
     const desired = new Set<Capability>(policyCapabilities({
       systemRole: user.systemRole === "ADMIN" ? "ADMIN" : "USER",

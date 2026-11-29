@@ -16,7 +16,7 @@ export function ProjectGapResults({
   /** Replaces the AI-results heading, e.g. for candidates written by the team. */
   heading?: { title: string; description: string };
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   if (!gaps.length) return null;
 
   return (
@@ -44,7 +44,7 @@ export function ProjectGapResults({
               {gap.analysisMode === "DRAFT" && <span className="gap-origin-badge">Nháp · kết quả sơ bộ</span>}
               <span className="gap-origin-badge">
                 <Sparkles className="h-3 w-3 text-primary" />
-                {t(gap.origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate")}
+                {gap.importedFrom ? (language === "vi" ? "Ý tưởng đã nhập · cần rà soát" : "Imported opportunity · needs review") : t(gap.origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate")}
               </span>
               <span className="gap-status-pill" data-status={gap.assessmentStatus ?? "PROPOSED"}>
                 {t(assessmentLabels[gap.assessmentStatus ?? "PROPOSED"])}
@@ -82,13 +82,13 @@ export function ProjectGapResults({
             <div className="gap-discovery-direction-sources">
               <span className="gap-sources-label">
                 <FileText size={14} aria-hidden="true" />
-                {t("{{count}} supporting papers", { count: gap.supportingPapers.length })}
+                {gap.importedFrom ? (language === "vi" ? "Tài liệu tham chiếu từ ý tưởng gốc" : "Original opportunity references") : t("{{count}} supporting papers", { count: gap.supportingPapers.length })}
               </span>
               {gap.supportingPapers.map((paper) => (
                 <Link
                   key={paper.id}
                   title={paper.title}
-                  to={`/projects/${projectId}?tab=papers&source=${encodeURIComponent(paper.id)}`}
+                  to={gap.importedFrom ? `/papers/${encodeURIComponent(paper.id)}` : `/projects/${projectId}?tab=papers&source=${encodeURIComponent(paper.id)}`}
                 >
                   {paper.title}
                 </Link>

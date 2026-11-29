@@ -68,6 +68,7 @@ export const ActiveGapAnalysisQuerySchema = z.object({
 
 /** Query params of GET /api/v1/gaps. */
 export const ListGapsQuerySchema = z.object({
+  imported: z.preprocess(value => value === "true" ? true : value === "false" ? false : value, z.boolean()).optional(),
   analysisId: databaseIdSchema.optional(),
   assessmentStatus: z.enum(["PROPOSED", "IN_REVIEW", "NEEDS_MORE_EVIDENCE", "TEAM_SUPPORTED", "REJECTED"]).optional(),
   topic: z.string().trim().max(200).optional(),

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { CreateProjectRequest, ResearchApproach } from "@trend/shared-types";
+import type { CreateProjectRequest, IProject, ResearchApproach } from "@trend/shared-types";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Check, GraduationCap, LockKeyhole, Plus, Search, ShieldCheck, User, Users, X, ArrowRight } from "lucide-react";
@@ -197,14 +197,17 @@ function readDraft(key: string): Draft {
   return defaultDraft();
 }
 
-export function CreateProjectForm({ onClose, onBusyChange }: { onClose: () => void; onBusyChange: (busy: boolean) => void }) {
+export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreated }: { onClose: () => void; onBusyChange: (busy: boolean) => void; initialIdea?: { id: string; title: string; description: string }; onCreated?: (project: IProject) => void }) {
   const { t, language } = useI18n();
   const navigate = useNavigate();
   const userId = useAuthStore(state => state.user?.id);
   const currentUserEmail = useAuthStore(state => state.user?.email)?.trim().toLowerCase();
   const profileInterests = useAuthStore(state => state.user?.researchInterests);
-  const storageKey = `lumigap.project-create.v1.${userId}`;
-  const [draft, setDraft] = useState(() => readDraft(storageKey));
+  const storageKey = `lumigap.project-create.v1.${userId}${initialIdea ? `.gap.${initialIdea.id}` : ""}`;
+  const [draft, setDraft] = useState(() => {
+    const saved = readDraft(storageKey);
+    return initialIdea && !saved.title ? { ...saved, title: initialIdea.title.slice(0, 100), description: initialIdea.description.slice(0, 5000) } : saved;
+  });
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [error, setError] = useState("");
@@ -379,6 +382,7 @@ export function CreateProjectForm({ onClose, onBusyChange }: { onClose: () => vo
       try { sessionStorage.removeItem(storageKey); } catch { /* Optional storage. */ }
       toast.success(t("Project created successfully"));
       onClose();
+      if (onCreated) { onCreated(project); return; }
       const targetUrl = draft.mentorMode !== "LATER"
         ? `/projects/${encodeURIComponent(project._id)}?tab=support${draft.selectedMentor ? `&inviteMentor=${encodeURIComponent(draft.selectedMentor.id)}` : ""}`
         : `/projects/${encodeURIComponent(project._id)}?tab=papers&welcome=1`;

@@ -253,11 +253,20 @@ export const mentorshipDiscoveryService = {
           ...(supportMeta.communicationMode ? { communicationMode: supportMeta.communicationMode } : {}),
           matchedTerms: [...new Set(overlap([...r.areas, ...r.interests, ...r.specializations, ...r.skills, ...r.methods, ...r.keywords], wanted))],
           matchExplanation: explainMentorRelevance({ classification, terms: wanted, supportTypes: project?.mentorshipSupportTypes ?? [] }, { classification: candidateClassification, areas: r.areas, specializations: r.specializations, skills: r.skills, interests: r.interests, keywords: r.keywords, supportTypes: supportMeta.types, preferredTopics: supportMeta.preferredTopics, preferredTopicIds: supportMeta.preferredTopicIds }),
-          ...(scored ? { recommendation: scored.recommendation } : {}),
+          ...(scored ? {
+            recommendation: scored.recommendation,
+            // Search evidence is derived from visible academic profiles and publications.
+            // Do not expand this to application declarations or private mentoring history.
+            recommendationEvidence: scored.evidenceItems.filter(item => item.relatedNeedIds.length > 0 && [
+              "PROFILE_DECLARATION", "MENTORING_PREFERENCE", "PUBLICATION_TITLE", "PUBLICATION_ABSTRACT",
+              "PUBLICATION_TOPIC", "PUBLICATION_FULLTEXT_EXCERPT",
+            ].includes(item.source)),
+          } : {}),
           ...(scored && scored.publicationEvidence.length > 0
             ? {
                 representativePublications: scored.publicationEvidence.slice(0, 2).map(pub => ({
                   title: pub.title,
+                  source: pub.source,
                   ...(pub.year !== undefined ? { year: pub.year } : {}),
                   ...(pub.venue ? { venue: pub.venue } : {}),
                   ...(pub.href ? { href: pub.href } : {}),

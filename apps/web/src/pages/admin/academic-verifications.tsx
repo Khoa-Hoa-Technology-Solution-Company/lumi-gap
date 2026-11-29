@@ -64,6 +64,11 @@ const loadPdfPreviewComponent = () =>
 
 const PrivateEvidencePdfPreview = lazy(loadPdfPreviewComponent);
 
+function canReviewLecturerRequest({ request, profile }: AdminAcademicVerificationItem) {
+  return request.type === "POSITION" && request.status === "PENDING"
+    && (request.metadata?.academicRole === "LECTURER" || request.metadata?.primaryPosition === "LECTURER" || request.metadata?.positionCategory === "LECTURER" || profile.academicRole === "LECTURER");
+}
+
 const STATUS_FILTERS = [
   { value: "ALL", label: "All Requests", countKey: "ALL", color: "slate" },
   { value: "PENDING", label: "Pending", countKey: "PENDING", color: "amber" },
@@ -94,7 +99,7 @@ function VerificationStatusCell({ item }: { item: AdminAcademicVerificationItem 
   );
 
   const isFinalVerified = request.status === "VERIFIED";
-  const isPending = request.status === "PENDING";
+  const isPending = canReviewLecturerRequest(item);
   const isNeedsInfo = request.status === "NEEDS_MORE_INFORMATION";
   const isRejected = request.status === "REJECTED";
 
@@ -124,7 +129,7 @@ function VerificationStatusCell({ item }: { item: AdminAcademicVerificationItem 
         className={cn(
           "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold transition-all shadow-2xs whitespace-nowrap",
           request.status === "VERIFIED" && "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25",
-          request.status === "PENDING" && "bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25",
+          canReviewLecturerRequest(item) && "bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25",
           request.status === "NEEDS_MORE_INFORMATION" && "bg-purple-500/12 text-purple-700 dark:text-purple-300 border border-purple-500/25",
           request.status === "REJECTED" && "bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25",
           (request.status === "EXPIRED" || request.status === "INVALIDATED" || !request.status || request.status === "NOT_SUBMITTED") &&
@@ -170,8 +175,8 @@ export function AdminAcademicVerificationsPage() {
     setParams(previous => { const next = new URLSearchParams(previous); if (id) next.set("requestId", id); else next.delete("requestId"); return next; }, { replace: true });
   }
   const [status, setStatus] = useState(params.get("status") || "ALL");
-  const [verificationType, setVerificationType] = useState<"ALL" | "POSITION" | "AFFILIATION">(
-    (params.get("type") as "ALL" | "POSITION" | "AFFILIATION") || "ALL",
+  const [verificationType, setVerificationType] = useState<"POSITION" | "AFFILIATION">(
+    params.get("type") === "AFFILIATION" ? "AFFILIATION" : "POSITION",
   );
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [page, setPage] = useState(1);
@@ -225,10 +230,10 @@ export function AdminAcademicVerificationsPage() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600">Trust Operations</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-950 dark:text-white">
-            Affiliation & Academic Verification
+            Lecturer Verification
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Review declared academic positions and institution credentials against private supporting evidence.
+            Review Lecturer position requests for formal mentorship and Lecturer-only academic review. Institution affiliation is self-declared or recognised from institutional email and is not reviewed here.
           </p>
         </div>
       </header>
@@ -296,11 +301,10 @@ export function AdminAcademicVerificationsPage() {
             aria-label={isVi ? "Loại xác minh" : "Verification type"}
             className="h-9 rounded-lg border border-slate-200 bg-background px-2.5 text-xs font-semibold text-slate-800 shadow-2xs dark:border-slate-700 dark:text-slate-200"
             value={verificationType}
-            onChange={(e) => setVerificationType(e.target.value as "ALL" | "POSITION" | "AFFILIATION")}
+            onChange={(e) => setVerificationType(e.target.value as "POSITION" | "AFFILIATION")}
           >
-            <option value="ALL">{isVi ? "Tất cả loại" : "All types"}</option>
-            <option value="POSITION">{isVi ? "Vị trí / Chức danh" : "Academic position"}</option>
-            <option value="AFFILIATION">{isVi ? "Đơn vị công tác" : "Institutional affiliation"}</option>
+            <option value="POSITION">{isVi ? "Xác minh giảng viên theo yêu cầu" : "Requested Lecturer verification"}</option>
+            <option value="AFFILIATION">{isVi ? "Lịch sử xác minh đơn vị" : "Affiliation history"}</option>
           </select>
 
           <select
@@ -493,17 +497,17 @@ export function AdminAcademicVerificationsPage() {
                     <td className="px-4 py-3 text-right">
                       <Button
                         size="sm"
-                        variant={request.status === "PENDING" ? "default" : "outline"}
+                        variant={canReviewLecturerRequest(item) ? "default" : "outline"}
                         onClick={() => setSelectedId(request.id)}
                         className={cn(
                           "h-8 rounded-lg px-3 text-xs font-bold shadow-2xs gap-1.5 transition-all",
-                          request.status === "PENDING"
+                          canReviewLecturerRequest(item)
                             ? "bg-primary text-primary-foreground hover:bg-primary/90 shadow-primary/20"
                             : "border-slate-200/90 text-slate-700 hover:bg-slate-50 hover:text-primary dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800",
                         )}
-                        title={request.status === "PENDING" ? "Thẩm định và xét duyệt hồ sơ" : "Xem chi tiết hồ sơ và ma trận xác minh"}
+                        title={canReviewLecturerRequest(item) ? "Thẩm định và xét duyệt hồ sơ" : "Xem chi tiết hồ sơ và ma trận xác minh"}
                       >
-                        {request.status === "PENDING" ? (
+                        {canReviewLecturerRequest(item) ? (
                           <>
                             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                             <span>{language === "vi" ? "Thẩm định" : t("Review")}</span>
@@ -780,7 +784,7 @@ function VerificationModalHeader({
   const { t, language } = useI18n();
   const { profile, request } = item;
   const roleBadge = getRoleBadge(profile.academicRole);
-  const isPending = request.status === "PENDING";
+  const isPending = canReviewLecturerRequest(item);
   const profilePath = profile.publicHandle
     ? `/u/${encodeURIComponent(profile.publicHandle)}`
     : `/academics/${encodeURIComponent(profile.userId)}`;
@@ -1630,7 +1634,7 @@ function ReviewDetail({
                 )}
               </div>
 
-              {lecturer && !adaptive && request.status === "PENDING" && (
+              {lecturer && !adaptive && canReviewLecturerRequest(item) && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                   Legacy evidence is preserved. Request updated adaptive evidence before approving Lecturer status.
                 </div>
@@ -1684,7 +1688,7 @@ function ReviewDetail({
                     {source.urlTrustStatus === "PENDING_ADMIN_VALIDATION" && (
                       <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                         <p className="font-semibold">This website domain is not registered as trusted. Independently confirm that the institution controls this domain.</p>
-                        {request.status === "PENDING" && (
+                        {canReviewLecturerRequest(item) && (
                           <label className="flex items-start gap-2 cursor-pointer font-medium">
                             <input
                               type="checkbox"
@@ -1738,7 +1742,7 @@ function ReviewDetail({
                       )
                     )}
 
-                    {request.status === "PENDING" ? (
+                    {canReviewLecturerRequest(item) ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
                           <span>Đánh giá nguồn này:</span>
@@ -1901,7 +1905,7 @@ function ReviewDetail({
                 </fieldset>
               )}
 
-              {request.status === "PENDING" ? (
+              {canReviewLecturerRequest(item) ? (
                 <div className="space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-2xs dark:border-white/10">
                   <div>
                     <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -2062,7 +2066,7 @@ function ReviewDetail({
                     </div>
                     <div>
                       <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                        {request.status === "VERIFIED" ? t("Request Approved & Credential Issued") : t("Request Rejected")}
+                        {request.type === "AFFILIATION" ? (language === "vi" ? "Lịch sử xác minh đơn vị" : "Affiliation verification history") : request.status === "PENDING" ? (language === "vi" ? "Yêu cầu cũ chỉ để tham khảo" : "Historical request, no review required") : request.status === "VERIFIED" ? t("Request Approved & Credential Issued") : t("Request Rejected")}
                       </h4>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {request.reviewedAt ? `${t("Decision recorded on")} ${new Date(request.reviewedAt).toLocaleString(language)}` : t("Decision finalized")}
@@ -2129,7 +2133,7 @@ function ReviewDetail({
         </Button>
         {nextTab ? (
           <div className="flex items-center gap-2">
-            {request.status === "PENDING" && tab !== "decision" && (
+            {canReviewLecturerRequest(item) && tab !== "decision" && (
               <Button
                 size="sm"
                 variant="default"

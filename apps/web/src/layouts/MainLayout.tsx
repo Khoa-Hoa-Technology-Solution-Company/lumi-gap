@@ -195,8 +195,7 @@ export function MainLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeDesktopMenu, setActiveDesktopMenu] = useState<string | null>(null);
   const desktopMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { t, language } = useI18n();
-  const [lecturerPromptDismissed, setLecturerPromptDismissed] = useState(false);
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!isForumSurface) return;
@@ -253,7 +252,6 @@ export function MainLayout() {
   const { data: notifications, isLoading: notificationsLoading } = useNotifications({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user });
   const currentUserData = currentUserQuery.data;
   const activeUser = currentUserData?.user ?? user;
-  const canAccessLecturerWorkspace = isLecturerWorkspaceEligible(activeUser);
   const { data: balanceData } = useCreditBalance({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserData?.user });
   const credits = balanceData?.credits ?? activeUser?.credits;
   const creditBalanceLabel = `${t("Balance:")} ${credits === undefined ? "—" : formatNumber(credits)} ${t("credits")}`;
@@ -291,34 +289,6 @@ export function MainLayout() {
   if (/^\/projects\/[^/]+\/manuscripts\/[^/]+\/?$/.test(location.pathname)) {
     return <main className="min-w-0"><Suspense fallback={<PageSkeleton variant="manuscript-editor" />}><Outlet /></Suspense></main>;
   }
-
-  const showOnboardingLecturerPrompt = Boolean(
-    isAuthed
-    && activeUser?.id
-    && activeUser.academicRole === "LECTURER"
-    && !canAccessLecturerWorkspace
-    && !lecturerPromptDismissed
-    && !location.pathname.startsWith("/settings/verification/lecturer")
-    && typeof window !== "undefined"
-    && (() => {
-      try {
-        return sessionStorage.getItem(`lumigap.lecturerVerifyPrompt.${activeUser.id}`) === "1";
-      } catch {
-        return false;
-      }
-    })(),
-  );
-
-  const dismissOnboardingLecturerPrompt = () => {
-    setLecturerPromptDismissed(true);
-    if (activeUser?.id) {
-      try {
-        sessionStorage.removeItem(`lumigap.lecturerVerifyPrompt.${activeUser.id}`);
-      } catch {
-        // ignore
-      }
-    }
-  };
 
   return (
     <div
@@ -440,31 +410,6 @@ export function MainLayout() {
         )}
       </header>
       <main className={cn("relative min-w-0 flex-1", isForumSurface || isHomeSurface || isProjectsSurface ? "w-full p-0" : "container mx-auto w-full px-4 py-5 sm:px-6 sm:py-8 lg:px-8")}>
-        {showOnboardingLecturerPrompt ? (
-          <div
-            role="status"
-            className="mx-auto mb-4 flex max-w-5xl flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-sm text-slate-900 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-slate-100"
-          >
-            <div className="flex items-start gap-2.5">
-              <GraduationCap className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-              <p className="text-xs leading-5 sm:text-sm">
-                {language === "vi"
-                  ? "Xác minh vị trí giảng viên để sử dụng các chức năng hướng dẫn và phản biện học thuật."
-                  : "Verify your Lecturer position to access mentoring and academic review features."}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button size="sm" asChild onClick={dismissOnboardingLecturerPrompt}>
-                <Link to="/settings/verification/lecturer">
-                  {language === "vi" ? "Bắt đầu xác minh" : "Start verification"}
-                </Link>
-              </Button>
-              <Button size="sm" variant="ghost" onClick={dismissOnboardingLecturerPrompt}>
-                {language === "vi" ? "Để sau" : "Later"}
-              </Button>
-            </div>
-          </div>
-        ) : null}
         <Suspense fallback={<PageLoadingFallback />}>
           <RouteTransition><Outlet /></RouteTransition>
         </Suspense>

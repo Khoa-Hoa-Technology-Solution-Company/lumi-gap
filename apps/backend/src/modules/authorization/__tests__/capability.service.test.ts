@@ -72,6 +72,18 @@ describe("capabilityService open platform and stale authorization", () => {
     expect(grants).toEqual(expect.arrayContaining(["BASIC_RESEARCH", "CREATE_RESEARCH_PROJECT", "STRUCTURED_REVIEW", "REVIEW_ARTIFACT", "MENTOR_PROJECT"]));
     expect(grants).not.toContain("APPROVE_ACADEMIC_CONTRIBUTION");
   });
+  it("rechecks a stored host contribution grant against live verified employment", async () => {
+    participantScopeMock.mockResolvedValue("INTERNAL");
+    mocks.academicProfile.findUnique.mockResolvedValue({ academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED" });
+    mocks.userCapability.findMany.mockResolvedValue([{ capability: "APPROVE_ACADEMIC_CONTRIBUTION" }]);
+    mocks.institution.findMany.mockResolvedValue([{ id: "active-host" }]);
+    mocks.affiliation.findFirst.mockResolvedValue(null);
+    expect(await capabilityService.list(USER_ID)).not.toContain("APPROVE_ACADEMIC_CONTRIBUTION");
+    mocks.affiliation.findFirst.mockResolvedValue({ id: "verified-host-position" });
+    expect(await capabilityService.list(USER_ID)).toContain("APPROVE_ACADEMIC_CONTRIBUTION");
+    mocks.institution.findMany.mockResolvedValue([]);
+    expect(await capabilityService.list(USER_ID)).not.toContain("APPROVE_ACADEMIC_CONTRIBUTION");
+  });
   it("revokes stored Lecturer privileges after role or position changes", async () => {
     mocks.userCapability.findMany.mockResolvedValueOnce([
       { id: "cap-basic", capability: "BASIC_RESEARCH", status: "ACTIVE", source: "SYSTEM_POLICY_V1" },

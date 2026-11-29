@@ -41,11 +41,12 @@ import { OwnerMentorSuggestionsInbox, MemberMentorSuggestionsList } from "@/feat
 import { MentorSearchPagination } from "@/features/projects/components/mentor-search-pagination";
 import { projectsApi } from "@/features/projects/api/projects.api";
 import { useAuthStore } from "@/stores/auth-store";
-import { ArrowUpRight, BadgeCheck, Building2, Calendar, CheckCircle2, ChevronDown, FileText, GraduationCap, History, Inbox, Info, Mail, MessageSquare, MoreHorizontal, Paperclip, Search, Send, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Target, Users, X, XCircle } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Calendar, CheckCircle2, ChevronDown, FileText, GraduationCap, History, Inbox, Info, Mail, MessageSquare, MoreHorizontal, Paperclip, Search, Send, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Target, Users, X, XCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { useInvitationContent, InvitationAttachments, InvitationUpload } from "@/features/projects/components/mentorship-invitation-content";
 import { MentorMatchEvidenceDialog } from "@/features/projects/components/mentor-match-evidence-dialog";
+import { MentorComparisonBar } from "@/features/projects/components/mentor-comparison-bar";
 import { MentorComparisonDialog } from "@/features/projects/components/mentor-comparison-dialog";
 import { ResearchNeedsPanel } from "@/features/projects/components/research-needs-panel";
 import { MentorDiscoveryToolbar } from "@/features/projects/components/mentor-discovery-toolbar";
@@ -1527,6 +1528,11 @@ function MentorSearch({
   const taxonomy = useQuery({ queryKey: ["onboarding-options"], queryFn: () => authApi.academicOnboardingOptions() });
   const userId = useAuthStore(s => s.user?.id);
   const settings = useQuery({ queryKey: ["academic-support", userId, "discovery-settings", project.id], queryFn: () => academicSupportApi.settings(project.id), enabled: canInvite });
+  useEffect(() => {
+    setComparedMentors([]);
+    setCompareOpen(false);
+    setEvidenceMentor(undefined);
+  }, [project.id, userId]);
   const preferences = settings.data ?? project;
   const terms = useMemo(() => [...new Set([...preferences.researchAreas, ...preferences.expertise])], [preferences.researchAreas, preferences.expertise]);
   const search = useQuery({ queryKey: ["academic-support", userId, "mentor-search", project.id, deferred, page, pageSize], queryFn: () => academicSupportApi.mentors(project.id, { ...deferred, page, pageSize }), placeholderData: keepPreviousData });
@@ -1649,39 +1655,6 @@ function MentorSearch({
           knownFacets={knownFacets}
         />
 
-        {/* Optional Lightweight Comparison Bar (appears when user selects 1-3 candidates) */}
-        {comparedMentors.length > 0 && (
-          <div role="region" aria-label={isVi ? "So sánh ứng viên đã chọn" : "Selected candidates comparison"} className="mentor-compare-bar">
-            <span className="text-[13px] font-medium text-foreground">
-              {isVi
-                ? `Đã chọn ${comparedMentors.length}/3 giảng viên để so sánh`
-                : `${comparedMentors.length}/3 lecturers selected for comparison`}
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 px-2.5 text-xs text-muted-foreground"
-                onClick={() => setComparedMentors([])}
-              >
-                {isVi ? "Bỏ chọn" : "Clear"}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 px-3 text-xs font-medium mentor-primary-cta"
-                disabled={comparedMentors.length < 2}
-                onClick={() => setCompareOpen(true)}
-              >
-                {comparedMentors.length < 2
-                  ? (isVi ? "Chọn thêm 1 giảng viên" : "Select 1 more to compare")
-                  : (isVi ? "So sánh song song" : "Compare side-by-side")}
-              </Button>
-            </div>
-          </div>
-        )}
-
         <div className="mentor-results-heading" ref={resultsHeading}>
           <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <div className="flex items-center gap-2 min-w-0">
@@ -1782,6 +1755,12 @@ function MentorSearch({
           )}
         </div>
         {search.data && !search.isError && !correctingPage && <MentorSearchPagination meta={search.data.meta} busy={search.isFetching} onPage={showPage} onPageSize={size => { setPageSize(size); showPage(1); }} />}
+        <MentorComparisonBar
+          mentors={comparedMentors}
+          onRemove={id => setComparedMentors(prev => prev.filter(mentor => mentor._id !== id))}
+          onClear={() => setComparedMentors([])}
+          onCompare={() => setCompareOpen(true)}
+        />
       </div>
 
       {/* Sticky Right Context Rail: Group Research Needs Compass */}
@@ -1793,6 +1772,11 @@ function MentorSearch({
           discoveryMode={preferences.discovery}
           onOpenSettings={openSettingsPanel}
           onOpenDossier={onOpenDossier}
+          onNeedsSaved={() => {
+            setComparedMentors([]);
+            setCompareOpen(false);
+            setEvidenceMentor(undefined);
+          }}
         />
       </aside>
     </div>

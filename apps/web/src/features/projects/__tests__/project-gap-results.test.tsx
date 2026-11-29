@@ -35,3 +35,10 @@ it("preserves earlier candidates and explains that reanalysis is needed for the 
   const { host } = await render({ ...gap, suggestedResearchQuestion: undefined });
   expect(host.textContent).toContain("These earlier results are saved"); expect(host.textContent).toContain(gap.description);
 });
+it("labels imported sources as unreviewed references and opens corpus metadata instead of implying project inclusion", async () => {
+  const { host } = await render({ ...gap, importedFrom: { kind: "GLOBAL_GAP", gapId: "original", version: 3, title: gap.title, topic: gap.topic, importedAt: "2026-11-29T00:00:00Z", sourceUpdatedAt: "2026-11-29T00:00:00Z", source: "standalone", paperReferences: [], evidenceReferences: [] } });
+  expect(host.textContent).toContain("Imported opportunity · needs review");
+  expect(host.textContent).toContain("Original opportunity references");
+  expect(host.querySelector('a[href="/papers/p1"]')).not.toBeNull();
+  expect(host.querySelector('a[href*="tab=papers"]')).toBeNull();
+});

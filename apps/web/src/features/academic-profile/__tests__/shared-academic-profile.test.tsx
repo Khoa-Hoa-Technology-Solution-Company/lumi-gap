@@ -9,7 +9,7 @@ import { AcademicProfileView } from "../components/academic-profile-view";
 import { AcademicProfileInlineEditor } from "../components/academic-profile-inline-editor";
 import { ProfilePage } from "@/pages/profile-overview";
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), saveMentoring: vi.fn(), close: vi.fn(), options: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), saveMentoring: vi.fn(), close: vi.fn(), options: vi.fn(), recognizedInstitution: undefined as { id: string; name: string; domain: string } | undefined }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "en" }) }));
 vi.mock("../hooks/use-academic-profile", () => ({
   useAcademicAvatar: (url?: string) => url ?? null,
@@ -68,6 +68,7 @@ vi.mock("@/features/projects/components/mentoring-preferences", () => ({
 vi.mock("@/features/auth/api/auth.api", () => ({
   authApi: {
     academicOnboardingOptions: async () => ({
+      recognizedInstitution: mocks.recognizedInstitution,
       institutions: [{ id: "11111111-1111-4111-8111-111111111111", name: "University of Melbourne" }],
       researchAreas: ["Education", "Software Engineering", "Artificial Intelligence"],
       programs: [],
@@ -197,6 +198,7 @@ async function click(text: string) {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  mocks.recognizedInstitution = undefined;
   mocks.save.mockResolvedValue(profile());
   mocks.options.mockResolvedValue([
     { kind: "PROJECT", projectId: "project-2", source: "LUMIGAP", canonical: true, title: "Permitted project", visibility: "RESTRICTED" },
@@ -357,18 +359,18 @@ describe("shared academic profile presentation and editing", () => {
   });
 
   it.each([
-    ["NOT_SUBMITTED", "Verify Lecturer Status"],
-    ["NEEDS_MORE_INFORMATION", "Update verification"],
-    ["REJECTED", "Submit new verification"],
-  ] as const)("opens the existing verification flow from the reminder for %s", async (status, action) => {
+    ["NOT_SUBMITTED", "Become a Mentor"],
+    ["NEEDS_MORE_INFORMATION", "Supplement verification"],
+    ["REJECTED", "Reapply for mentoring"],
+  ] as const)("keeps overview calm and links to Lecturer verification from the Collaboration tab for %s", async (status, action) => {
     const own = profile({
       academicRole: "LECTURER",
       verificationStatuses: { position: status, affiliation: "VERIFIED", email: "VERIFIED", identity: "NOT_SUBMITTED", orcid: "NOT_SUBMITTED" },
     });
-    await render(<AcademicProfileView profile={own} editableProfile={own} />);
-    await click(action);
-    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("profileRedesign.tab.academic");
-    expect(container.textContent).toContain("Position verification form open");
+    await render(<AcademicProfileView profile={own} editableProfile={own} />, "/profile?tab=collaboration");
+    expect(container.textContent).not.toContain("Verify your Lecturer status");
+    const link = Array.from(container.querySelectorAll("a")).find(item => item.textContent?.trim() === action);
+    expect(link?.getAttribute("href")).toBe("/settings/verification/lecturer");
   });
 
   it("shows separated Publications, Projects, and Contributions in Tab 3 (Portfolio)", async () => {
@@ -433,6 +435,24 @@ describe("shared academic profile presentation and editing", () => {
     );
   });
 
+  it("prefills an empty profile institution from recognition while allowing correction", async () => {
+    mocks.recognizedInstitution = { id: "11111111-1111-4111-8111-111111111111", name: "University of Melbourne", domain: "unimelb.edu.au" };
+    const own = profile({ affiliation: { ...profile().affiliation, institutionId: undefined, institutionName: "" } });
+    await render(<AcademicProfileInlineEditor section="academic" profile={own} onClose={mocks.close} />);
+    const input = () => [...container.querySelectorAll("label")].find(label => label.textContent?.includes("Institution / organization"))!.querySelector<HTMLInputElement>("input")!;
+    await vi.waitFor(() => expect(input().value).toBe("University of Melbourne"));
+    await fill(input(), "My corrected institute");
+    await click("Save changes");
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ affiliation: expect.objectContaining({ institutionName: "My corrected institute" }) }));
+  });
+  it("keeps the chosen institution when the profile editor receives a different recognized institution", async () => {
+    mocks.recognizedInstitution = { id: "22222222-2222-4222-8222-222222222222", name: "Recognized university", domain: "recognized.edu" };
+    await render(<AcademicProfileInlineEditor section="academic" profile={profile()} onClose={mocks.close} />);
+    const input = [...container.querySelectorAll("label")].find(label => label.textContent?.includes("Institution / organization"))!.querySelector<HTMLInputElement>("input")!;
+    expect(input.value).toBe("University of Melbourne");
+    await fill(input, "");
+    expect(input.value).toBe("");
+  });
   it("edits Student program without a Current Position input", async () => {
     await render(<AcademicProfileInlineEditor section="academic" profile={profile()} onClose={mocks.close} />);
     const label = Array.from(container.querySelectorAll("label")).find(item => item.textContent?.includes("Program / Major"))!;

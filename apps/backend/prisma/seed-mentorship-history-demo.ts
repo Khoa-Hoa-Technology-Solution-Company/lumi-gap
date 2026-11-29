@@ -24,7 +24,7 @@ function offsetMs(base: Date, deltaMs: number): Date {
   return new Date(base.getTime() + deltaMs);
 }
 
-async function main() {
+export async function runMentorshipHistorySeed(seedPassword?: string) {
   if (env.NODE_ENV === "production") {
     throw new Error("History demo seed is disabled in production");
   }
@@ -33,7 +33,7 @@ async function main() {
   }
 
   const prisma = getPrisma();
-  const passwordHash = await passwordService.hash(`${randomBytes(18).toString("base64url")}aA1!`);
+  const passwordHash = await passwordService.hash(seedPassword || `${randomBytes(18).toString("base64url")}aA1!`);
   const anchor = new Date("2026-11-20T09:00:00.000Z");
 
   // Reuse or create synthetic lecturer & student fixture accounts under @lumigap-history.test
@@ -173,7 +173,7 @@ async function main() {
           mentorUserId: lecturerId,
           requestedBy: ownerId,
           direction: "PROJECT_TO_LECTURER",
-          mentorRole: "PRIMARY",
+          mentorRole: "SECONDARY",
           status: "ACCEPTED",
           message: "Nhóm mong thầy đồng hành góp ý thiết kế thực nghiệm và phân tích kết quả cho đề tài RAG y khoa.",
           proposalVersion: 1,
@@ -588,7 +588,7 @@ async function main() {
   console.log(`Mentorship history QA fixtures complete: ${createdProjects} new projects, ${createdRequests} new requests (existing preserved).`);
 }
 
-main()
+if (process.argv[1]?.replace(/\\/g, "/").endsWith("seed-mentorship-history-demo.ts")) runMentorshipHistorySeed()
   .catch(err => {
     console.error("Mentorship history QA seed failed:", err instanceof Error ? err.message : err);
     process.exitCode = 1;

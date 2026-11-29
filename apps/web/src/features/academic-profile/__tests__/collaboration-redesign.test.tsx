@@ -321,9 +321,18 @@ describe("Academic Profile Collaboration Tab Redesign", () => {
     });
     await renderView(<AcademicProfileView profile={unverifiedLecturer} editableProfile={unverifiedLecturer} />);
     expect(container.querySelectorAll('button[role="switch"]')).toHaveLength(1);
-    expect(container.textContent).toContain("Xác minh vị trí giảng viên");
-    expect(container.textContent).toContain("Xác minh giảng viên");
+    expect(container.textContent).toContain("Đăng ký trở thành Mentor");
+    expect(container.querySelector('a[href="/settings/verification/lecturer"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Thiết lập hướng dẫn");
+  });
+
+  it("shows a public self-declared Lecturer without verification warnings or a private verification matrix", async () => {
+    const p = makeProfile({ academicRoleVerificationStatus: "SELF_DECLARED", verificationStatuses: { identity: "NOT_SUBMITTED", email: "VERIFIED", affiliation: "NOT_SUBMITTED", position: "NOT_SUBMITTED", orcid: "NOT_SUBMITTED" } });
+    await renderView(<AcademicProfileView profile={p} />, "/academics/lecturer?tab=academic");
+    expect(container.textContent).not.toContain("Chưa xác minh");
+    expect(container.textContent).not.toContain("profileRedesign.academic.verificationMatrix");
+    expect(container.textContent).not.toContain("Đăng ký trở thành Mentor");
+    expect(container.querySelector('a[href="/settings/verification/lecturer"]')).toBeNull();
   });
 
   it("shows discreet privacy notice only when profile visibility or search restricts discovery", async () => {

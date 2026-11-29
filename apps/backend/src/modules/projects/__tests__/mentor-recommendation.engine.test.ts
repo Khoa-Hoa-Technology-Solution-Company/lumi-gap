@@ -513,6 +513,19 @@ describe("Hybrid Mentor Recommendation Engine", () => {
     expect(accepted?.validated).toBe(true);
     expect(accepted?.source).toBe("AI_VALIDATED");
     expect(accepted?.preparationItems).toHaveLength(1);
+
+    const competenceClaim = makeValidV2();
+    competenceClaim.collaborationApproach.text = "The lecturer has proven expertise and demonstrated mentoring ability in the required research area.";
+    expect(validateMentorAiExplanation(competenceClaim, scored)).toBeNull();
+
+    // One confirmed need never authorizes a claim of confirmation for a different need.
+    const partialConfirmation = structuredClone(scored);
+    partialConfirmation.recommendation.needs.find(n => n.needId === "need-gap")!.relationship = "LECTURER_CONFIRMED";
+    const wrongNeedConfirmation = makeValidV2();
+    wrongNeedConfirmation.proposedSupportRequests[0]!.requestedSupport = "The lecturer has confirmed support for this LLM research task and committed to mentoring it.";
+    expect(validateMentorAiExplanation(wrongNeedConfirmation, partialConfirmation)).toBeNull();
+    partialConfirmation.recommendation.needs.find(n => n.needId === "need-llm")!.relationship = "LECTURER_CONFIRMED";
+    expect(validateMentorAiExplanation(wrongNeedConfirmation, partialConfirmation)?.validated).toBe(true);
     expect(accepted?.proposedSupportRequests?.[0]?.requiresConfirmation).toBe(true);
     expect(accepted?.invitationBrief?.requiresUserReview).toBe(true);
 
@@ -654,6 +667,9 @@ describe("Hybrid Mentor Recommendation Engine", () => {
       expect(rejectedFallback.source).toBe("DETERMINISTIC_TEMPLATE");
       expect(rejectedFallback.fallbackReason).toContain("kiểm định căn cứ");
       expect(rejectedFallback.collaborationApproach?.text).not.toContain("98%");
+      expect(spy.mock.calls[0]![0].options?.system).toContain("sinh viên chưa từng nghiên cứu");
+      expect(spy.mock.calls[0]![0].options?.system).toContain("đúng needId");
+      expect(spy.mock.calls[0]![0].promptVersion).toBe("mentor-selection-v2.1");
     } finally {
       spy.mockRestore();
     }
@@ -666,5 +682,8 @@ describe("Hybrid Mentor Recommendation Engine", () => {
     expect(confirmedScored.recommendation.needs.find(n => n.needId === "need-gap")?.relationship).toBe("LECTURER_CONFIRMED");
     const deterministicEn = buildDeterministicTemplateExplanation(confirmedScored, undefined, { locale: "en" });
     expect(deterministicEn.invitationBrief?.requiresUserReview).toBe(true);
+    const changedEvidence = structuredClone(scoredA);
+    changedEvidence.evidenceItems[0]!.detail += " Updated declaration";
+    expect(computeMentorPreparationContextHash(changedEvidence, { actorId: "u1", locale: "vi" })).not.toBe(hashAVi);
   });
 });

@@ -22,6 +22,13 @@
 .supervisor-recipient-actions a:hover, .supervisor-recipient-actions button:hover { text-decoration: underline; }
 .supervisor-project-brief strong { font-size: .9375rem; overflow-wrap: anywhere; }
 .supervisor-field-label { font-size: .875rem; font-weight: 500; margin-bottom: .65rem; }
+.supervisor-scope-options { display: grid; gap: .65rem; }
+.supervisor-scope-options h3 { font-size: .875rem; font-weight: 600; }
+.supervisor-scope-options p { font-size: .75rem; line-height: 1.6; color: hsl(var(--muted-foreground)); }
+.supervisor-scope-options > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; }
+.supervisor-invitation-body label.supervisor-scope-option { display: flex; align-items: flex-start; gap: .5rem; font-size: .8125rem; line-height: 1.5; font-weight: 400; }
+.supervisor-scope-option input { margin-top: .2rem; flex-shrink: 0; accent-color: hsl(var(--primary)); }
+@media (max-width: 480px) { .supervisor-scope-options > div { grid-template-columns: 1fr; } }
 .supervisor-field-error { font-size: .75rem; color: hsl(var(--destructive)); font-weight: 400; }
 .supervisor-invitation-sheet footer { flex: none; display: flex; justify-content: flex-end; gap: .6rem; border-top: 1px solid hsl(var(--border)); padding: .9rem 1.5rem; padding-bottom: max(.9rem, env(safe-area-inset-bottom)); background: hsl(var(--background)); }
 @media (max-width: 640px) {

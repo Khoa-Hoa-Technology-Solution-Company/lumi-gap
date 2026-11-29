@@ -10,6 +10,7 @@ import { recordGapPacket } from "./gap-revision.js";
 import { feasibilitySummary, feasibilitySummaries } from "./feasibility-summary.js";
 import { assertFeasibleForSupport, distinctPaperCount } from "./literature.rules.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { importedGapSource, importGapCandidate } from "./project-gap-import.js";
 
 export async function projectGap(context: WorkspaceContext, id: string) {
   const row = await context.tx.researchGap.findFirst({ where: { ...workspaceId(id), projectId: context.project.id } });
@@ -45,6 +46,7 @@ export async function linkEvidenceInContext(context: WorkspaceContext, gapId: st
   return { link, revision };
 }
 export const projectGapResearchService = {
+  importCandidate: importGapCandidate,
   async guidance(projectId: string, actorId: string, gapId: string, input: { note: string; expectedVersion: number; clientKey: string }) {
     return withWorkspace(projectId, actorId, { write: true, mentor: true }, async context => {
       const gap = await projectGap(context, gapId);
@@ -65,6 +67,10 @@ export const projectGapResearchService = {
   async detail(projectId: string, actorId: string, gapId: string): Promise<GapResearchView> {
     return withWorkspace(projectId, actorId, { mentor: true }, async context => {
       const gap = await projectGap(context, gapId); gapId = gap.id;
+      const importedFrom = importedGapSource(gap.projectEvidence);
+      const original = importedFrom ? await context.tx.researchGap.findUnique({ where: { id: importedFrom.gapId }, select: { version: true, updatedAt: true, userId: true, projectId: true } }) : null;
+      const referencedPapers = importedFrom ? await context.tx.paper.findMany({ where: { id: { in: importedFrom.paperReferences.map(ref => ref.paperId) } }, select: { id: true, updatedAt: true, dataStatus: true } }) : [];
+      const importSourceChanged = Boolean(importedFrom && (!original || original.version !== importedFrom.version || original.updatedAt.toISOString() !== importedFrom.sourceUpdatedAt || importedFrom.paperReferences.some(ref => { const paper = referencedPapers.find(row => row.id === ref.paperId); return !paper || paper.dataStatus !== "active" || paper.updatedAt.toISOString() !== ref.updatedAt; })));
       const [evidence, history, plan] = await Promise.all([
         context.tx.gapEvidenceRecord.findMany({ where: { gapId }, orderBy: { createdAt: "asc" } }),
         context.tx.projectWorkspaceRevision.findMany({ where: { projectId: context.project.id, entityKind: "GAP", entityId: gapId }, orderBy: { version: "desc" }, take: 100 }),
@@ -88,7 +94,7 @@ export const projectGapResearchService = {
       const promotedItems = await context.tx.projectEvidenceItem.findMany({ where: { id: { in: promotedSources.map(row => row.evidenceItemId) } }, select: { id: true, paperId: true } });
       const limitations = promoted.map(row => ({ id: row.id, statement: row.statement, paperCount: distinctPaperCount(promotedItems.filter(item => promotedSources.some(source => source.limitationId === row.id && source.evidenceItemId === item.id))) }));
       const feasibility = (await feasibilitySummaries(context.tx, context.project.id, "GAP", [gap.id])).get(gap.id);
-      return { feasibility, limitations, gap: jsonSnapshot(gap), relatedLiterature: relatedLiterature.map(row => ({ paperId: row.id, title: row.title, publicationYear: row.publicationYear || null, suggestedSupport: relatedLinks.some(link => link.paperId === row.id && link.kind === "supporting") })), canContribute: context.project.status !== "ARCHIVED", canRequestExpertReview: context.role === "OWNER" && context.project.status !== "ARCHIVED", discussions, guidance: feedback.map(row => ({ id: row.id, author: authors.find(user => user.id === row.actorId)?.fullName ?? "Researcher", createdAt: row.createdAt.toISOString(), ...(row.metadata as { note: string; gapVersion: number; attribution: string }) })), questions, history: jsonSnapshot(history), evidence: evidence.map(row => {
+      return { importedFrom, importSourceChanged, canOpenImportSource: Boolean(original && !original.projectId && original.userId === context.actorId), feasibility, limitations, gap: jsonSnapshot(gap), relatedLiterature: relatedLiterature.map(row => ({ paperId: row.id, title: row.title, publicationYear: row.publicationYear || null, suggestedSupport: relatedLinks.some(link => link.paperId === row.id && link.kind === "supporting") })), canContribute: context.project.status !== "ARCHIVED", canRequestExpertReview: context.role === "OWNER" && context.project.status !== "ARCHIVED", discussions, guidance: feedback.map(row => ({ id: row.id, author: authors.find(user => user.id === row.actorId)?.fullName ?? "Researcher", createdAt: row.createdAt.toISOString(), ...(row.metadata as { note: string; gapVersion: number; attribution: string }) })), questions, history: jsonSnapshot(history), evidence: evidence.map(row => {
         const item = items.find(candidate => candidate.id === row.evidenceItemId), revision = revisions.find(candidate => candidate.id === row.evidenceRevisionId);
         const snapshot = revision?.snapshot as { reviewState?: string } | undefined;
         return { ...row, sourceTitle: papers.find(paper => paper.id === row.paperId)?.title ?? "", reviewed: snapshot?.reviewState === "ACCEPTED", evidenceVersion: item?.version, reviewState: item?.reviewState, discovery: Boolean((item?.sourceSnapshot as { analysisId?: string } | undefined)?.analysisId), claim: item?.claim, methodology: item?.methodology, limitations: item?.limitations, sourceChanged: Boolean(item && (item.version !== revision?.version || !currentItems.has(item.id) || sources.find(source => source.paperId === row.paperId)?.screeningStatus !== "INCLUDED")) };

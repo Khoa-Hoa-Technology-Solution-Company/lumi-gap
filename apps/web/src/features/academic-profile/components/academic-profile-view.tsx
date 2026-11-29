@@ -57,8 +57,10 @@ import type { EditSection } from "./academic-profile-inline-editor";
 import { AcademicIdentityManager } from "./academic-identity-manager";
 import { profileIdentity } from "./academic-identity-summary";
 import { ProfileAvatarDialog } from "./profile-avatar-dialog";
+import { MentorActivationPrompt } from "./mentor-activation-prompt";
 import { PositionVerificationPanel } from "./position-verification-panel";
 import { StudentAffiliationPanel } from "./student-affiliation-panel";
+import { InstitutionBrand } from "./institution-brand";
 import { combineAcademicBio } from "../utils/academic-bio";
 import { workKindLabels } from "./featured-works-editor";
 import {
@@ -552,10 +554,10 @@ export function AcademicProfileView({
               </h1>
               {demoAccount ? <Badge variant="outline" className="h-5 border-border bg-muted/50 px-2 text-[11px] font-medium text-muted-foreground">{t("profileRedesign.demoBadge")}</Badge> : null}
             </div>
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5 text-foreground/85"><RoleIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />{t(roleKey)}</span>
-              {identity.institutionName ? <><span aria-hidden="true">·</span><span className="min-w-0 break-words">{identity.institutionName}</span></> : null}
-            </p>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-medium leading-6 text-foreground/80"><RoleIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />{t(roleKey)}</span>
+              {identity.institutionName ? <><span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" /><InstitutionBrand name={identity.institutionName} institution={profile.affiliation} /></> : null}
+            </div>
             {headerSpecialty || profile.academicTitle || profile.publicHandle || identityPresentation.orcid ? <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5 text-muted-foreground">
               {headerSpecialty ? <span className="break-words">{t(headerSpecialty)}</span> : null}
               {!student && profile.academicTitle && !isSameRoleLabel(profile.academicTitle, roleKey, t) ? <span>{t(profile.academicTitle)}</span> : null}
@@ -565,18 +567,6 @@ export function AcademicProfileView({
             <ResearchAvailabilityIndicator role={identityPresentation.role} collaboration={openToCollaborate} mentoring={mentoringActive} review={reviewAvailable && reviewAvailabilityIsOpen(profile.reviewAvailability, Date.now())} />
           </div>
         </div>
-
-        {/* Lecturer Verification Reminder (only for unverified owner lecturers) */}
-        {owner && lecturer && !positionVerified ? (
-          <LecturerVerificationReminder
-            status={positionStatus}
-            onVerify={() => {
-              changeTab("academic");
-              if (positionStatus === "PENDING") setShowVerificationStatus(true);
-              else setPositionDialogOpen(true);
-            }}
-          />
-        ) : null}
 
         {/* 4 Main Navigation Tabs */}
         <nav
@@ -789,7 +779,8 @@ export function AcademicProfileView({
                       </p>
                     </div>
 
-                    {lecturer && (mentoringActive || owner) ? (
+                    {lecturer && owner && !positionVerified ? <Button asChild size="sm" variant="outline"><Link to="/settings/verification/lecturer">{language === "vi" ? "Đăng ký trở thành Mentor" : "Become a Mentor"}</Link></Button> : null}
+                    {lecturer && positionVerified && (mentoringActive || owner) ? (
                       <div
                         className={cn(
                           "rounded-xl border p-3 space-y-2",
@@ -956,14 +947,14 @@ export function AcademicProfileView({
                 <div className="min-w-0">
                   <dt className="text-xs font-medium text-muted-foreground">{t("Academic Role")}</dt>
                   <dd className="mt-1.5 text-base font-semibold text-foreground">{t(roleKey)}</dd>
-                  {rawDetail && (student || !positionVerified) ? (
+                  {owner && rawDetail && (student || !positionVerified) ? (
                     <dd className="mt-0.5 text-xs text-muted-foreground">{t("Self-declared")}</dd>
                   ) : null}
                 </div>
               </dl>
 
               {/* Separated Verification Scopes Matrix (Phase 7) */}
-              <div className="mt-6 space-y-4">
+              {owner ? <div className="mt-6 space-y-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {t("profileRedesign.academic.verificationMatrix")}
                 </h3>
@@ -995,8 +986,8 @@ export function AcademicProfileView({
 
                 {owner || profile.affiliation.hostInstitution || !student ? (
                   <div className="space-y-3 pt-2">
-                    <StudentAffiliationPanel profile={editableProfile ?? profile} editable={owner} />
-                    {!student ? (
+                    <StudentAffiliationPanel profile={editableProfile ?? profile} editable={owner} onEditInstitution={owner ? () => edit("academic") : undefined} />
+                    {lecturer && (positionDialogOpen || positionStatus !== "NOT_SUBMITTED") ? (
                       <div
                         ref={positionPanel}
                         tabIndex={-1}
@@ -1018,7 +1009,7 @@ export function AcademicProfileView({
                   <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   <span>{t("Email, institution membership and academic position are verified separately.")}</span>
                 </p>
-              </div>
+              </div> : null}
             </ProfileSection>
 
             {/* Merged Scholarly Identity Hub */}
@@ -1487,41 +1478,32 @@ export function AcademicProfileView({
                     </div>
                   </div>
 
-                  {/* ROW 2 (Unverified Lecturer Gate): Single clean verification prompt */}
-                  {lecturer && !positionVerified ? (
-                    <div className="px-5 py-5 sm:px-6">
+                  {/* Mentor entry point for non-Lecturers: mentoring is a privileged capability gated by Lecturer verification. */}
+                  {owner && !lecturer ? (
+                    <div className="px-5 py-5 sm:px-6" data-testid="become-mentor-entry">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 items-start gap-3">
-                          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                             <HandHeart className="h-4 w-4" aria-hidden="true" />
                           </span>
                           <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-sm font-semibold text-foreground">
-                                {language === "vi"
-                                  ? "Hướng dẫn nghiên cứu & Phản biện học thuật"
-                                  : "Research mentoring & Academic peer review"}
-                              </h3>
-                              <Badge variant="outline" className="text-[11px] font-medium">
-                                {t(`profileRedesign.academic.status.${positionStatus}`)}
-                              </Badge>
-                            </div>
+                            <h3 className="text-sm font-semibold text-foreground">{language === "vi" ? "Trở thành giảng viên hướng dẫn" : "Become a research mentor"}</h3>
                             <p className="mt-1 text-xs leading-5 text-muted-foreground">
                               {language === "vi"
-                                ? "Xác minh vị trí giảng viên để sử dụng chức năng hướng dẫn nghiên cứu và phản biện học thuật."
-                                : "Verify your lecturer position to enable research mentoring and academic peer review."}
+                                ? "Hướng dẫn chính thức và phản biện học thuật dành cho giảng viên đã được xác minh. Đổi vai trò sang Giảng viên rồi gửi xác minh; các tính năng nghiên cứu khác vẫn dùng bình thường."
+                                : "Formal mentoring and academic review are for verified Lecturers. Switch your role to Lecturer, then submit verification; all other research features stay available."}
                             </p>
                           </div>
                         </div>
-                        <Button asChild size="sm" variant="outline" className="h-8 shrink-0 gap-1.5 text-xs">
-                          <Link to="/settings/verification/lecturer">
-                            <span>{language === "vi" ? "Xác minh giảng viên" : "Verify lecturer"}</span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
+                        <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 gap-1.5 text-xs" onClick={() => edit("academic")}>
+                          <span>{language === "vi" ? "Đổi vai trò sang Giảng viên" : "Switch role to Lecturer"}</span>
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
                       </div>
                     </div>
                   ) : null}
+
+                  {lecturer && !positionVerified ? <MentorActivationPrompt status={positionStatus} /> : null}
 
                   {/* ROW 2 (Verified Lecturer): Hướng dẫn nghiên cứu */}
                   {lecturer && positionVerified ? (
@@ -2069,71 +2051,6 @@ export function AcademicProfileView({
         </>
       ) : null}
     </div>
-  );
-}
-
-function LecturerVerificationReminder({ status, onVerify }: { status: string; onVerify: () => void }) {
-  const { t } = useI18n();
-  const headingId = useId();
-  const pending = status === "PENDING";
-  const needsInfo = status === "NEEDS_MORE_INFORMATION";
-  const Icon = pending ? Clock3 : ShieldCheck;
-  const title = pending
-    ? "Your Lecturer verification is under review"
-    : needsInfo
-      ? "Complete your Lecturer verification"
-      : "Verify your Lecturer status";
-  const description = pending
-    ? "Your request has been submitted. You can keep using LumiGap while an administrator reviews it."
-    : needsInfo
-      ? "Additional information is needed. Review the feedback and update your verification evidence."
-      : "Verify your academic position to join mentoring and formal academic review when assigned. Your core research tools remain available.";
-  const action = pending
-    ? "View verification status"
-    : needsInfo
-      ? "Update verification"
-      : status === "REJECTED"
-        ? "Submit new verification"
-        : "Verify Lecturer Status";
-
-  return (
-    <section
-      aria-labelledby={headingId}
-      className={cn(
-        "mx-5 mb-5 flex flex-col gap-3 rounded-xl border p-4 sm:mx-7 sm:flex-row sm:items-center sm:justify-between",
-        pending
-          ? "border-sky-200/80 bg-sky-50/70 dark:border-sky-900/60 dark:bg-sky-950/30"
-          : "border-amber-200/80 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/25",
-      )}
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        <span
-          className={cn(
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-            pending
-              ? "bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300"
-              : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
-          )}
-        >
-          <Icon className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <div>
-          <h2 id={headingId} className="text-sm font-semibold text-foreground">
-            {t(title)}
-          </h2>
-          <p className="mt-0.5 max-w-2xl text-xs leading-5 text-muted-foreground">{t(description)}</p>
-        </div>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onVerify}
-        className="shrink-0 self-start rounded-lg text-xs font-semibold sm:self-auto"
-      >
-        {t(action)}
-      </Button>
-    </section>
   );
 }
 

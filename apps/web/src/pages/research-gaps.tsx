@@ -31,6 +31,7 @@ import {
 import type { AnalyzeGapRequest, GapSource, ResearchGapItem } from "@trend/shared-types";
 import { GapCard } from "@/features/gaps/components/gap-card";
 import { GapDetailDrawer } from "@/features/gaps/components/gap-detail-drawer";
+import { GapProjectDialog } from "@/features/gaps/components/gap-project-dialog";
 import { GapAnalysisWorkflow } from "@/features/gaps/components/gap-analysis-workflow";
 import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n";
@@ -135,6 +136,12 @@ export function ResearchGapsPage() {
   const [debouncedConfidence, setDebouncedConfidence] = useState(0);
   const [selectedGap, setSelectedGap] = useState<ResearchGapItem | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [importIdea, setImportIdea] = useState<{ gap: ResearchGapItem; mode: "select" | "create" } | null>(null);
+  const openProjectAction = (gap: ResearchGapItem, mode: "select" | "create") => { setIsDrawerOpen(false); setImportIdea({ gap, mode }); };
+  const sourceGapId = searchParams.get("gap");
+  const sourceGap = useGaps({ gapId: sourceGapId ?? undefined, pageSize: 1, status: "active" }, Boolean(sourceGapId));
+  useEffect(() => { setImportIdea(null); setSelectedGap(null); setIsDrawerOpen(false); }, [userId]);
+  useEffect(() => { const gap = sourceGap.data?.data[0]; if (gap && !sourceGap.isPlaceholderData) { setSelectedGap(gap); setIsDrawerOpen(true); } }, [sourceGap.data, sourceGap.isPlaceholderData, sourceGapId]);
 
   // Search & Sort & Shortlist states
   const [clientSearch, setClientSearch] = useState("");
@@ -677,6 +684,7 @@ export function ResearchGapsPage() {
                           gap={gap}
                           rank={gapIndex + 1}
                           filterStatus={filterStatus}
+                          onProjectAction={openProjectAction}
                           onViewDetails={(g) => {
                             setSelectedGap(g);
                             setIsDrawerOpen(true);
@@ -735,6 +743,7 @@ export function ResearchGapsPage() {
       )}
 
       <GapDetailDrawer
+        onProjectAction={openProjectAction}
         gap={selectedGap}
         isOpen={isDrawerOpen}
         onClose={() => {
@@ -742,6 +751,7 @@ export function ResearchGapsPage() {
           setSelectedGap(null);
         }}
       />
+      {importIdea && <GapProjectDialog key={`${userId}:${importIdea.gap.id}`} gap={importIdea.gap} initialMode={importIdea.mode} onClose={() => setImportIdea(null)} />}
     </main>
   );
 }

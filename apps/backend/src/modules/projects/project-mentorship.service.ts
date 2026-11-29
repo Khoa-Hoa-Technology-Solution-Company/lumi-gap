@@ -6,6 +6,7 @@ import { assertApplicationInvitation, applicationEvent, syncApplicationRequest, 
 import { AppError } from "../../common/exceptions/app-error.js";
 import { isDeepStrictEqual } from "node:util";
 import { hasMeaningfulResearchText, normalizeAcademicExpertise, type MentorRecruitmentProfile, type NeedScopeConfirmation, type ResearchSupportType } from "@trend/shared-types";
+import { canConfirmSharedMentorScope } from "./project-mentorship.rules.js";
 import {
   analyzeResearchNeedsDeterministic,
   buildAuthorizedNeedsContext,
@@ -1844,6 +1845,14 @@ export const projectMentorshipService = {
       const manager = liveProject.ownerId === a.id, mentor = live.mentorUserId === a.id;
       const sender = live.direction === "PROJECT_TO_LECTURER" ? manager : mentor, receiver = live.direction === "PROJECT_TO_LECTURER" ? mentor : manager;
       if (!(action === "CANCELLED" ? sender : receiver)) throw AppError.forbidden("Only the appropriate relationship party can respond");
+      if (needConfirmations?.length) {
+        const snapshot = live.invitationSnapshot as { project?: { supportTypes?: string[] }; dossier?: { expectations?: { supportAreas?: string[] } } } | null;
+        const sharedSupportAreas = [snapshot?.project?.supportTypes, snapshot?.dossier?.expectations?.supportAreas]
+          .flatMap(areas => Array.isArray(areas) ? areas.filter((area): area is string => typeof area === "string") : []);
+        if (!canConfirmSharedMentorScope({ actorId: a.id, mentorUserId: live.mentorUserId, action, sharedSupportAreas, confirmations: needConfirmations })) {
+          throw AppError.forbidden("Only the invited lecturer can confirm support areas shared in this invitation");
+        }
+      }
       const status = action === "CANCELLED" && manager ? "CANCELED_BY_PROJECT" : action;
       if (live.status === status) return live;
       if (live.status === "SUPERSEDED") throw AppError.conflict("This proposal version has been superseded by a newer revision. Review the latest version instead.");

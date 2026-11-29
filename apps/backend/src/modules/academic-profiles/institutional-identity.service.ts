@@ -19,3 +19,41 @@ export async function verifiedInstitutionalIdentity(userId: string, institutionI
   }
   return null;
 }
+
+/**
+ * The institution a user's verified email(s) prove membership of, used only to prefill the
+ * institution picker. It does not infer current enrolment, employment or any academic role.
+ */
+export async function recognisedInstitutionForUser(userId: string, db: Prisma.TransactionClient = getPrisma()) {
+  const user = await db.user.findUnique({ where: { id: userId } });
+  if (!user?.isActive || user.accountStatus !== "ACTIVE") return null;
+  const emails = await db.userEmail.findMany({ where: { userId, verifiedAt: { not: null } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] });
+  const candidates = [...new Set([...(user.emailVerifiedAt ? [normalizeEmail(user.email)] : []), ...emails.map(item => item.normalizedEmail)])];
+  for (const email of candidates) {
+    const trusted = await trustedInstitutionForEmail(email, db);
+    if (trusted) return { id: trusted.institution.id, name: trusted.institution.name, domain: trusted.domain };
+  }
+  return null;
+}
+
+/**
+ * Self-correcting an institution never rewrites email provenance: the user's verified emails stay
+ * untouched. When the (re)selected institution is the one a verified email proves membership of,
+ * the affiliation is recognised from that email; otherwise it stays a plain self-declaration.
+ * This says nothing about current enrolment or employment.
+ */
+export async function emailRecognisedAffiliation(userId: string, institutionId: string, db: Prisma.TransactionClient) {
+  const identity = await verifiedInstitutionalIdentity(userId, institutionId, db);
+  if (!identity) return null;
+  return {
+    domain: identity.domain,
+    email: identity.email,
+    affiliationPatch: {
+      verificationStatus: "VERIFIED" as const,
+      verificationMethod: "INSTITUTIONAL_EMAIL",
+      verificationSource: "EMAIL",
+      institutionDomain: identity.domain,
+      verifiedAt: new Date(),
+    },
+  };
+}

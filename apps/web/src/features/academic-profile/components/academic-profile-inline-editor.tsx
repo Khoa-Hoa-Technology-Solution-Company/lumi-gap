@@ -1,5 +1,5 @@
 import { classificationInput } from "@/features/academic-profile/utils/research-classification";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ACADEMIC_BIOGRAPHY_MAX_CHARACTERS,
@@ -153,7 +153,7 @@ export function AcademicProfileInlineEditor({
   onClose: () => void;
   onOpenAvatar?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const update = useUpdateAcademicProfile();
   const setHandle = useSetPublicHandle();
   const uploadCover = useUploadAcademicCover();
@@ -206,6 +206,7 @@ export function AcademicProfileInlineEditor({
           : "RESEARCHER"),
   );
   const [institutionName, setInstitutionName] = useState(profile.affiliation.institutionName ?? "");
+  const institutionTouched = useRef(false);
   const [programName, setProgramName] = useState(profile.affiliation.programName ?? "");
   const [position, setPosition] = useState(profile.positionTitle ?? "");
   const [department, setDepartment] = useState(profile.affiliation.department ?? "");
@@ -235,11 +236,16 @@ export function AcademicProfileInlineEditor({
   }, [institutionName]);
 
   const institutions = useQuery({
-    queryKey: ["academic-profile", "institutions", institutionQuery],
+    queryKey: ["academic-profile", "institutions", profile.userId, institutionQuery],
     queryFn: () => authApi.academicOnboardingOptions({ q: institutionQuery }),
     enabled: !isStandaloneSection && activeTab === "academic",
     staleTime: 60_000,
   });
+  const recognizedInstitution = institutions.data?.recognizedInstitution;
+  useEffect(() => {
+    if (!institutionTouched.current && !institutionName.trim() && recognizedInstitution) setInstitutionName(recognizedInstitution.name);
+  }, [recognizedInstitution, institutionName]);
+
 
   const taxonomy = useQuery({
     queryKey: ["academic-profile", "research-taxonomy"],
@@ -698,6 +704,7 @@ export function AcademicProfileInlineEditor({
               maxLength={200}
               required
               onChange={event => {
+                institutionTouched.current = true;
                 setInstitutionName(event.target.value);
                 setDirty(true);
               }}
@@ -776,8 +783,10 @@ export function AcademicProfileInlineEditor({
             </>
           )}
 
-          <p className="rounded-lg border border-border/70 bg-muted/25 p-3 text-xs leading-5 text-muted-foreground">
-            {t("Academic identity is self-declared. Changes may require verification again.")}
+          <p className="text-xs leading-5 text-muted-foreground" data-no-i18n>
+            {profile.academicRole === "LECTURER" && profile.academicRoleVerificationStatus === "VERIFIED" && profile.verificationStatuses?.position === "VERIFIED"
+              ? (language === "vi" ? "Đổi vị trí hoặc đơn vị đã xác minh cần được xác minh lại trước khi hướng dẫn hoặc phản biện chính thức." : "Changing a verified position or institution requires verification again before formal mentoring or review.")
+              : (language === "vi" ? "Vai trò và đơn vị do bạn tự khai. Nghiên cứu thông thường không cần phê duyệt." : "Your academic role and institution are self-declared. Ordinary research does not require approval.")}
           </p>
         </div>
       ) : null}

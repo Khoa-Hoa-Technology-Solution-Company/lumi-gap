@@ -70,7 +70,7 @@ export const affiliationService = {
     });
   },
 
-  async verifyFromEmail(userId: string, emailInput: string, options: { requireCurrentProfileEmail?: boolean } = {}) {
+  async verifyFromEmail(userId: string, emailInput: string, options: { requireCurrentProfileEmail?: boolean; preserveSelectedInstitution?: boolean } = {}) {
     const user = await resolveUser(userId);
     const trusted = await trustedInstitutionForEmail(emailInput);
     if (!trusted) return null;
@@ -85,6 +85,7 @@ export const affiliationService = {
     const now = new Date();
     let affiliationId: string | undefined;
     let alreadyVerified = false;
+    let preservedSelection = false;
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
       const liveUser = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
@@ -96,6 +97,12 @@ export const affiliationService = {
       }
       const current = await tx.affiliation.findFirst({ where: { userId: user.id, isPrimary: true, isCurrent: true } });
       const sameInstitution = current?.institutionId === institution.id;
+      // Passive sign-in recognition must not replace a user-corrected institution or revoke its position.
+      // Email ownership remains in UserEmail, independently of the selected affiliation.
+      if (options.preserveSelectedInstitution && current && !sameInstitution) {
+        preservedSelection = true;
+        return;
+      }
       // Idempotent: repeated sign-ins (e.g. Google login) must not append another VERIFIED
       // evidence row or audit entry while a live verification for this institution/email exists.
       if (current && sameInstitution && current.verificationStatus === "VERIFIED"
@@ -216,6 +223,7 @@ export const affiliationService = {
         },
       });
     });
+    if (preservedSelection) return null;
     if (!alreadyVerified) await auditService.log("AFFILIATION_VERIFIED", {
       userId: user.id, targetTableName: "affiliations", targetRecordId: affiliationId,
       details: { institutionId: institution.id, domain, method: verificationMethod },

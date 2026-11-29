@@ -83,6 +83,8 @@ export function formatNeedOrigin(
   switch (source) {
     case "RESEARCH_PLAN":
       return { label: isVi ? "Từ kế hoạch nghiên cứu" : "From research plan", isConfirmed: false };
+    case "CONTEXT_SUGGESTED":
+      return { label: isVi ? "Gợi ý từ dữ liệu dự án (chưa xác nhận)" : "Project-context suggestion (unconfirmed)", isConfirmed: false };
     case "AI_SUGGESTED":
       return { label: isVi ? "Gợi ý từ AI (chưa xác nhận)" : "AI-suggested (unconfirmed)", isConfirmed: false };
     case "GROUP_DECLARED":

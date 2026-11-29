@@ -1,5 +1,19 @@
 export type MentorRelationshipStatus = "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "ACTIVE" | "ENDED";
 
+/** Confirmation belongs to the invited lecturer and only covers areas already shared. */
+export function canConfirmSharedMentorScope(input: {
+  actorId: string;
+  mentorUserId: string;
+  action: string;
+  sharedSupportAreas: string[];
+  confirmations: Array<{ needId: string }>;
+}) {
+  const allowed = new Set(input.sharedSupportAreas.map(area => `support-${area.toLowerCase()}`));
+  const ids = input.confirmations.map(item => item.needId);
+  return input.actorId === input.mentorUserId && input.action === "ACCEPTED" &&
+    new Set(ids).size === ids.length && ids.every(id => allowed.has(id));
+}
+
 export function canViewMentorRelationship(input: {
   actorId: string;
   mentorUserId: string;

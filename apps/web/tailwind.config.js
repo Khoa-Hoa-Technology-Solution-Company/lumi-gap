@@ -82,7 +82,7 @@ export default {
         // Centred dialogs keep their -50% translate inside the keyframes.
         "dialog-in": {
           from: { opacity: "0", transform: "translate(-50%, -46%) perspective(1200px) rotateX(10deg) scale(0.92)" },
-          to: { opacity: "1", transform: "translate(-50%, -50%) perspective(1200px) rotateX(0) scale(1)" },
+          to: { opacity: "1", transform: "translate(-50%, -50%)" },
         },
         "dialog-out": {
           from: { opacity: "1", transform: "translate(-50%, -50%) scale(1)" },
@@ -96,7 +96,7 @@ export default {
       animation: {
         "glass-rise": "glass-rise 640ms var(--ease-spring) both",
         "glass-pop": "glass-pop 450ms var(--ease-spring) both",
-        "dialog-in": "dialog-in 520ms var(--ease-spring) both",
+        "dialog-in": "dialog-in 520ms var(--ease-spring) backwards",
         "dialog-out": "dialog-out 200ms var(--ease-out-soft) both",
       },
     },
