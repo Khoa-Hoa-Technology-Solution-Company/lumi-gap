@@ -510,9 +510,9 @@ export function TrendsPage() {
             Workflow Guide
           </span>
           <span className="font-bold text-slate-700 dark:text-slate-350">1. Choose research area</span>
-          <span className="text-slate-300 dark:text-slate-650">➔</span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" aria-hidden="true" />
           <span className="font-bold text-slate-700 dark:text-slate-350">2. Read trend signals</span>
-          <span className="text-slate-300 dark:text-slate-650">➔</span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" aria-hidden="true" />
           <span className="font-bold text-slate-700 dark:text-slate-350">3. Act on findings (papers, compare, report, AI)</span>
         </div>
       </div>
@@ -525,7 +525,7 @@ export function TrendsPage() {
             <div className="relative">
               <button
                 type="button"
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 z-10"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary z-10"
                 onClick={(e) => {
                   const input = e.currentTarget.nextElementSibling as HTMLInputElement;
                   const val = input.value.trim();
@@ -695,7 +695,7 @@ export function TrendsPage() {
               setSubfieldIds([]);
               setTopicIds([]);
             }}
-            className="ml-auto text-red-650 hover:text-red-700 font-extrabold flex items-center gap-1 pl-4 border-l border-slate-200 dark:border-slate-800"
+            className="ml-auto text-destructive hover:text-destructive font-extrabold flex items-center gap-1 pl-4 border-l border-slate-200 dark:border-slate-800"
           >
             <X className="w-3 h-3" /> Clear scope
           </button>
@@ -755,7 +755,7 @@ export function TrendsPage() {
           <button
             type="button"
             onClick={clearAllFilters}
-            className="text-xs font-bold text-red-650 hover:text-red-700 transition-colors ml-auto px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-950/20"
+            className="text-xs font-bold text-destructive hover:text-destructive transition-colors ml-auto px-2 py-1 rounded hover:bg-destructive/15 dark:hover:bg-destructive/15"
           >
             Clear all
           </button>
@@ -800,7 +800,7 @@ export function TrendsPage() {
             </Button>
             <Button
               type="button"
-              className="h-9 px-4 font-bold text-xs rounded-lg bg-red-650 hover:bg-red-750 text-white"
+              className="h-9 px-4 font-bold text-xs rounded-lg bg-destructive hover:bg-destructive/90 text-destructive-foreground"
               onClick={() => {
                 setSubfieldIds([]);
                 setTopicIds([]);
@@ -865,10 +865,10 @@ export function TrendsPage() {
                   aria-controls={`trends-panel-${tab.id}`}
                   tabIndex={selected ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`h-8 px-4 inline-flex items-center justify-center text-xs font-bold rounded-lg transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-950 ${
+                  className={`h-8 px-4 inline-flex items-center justify-center text-xs font-bold rounded-lg transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring dark:focus-visible:ring-offset-slate-950 ${
                     selected
-                      ? "bg-blue-700 text-white shadow-md font-extrabold border border-blue-800/10"
-                      : "text-slate-650 dark:text-slate-400 hover:text-blue-700 hover:bg-blue-100/30 dark:hover:bg-slate-800/50"
+                      ? "bg-primary text-primary-foreground shadow-md font-extrabold border border-primary/30"
+                      : "text-slate-650 dark:text-slate-400 hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/90"
                   }`}
                 >
                   {t(tab.label)}

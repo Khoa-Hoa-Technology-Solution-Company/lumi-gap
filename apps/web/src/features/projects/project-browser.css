@@ -167,7 +167,7 @@
   .project-switcher .project-directory-heading-row { margin-bottom: 10px; }
   .project-switcher-search, .project-search-feedback, .project-switcher-list, .project-switcher .project-directory-results, .project-switcher-no-matches { display: none; }
   .project-switcher-mobile { display: block; }
-  .project-switcher-mobile select { width: 100%; height: 44px; border: 1px solid var(--workspace-line); border-radius: 14px; padding-inline: 12px; font-size: 16px; font-weight: 600; color: hsl(var(--foreground)); background: var(--workspace-surface); }
+  .project-switcher-mobile select { width: 100%; height: 44px; border: 1px solid var(--workspace-line); border-radius: 14px; padding-inline: 14px 40px; font-size: 16px; font-weight: 600; color: hsl(var(--foreground)); background: var(--workspace-surface) var(--lumi-select-chevron) no-repeat right 14px center / 16px; -webkit-appearance: none; appearance: none; }
   .project-browser-panel .project-detail-intro h1 { font-size: 28px; }
   .project-browser-panel .project-section-mobile { flex-wrap: wrap; }
   .project-browser-panel .project-literature-onboard { padding-inline: 0; }

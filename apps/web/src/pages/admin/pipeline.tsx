@@ -80,7 +80,7 @@ export function AdminPipelinePage() {
           <Button
             variant="outline"
             size="sm"
-            className="active:scale-[0.98] transition-transform duration-100 border-red-500/30 text-red-500 hover:bg-red-500/10"
+            className="active:scale-[0.98] transition-transform duration-100 border-destructive/30 text-destructive hover:bg-destructive/15"
             onClick={handleRefresh}
             disabled={isFetching}
           >

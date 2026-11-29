@@ -57,7 +57,7 @@ export function ForumReactionPicker({ counts, viewerReactions, reactionUsers = {
         if (open && canReact && !selected) onToggle("LIKE", true);
       }}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" aria-busy={pending} aria-label={t(selected ? "Change reaction" : "Add reaction")} title={selected ? `${t("Your reaction")}: ${t(selected.label)}` : t("Add reaction")} className={cn("forum-reaction-trigger ml-auto h-9 w-9 text-muted-foreground", selected && "text-rose-600 dark:text-rose-400")}>
+          <Button type="button" variant="ghost" size="icon" aria-busy={pending} aria-label={t(selected ? "Change reaction" : "Add reaction")} title={selected ? `${t("Your reaction")}: ${t(selected.label)}` : t("Add reaction")} className={cn("forum-reaction-trigger ml-auto h-9 w-9 text-muted-foreground", selected && "text-destructive dark:text-destructive")}>
             {selected ? <span key={selected.value} aria-hidden="true" className="forum-selected-reaction">{selected.emoji}</span> : <Heart aria-hidden="true" className="h-4 w-4" />}
           </Button>
         </DropdownMenuTrigger>

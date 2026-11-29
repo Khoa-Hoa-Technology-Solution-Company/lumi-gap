@@ -87,7 +87,7 @@ export function ForgotPasswordPage() {
                 setRequestFailed(false);
                 setResendCooldown(0);
               }}
-              className="w-full text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400"
+              className="w-full text-sm font-semibold text-primary hover:underline dark:text-primary"
             >
               {t("Try another email")}
             </button>

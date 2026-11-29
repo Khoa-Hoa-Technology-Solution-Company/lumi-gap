@@ -294,7 +294,7 @@ export function ProfileCoverDialog({
               className={cn(
                 "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-all",
                 activeMode === "upload"
-                  ? "bg-white text-blue-600 shadow-xs dark:bg-[#15202b] dark:text-white"
+                  ? "bg-white text-primary shadow-xs dark:bg-[#15202b] dark:text-white"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
               )}
             >
@@ -307,7 +307,7 @@ export function ProfileCoverDialog({
               className={cn(
                 "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-all",
                 activeMode === "gallery"
-                  ? "bg-white text-blue-600 shadow-xs dark:bg-[#15202b] dark:text-white"
+                  ? "bg-white text-primary shadow-xs dark:bg-[#15202b] dark:text-white"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
               )}
             >
@@ -412,7 +412,7 @@ export function ProfileCoverDialog({
                       className={cn(
                         "group relative aspect-[2.4/1] overflow-hidden rounded-xl border p-1 text-left transition-all",
                         active
-                          ? "border-blue-500 ring-2 ring-blue-500/40 shadow-sm"
+                          ? "border-primary ring-2 ring-ring shadow-sm"
                           : "border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600",
                       )}
                     >
@@ -445,7 +445,7 @@ export function ProfileCoverDialog({
             <Button
               type="button"
               variant="outline"
-              className="mr-auto gap-2 text-xs font-semibold text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-900/40 dark:text-red-300 dark:hover:bg-red-950/30"
+              className="mr-auto gap-2 text-xs font-semibold text-destructive hover:bg-destructive/15 hover:text-destructive dark:border-destructive/30 dark:text-destructive dark:hover:bg-destructive/15"
               disabled={remove.isPending || upload.isPending}
               onClick={removeCurrent}
             >
@@ -458,7 +458,7 @@ export function ProfileCoverDialog({
           </Button>
           <Button
             type="button"
-            className="rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-700"
+            className="rounded-xl bg-primary font-bold text-primary-foreground hover:bg-primary/90"
             disabled={(!file && !selectedPreset) || upload.isPending || remove.isPending}
             onClick={save}
           >

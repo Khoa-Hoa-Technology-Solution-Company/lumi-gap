@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { EvidenceContent, EvidenceSourceScope, EvidenceVerificationStatus, ExtractionSuggestion, ProjectEvidence } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -105,7 +106,7 @@ export function EvidenceEditor({ projectId, item, initialPaperId, onClose }: { p
               <div className="research-actions">
                 <Button asChild variant="outline" size="sm">
                   <a href={selectedPaperMeta.paperLink} target="_blank" rel="noopener noreferrer">
-                    {selectedPaperMeta.fullTextAvailable ? "Mở PDF / Toàn văn ↗" : "Xem nguồn gốc ↗"}
+                    {selectedPaperMeta.fullTextAvailable ? "Mở PDF / Toàn văn" : "Xem nguồn gốc"} <ExternalLink className="ml-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
                   </a>
                 </Button>
               </div>

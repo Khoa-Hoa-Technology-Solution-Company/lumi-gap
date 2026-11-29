@@ -55,7 +55,7 @@ export function EmergingPanel({ data, isLoading, isError, onRetry }: EmergingPan
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
           <p>{t("Could not load the emerging signals. Please try again.")}</p>
           {onRetry && (
-            <button type="button" onClick={onRetry} className="mt-2 rounded-lg border border-red-300 px-3 py-1 text-xs font-bold hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950/50">
+            <button type="button" onClick={onRetry} className="mt-2 rounded-lg border border-destructive/30 px-3 py-1 text-xs font-bold hover:bg-destructive/15 dark:border-destructive/30 dark:hover:bg-destructive/15">
               {t("Retry")}
             </button>
           )}

@@ -346,7 +346,7 @@ export function LegacyScreeningConflictResolution({ projectId, round, paper, peo
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-normal"
+                  className="h-7 text-xs text-destructive dark:text-destructive hover:bg-destructive/15 dark:hover:bg-destructive/15 font-normal"
                   onClick={() => setIsCloseUnresolvedOpen(true)}
                 >
                   Đóng — Không đồng thuận
@@ -380,7 +380,7 @@ export function LegacyScreeningConflictResolution({ projectId, round, paper, peo
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-normal"
+                  className="h-7 text-xs text-destructive dark:text-destructive hover:bg-destructive/15 dark:hover:bg-destructive/15 font-normal"
                   onClick={() => setIsCloseUnresolvedOpen(true)}
                 >
                   Đóng — Không đồng thuận

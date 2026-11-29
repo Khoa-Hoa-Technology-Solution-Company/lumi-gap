@@ -268,18 +268,18 @@ export function GapAnalysisWorkflow({
 
   return (
     <section className="relative overflow-visible rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-sm transition-all duration-300 dark:border-white/10">
-      <div className="border-b border-slate-100/80 px-6 py-5 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20">
+      <div className="border-b border-slate-100/80 px-4 py-4 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20 sm:px-6 sm:py-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 p-2.5 text-cyan-600 dark:from-cyan-500/20 dark:to-blue-500/20 dark:text-cyan-400 border border-cyan-500/20 shadow-xs">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-3.5">
+            <div className="shrink-0 rounded-xl border border-primary/20 bg-primary/10 p-2.5 text-primary shadow-xs">
               <Database className="h-5 w-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h2 className="text-base font-bold tracking-tight text-slate-950 dark:text-white">
                   {t("Create a grounded gap analysis")}
                 </h2>
-                <Badge variant="outline" className="border-cyan-500/30 bg-cyan-500/10 text-[10px] font-bold text-cyan-600 dark:text-cyan-400">
+                <Badge variant="outline" className="whitespace-nowrap border-primary/30 bg-primary/10 text-[10px] font-bold text-primary">
                   AI Grounded Engine
                 </Badge>
               </div>
@@ -351,7 +351,7 @@ export function GapAnalysisWorkflow({
             <Button
               onClick={() => void loadPreview()}
               disabled={!canPreview}
-              className="h-11 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 px-6 text-sm font-bold text-white shadow-md transition-all hover:from-cyan-500 hover:to-blue-500 hover:shadow-cyan-500/20 active:scale-[0.98] disabled:opacity-50"
+              className="h-11 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-md transition-all hover:shadow-primary/20 active:scale-[0.98] disabled:opacity-50"
             >
               {previewEvidence.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Database className="h-4 w-4 mr-2" />}
               {t("Review Evidence")}
@@ -438,7 +438,7 @@ export function GapAnalysisWorkflow({
                       setPapers((current) => current.filter((item) => item.id !== paper.id));
                       setManuallyAddedPaperIds((current) => current.filter((id) => id !== paper.id));
                     }}
-                    className="h-8 w-8 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    className="h-8 w-8 text-slate-400 hover:bg-destructive/15 hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -461,7 +461,7 @@ export function GapAnalysisWorkflow({
                 <Button
                   type="button"
                   onClick={() => setPaperPickerOpen(true)}
-                  className="h-10 shrink-0 rounded-lg bg-cyan-600 px-4 font-bold text-white hover:bg-cyan-700"
+                  className="h-10 shrink-0 rounded-lg bg-primary px-4 font-bold text-primary-foreground hover:bg-primary/90"
                 >
                   <Plus className="h-4 w-4" />
                   {inProject ? t("Add a paper from this project") : t("Add a paper from the corpus")}
@@ -515,7 +515,7 @@ export function GapAnalysisWorkflow({
                     aria-expanded={paperFilterOpen}
                     className={cn(
                       "h-10 w-full rounded-lg border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 shadow-sm sm:w-auto dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300",
-                      paperFilterOpen && "border-cyan-300 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/30 dark:text-cyan-200",
+                      paperFilterOpen && "border-primary/30 bg-primary/10 text-primary dark:border-primary/30 dark:bg-primary/20 dark:text-primary",
                     )}
                   >
                     <Filter className="h-4 w-4" />
@@ -541,7 +541,7 @@ export function GapAnalysisWorkflow({
                             setPaperYearTo("");
                             setPaperLanguage("auto");
                           }}
-                          className="text-[10px] font-bold uppercase text-cyan-700 hover:underline dark:text-cyan-400"
+                          className="text-[10px] font-bold uppercase text-primary hover:underline dark:text-primary"
                         >
                           {t("Reset")}
                         </button>
@@ -613,7 +613,7 @@ export function GapAnalysisWorkflow({
                                 className={cn(
                                   "h-7 flex-1 rounded text-[10px] font-bold uppercase transition-all",
                                   paperLanguage === language
-                                    ? "bg-white text-cyan-700 shadow-sm dark:bg-slate-800 dark:text-cyan-400"
+                                    ? "bg-white text-primary shadow-sm dark:bg-slate-800 dark:text-primary"
                                     : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300",
                                 )}
                               >
@@ -642,7 +642,7 @@ export function GapAnalysisWorkflow({
                             void searchPapers();
                           }}
                           disabled={isSearching || paperSearch.trim().length < 2}
-                          className="h-8 bg-cyan-600 px-4 text-xs font-bold text-white hover:bg-cyan-700"
+                          className="h-8 bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
                         >
                           {t("Apply Filters")}
                         </Button>
@@ -698,7 +698,7 @@ export function GapAnalysisWorkflow({
                           aria-label={added ? t("Added") : t("Add")}
                           disabled={added}
                           onClick={() => void addPaper(paper.id)}
-                          className="h-9 w-9 shrink-0 rounded-lg border-cyan-200 bg-cyan-50 text-cyan-700 shadow-none hover:border-cyan-300 hover:bg-cyan-100 hover:text-cyan-800 dark:border-cyan-900 dark:bg-cyan-950/40 dark:text-cyan-300 dark:hover:bg-cyan-900/50"
+                          className="h-9 w-9 shrink-0 rounded-lg border-primary/30 bg-primary/10 text-primary shadow-none hover:border-primary/30 hover:bg-primary/15 hover:text-primary dark:border-primary/30 dark:bg-primary/20 dark:text-primary dark:hover:bg-primary/15"
                         >
                           <Plus className="h-4 w-4" />
                         </Button>
@@ -720,8 +720,8 @@ export function GapAnalysisWorkflow({
                           className={cn(
                             "flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-bold transition-colors",
                             page === searchResultPage
-                              ? "bg-cyan-600 text-white shadow-sm"
-                              : "text-slate-500 hover:bg-cyan-50 hover:text-cyan-700 dark:text-slate-400 dark:hover:bg-cyan-950/40 dark:hover:text-cyan-300",
+                              ? "bg-primary text-primary-foreground shadow-sm"
+                              : "text-slate-500 hover:bg-primary/15 hover:text-primary dark:text-slate-400 dark:hover:bg-primary/15 dark:hover:text-primary",
                           )}
                         >
                           {page}
@@ -743,7 +743,7 @@ export function GapAnalysisWorkflow({
                 <Button
                   onClick={analyzeReviewedPack}
                   disabled={!canAnalyze}
-                  className="h-11 rounded-lg bg-cyan-600 px-6 font-bold text-white hover:bg-cyan-700"
+                  className="h-11 rounded-lg bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90"
                 >
                   {isAnalyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
                   {t("Analyze {{count}} Reviewed Papers", { count: papers.length })}

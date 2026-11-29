@@ -241,7 +241,7 @@ export function AdminPapersPage() {
       {/* Top Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">{t("Paper Requests")}</h1>
             {total > 0 && (
               <Badge variant="secondary" className="font-mono text-xs px-2.5 py-0.5 rounded-full">
@@ -256,7 +256,7 @@ export function AdminPapersPage() {
 
         {/* Action / Refresh */}
         <div className="flex items-center gap-2">
-          <Button asChild size="sm" className="h-9 bg-blue-700 text-xs font-bold text-white hover:bg-blue-800">
+          <Button asChild size="sm" className="h-9 bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/90">
             <Link to="/admin/papers/new">
               <Plus className="mr-1.5 h-3.5 w-3.5" />
               {t("Add Paper")}
@@ -327,7 +327,7 @@ export function AdminPapersPage() {
 
           <Button
             size="sm"
-            className="h-9 px-4 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white"
+            className="h-9 px-4 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
             onClick={() => {
               setSearch(searchInput);
               setPage(1);
@@ -389,7 +389,7 @@ export function AdminPapersPage() {
                     {/* Checkbox */}
                     <button
                       onClick={() => handleToggleSelect(paper.id)}
-                      className="-ml-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-slate-400 transition-colors hover:text-blue-600 sm:ml-0 sm:mt-0 sm:h-8 sm:w-8 dark:hover:text-blue-400"
+                      className="-ml-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-slate-400 transition-colors hover:text-primary sm:ml-0 sm:mt-0 sm:h-8 sm:w-8 dark:hover:text-primary"
                       aria-label="Select paper request"
                     >
                       {isSelected ? (
@@ -463,7 +463,7 @@ export function AdminPapersPage() {
                           e.preventDefault();
                           handleViewPdf(paper.id);
                         }}
-                        className="h-10 px-3 text-xs font-semibold text-blue-600 border-blue-200/80 hover:bg-blue-50 sm:ml-2 sm:h-8 dark:border-blue-900/50 dark:text-blue-400 dark:hover:bg-blue-950/30"
+                        className="h-10 px-3 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/15 sm:ml-2 sm:h-8 dark:border-primary/30 dark:text-primary dark:hover:bg-primary/15"
                       >
                         <FileText className="w-3.5 h-3.5 mr-1" />
                         View PDF
@@ -490,7 +490,7 @@ export function AdminPapersPage() {
                             setRejectingId(paper.id);
                             setRejectReason("");
                           }}
-                          className="h-10 px-3 text-xs font-semibold text-rose-600 border-rose-200/80 hover:bg-rose-50 sm:h-8 dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                          className="h-10 px-3 text-xs font-semibold text-destructive border-destructive/30 hover:bg-destructive/15 sm:h-8 dark:border-destructive/30 dark:text-destructive dark:hover:bg-destructive/15"
                         >
                           <XCircle className="w-3.5 h-3.5 mr-1" />
                           Reject
@@ -508,7 +508,7 @@ export function AdminPapersPage() {
                           setRejectingId(paper.id);
                           setRejectReason("");
                         }}
-                        className="h-10 text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 sm:ml-1 sm:h-8 dark:hover:bg-rose-950/30"
+                        className="h-10 text-xs text-slate-500 hover:text-destructive hover:bg-destructive/15 sm:ml-1 sm:h-8 dark:hover:bg-destructive/15"
                       >
                         Revoke Approval
                       </Button>
@@ -558,8 +558,8 @@ export function AdminPapersPage() {
                           className={cn(
                             "text-[11px] px-2.5 py-1 rounded-lg border transition-colors text-left",
                             rejectReason === preset
-                              ? "bg-rose-600 text-white border-rose-600 font-bold"
-                              : "bg-white dark:bg-zinc-900 border-rose-200/60 dark:border-rose-900/40 text-slate-700 dark:text-slate-300 hover:bg-rose-100/50"
+                              ? "bg-destructive text-destructive-foreground border-destructive font-bold"
+                              : "bg-white dark:bg-zinc-900 border-destructive/30 dark:border-destructive/30 text-slate-700 dark:text-slate-300 hover:bg-destructive/15"
                           )}
                         >
                           {preset}
@@ -580,7 +580,7 @@ export function AdminPapersPage() {
                         size="sm"
                         disabled={isUpdating || rejectReason.trim().length < 5}
                         onClick={() => updateStatus(paper.id, "rejected", rejectReason.trim())}
-                        className="h-11 shrink-0 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white sm:h-8"
+                        className="h-11 shrink-0 text-xs font-bold bg-destructive hover:bg-destructive/90 text-destructive-foreground sm:h-8"
                       >
                         {isUpdating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Confirm Reject"}
                       </Button>
@@ -603,7 +603,7 @@ export function AdminPapersPage() {
                 className={cn(
                   "px-5 py-2.5 rounded-full text-sm font-bold transition-all flex items-center gap-2",
                   activeTab === "normal"
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/20"
                     : "bg-white dark:bg-[#11161F] border border-slate-200/80 dark:border-zinc-800/80 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-zinc-700"
                 )}
               >
@@ -618,7 +618,7 @@ export function AdminPapersPage() {
                 className={cn(
                   "px-5 py-2.5 rounded-full text-sm font-bold transition-all flex items-center gap-2",
                   activeTab === "pdf"
-                    ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/20"
                     : "bg-white dark:bg-[#11161F] border border-slate-200/80 dark:border-zinc-800/80 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-zinc-700"
                 )}
               >

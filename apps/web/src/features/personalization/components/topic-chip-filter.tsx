@@ -35,7 +35,7 @@ export function TopicChipFilter({ topics, selected, onSelect }: TopicChipFilterP
       const active = selectedKey === normalizeTopic(topic);
       return <button key={topic} type="button" aria-pressed={active} onClick={() => onSelect(active ? null : topic)}
         className={cn("inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          active ? "border-2 border-blue-700 bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200" : "text-muted-foreground hover:border-blue-300 hover:text-foreground")}>
+          active ? "border-2 border-primary bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary" : "text-muted-foreground hover:border-primary/30 hover:text-foreground")}>
         {active ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : null}{topic}
       </button>;
     })}

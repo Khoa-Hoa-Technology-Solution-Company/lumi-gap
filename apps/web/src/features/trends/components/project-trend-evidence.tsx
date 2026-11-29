@@ -61,7 +61,7 @@ export function ProjectTrendEvidence({ projectId, currentUserId, ownerId }: { pr
               {snapshot.note && <p className="mt-1 text-sm text-foreground/80">{snapshot.note}</p>}
             </div>
             {(snapshot.createdById === currentUserId || ownerId === currentUserId) && (
-              <button type="button" className="self-start rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-red-600 sm:self-center" aria-label={t("Remove trend evidence")} disabled={remove.isPending} onClick={() => void onRemove(snapshot.id, snapshot.topic)}>
+              <button type="button" className="self-start rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive sm:self-center" aria-label={t("Remove trend evidence")} disabled={remove.isPending} onClick={() => void onRemove(snapshot.id, snapshot.topic)}>
                 <Trash2 className="h-4 w-4" />
               </button>
             )}

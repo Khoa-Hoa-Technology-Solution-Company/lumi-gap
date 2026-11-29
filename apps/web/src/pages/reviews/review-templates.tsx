@@ -298,7 +298,7 @@ export function ReviewTemplatesPage() {
             return (
               <section key={source} className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <h2 className="text-sm font-semibold text-foreground">{t(`reviewTemplates.source.${source}`)}</h2>
                     <Badge variant="secondary" className="text-[11px] tabular-nums">
                       {rows.length}

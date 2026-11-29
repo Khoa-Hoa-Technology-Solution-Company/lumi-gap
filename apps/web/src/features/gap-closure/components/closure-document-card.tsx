@@ -235,7 +235,7 @@ export function ClosureDocumentCard({ checkId, doc, facets, queries, canReview }
                         key={`${index}-${sentence.slice(0, 16)}`}
                         type="button"
                         onClick={() => setQuote(sentence)}
-                        className={cn("mr-1 inline rounded px-0.5 text-left hover:bg-cyan-100 dark:hover:bg-cyan-900/40", quote.trim() === sentence && "bg-cyan-100 dark:bg-cyan-900/40")}
+                        className={cn("mr-1 inline rounded px-0.5 text-left hover:bg-primary/15 dark:hover:bg-primary/15", quote.trim() === sentence && "bg-primary/10 dark:bg-primary/20")}
                       >
                         {sentence}
                       </button>

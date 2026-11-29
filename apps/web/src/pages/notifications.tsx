@@ -95,8 +95,8 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                 onClick={() => setActiveTab("all")}
                 className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm transition-colors ${
                   activeTab === "all"
-                    ? "bg-blue-800 text-white font-bold"
-                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+                    ? "bg-primary text-primary-foreground font-bold"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-primary/90 font-medium"
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -116,8 +116,8 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                 onClick={() => setActiveTab("papers")}
                 className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm transition-colors ${
                   activeTab === "papers"
-                    ? "bg-blue-800 text-white font-bold"
-                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+                    ? "bg-primary text-primary-foreground font-bold"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-primary/90 font-medium"
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -137,8 +137,8 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                 onClick={() => setActiveTab("system")}
                 className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm transition-colors ${
                   activeTab === "system"
-                    ? "bg-blue-800 text-white font-bold"
-                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+                    ? "bg-primary text-primary-foreground font-bold"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-primary/90 font-medium"
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -178,7 +178,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                 size="sm"
                 loading={markAllReadMutation.isPending}
                 onClick={handleMarkAllRead}
-                className="h-8 text-xs font-semibold text-blue-700 dark:text-blue-400"
+                className="h-8 text-xs font-semibold text-primary dark:text-primary"
               >
                 {t("Mark all as read")}
               </Button>
@@ -211,7 +211,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                     className={`w-full text-left border rounded-xl p-5 relative cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:border-slate-300 dark:hover:border-zinc-700 ${
                       item.isRead
                         ? "bg-white dark:bg-[#121212] border-slate-200 dark:border-slate-800"
-                        : "bg-[#f0f4ff] dark:bg-blue-900/10 border-blue-200 dark:border-blue-800/50"
+                        : "bg-[#f0f4ff] dark:bg-primary/20 border-primary/30 dark:border-primary/30"
                     }`}
                   >
                     <div className="flex gap-4">

@@ -2227,7 +2227,7 @@ export function ReviewWorkspacePage() {
                             <section className="rw-card p-4 space-y-3">
                               <div className="flex items-start justify-between gap-3 flex-wrap">
                                 <div>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                     <h2 className="text-sm font-semibold text-foreground">
                                       {t("reviewWorkspace.revisions.currentTitle")}
                                     </h2>
@@ -2424,7 +2424,7 @@ export function ReviewWorkspacePage() {
                               <section className="rw-card p-4 space-y-2.5">
                                 <div className="flex items-start justify-between gap-2 flex-wrap">
                                   <div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                       <h3 className="text-sm font-semibold text-foreground">
                                         {t("reviewWorkspace.revisions.previousTitle")}
                                       </h3>

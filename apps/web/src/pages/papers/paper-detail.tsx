@@ -507,7 +507,7 @@ export function PaperDetailPage() {
                     <button
                       type="button"
                       onClick={() => setShowAllAuthors((v) => !v)}
-                      className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-800 dark:text-slate-300 dark:hover:border-blue-900/60 dark:hover:bg-blue-950/20 dark:hover:text-blue-300 min-h-[36px]"
+                      className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 transition-colors hover:border-primary/30 hover:bg-primary/15 hover:text-primary dark:border-slate-800 dark:text-slate-300 dark:hover:border-primary/30 dark:hover:bg-primary/15 dark:hover:text-primary min-h-[36px]"
                     >
                       {showAllAuthors ? "Show fewer authors" : `Show all ${paper.authors.length} authors`}
                     </button>
@@ -522,7 +522,7 @@ export function PaperDetailPage() {
                 {showReadPdfAction ? (
                   <Button
                     data-testid="paper-pdf-action"
-                    className="bg-blue-800 hover:bg-blue-900 text-white font-bold h-11 px-5 gap-2 rounded-xl min-h-[44px]"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-11 px-5 gap-2 rounded-xl min-h-[44px]"
                     onClick={handleDownloadPdf}
                     disabled={downloading}
                   >
@@ -596,7 +596,7 @@ export function PaperDetailPage() {
                 {currentUser && (
                   <Button
                     variant="outline"
-                    className="h-11 px-4 gap-2 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 font-bold rounded-xl min-h-[44px]"
+                    className="h-11 px-4 gap-2 text-primary dark:text-primary border-primary/30 dark:border-primary/30 hover:bg-primary/15 dark:hover:bg-primary/15 font-bold rounded-xl min-h-[44px]"
                     onClick={() => setCompareOpen(true)}
                   >
                     <Scale className="w-4 h-4" /> Compare
@@ -609,8 +609,8 @@ export function PaperDetailPage() {
                     variant={showTranslation ? "default" : "outline"}
                     className={`h-11 px-4 gap-2 font-bold rounded-xl min-h-[44px] ${
                       showTranslation
-                        ? "bg-blue-600 hover:bg-blue-700 text-white border-blue-600"
-                        : "text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/50 hover:bg-blue-50 dark:hover:bg-blue-950/20"
+                        ? "bg-primary hover:bg-primary/90 text-primary-foreground border-primary"
+                        : "text-primary-foreground dark:text-primary border-primary/30 dark:border-primary/30 hover:bg-primary/15 dark:hover:bg-primary/15"
                     }`}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -702,7 +702,7 @@ export function PaperDetailPage() {
                               setTranslatePopoverOpen(false);
                             }}
                             disabled={translatePaper.isPending}
-                            className="w-full h-8 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white border-0 shadow-sm transition-all active:scale-95 disabled:opacity-50"
+                            className="w-full h-8 text-xs font-bold rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground border-0 shadow-sm transition-all active:scale-95 disabled:opacity-50"
                           >
                             {translatePaper.isPending ? (
                               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -810,7 +810,7 @@ export function PaperDetailPage() {
                   </div>
                   <Button
                     onClick={handleDownloadPdf}
-                    className="h-10 gap-2 rounded-lg bg-indigo-600 px-5 font-bold text-white hover:bg-indigo-700 min-h-[44px]"
+                    className="h-10 gap-2 rounded-lg bg-primary px-5 font-bold text-primary-foreground hover:bg-primary/90 min-h-[44px]"
                   >
                     <FileText className="h-4 w-4" />
                     Read PDF
@@ -852,7 +852,7 @@ export function PaperDetailPage() {
                   <div className="flex flex-wrap gap-3">
                     {paper.paperStatus === "rejected" && isRequester && (
                       <Link to={`/settings/submit-paper?edit=${id}`}>
-                        <Button className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]">
+                        <Button className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]">
                           <Edit className="w-4 h-4" />
                           Edit & Resubmit
                         </Button>
@@ -863,7 +863,7 @@ export function PaperDetailPage() {
                       <Button
                         onClick={handleDownloadPdf}
                         disabled={downloading}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]"
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]"
                       >
                         {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                         Download PDF
@@ -884,7 +884,7 @@ export function PaperDetailPage() {
                           variant="outline"
                           onClick={handleRejectPdf}
                           disabled={rejecting}
-                          className="text-red-600 hover:bg-red-50 border-red-200 dark:border-red-900/50 dark:hover:bg-red-950/20 font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]"
+                          className="text-destructive hover:bg-destructive/15 border-destructive/30 dark:border-destructive/30 dark:hover:bg-destructive/15 font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]"
                         >
                           {rejecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
                           Reject PDF
@@ -897,7 +897,7 @@ export function PaperDetailPage() {
                         variant="outline"
                         onClick={handleDeletePdf}
                         disabled={deletingPdf}
-                        className="text-red-600 border-red-200 dark:border-red-900/50 dark:hover:bg-red-950/20 font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]"
+                        className="text-destructive border-destructive/30 dark:border-destructive/30 dark:hover:bg-destructive/15 font-bold h-10 px-5 gap-2 rounded-lg min-h-[44px]"
                       >
                         {deletingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                         Delete PDF
