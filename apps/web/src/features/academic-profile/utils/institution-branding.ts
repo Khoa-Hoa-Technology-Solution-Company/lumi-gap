@@ -21,6 +21,8 @@ export interface InstitutionBrand {
   institutionIds: readonly string[];
   /** Bare ROR ids (no https://ror.org/ prefix). */
   rorIds: readonly string[];
+  /** Tailwind surface, border and hover styles for the institution chip. */
+  chipClassName: string;
   /** Tailwind text colours with AA contrast on light and dark surfaces. */
   nameClassName: string;
 }
