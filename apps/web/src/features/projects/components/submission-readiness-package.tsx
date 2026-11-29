@@ -378,7 +378,7 @@ export function SubmissionReadinessPackage({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-xs h-8 text-rose-600 border-rose-300 hover:bg-rose-50"
+                  className="text-xs h-8 text-destructive border-destructive/30 hover:bg-destructive/15"
                   onClick={() => setShowDisputeDialog("authorship")}
                 >
                   <AlertCircle className="h-3.5 w-3.5 mr-1" />

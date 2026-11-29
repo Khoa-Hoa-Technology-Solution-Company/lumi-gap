@@ -3,7 +3,7 @@ import { ResearchAttribution } from "./research-attribution";
 import { ScreeningStatus } from "./screening-common";
 import { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List } from "lucide-react";
+import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List, ChevronRight, ChevronLeft } from "lucide-react";
 import type { ScreeningPaperRow, ScreeningBoard } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -570,12 +570,12 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       </div>
       {!focused ? focus.isError ? <ScreeningError error={focus.error} retry={() => void focus.refetch()} /> : focus.isLoading || data.isLoading ? <WorkspaceLoading /> : <p>Không tìm thấy bài trong dự án. Thư viện có thể vừa thay đổi.</p> : <>
         <nav className="paper-reading-navigation" aria-label="Chuyển bài báo">
-          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === 0 && page === 1)} onClick={() => void navigatePaper(-1)}>← Bài trước</Button>
+          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === 0 && page === 1)} onClick={() => void navigatePaper(-1)}><ChevronLeft className="h-4 w-4" aria-hidden="true" /> Bài trước</Button>
           <span className="paper-reading-counter">
             {position >= 0 ? `${(page - 1) * 12 + position + 1} / ${board?.total ?? 0} bài` : "Bài đang mở"}
             <kbd className="paper-nav-hint" title="Dùng phím mũi tên Trái / Phải để chuyển bài nhanh">← / →</kbd>
           </span>
-          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === (board?.items.length ?? 0) - 1 && !board?.hasNext)} onClick={() => void navigatePaper(1)}>Bài tiếp →</Button>
+          <Button size="sm" variant="outline" disabled={navigating || position < 0 || (position === (board?.items.length ?? 0) - 1 && !board?.hasNext)} onClick={() => void navigatePaper(1)}>Bài tiếp <ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
         </nav>
         <ScreeningError error={navigationError} />
         <ScreeningPaperDetail settings={board?.settings} collaborative={board?.settings.reviewMode === "COLLABORATIVE"} key={`detail-${focused.paperId}`} projectId={projectId} paper={focused} people={board?.people ?? []} readOnly={readOnly} />

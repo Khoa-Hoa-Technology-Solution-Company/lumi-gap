@@ -369,7 +369,7 @@ function CommunityRatingsCard({
                           type="button"
                           onClick={() => handleDeleteReview(r.id)}
                           disabled={deletingReviewId === r.id}
-                          className="ml-1 rounded p-1 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+                          className="ml-1 rounded p-1 text-destructive transition-colors hover:bg-destructive/15 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-destructive/15"
                           aria-label="Delete your review"
                           title="Delete your review"
                         >
@@ -440,7 +440,7 @@ function CommunityRatingsCard({
                       type="submit"
                       disabled={submitting}
                       size="sm"
-                      className="h-7 text-xs font-bold bg-blue-600 text-white hover:bg-blue-700"
+                      className="h-7 text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
                     >
                       {submitting ? "Submitting..." : "Submit"}
                     </Button>

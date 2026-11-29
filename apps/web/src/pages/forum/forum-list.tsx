@@ -269,7 +269,7 @@ export function ForumListPage() {
               {type ? <FilterChip label={t(TYPES.find((item) => item.value === type)?.label ?? type)} onClear={() => setParam("type")} /> : null}
               {tag ? <FilterChip label={`#${tag}`} onClear={() => setParam("tag")} /> : null}
               {linkedResearchGapId ? <FilterChip label={t("Linked research gap")} onClear={() => setParam("linkedResearchGapId")} /> : null}
-              <button type="button" onClick={clearFilters} className="ml-auto font-medium text-blue-700 hover:underline dark:text-blue-300">{t("Clear filters")}</button>
+              <button type="button" onClick={clearFilters} className="ml-auto font-medium text-primary hover:underline dark:text-primary">{t("Clear filters")}</button>
             </div>
           ) : null}
 

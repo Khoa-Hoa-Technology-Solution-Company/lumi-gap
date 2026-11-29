@@ -115,7 +115,7 @@ export function ProfileAvatarDialog({ open, currentAvatar, onOpenChange }: { ope
         {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{error}</p>}
       </div>
       <DialogFooter className="gap-2">
-        {currentAvatar && <Button type="button" variant="outline" className="mr-auto gap-2 text-red-700" disabled={remove.isPending || upload.isPending} onClick={removeCurrent}><ImageMinus className="h-4 w-4" />Remove photo</Button>}
+        {currentAvatar && <Button type="button" variant="outline" className="mr-auto gap-2 text-destructive" disabled={remove.isPending || upload.isPending} onClick={removeCurrent}><ImageMinus className="h-4 w-4" />Remove photo</Button>}
         <Button type="button" variant="ghost" onClick={() => close(false)}>Cancel</Button>
         <Button type="button" disabled={!file || upload.isPending || remove.isPending} onClick={save}>{upload.isPending ? "Saving…" : "Save photo"}</Button>
       </DialogFooter>

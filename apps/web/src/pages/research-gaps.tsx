@@ -658,7 +658,7 @@ export function ResearchGapsPage() {
                       type="button"
                       size="icon"
                       variant="outline"
-                      className="h-8 w-8 rounded-lg border-slate-200 bg-white text-slate-500 hover:text-cyan-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400"
+                      className="h-8 w-8 rounded-lg border-slate-200 bg-white text-slate-500 hover:text-primary dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400"
                       onClick={() => toggleGapGroup(group.id)}
                       title={isExpanded ? t("Collapse") : t("Expand")}
                     >

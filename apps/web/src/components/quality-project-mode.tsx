@@ -160,7 +160,7 @@ function QualityProjectBody({ paperId, projectId, language, enabled, inProject, 
   };
 
   return <div className="space-y-4" aria-busy={busy || loading}>
-    <Button type="button" onClick={() => void evaluate()} disabled={busy || loading || !enabled} variant="outline" className="min-h-11 w-full gap-2 border-indigo-200 text-sm font-semibold text-indigo-700 dark:border-indigo-900 dark:text-indigo-300 sm:w-auto">
+    <Button type="button" onClick={() => void evaluate()} disabled={busy || loading || !enabled} variant="outline" className="min-h-11 w-full gap-2 border-primary/30 text-sm font-semibold text-primary dark:border-primary/30 dark:text-primary sm:w-auto">
       {busy && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{busy ? t("Evaluating...") : result ? t("Re-evaluate") : t("Evaluate for this project")}
     </Button>
     {loading && <p role="status" className="text-sm text-slate-500">{t("Loading saved assessment...")}</p>}

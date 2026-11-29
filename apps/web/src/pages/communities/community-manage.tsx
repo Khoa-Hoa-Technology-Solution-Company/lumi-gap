@@ -61,8 +61,8 @@ export function CommunityManagePage() {
       <p className="mt-2 text-sm text-muted-foreground">{t("Manage membership and community settings within your permission scope.")}</p>
     </header>
     <nav className="mt-5 flex gap-1 overflow-x-auto border-b" aria-label={t("Community management sections")}>
-      {tabs.map(({ value, label, icon: Icon }) => <button key={value} type="button" onClick={() => setTab(value)}
-        className={cn("inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium", tab === value ? "border-blue-700 text-blue-700" : "border-transparent text-muted-foreground hover:text-foreground")}>
+      {tabs.map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-current={tab === value ? "page" : undefined} onClick={() => setTab(value)}
+        className={cn("inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium", tab === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
         <Icon className="h-4 w-4" />{t(label)}
       </button>)}
     </nav>
@@ -261,7 +261,7 @@ function MemberRow({ member, busy, canManageStaff, onChange, onDialog }: { membe
       {member.status === "banned"
         ? <Button size="sm" variant="outline" className="min-h-11" disabled={busy} onClick={() => onDialog({ kind: "restore", member })}>{t("Restore access")}</Button>
         : <>
-          <Button size="sm" variant="ghost" className="min-h-11 text-red-600" disabled={busy} onClick={() => onDialog({ kind: "ban", member })}>{t("Ban member")}</Button>
+          <Button size="sm" variant="ghost" className="min-h-11 text-destructive" disabled={busy} onClick={() => onDialog({ kind: "ban", member })}>{t("Ban member")}</Button>
           {member.status === "active" ? <Button size="sm" variant="outline" className="min-h-11" disabled={busy} onClick={() => onDialog({ kind: "restrict", member })}>{t("Restrict")}</Button> : null}
         </>}
       {canManageStaff && member.status === "active" ? <Button size="sm" variant="outline" className="min-h-11" disabled={busy} onClick={() => onChange(member.user.id, { role: member.role === "moderator" ? "member" : "moderator" })}>{t(member.role === "moderator" ? "Remove moderator" : "Make moderator")}</Button> : null}

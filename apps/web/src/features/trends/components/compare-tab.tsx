@@ -394,7 +394,7 @@ export function CompareTab({
               variant="default"
               size="sm"
               onClick={() => setActiveTab("dataset")}
-              className="text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700"
+              className="text-xs font-bold rounded-xl bg-primary hover:bg-primary/90"
             >
               Go to Data Scope
             </Button>
@@ -463,7 +463,7 @@ export function CompareTab({
               variant="outline"
               size="sm"
               onClick={() => navigate(buildScopedUrl("/home", { q: debouncedSearchTerm }))}
-              className="text-xs font-bold rounded-lg border-blue-200 hover:bg-blue-50 text-blue-700 dark:border-blue-900/30 dark:hover:bg-blue-950/20 dark:text-blue-400 flex items-center gap-1.5 mx-auto"
+              className="text-xs font-bold rounded-lg border-primary/30 hover:bg-primary/15 text-primary dark:border-primary/30 dark:hover:bg-primary/15 dark:text-primary flex items-center gap-1.5 mx-auto"
             >
               <Search className="w-3.5 h-3.5" /> Search scoped papers
             </Button>
@@ -485,7 +485,7 @@ export function CompareTab({
               variant="outline"
               size="sm"
               onClick={() => navigate(buildScopedUrl("/home", { q: debouncedSearchTerm || searchTerm }))}
-              className="text-xs font-bold rounded-lg border-blue-200 hover:bg-blue-50 text-blue-700 dark:border-blue-900/30 dark:hover:bg-blue-950/20 dark:text-blue-400 flex items-center gap-1.5 mx-auto"
+              className="text-xs font-bold rounded-lg border-primary/30 hover:bg-primary/15 text-primary dark:border-primary/30 dark:hover:bg-primary/15 dark:text-primary flex items-center gap-1.5 mx-auto"
             >
               <Search className="w-3.5 h-3.5" /> Search scoped papers for "{debouncedSearchTerm || searchTerm}"
             </Button>
@@ -519,8 +519,8 @@ export function CompareTab({
                     title={!isSelected && isMaxSelected ? "Max 5 topics selected" : undefined}
                     className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all duration-155 border flex flex-col items-start text-left active:scale-95 ${
                       isSelected
-                        ? "bg-blue-600 border-blue-600 text-white font-extrabold shadow-md hover:bg-blue-700"
-                        : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        ? "bg-primary border-primary text-primary-foreground font-extrabold shadow-md hover:bg-primary/90"
+                        : "bg-white dark:bg-primary border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
                     }`}
                   >
                     <span className="capitalize font-bold">{t.topic}</span>
@@ -543,7 +543,7 @@ export function CompareTab({
                 <button
                   type="button"
                   onClick={() => setShowAllCandidates(prev => !prev)}
-                  className="text-xs font-extrabold text-blue-600 dark:text-blue-450 hover:underline flex items-center gap-1"
+                  className="text-xs font-extrabold text-primary dark:text-primary hover:underline flex items-center gap-1"
                 >
                   {showAllCandidates ? "Show fewer topics" : `Show ${Math.min(totalCandidateCount, 40)} scoped topic candidates`}
                 </button>
@@ -611,7 +611,7 @@ export function CompareTab({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8.5 w-fit text-xs font-bold gap-1.5 rounded-xl border-blue-200 hover:bg-blue-50/50 dark:border-blue-900/30 dark:hover:bg-blue-950/20 text-blue-700 dark:text-blue-400"
+                    className="h-8.5 w-fit text-xs font-bold gap-1.5 rounded-xl border-primary/30 hover:bg-primary/15 dark:border-primary/30 dark:hover:bg-primary/15 text-primary dark:text-primary"
                     onClick={() => {
                       setSelectedTopics(rec.topics);
                       setTimeout(scrollToCompareSection, 100);
@@ -652,7 +652,7 @@ export function CompareTab({
                   type="button"
                   onClick={() => setSelectedTopics(prev => prev.filter(x => x !== topic))}
                   aria-label={`Remove topic ${topic}`}
-                  className="p-0.5 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-full text-blue-400 hover:text-blue-700 transition-colors shrink-0"
+                  className="p-0.5 hover:bg-primary/15 dark:hover:bg-primary/15 rounded-full text-primary hover:text-primary transition-colors shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -758,7 +758,7 @@ export function CompareTab({
                   onClick={() => setMetricMode("papers")}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
                     metricMode === "papers"
-                      ? "bg-blue-600 text-white shadow-sm"
+                      ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
@@ -770,7 +770,7 @@ export function CompareTab({
                     onClick={() => setMetricMode("pp_top10")}
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
                       metricMode === "pp_top10"
-                        ? "bg-blue-600 text-white shadow-sm"
+                        ? "bg-primary text-primary-foreground shadow-sm"
                         : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
@@ -783,7 +783,7 @@ export function CompareTab({
                       onClick={() => setMetricMode("citations")}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
                         metricMode === "citations"
-                          ? "bg-blue-600 text-white shadow-sm"
+                          ? "bg-primary text-primary-foreground shadow-sm"
                           : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
@@ -794,7 +794,7 @@ export function CompareTab({
                       onClick={() => setMetricMode("avg_citations")}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
                         metricMode === "avg_citations"
-                          ? "bg-blue-600 text-white shadow-sm"
+                          ? "bg-primary text-primary-foreground shadow-sm"
                           : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
@@ -944,7 +944,7 @@ export function CompareTab({
                                   type="button"
                                   onClick={() => navigate(buildScopedUrl("/home", { q: t.topic }))}
                                   aria-label={`Search scoped papers for topic ${t.topic}`}
-                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-450 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
+                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-450 hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
                                 >
                                   <Search className="w-4 h-4" />
                                 </button>
@@ -964,7 +964,7 @@ export function CompareTab({
                                     query: `Analyze research trends, research gaps, and future directions within ${t.topic}.`,
                                   }))}
                                   aria-label={`Generate scoped report for topic ${t.topic}`}
-                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-455 hover:text-purple-650 dark:hover:text-purple-400 hover:bg-purple-50/50 dark:hover:bg-purple-950/20 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
+                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-455 hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
                                 >
                                   <FileText className="w-4 h-4" />
                                 </button>
@@ -983,7 +983,7 @@ export function CompareTab({
                                     setActiveTab?.("ai");
                                   }}
                                   aria-label={`Explain trend with AI for topic ${t.topic}`}
-                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-450 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
+                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-450 hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
                                 >
                                   <Sparkles className="w-4 h-4" />
                                 </button>

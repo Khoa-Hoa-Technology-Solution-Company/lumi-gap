@@ -26,7 +26,8 @@ Project hỗ trợ **cả light + dark mode** (toggle qua `next-themes`). Mỗi 
 Web dùng ngôn ngữ **LumiGlass**, lấy cảm hứng từ Liquid Glass của iOS 26. Kế hoạch và lý do: [docs/design/liquid-glass-plan.md](design/liquid-glass-plan.md); concept chạy được: [docs/design/liquid-glass-concept.html](design/liquid-glass-concept.html).
 
 **Nguyên tắc lớp:**
-- **Lớp điều hướng = kính** (`glass`, `glass-strong`): header, sidebar, menu, dialog, sheet, toast, segmented control.
+- **Lớp điều hướng = kính** (`glass`, `glass-strong`): header, sidebar, toast, segmented control.
+- **Lớp nổi trên nội dung = kính gần đặc** (`glass-overlay`, `--overlay-bg` 97%/96%): dropdown, menu điện thoại, dialog, sheet. Một lớp kính nằm *trong* lớp kính khác (menu điện thoại trong header) không thể làm mờ trang phía sau, nên các lớp này phải gần đặc để chữ bên dưới không lộ ra. Menu điện thoại dùng nền đặc `bg-popover`, có lớp tối phía sau (bấm để đóng), Esc để đóng và khóa cuộn trang.
 - **Lớp nội dung = gần đặc** (`glass-content`, `--content-bg`, độ đục 88%): card bài báo, bảng, editor, PDF, biểu đồ. Không đặt chữ dài trực tiếp lên kính.
 - Nền app là **ambient wallpaper** (`components/layout/ambient-background.tsx`): vài quầng màu xanh, tím, ngọc chuyển động chậm, để kính có thứ phía sau mà làm mờ.
 - Khi trình duyệt không hỗ trợ `backdrop-filter`, hoặc người dùng bật `prefers-reduced-transparency`, kính tự chuyển về nền đặc.
@@ -291,6 +292,19 @@ Logout          log-out
 ```
 
 Rule: **icon size = font size × 1**. body text 16px → icon 16px (h-4 w-4).
+
+**Không dùng ký tự thay icon** (✕, ➔, ←, ↗, ⚙, 💡, 📄, ★, ↑/↓): luôn dùng icon `lucide-react` với `aria-hidden="true"`. Ngoại lệ là nội dung chứ không phải icon: emoji phản ứng của diễn đàn, gợi ý phím (`← / →`) và mũi tên dữ liệu "A → B". `<details>/<summary>` tự có chevron xoay theo theme (`globals.css`); bỏ bằng `data-marker="none"`.
+
+### 9.1. Nút bấm theo theme
+
+Nút chỉ dùng token theme, không tự đặt màu Tailwind (`bg-blue-600`, `bg-indigo-600`, gradient cyan/tím, `bg-slate-900`, `bg-foreground`...):
+- Hành động chính: `<Button>` mặc định (`bg-primary text-primary-foreground`).
+- Trạng thái chọn / nhấn nhẹ: `bg-primary/10 text-primary`, hover `bg-primary/15`.
+- Hành động xóa / nguy hiểm: `variant="destructive"` hoặc `bg-destructive/10 text-destructive`.
+- Màu ngữ nghĩa thành công / cảnh báo (emerald, amber) được giữ.
+- Nút viết bằng CSS riêng của feature dùng `hsl(var(--primary))`, `hsl(var(--primary-foreground))`.
+
+Codemod để đồng bộ lại khi có code mới: `node apps/web/scripts/codemods/lumiglass-buttons.mjs` (TSX) và `python apps/web/scripts/codemods/lumiglass-css-buttons.py` (CSS). Cả hai chạy lại nhiều lần vẫn cho cùng kết quả.
 
 ---
 

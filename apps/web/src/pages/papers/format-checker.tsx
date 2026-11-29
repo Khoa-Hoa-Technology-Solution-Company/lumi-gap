@@ -64,7 +64,7 @@ export function FormatCheckerPage() {
     <div className="container mx-auto px-4 py-8 max-w-7xl">
       {/* Header */}
       <div className="mb-8 border-b pb-6">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
             Kiểm tra chuẩn định dạng bài báo (Format Checker)
           </h1>

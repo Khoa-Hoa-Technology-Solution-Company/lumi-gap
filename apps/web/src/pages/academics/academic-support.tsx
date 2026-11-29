@@ -2276,7 +2276,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
                 type="button"
                 onClick={() => setHistoryFilter(opt.key)}
                 className={`rounded-md px-2.5 py-1 font-medium transition-colors border ${historyFilter === opt.key
-                  ? "bg-foreground text-background border-foreground"
+                  ? "bg-primary text-primary-foreground border-primary"
                   : "bg-background text-muted-foreground border-border/80 hover:text-foreground"
                   }`}
               >

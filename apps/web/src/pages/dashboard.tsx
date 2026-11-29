@@ -195,7 +195,7 @@ export function DashboardPage() {
             <p className="text-sm text-slate-500 mb-4">No recent searches logged yet. Start exploring now!</p>
             <Button
               onClick={() => navigate("/home")}
-              className="bg-blue-700 hover:bg-blue-800 text-white rounded-full font-bold shadow-sm"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-full font-bold shadow-sm"
             >
               Start Searching
             </Button>
@@ -238,14 +238,14 @@ export function DashboardPage() {
                           <button
                             type="button"
                             onClick={() => navigate(buildSearchTarget(h.query))}
-                            className="text-xs font-extrabold text-blue-700 dark:text-blue-400 hover:underline"
+                            className="text-xs font-extrabold text-primary dark:text-primary hover:underline"
                           >
                             Run
                           </button>
                           <button
                             type="button"
                             onClick={() => navigate(`/reports?create=true&query=${encodeURIComponent(h.query)}`)}
-                            className="text-xs font-extrabold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline"
+                            className="text-xs font-extrabold text-slate-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary hover:underline"
                           >
                             Report
                           </button>

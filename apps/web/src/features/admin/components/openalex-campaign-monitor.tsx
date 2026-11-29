@@ -166,7 +166,7 @@ export function OpenAlexCampaignMonitor({
                 </Button>
               )}
               {!TERMINAL_STATES.has(campaign.state) && (
-                <Button variant="outline" size="sm" disabled={pendingAction || detailUnavailable} className="text-red-600" onClick={() => setConfirmingCancel(true)}>
+                <Button variant="outline" size="sm" disabled={pendingAction || detailUnavailable} className="text-destructive" onClick={() => setConfirmingCancel(true)}>
                   <Ban className="mr-2 h-3.5 w-3.5" /> Cancel
                 </Button>
               )}

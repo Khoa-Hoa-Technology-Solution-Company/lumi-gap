@@ -427,7 +427,7 @@ export function AdminLayout() {
             type="button"
             onClick={() => logout.mutate()}
             disabled={logout.isPending}
-            className="flex w-full min-h-9 items-center justify-center gap-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 transition-colors hover:border-rose-500/40 hover:bg-rose-500/20 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full min-h-9 items-center justify-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive/15 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-60"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{logout.isPending ? (isVi ? "Đang đăng xuất…" : "Logging out…") : (isVi ? "Đăng xuất" : "Log Out")}</span>
@@ -496,7 +496,7 @@ export function AdminLayout() {
                 <button
                   type="button"
                   aria-label={isVi ? "Tài khoản quản trị" : "Admin account menu"}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs ring-1 ring-slate-200 dark:ring-slate-700 hover:ring-blue-500 transition-all"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs ring-1 ring-slate-200 dark:ring-slate-700 hover:ring-ring transition-all"
                 >
                   {userInitial}
                 </button>

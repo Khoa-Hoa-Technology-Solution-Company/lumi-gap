@@ -43,7 +43,7 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
   return <div className="project-members-card rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-6 shadow-xs space-y-6" data-no-i18n>
     <header className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-border/60">
       <div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <h3 className="text-lg font-bold text-foreground">{t("Project Members")}</h3>
           <Badge variant="secondary" className="font-semibold text-xs py-0.5 px-2 bg-muted/80">
             {members.length}

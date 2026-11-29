@@ -45,10 +45,10 @@ export function VerdictFilterChips({
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(option.id)}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
               selected
-                ? "border-blue-800/10 bg-blue-700 text-white"
-                : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                ? "border-primary/30 bg-primary text-primary-foreground"
+                : "border-slate-200 bg-white text-slate-600 hover:border-primary/30 hover:text-primary dark:border-slate-800 dark:bg-primary dark:text-slate-300"
             }`}
           >
             {option.label}
@@ -81,7 +81,7 @@ export function VerdictCountButton({
       type="button"
       onClick={() => onSelect(verdict)}
       aria-label={t("Show the {{count}} topics: {{verdict}}", { count: formatNumber(count), verdict: label })}
-      className={`group flex w-full flex-col items-start rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 dark:border-slate-800 dark:bg-slate-900/30 dark:hover:border-blue-800 dark:hover:bg-blue-950/20 ${className}`}
+      className={`group flex w-full flex-col items-start rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2 text-left transition-colors hover:border-primary/30 hover:bg-primary/15 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring dark:border-slate-800 dark:bg-slate-900/30 dark:hover:border-primary/30 dark:hover:bg-primary/15 ${className}`}
     >
       <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{label}</span>
       <span className="flex w-full items-center justify-between gap-2">

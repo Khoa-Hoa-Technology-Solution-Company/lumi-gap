@@ -60,7 +60,7 @@ describe("admin communities page", () => {
     await render("/admin/community", <AdminCommunityPage />);
     expect(tabs().map((tab) => tab.textContent)).toEqual(["Communities", "Pending proposals", "Discussions"]);
     expect(container.textContent).not.toContain("Moderation Queue");
-    expect(tabs().find((tab) => tab.getAttribute("aria-selected") === "true")?.className).toContain("dark:text-blue-400");
+    expect(tabs().find((tab) => tab.getAttribute("aria-selected") === "true")?.className).toContain("dark:text-primary");
     expect(tabs().find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent).toBe("Communities");
     await act(async () => root.unmount()); root = createRoot(container);
     await render("/admin/community?tab=discussions", <AdminCommunityPage />);

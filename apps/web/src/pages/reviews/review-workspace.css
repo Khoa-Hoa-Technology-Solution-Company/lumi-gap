@@ -657,12 +657,12 @@
 .rw-severity-pill[data-tone="suggestion"] {
   border-color: rgba(2, 132, 199, 0.35);
   background: rgba(2, 132, 199, 0.12);
-  color: #0369a1;
+  color: hsl(var(--primary));
 }
 
 .dark .rw-severity-btn[data-active="true"][data-tone="suggestion"],
 .dark .rw-severity-pill[data-tone="suggestion"] {
-  color: #7dd3fc;
+  color: hsl(var(--primary));
 }
 
 .rw-item-status-pill {
@@ -686,13 +686,13 @@
 }
 
 .rw-item-status-pill[data-status="ADDRESSED"] {
-  border-color: rgba(37, 99, 235, 0.3);
-  background: rgba(37, 99, 235, 0.1);
-  color: #1d4ed8;
+  border-color: hsl(var(--primary) / 0.3);
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
 }
 
 .dark .rw-item-status-pill[data-status="ADDRESSED"] {
-  color: #93c5fd;
+  color: hsl(var(--primary));
 }
 
 .rw-item-status-pill[data-status="REOPENED"] {

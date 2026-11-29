@@ -642,7 +642,7 @@ export function CreateProjectForm({ onClose, onBusyChange }: { onClose: () => vo
               <Button
                 type="submit"
                 disabled={disabledForm}
-                className="h-11 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 font-semibold text-sm gap-2"
+                className="h-11 w-full rounded-full font-semibold text-sm gap-2"
               >
                 <span>{t("Continue to team setup")}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1026,7 +1026,7 @@ export function CreateProjectForm({ onClose, onBusyChange }: { onClose: () => vo
               <Button
                 type="submit"
                 disabled={create.isPending}
-                className="h-11 rounded-full bg-foreground text-background hover:bg-foreground/90 font-semibold text-sm gap-2"
+                className="h-11 rounded-full font-semibold text-sm gap-2"
               >
                 <span>{t(create.isPending ? "Creating…" : error ? "Retry creation" : "Create project")}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

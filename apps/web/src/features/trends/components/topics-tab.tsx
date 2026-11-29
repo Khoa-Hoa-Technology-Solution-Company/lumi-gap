@@ -248,7 +248,7 @@ export function TopicsTab({
             {strongestTopic && (
               <button
                 onClick={() => navigate(getTopicTrendTarget(strongestTopic.topic))}
-                className="mt-5 relative z-10 px-3.5 py-1.5 bg-[hsl(var(--content-bg))] hover:bg-blue-50 dark:hover:bg-slate-800 border border-blue-200/50 dark:border-blue-900/40 text-blue-700 dark:text-blue-400 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
+                className="mt-5 relative z-10 px-3.5 py-1.5 bg-[hsl(var(--content-bg))] hover:bg-primary/15 dark:hover:bg-slate-800 border border-primary/30 dark:border-primary/30 text-primary dark:text-primary rounded-xl text-[10.5px] font-extrabold flex items-center gap-1.5 self-start transition-all shadow-sm active:scale-95 group/btn"
               >
                 Open trend details
                 <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform duration-350" />
@@ -475,7 +475,7 @@ export function TopicsTab({
                                 <button
                                   type="button"
                                   onClick={() => navigate(getTopicTrendTarget(entry.topic))}
-                                  className="p-1 text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                  className="p-1 text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
                                 >
                                   <LineChart className="w-3.5 h-3.5" />
                                 </button>
@@ -489,7 +489,7 @@ export function TopicsTab({
                                 <button
                                   type="button"
                                   onClick={() => navigate(getScopedSearchTarget(entry.topic))}
-                                  className="p-1 text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                  className="p-1 text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
                                 >
                                   <Search className="w-3.5 h-3.5" />
                                 </button>
@@ -503,7 +503,7 @@ export function TopicsTab({
                                 <button
                                   type="button"
                                   onClick={() => handleCompare(entry.topic)}
-                                  className="p-1 text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                  className="p-1 text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
                                 >
                                   <GitCompare className="w-3.5 h-3.5" />
                                 </button>
@@ -517,7 +517,7 @@ export function TopicsTab({
                                 <button
                                   type="button"
                                   onClick={() => handleExplain(entry.topic)}
-                                  className="p-1 text-slate-400 hover:text-purple-750 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                  className="p-1 text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
                                 >
                                   <Sparkles className="w-3.5 h-3.5" />
                                 </button>
@@ -543,7 +543,7 @@ export function TopicsTab({
                   type="button"
                   onClick={() => void topicPages.fetchNextPage()}
                   disabled={topicPages.isFetchingNextPage}
-                  className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-bold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:opacity-60 dark:border-slate-800 dark:text-blue-400 dark:hover:bg-blue-950/20"
+                  className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-bold text-primary transition-colors hover:border-primary/30 hover:bg-primary/15 disabled:opacity-60 dark:border-slate-800 dark:text-primary dark:hover:bg-primary/15"
                 >
                   {topicPages.isFetchingNextPage ? t("Loading...") : t("Show more topics")}
                 </button>
@@ -627,7 +627,7 @@ export function TopicsTab({
                                 <button
                                   type="button"
                                   onClick={() => navigate(getScopedSearchTarget(row.keyword))}
-                                  className="p-1 text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                  className="p-1 text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
                                 >
                                   <Search className="w-3.5 h-3.5" />
                                 </button>
@@ -641,7 +641,7 @@ export function TopicsTab({
                                 <button
                                   type="button"
                                   onClick={() => navigate(getScopedReportTarget(row.keyword))}
-                                  className="p-1 text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                  className="p-1 text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
                                 >
                                   <FileText className="w-3.5 h-3.5" />
                                 </button>

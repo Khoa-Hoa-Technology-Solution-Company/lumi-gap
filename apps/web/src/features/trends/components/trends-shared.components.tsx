@@ -1,5 +1,5 @@
 import React from "react";
-import { BookOpen, X, FileText, Calendar } from "lucide-react";
+import { BookOpen, X, FileText, Calendar, ArrowRight } from "lucide-react";
 import type { RisingKeyword, TrendFacetBucket, TrendingTopic } from "@trend/shared-types";
 import { TrendVerdictBadge } from "./trend-verdict-badge";
 import { formatNumber } from "@/utils";
@@ -257,7 +257,7 @@ export function InsightCard({
             className={`ml-auto flex items-center gap-1 whitespace-nowrap text-xs font-extrabold transition-colors hover:underline ${variantStyles.btn}`}
           >
             <span>{t(actionLabel)}</span>
-            <span className="group-hover:translate-x-0.5 transition-transform">➔</span>
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </button>
         ) : null}
       </div>
@@ -275,7 +275,7 @@ export function FilterChip({ label, onRemove }: { label: string; onRemove: () =>
         onClick={onRemove}
         className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 ml-0.5 font-bold"
       >
-        ✕
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
     </span>
   );

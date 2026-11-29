@@ -89,7 +89,7 @@ describe("community detail page", () => {
     await render("/communities/machine-learning", <CommunityDetailPage />, "/communities/:slug");
     expect(mocks.posts).toHaveBeenCalledWith(expect.objectContaining({ researchCommunityId: "community-1" }));
     expect(tabLabels("Community views")).toEqual(["Discussions", "Members", "About"]);
-    expect(container.querySelector('nav[aria-label="Community views"] button.text-blue-700')?.textContent).toBe("Discussions");
+    expect(container.querySelector('nav[aria-label="Community views"] button[aria-current="page"]')?.textContent).toBe("Discussions");
     expect(container.textContent).toContain("Is attention enough?");
     expect(container.textContent).toContain("3 discussions");
     expect(container.querySelector('a[href="/forum/new?community=machine-learning"]')?.textContent).toContain("New discussion");
@@ -99,7 +99,7 @@ describe("community detail page", () => {
   it("starts a signed-in non-member on About; the discussions are public and a thread can be started without joining", async () => {
     mocks.community.mockReturnValue({ data: { ...base, canManage: false, canEditCommunity: false, viewerMembership: undefined }, isLoading: false, error: null });
     await render("/communities/machine-learning", <CommunityDetailPage />, "/communities/:slug");
-    expect(container.querySelector('nav[aria-label="Community views"] button.text-blue-700')?.textContent).toBe("About");
+    expect(container.querySelector('nav[aria-label="Community views"] button[aria-current="page"]')?.textContent).toBe("About");
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("nav button")).find((item) => item.textContent === "Discussions")!.click());
     expect(container.querySelector('a[href="/forum/new?community=machine-learning"]')?.textContent).toContain("New discussion");
     expect(container.textContent).not.toContain("Summarize recent discussions");
@@ -165,7 +165,7 @@ describe("community detail UX", () => {
     const joined = Array.from(container.querySelectorAll("button")).find((item) => item.textContent?.includes("Joined"))!;
     await act(async () => { joined.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
   };
-  const activeTab = () => container.querySelector('nav[aria-label="Community views"] button.text-blue-700')?.textContent;
+  const activeTab = () => container.querySelector('nav[aria-label="Community views"] button[aria-current="page"]')?.textContent;
 
   it("does not let the owner leave: the menu points to transferring ownership", async () => {
     mocks.community.mockReturnValue({ data: { ...base, isOwner: true, canManage: false }, isLoading: false, error: null });
@@ -358,12 +358,12 @@ describe("community manage page", () => {
   it("opens on Members for a moderator and on Settings for an owner", async () => {
     mocks.community.mockReturnValue({ data: { ...base, canEditCommunity: false }, isLoading: false, error: null });
     await render("/communities/machine-learning/manage", <CommunityManagePage />, "/communities/:slug/manage");
-    expect(container.querySelector('nav[aria-label="Community management sections"] button.text-blue-700')?.textContent?.trim()).toBe("Members");
+    expect(container.querySelector('nav[aria-label="Community management sections"] button[aria-current="page"]')?.textContent?.trim()).toBe("Members");
     await act(async () => root.unmount());
     root = createRoot(container);
     mocks.community.mockReturnValue({ data: base, isLoading: false, error: null });
     await render("/communities/machine-learning/manage", <CommunityManagePage />, "/communities/:slug/manage");
-    expect(container.querySelector('nav[aria-label="Community management sections"] button.text-blue-700')?.textContent?.trim()).toBe("Settings and rules");
+    expect(container.querySelector('nav[aria-label="Community management sections"] button[aria-current="page"]')?.textContent?.trim()).toBe("Settings and rules");
   });
 
   const dialogText = () => document.body.querySelector('[role="dialog"]')?.textContent ?? "";
@@ -371,7 +371,7 @@ describe("community manage page", () => {
   const ada = { id: "mem-ada", role: "member", status: "active", user: { id: "u-ada", fullName: "Ada Member", email: "ada@example.test" }, restrictions: [] as Array<{ id: string; type: string; expiresAt?: string }> };
 
   it("opens the tab named in the URL and falls back to the default for an unknown or unavailable one", async () => {
-    const active = () => container.querySelector('nav[aria-label="Community management sections"] button.text-blue-700')?.textContent?.trim();
+    const active = () => container.querySelector('nav[aria-label="Community management sections"] button[aria-current="page"]')?.textContent?.trim();
     await render("/communities/machine-learning/manage?tab=moderation", <CommunityManagePage />, "/communities/:slug/manage");
     expect(active()).toBe("Moderation");
     await act(async () => root.unmount()); root = createRoot(container);

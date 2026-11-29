@@ -74,7 +74,7 @@ export function TopicDetailPage() {
       <div className="mb-8">
         <button
           onClick={() => navigate(targets.trends)}
-          className="flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors mb-4 group"
+          className="flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-primary dark:hover:text-primary transition-colors mb-4 group"
         >
           <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" /> {t("Back to Trends Overview")}
         </button>
@@ -129,7 +129,7 @@ export function TopicDetailPage() {
             <FollowTopicButton topic={decodedTopic} openalexTopicId={topicId ?? data.taxonomy?.openalexTopicId} />
             <AddTrendToProjectButton topic={decodedTopic} openalexTopicId={topicId ?? data.taxonomy?.openalexTopicId} yearFrom={yearFrom ?? data.yearlyBreakdown[0]?.year} yearTo={yearTo ?? data.yearlyBreakdown.at(-1)?.year} />
             <Button
-              className="h-9 px-3.5 bg-[#001b69] hover:bg-[#001040] text-white shadow-sm rounded-lg text-xs font-bold gap-1.5 border border-blue-900/10"
+              className="h-9 px-3.5 bg-[#001b69] hover:bg-[#001040] text-white shadow-sm rounded-lg text-xs font-bold gap-1.5 border border-primary/30"
               onClick={() => navigate(targets.report)}
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" fill="currentColor" /> {t("Generate AI Report")}

@@ -86,10 +86,10 @@ export function PeriodsTab({ scope, onOpenTopic }: { scope: TrendPeriodsScope; o
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setPresetId(item.id)}
-                className={`h-9 rounded-lg border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 ${
+                className={`h-9 rounded-lg border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                   selected
-                    ? "border-blue-800/10 bg-blue-700 text-white shadow-sm"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                    ? "border-primary/30 bg-primary text-primary-foreground shadow-sm"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-primary/30 hover:text-primary dark:border-slate-800 dark:bg-primary dark:text-slate-300"
                 }`}
               >
                 {t(item.label)}
@@ -270,7 +270,7 @@ function PeriodsContent({
                         onClick={() => onOpenTopic(topic.topic, topic.taxonomy?.openalexTopicId)}
                         title={t("Open the yearly trend of this topic")}
                         aria-label={t("Open the yearly trend of this topic")}
-                        className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-blue-700 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                        className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-primary dark:hover:bg-slate-800 dark:hover:text-primary"
                       >
                         <LineChart className="h-3.5 w-3.5" />
                       </button>
@@ -292,7 +292,7 @@ function PeriodsContent({
               type="button"
               onClick={onLoadMore}
               disabled={loadingMore}
-              className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-bold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:opacity-60 dark:border-slate-800 dark:text-blue-400 dark:hover:bg-blue-950/20"
+              className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-bold text-primary transition-colors hover:border-primary/30 hover:bg-primary/15 disabled:opacity-60 dark:border-slate-800 dark:text-primary dark:hover:bg-primary/15"
             >
               {loadingMore ? t("Loading...") : t("Show more topics")}
             </button>

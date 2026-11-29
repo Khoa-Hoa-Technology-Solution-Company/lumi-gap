@@ -77,7 +77,7 @@ export function PaperReadingSection({
                 variant="ghost"
                 size="sm"
                 onClick={() => setIsAbstractExpanded((prev) => !prev)}
-                className="h-7 px-2 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400"
+                className="h-7 px-2 text-xs font-semibold text-primary hover:text-primary dark:text-primary"
               >
                 {isAbstractExpanded ? (
                   <>
@@ -112,7 +112,7 @@ export function PaperReadingSection({
               variant="outline"
               size="sm"
               onClick={onToggleTranslation}
-              className="h-7 text-xs font-bold border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300"
+              className="h-7 text-xs font-bold border-primary/30 bg-white text-primary hover:bg-primary/15 dark:border-primary/30 dark:bg-slate-900 dark:text-primary"
             >
               View original {formatTranslationSourceLabel(translationSourceLanguage)}
             </Button>

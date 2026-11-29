@@ -216,7 +216,7 @@ export function AITab({
                         key={`${candidate.topic}-${candidate.matchedBy}`}
                         type="button"
                         onClick={() => pickTopicToExplain(candidate.topic)}
-                        className="flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left transition last:border-b-0 hover:bg-blue-50/70 dark:border-slate-800 dark:hover:bg-blue-950/20"
+                        className="flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left transition last:border-b-0 hover:bg-primary/15 dark:border-slate-800 dark:hover:bg-primary/15"
                       >
                         <span className="min-w-0">
                           <span className="block truncate text-xs font-extrabold text-slate-850 dark:text-slate-200">{candidate.topic}</span>
@@ -242,8 +242,8 @@ export function AITab({
                       onClick={() => pickTopicToExplain(topic.topic)}
                       className={`rounded-full border px-2.5 py-1 text-[10px] font-extrabold transition ${
                         activeFocusTopic === topic.topic
-                          ? "border-blue-300 bg-blue-600 text-white"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-blue-950/20"
+                          ? "border-primary/30 bg-primary text-primary-foreground"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-primary/30 hover:bg-primary/15 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-primary/15"
                       }`}
                     >
                       {topic.topic}
@@ -338,7 +338,7 @@ export function AITab({
                 });
               }}
               disabled={explainMutation.isPending}
-              className="w-full h-10 bg-blue-700 hover:bg-blue-800 text-white font-extrabold rounded-xl shadow-md gap-2 flex items-center justify-center active:scale-98 transition-transform"
+              className="w-full h-10 bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold rounded-xl shadow-md gap-2 flex items-center justify-center active:scale-98 transition-transform"
             >
               {explainMutation.isPending ? (
                 <>
@@ -488,7 +488,7 @@ export function AITab({
                     type="button"
                     variant="outline"
                     onClick={() => navigate(buildScopedUrl("/home", { q: activeFocusTopic }))}
-                    className="h-9 rounded-xl text-xs font-extrabold gap-2 border-blue-200 text-blue-700 hover:bg-blue-50 dark:border-blue-900/40 dark:text-blue-400 dark:hover:bg-blue-950/20"
+                    className="h-9 rounded-xl text-xs font-extrabold gap-2 border-primary/30 text-primary hover:bg-primary/15 dark:border-primary/30 dark:text-primary dark:hover:bg-primary/15"
                   >
                     <Search className="w-3.5 h-3.5" />
                     Search scoped papers
@@ -500,7 +500,7 @@ export function AITab({
                       topic: activeFocusTopic,
                       query: `Explain research trends, evidence signals, cautions, and future directions for ${activeFocusTopic}.`,
                     }))}
-                    className="h-9 rounded-xl text-xs font-extrabold gap-2 bg-blue-700 hover:bg-blue-800 text-white"
+                    className="h-9 rounded-xl text-xs font-extrabold gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     Generate scoped report
@@ -539,7 +539,7 @@ export function AITab({
                   setFocusTopic(item.topic ?? "");
                   setSelectedHistoryExplanation(item);
                 }}
-                className="rounded-xl border border-slate-100 bg-slate-50/40 p-3 text-left transition-colors hover:border-blue-200 hover:bg-blue-50/60 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-slate-800 dark:bg-slate-900/20 dark:hover:border-blue-900/50 dark:hover:bg-blue-950/20"
+                className="rounded-xl border border-slate-100 bg-slate-50/40 p-3 text-left transition-colors hover:border-primary/30 hover:bg-primary/15 focus:outline-none focus:ring-2 focus:ring-ring dark:border-slate-800 dark:bg-slate-900/20 dark:hover:border-primary/30 dark:hover:bg-primary/15"
               >
                 <div className="flex items-center justify-between gap-3 mb-1">
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 truncate">{item.topic ?? "Overall corpus"}</span>

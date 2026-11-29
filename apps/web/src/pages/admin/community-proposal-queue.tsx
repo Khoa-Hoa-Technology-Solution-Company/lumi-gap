@@ -48,7 +48,7 @@ export function CommunityProposalQueue() {
         </div>
         <div className="flex gap-2">
           <Button size="sm" disabled={review.isPending} onClick={() => decide(community, "approve")}><Check className="h-4 w-4" />{t("Approve")}</Button>
-          <Button size="sm" variant="outline" className="text-red-600" disabled={review.isPending} onClick={() => { setTarget(community); setNote(""); }}><X className="h-4 w-4" />{t("Reject")}</Button>
+          <Button size="sm" variant="outline" className="text-destructive" disabled={review.isPending} onClick={() => { setTarget(community); setNote(""); }}><X className="h-4 w-4" />{t("Reject")}</Button>
         </div>
       </div>)}
     </div></div>

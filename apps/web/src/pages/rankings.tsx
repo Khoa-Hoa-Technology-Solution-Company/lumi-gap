@@ -283,7 +283,7 @@ export function RankingsPage() {
         <p className="text-sm text-slate-400">Please try again later.</p>
         <button
           onClick={() => void fetchRankings(1)}
-          className="mt-2 px-5 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm"
+          className="mt-2 px-5 h-10 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm"
         >
           Retry
         </button>
@@ -530,8 +530,8 @@ export function RankingsPage() {
                             disabled={pageLoading}
                             className={`w-8 h-8 rounded-lg text-xs font-black transition-all ${
                               p === pagination.page
-                                ? 'bg-indigo-600 text-white shadow-[0_0_12px_rgba(99,102,241,0.4)]'
-                                : 'border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5'
+                                ? 'bg-primary text-primary-foreground shadow-[0_0_12px_rgba(99,102,241,0.4)]'
+                                : 'border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-primary/90'
                             }`}
                           >
                             {p}

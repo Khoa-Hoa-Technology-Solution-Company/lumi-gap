@@ -1,17 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  ArrowRight,
-  Building2,
-  Calendar,
-  ChevronRight,
-  FileText,
-  ListChecks,
-  Lock,
-  MessageSquare,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
+import { ArrowRight, Building2, Calendar, ChevronRight, FileText, ListChecks, Lock, MessageSquare, ShieldCheck, Users, ArrowLeft } from "lucide-react";
 import {
   mentorRoleLabelKeys,
   type MentorAccessWorkspace as Workspace,
@@ -223,7 +212,7 @@ export function MentorProjectWorkspace({
                 <>
                   <Button asChild variant="ghost" size="sm">
                     <Link to={href(`/projects/${data.projectId}?tab=contributions`)}>
-                      ← {isVi ? "Đóng góp của tôi" : "My contributions"}
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {isVi ? "Đóng góp của tôi" : "My contributions"}
                     </Link>
                   </Button>
                   <WorkContributionsPanel
@@ -237,7 +226,7 @@ export function MentorProjectWorkspace({
                 <>
                   <Button asChild variant="ghost" size="sm">
                     <Link to={href(`/projects/${data.projectId}?tab=contributions`)}>
-                      ← {isVi ? "Đóng góp của tôi" : "My contributions"}
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {isVi ? "Đóng góp của tôi" : "My contributions"}
                     </Link>
                   </Button>
                   <ResearchContributionsPanel projectId={data.projectId} />

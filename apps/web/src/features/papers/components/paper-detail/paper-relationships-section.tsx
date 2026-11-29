@@ -162,7 +162,7 @@ function CitedPapersBlock({
         <div role="alert" className="flex items-center justify-between rounded-xl bg-red-50 p-3.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
           <span>Failed to load references.</span>
           {onRetry && (
-            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-red-200 bg-white dark:bg-slate-900">
+            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-destructive/30 bg-white dark:bg-slate-900">
               <RefreshCw className="mr-1 h-3 w-3" /> Try again
             </Button>
           )}
@@ -238,7 +238,7 @@ function OpenAlexRelatedWorksBlock({
         <div role="alert" className="flex items-center justify-between rounded-xl bg-red-50 p-3.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
           <span>Failed to load OpenAlex related works.</span>
           {onRetry && (
-            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-red-200 bg-white dark:bg-slate-900">
+            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-destructive/30 bg-white dark:bg-slate-900">
               <RefreshCw className="mr-1 h-3 w-3" /> Try again
             </Button>
           )}
@@ -298,7 +298,7 @@ function SemanticallySimilarPapersBlock({
         <div role="alert" className="flex items-center justify-between rounded-xl bg-red-50 p-3.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
           <span>Failed to search for semantically similar papers.</span>
           {onRetry && (
-            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-red-200 bg-white dark:bg-slate-900">
+            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-destructive/30 bg-white dark:bg-slate-900">
               <RefreshCw className="mr-1 h-3 w-3" /> Try again
             </Button>
           )}

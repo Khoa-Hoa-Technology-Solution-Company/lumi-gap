@@ -64,7 +64,7 @@ export function SupportAreasChecklist({
                 aria-hidden="true"
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
                   active
-                    ? "border-foreground bg-foreground text-background"
+                    ? "border-primary bg-primary text-primary-foreground"
                     : "border-muted-foreground/45 bg-background"
                 }`}
               >

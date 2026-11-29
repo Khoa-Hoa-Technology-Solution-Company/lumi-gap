@@ -89,7 +89,7 @@ export function AddToProjectDropdown({ paperId, paper, children }: AddToProjectD
         className={`h-8 w-8 rounded-full transition-colors ${
           isAlreadyInAnyProject
             ? "text-emerald-600 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-700 dark:text-emerald-400 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50"
-            : "text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30"
+            : "text-slate-400 hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15"
         }`}
         title={isAlreadyInAnyProject ? (t("Đã thêm vào dự án") || "Đã thêm vào dự án") : (t("Add to Project") || "Thêm vào dự án")}
         onClick={(e) => e.stopPropagation()}

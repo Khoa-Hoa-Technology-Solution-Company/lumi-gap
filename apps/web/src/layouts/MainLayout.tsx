@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LogOut, User, Bookmark, ChevronDown, Coins, GraduationCap, KeyRound, Menu, Trophy, X } from "lucide-react";
+import { LogOut, User, Bookmark, BookOpen, CalendarDays, ChevronDown, ChevronRight, Coins, Compass, FileCheck2, FileText, FolderKanban, GraduationCap, KeyRound, Menu, MessagesSquare, Sparkles, Telescope, TrendingUp, Trophy, Users, X, type LucideIcon } from "lucide-react";
 
 import logoImage from "@/assets/logo.png";
 import logoDarkImage from "@/assets/logo-dark.png";
@@ -35,42 +35,56 @@ import "./app-header.css";
 
 const NotificationMenu = lazy(() => import("@/features/notifications/components/notification-menu"));
 
-interface NavItem { to: string; label: string; description?: string }
+interface NavItem { to: string; label: string; description?: string; icon: LucideIcon }
 interface NavGroup { label: string; items: readonly NavItem[] }
 
 const navGroups: readonly NavGroup[] = [
   {
     label: "Explore",
     items: [
-      { to: "/trends", label: "Trends" },
-      { to: "/docs", label: "Docs" },
-      { to: "/research-gaps", label: "Research Gaps" },
-      { to: "/research-gap/discover", label: "Gap Discovery" },
-      { to: "/conferences", label: "Conferences" },
+      { to: "/trends", label: "Trends", icon: TrendingUp },
+      { to: "/docs", label: "Docs", icon: BookOpen },
+      { to: "/research-gaps", label: "Research Gaps", icon: Telescope },
+      { to: "/research-gap/discover", label: "Gap Discovery", icon: Compass },
+      { to: "/conferences", label: "Conferences", icon: CalendarDays },
     ],
   },
   {
     label: "Workspace",
     items: [
-      { to: "/reports", label: "Reports" },
-      { to: "/projects", label: "Projects" },
+      { to: "/reports", label: "Reports", icon: FileText },
+      { to: "/projects", label: "Projects", icon: FolderKanban },
     ],
   },
   {
     label: "Community",
     items: [
-      { to: "/forum", label: "Research Forum", description: "Discussions across the platform" },
-      { to: "/communities", label: "Research Communities", description: "Groups by research direction" },
+      { to: "/forum", label: "Research Forum", description: "Discussions across the platform", icon: MessagesSquare },
+      { to: "/communities", label: "Research Communities", description: "Groups by research direction", icon: Users },
     ],
   },
   {
     label: "Paper Tools",
     items: [
-      { to: "/papers/review", label: "AI Review" },
-      { to: "/papers/format-check", label: "Format Check" },
+      { to: "/papers/review", label: "AI Review", icon: Sparkles },
+      { to: "/papers/format-check", label: "Format Check", icon: FileCheck2 },
     ],
   },
 ];
+
+function NavItemIcon({ icon: Icon, active }: { icon: LucideIcon; active: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition-[background-color,color,transform] duration-base ease-spring group-hover/nav:scale-105",
+        active ? "bg-primary text-primary-foreground shadow-sm" : "bg-foreground/[0.06] text-foreground/70 group-hover/nav:bg-primary/10 group-hover/nav:text-primary dark:bg-white/[0.08]",
+      )}
+    >
+      <Icon className="h-4 w-4" strokeWidth={2.1} />
+    </span>
+  );
+}
 
 function pathMatches(pathname: string, to: string) {
   return pathname === to || pathname.startsWith(`${to}/`);
@@ -146,15 +160,15 @@ function DesktopNavDropdown({
                   onMouseEnter={() => prefetchRouteChunk(item.to)}
                   onFocus={() => prefetchRouteChunk(item.to)}
                   className={cn(
-                    "w-full rounded-xl px-3 py-2.5 font-medium",
-                    // DropdownMenuItem (asChild) merges "flex items-center gap-2" into this link; with a description the
-                    // link must stack label over description, and `!` beats the merged class whatever the CSS order.
-                    item.description ? "flex !flex-col !items-start gap-0.5" : "block",
+                    "group/nav flex w-full items-center gap-3 rounded-xl px-2.5 py-2 font-medium",
                     itemActive && "bg-primary/10 font-semibold text-primary dark:bg-primary/20",
                   )}
                 >
-                  <span>{item.label}</span>
-                  {item.description ? <span className="block text-xs font-normal leading-4 text-muted-foreground">{item.description}</span> : null}
+                  <NavItemIcon icon={item.icon} active={itemActive} />
+                  <span className="flex min-w-0 flex-col">
+                    <span>{item.label}</span>
+                    {item.description ? <span className="block text-xs font-normal leading-4 text-muted-foreground">{item.description}</span> : null}
+                  </span>
                 </Link>
               </DropdownMenuItem>
             );
@@ -215,6 +229,18 @@ export function MainLayout() {
   }, [cancelDesktopMenuClose]);
 
   useEffect(() => cancelDesktopMenuClose, [cancelDesktopMenuClose]);
+  // While the phone menu is open: Escape closes it and the page behind stops scrolling.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setIsMobileMenuOpen(false); };
+    const { overflow } = document.body.style;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isMobileMenuOpen]);
   useEffect(() => {
     setIsMobileMenuOpen(false);
     dismissDesktopMenu();
@@ -298,6 +324,13 @@ export function MainLayout() {
     <div
       className={cn("lumi-app-shell flex min-h-screen flex-col", isForumSurface || isCommunitySurface ? "lumi-surface" : "lumi-glass-canvas", isForumSurface && "forum-app-shell", isForumSurface && isHeaderScrolled && "forum-app-shell--scrolled", isHomeSurface && "home-app-shell", isProjectsSurface && "projects-app-shell")}
     >
+      {isMobileMenuOpen ? (
+        <div
+          aria-hidden="true"
+          className="lumi-menu-scrim fixed inset-0 z-40 bg-slate-950/30 animate-in fade-in-0 duration-base dark:bg-black/50 min-[1180px]:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+      ) : null}
       <header className={cn("lumi-app-header sticky z-50 h-[var(--app-header-height)] shrink-0", isAuthed && "lumi-app-header--authed", isForumSurface && "forum-app-header")}>
         <div className="lumi-app-nav-inner mx-auto grid h-full w-full min-w-0 grid-cols-[minmax(0,auto)_1fr_auto] items-center gap-1 sm:gap-4">
           <Link to="/" className="forum-app-brand flex h-full min-w-0 shrink select-none items-center">
@@ -366,7 +399,7 @@ export function MainLayout() {
         {isMobileMenuOpen && (
           <div
             id="primary-navigation-menu"
-            className="glass-strong absolute left-0 right-0 top-[var(--app-header-height)] z-40 max-h-[calc(100dvh-var(--app-header-height))] animate-glass-pop overflow-y-auto overscroll-y-contain pb-[env(safe-area-inset-bottom)] shadow-float motion-reduce:animate-none min-[1180px]:hidden"
+            className="glass-overlay lumi-mobile-menu bg-popover absolute left-0 right-0 top-[var(--app-header-height)] z-40 max-h-[calc(100dvh-var(--app-header-offset)-12px)] origin-top animate-glass-pop overflow-y-auto overscroll-y-contain pb-[env(safe-area-inset-bottom)] shadow-float motion-reduce:animate-none min-[1180px]:hidden"
           >
             <nav aria-label={t("Primary navigation")} className="mx-auto grid max-w-5xl gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-foreground/[0.05] px-3 sm:hidden dark:bg-white/[0.06]">
@@ -376,8 +409,8 @@ export function MainLayout() {
                   <ThemeToggle />
                 </div>
               </div>
-              {navGroups.map((group) => (
-                <div key={group.label} className="space-y-1">
+              {navGroups.map((group, index) => (
+                <div key={group.label} className="lumi-stagger-item space-y-1" style={{ "--stagger-index": index + 1 } as CSSProperties}>
                   <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t(group.label)}</p>
                   {group.items.map((item) => (
                     <Link
@@ -386,14 +419,18 @@ export function MainLayout() {
                       onClick={() => setIsMobileMenuOpen(false)}
                       aria-current={isNavItemActive(item.to) ? "page" : undefined}
                       className={cn(
-                        "block rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors duration-fast",
+                        "group/nav flex min-h-12 items-center gap-3 rounded-2xl px-2.5 py-2 text-sm font-semibold transition-[background-color,color,transform] duration-base ease-spring active:scale-[0.98]",
                         isNavItemActive(item.to)
                           ? "bg-primary/10 text-primary dark:bg-primary/20"
-                          : "text-foreground/80 hover:bg-foreground/[0.05] dark:hover:bg-white/[0.06]",
+                          : "text-foreground hover:bg-foreground/[0.05] dark:hover:bg-white/[0.06]",
                       )}
                     >
-                      {t(item.label)}
-                      {item.description ? <span className="mt-0.5 block text-xs font-normal leading-4 text-muted-foreground">{t(item.description)}</span> : null}
+                      <NavItemIcon icon={item.icon} active={isNavItemActive(item.to)} />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        {t(item.label)}
+                        {item.description ? <span className="mt-0.5 block text-xs font-normal leading-4 text-muted-foreground">{t(item.description)}</span> : null}
+                      </span>
+                      <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground/60" />
                     </Link>
                   ))}
                 </div>
@@ -505,7 +542,7 @@ function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?:
         {!isAdminSystemRole(systemRole) && (
           <>
             <DropdownMenuSeparator />
-            <button type="button" onClick={() => navigate("/settings/credits")} className="w-full rounded-md bg-slate-50/50 px-3 py-2 text-left text-xs font-semibold text-slate-500 transition-colors hover:bg-blue-50 dark:bg-zinc-900/30 dark:hover:bg-blue-950/20">
+            <button type="button" onClick={() => navigate("/settings/credits")} className="w-full rounded-md bg-slate-50/50 px-3 py-2 text-left text-xs font-semibold text-slate-500 transition-colors hover:bg-primary/15 dark:bg-zinc-900/30 dark:hover:bg-primary/15">
               <div className="flex justify-between items-center">
                 <span>{t("Level")}</span>
                 <span className="font-bold text-slate-700 dark:text-slate-200">{currentLevel}</span>

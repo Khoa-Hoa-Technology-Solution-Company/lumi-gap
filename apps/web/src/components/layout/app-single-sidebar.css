@@ -218,8 +218,8 @@
 }
 
 .workspace-switcher-icon-research {
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-  color: #ffffff;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
 }
 
 .workspace-switcher-icon-mentor {

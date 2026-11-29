@@ -54,7 +54,7 @@ export function DatasetScopeImpactCard({
           <button
             type="button"
             onClick={clearAllFilters}
-            className="px-2.5 py-1 bg-red-50 hover:bg-red-100/80 dark:bg-slate-900 dark:hover:bg-red-950/20 border border-slate-200 dark:border-slate-850 hover:border-red-200/50 text-red-650 hover:text-red-700 dark:text-slate-350 dark:hover:text-red-400 rounded-lg text-[10px] font-extrabold flex items-center gap-1 transition-all active:scale-95 shrink-0"
+            className="px-2.5 py-1 bg-destructive/10 hover:bg-destructive/15 dark:bg-slate-900 dark:hover:bg-destructive/15 border border-slate-200 dark:border-slate-850 hover:border-destructive/30 text-destructive hover:text-destructive dark:text-slate-350 dark:hover:text-destructive rounded-lg text-[10px] font-extrabold flex items-center gap-1 transition-all active:scale-95 shrink-0"
           >
             <RotateCcw className="w-3 h-3" />
             Clear all filters

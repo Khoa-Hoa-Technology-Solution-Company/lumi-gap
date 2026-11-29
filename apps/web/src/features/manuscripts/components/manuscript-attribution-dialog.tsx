@@ -491,7 +491,7 @@ export function ManuscriptAttributionDialog({
                 <div className="text-xs text-muted-foreground">
                   {check.readyForInternalSubmission ? (
                     <span className="text-emerald-600 font-medium">
-                      ✓ {t("All contributors reviewed and verified. Revision ready for seal.")}
+                      <CheckCircle2 className="mr-1 inline h-4 w-4 align-[-3px]" aria-hidden="true" />{t("All contributors reviewed and verified. Revision ready for seal.")}
                     </span>
                   ) : (
                     <span>

@@ -259,13 +259,11 @@ export function AppLoading({
           <img src={logoImage} alt="LumiGap" className="h-9 w-auto object-contain dark:hidden" />
           <img src={logoDarkImage} alt="LumiGap" className="hidden h-9 w-auto object-contain dark:block" />
         </div>
-        <div className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2
-            className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <span>{resolvedMessage}</span>
-        </div>
+        <Loader2
+          className="h-6 w-6 animate-spin text-primary motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        <p className="text-balance text-sm font-medium text-muted-foreground">{resolvedMessage}</p>
         {slow ? (
           <div className="mt-2 space-y-3 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-3 text-xs text-muted-foreground shadow-xs">
             <p>{slowMessage}</p>

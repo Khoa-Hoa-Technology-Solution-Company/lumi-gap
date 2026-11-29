@@ -315,11 +315,11 @@
   padding: 1px 7px;
   border-radius: 9999px;
   background: color-mix(in oklch, #2563eb 12%, transparent);
-  color: #2563eb;
+  color: hsl(var(--primary));
 }
 .dark .gap-deck-count-pill {
   background: color-mix(in oklch, #3b82f6 20%, transparent);
-  color: #60a5fa;
+  color: hsl(var(--primary));
 }
 .gap-deck-clear-btn {
   background: none;
@@ -352,7 +352,7 @@
   padding: 3px 6px 3px 8px;
   border-radius: 7px;
   background: hsl(var(--background));
-  border: 1px solid color-mix(in oklch, #2563eb 22%, hsl(var(--border)));
+  border: 1px solid color-mix(in oklch, hsl(var(--primary)) 22%, hsl(var(--border)));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   font-size: 0.78rem;
   line-height: 1.3;
@@ -360,11 +360,11 @@
 .gap-deck-chip-idx {
   font-size: 0.7rem;
   font-weight: 700;
-  color: #2563eb;
+  color: hsl(var(--primary));
   flex-shrink: 0;
 }
 .dark .gap-deck-chip-idx {
-  color: #60a5fa;
+  color: hsl(var(--primary));
 }
 .gap-deck-chip-title {
   white-space: nowrap;
@@ -376,7 +376,7 @@
 .gap-deck-chip[data-running="true"] {
   border-color: color-mix(in oklch, #2563eb 45%, hsl(var(--border)));
   background: color-mix(in oklch, #2563eb 8%, hsl(var(--background)));
-  box-shadow: 0 0 12px -2px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 0 12px -2px hsl(var(--primary) / 0.28);
   animation: gapChipPulse 2s ease-in-out infinite alternate;
 }
 @keyframes gapChipPulse {
@@ -577,15 +577,15 @@
   font-weight: 600;
   border-color: color-mix(in oklch, #2563eb 30%, hsl(var(--border)));
   background: color-mix(in oklch, #2563eb 5%, hsl(var(--background)));
-  color: #2563eb;
+  color: hsl(var(--primary));
   transition: all 140ms ease;
 }
 .dark .gap-smart-pick-btn {
-  color: #60a5fa;
+  color: hsl(var(--primary));
 }
 .gap-smart-pick-btn:hover:not(:disabled) {
   background: color-mix(in oklch, #2563eb 12%, hsl(var(--background)));
-  border-color: #2563eb;
+  border-color: hsl(var(--primary));
 }
 .gap-discovery-bulk-actions button {
   font-size: 0.8125rem;
@@ -662,14 +662,14 @@
 
 .gap-readiness-pill--running {
   background: color-mix(in oklch, #2563eb 12%, transparent);
-  color: #2563eb;
-  border: 1px solid color-mix(in oklch, #2563eb 30%, transparent);
+  color: hsl(var(--primary));
+  border: 1px solid color-mix(in oklch, hsl(var(--primary)) 30%, transparent);
   font-weight: 650;
   animation: gapPillGlow 2s ease-in-out infinite;
 }
 .dark .gap-readiness-pill--running {
   background: color-mix(in oklch, #3b82f6 20%, transparent);
-  color: #60a5fa;
+  color: hsl(var(--primary));
   border-color: color-mix(in oklch, #3b82f6 40%, transparent);
 }
 @keyframes gapPillGlow {
@@ -838,12 +838,12 @@
   border-radius: 12px;
 }
 .gap-analyze-btn--running {
-  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%) !important;
-  color: #ffffff !important;
+  background: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
   opacity: 1 !important;
   cursor: wait !important;
   border: none !important;
-  box-shadow: 0 0 22px rgba(99, 102, 241, 0.55), inset 0 0 10px rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 0 22px hsl(var(--primary) / 0.55), inset 0 0 10px rgba(255, 255, 255, 0.25) !important;
   animation: gapBtnPulse 2.2s ease-in-out infinite !important;
 }
 @keyframes gapBtnPulse {
@@ -1116,7 +1116,7 @@
   transition: color 140ms ease;
 }
 .gap-discovery-direction h4 button:hover {
-  color: #2563eb;
+  color: hsl(var(--primary));
 }
 .gap-discovery-direction h4 svg {
   flex-shrink: 0;
