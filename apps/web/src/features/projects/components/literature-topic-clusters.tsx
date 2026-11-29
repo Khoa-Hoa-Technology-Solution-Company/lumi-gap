@@ -640,7 +640,7 @@ export function LiteratureTopicClustersView({
                             className="text-[11px] text-muted-foreground hover:text-destructive shrink-0"
                             title="Remove from comparison"
                           >
-                            ✕
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-normal text-muted-foreground">

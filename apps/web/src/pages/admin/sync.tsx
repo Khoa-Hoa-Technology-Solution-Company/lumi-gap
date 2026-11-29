@@ -345,7 +345,7 @@ export function AdminSyncPage() {
           <Button
             onClick={handleTriggerEmbed}
             disabled={triggerEmbedMutation.isPending || embedStatus?.pendingPapers === 0 || embedStatus?.isEmbeddingActive}
-            className="bg-blue-700 hover:bg-blue-800 text-white font-bold h-9 px-4 gap-2 rounded-lg shadow-sm transition-all active:scale-[0.98] duration-100 text-xs"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-9 px-4 gap-2 rounded-lg shadow-sm transition-all active:scale-[0.98] duration-100 text-xs"
           >
             {triggerEmbedMutation.isPending || embedStatus?.isEmbeddingActive ? (
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -421,7 +421,7 @@ export function AdminSyncPage() {
             <Button
               variant="outline"
               size="sm"
-              className="active:scale-[0.98] transition-transform duration-100 border-red-500/30 text-red-500 hover:bg-red-500/10"
+              className="active:scale-[0.98] transition-transform duration-100 border-destructive/30 text-destructive hover:bg-destructive/15"
               onClick={() => refetch()}
             >
               Try Again

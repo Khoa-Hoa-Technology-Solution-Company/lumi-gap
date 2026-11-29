@@ -525,7 +525,7 @@ function DecisionCard({
           {isWarning && <AlertTriangle className="h-6 w-6 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />}
           {isDanger && <ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />}
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h4
                 className={cn(
                   "text-base font-bold tracking-tight",

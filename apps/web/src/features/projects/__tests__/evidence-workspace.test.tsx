@@ -21,7 +21,7 @@ const paper: ResearchSynthesisPaper = { paperId: "paper", title: "Source study",
 let root: Root, container: HTMLDivElement, client: QueryClient;
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); }); }
 async function render(node: ReactNode = <ResearchEvidence projectId="p" readOnly={false} />, path = "/projects/p?tab=papers&view=evidence") { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}</MemoryRouter></QueryClientProvider>)); await settle(); }
-async function click(label: string) { const element = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === label); expect(element, label).toBeDefined(); await act(async () => element!.click()); await settle(); }
+async function click(label: string) { const element = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === label); expect(element, label).toBeDefined(); await act(async () => element!.click()); await settle(); }
 async function fill(label: string, value: string) {
   const element = [...container.querySelectorAll("label")].find(node => node.textContent?.startsWith(label))?.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input,textarea,select"); expect(element, label).toBeDefined();
   await act(async () => { const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value); element!.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true })); }); await settle();
@@ -113,5 +113,5 @@ it("keeps changed sources visible in explicit archive view and blocks their acce
 });
 it("preserves linked extraction and legacy-gap destinations instead of losing historical links", async () => {
   mocks.evidence!.mockResolvedValue({ ...page, items: [], legacyGapId: "legacy" }); await render(<ResearchEvidence projectId="p" readOnly />, "/projects/p?tab=papers&view=evidence&evidence=old");
-  expect(mocks.evidence).toHaveBeenCalledWith("p", expect.objectContaining({ itemId: "old" })); expect(container.querySelector('a[href="/gaps/legacy"]')).not.toBeNull(); expect(mocks.evidenceWorkspace).not.toHaveBeenCalled(); await click("← Xem tất cả bài báo"); expect(mocks.evidenceWorkspace).toHaveBeenCalled();
+  expect(mocks.evidence).toHaveBeenCalledWith("p", expect.objectContaining({ itemId: "old" })); expect(container.querySelector('a[href="/gaps/legacy"]')).not.toBeNull(); expect(mocks.evidenceWorkspace).not.toHaveBeenCalled(); await click("Xem tất cả bài báo"); expect(mocks.evidenceWorkspace).toHaveBeenCalled();
 });

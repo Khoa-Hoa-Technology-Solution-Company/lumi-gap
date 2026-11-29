@@ -26,7 +26,7 @@ async function click(text: string) {
   let button: HTMLButtonElement | undefined;
   await vi.waitFor(async () => {
     await settle();
-    button = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === text);
+    button = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === text);
     expect(button, text).toBeDefined();
   });
   await act(async () => button!.click()); await settle();
@@ -112,7 +112,7 @@ it("navigates between papers without returning to the list and keeps reviewer fi
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   await click("Source one <script>unsafe()</script>");
   expect(container.querySelector('[aria-label="Chuyển bài báo"]')?.textContent).toContain("1 / 2 bài");
-  await click("Bài tiếp →");
+  await click("Bài tiếp");
   expect(container.querySelector('[aria-label="Chuyển bài báo"]')?.textContent).toContain("2 / 2 bài");
   expect(container.querySelector('[role="dialog"] script')).toBeNull();
   const reviewer = container.querySelector<HTMLSelectElement>('[aria-label="Người đánh giá"]')!;
@@ -129,13 +129,13 @@ it("keeps the current paper when the researcher declines to discard a pending as
   await click("Source one <script>unsafe()</script>");
   await act(async () => container.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
   mocks.confirm.mockResolvedValue(false);
-  await click("Bài tiếp →");
+  await click("Bài tiếp");
   expect(mocks.confirm).not.toHaveBeenCalled();
   expect(container.querySelector('[aria-label="Chuyển bài báo"]')?.textContent).toContain("2 / 2 bài");
-  await click("← Bài trước");
+  await click("Bài trước");
   await act(async () => container.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
   await input(container.querySelector("textarea")!, "Đang đọc bản nháp");
-  await click("Bài tiếp →");
+  await click("Bài tiếp");
   expect(mocks.confirm).toHaveBeenCalledOnce();
   expect(container.querySelector('[aria-label="Chuyển bài báo"]')?.textContent).toContain("1 / 2 bài");
 });

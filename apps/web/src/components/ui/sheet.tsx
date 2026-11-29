@@ -32,7 +32,7 @@ const SheetContent = React.forwardRef<
       ref={ref}
       className={cn(
         // Full-height on phones; a floating rounded glass panel from sm up.
-        "glass-strong fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-full flex-col overflow-y-auto overscroll-y-contain rounded-none pb-[env(safe-area-inset-bottom)] shadow-float duration-slow ease-spring data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:inset-y-3 sm:right-3 sm:h-[calc(100dvh-1.5rem)] sm:max-w-xl sm:rounded-3xl",
+        "glass-overlay fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-full flex-col overflow-y-auto overscroll-y-contain rounded-none pb-[env(safe-area-inset-bottom)] shadow-float duration-slow ease-spring data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:inset-y-3 sm:right-3 sm:h-[calc(100dvh-1.5rem)] sm:max-w-xl sm:rounded-3xl",
         side === "left" && "left-0 right-auto data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:left-3 sm:right-auto",
         className,
       )}

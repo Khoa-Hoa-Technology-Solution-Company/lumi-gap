@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import type { MoveWorkspaceTask, WorkspaceTask, WorkspaceTaskBoard, WorkspaceTaskPriority, WorkspaceTaskStatus } from "@trend/shared-types";
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDroppable } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
-import { AlertCircle, CalendarDays, CheckCheck, CheckCircle2, Circle, CircleDashed, GripVertical, LayoutGrid, Link2, List, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlertCircle, CalendarDays, CheckCheck, CheckCircle2, Circle, CircleDashed, GripVertical, LayoutGrid, Link2, List, Plus, Search, SlidersHorizontal, X, ChevronsUp, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
@@ -55,7 +55,7 @@ function Person({ task }: { task: WorkspaceTask }) {
   return <span className="task-person" title={name}><span className="task-avatar" aria-hidden="true" data-empty={!task.assignee}>{task.assignee ? name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toLocaleUpperCase() : "–"}</span><span>{name}</span></span>;
 }
 export function TaskPriority({ priority }: { priority: WorkspaceTaskPriority }) {
-  const { t } = useI18n(); return <span className="task-priority" data-priority={priority}><span aria-hidden="true">{priority === "URGENT" ? "!!" : priority === "HIGH" ? "↑" : priority === "LOW" ? "↓" : "="}</span>{t(taskPriorities[priority])}</span>;
+  const { t } = useI18n(); return <span className="task-priority" data-priority={priority}>{(() => { const PriorityIcon = priority === "URGENT" ? ChevronsUp : priority === "HIGH" ? ArrowUp : priority === "LOW" ? ArrowDown : Minus; return <PriorityIcon className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={2.5} />; })()}{t(taskPriorities[priority])}</span>;
 }
 type SelectTask = (id: string, status?: WorkspaceTaskStatus) => void;
 export function TaskBoardView({ projectId, readOnly, onSelect, mode, onMode }: { projectId: string; readOnly: boolean; onSelect: SelectTask; mode: "board" | "list"; onMode: (mode: "board" | "list") => void }) {

@@ -1,7 +1,7 @@
 import type { PaperComparison } from "@trend/shared-types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Check, X, Sparkles, BookOpen, Clock, BarChart3, Database } from "lucide-react";
+import { Check, X, Sparkles, BookOpen, Clock, BarChart3, Database, CornerDownRight } from "lucide-react";
 import { formatNumber } from "@/utils";
 
 interface CompareTableProps {
@@ -172,7 +172,7 @@ export function CompareTable({ comparison }: CompareTableProps) {
           {/* AI Score Details (Impact & Recency) */}
           <TableRow className="border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-zinc-900/10">
             <TableCell className="text-slate-500 dark:text-slate-400 pl-10 py-3 px-6 text-xs">
-              ↳ Citation Impact
+              <CornerDownRight className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />Citation Impact
             </TableCell>
             {papers.map((paper) => {
               const metric = getMetricForPaper(paper.id);
@@ -185,7 +185,7 @@ export function CompareTable({ comparison }: CompareTableProps) {
           </TableRow>
           <TableRow className="border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-zinc-900/10">
             <TableCell className="text-slate-500 dark:text-slate-400 pl-10 py-3 px-6 text-xs">
-              ↳ Recency
+              <CornerDownRight className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />Recency
             </TableCell>
             {papers.map((paper) => {
               const metric = getMetricForPaper(paper.id);

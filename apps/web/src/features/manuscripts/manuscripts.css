@@ -2949,18 +2949,18 @@
 }
 
 .writing-create-actions button[type="submit"] {
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #fff;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
   border: none;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 2px 8px hsl(var(--primary) / 0.25);
   transition: all 0.2s ease;
 }
 
 .writing-create-actions button[type="submit"]:hover:not(:disabled) {
   opacity: 0.95;
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 4px 14px hsl(var(--primary) / 0.35);
 }
 
 .writing-error {
@@ -4581,15 +4581,15 @@
 }
 .writing-citation-badge.is-in-bib,
 .writing-ref-chip.is-bib {
-  background: rgba(37, 99, 235, 0.1);
-  color: #1d4ed8;
-  border-color: rgba(37, 99, 235, 0.25);
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.25);
 }
 .writing-citation-badge.is-in-tex,
 .writing-ref-chip.is-tex {
-  background: rgba(124, 58, 237, 0.1);
-  color: #6d28d9;
-  border-color: rgba(124, 58, 237, 0.25);
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.25);
 }
 .writing-citation-badge.is-compiled,
 .writing-ref-chip.is-compiled {
@@ -4607,9 +4607,9 @@
 }
 :root.dark .writing-citation-badge.is-in-bib,
 :root.dark .writing-ref-chip.is-bib {
-  background: rgba(59, 130, 246, 0.18);
-  color: #93c5fd;
-  border-color: rgba(59, 130, 246, 0.35);
+  background: hsl(var(--primary) / 0.18);
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.35);
 }
 :root.dark .writing-citation-badge.is-in-tex,
 :root.dark .writing-ref-chip.is-tex {

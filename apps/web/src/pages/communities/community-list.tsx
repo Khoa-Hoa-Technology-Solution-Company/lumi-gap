@@ -104,7 +104,7 @@ export function CommunityListPage() {
 
 function FieldChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" onClick={onClick} aria-pressed={active}
-    className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "border-blue-700 bg-blue-700 text-white" : "text-muted-foreground hover:border-blue-300 hover:text-foreground")}>{children}</button>;
+    className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:border-primary/30 hover:text-foreground")}>{children}</button>;
 }
 
 function CommunityRow({ community, t }: { community: CommunityView; t: (key: string) => string }) {

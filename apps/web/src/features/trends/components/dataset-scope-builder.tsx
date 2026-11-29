@@ -1,7 +1,7 @@
 import React from "react";
 import type { TrendsOverview } from "@trend/shared-types";
 import { FacetGroup } from "./trends-shared.components";
-import { Info, Loader2 } from "lucide-react";
+import { Info, Loader2, Lightbulb } from "lucide-react";
 import { formatLanguageName } from "@/utils/language";
 import { useI18n } from "@/i18n";
 
@@ -85,7 +85,7 @@ export function DatasetScopeBuilder({
 
         <div className="border-t border-slate-200/50 dark:border-slate-850 pt-3 text-[11px] font-semibold text-slate-500 dark:text-slate-450 leading-relaxed">
           <p>
-            💡 <strong>Pro Tip:</strong> Every checkbox interaction triggers an <strong>auto-apply</strong> logic. All matching paper counts and signals re-compute instantly without manual submit.
+            <Lightbulb className="mr-1 inline h-4 w-4 align-[-3px] text-amber-500" aria-hidden="true" /><strong>Pro Tip:</strong> Every checkbox interaction triggers an <strong>auto-apply</strong> logic. All matching paper counts and signals re-compute instantly without manual submit.
           </p>
           <div className="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3 text-[10.5px] bg-slate-100/40 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/30 dark:border-slate-800">
             <div>

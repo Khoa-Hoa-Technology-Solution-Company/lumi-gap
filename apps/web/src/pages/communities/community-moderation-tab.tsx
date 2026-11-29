@@ -43,7 +43,7 @@ export function CommunityModerationTab({ community, frozen }: { community: Commu
               <Button size="sm" variant="ghost" disabled={frozen || moderate.isPending} onClick={() => run(post, post.isPinned ? "THREAD_UNPINNED" : "THREAD_PINNED")}><Pin className="h-4 w-4" />{t(post.isPinned ? "Unpin" : "Pin")}</Button>
               <Button size="sm" variant="ghost" disabled={frozen || moderate.isPending} onClick={() => run(post, post.status === "locked" ? "THREAD_UNLOCKED" : "THREAD_LOCKED")}><Lock className="h-4 w-4" />{t(post.status === "locked" ? "Unlock" : "Lock")}</Button>
             </> : null}
-            <Button size="sm" variant="ghost" className={post.status === "hidden" ? "text-emerald-700" : "text-red-600"} disabled={frozen || moderate.isPending} onClick={() => setTarget(post)}>{t(post.status === "hidden" ? "Restore" : "Hide")}</Button>
+            <Button size="sm" variant="ghost" className={post.status === "hidden" ? "text-emerald-700" : "text-destructive"} disabled={frozen || moderate.isPending} onClick={() => setTarget(post)}>{t(post.status === "hidden" ? "Restore" : "Hide")}</Button>
           </div>
         </div>)}</div>}
     <Dialog open={Boolean(target)} onOpenChange={(open) => { if (!open) { setTarget(undefined); setReason(""); } }}>

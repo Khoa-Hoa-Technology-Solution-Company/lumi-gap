@@ -102,7 +102,7 @@ export function ProjectDetailPage() {
   return (
     <div className="project-workspace">
       <div className="project-page-width project-detail-page">
-        <div className="flex items-center justify-between gap-4 mb-2.5">
+        <div className="mb-2.5 flex items-start justify-between gap-3 [&>:first-child]:min-w-0">
           <WorkspaceBreadcrumb
             items={(() => {
               const activeSectionLabel = t(projectSections.find(s => s.key === activeTab)?.label ?? "Overview");

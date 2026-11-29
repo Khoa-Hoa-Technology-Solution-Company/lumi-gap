@@ -96,7 +96,7 @@ function DeterministicResearchSignalCard({ aiScore }: { aiScore: PaperAiScore })
     <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xs sm:p-6 dark:border-white/10 space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
               Deterministic research signal
             </h3>
@@ -204,7 +204,7 @@ function UploadCompletenessCard({ paper }: { paper: Paper }) {
     <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xs sm:p-6 dark:border-white/10 space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
               Upload data completeness
             </h3>
@@ -272,7 +272,7 @@ function AiAbstractReviewCard({
   return (
     <div className="rounded-2xl border border-purple-200/60 bg-gradient-to-b from-purple-50/20 to-transparent p-4 shadow-xs sm:p-6 dark:border-purple-900/40 dark:from-purple-950/10 space-y-4">
       <div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
             AI abstract review
           </h3>

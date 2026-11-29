@@ -154,7 +154,7 @@ export function CompareDialog({ open, onOpenChange, currentPaper }: CompareDialo
                         type="button"
                         aria-label="Remove paper from comparison"
                         onClick={() => handleRemovePaper(paper.id)}
-                        className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                        className="text-slate-400 hover:text-destructive dark:hover:text-destructive rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -224,7 +224,7 @@ export function CompareDialog({ open, onOpenChange, currentPaper }: CompareDialo
                             variant={isAdded ? "secondary" : "outline"}
                             className={`h-7 px-3 text-xs font-semibold gap-1 rounded-lg shrink-0 ${isAdded
                               ? "bg-slate-100 text-slate-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-600"
-                              : "text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-50 dark:hover:bg-indigo-950/20"
+                              : "text-primary dark:text-primary border-primary/30 dark:border-primary/30 hover:bg-primary/15 dark:hover:bg-primary/15"
                               }`}
                             onClick={() => handleAddPaper(paper)}
                             disabled={isAdded || selectedPapers.length >= 3}
@@ -248,7 +248,7 @@ export function CompareDialog({ open, onOpenChange, currentPaper }: CompareDialo
                 Cancel
               </Button>
               <Button
-                className="h-10 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 rounded-lg shadow-sm"
+                className="h-10 bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-6 rounded-lg shadow-sm"
                 disabled={selectedPapers.length === 0}
                 onClick={() => setViewMode("result")}
               >
@@ -312,7 +312,7 @@ export function CompareDialog({ open, onOpenChange, currentPaper }: CompareDialo
                 </p>
                 <Button
                   variant="outline"
-                  className="mt-2 text-xs font-semibold text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/50 hover:bg-red-100/30"
+                  className="mt-2 text-xs font-semibold text-destructive dark:text-destructive border-destructive/30 dark:border-destructive/30 hover:bg-destructive/15"
                   onClick={() => setViewMode("picker")}
                 >
                   Go back and edit selection
@@ -334,7 +334,7 @@ export function CompareDialog({ open, onOpenChange, currentPaper }: CompareDialo
                     Edit comparison list
                   </Button>
                   <Button
-                    className="h-10 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 rounded-lg shadow-sm"
+                    className="h-10 bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-6 rounded-lg shadow-sm"
                     onClick={() => onOpenChange(false)}
                   >
                     Close comparison

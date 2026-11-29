@@ -1,7 +1,7 @@
 import React from "react";
 import type { TrendVerdict } from "@trend/shared-types";
 import { VERDICT_ORDER, VerdictCountButton } from "./verdict-filter";
-import { FileText, BookOpen, Sparkles, Calendar } from "lucide-react";
+import { FileText, BookOpen, Sparkles, Calendar, ArrowRight } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, ReferenceLine } from "recharts";
 import { Button } from "@/components/ui/button";
 import type { TrendsOverview } from "@trend/shared-types";
@@ -689,17 +689,17 @@ function TrendVerdictSummaryCard({
               <button
                 type="button"
                 onClick={() => onOpenTrend(topRisingTopic.topic)}
-                className="w-fit text-xs font-extrabold text-blue-700 hover:underline dark:text-blue-400"
+                className="w-fit text-xs font-extrabold text-primary hover:underline dark:text-primary"
               >
-                {t("Open trend")} ➔
+                {t("Open trend")} <ArrowRight className="ml-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
               </button>
             </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
             <p>{t("No topic shows a statistically significant rise in its share of publications in this scope.")}</p>
-            <button type="button" onClick={onCompare} className="font-extrabold text-blue-700 hover:underline dark:text-blue-400">
-              {t("Compare topics")} ➔
+            <button type="button" onClick={onCompare} className="font-extrabold text-primary hover:underline dark:text-primary">
+              {t("Compare topics")} <ArrowRight className="ml-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
             </button>
           </div>
         )}

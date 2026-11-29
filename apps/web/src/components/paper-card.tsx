@@ -114,7 +114,7 @@ export function PaperCard({
       data-testid="paper-card"
       data-paper-id={id}
       {...tilt}
-      className="glass-content relative flex min-h-[190px] flex-col justify-between rounded-2xl p-6 transition-shadow duration-base hover:shadow-float dark:border-white/10"
+      className="glass-content relative flex min-h-[190px] min-w-0 max-w-full flex-col justify-between rounded-2xl p-4 [overflow-wrap:anywhere] transition-shadow duration-base hover:shadow-float dark:border-white/10 sm:p-6"
     >
       <div>
         {/* Title & Actions */}
@@ -123,7 +123,7 @@ export function PaperCard({
             <Link
               data-testid="paper-detail-link"
               to={`/papers/${id}${detailSearch}`}
-              className="text-[19px] font-extrabold text-slate-800 dark:text-slate-100 leading-snug hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer block mb-2 transition-colors duration-200"
+              className="text-[17px] sm:text-[19px] font-extrabold text-slate-800 dark:text-slate-100 leading-snug hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer block mb-2 transition-colors duration-200"
             >
               {title}
             </Link>

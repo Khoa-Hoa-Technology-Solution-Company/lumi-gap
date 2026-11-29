@@ -114,7 +114,7 @@ export function BookmarksPage() {
             onClick={() => setActiveTab("all")}
             className={`px-4 py-2 text-xs font-bold rounded-md transition-all duration-200 ${
               activeTab === "all"
-                ? "bg-white dark:bg-slate-900 shadow text-blue-700 dark:text-blue-400"
+                ? "bg-white dark:bg-slate-900 shadow text-primary dark:text-primary"
                 : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
             }`}
           >
@@ -124,7 +124,7 @@ export function BookmarksPage() {
             onClick={() => setActiveTab("paper")}
             className={`px-4 py-2 text-xs font-bold rounded-md transition-all duration-200 ${
               activeTab === "paper"
-                ? "bg-white dark:bg-slate-900 shadow text-blue-700 dark:text-blue-400"
+                ? "bg-white dark:bg-slate-900 shadow text-primary dark:text-primary"
                 : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
             }`}
           >
@@ -134,7 +134,7 @@ export function BookmarksPage() {
             onClick={() => setActiveTab("report")}
             className={`px-4 py-2 text-xs font-bold rounded-md transition-all duration-200 ${
               activeTab === "report"
-                ? "bg-white dark:bg-slate-900 shadow text-blue-700 dark:text-blue-400"
+                ? "bg-white dark:bg-slate-900 shadow text-primary dark:text-primary"
                 : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
             }`}
           >
@@ -232,7 +232,7 @@ export function BookmarksPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 px-2.5 text-red-500 hover:text-red-600 dark:hover:text-red-400 gap-1.5 text-xs font-bold hover:bg-red-50 dark:hover:bg-red-500/10"
+                        className="h-8 px-2.5 text-destructive hover:text-destructive dark:hover:text-destructive gap-1.5 text-xs font-bold hover:bg-destructive/15 dark:hover:bg-destructive/15"
                         onClick={() => handleDeleteBookmark(id, "paper", targetId)}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -252,7 +252,7 @@ export function BookmarksPage() {
                           PDF
                         </Button>
                       )}
-                      <Button asChild size="sm" className="h-8 text-[11px] font-bold bg-blue-800 hover:bg-blue-900 text-white">
+                      <Button asChild size="sm" className="h-8 text-[11px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground">
                         <Link to={`/papers/${paper.id}`}>View Details</Link>
                       </Button>
                     </div>
@@ -311,7 +311,7 @@ export function BookmarksPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 px-2.5 text-red-500 hover:text-red-600 dark:hover:text-red-400 gap-1.5 text-xs font-bold hover:bg-red-50 dark:hover:bg-red-500/10"
+                        className="h-8 px-2.5 text-destructive hover:text-destructive dark:hover:text-destructive gap-1.5 text-xs font-bold hover:bg-destructive/15 dark:hover:bg-destructive/15"
                         onClick={() => handleDeleteBookmark(id, "report", targetId)}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -319,7 +319,7 @@ export function BookmarksPage() {
                       </Button>
                     </div>
 
-                    <Button asChild size="sm" className="h-8 text-[11px] font-bold bg-cyan-700 hover:bg-cyan-800 text-white">
+                    <Button asChild size="sm" className="h-8 text-[11px] font-bold bg-primary hover:bg-primary/90 text-primary-foreground">
                       <Link to={`/reports/${report.id}`}>Open Report</Link>
                     </Button>
                   </CardFooter>
@@ -344,7 +344,7 @@ export function BookmarksPage() {
           </p>
           {!searchQuery && (
             <div className="flex flex-wrap justify-center gap-3">
-              <Button asChild size="sm" className="font-bold bg-blue-800 hover:bg-blue-900 text-white rounded-lg">
+              <Button asChild size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg">
                 <Link to="/home">Explore Papers</Link>
               </Button>
               <Button asChild variant="outline" size="sm" className="font-bold border-slate-300 dark:border-slate-700 rounded-lg">
@@ -389,7 +389,7 @@ export function BookmarksPage() {
             </Button>
             <Button
               size="sm"
-              className="font-bold bg-blue-800 hover:bg-blue-900 text-white rounded-lg text-xs"
+              className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs"
               onClick={handleSaveNote}
               disabled={updateNote.isPending}
             >

@@ -70,12 +70,14 @@ describe("Community navigation", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["/forum", "/communities"]);
     expect(links[0]!.textContent).toBe(`Research Forum${FORUM_TEXT}`);
     expect(links[1]!.textContent).toBe(`Research Communities${COMMUNITIES_TEXT}`);
-    // Label over description, not side by side: the link stacks its two children (the merged flex-row is overridden).
+    // Icon tile, then a text column that stacks the label over the description.
     for (const [link, label, text] of [[links[0]!, "Research Forum", FORUM_TEXT], [links[1]!, "Research Communities", COMMUNITIES_TEXT]] as const) {
-      expect(link.className).toContain("!flex-col");
-      expect(link.className).toContain("!items-start");
-      const [first, second, ...rest] = Array.from(link.children);
+      const [icon, column, ...rest] = Array.from(link.children);
       expect(rest).toHaveLength(0);
+      expect(icon!.getAttribute("aria-hidden")).toBe("true");
+      expect(column!.className).toContain("flex-col");
+      const [first, second, ...more] = Array.from(column!.children);
+      expect(more).toHaveLength(0);
       expect(first!.textContent).toBe(label);
       expect(second!.textContent).toBe(text);
       expect(first!.compareDocumentPosition(second!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -89,8 +91,10 @@ describe("Community navigation", () => {
       Array.from(desktopNav().querySelectorAll("button")).find((button) => button.textContent === "Explore")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     const link = document.body.querySelector<HTMLAnchorElement>("[role='menu'] a[href='/trends']")!;
-    expect(link.className).not.toContain("flex-col");
-    expect(link.children).toHaveLength(1);
+    // Icon tile plus a text column holding only the label.
+    expect(link.children).toHaveLength(2);
+    expect(link.children[1]!.children).toHaveLength(1);
+    expect(link.textContent).toBe("Trends");
   });
 
   it("3. the trigger is active on forum, activity and community pages, and only the matching item is", async () => {

@@ -215,8 +215,8 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 .library-pill.pill-pending.active {
-  background: #2563eb;
-  color: #ffffff;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
   border-color: transparent;
 }
 .library-pill.pill-needs-resolution.active {
@@ -230,13 +230,13 @@
   border-color: transparent;
 }
 .library-pill.pill-in-review.active {
-  background: #2563eb;
-  color: #ffffff;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
   border-color: transparent;
 }
 .library-pill.pill-background.active {
-  background: #7c3aed;
-  color: #ffffff;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
   border-color: transparent;
 }
 .library-pill.pill-excluded.active {
@@ -259,7 +259,7 @@
   color: hsl(var(--background));
 }
 :root.dark .library-pill.pill-pending.active {
-  background: #3b82f6;
+  background: hsl(var(--primary));
   color: #0f172a;
 }
 :root.dark .library-pill.pill-needs-resolution.active {
@@ -271,7 +271,7 @@
   color: #0f172a;
 }
 :root.dark .library-pill.pill-in-review.active {
-  background: #3b82f6;
+  background: hsl(var(--primary));
   color: #0f172a;
 }
 :root.dark .library-pill.pill-background.active {
@@ -356,11 +356,11 @@
 }
 .library-view-btn.active {
   background: hsl(var(--background));
-  color: #2563eb;
+  color: hsl(var(--primary));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 :root.dark .library-view-btn.active {
-  color: #60a5fa;
+  color: hsl(var(--primary));
   background: hsl(var(--card));
 }
 
@@ -587,10 +587,10 @@
   transition: color 0.15s ease;
 }
 .library-paper-title button:hover {
-  color: #2563eb;
+  color: hsl(var(--primary));
 }
 :root.dark .library-paper-title button:hover {
-  color: #60a5fa;
+  color: hsl(var(--primary));
 }
 
 .library-authors {
@@ -1112,15 +1112,15 @@
 }
 
 .paper-chip-oa {
-  background: rgba(59, 130, 246, 0.1);
-  color: #1d4ed8;
-  border-color: rgba(59, 130, 246, 0.25);
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.25);
   font-weight: 600;
 }
 
 .dark .paper-chip-oa {
-  color: #60a5fa;
-  background: rgba(59, 130, 246, 0.18);
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.18);
 }
 
 .paper-chip-source {
@@ -2606,8 +2606,9 @@
   -webkit-overflow-scrolling: touch;
   background: hsl(var(--muted) / 0.55);
   padding: 0.25rem;
-  border-radius: 0.55rem;
+  border-radius: 9999px;
   border: 1px solid hsl(var(--border) / 0.7);
+  scroll-snap-type: x proximity;
 }
 
 .papers-primary-tabs::-webkit-scrollbar,
@@ -2620,7 +2621,8 @@
   align-items: center;
   gap: 0.45rem;
   padding: 0.48rem 0.9rem;
-  border-radius: 0.4rem;
+  border-radius: 9999px;
+  scroll-snap-align: start;
   font-size: 0.85rem;
   font-weight: 500;
   white-space: nowrap;
@@ -2629,7 +2631,7 @@
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 160ms ease-out, background-color 240ms var(--ease-spring), box-shadow 240ms var(--ease-spring), scale 160ms var(--ease-spring);
 }
 
 .papers-nav-tab:hover {
@@ -3859,14 +3861,14 @@
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.35;
-  background: rgba(124, 58, 237, 0.1);
-  color: #6d28d9;
-  border: 1px solid rgba(124, 58, 237, 0.28);
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
+  border: 1px solid hsl(var(--primary) / 0.28);
   text-decoration: none;
   transition: background-color 0.15s ease;
 }
 .library-manuscript-chip:hover {
-  background: rgba(124, 58, 237, 0.18);
+  background: hsl(var(--primary) / 0.18);
   text-decoration: underline;
 }
 :root.dark .library-manuscript-chip {

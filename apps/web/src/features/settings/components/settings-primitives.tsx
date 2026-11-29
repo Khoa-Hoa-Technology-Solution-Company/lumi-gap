@@ -160,7 +160,7 @@ export function SettingsLayout({
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="text-xs font-medium text-muted-foreground">{t("settings.workspaceTitle")} /</span>
+            <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">{t("settings.workspaceTitle")} /</span>
             <ActiveIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">{activeItem ? t(activeItem.labelKey) : t("settings.nav.profile")}</span>
           </span>

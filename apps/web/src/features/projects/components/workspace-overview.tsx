@@ -50,7 +50,7 @@ export function WorkspaceStageSelector({ projectId }: { projectId: string }) {
   const { project, capabilities } = overview.data;
 
   return (
-    <div className="coord-stage-inline inline-flex items-center gap-2" data-no-i18n>
+    <div className="coord-stage-inline inline-flex max-w-full min-w-0 flex-wrap items-center gap-2" data-no-i18n>
       <span className="text-xs font-semibold text-muted-foreground inline-flex items-center gap-1.5 whitespace-nowrap">
         <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
         {t("Research stage")}:
@@ -61,7 +61,7 @@ export function WorkspaceStageSelector({ projectId }: { projectId: string }) {
           value={project.researchStage ?? ""}
           disabled={update.isPending}
           onChange={e => update.mutate((e.target.value || null) as ResearchStage | null)}
-          className="h-8 rounded-lg border border-border/80 bg-background/90 px-2.5 py-0 text-xs font-semibold text-foreground shadow-sm focus:ring-2 focus:ring-primary/20 focus:outline-none cursor-pointer hover:border-primary/40 transition-colors"
+          className="h-8 min-w-0 max-w-full flex-1 rounded-lg border border-border/80 bg-background/90 px-2.5 py-0 text-xs font-semibold text-foreground shadow-sm focus:ring-2 focus:ring-primary/20 focus:outline-none cursor-pointer hover:border-primary/40 transition-colors"
         >
           <option value="">{t("Not set")}</option>
           {Object.entries(stageLabels).map(([key, value]) => <option key={key} value={key}>{t(value)}</option>)}
@@ -332,12 +332,12 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
         </div>
 
         {/* Main Grid: Left Column (8 cols) and Right Column (4 cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Left Column (8 cols) */}
-          <div className="lg:col-span-8 space-y-6 min-w-0">
+          <div className="xl:col-span-8 space-y-6 min-w-0">
             {/* Card 1: Research Direction */}
             <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
-              <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                     <Compass className="h-5 w-5" aria-hidden="true" />
@@ -460,7 +460,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
 
             {/* Card 2: Continue Working (prioritized above Research Progress for actionability) */}
             <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
-              <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                     <CheckSquare className="h-5 w-5" aria-hidden="true" />
@@ -626,7 +626,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
 
             {/* Card 3: Research Progress KPI Metrics Dashboard */}
             <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm">
-              <div className="flex items-center justify-between mb-4 gap-3">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <TrendingUp className="h-5 w-5" aria-hidden="true" />
@@ -686,14 +686,14 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                         <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
                       </div>
                       <div className="text-2xl font-bold font-mono tracking-tight text-foreground tabular-nums">{kpi.count}</div>
-                      <div className="text-sm font-semibold text-foreground mt-0.5 truncate">{t(kpi.label)}</div>
+                      <div className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-foreground">{t(kpi.label)}</div>
                       {kpi.badge ? (
                         <span className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200">
                           <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
                           {t(kpi.badge)}
                         </span>
                       ) : (
-                        <span className="text-xs text-muted-foreground truncate block mt-0.5">{t(kpi.sublabel)}</span>
+                        <span className="mt-0.5 block line-clamp-2 text-xs text-muted-foreground">{t(kpi.sublabel)}</span>
                       )}
                     </Link>
                   );
@@ -703,7 +703,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
           </div>
 
           {/* Right Column (4 cols) */}
-          <div className="lg:col-span-4 space-y-6 min-w-0">
+          <div className="xl:col-span-4 space-y-6 min-w-0">
             {/* Card 1: Needs Attention */}
             <section
               className={`rounded-2xl border p-5 sm:p-6 shadow-sm transition-colors ${

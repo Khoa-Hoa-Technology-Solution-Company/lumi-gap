@@ -104,7 +104,10 @@ export default {
   plugins: [
     require("tailwindcss-animate"),
     require("@tailwindcss/typography"),
-    // Glass material utilities: `glass`, `glass-strong`, `glass-content`, `glass-press`.
+    // Glass material utilities: `glass`, `glass-strong`, `glass-overlay`, `glass-content`, `glass-press`.
+    // `glass-overlay` is for anything that floats OVER reading content (menus, popovers, sheets,
+    // dialogs): it is nearly opaque so text underneath never bleeds through, even inside another
+    // backdrop root (a blurred header), where a nested backdrop-filter cannot blur the page.
     require("tailwindcss/plugin")(({ addComponents }) => {
       const material = (bg) => ({
         position: "relative",
@@ -128,6 +131,7 @@ export default {
       addComponents({
         ".glass": material("var(--glass-bg)"),
         ".glass-strong": material("var(--glass-bg-strong)"),
+        ".glass-overlay": material("var(--overlay-bg)"),
         ".glass-content": {
           backgroundColor: "hsl(var(--content-bg))",
           border: "1px solid hsl(var(--glass-border))",

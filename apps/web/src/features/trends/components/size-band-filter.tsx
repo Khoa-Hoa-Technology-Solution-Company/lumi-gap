@@ -34,10 +34,10 @@ export function SizeBandFilter({
               aria-pressed={selected}
               title={cutoffs ? bandCutoffText(band, cutoffs, formatNumber, t) : undefined}
               onClick={() => toggle(band)}
-              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 ${
+              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                 selected
-                  ? "border-blue-800/10 bg-blue-700 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                  ? "border-primary/30 bg-primary text-primary-foreground"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-primary/30 hover:text-primary dark:border-slate-800 dark:bg-primary dark:text-slate-300"
               }`}
             >
               {sizeBandLabel(band, t)}

@@ -11,7 +11,7 @@ import { ScreeningPacketPreview } from "./screening-adjudication";
 import { LibraryAssessment } from "./library-assessment";
 import { LegacyScreeningRepair } from "./screening-legacy-repair";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FileText, CheckCircle2, Users, AlertTriangle, Edit3, RotateCcw, History, UserPlus, BookOpenCheck, ShieldCheck, Lock } from "lucide-react";
+import { FileText, CheckCircle2, Users, AlertTriangle, Edit3, RotateCcw, History, UserPlus, BookOpenCheck, ShieldCheck, Lock, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ScreeningChoice, ScreeningPaperRow, ScreeningPhase, ScreeningRescreenReasonCategory, ScreeningRoundView, ScreeningSettings, WorkspacePerson } from "@trend/shared-types";
 import { AssessmentContextFields, initialAssessmentContext, ReviewContextSummary } from "./assessment-context";
@@ -431,7 +431,7 @@ function RoundContentInner({ projectId, initial, paper, people, readOnly: projec
         {!round.legacyNeedsAudit && (round.canManage || round.canFinalize) && (
           <details className="owner-actions-details">
             <summary className="cursor-pointer text-xs font-semibold text-muted-foreground hover:text-foreground">
-              ⚙ Tùy chọn quản lý vòng (Dành cho chủ dự án)
+              <Settings2 className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />Tùy chọn quản lý vòng (Dành cho chủ dự án)
             </summary>
             <div className="mt-2 pt-2 border-t">
               <OwnerActions projectId={projectId} round={round} people={people} readOnly={readOnly} />

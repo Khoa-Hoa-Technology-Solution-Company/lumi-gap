@@ -212,7 +212,7 @@ export function PaperReviewPage() {
       {/* Header */}
       <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-6">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
               AI Scientific Paper Reviewer
             </h1>
@@ -292,8 +292,8 @@ export function PaperReviewPage() {
                       onClick={() => setStrictness(s)}
                       className={`py-2 px-3 text-xs font-semibold rounded-lg border capitalize transition-all ${
                         strictness === s
-                          ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                          : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50"
+                          ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                          : "bg-white dark:bg-primary border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50"
                       }`}
                     >
                       {s === "lenient" ? "Khoan dung" : s === "balanced" ? "Cân bằng" : "Nghiêm ngặt"}
@@ -326,7 +326,7 @@ export function PaperReviewPage() {
                 </div>
 
                 <Button
-                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-5"
+                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-5"
                   disabled={!file || reviewMutation.isPending}
                   onClick={() => reviewMutation.mutate()}
                 >

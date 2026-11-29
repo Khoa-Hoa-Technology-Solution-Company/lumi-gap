@@ -493,23 +493,23 @@
 }
 
 .mentor-topic-chip.active {
-  background: #2563eb;
-  color: #ffffff;
-  border-color: #2563eb;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border-color: hsl(var(--primary));
   font-weight: 600;
 }
 
 .mentor-topic-chip.highlight:not(.active) {
   border-color: color-mix(in oklch, #2563eb 25%, hsl(var(--border)));
   background: color-mix(in oklch, #2563eb 6%, hsl(var(--card)));
-  color: #2563eb;
+  color: hsl(var(--primary));
   font-weight: 550;
 }
 
 :root.dark .mentor-topic-chip.highlight:not(.active) {
   background: color-mix(in oklch, #3b82f6 12%, hsl(var(--card)));
   border-color: color-mix(in oklch, #3b82f6 30%, transparent);
-  color: #60a5fa;
+  color: hsl(var(--primary));
 }
 
 .mentor-chip-count {
@@ -1155,7 +1155,7 @@
 
 .mentor-profile-link:hover,
 .mentor-result-actions>a:hover {
-  color: #2563eb;
+  color: hsl(var(--primary));
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1705,13 +1705,13 @@
 .mentor-evidence-term-chip.is-accent {
   background: color-mix(in srgb, #2563eb 10%, transparent);
   border-color: color-mix(in srgb, #2563eb 25%, transparent);
-  color: #1d4ed8;
+  color: hsl(var(--primary));
 }
 
 :root.dark .mentor-evidence-term-chip.is-accent {
   background: color-mix(in srgb, #3b82f6 18%, transparent);
   border-color: color-mix(in srgb, #3b82f6 32%, transparent);
-  color: #93c5fd;
+  color: hsl(var(--primary));
 }
 
 .mentor-evidence-count-badge {

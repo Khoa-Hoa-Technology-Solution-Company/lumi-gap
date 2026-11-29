@@ -252,7 +252,7 @@ export function ReportViewerPage() {
               variant={isBookmarked ? "default" : "outline"}
               className={
                 isBookmarked
-                  ? "h-9 px-4 gap-2 bg-cyan-700 hover:bg-cyan-800 text-white font-semibold rounded-md shadow-sm"
+                  ? "h-9 px-4 gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-md shadow-sm"
                   : "h-9 px-4 gap-2 text-slate-700 dark:text-slate-300 font-semibold border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50"
               }
             >
@@ -324,7 +324,7 @@ export function ReportViewerPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-4 mb-4 mt-12 border-b border-slate-100 dark:border-slate-800/60 pb-3 print:border-none print:pb-0">
               <h2 id="research-gaps" className="text-[22px] font-semibold text-slate-900 dark:text-white m-0 border-none pb-0">Identified Research Gaps</h2>
-              <Button onClick={() => navigate(`/research-gaps?source=report&topic=${encodeURIComponent(report?.topic || report?.query || "")}`)} className="h-8 px-4 text-xs font-bold gap-1 print:hidden bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-md rounded-full transition-all hover:shadow-lg hover:-translate-y-0.5 border-0">
+              <Button onClick={() => navigate(`/research-gaps?source=report&topic=${encodeURIComponent(report?.topic || report?.query || "")}`)} className="h-8 px-4 text-xs font-bold gap-1 print:hidden bg-primary text-primary-foreground shadow-md rounded-full transition-all hover:shadow-lg hover:-translate-y-0.5 border-0">
                 View in Research Gaps <ChevronRight className="w-3 h-3 ml-1" />
               </Button>
             </div>
@@ -580,7 +580,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
       {summary.totalRatings > 0 && (
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 bg-slate-50 dark:bg-zinc-900/30 p-2 rounded-lg">
           <span className="text-amber-500 flex items-center gap-0.5 font-bold">
-            ★ {summary.averageRating.toFixed(1)}
+            <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" /> {summary.averageRating.toFixed(1)}
           </span>
           <span className="text-slate-300 dark:text-slate-700">|</span>
           <span>{summary.totalRatings} user {summary.totalRatings === 1 ? "rating" : "ratings"}</span>
@@ -672,7 +672,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
                         <button
                           type="button"
                           onClick={() => handleDeleteReview(rating.id)}
-                          className="text-red-500 hover:text-red-700 transition-colors p-0.5"
+                          className="text-destructive hover:text-destructive transition-colors p-0.5"
                           title="Delete review"
                           aria-label="Delete review"
                         >

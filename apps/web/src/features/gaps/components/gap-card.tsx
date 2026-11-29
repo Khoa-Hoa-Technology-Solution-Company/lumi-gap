@@ -182,7 +182,7 @@ export function GapCard({
                   e.stopPropagation();
                   handleUpdateStatus("dismissed");
                 }}
-                className="h-6 w-6 rounded-md hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/20 text-slate-400 dark:text-slate-500 transition-colors"
+                className="h-6 w-6 rounded-md hover:bg-destructive/15 hover:text-destructive dark:hover:bg-destructive/15 text-slate-400 dark:text-slate-500 transition-colors"
                 title={t("Dismiss opportunity")}
               >
                 {isPatching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
@@ -197,7 +197,7 @@ export function GapCard({
                 e.stopPropagation();
                 handleUpdateStatus("active");
               }}
-              className="h-6 w-6 rounded-md hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/20 text-slate-400 dark:text-slate-500 transition-colors"
+              className="h-6 w-6 rounded-md hover:bg-primary/15 hover:text-primary dark:hover:bg-primary/15 text-slate-400 dark:text-slate-500 transition-colors"
               title={t("Restore to Active")}
             >
               {isPatching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
@@ -215,7 +215,7 @@ export function GapCard({
                   e.stopPropagation();
                   onMoveUp(gap.id);
                 }}
-                className="h-6 w-6 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors disabled:opacity-30"
+                className="h-6 w-6 rounded-md text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors disabled:opacity-30"
                 title={t("Move Up")}
               >
                 <ChevronUp className="w-3.5 h-3.5" />
@@ -228,7 +228,7 @@ export function GapCard({
                   e.stopPropagation();
                   onMoveDown(gap.id);
                 }}
-                className="h-6 w-6 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors disabled:opacity-30"
+                className="h-6 w-6 rounded-md text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors disabled:opacity-30"
                 title={t("Move Down")}
               >
                 <ChevronDown className="w-3.5 h-3.5" />
@@ -309,7 +309,7 @@ export function GapCard({
             <Button
               size="sm"
               variant="default"
-              className="h-8 px-3.5 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg shadow-sm transition-colors"
+              className="h-8 px-3.5 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg shadow-sm transition-colors"
               onClick={() => onViewDetails(gap)}
             >
               {t("View details")}

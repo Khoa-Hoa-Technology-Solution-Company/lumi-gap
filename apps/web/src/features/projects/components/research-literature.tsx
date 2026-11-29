@@ -13,15 +13,7 @@ import { ResearchLimitations } from "./research-limitations";
 import { LiteratureTopicClustersView } from "./literature-topic-clusters";
 import { ReadingPaperModal } from "./reading-paper-modal";
 import { Button } from "@/components/ui/button";
-import {
-  Briefcase,
-  Layers,
-  UserCheck,
-  BookOpen,
-  FolderOpen,
-  FolderKanban,
-  Sliders,
-} from "lucide-react";
+import { Briefcase, Layers, UserCheck, BookOpen, FolderOpen, FolderKanban, Sliders, ArrowLeft } from "lucide-react";
 import {
   buildLiteratureViewParams,
   resolvePrimaryLiteratureTab,
@@ -286,7 +278,7 @@ export function ResearchLiterature({
           className="mb-4"
           onClick={() => void change("my-work")}
         >
-          ← Quay lại Việc của tôi
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Quay lại Việc của tôi
         </Button>
       )}
 

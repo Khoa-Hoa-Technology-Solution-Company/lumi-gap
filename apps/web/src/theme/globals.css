@@ -53,6 +53,8 @@
     /* Glass material */
     --glass-bg: 0 0% 100% / 0.58;
     --glass-bg-strong: 0 0% 100% / 0.76;
+    --overlay-bg: 0 0% 100% / 0.97;
+    --lumi-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --glass-border: 0 0% 100% / 0.72;
     --glass-edge: 222 47% 11% / 0.08;
     --glass-highlight: 0 0% 100% / 0.65;
@@ -115,6 +117,8 @@
 
     --glass-bg: 226 24% 14% / 0.52;
     --glass-bg-strong: 226 24% 16% / 0.72;
+    --overlay-bg: 226 26% 12% / 0.96;
+    --lumi-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --glass-border: 0 0% 100% / 0.12;
     --glass-edge: 0 0% 0% / 0.4;
     --glass-highlight: 0 0% 100% / 0.14;
@@ -1706,4 +1710,86 @@ html[data-view-transition] .lumi-app-header { view-transition-name: lumi-header;
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ---------------------------------------------------------------------------
+ * Interaction polish: staggered reveals for menus and lists. Set
+ * `--stagger-index` (1, 2, 3...) on each `.lumi-stagger-item`.
+ * ------------------------------------------------------------------------- */
+@layer components {
+  .lumi-stagger-item {
+    animation: lumi-stagger-in var(--dur-slow, 420ms) var(--ease-spring) both;
+    animation-delay: calc(var(--stagger-index, 0) * 45ms);
+  }
+  @keyframes lumi-stagger-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.985); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lumi-stagger-item { animation: none; }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Disclosure (<details>/<summary>): the browser's ▶ triangle is replaced by a
+ * themed chevron that turns smoothly when the section opens.
+ * Opt out with `data-marker="none"` on the <summary>.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  :where(summary:not([data-marker="none"]):not(:has(svg[class*="chevron"])))::before {
+    content: "";
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    margin-inline-end: 0.4em;
+    vertical-align: -0.14em;
+    background-color: currentColor;
+    opacity: 0.55;
+    -webkit-mask: var(--lumi-chevron-mask) center / contain no-repeat;
+    mask: var(--lumi-chevron-mask) center / contain no-repeat;
+    transition: transform var(--dur-base, 240ms) var(--ease-spring), opacity var(--dur-fast, 160ms) ease-out;
+  }
+  :where(details[open] > summary:not([data-marker="none"]))::before { transform: rotate(90deg); opacity: 0.85; }
+  :where(summary:hover)::before { opacity: 0.85; }
+  :root {
+    --lumi-chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E");
+  }
+  @media (prefers-reduced-motion: reduce) {
+    summary::before { transition: none; }
+  }
+}
+.academic-faq-list summary::before,
+.project-directory-invitations > summary::before { display: none; }
+
+/* Theme switch: the new theme is revealed by a growing circle (see theme-toggle.tsx). */
+html[data-theme-transition]::view-transition-old(root),
+html[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-transition]::view-transition-new(root) { z-index: 2147483646; }
+
+/* ---------------------------------------------------------------------------
+ * Micro-interactions shared by every page.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  /* Plain <button>s (not the shadcn Button) get the same soft press feedback. */
+  :where(button:not(:disabled), [role="button"]:not([aria-disabled="true"])) {
+    transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+    transition-duration: var(--dur-fast, 160ms);
+    transition-timing-function: var(--ease-spring);
+  }
+  /* Skip controls that already define their own press (shadcn Button: active:scale-*, lumi-liquid-press). */
+  :where(button:not(:disabled):not([class*="active:scale"]):not(.lumi-liquid-press), [role="button"]:not([aria-disabled="true"]):not([class*="active:scale"])):active { scale: 0.97; }
+  :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.7);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, [role="button"]):active { scale: none; }
+  }
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { AnalyzeGapRequest, ProjectSynthesis, SynthesisContent, SynthesisSource } from "@trend/shared-types";
-import { Check, Copy, FileCode2, Scale, ShieldAlert } from "lucide-react";
+import { Check, Copy, FileCode2, Scale, ShieldAlert, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -235,7 +235,7 @@ function SynthesisComparisonAndLatex({ projectId, value }: { projectId: string; 
             </Button>
             <Button size="sm" variant="ghost" className="h-7 text-xs" asChild>
               <Link to={`/projects/${encodeURIComponent(projectId)}?tab=manuscripts`}>
-                Open LaTeX Manuscript Editor →
+                Open LaTeX Manuscript Editor <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </Button>
           </div>

@@ -1,4 +1,5 @@
 import type { SaveManuscriptAttributionInput, ProposedManuscriptAcknowledgement, ManuscriptPublicationPolicy } from "@trend/shared-types";
+import { ArrowUp, ArrowDown } from "lucide-react";
 import { CreditRolePicker } from "@/features/projects/components/credit-role-picker";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
@@ -16,7 +17,7 @@ export function AttributionAuthorFields({ authors, onAuthors, acknowledgements, 
     <p className="text-xs leading-5 text-muted-foreground">{t("CRediT describes work, allocation records a separate team agreement, and authorship needs individual approval under the venue policy.")}</p>
     <p className="text-xs leading-5 text-muted-foreground">{t("Proposed authors can review the compiled PDF of this exact snapshot. This does not grant project membership, source editing or access to other files.")}</p>
     {authors.map((author,index) => <fieldset key={author.userId} disabled={disabled} className="min-w-0 space-y-3 rounded-md border p-4"><legend className="px-1 text-sm font-medium">{index+1}. {author.displayName || t("Author")}</legend>
-      <div className="flex gap-2"><Button type="button" variant="outline" size="sm" disabled={disabled || index===0} onClick={() => move(index,-1)} aria-label={t("Move author up")}>↑</Button><Button type="button" variant="outline" size="sm" disabled={disabled || index===authors.length-1} onClick={() => move(index,1)} aria-label={t("Move author down")}>↓</Button></div>
+      <div className="flex gap-2"><Button type="button" variant="outline" size="sm" disabled={disabled || index===0} onClick={() => move(index,-1)} aria-label={t("Move author up")}><ArrowUp className="h-4 w-4" aria-hidden="true" /></Button><Button type="button" variant="outline" size="sm" disabled={disabled || index===authors.length-1} onClick={() => move(index,1)} aria-label={t("Move author down")}><ArrowDown className="h-4 w-4" aria-hidden="true" /></Button></div>
       <div className="grid gap-3 sm:grid-cols-2">{([['displayName','Author display name'],['email','Author email'],['affiliation','Author affiliation'],['orcid','ORCID (optional)']] as const).map(([key,label]) => <label key={key} className="text-sm">{t(label)}<input className={inputClass} value={author[key] ?? ''} type={key==='email'?'email':'text'} maxLength={key==='orcid'?19:240} onChange={event => update(author.userId,{[key]:event.target.value || undefined})} /></label>)}</div>
       <label className="flex gap-2 text-sm"><input type="radio" name="attribution-corresponding-author" checked={author.corresponding===true} onChange={() => onAuthors(authors.map(a=>({...a,corresponding:a.userId===author.userId})))} />{t("Corresponding author")}</label>
       <label className="block text-sm">{t("Contribution rationale")}<textarea className={inputClass} value={author.rationale ?? ''} maxLength={1000} onChange={event=>update(author.userId,{rationale:event.target.value})} /></label>

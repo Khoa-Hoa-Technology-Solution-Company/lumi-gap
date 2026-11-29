@@ -603,7 +603,7 @@ export function ReportsListPage() {
                   <button
                     type="button"
                     onClick={() => setReportScopeFilters({})}
-                    className="font-extrabold text-blue-700 hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-100"
+                    className="font-extrabold text-primary hover:text-primary dark:text-primary dark:hover:text-primary"
                   >
                     Clear report scope
                   </button>
@@ -620,7 +620,7 @@ export function ReportsListPage() {
                     className={cn(
                       "flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
                       language === "auto"
-                        ? "bg-white dark:bg-slate-950 shadow-sm text-blue-600 dark:text-blue-400 font-bold border border-slate-200/30 dark:border-slate-800/20"
+                        ? "bg-white dark:bg-slate-950 shadow-sm text-primary dark:text-primary font-bold border border-slate-200/30 dark:border-slate-800/20"
                         : "text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     )}
                   >
@@ -633,7 +633,7 @@ export function ReportsListPage() {
                     className={cn(
                       "flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
                       language === "en"
-                        ? "bg-white dark:bg-slate-950 shadow-sm text-blue-600 dark:text-blue-400 font-bold border border-slate-200/30 dark:border-slate-800/20"
+                        ? "bg-white dark:bg-slate-950 shadow-sm text-primary dark:text-primary font-bold border border-slate-200/30 dark:border-slate-800/20"
                         : "text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     )}
                   >
@@ -646,7 +646,7 @@ export function ReportsListPage() {
                     className={cn(
                       "flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
                       language === "vi"
-                        ? "bg-white dark:bg-slate-950 shadow-sm text-blue-600 dark:text-blue-400 font-bold border border-slate-200/30 dark:border-slate-800/20"
+                        ? "bg-white dark:bg-slate-950 shadow-sm text-primary dark:text-primary font-bold border border-slate-200/30 dark:border-slate-800/20"
                         : "text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     )}
                   >
@@ -686,7 +686,7 @@ export function ReportsListPage() {
                     className={cn(
                       "px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
                       (!yearFrom && !yearTo)
-                        ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900"
+                        ? "bg-primary/10 text-primary border-primary/30 dark:bg-primary/20 dark:text-primary dark:border-primary/30"
                         : "bg-transparent text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
                     )}
                   >
@@ -701,7 +701,7 @@ export function ReportsListPage() {
                     className={cn(
                       "px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
                       (yearFrom === (currentYear - 3).toString() && yearTo === currentYear.toString())
-                        ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900"
+                        ? "bg-primary/10 text-primary border-primary/30 dark:bg-primary/20 dark:text-primary dark:border-primary/30"
                         : "bg-transparent text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
                     )}
                   >
@@ -716,7 +716,7 @@ export function ReportsListPage() {
                     className={cn(
                       "px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer",
                       (yearFrom === (currentYear - 5).toString() && yearTo === currentYear.toString())
-                        ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900"
+                        ? "bg-primary/10 text-primary border-primary/30 dark:bg-primary/20 dark:text-primary dark:border-primary/30"
                         : "bg-transparent text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
                     )}
                   >
@@ -737,7 +737,7 @@ export function ReportsListPage() {
                     className={cn(
                       "rounded-xl border p-3 text-left transition-all cursor-pointer",
                       reasoningMode === "fast"
-                        ? "border-blue-500 bg-blue-50 text-blue-900 shadow-sm dark:bg-blue-950/20 dark:text-blue-100"
+                        ? "border-primary bg-primary/10 text-primary shadow-sm dark:bg-primary/20 dark:text-primary"
                         : "border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
                     )}
                   >
@@ -757,7 +757,7 @@ export function ReportsListPage() {
                     className={cn(
                       "rounded-xl border p-3 text-left transition-all cursor-pointer",
                       reasoningMode === "balanced"
-                        ? "border-blue-500 bg-blue-50 text-blue-900 shadow-sm dark:bg-blue-950/20 dark:text-blue-100"
+                        ? "border-primary bg-primary/10 text-primary shadow-sm dark:bg-primary/20 dark:text-primary"
                         : "border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
                     )}
                   >
@@ -777,7 +777,7 @@ export function ReportsListPage() {
                     className={cn(
                       "rounded-xl border p-3 text-left transition-all cursor-pointer",
                       reasoningMode === "deep"
-                        ? "border-blue-500 bg-blue-50 text-blue-900 shadow-sm dark:bg-blue-950/20 dark:text-blue-100"
+                        ? "border-primary bg-primary/10 text-primary shadow-sm dark:bg-primary/20 dark:text-primary"
                         : "border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
                     )}
                   >
@@ -818,7 +818,7 @@ export function ReportsListPage() {
             <Button
               onClick={handlePreviewEvidence}
               disabled={!canPreviewEvidence}
-              className="h-12 rounded-xl bg-blue-600 px-6 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300 dark:disabled:bg-blue-900/40"
+              className="h-12 rounded-xl bg-primary px-6 text-sm font-extrabold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/50 dark:disabled:bg-primary/50"
             >
               {previewEvidence.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
               {showPreview && previewData ? "Refresh Evidence Pack" : "Review Evidence Pack"}
@@ -858,14 +858,14 @@ export function ReportsListPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="rounded-lg border-red-300 text-xs text-red-700 hover:bg-red-500/10 dark:border-red-900"
+                    className="rounded-lg border-destructive/30 text-xs text-destructive hover:bg-destructive/15 dark:border-destructive/30"
                     onClick={handlePreviewEvidence}
                   >
                     Retry Preview
                   </Button>
                   <Button
                     size="sm"
-                    className="rounded-lg bg-red-600 text-xs font-bold text-white hover:bg-red-700"
+                    className="rounded-lg bg-destructive text-xs font-bold text-destructive-foreground hover:bg-destructive/90"
                     onClick={() => handleGenerate(true)}
                     disabled={createReport.isPending}
                   >
@@ -1035,7 +1035,7 @@ export function ReportsListPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-7 w-7 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 cursor-pointer"
+                            className="h-7 w-7 rounded-full text-slate-400 hover:text-destructive hover:bg-destructive/15 dark:hover:bg-destructive/15 cursor-pointer"
                             onClick={() => handleRemovePaper(paper.id)}
                             aria-label={`Remove ${paper.title} from evidence pack`}
                           >
@@ -1077,7 +1077,7 @@ export function ReportsListPage() {
                             <button
                               type="button"
                               onClick={() => toggleAbstract(paper.id)}
-                              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline ml-1.5 cursor-pointer focus:outline-none"
+                              className="text-primary dark:text-primary font-semibold hover:underline ml-1.5 cursor-pointer focus:outline-none"
                             >
                               {isExpanded ? "Show Less" : "Show More"}
                             </button>
@@ -1101,7 +1101,7 @@ export function ReportsListPage() {
             <Button
               onClick={() => handleGenerate(false)}
               disabled={createReport.isPending || previewData.papers.length === 0}
-              className="h-12 rounded-xl bg-blue-600 px-6 text-sm font-extrabold text-white shadow-sm hover:bg-blue-700"
+              className="h-12 rounded-xl bg-primary px-6 text-sm font-extrabold text-primary-foreground shadow-sm hover:bg-primary/90"
             >
               {createReport.isPending ? (
                 <>
@@ -1145,7 +1145,7 @@ export function ReportsListPage() {
           {citedPaperId ? "Reports citing this paper" : "Your Reports"}
         </h2>
         {reports && reports.length > 0 && !citedPaperId && (
-          <Button variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 text-sm font-semibold gap-2" onClick={handleDeleteAll} disabled={deleteBatchReports.isPending}>
+          <Button variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/15 dark:hover:bg-destructive/15 text-sm font-semibold gap-2" onClick={handleDeleteAll} disabled={deleteBatchReports.isPending}>
             {deleteBatchReports.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
             Clear All
           </Button>
@@ -1387,7 +1387,7 @@ export function ReportsListPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="w-7 h-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors"
+                          className="w-7 h-7 rounded-md text-slate-400 hover:text-destructive hover:bg-destructive/15 dark:hover:bg-destructive/15 transition-colors"
                           onClick={(e) => handleDeleteSingle(report.id, e)}
                           disabled={deleteReport.isPending}
                           title="Delete report"
@@ -1452,7 +1452,7 @@ export function ReportsListPage() {
                         setYearTo("");
                         setLanguage("auto");
                       }}
-                      className="text-[10px] text-blue-600 dark:text-blue-400 font-bold hover:underline uppercase"
+                      className="text-[10px] text-primary dark:text-primary font-bold hover:underline uppercase"
                     >
                       Reset
                     </button>
@@ -1514,7 +1514,7 @@ export function ReportsListPage() {
                           onClick={() => setLanguage("auto")}
                           className={cn(
                             "flex-1 h-7 rounded text-[10px] font-bold transition-all",
-                            language === "auto" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                            language === "auto" ? "bg-white dark:bg-slate-800 shadow-sm text-primary dark:text-primary" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
                           )}
                         >
                           Auto
@@ -1523,7 +1523,7 @@ export function ReportsListPage() {
                           onClick={() => setLanguage("en")}
                           className={cn(
                             "flex-1 h-7 rounded text-[10px] font-bold transition-all",
-                            language === "en" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                            language === "en" ? "bg-white dark:bg-slate-800 shadow-sm text-primary dark:text-primary" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
                           )}
                         >
                           EN
@@ -1532,7 +1532,7 @@ export function ReportsListPage() {
                           onClick={() => setLanguage("vi")}
                           className={cn(
                             "flex-1 h-7 rounded text-[10px] font-bold transition-all",
-                            language === "vi" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                            language === "vi" ? "bg-white dark:bg-slate-800 shadow-sm text-primary dark:text-primary" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
                           )}
                         >
                           VI
@@ -1557,7 +1557,7 @@ export function ReportsListPage() {
                       }}
                       disabled={paperSearchLoading}
                       size="sm"
-                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold h-8 px-4"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold h-8 px-4"
                     >
                       Apply Filters
                     </Button>
@@ -1569,7 +1569,7 @@ export function ReportsListPage() {
             <Button
               onClick={handleSearchPapers}
               disabled={paperSearchLoading || paperSearchQuery.trim().length < 2}
-              className="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold"
+              className="h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
             >
               {paperSearchLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Search className="h-4 w-4 mr-2" />}
               Search

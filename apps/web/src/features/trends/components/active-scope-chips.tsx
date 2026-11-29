@@ -65,7 +65,7 @@ export function ActiveScopeChips({ activeChips, handleBucketClick }: ActiveScope
               <button
                 type="button"
                 onClick={() => handleBucketClick(chip.facet, chip.val, chip.openalexId)}
-                className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-855 rounded-full text-slate-400 hover:text-red-650 transition-colors shrink-0"
+                className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-855 rounded-full text-slate-400 hover:text-destructive transition-colors shrink-0"
               >
                 <X className="w-3 h-3" />
               </button>
