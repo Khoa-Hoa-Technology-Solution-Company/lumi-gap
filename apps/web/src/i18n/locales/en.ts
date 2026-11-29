@@ -1,3 +1,4 @@
+import { mentorResearchIdentityEn } from "./mentor-research-identity";
 import { mentorRecommendationEn } from "./mentor-recommendation";
 import { workflowSourceEn } from "./workflow-source";
 import { sourceUpdatesEn } from "./source-updates";
@@ -53,6 +54,7 @@ import { settingsRedesignEn } from "./settings-redesign";
 
 export const en = {
   ...sourceUpdatesEn,
+  ...mentorResearchIdentityEn,
   ...workflowSourceEn,
   ...loadingUxEn,
   ...settingsRedesignEn,

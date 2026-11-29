@@ -84,6 +84,14 @@ describe("UI i18n dictionaries", () => {
     });
   });
 
+  it("translates Mentor decision support and on-demand verification in both source languages", async () => {
+    const vi = await loadDictionary("vi");
+    expect(englishDictionary["Nhóm chưa biết mình cần hỗ trợ gì"]).toBe("We are not sure what support we need");
+    expect(vi["We are not sure what support we need"]).toBe("Nhóm chưa biết mình cần hỗ trợ gì");
+    expect(englishDictionary["Xác minh giảng viên theo yêu cầu"]).toBe("Requested Lecturer verification");
+    expect(vi["Your academic role and institution are self-declared. Ordinary research does not require approval."]).toBe("Vai trò và đơn vị do bạn tự khai. Nghiên cứu thông thường không cần phê duyệt.");
+  });
+
   it("covers static UI text rendered by pages and feature components", () => {
     const repoSrc = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
     const uiStrings = collectUiStrings(repoSrc);

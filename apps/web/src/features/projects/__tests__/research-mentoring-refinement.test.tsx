@@ -253,7 +253,7 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
 
     // Compact mentoring needs compass + neutral heading + natural availability wording
     expect(host.textContent).toContain("Đang mở tìm cố vấn");
-    expect(host.textContent).toContain("Chưa xác định nhu cầu hướng dẫn cụ thể");
+    expect(host.textContent).toContain("Chọn việc nhóm đang vướng để xác định nhiệm vụ cần cố vấn góp ý.");
     expect(findButton("Phân tích nhu cầu")).toBeDefined();
     expect(host.textContent).toContain("Giảng viên đang nhận hướng dẫn");
     expect(host.textContent).not.toContain("Giảng viên dành cho nhóm bạn");
@@ -264,9 +264,8 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     const card = host.querySelector(".mentor-result")!;
     expect(card.className).not.toContain("has-topic-match");
     expect(card.textContent).toContain("Đánh giá & chuẩn bị");
-    const profileLink = [...card.querySelectorAll<HTMLAnchorElement>('a[href="/academics/lect-1"]')]
-      .find(link => link.textContent?.includes("Hồ sơ học thuật"));
-    expect(profileLink?.textContent).toContain("Hồ sơ học thuật");
+    const profileLink = card.querySelector<HTMLAnchorElement>('a[href="/academics/lect-1"]');
+    expect(profileLink?.textContent).toContain("Nguyễn Quang Minh");
     expect(profileLink?.getAttribute("href")).toBe("/academics/lect-1");
   });
 
