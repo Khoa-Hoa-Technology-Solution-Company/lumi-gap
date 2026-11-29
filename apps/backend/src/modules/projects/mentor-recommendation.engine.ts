@@ -4,7 +4,6 @@ import {
   MENTOR_SUPPORT_AREAS,
   TECHNICAL_SKILLS,
   normalizeResearchTerm,
-  normalizeTechnicalSkill,
   type LecturerAvailabilityState,
   type LecturerEligibilitySummary,
   type MentorCollaborationApproach,
@@ -274,7 +273,7 @@ export function evaluateCandidateRecommendation(
   const eligibility = evaluateLecturerEligibility(candidate);
 
   const activeNeeds = project.needs.filter(n => n.status !== "DISMISSED");
-  const effectiveNeeds: ResearchSupportNeed[] = activeNeeds.length > 0
+  const effectiveNeeds: ResearchSupportNeed[] = project.needs.length > 0
     ? activeNeeds
     : (project.wantedTerms.length > 0
         ? [{
@@ -748,12 +747,12 @@ export function evaluateCandidateRecommendation(
       message: isVi ? "Nhóm chưa xác định phương pháp nghiên cứu nên chưa thể đối chiếu sâu về phương pháp." : "Your project has not specified a research methodology yet.",
     });
   }
-  if (effectiveNeeds.length > 0 && effectiveNeeds.every(n => n.status === "SUGGESTED")) {
+  if (effectiveNeeds.some(n => n.status === "SUGGESTED")) {
     uncertainties.push({
       code: "PROJECT_NEEDS_UNCONFIRMED",
       message: isVi
-        ? "Các nhu cầu hướng dẫn hiện tại vẫn là gợi ý chưa được nhóm xác nhận — nên rà soát trước khi gửi lời mời."
-        : "Current research needs are still unconfirmed suggestions — review and confirm them before inviting.",
+        ? "Một số nhu cầu vẫn là gợi ý chưa xác nhận. Đề xuất liên quan đến các mục này còn sơ bộ; hãy rà soát trước khi gửi lời mời."
+        : "Some needs remain unconfirmed suggestions. Recommendations involving them are preliminary; review them before inviting.",
     });
   }
   if (completenessLevel === "SPARSE") {
@@ -1401,12 +1400,15 @@ export function computeMentorPreparationContextHash(
       id: e.id,
       source: e.source,
       label: e.label,
+      detail: e.detail,
       relatedNeedIds: e.relatedNeedIds,
       scope: e.scope,
       attribution: e.attribution,
       year: e.year,
+      excerpt: e.excerpt,
     })),
     uncertainties: scored.recommendation.uncertainties.map(u => u.code),
+    publicationTerms: scored.publicationEvidence.map(p => ({ id: p.id, matchedTerms: p.matchedTerms, relatedNeedIds: p.relatedNeedIds })),
   });
   return createHash("sha256").update(payload).digest("hex");
 }
@@ -1415,16 +1417,16 @@ function deterministicProposedSupportForNeed(need: MentorNeedCoverageItem, isVi:
   switch (need.category) {
     case "RESEARCH_METHOD":
       return isVi
-        ? `Trao đổi phương pháp tiếp cận, tiêu chí tổng hợp tài liệu và cách kiểm chứng lập luận cho "${need.needTitle}".`
-        : `Discuss methodological framing, literature review criteria, and argument validation for "${need.needTitle}".`;
+        ? `Với "${need.needTitle}", đề nghị góp ý cách chọn phương pháp, giải thích lý do chọn và ghi lại các bước để người khác kiểm tra được.`
+        : `For "${need.needTitle}", ask how to choose and justify a method, then record the steps so others can check them.`;
     case "TECHNICAL_EXPERTISE":
       return isVi
         ? `Tham vấn phương án kiến trúc hệ thống, công cụ triển khai và rủi ro kỹ thuật liên quan đến "${need.needTitle}".`
         : `Seek input on system architecture alternatives, implementation tools, and technical trade-offs for "${need.needTitle}".`;
     case "EVALUATION":
       return isVi
-        ? `Nhờ góp ý thiết kế thực nghiệm, bộ chỉ số đánh giá (metrics) và cách kiểm soát sai lệch cho "${need.needTitle}".`
-        : `Ask for feedback on experimental design, evaluation metrics, baselines, and validation controls for "${need.needTitle}".`;
+        ? `Với "${need.needTitle}", hỏi cách chọn phương án đối chứng (baseline), chỉ số đo kết quả và cách kiểm tra kết quả có đáng tin hay không.`
+        : `For "${need.needTitle}", ask how to choose a comparison baseline, measurements and checks for reliable results.`;
     case "ACADEMIC_WRITING":
       return isVi
         ? `Đề nghị góp ý cấu trúc bản thảo, cách trình bày đóng góp chính và giới hạn nghiên cứu cho "${need.needTitle}".`
@@ -1542,9 +1544,14 @@ export function buildDeterministicTemplateExplanation(
           ? "Giảng viên hiện chưa khả dụng để mời trực tiếp và chưa có đủ căn cứ liên kết cho các nhu cầu hiện tại của nhóm."
           : "This lecturer is not currently available for direct invitation and lacks direct evidence for current needs.");
   } else if (alignedTitles.length > 0) {
-    const basisNote = scored.publicationEvidence.length > 0
-      ? (isVi ? "công trình nghiên cứu liên quan và thông tin khai báo" : "related publication evidence and declared profile scope")
-      : (isVi ? "phạm vi hỗ trợ và chuyên môn khai báo trên hồ sơ" : "declared support scope and profile expertise");
+    const linked = scored.evidenceItems.filter(e => alignedNeeds.some(n => n.evidenceIds.includes(e.id) || e.relatedNeedIds.includes(n.needId)));
+    const basis = [
+      ...(linked.some(e => e.source.startsWith("PUBLICATION_")) ? [isVi ? "công trình liên quan" : "related publications"] : []),
+      ...(linked.some(e => ["PROFILE_DECLARATION", "APPLICATION_DECLARATION"].includes(e.source)) ? [isVi ? "chuyên môn tự khai" : "declared expertise"] : []),
+      ...(linked.some(e => e.source === "MENTORING_PREFERENCE") ? [isVi ? "phạm vi hướng dẫn tự khai" : "declared mentoring scope"] : []),
+      ...(alignedNeeds.some(n => n.relationship === "LECTURER_CONFIRMED") ? [isVi ? "phạm vi đã được giảng viên xác nhận" : "lecturer-confirmed scope"] : []),
+    ];
+    const basisNote = basis.join(isVi ? ", " : ", ") || (isVi ? "căn cứ hiện có" : "available evidence");
     approachText = isVi
       ? `Nhóm có thể chủ động trao đổi với giảng viên về ${alignedTitles.join(" và ")}, vì đây là các nội dung gắn với ${basisNote}.${unresolvedTitles.length > 0 ? ` Cần xác nhận riêng khả năng hỗ trợ đối với ${unresolvedTitles.join(" và ")}.` : " Hai bên vẫn cần thống nhất rõ phạm vi phản hồi và tần suất làm việc."}`
       : `Your team could open a discussion around ${alignedTitles.join(" and ")}, as these align with ${basisNote}.${unresolvedTitles.length > 0 ? ` Confirm separately whether the lecturer can advise on ${unresolvedTitles.join(" and ")}.` : " Clarify expected feedback scope and meeting cadence before agreeing to mentorship."}`;
@@ -1695,6 +1702,9 @@ function hasUnsupportedEscalation(allText: string, scored: ScoredCandidateResult
     return true;
   }
 
+  // A declaration or publication link never proves competence or mentoring experience.
+  if (/(?:proven expertise|proven (?:expert|capability)|demonstrated mentoring ability|chuyên môn đã được chứng minh|năng lực hướng dẫn đã được kiểm chứng)/i.test(allText)) return true;
+
   // 1. No linked publications -> reject claims asserting the lecturer has published papers in evidence
   if (scored.publicationEvidence.length === 0) {
     const claimsExistingPub =
@@ -1819,6 +1829,8 @@ export function validateMentorAiExplanation(
     // Validate proposedSupportRequests: every needId must exist & every evidenceId must relate to THAT need
     for (const req of parsed.proposedSupportRequests) {
       if (!validNeedIds.has(req.needId)) return null;
+      const need = scored.recommendation.needs.find(n => n.needId === req.needId)!;
+      if (need.relationship !== "LECTURER_CONFIRMED" && /(?:giảng viên đã xác nhận|giảng viên đã cam kết|lecturer has confirmed|committed to (?:support|mentor))/i.test(req.requestedSupport)) return null;
       const allowedForNeed = allowedByNeed.get(req.needId) ?? new Set<string>();
       for (const evId of req.evidenceIds) {
         if (!validEvidenceIds.has(evId) || !allowedForNeed.has(evId)) return null;
@@ -1966,6 +1978,11 @@ export async function generateValidatedMentorExplanation(
       scope: e.scope,
       attribution: e.attribution,
       year: e.year,
+      excerpt: e.excerpt,
+    })),
+    publications: scored.publicationEvidence.map(p => ({
+      id: p.id, title: p.title, matchedTerms: p.matchedTerms, relatedNeedIds: p.relatedNeedIds,
+      evidenceScope: p.evidenceScope, attribution: p.attributionStatus, source: p.source,
     })),
     uncertainties: scored.recommendation.uncertainties,
     evidenceCoverage: scored.recommendation.evidenceCoverage,
@@ -1981,6 +1998,9 @@ export async function generateValidatedMentorExplanation(
         "3. Mọi evidenceIds trích dẫn cho một needId PHẢI tồn tại trong evidenceItems VÀ có quan hệ trực tiếp với đúng needId đó.",
         "4. TUYỆT ĐỐI KHÔNG bịa công trình, học vị, kinh nghiệm, số năm giảng dạy, phần trăm phù hợp, xếp hạng 'tốt nhất/phù hợp nhất', hay khẳng định giảng viên đã cam kết.",
         "5. Nếu eligibility.canInvite=false, KHÔNG viết rằng giảng viên đang sẵn sàng nhận nhóm ngay.",
+        "6. Viết cho sinh viên chưa từng nghiên cứu: giải thích thuật ngữ bằng một câu gắn với việc nhóm phải làm. Ví dụ baseline là phương án đối chứng; systematic review là quy trình tìm, chọn và tổng hợp bài có thể kiểm tra lại. Không chỉ liệt kê từ khóa hoặc nhắc lại trạng thái đối chiếu.",
+        "7. Nêu lý do có thể liên hệ, nhiệm vụ cụ thể có thể xin góp ý, yêu cầu thiết yếu chưa có căn cứ, điều nhóm cần làm rõ, câu hỏi riêng cho giảng viên và phạm vi đề xuất. Chỉ gắn giai đoạn nghiên cứu khi nhu cầu hoặc căn cứ trực tiếp hỗ trợ. Không mặc định giảng viên hỗ trợ mọi giai đoạn.",
+        "8. Phân biệt hồ sơ tự khai, phạm vi hướng dẫn tự khai, công trình và giảng viên xác nhận. Xác nhận chỉ có hiệu lực cho đúng needId có relationship=LECTURER_CONFIRMED. Thiếu công trình không có nghĩa thiếu năng lực. Chưa có căn cứ không có nghĩa ngoài chuyên môn.",
       ].join("\n")
     : [
         "You are an academic research mentorship preparation assistant for LumiGap.",
@@ -1991,20 +2011,23 @@ export async function generateValidatedMentorExplanation(
         "3. Every evidenceId cited for a needId MUST exist in evidenceItems AND belong directly to that exact needId.",
         "4. NEVER invent publications, qualifications, mentoring history, percentages, superlatives ('best mentor'), or mentoring commitments.",
         "5. If eligibility.canInvite=false, NEVER claim the lecturer is currently available to invite.",
+        "6. Write for first-time undergraduate researchers: explain each academic term in a short sentence tied to a concrete task. For example a baseline is a comparison approach; a systematic review records how papers were found, selected and synthesized. Do not merely repeat keywords or matching statuses.",
+        "7. Cover why to contact, concrete tasks to request, essential requirements without evidence, needs the team must clarify, candidate-specific questions, and suggested scope. Map stages only when directly supported by the need or evidence; never assume support at every stage.",
+        "8. Distinguish profile declarations, declared mentoring scope, publication evidence and lecturer confirmation. Confirmation applies only to the exact needId with relationship=LECTURER_CONFIRMED. Missing publications do not imply insufficient competence; missing evidence does not establish that a need is outside scope.",
       ].join("\n");
 
   const prompt = `Transform the provided context into an actionable mentor discussion preparation plan in ${isVi ? "Vietnamese" : "English"}.
 Return STRICT JSON matching this exact shape:
 {
   "collaborationApproach": {
-    "text": "2-3 concise conditional sentences explaining what the team could discuss based on available evidence and what requires separate confirmation",
+    "text": "2-3 concise conditional sentences: why this candidate is worth contacting, the precise evidence source, and essential needs still uncertain. Explain technical terms in plain language rather than echoing matching statuses",
     "needIds": ["<exact needId from needs>"],
     "evidenceIds": ["<exact evidenceId linked to those needIds>"]
   },
   "proposedSupportRequests": [
     {
       "needId": "<exact needId>",
-      "requestedSupport": "<concrete activity the team may ask the lecturer to support — framed as a request, NOT proven experience>",
+      "requestedSupport": "<concrete activity and expected deliverable for this need; explain any academic term in plain language. Frame as a request, NOT proven experience; if evidence is missing, explicitly ask whether this is within scope>",
       "evidenceIds": ["<exact evidenceId linked to this exact needId, or [] if none>"],
       "requiresConfirmation": true
     }
@@ -2012,7 +2035,7 @@ Return STRICT JSON matching this exact shape:
   "preparationItems": [
     {
       "artifact": "<concrete artifact to prepare before first meeting, e.g. literature matrix, draft evaluation plan>",
-      "purpose": "<why preparing this artifact helps the first discussion>",
+      "purpose": "<which research need the students must clarify with this artifact and why it helps the first discussion>",
       "relatedNeedIds": ["<exact needId>"]
     }
   ],

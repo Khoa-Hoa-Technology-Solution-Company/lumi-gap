@@ -17,6 +17,9 @@ import sharp from "sharp";
 import { lecturerEvidenceUrl } from "../../identity/institution-domain.service.js";
 import { stageLecturerEvidence } from "../verification-evidence-upload.service.js";
 import { authMailService } from "../../auth/auth-mail.service.js";
+import { projectMentorshipService } from "../../projects/project-mentorship.service.js";
+import { capabilityService } from "../../authorization/capability.service.js";
+import { assertPeerReviewer } from "../../reviews/peer-review-access.js";
 import { notificationService } from "../../notifications/notification.service.js";
 import { spawn } from "node:child_process";
 
@@ -59,6 +62,49 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await db.user.deleteMany({ where: { id: { in: ids } } });
     await db.verificationEvidenceDeletion.deleteMany({ where: { userId: { in: ids } } });
     await db.institutionDomain.deleteMany({ where: { institutionId } }); await db.institution.delete({ where: { id: institutionId } });
+  });
+  it.each(["STUDENT", "RESEARCHER"] as const)("does not allow a %s to bypass activation eligibility with a new submission key", async role => {
+    const user = await account();
+    await profiles.updateMine(user.id, { academicRole: role, primaryPosition: role === "STUDENT" ? "STUDENT" : "RESEARCH_STAFF", positionTitle: role === "STUDENT" ? "Student" : "Researcher", ...(role === "STUDENT" ? { affiliation: { programName: "Research QA" } } : {}) });
+    await expect(profiles.requestVerification(user.id, VerificationRequestSchema.parse({ type: "POSITION", path: "MANUAL", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://${domain}/activation` }] }))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(profiles.requestVerification(user.id, manual(), undefined, pdf())).rejects.toMatchObject({ statusCode: 403 });
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(0);
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+  });
+  it("requires explicit Mentor activation, preserves ordinary access and reuses verified eligibility across availability changes", async () => {
+    const user = await account();
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(0);
+    expect(await capabilityService.list(user.id)).toContain("BASIC_RESEARCH");
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    await expect(projectMentorshipService.preferences(user.id, { acceptingMentorships: true })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(profiles.updateMine(user.id, { supportAvailability: { enabled: true } })).rejects.toMatchObject({ statusCode: 403 });
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(0);
+    await profiles.requestVerification(user.id, manual(), undefined, pdf());
+    const request = await pending(user.id);
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    await profiles.decideVerification(request.id, approval(request), admin);
+    expect(await capabilityService.list(user.id)).toContain("MENTOR_PROJECT");
+    expect((await projectMentorshipService.preferences(user.id, { acceptingMentorships: true, maxActiveProjects: 3 })).canEnable).toBe(true);
+    await projectMentorshipService.preferences(user.id, { acceptingMentorships: false });
+    await projectMentorshipService.preferences(user.id, { acceptingMentorships: true });
+    await expect(profiles.requestVerification(user.id, manual(), undefined, pdf())).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(1);
+    expect((await db.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } })).status).toBe("VERIFIED");
+    await profiles.revokeVerification(request.id, { reason: "Current employment can no longer be confirmed" }, admin);
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    expect(await capabilityService.list(user.id)).toContain("BASIC_RESEARCH");
+    await expect(assertPeerReviewer(user.id)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(projectMentorshipService.preferences(user.id, { acceptingMentorships: true })).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it("keeps rejection separate from self-declared academic role and ordinary research access", async () => {
+    const user = await account(); await profiles.requestVerification(user.id, manual(), undefined, pdf());
+    const request = await pending(user.id);
+    await profiles.decideVerification(request.id, { ...approval(request), decision: "reject", reason: "Current teaching position could not be independently confirmed" }, admin);
+    const profile = await profiles.getMine(user.id);
+    expect(profile.academicRole).toBe("LECTURER"); expect(profile.verificationStatuses.position).toBe("REJECTED");
+    expect(await capabilityService.list(user.id)).toContain("CREATE_RESEARCH_PROJECT");
+    expect(await capabilityService.list(user.id)).not.toContain("MENTOR_PROJECT");
+    await expect(projectMentorshipService.preferences(user.id, { acceptingMentorships: true })).rejects.toMatchObject({ statusCode: 403 });
   });
   it("stages a private document and acknowledges durable submission through the existing HTTP endpoint", async () => {
     const user = await account("ACCOUNT"), token = (await authService.login({ email: user.email, password })).tokens.accessToken;

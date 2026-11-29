@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { hasMeaningfulResearchText, type AvailableMentor, type InvitationDossierInput, type MentorPlanCandidate } from "@trend/shared-types";
+import { hasMeaningfulResearchText, MENTOR_SUPPORT_AREAS, type AvailableMentor, type InvitationDossierInput, type MentorPlanCandidate, type ResearchSupportType } from "@trend/shared-types";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,17 +12,20 @@ import { mentorshipError } from "./mentoring-preferences";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "./workspace-common";
 import { defaultMentorPolicy } from "./mentor-access-workspace";
 import { LecturerInvitationCard } from "./lecturer-invitation-card";
+import { formatSupportType } from "./mentor-recommendation-helpers";
 import "../supervisor-invitation.css";
 
 type Lecturer = Pick<AvailableMentor, "_id" | "fullName"> & Partial<AvailableMentor>;
-type Draft = { summary: string; message: string; signature?: string; key?: string };
+type Draft = { summary: string; message: string; supportAreas?: ResearchSupportType[]; signature?: string; key?: string };
 type Props = { project: MentorPreview; mentor: Lecturer; initialMessage?: string; onClose: () => void; onSent?: () => void; planned?: { candidate: MentorPlanCandidate; version: number }; application?: { id: string; version: number } };
 
 function recoverDraft(storageKey: string): Draft | undefined {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) || "null");
     if (!value || typeof value.summary !== "string" || !(typeof value.message === "string" || typeof value.reason === "string")) return;
-    return { summary: value.summary, message: value.message ?? [value.reason, value.additional].filter(v => typeof v === "string" && v.trim()).join("\n\n"), signature: typeof value.signature === "string" ? value.signature : undefined, key: typeof value.key === "string" ? value.key : undefined };
+    const recoveredAreas: unknown[] = Array.isArray(value.supportAreas) ? value.supportAreas : [];
+    const supportAreas = [...new Set(recoveredAreas.filter((area): area is ResearchSupportType => MENTOR_SUPPORT_AREAS.some(option => option.id === area)))];
+    return { summary: value.summary, message: value.message ?? [value.reason, value.additional].filter(v => typeof v === "string" && v.trim()).join("\n\n"), supportAreas, signature: typeof value.signature === "string" ? value.signature : undefined, key: typeof value.key === "string" ? value.key : undefined };
   } catch { return; }
 }
 export function SupervisorInvitationForm(props: Props) {
@@ -30,13 +33,14 @@ export function SupervisorInvitationForm(props: Props) {
   return <SupervisorInvitationFormInner key={`${actor}:${props.project.id}:${props.mentor._id}`} {...props} />;
 }
 function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClose, onSent, planned, application }: Props) {
-  const { t } = useI18n(), actor = useAuthStore(s => s.user?.id), cache = useQueryClient();
+  const { t, language } = useI18n(), actor = useAuthStore(s => s.user?.id), cache = useQueryClient();
+  const isVi = language === "vi";
   const storageKey = `lumigap-supervisor-invite:${actor}:${project.id}:${mentor._id}`;
   const [initial] = useState(() => recoverDraft(storageKey));
   const [draft, setDraft] = useState<Draft>(() => {
     const cleanedOverride = initialMessage?.trim();
     if (cleanedOverride) {
-      return { summary: initial?.summary ?? "", message: cleanedOverride };
+      return { summary: initial?.summary ?? "", message: cleanedOverride, supportAreas: initial?.supportAreas };
     }
     return initial ?? { summary: "", message: "" };
   });
@@ -74,7 +78,7 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
     message: onlyNumbersAndSymbols(draft.message) ? t("supervisor.reasonNumbersError") : !hasMeaningfulResearchText(draft.message) ? t("supervisor.reasonError") : "",
   };
   const context = settings.data?.invitationContext;
-  const dossier: InvitationDossierInput = { presentation: "BRIEF", researchSummary: draft.summary.trim(), sharingConfirmed: true, expectations: { supportAreas: [] } };
+  const dossier: InvitationDossierInput = { presentation: "BRIEF", researchSummary: draft.summary.trim(), sharingConfirmed: true, expectations: { supportAreas: draft.supportAreas ?? [] } };
   const payload = { ...(application ? { applicationId: application.id, expectedApplicationVersion: application.version } : {}), mentorRole: "UNASSIGNED" as const, attachmentIds: [], dossier, access: defaultMentorPolicy(), expectedPreviewToken: context?.token, ...(planned ? { candidateId: planned.candidate.id, expectedPlanVersion: planned.version } : {}) };
   const signature = JSON.stringify({ payload, message: draft.message.trim() });
   const send = useMutation({ mutationFn: async () => {
@@ -110,6 +114,11 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
         <fieldset disabled={send.isPending}>
           <label htmlFor="invite-summary">{t("supervisor.summary")} *<textarea id="invite-summary" autoFocus rows={4} placeholder={t("supervisor.summaryPlaceholder")} maxLength={2000} value={draft.summary} onChange={e => update("summary", e.target.value)} aria-invalid={attempted && !!errors.summary} aria-describedby={attempted && errors.summary ? "invite-summary-error" : undefined} /><small>{t("supervisor.summaryHint")}</small>{errorFor("summary")}</label>
           <label htmlFor="invite-message">{t("supervisor.reason")} *<textarea id="invite-message" rows={4} maxLength={1000} value={draft.message} placeholder={t("supervisor.reasonPlaceholder")} onChange={e => update("message", e.target.value)} aria-invalid={attempted && !!errors.message} aria-describedby={attempted && errors.message ? "invite-message-error" : undefined} />{errorFor("message")}</label>
+          <div role="group" aria-labelledby="invite-scope-heading" className="supervisor-scope-options" data-no-i18n>
+            <h3 id="invite-scope-heading">{isVi ? "Nội dung muốn giảng viên xác nhận (tùy chọn)" : "Areas to confirm with the lecturer (optional)"}</h3>
+            <p>{isVi ? "Chọn nội dung nhóm muốn xin góp ý. Giảng viên có thể xác nhận từng mục, cần trao đổi thêm hoặc ngoài phạm vi; đây chưa phải cam kết hướng dẫn." : "Choose areas where your team wants advice. The lecturer can mark each as supportable, needing discussion or outside scope; these are not mentoring commitments."}</p>
+            <div>{MENTOR_SUPPORT_AREAS.map(area => <label key={area.id} className="supervisor-scope-option"><input type="checkbox" checked={draft.supportAreas?.includes(area.id) ?? false} onChange={event => update("supportAreas", event.target.checked ? [...(draft.supportAreas ?? []), area.id] : (draft.supportAreas ?? []).filter(id => id !== area.id))} />{formatSupportType(area.id, isVi)}</label>)}</div>
+          </div>
         </fieldset>
         {send.isError && <p className="supervisor-field-error" role="alert">{t(mentorshipError(send.error))}</p>}
       </div>

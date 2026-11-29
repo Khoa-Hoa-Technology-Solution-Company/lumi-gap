@@ -32,8 +32,8 @@ vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, warning: mocks.
 let root: Root, container: HTMLDivElement, client: QueryClient;
 const draftKey = "lumigap.project-create.v1.creator";
 function Location() { const location = useLocation(); return <output>{location.pathname}{location.search}</output>; }
-async function render() {
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Dialog open><DialogContent><CreateProjectForm onClose={mocks.close} onBusyChange={mocks.busy} /></DialogContent></Dialog><Location /></MemoryRouter></QueryClientProvider>));
+async function render(props: Partial<Parameters<typeof CreateProjectForm>[0]> = {}) {
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Dialog open><DialogContent><CreateProjectForm onClose={mocks.close} onBusyChange={mocks.busy} {...props} /></DialogContent></Dialog><Location /></MemoryRouter></QueryClientProvider>));
 }
 async function fill(selector: string, value: string) {
   const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
@@ -251,4 +251,17 @@ it("discards malformed stored input and does not forward unknown stored properti
   await render();
   expect(document.querySelector<HTMLInputElement>("#project-create-title")?.value).toBe("");
   expect(document.querySelector('input[name="visibility"]')).toBeNull();
+});
+
+it("reuses the creation wizard for an idea without overwriting the ordinary project draft or sending invitations", async () => {
+  sessionStorage.setItem(draftKey, JSON.stringify({ title: "Existing ordinary draft", description: "Keep this draft", researchAreas: [], idempotencyKey: crypto.randomUUID() }));
+  const onCreated = vi.fn(); mocks.create.mockResolvedValue({ _id: "created" });
+  await render({ initialIdea: { id: "source-gap", title: "A bounded opportunity", description: "An idea still needing evidence review" }, onCreated });
+  expect(document.querySelector<HTMLInputElement>("#project-create-title")?.value).toBe("A bounded opportunity");
+  expect(document.querySelector<HTMLTextAreaElement>("#project-create-description")?.value).toContain("needing evidence review");
+  await fillStep1("A bounded opportunity", "An idea still needing evidence review", "Coastal Evidence", "Education");
+  await act(async () => { submit(); }); await act(async () => { submit(); });
+  expect(onCreated).toHaveBeenCalledWith({ _id: "created" });
+  expect(mocks.inviteMember).not.toHaveBeenCalled(); expect(mocks.requestMentor).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(draftKey)).toContain("Existing ordinary draft");
 });

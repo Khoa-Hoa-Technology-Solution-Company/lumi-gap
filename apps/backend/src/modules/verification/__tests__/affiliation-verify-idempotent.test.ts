@@ -76,6 +76,15 @@ describe("affiliationService.verifyFromEmail idempotency", () => {
     expect(auditLog).toHaveBeenCalledTimes(1);
   });
 
+  it("passive sign-in keeps a corrected institution and its verified position", async () => {
+    db.affiliations = [{ id: "corrected", institutionId: "other-institution", isPrimary: true, isCurrent: true, verificationStatus: "NOT_SUBMITTED", positionStatus: "VERIFIED" }];
+    db.profile = { id: "profile-1", positionStatus: "VERIFIED", institutionalEmail: EMAIL, institutionalEmailVerifiedAt: new Date() };
+    await expect(affiliationService.verifyFromEmail(USER_ID, EMAIL, { preserveSelectedInstitution: true })).resolves.toBeNull();
+    expect(db.affiliations).toHaveLength(1);
+    expect(db.affiliations[0]).toMatchObject({ institutionId: "other-institution", isPrimary: true, isCurrent: true, positionStatus: "VERIFIED" });
+    expect(db.profile.positionStatus).toBe("VERIFIED");
+    expect(db.evidence).toHaveLength(0); expect(auditLog).not.toHaveBeenCalled();
+  });
   it("issues a fresh verification when the previous evidence is invalidated", async () => {
     await affiliationService.verifyFromEmail(USER_ID, EMAIL);
     db.evidence[0]!.invalidatedAt = new Date();

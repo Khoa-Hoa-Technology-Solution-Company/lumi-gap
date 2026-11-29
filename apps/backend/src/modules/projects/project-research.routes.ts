@@ -43,6 +43,7 @@ projectResearchRouter.post("/evidence", writes, params, validate(s.createEvidenc
 projectResearchRouter.patch("/evidence/:itemId", writes, item, validate(s.editEvidenceSchema), c.editEvidence);
 projectResearchRouter.post("/evidence/:itemId/review", writes, item, validate(s.reviewEvidenceSchema), c.reviewEvidence);
 projectResearchRouter.get("/evidence/:itemId/history", item, c.evidenceHistory);
+projectResearchRouter.post("/gaps/import", writes, params, validate(s.importGapCandidateSchema), c.importGap);
 projectResearchRouter.get("/gaps/:itemId", gapParams, c.gap);
 projectResearchRouter.post("/gaps/:itemId/guidance", writes, gapParams, validate(s.gapGuidanceSchema), c.guidance);
 projectResearchRouter.patch("/gaps/:itemId", writes, gapParams, validate(s.reviseGapSchema), c.reviseGap);

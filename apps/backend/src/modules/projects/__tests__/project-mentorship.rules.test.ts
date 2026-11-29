@@ -3,11 +3,20 @@ import {
   canAcceptMentorRelationship,
   canEndMentorRelationship,
   canViewMentorRelationship,
+  canConfirmSharedMentorScope,
 } from "../project-mentorship.rules.js";
 import { requestMentorshipInfoSchema } from "../project-mentorship.controller.js";
 import { buildMentorshipMail } from "../mentorship-mail.service.js";
 
 describe("project mentorship rules", () => {
+  it("binds scope confirmation to the invited lecturer, explicit acceptance and shared areas", () => {
+    const input = { actorId: "lecturer", mentorUserId: "lecturer", action: "ACCEPTED", sharedSupportAreas: ["EXPERIMENT_DESIGN"], confirmations: [{ needId: "support-experiment_design" }] };
+    expect(canConfirmSharedMentorScope(input)).toBe(true);
+    expect(canConfirmSharedMentorScope({ ...input, actorId: "owner" })).toBe(false);
+    expect(canConfirmSharedMentorScope({ ...input, action: "DECLINED" })).toBe(false);
+    expect(canConfirmSharedMentorScope({ ...input, confirmations: [{ needId: "support-academic_writing" }] })).toBe(false);
+    expect(canConfirmSharedMentorScope({ ...input, confirmations: [input.confirmations[0]!, input.confirmations[0]!] })).toBe(false);
+  });
   it("keeps mentorship visibility explicit and project-scoped", () => {
     expect(canViewMentorRelationship({
       actorId: "member",

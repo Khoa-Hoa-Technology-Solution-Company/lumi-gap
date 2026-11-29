@@ -34,6 +34,8 @@ import { verificationEvidenceStorage } from "./verification-evidence-storage.ser
 import { assertPdfMagic } from "../../common/middleware/upload.js";
 import { applyDisplayNameChangeLimit, getDisplayNamePolicy } from "./display-name-policy.service.js";
 import { affiliationVerificationService } from "./student-affiliation.service.js";
+import { AFFILIATION_MANUAL_APPROVAL_RETIRED_MESSAGE, canRequestLecturerVerification, lecturerVerificationRequestWhere } from "./academic-identity.policy.js";
+import { emailRecognisedAffiliation } from "./institutional-identity.service.js";
 import { prepareFeaturedWorks, resolveFeaturedWorks } from "./academic-featured-works.service.js";
 import { authMailService } from "../auth/auth-mail.service.js";
 import { submitLecturerVerification, reviewLecturerEvidence, type EvidenceUpload } from "./lecturer-verification.service.js";
@@ -368,10 +370,10 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
     ? profile.verificationStatus as "PENDING" | "VERIFIED" | "REJECTED" : "SELF_DECLARED";
   const publicUserId = publicDatabaseId(user);
   const [institutions, programs] = await Promise.all([
-    prisma.institution.findMany({ where: { id: { in: affiliations.map(item => item.institutionId) } }, select: { id: true, hostInstitution: true } }),
+    prisma.institution.findMany({ where: { id: { in: affiliations.map(item => item.institutionId) } }, select: { id: true, slug: true, hostInstitution: true } }),
     prisma.academicProgram.findMany({ where: { id: { in: affiliations.flatMap(item => item.programId ? [item.programId] : []) } }, select: { id: true, name: true } }),
   ]);
-  const mappedAffiliations = affiliations.map(item => ({ ...mapAffiliation(item), hostInstitution: institutions.some(institution => institution.id === item.institutionId && institution.hostInstitution), programName: programs.find(program => program.id === item.programId)?.name }));
+  const mappedAffiliations = affiliations.map(item => ({ ...mapAffiliation(item), hostInstitution: institutions.some(institution => institution.id === item.institutionId && institution.hostInstitution), institutionSlug: institutions.find(institution => institution.id === item.institutionId)?.slug, programName: programs.find(program => program.id === item.programId)?.name }));
   const currentAffiliation: AcademicAffiliation = mappedAffiliations.find((item) => item.isPrimary && item.isCurrent) ?? {
     institutionName: user.institution ?? undefined, rorId: profile.affiliationRorId ?? undefined,
     department: profile.affiliationDepartment ?? undefined, position: profile.positionTitle ?? profile.affiliationPosition ?? undefined,
@@ -423,7 +425,7 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
       user.id,
       context.viewerId === publicUserId ? user.id : context.viewerId,
     ).catch(() => []),
-    orcidSync: Boolean(context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId))
+    orcidSync: context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId)
       ? await orcidImportService.getSyncStatus(user.id).catch(() => null)
       : null,
     portfolio: await buildSafePortfolio(
@@ -497,7 +499,7 @@ function toPublicProfile(profile: AcademicProfile, viewerId?: string): PublicAca
      // Backfilled scholarly rows must not bypass per-link visibility or resurrect deleted links.
      externalIdentities: safe.externalIdentities.filter((identity) => identity.provider === "GITHUB"),
      academicIdentityLinks: visibleLinks,
-    affiliation: { id: affiliation.id, institutionId: affiliation.institutionId, hostInstitution: affiliation.hostInstitution, programId: affiliation.programId, programName: affiliation.programName, institutionName: affiliation.institutionName, rorId: affiliation.rorId, department: affiliation.department, position: affiliation.position, positionTitle: affiliation.positionTitle, positionCategory: affiliation.positionCategory, positionSource: affiliation.positionSource, affiliationVerificationStatus: affiliation.affiliationVerificationStatus, positionVerificationStatus: affiliation.positionVerificationStatus, startYear: affiliation.startYear, startDate: affiliation.startDate, endDate: affiliation.endDate, isCurrent: affiliation.isCurrent, isPrimary: affiliation.isPrimary },
+    affiliation: { id: affiliation.id, institutionId: affiliation.institutionId, institutionSlug: affiliation.institutionSlug, hostInstitution: affiliation.hostInstitution, programId: affiliation.programId, programName: affiliation.programName, institutionName: affiliation.institutionName, rorId: affiliation.rorId, department: affiliation.department, position: affiliation.position, positionTitle: affiliation.positionTitle, positionCategory: affiliation.positionCategory, positionSource: affiliation.positionSource, affiliationVerificationStatus: affiliation.affiliationVerificationStatus, positionVerificationStatus: affiliation.positionVerificationStatus, startYear: affiliation.startYear, startDate: affiliation.startDate, endDate: affiliation.endDate, isCurrent: affiliation.isCurrent, isPrimary: affiliation.isPrimary },
     supportAvailability: {
       enabled: supportAvailability.enabled && !capacityReached,
       types: supportAvailability.types,
@@ -667,12 +669,17 @@ export const academicProfileService = {
         }
       }
       if (input.displayName !== undefined) displayNameChanged = await applyDisplayNameChangeLimit(tx, user.id, input.displayName, now);
+      // Correcting the institution never touches verified-email provenance; a verified email that
+      // proves membership of the (re)selected institution simply re-recognises it.
+      const recognitionTarget = selectedInstitution?.id ?? currentAffiliation?.institutionId;
+      const recognition = recognitionTarget && (institutionChanged || currentAffiliation?.verificationStatus !== "VERIFIED")
+        ? await emailRecognisedAffiliation(user.id, recognitionTarget, tx) : null;
       await tx.user.update({ where: { id: user.id }, data: { ...(nextPrimaryPosition !== undefined ? { academicProfileType: compatibilityType(nextPrimaryPosition) } : {}), ...(requestedInstitution !== undefined ? { institution: requestedInstitution || null } : {}), ...(input.researchInterests !== undefined ? { researchInterests: input.researchInterests } : {}) } });
       await tx.academicProfile.update({ where: { id: profile.id }, data: {
         ...(nextPrimaryPosition !== undefined ? { primaryPosition: nextPrimaryPosition, academicRole: academicRoleForPosition(nextPrimaryPosition) } : {}),
         ...(positionInputProvided ? { positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source } : {}),
         ...(positionVerificationTargetChanged ? { positionStatus: "NOT_SUBMITTED", roleVerificationStatus: "SELF_DECLARED", roleVerificationMethod: null, roleVerifiedAt: null, roleVerifiedById: null, verificationStatus: "SELF_DECLARED", verificationRequestedAt: null, verifiedAt: null, verifiedById: null } : {}),
-        ...(institutionChanged ? { affiliationStatus: "NOT_SUBMITTED" } : {}), ...(input.headline !== undefined ? { headline: input.headline || null } : {}),
+        ...(institutionChanged || recognition ? { affiliationStatus: recognition ? "VERIFIED" : "NOT_SUBMITTED" } : {}), ...(input.headline !== undefined ? { headline: input.headline || null } : {}),
         ...(input.profileVisibility !== undefined ? { profileVisibility: input.profileVisibility } : {}), ...(nextPrivacy ? { privacySettings: nextPrivacy as never } : {}),
         ...(input.discoverability?.showInResearcherSearch !== undefined ? { showInResearcherSearch: input.discoverability.showInResearcherSearch } : {}),
         ...(input.discoverability?.allowCollaborationRequests !== undefined ? { allowCollaborationRequests: input.discoverability.allowCollaborationRequests } : {}),
@@ -694,8 +701,9 @@ export const academicProfileService = {
       if (institutionChanged) await tx.verificationEvidence.updateMany({ where: { userId: user.id, verificationType: "AFFILIATION", status: "PENDING" }, data: { status: "INVALIDATED", reviewedAt: now, rejectionReason: "Affiliation changed by profile owner" } });
       if (requestedInstitution !== undefined && requestedInstitution.trim() && !institutionChanged && currentAffiliation) {
         const affiliationData = { institutionName: requestedInstitution, department: requestedDepartment ?? currentAffiliation?.department, rorId: requested.rorId ?? currentAffiliation?.rorId, academicTitle: input.academicTitle === undefined ? currentAffiliation?.academicTitle : input.academicTitle, positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source, positionStatus: positionVerificationTargetChanged ? "NOT_SUBMITTED" : currentAffiliation?.positionStatus ?? "NOT_SUBMITTED" };
-        await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: affiliationData });
-      } else if (positionChanged && currentAffiliation) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source, positionStatus: "NOT_SUBMITTED" } });
+        await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { ...affiliationData, ...(recognition?.affiliationPatch ?? {}) } });
+      } else if (positionChanged && currentAffiliation) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source, positionStatus: "NOT_SUBMITTED", ...(recognition?.affiliationPatch ?? {}) } });
+      else if (recognition && currentAffiliation && !institutionChanged) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: recognition.affiliationPatch });
       if (nextProgramId !== undefined && currentAffiliation && !institutionChanged) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { programId: nextProgramId } });
       if (institutionChanged && selectedInstitution) {
         if (currentAffiliation) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { isPrimary: false, isCurrent: false, endDate: now, validUntil: now } });
@@ -703,6 +711,7 @@ export const academicProfileService = {
           userId: user.id, institutionId: selectedInstitution.id, institutionName: selectedInstitution.name,
           department: requestedDepartment, rorId: requested.rorId,
           verificationStatus: "NOT_SUBMITTED", verificationSource: "SELF_DECLARED", isPrimary: true, isCurrent: true,
+          ...(recognition?.affiliationPatch ?? {}),
           positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source, positionStatus: "NOT_SUBMITTED",
           programId: nextProgramId, academicTitle: input.academicTitle,
           startDate: requested.startYear ? new Date(Date.UTC(requested.startYear, 0, 1)) : now,
@@ -747,6 +756,8 @@ export const academicProfileService = {
     }
     const profile = await prisma.academicProfile.findUnique({ where: { userId: user.id } });
     if (!profile) throw AppError.badRequest("Complete your academic profile before requesting verification");
+    // Only privileged capabilities (formal mentorship, Lecturer-only review) need manual verification.
+    if (!input.submissionKey && !canRequestLecturerVerification(profile.academicRole ?? (profile.primaryPosition ? academicRoleForPosition(profile.primaryPosition as PrimaryPosition) : null))) throw AppError.forbidden("Manual verification is only for Lecturers who want to mentor or review. Set your academic role to Lecturer first.");
     if (profile.academicRole === "LECTURER" || input.submissionKey) {
       const accepted = await submitLecturerVerification(user.id, input, file, additionalFile, evidenceFiles);
       if (input.submissionKey) return accepted;
@@ -815,9 +826,9 @@ export const academicProfileService = {
   ) {
     const prisma = getPrisma();
     const isFiltered = statusValue && statusValue !== "ALL";
-    const typeFilter = options?.verificationType && options.verificationType !== "ALL"
-      ? { verificationType: options.verificationType }
-      : { verificationType: { in: ["POSITION", "AFFILIATION"] } };
+    const typeFilter = options?.verificationType === "AFFILIATION"
+      ? { verificationType: "AFFILIATION" }
+      : lecturerVerificationRequestWhere;
     const search = options?.search?.trim();
 
     let searchCondition: Record<string, unknown> = {};
@@ -958,10 +969,13 @@ export const academicProfileService = {
     if (!parsed || parsed.kind !== "uuid") throw AppError.notFound("Verification request not found");
     const [request, admin] = await Promise.all([prisma.verificationEvidence.findUnique({ where: { id: parsed.value } }), resolveUser(adminId)]);
     if (!request || !["POSITION", "AFFILIATION"].includes(request.verificationType)) throw AppError.notFound("Verification request not found");
+    if (request.verificationType === "AFFILIATION") throw AppError.conflict(AFFILIATION_MANUAL_APPROVAL_RETIRED_MESSAGE);
     if (request.status !== "PENDING" || request.userId === admin.id) throw AppError.conflict("Only a pending verification can be decided by another user");
     if (admin.systemRole !== "ADMIN" || admin.accountStatus !== "ACTIVE") throw AppError.forbidden("Administrator access required");
     const profile = request.academicProfileId ? await prisma.academicProfile.findUnique({ where: { id: request.academicProfileId } }) : await prisma.academicProfile.findUnique({ where: { userId: request.userId } });
     if (!profile) throw AppError.notFound("Academic profile not found");
+    const effectiveRole = profile.academicRole ?? (profile.primaryPosition ? academicRoleForPosition(profile.primaryPosition as PrimaryPosition) : null);
+    if (effectiveRole !== "LECTURER" && record(request.metadata).academicRole !== "LECTURER") throw AppError.conflict("Manual position verification is reserved for Lecturer activation; retain this request as history");
     let affiliation = await prisma.affiliation.findFirst({ where: { userId: request.userId, isPrimary: true } });
     const now = new Date(), approved = input.decision === "approve", nextStatus = approved ? "VERIFIED" : input.decision === "more_info" ? "NEEDS_MORE_INFORMATION" : "REJECTED";
     let reviewedMethod: string | null = null;

@@ -79,6 +79,7 @@ export async function submitLecturerVerification(userId: string, input: Verifica
     db.affiliation.findFirst({ where: { userId, isPrimary: true, isCurrent: true } }),
   ]);
   if (!user.emailVerifiedAt) throw AppError.forbidden("Verify your LumiGap account email first");
+  if (profile.academicRole === "LECTURER" && profile.roleVerificationStatus === "VERIFIED" && profile.positionStatus === "VERIFIED") throw AppError.conflict("Your Lecturer position is already verified. Configure mentoring availability without requesting verification again");
   if (profile.academicRole !== "LECTURER" || !profile.positionTitle || !affiliation || input.institutionId !== affiliation.institutionId) throw AppError.badRequest("Choose your institution and current Lecturer position first");
   const standard = input.path === "STANDARD";
   let sources: Source[];
@@ -119,7 +120,7 @@ export async function submitLecturerVerification(userId: string, input: Verifica
       const institution = await tx.institution.findUnique({ where: { id: affiliation.institutionId } });
       if (!institution?.isActive || institution.status !== "ACTIVE") throw AppError.badRequest("The selected institution is not active");
       if (!account.isActive || account.accountStatus !== "ACTIVE" || !account.emailVerifiedAt || account.fullName !== user.fullName || live.academicRole !== "LECTURER" || live.positionTitle !== profile.positionTitle || live.primaryPosition !== profile.primaryPosition || current?.institutionId !== affiliation.institutionId) throw AppError.conflict("Your academic claim changed; refresh before submitting");
-      if (live.positionStatus === "VERIFIED" && live.roleVerificationStatus === "VERIFIED") throw AppError.conflict("Lecturer status is already verified");
+      if (live.roleVerificationStatus === "VERIFIED" && live.positionStatus === "VERIFIED") throw AppError.conflict("Your Lecturer position is already verified. Configure mentoring availability without requesting verification again");
       if (await tx.verificationEvidence.findFirst({ where: { userId, verificationType: "POSITION", status: "PENDING" } })) throw AppError.conflict("Lecturer verification is already pending");
       const awaiting = await tx.verificationEvidence.findFirst({ where: { userId, verificationType: "POSITION", status: "NEEDS_MORE_INFORMATION", supersededAt: null, invalidatedAt: null }, orderBy: { submittedAt: "desc" } });
       const predecessor = input.supplementsRequestId ? await tx.verificationEvidence.findFirst({ where: { id: input.supplementsRequestId, userId, verificationType: "POSITION" } }) : awaiting ?? await tx.verificationEvidence.findFirst({ where: { userId, verificationType: "POSITION", status: "REJECTED" }, orderBy: { submittedAt: "desc" } });

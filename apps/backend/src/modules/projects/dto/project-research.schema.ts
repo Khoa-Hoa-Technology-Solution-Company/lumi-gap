@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { databaseIdSchema } from "../../../common/validation/database-id.js";
+export const importGapCandidateSchema = z.object({ sourceGapId: databaseIdSchema, expectedSourceVersion: z.number().int().positive() }).strict();
 export const researchPageSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20), q: z.string().trim().max(200).default(""), state: z.string().max(32).optional(), itemId: z.string().uuid().optional() }).strict();
 const text = (max = 5000) => z.string().trim().max(max);
 export const evidencePageSchema = researchPageSchema.extend({ paperId: z.string().uuid().optional() }).strict();

@@ -621,8 +621,8 @@ function InvitationViewer({
                       </p>
                       <p className="text-[11.5px] text-muted-foreground">
                         {isVi
-                          ? "Cho nhóm biết nội dung thầy/cô có thể đồng hành, nội dung cần trao đổi thêm hoặc nằm ngoài phạm vi dự kiến."
-                          : "Let the team know which areas you can support, want to discuss, or consider outside scope."}
+                          ? "Chọn riêng từng nội dung. Lựa chọn được lưu khi thầy/cô chấp nhận lời mời; có thể dùng trao đổi riêng bên trên để làm rõ trước. Không chọn không có nghĩa là từ chối hỗ trợ."
+                          : "Choose each area separately. Choices are saved when you accept; use the private clarification above first if needed. Leaving an area unanswered does not mean declining support."}
                       </p>
                     </div>
                     <div className="space-y-2">

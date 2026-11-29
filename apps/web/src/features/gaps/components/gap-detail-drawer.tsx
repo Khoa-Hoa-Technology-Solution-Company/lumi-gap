@@ -39,6 +39,7 @@ import { GapNextStep } from "./gap-next-step";
 import { GapRefinementNote } from "./gap-refinement-note";
 
 interface GapDetailDrawerProps {
+  onProjectAction?: (gap: ResearchGapItem, mode: "select" | "create") => void;
   researchProjectId?: string;
   gap: ResearchGapItem | null;
   isOpen: boolean;
@@ -47,8 +48,8 @@ interface GapDetailDrawerProps {
   onDraftProposal?: (gap: ResearchGapItem) => void;
 }
 
-export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researchProjectId }: GapDetailDrawerProps) {
-  const { t } = useI18n();
+export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researchProjectId, onProjectAction }: GapDetailDrawerProps) {
+  const { t, language } = useI18n();
   const community = useGapCommunityDiscussions(gap?.id);
   const { mutateAsync: patchStatus, isPending: isPatching } = usePatchGapStatus();
   if (!gap) return null;
@@ -131,6 +132,7 @@ export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researc
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {onProjectAction && !gap.projectId && <div className="flex flex-wrap gap-2" data-no-i18n><Button size="sm" variant="outline" disabled={gap.status !== "active"} onClick={() => onProjectAction(gap, "select")}>{language === "vi" ? "Thêm vào dự án" : "Add to project"}</Button><Button size="sm" variant="ghost" disabled={gap.status !== "active"} onClick={() => onProjectAction(gap, "create")}>{language === "vi" ? "Tạo dự án từ ý tưởng" : "Create project from idea"}</Button></div>}
                   <Badge variant="outline" className={cn("rounded-lg text-[9px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 border", strengthColor)}>
                     {strengthLabel}
                   </Badge>

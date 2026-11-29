@@ -73,6 +73,7 @@ export const gapsApi = {
     projectId?: string;
     origin?: "HUMAN" | "AI_ASSISTED";
     gapId?: string;
+    imported?: boolean;
   }): Promise<ListGapsResponse> {
     const res = await api.get(API_ROUTES.gaps.list, { params });
     return { data: res.data.data, meta: res.data.meta };

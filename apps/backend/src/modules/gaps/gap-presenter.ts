@@ -51,6 +51,7 @@ export interface GapListDoc {
   evidenceConfidence?: number;
   evidenceScopeSize?: number;
   projectEvidence?: GapProjectEvidence;
+  importedFrom?: import("@trend/shared-types").ImportedGapSource;
   source: GapSource;
   sourceReportId?: IdLike;
   analysisId?: IdLike;
@@ -350,6 +351,7 @@ export function toGapListItem(
     globalEvidence: doc.globalEvidence ?? null,
     evidenceScopeSize: doc.evidenceScopeSize,
     projectEvidence: doc.projectEvidence,
+    importedFrom: doc.importedFrom,
     lowSample,
     gapType: doc.gapType,
     scope: doc.scope,

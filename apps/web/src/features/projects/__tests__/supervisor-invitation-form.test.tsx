@@ -50,7 +50,7 @@ it("autofills owner data and links to the selected academic profile without upda
 it("requires only two meaningful inputs, shares no hidden defaults and keeps support optional", async () => {
   await mount(); await fill(0, ""); await submit();
   for (const field of ["summary", "message"]) expect(document.getElementById(`invite-${field}-error`)).not.toBeNull();
-  expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(document.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(0);
   await fill(0, summary); await fill(1, "Please guide our medical imaging evaluation protocol."); await submit();
   expect(mocks.request).toHaveBeenCalledTimes(1);
   expect(mocks.request.mock.calls[0]![4]).toMatchObject({ expectedPreviewToken: "b".repeat(64), dossier: { presentation: "BRIEF", researchSummary: summary, sharingConfirmed: true, expectations: { supportAreas: [] } } });
@@ -78,7 +78,7 @@ it("retains every field after a lost response and reuses the same idempotency ke
   const first = mocks.request.mock.calls[0]!; expect(document.querySelectorAll("textarea")[1]!.value).toBe(first[2]); expect(mocks.close).not.toHaveBeenCalled();
   mocks.list.mockResolvedValue({ positions: { PRIMARY: { status: "INVITING" }, SECONDARY: { status: "LOCKED" } } });
   await act(async () => root.unmount()); root = createRoot(host); await mount();
-  expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(document.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(0);
   await submit(); expect(mocks.request.mock.calls[1]).toEqual(first); expect(mocks.close).toHaveBeenCalledTimes(1);
   expect(sessionStorage.getItem("lumigap-supervisor-invite:owner:project:lecturer")).toBeNull();
 });
@@ -121,4 +121,20 @@ it.each(["", "test", "!!!!!!!!", "aaaaaaaaaaaa", "test test test"])("rejects the
 it("recovers the former reason and additional message into one invitation without altering existing sent history", async () => {
   sessionStorage.setItem("lumigap-supervisor-invite:owner:project:lecturer", JSON.stringify({ summary, reason: "Our team seeks your research guidance.", additional: "We would appreciate a short introductory meeting.", support: [], period: "2026-12-01", role: "PRIMARY" }));
   await mount(); expect(document.querySelectorAll("textarea")[1]!.value).toContain("introductory meeting"); expect(document.querySelectorAll("textarea")[1]!.value).toContain("research guidance");
+});
+
+
+it("shares only explicitly selected support areas for lecturer confirmation and recovers them with the draft", async () => {
+  await mount();
+  const options = [...document.querySelectorAll<HTMLInputElement>('.supervisor-scope-option input')];
+  expect(options).toHaveLength(8);
+  expect(options.every(option => !option.checked)).toBe(true);
+  const label = [...document.querySelectorAll<HTMLLabelElement>('.supervisor-scope-option')].find(option => option.textContent === "Experiment design")!;
+  await act(async () => label.querySelector('input')!.click());
+  expect(mocks.request).not.toHaveBeenCalled();
+  await valid();
+  await act(async () => root.unmount()); root = createRoot(host); await mount();
+  expect(document.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(1);
+  await submit();
+  expect(mocks.request.mock.calls[0]![4].dossier.expectations.supportAreas).toEqual(["EXPERIMENT_DESIGN"]);
 });

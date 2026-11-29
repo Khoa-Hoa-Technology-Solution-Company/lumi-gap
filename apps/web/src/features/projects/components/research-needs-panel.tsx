@@ -1,613 +1,170 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  STUDENT_RESEARCH_CHALLENGES,
-  type ResearchSupportNeed,
-  type ResearchSupportNeedCategory,
-  type ResearchSupportNeedPriority,
-  type StudentResearchChallengeId,
+  MENTOR_SUPPORT_AREAS, RESEARCH_CHALLENGE_STAGES, STUDENT_RESEARCH_CHALLENGES, mergeResearchNeedSuggestions,
+  type ResearchSupportNeed, type ResearchSupportNeedCategory, type ResearchSupportNeedPriority, type StudentResearchChallengeId,
 } from "@trend/shared-types";
-import {
-  Check,
-  Compass,
-  Edit3,
-  Globe,
-  Info,
-  Loader2,
-  Lock,
-  Plus,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { Check, Compass, Edit3, Loader2, Plus, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { academicSupportApi } from "../api/academic-support.api";
-import {
-  formatNeedOrigin,
-  NEED_CATEGORY_LABELS,
-  NEED_PRIORITY_LABELS,
-} from "./mentor-recommendation-helpers";
+import { formatNeedOrigin, formatSupportType, NEED_CATEGORY_LABELS, NEED_PRIORITY_LABELS } from "./mentor-recommendation-helpers";
 
 interface ResearchNeedsPanelProps {
-  projectId: string;
-  canManage: boolean;
-  isSeeking: boolean;
-  discoveryMode: string;
-  onOpenSettings?: () => void;
-  onOpenDossier?: () => void;
+  projectId: string; canManage: boolean; isSeeking: boolean; discoveryMode: string;
+  onOpenSettings?: () => void; onOpenDossier?: () => void; onNeedsSaved?: () => void;
 }
 
-export function ResearchNeedsPanel({
-  projectId,
-  canManage,
-  isSeeking,
-  discoveryMode,
-}: ResearchNeedsPanelProps) {
-  const { t, language } = useI18n();
-  const isVi = language === "vi";
-  const locale = isVi ? "vi" : "en";
-  const userId = useAuthStore(s => s.user?.id);
-  const queryClient = useQueryClient();
+function sharedOrigin(needs: ResearchSupportNeed[], isVi: boolean) {
+  if (!needs.length) return undefined;
+  const first = formatNeedOrigin(needs[0]!.source, needs[0]!.status, isVi).label;
+  return needs.every(need => formatNeedOrigin(need.source, need.status, isVi).label === first) ? first : undefined;
+}
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [draftNeeds, setDraftNeeds] = useState<ResearchSupportNeed[]>([]);
+function NeedTermsInput({ terms, onChange }: { terms: string[]; onChange: (terms: string[]) => void }) {
+  const [value, setValue] = useState(terms.join(", "));
+  return <input maxLength={1000} value={value} onChange={event => {
+    setValue(event.target.value);
+    onChange(event.target.value.split(",").map(term => term.trim().slice(0, 100)).filter(Boolean).slice(0, 16));
+  }} />;
+}
+
+export function ResearchNeedsPanel(props: ResearchNeedsPanelProps) {
+  const actor = useAuthStore(state => state.user?.id);
+  const { language } = useI18n();
+  return <ResearchNeedsEditor key={`${actor}:${props.projectId}:${language}`} {...props} />;
+}
+
+function ResearchNeedsEditor({ projectId, canManage, isSeeking, discoveryMode, onNeedsSaved }: ResearchNeedsPanelProps) {
+  const { t, language } = useI18n(), isVi = language === "vi", locale = isVi ? "vi" : "en";
+  const userId = useAuthStore(state => state.user?.id), cache = useQueryClient();
+  const [open, setOpen] = useState(false), [draftNeeds, setDraftNeeds] = useState<ResearchSupportNeed[]>([]);
   const [selectedChallenges, setSelectedChallenges] = useState<StudentResearchChallengeId[]>([]);
   const [extraContext, setExtraContext] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [addingCustom, setAddingCustom] = useState(false);
-  const [customTitle, setCustomTitle] = useState("");
-  const [customDesc, setCustomDesc] = useState("");
-  const [customCategory, setCustomCategory] = useState<ResearchSupportNeedCategory>("DOMAIN_EXPERTISE");
-  const [customPriority, setCustomPriority] = useState<ResearchSupportNeedPriority>("IMPORTANT");
-  const [analysisNote, setAnalysisNote] = useState<string | null>(null);
-
+  const [editingId, setEditingId] = useState<string | null>(null), [adding, setAdding] = useState(false);
+  const [customTitle, setCustomTitle] = useState(""), [customDescription, setCustomDescription] = useState("");
+  const [customCategory, setCustomCategory] = useState<ResearchSupportNeedCategory>("RESEARCH_STAGE");
+  const [note, setNote] = useState<string | null>(null), [discard, setDiscard] = useState(false);
+  const [baseVersion, setBaseVersion] = useState<number | undefined>();
+  const baseDraft = useRef("");
   const needsQuery = useQuery({
     queryKey: ["academic-support", userId, "research-needs", projectId, locale],
     queryFn: () => academicSupportApi.researchNeeds(projectId, locale),
-    enabled: Boolean(userId && projectId && typeof academicSupportApi.researchNeeds === "function"),
-    staleTime: 30_000,
+    enabled: Boolean(userId && projectId && typeof academicSupportApi.researchNeeds === "function"), staleTime: 30_000,
   });
-
+  const currentDraft = JSON.stringify({ needs: draftNeeds, challenges: selectedChallenges });
+  const dirty = currentDraft !== baseDraft.current || Boolean(extraContext.trim() || customTitle.trim() || customDescription.trim());
+  const visible = (needsQuery.data?.needs ?? []).filter(need => need.status !== "DISMISSED");
+  const visibleDraft = draftNeeds.filter(need => need.status !== "DISMISSED");
+  const ignored = draftNeeds.filter(need => need.status === "DISMISSED");
+  const confirmed = visible.filter(need => need.status === "CONFIRMED").length;
+  const draftConfirmed = visibleDraft.filter(need => need.status === "CONFIRMED").length;
+  const origin = sharedOrigin(visible, isVi), draftOrigin = sharedOrigin(visibleDraft, isVi);
   useEffect(() => {
-    if (!needsQuery.data || dialogOpen) return;
-    setDraftNeeds(needsQuery.data.needs ?? []);
-    setSelectedChallenges(needsQuery.data.selectedChallenges ?? []);
-  }, [needsQuery.data, dialogOpen]);
-
-  const openAnalysisDialog = () => {
-    if (needsQuery.data) {
-      setDraftNeeds(needsQuery.data.needs ?? []);
-      setSelectedChallenges(needsQuery.data.selectedChallenges ?? []);
-    }
-    setAnalysisNote(null);
-    setEditingId(null);
-    setAddingCustom(false);
-    setDialogOpen(true);
+    if (open || !needsQuery.data) return;
+    setDraftNeeds(needsQuery.data.needs);
+    setSelectedChallenges(needsQuery.data.selectedChallenges);
+  }, [open, needsQuery.data]);
+  const openEditor = () => {
+    const needs = needsQuery.data?.needs ?? [], challenges = needsQuery.data?.selectedChallenges ?? [];
+    setDraftNeeds(needs); setSelectedChallenges(challenges); setBaseVersion(needsQuery.data?.projectVersion);
+    baseDraft.current = JSON.stringify({ needs, challenges });
+    setExtraContext(""); setCustomTitle(""); setCustomDescription(""); setAdding(false); setEditingId(null); setDiscard(false); setNote(null); setOpen(true);
   };
-
-  const analyzeMutation = useMutation({
-    mutationFn: (preferAi: boolean) =>
-      academicSupportApi.analyzeResearchNeeds(projectId, {
-        challenges: selectedChallenges,
-        ...(extraContext.trim() ? { extraContext: extraContext.trim() } : {}),
-        preferAi,
-        locale,
-      }),
+  const analyze = useMutation({
+    mutationFn: (preferAi: boolean) => academicSupportApi.analyzeResearchNeeds(projectId, { challenges: selectedChallenges, ...(extraContext.trim() ? { extraContext: extraContext.trim() } : {}), preferAi, locale }),
     onSuccess: result => {
-      setDraftNeeds(result.needs ?? []);
-      setSelectedChallenges(result.selectedChallenges ?? []);
-      setAnalysisNote(
-        result.fallbackReason
-          ?? (result.mode === "AI_ASSISTED"
-            ? (isVi
-                ? "Đã gợi ý nhu cầu bằng AI từ ngữ cảnh dự án. Hãy xác nhận, chỉnh sửa hoặc bỏ qua từng mục."
-                : "AI suggested needs from your project context. Confirm, edit, or dismiss each item.")
-            : (isVi
-                ? "Đã phân tích nhu cầu dựa trên thông tin đề tài và giai đoạn nghiên cứu hiện có."
-                : "Analyzed support needs from your current project metadata and stage.")),
-      );
-    },
-    onError: () => {
-      toast.error(isVi ? "Không thể phân tích nhu cầu lúc này. Vui lòng thử lại." : "Could not analyze research needs right now.");
+      setDraftNeeds(current => mergeResearchNeedSuggestions(current, result.needs));
+      setNote(result.fallbackReason ?? (isVi ? "Đã bổ sung gợi ý. Các mục đã sửa, xác nhận hoặc bỏ qua được giữ nguyên; hãy rà soát trước khi lưu." : "Suggestions added. Your edits, confirmations and dismissals are preserved; review before saving."));
     },
   });
-
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      academicSupportApi.saveResearchNeeds(projectId, {
-        needs: draftNeeds,
-        selectedChallenges,
-      }),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["academic-support"] }),
-        queryClient.invalidateQueries({ queryKey: ["project", projectId] }),
-      ]);
-      toast.success(isVi ? "Đã lưu nhu cầu hướng dẫn và cập nhật danh sách đề xuất giảng viên." : "Saved confirmed research needs and refreshed lecturer recommendations.");
-      setDialogOpen(false);
-    },
-    onError: () => {
-      toast.error(isVi ? "Không thể lưu nhu cầu hướng dẫn. Vui lòng thử lại." : "Could not save research needs. Please try again.");
+  const save = useMutation({
+    mutationFn: () => academicSupportApi.saveResearchNeeds(projectId, { needs: draftNeeds, selectedChallenges, ...(baseVersion !== undefined ? { expectedVersion: baseVersion } : {}) }),
+    onSuccess: async result => {
+      cache.setQueryData(["academic-support", userId, "research-needs", projectId, locale], (old: typeof needsQuery.data) => old ? { ...old, needs: result.needs, selectedChallenges: result.selectedChallenges, projectVersion: result.version } : old);
+      await Promise.all([cache.invalidateQueries({ queryKey: ["academic-support"] }), cache.invalidateQueries({ queryKey: ["project", projectId] })]);
+      toast.success(isVi ? "Đã lưu nhu cầu và cập nhật đề xuất giảng viên." : "Needs saved and lecturer recommendations updated.");
+      onNeedsSaved?.(); setOpen(false); setExtraContext("");
     },
   });
-
-  const visibleNeeds = (needsQuery.data?.needs ?? []).filter(n => n.status !== "DISMISSED");
-  const confirmedCount = visibleNeeds.filter(n => n.status === "CONFIRMED").length;
-  const suggestedCount = visibleNeeds.filter(n => n.status === "SUGGESTED").length;
-  const allSharedAiUnconfirmed =
-    visibleNeeds.length > 0 &&
-    visibleNeeds.every(n => n.source === "AI_SUGGESTED" && n.status === "SUGGESTED");
-  const allSharedTeamConfirmed =
-    visibleNeeds.length > 0 &&
-    visibleNeeds.every(n => n.status === "CONFIRMED" && n.source !== "RESEARCH_PLAN" && n.source !== "LECTURER_CONFIRMED");
-  const hidePerRowOrigin = allSharedAiUnconfirmed || allSharedTeamConfirmed;
-  const missingContextHints = needsQuery.data?.missingContextHints ?? [];
-
-  const toggleChallenge = (id: StudentResearchChallengeId) => {
-    setSelectedChallenges(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
+  const busy = analyze.isPending || save.isPending;
+  const analysisErrorMessage = (analyze.error as { response?: { data?: { error?: { message?: string } } } } | null)?.response?.data?.error?.message;
+  const close = () => { if (busy) return; if (canManage && dirty) setDiscard(true); else setOpen(false); };
+  const update = (id: string, patch: Partial<ResearchSupportNeed>, contentEdit = false) => {
+    setDraftNeeds(current => current.map(need => need.id === id ? { ...need, ...patch, ...(need.source === "LECTURER_CONFIRMED" && patch.status === "SUGGESTED" ? { source: "GROUP_DECLARED" as const } : {}), ...(contentEdit ? { source: "GROUP_DECLARED", status: "SUGGESTED", taxonomyNodeIds: [], keywordIds: [] } as const : {}), updatedAt: new Date().toISOString() } : need));
   };
-
-  const setNeedStatus = (id: string, status: ResearchSupportNeed["status"]) => {
-    setDraftNeeds(prev => prev.map(n => (n.id === id ? { ...n, status } : n)));
+  const addCustom = () => {
+    if (customTitle.trim().length < 3 || customDescription.trim().length < 8 || draftNeeds.length >= 16) return;
+    setDraftNeeds(current => [...current, {
+      id: `custom-${crypto.randomUUID().slice(0, 12)}`, title: customTitle.trim(), description: customDescription.trim(), category: customCategory, priority: "IMPORTANT",
+      taxonomyNodeIds: [], relatedTerms: [], rationale: isVi ? "Nhóm tự bổ sung nhiệm vụ cần hỗ trợ." : "Task added by the research team.", source: "GROUP_DECLARED", status: "SUGGESTED",
+    }]);
+    setAdding(false); setCustomTitle(""); setCustomDescription("");
   };
-
-  const updateNeedField = (id: string, patch: Partial<ResearchSupportNeed>) => {
-    setDraftNeeds(prev => prev.map(n => (n.id === id ? { ...n, ...patch } : n)));
-  };
-
-  const addCustomNeed = () => {
-    const title = customTitle.trim();
-    if (title.length < 2) return;
-    const newNeed: ResearchSupportNeed = {
-      id: `custom-${crypto.randomUUID().slice(0, 8)}`,
-      title,
-      description: customDesc.trim() || title,
-      category: customCategory,
-      priority: customPriority,
-      taxonomyNodeIds: [],
-      relatedTerms: [title],
-      rationale: isVi ? "Nhu cầu do nhóm nghiên cứu tự bổ sung." : "Added directly by the research team.",
-      source: "GROUP_DECLARED",
-      status: "CONFIRMED",
-      updatedAt: new Date().toISOString(),
-    };
-    setDraftNeeds(prev => [newNeed, ...prev]);
-    setCustomTitle("");
-    setCustomDesc("");
-    setAddingCustom(false);
-  };
-
-  // Single contextual primary action label
-  const primaryActionLabel = !canManage
-    ? (isVi ? "Xem phân tích nhu cầu" : "View needs analysis")
-    : visibleNeeds.length === 0
-      ? (isVi ? "Phân tích nhu cầu" : "Analyze needs")
-      : confirmedCount === 0 && suggestedCount > 0
-        ? (isVi ? "Xác nhận nhu cầu" : "Confirm needs")
-        : (isVi ? "Chỉnh sửa nhu cầu" : "Edit needs");
-
-  const statusSummaryText = allSharedAiUnconfirmed
-    ? (isVi
-        ? `Gợi ý từ AI (chưa xác nhận) · ${suggestedCount} nhu cầu đang chờ nhóm rà soát`
-        : `AI-suggested (unconfirmed) · ${suggestedCount} needs awaiting team review`)
-    : confirmedCount > 0 && suggestedCount > 0
-      ? (isVi
-          ? `${confirmedCount} nhu cầu nhóm đã xác nhận · ${suggestedCount} gợi ý chưa xác nhận`
-          : `${confirmedCount} confirmed by team · ${suggestedCount} unconfirmed suggestions`)
-      : confirmedCount > 0
-        ? (isVi
-            ? `Nhóm đã xác nhận ${confirmedCount} nhu cầu hướng dẫn`
-            : `${confirmedCount} research needs confirmed by team`)
-        : suggestedCount > 0
-          ? (isVi
-              ? `${suggestedCount} nhu cầu gợi ý từ ngữ cảnh đề tài (chưa xác nhận)`
-              : `${suggestedCount} needs suggested from project context (unconfirmed)`)
-          : (isVi
-              ? "Chưa xác định nhu cầu hướng dẫn cụ thể"
-              : "No specific research support needs defined yet");
-
-  return (
-    <>
-      <section
-        className="mentor-needs-section"
-        aria-label={isVi ? "Nhu cầu hướng dẫn của nhóm" : "Group Research Needs"}
-      >
-        <div className="mentor-needs-header">
-          <div className="mentor-needs-title-row">
-            <span className="mentor-needs-icon" aria-hidden="true">
-              <Compass className="h-4 w-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h3 className="mentor-needs-title">
-                {isVi ? "Nhu cầu hướng dẫn của nhóm" : "Group Research Needs"}
-              </h3>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex cursor-help mt-1" tabIndex={0}>
-                    <span
-                      className={`mentor-discovery-mode-pill ${isSeeking ? "is-seeking" : "is-direct"}`}
-                      data-mode={discoveryMode}
-                    >
-                      {isSeeking ? (
-                        <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      )}
-                      <span>
-                        {isSeeking
-                          ? (isVi ? "Đang mở tìm cố vấn" : "Open to lecturer proposals")
-                          : (isVi ? "Chỉ mời trực tiếp" : "Direct invitations only")}
-                      </span>
-                    </span>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-xs leading-relaxed">
-                  {isSeeking
-                    ? t("Verified lecturers can discover your shared project preview.")
-                    : t("Only lecturers you invite will see this preview. Project discovery is off.")}
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          </div>
-
-          <p className={`mentor-needs-summary ${confirmedCount === 0 && suggestedCount > 0 ? "is-pending" : ""}`}>
-            {statusSummaryText}
-          </p>
+  const context = needsQuery.data?.contextSummary;
+  const usedContext = context ? [context.hasTitle && (isVi ? "tên đề tài" : "topic"), context.hasDescription && (isVi ? "mô tả vấn đề" : "problem description"), context.hasClassification && (isVi ? "lĩnh vực" : "discipline"), context.hasKeywords && (isVi ? "từ khóa" : "keywords"), context.hasResearchPlan && (isVi ? "kế hoạch nghiên cứu" : "research plan"), context.hasMethodology && (isVi ? "phương pháp đã khai báo" : "declared methodology")].filter(Boolean).join(", ") : "";
+  const invalid = draftNeeds.some(need => need.status !== "DISMISSED" && (need.title.trim().length < 2 || need.description.trim().length < 2));
+  return <>
+    <section className="mentor-needs-section" aria-label={isVi ? "Nhu cầu hướng dẫn của nhóm" : "Group Research Needs"} data-no-i18n>
+      <div className="mentor-needs-header">
+        <div className="mentor-needs-title-row"><Compass size={17} aria-hidden="true" /><h3 className="mentor-needs-title">{isVi ? "Nhu cầu hướng dẫn của nhóm" : "Group Research Needs"}</h3></div>
+        <p className="text-xs text-muted-foreground" data-mode={discoveryMode}>{isSeeking ? (isVi ? "Đang mở tìm cố vấn" : "Open to lecturer proposals") : (isVi ? "Chỉ mời trực tiếp" : "Direct invitations only")}</p>
+        <p className="mentor-needs-summary">{origin ?? (isVi ? `${confirmed} đã xác nhận · ${visible.length - confirmed} gợi ý chưa xác nhận` : `${confirmed} confirmed · ${visible.length - confirmed} unconfirmed suggestions`)}</p>
+      </div>
+      {needsQuery.isLoading ? <p role="status">{t("Loading…")}</p> : needsQuery.isError ? <div role="alert"><p>{isVi ? "Chưa tải được nhu cầu hướng dẫn." : "Research needs could not load."}</p><Button size="sm" variant="outline" onClick={() => void needsQuery.refetch()}>{t("Try again")}</Button></div> : visible.length ? <ul className="mentor-needs-list" aria-label={isVi ? "Danh sách nhu cầu nghiên cứu" : "Research needs list"}>
+        {visible.map(need => <li key={need.id} className="mentor-need-row"><div className="space-y-1"><p className="mentor-need-title">{need.title}</p>{need.description !== need.title && <p className="mentor-needs-support">{need.description}</p>}<p className="mentor-need-meta">{NEED_PRIORITY_LABELS[need.priority][isVi ? "vi" : "en"]}{!origin && ` · ${formatNeedOrigin(need.source, need.status, isVi).label}`}</p></div></li>)}
+      </ul> : <p className="text-sm text-muted-foreground">{isVi ? "Chọn việc nhóm đang vướng để xác định nhiệm vụ cần cố vấn góp ý." : "Choose where your team is stuck to identify a task for mentor feedback."}</p>}
+      <div className="mentor-needs-footer"><Button size="sm" variant="outline" disabled={needsQuery.isLoading || needsQuery.isError} onClick={openEditor}><Edit3 size={14} aria-hidden="true" />{!canManage ? (isVi ? "Xem nhu cầu" : "View needs") : confirmed ? (isVi ? "Chỉnh sửa nhu cầu" : "Edit needs") : visible.length ? (isVi ? "Xác nhận nhu cầu" : "Confirm needs") : (isVi ? "Phân tích nhu cầu" : "Analyze needs")}</Button></div>
+    </section>
+    <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
+      <DialogContent className="research-needs-dialog" data-no-i18n>
+        <DialogHeader className="research-needs-dialog-header text-left"><DialogTitle>{isVi ? "Phân tích & xác nhận nhu cầu hướng dẫn" : "Analyze and confirm research needs"}</DialogTitle><DialogDescription>{isVi ? "Chọn khó khăn, rà soát việc cần hỗ trợ, rồi lưu để cập nhật đề xuất cố vấn." : "Choose difficulties, review support tasks, then save to update mentor recommendations."}</DialogDescription></DialogHeader>
+        <div className="research-needs-dialog-body" tabIndex={0} role="region" aria-label={isVi ? "Nội dung phân tích nhu cầu" : "Research needs analysis content"}>
+          {canManage && <section className="research-needs-challenges" aria-labelledby="research-challenges-heading">
+            <h3 id="research-challenges-heading">{isVi ? "1. Nhóm đang vướng ở đâu?" : "1. Where is your team stuck?"}</h3>
+            <p className="text-sm text-muted-foreground">{usedContext ? (isVi ? `Đã dùng ${usedContext}. Chỉ bổ sung điều còn thiếu.` : `Already using ${usedContext}. Add only missing information.`) : (isVi ? "Chưa có đủ bối cảnh. Bạn có thể bắt đầu bằng khó khăn hiện tại, không cần biết tên phương pháp." : "Context is limited. Start with a current difficulty; you do not need to know a method name.")}</p>
+            <fieldset disabled={busy} className="research-needs-difficulty-groups">
+              <label className="research-needs-unsure"><input type="checkbox" checked={selectedChallenges.includes("UNSURE_SUPPORT")} onChange={e => setSelectedChallenges(current => e.target.checked ? [...current, "UNSURE_SUPPORT"] : current.filter(id => id !== "UNSURE_SUPPORT"))} /><span>{isVi ? "Nhóm chưa biết mình cần hỗ trợ gì" : "We are not sure what support we need"}</span></label>
+              <div className="research-needs-stage-grid">{RESEARCH_CHALLENGE_STAGES.map(stage => <fieldset key={stage.id}><legend>{isVi ? stage.labelVi : stage.labelEn}</legend>{STUDENT_RESEARCH_CHALLENGES.filter(item => item.stage === stage.id && item.id !== "UNSURE_SUPPORT").map(item => <label key={item.id}><input type="checkbox" checked={selectedChallenges.includes(item.id)} onChange={event => setSelectedChallenges(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} /><span>{isVi ? item.labelVi : item.labelEn}</span></label>)}</fieldset>)}</div>
+            </fieldset>
+            <label className="research-needs-field"><span>{isVi ? "Điều cần bổ sung (tùy chọn)" : "Anything missing? (optional)"}</span><textarea rows={2} maxLength={1000} value={extraContext} disabled={busy} placeholder={isVi ? "Ví dụ: nhóm chưa tiếp cận được dữ liệu để kiểm tra câu hỏi này." : "For example: our team does not yet have access to data for this question."} onChange={event => setExtraContext(event.target.value)} /></label>
+            <div className="research-needs-analysis-actions"><Button size="sm" variant="outline" disabled={busy} onClick={() => analyze.mutate(false)}>{analyze.isPending && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}{isVi ? "Gợi ý từ dữ liệu dự án" : "Suggest from project data"}</Button>{needsQuery.data?.aiPolicyAllowed && <Button size="sm" variant="secondary" disabled={busy} onClick={() => analyze.mutate(true)}><Sparkles size={14} aria-hidden="true" />{isVi ? "Nhờ AI phân tích" : "Analyze with AI"}</Button>}</div>
+            <p className="text-xs text-muted-foreground">{isVi ? "Phân tích chỉ bổ sung gợi ý. Các mục đã chỉnh, xác nhận hoặc bỏ qua được giữ lại." : "Analysis only adds suggestions. Edited, confirmed and dismissed items stay intact."}</p>
+          </section>}
+          {analyze.isPending && <p role="status" className="research-needs-notice">{isVi ? "Đang phân tích bối cảnh và nhiệm vụ cần hỗ trợ…" : "Analyzing context and support tasks…"}</p>}
+          {note && <p role="status" className="research-needs-notice">{note}</p>}
+          {analyze.isError && <div role="alert" className="text-sm text-destructive"><p>{isVi ? "Chưa phân tích được. Bản nháp vẫn được giữ; bạn có thể sửa trực tiếp hoặc thử lại." : "Analysis failed. Your draft is preserved; edit it directly or try again."}</p>{analysisErrorMessage && <p>{t(analysisErrorMessage)}</p>}</div>}
+          {needsQuery.data?.missingContextHints.length ? <div className="research-needs-missing"><h4>{isVi ? "Thông tin còn thiếu" : "Missing context"}</h4><ul>{needsQuery.data.missingContextHints.map(hint => <li key={hint}>{hint}</li>)}</ul></div> : null}
+          <section className="research-needs-review" aria-labelledby="research-needs-review-heading">
+            <div className="research-needs-review-heading"><h3 id="research-needs-review-heading">{isVi ? "2. Rà soát nhiệm vụ cần cố vấn hỗ trợ" : "2. Review tasks needing mentor support"}</h3>{canManage && <Button size="sm" variant="ghost" disabled={busy || draftNeeds.length >= 16} onClick={() => setAdding(current => !current)}><Plus size={14} aria-hidden="true" />{isVi ? "Thêm nhu cầu khác" : "Add a task"}</Button>}</div>
+            <p role="status" className="research-needs-progress">{isVi ? `${draftConfirmed} đã xác nhận · ${visibleDraft.length - draftConfirmed} chờ rà soát · ${ignored.length} bỏ qua` : `${draftConfirmed} confirmed · ${visibleDraft.length - draftConfirmed} to review · ${ignored.length} dismissed`}</p>
+            {draftOrigin && <p className="text-xs text-muted-foreground">{draftOrigin}</p>}
+            {adding && <fieldset disabled={busy} className="research-needs-custom"><legend>{isVi ? "Nhiệm vụ bổ sung" : "Additional task"}</legend><label className="research-needs-field"><span>{isVi ? "Tên nhu cầu" : "Need title"}</span><input maxLength={160} value={customTitle} onChange={event => setCustomTitle(event.target.value)} /></label><label className="research-needs-field"><span>{isVi ? "Cần góp ý việc gì và đầu ra mong đợi?" : "What feedback and deliverable do you need?"}</span><textarea rows={2} maxLength={600} value={customDescription} onChange={event => setCustomDescription(event.target.value)} /></label><label className="research-needs-field"><span>{isVi ? "Loại hỗ trợ" : "Support category"}</span><select value={customCategory} onChange={event => setCustomCategory(event.target.value as ResearchSupportNeedCategory)}>{(Object.keys(NEED_CATEGORY_LABELS) as ResearchSupportNeedCategory[]).map(category => <option key={category} value={category}>{NEED_CATEGORY_LABELS[category][isVi ? "vi" : "en"]}</option>)}</select></label><Button size="sm" variant="outline" disabled={customTitle.trim().length < 3 || customDescription.trim().length < 8} onClick={addCustom}>{isVi ? "Thêm để rà soát" : "Add for review"}</Button></fieldset>}
+            {draftNeeds.length >= 16 && <p className="text-xs text-muted-foreground">{isVi ? "Đã đạt giới hạn 16 mục, gồm cả mục bỏ qua. Các quyết định cũ được giữ nguyên." : "The 16-item limit includes dismissed items. Existing decisions are retained."}</p>}
+            {!visibleDraft.length && <p className="text-sm text-muted-foreground">{isVi ? "Chưa có nhiệm vụ để rà soát. Chọn khó khăn và tạo gợi ý, hoặc thêm nhiệm vụ riêng." : "No tasks to review. Choose difficulties and generate suggestions, or add your own task."}</p>}
+            <ol className="research-needs-review-list">{visibleDraft.map(need => <li key={need.id} data-research-need={need.id}>
+              <div className="research-needs-task-heading"><h4>{need.title}</h4><label><span className="sr-only">{isVi ? `Ưu tiên: ${need.title}` : `Priority: ${need.title}`}</span><select disabled={!canManage || busy} value={need.priority} onChange={event => update(need.id, { priority: event.target.value as ResearchSupportNeedPriority })}>{(Object.keys(NEED_PRIORITY_LABELS) as ResearchSupportNeedPriority[]).map(priority => <option key={priority} value={priority}>{NEED_PRIORITY_LABELS[priority][isVi ? "vi" : "en"]}</option>)}</select></label></div>
+              {!draftOrigin && <p className="research-needs-task-origin">{formatNeedOrigin(need.source, need.status, isVi).label}</p>}
+              {editingId === need.id ? <fieldset disabled={busy} className="research-needs-edit-fields">
+                <label className="research-needs-field"><span>{isVi ? "Tên nhu cầu" : "Need title"}</span><input maxLength={160} value={need.title} onChange={event => update(need.id, { title: event.target.value }, true)} /></label>
+                <label className="research-needs-field"><span>{isVi ? "Hỗ trợ cần thiết và đầu ra" : "Required support and deliverable"}</span><textarea rows={3} maxLength={600} value={need.description} onChange={event => update(need.id, { description: event.target.value }, true)} /></label>
+                <div className="research-needs-edit-grid"><label className="research-needs-field"><span>{isVi ? "Loại hỗ trợ" : "Support category"}</span><select value={need.category} onChange={event => update(need.id, { category: event.target.value as ResearchSupportNeedCategory, supportType: undefined }, true)}>{(Object.keys(NEED_CATEGORY_LABELS) as ResearchSupportNeedCategory[]).map(category => <option key={category} value={category}>{NEED_CATEGORY_LABELS[category][isVi ? "vi" : "en"]}</option>)}</select></label><label className="research-needs-field"><span>{isVi ? "Phạm vi đối chiếu cố vấn" : "Mentor support area"}</span><select value={need.supportType ?? ""} onChange={event => update(need.id, { supportType: event.target.value as ResearchSupportNeed["supportType"] || undefined }, true)}><option value="">{isVi ? "Chưa xác định" : "Not specified"}</option>{MENTOR_SUPPORT_AREAS.map(area => <option key={area.id} value={area.id}>{formatSupportType(area.id, isVi)}</option>)}</select></label></div>
+                <label className="research-needs-field"><span>{isVi ? "Chuyên môn/phương pháp cần tìm (cách nhau bằng dấu phẩy)" : "Expertise/methods to look for (comma-separated)"}</span><NeedTermsInput terms={need.relatedTerms} onChange={terms => update(need.id, { relatedTerms: terms }, true)} /></label>
+                <p className="text-xs text-muted-foreground">{isVi ? "Đã chỉnh nội dung thì cần xác nhận lại trước khi coi là yêu cầu của nhóm." : "Content edits require confirmation again before becoming a team requirement."}</p>
+              </fieldset> : <><p className="research-needs-task-support">{need.description}</p>{need.relatedTerms.length > 0 && <p className="research-needs-task-terms"><strong>{isVi ? "Chuyên môn cần tìm: " : "Expertise to seek: "}</strong>{need.relatedTerms.join(" · ")}</p>}<p className="research-needs-task-reason">{need.rationale}</p>{need.uncertainty && <p className="research-needs-task-uncertainty"><strong>{isVi ? "Cần làm rõ: " : "Clarify: "}</strong>{need.uncertainty}</p>}</>}
+              {canManage && <div className="research-needs-task-actions"><Button size="sm" variant={need.status === "CONFIRMED" ? "outline" : "secondary"} disabled={busy || need.title.trim().length < 2 || need.description.trim().length < 2} onClick={() => { update(need.id, { status: need.status === "CONFIRMED" ? "SUGGESTED" : "CONFIRMED" }); setEditingId(null); }}><Check size={14} aria-hidden="true" />{need.status === "CONFIRMED" ? (isVi ? "Hủy xác nhận" : "Unconfirm") : (isVi ? "Xác nhận" : "Confirm")}</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={isVi ? `Chỉnh sửa nhu cầu: ${need.title}` : `Edit need: ${need.title}`} onClick={() => setEditingId(editingId === need.id ? null : need.id)}><Edit3 size={14} aria-hidden="true" />{editingId === need.id ? (isVi ? "Xong chỉnh sửa" : "Done editing") : (isVi ? "Sửa" : "Edit")}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => update(need.id, { status: "DISMISSED" })}><X size={14} aria-hidden="true" />{isVi ? "Bỏ qua" : "Ignore"}</Button></div>}
+            </li>)}</ol>
+            {ignored.length > 0 && <div className="research-needs-ignored"><h4>{isVi ? "Đã bỏ qua" : "Dismissed"}</h4><ul>{ignored.map(need => <li key={need.id}><span>{need.title}</span>{canManage && <Button size="sm" variant="ghost" disabled={busy} onClick={() => update(need.id, { status: "SUGGESTED" })}>{isVi ? "Khôi phục" : "Restore"}</Button>}</li>)}</ul></div>}
+          </section>
         </div>
-
-        {visibleNeeds.length > 0 ? (
-          <ul className="mentor-needs-list" aria-label={isVi ? "Danh sách nhu cầu nghiên cứu" : "Research needs list"}>
-            {visibleNeeds.map(need => {
-              const origin = formatNeedOrigin(need.source, need.status, isVi);
-              const priorityLabel = isVi
-                ? NEED_PRIORITY_LABELS[need.priority].vi
-                : NEED_PRIORITY_LABELS[need.priority].en;
-              return (
-                <li
-                  key={need.id}
-                  className={`mentor-need-row ${origin.isConfirmed ? "is-confirmed" : "is-suggested"}`}
-                >
-                  <div className="mentor-need-row-main">
-                    <span
-                      className={`mentor-need-dot ${origin.isConfirmed ? "is-confirmed" : "is-suggested"}`}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="mentor-need-title">{need.title}</p>
-                      <div className="mentor-need-meta">
-                        <span
-                          className={`mentor-need-priority ${
-                            need.priority === "ESSENTIAL" ? "is-essential" : ""
-                          }`}
-                        >
-                          {priorityLabel}
-                        </span>
-                        {!hidePerRowOrigin && (
-                          <>
-                            <span className="mentor-meta-sep" aria-hidden="true">·</span>
-                            <span
-                              className={`mentor-need-origin ${origin.isConfirmed ? "is-confirmed" : ""}`}
-                            >
-                              {origin.label}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            {isVi
-              ? "Phân tích nhu cầu giúp xác định rõ chuyên môn và phương pháp cần giảng viên hỗ trợ trước khi đối chiếu hồ sơ."
-              : "Analyze your research context to identify the expertise and methodology guidance your team needs."}
-          </p>
-        )}
-
-        <div className="mentor-needs-footer">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className={`mentor-needs-cta ${confirmedCount === 0 && suggestedCount > 0 ? "is-tonal-accent" : ""}`}
-            onClick={openAnalysisDialog}
-          >
-            {confirmedCount > 0 ? (
-              <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            )}
-            <span>{primaryActionLabel}</span>
-          </Button>
-        </div>
-      </section>
-
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-3xl" data-no-i18n>
-          <DialogHeader className="text-left space-y-1.5">
-            <DialogTitle className="text-lg font-semibold">
-              {isVi ? "Phân tích & xác nhận nhu cầu hướng dẫn" : "Research Needs Analysis"}
-            </DialogTitle>
-            <DialogDescription className="text-sm leading-6">
-              {isVi
-                ? "Hệ thống gợi ý các nội dung chuyên môn và phương pháp có thể cần cố vấn hỗ trợ. Nhóm toàn quyền xác nhận, chỉnh sửa hoặc bỏ qua trước khi áp dụng."
-                : "Suggested expertise and methodological support needs based on your project context. Confirm, edit, or dismiss items before applying."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-5 pt-1">
-            {/* Beginner-friendly challenge helper */}
-            <section className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
-              <div className="space-y-1">
-                <h4 className="text-sm font-semibold text-foreground">
-                  {isVi ? "Nhóm đang gặp khó khăn ở đâu? (không bắt buộc)" : "Where is your team stuck right now? (optional)"}
-                </h4>
-                <p className="text-[13px] leading-5 text-muted-foreground">
-                  {isVi
-                    ? "Chọn một hoặc nhiều tình huống gần nhất để hệ thống đề xuất nhu cầu hướng dẫn rõ ràng hơn."
-                    : "Select any challenges that apply so recommendations reflect your current stage."}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {STUDENT_RESEARCH_CHALLENGES.map(item => {
-                  const active = selectedChallenges.includes(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleChallenge(item.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
-                        active
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border/80 bg-background text-foreground/85 hover:bg-muted/50"
-                      }`}
-                    >
-                      {active && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                      <span>{isVi ? item.labelVi : item.labelEn}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                <Input
-                  value={extraContext}
-                  onChange={e => setExtraContext(e.target.value)}
-                  maxLength={500}
-                  placeholder={isVi ? "Mô tả thêm ngắn gọn (tùy chọn): VD: nhóm làm hệ thống tìm research gap bằng LLM..." : "Optional short note about your research topic or question..."}
-                  className="h-9 text-sm bg-background"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="h-9 shrink-0 gap-1.5 px-3.5 text-[13px]"
-                  disabled={analyzeMutation.isPending}
-                  onClick={() => analyzeMutation.mutate(true)}
-                >
-                  {analyzeMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
-                  <span>{isVi ? "Phân tích lại nhu cầu" : "Analyze needs"}</span>
-                </Button>
-              </div>
-            </section>
-
-            {analysisNote && (
-              <div role="status" className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/[0.05] px-3.5 py-2.5 text-[13px] leading-5 text-foreground">
-                <Info className="h-4 w-4 shrink-0 mt-0.5 text-primary" aria-hidden="true" />
-                <span>{analysisNote}</span>
-              </div>
-            )}
-
-            {missingContextHints.length > 0 && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-3.5 py-2.5 text-[13px] leading-5 text-amber-900 dark:text-amber-200 space-y-1">
-                {missingContextHints.map((hint, idx) => (
-                  <p key={idx}>• {hint}</p>
-                ))}
-              </div>
-            )}
-
-            {/* Structured Research Needs List with Confirm / Edit / Dismiss */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold text-foreground">
-                  {isVi ? `Danh sách nhu cầu (${draftNeeds.filter(n => n.status !== "DISMISSED").length})` : `Support Needs (${draftNeeds.filter(n => n.status !== "DISMISSED").length})`}
-                </h4>
-                {canManage && (
-                  <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-[13px]" onClick={() => setAddingCustom(v => !v)}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isVi ? "Thêm nhu cầu khác" : "Add custom need"}</span>
-                  </Button>
-                )}
-              </div>
-
-              {addingCustom && (
-                <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-3">
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label className="text-[13px]">{isVi ? "Tên nhu cầu" : "Need title"}</Label>
-                      <Input value={customTitle} onChange={e => setCustomTitle(e.target.value)} maxLength={140} className="h-9 text-sm bg-background" placeholder={isVi ? "VD: Phân tích thống kê định lượng" : "e.g. Quantitative statistical analysis"} />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="space-y-1">
-                        <Label className="text-[13px]">{isVi ? "Nhóm" : "Category"}</Label>
-                        <select value={customCategory} onChange={e => setCustomCategory(e.target.value as ResearchSupportNeedCategory)} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-[13px]">
-                          {(Object.keys(NEED_CATEGORY_LABELS) as ResearchSupportNeedCategory[]).map(cat => (
-                            <option key={cat} value={cat}>{isVi ? NEED_CATEGORY_LABELS[cat].vi : NEED_CATEGORY_LABELS[cat].en}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[13px]">{isVi ? "Mức ưu tiên" : "Priority"}</Label>
-                        <select value={customPriority} onChange={e => setCustomPriority(e.target.value as ResearchSupportNeedPriority)} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-[13px]">
-                          {(Object.keys(NEED_PRIORITY_LABELS) as ResearchSupportNeedPriority[]).map(pr => (
-                            <option key={pr} value={pr}>{isVi ? NEED_PRIORITY_LABELS[pr].vi : NEED_PRIORITY_LABELS[pr].en}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                  <Input value={customDesc} onChange={e => setCustomDesc(e.target.value)} maxLength={400} className="h-9 text-sm bg-background" placeholder={isVi ? "Mô tả ngắn nội dung mong muốn cố vấn hỗ trợ" : "Short description of what guidance you need"} />
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" size="sm" variant="ghost" className="h-8 text-[13px]" onClick={() => setAddingCustom(false)}>{t("Cancel")}</Button>
-                    <Button type="button" size="sm" className="h-8 text-[13px]" disabled={customTitle.trim().length < 2} onClick={addCustomNeed}>{isVi ? "Thêm vào danh sách" : "Add need"}</Button>
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-2.5">
-                {draftNeeds.filter(n => n.status !== "DISMISSED").map(need => {
-                  const isEditing = editingId === need.id;
-                  const origin = formatNeedOrigin(need.source, need.status, isVi);
-                  return (
-                    <article
-                      key={need.id}
-                      className={`rounded-xl border p-3.5 space-y-2 transition-colors ${
-                        need.status === "CONFIRMED"
-                          ? "border-emerald-300/80 bg-emerald-50/30 dark:border-emerald-800/70 dark:bg-emerald-950/20"
-                          : "border-border/80 bg-card"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2.5">
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          {isEditing ? (
-                            <div className="space-y-2">
-                              <Input
-                                value={need.title}
-                                onChange={e => updateNeedField(need.id, { title: e.target.value })}
-                                className="h-9 text-sm font-semibold"
-                              />
-                              <textarea
-                                rows={2}
-                                value={need.description}
-                                onChange={e => updateNeedField(need.id, { description: e.target.value })}
-                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                              />
-                            </div>
-                          ) : (
-                            <>
-                              <h5 className="text-sm font-semibold leading-5 text-foreground">{need.title}</h5>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <Badge variant="outline" className="text-xs font-medium whitespace-nowrap">
-                                  {isVi ? NEED_CATEGORY_LABELS[need.category].vi : NEED_CATEGORY_LABELS[need.category].en}
-                                </Badge>
-                                <Badge variant="secondary" className="text-xs font-medium whitespace-nowrap">
-                                  {isVi ? NEED_PRIORITY_LABELS[need.priority].vi : NEED_PRIORITY_LABELS[need.priority].en}
-                                </Badge>
-                                <span
-                                  className={`text-xs font-medium ${
-                                    need.status === "CONFIRMED"
-                                      ? "text-emerald-700 dark:text-emerald-400"
-                                      : "text-muted-foreground"
-                                  }`}
-                                >
-                                  {origin.label}
-                                </span>
-                              </div>
-                              <p className="text-sm leading-6 text-foreground/85">{need.description}</p>
-                              <p className="text-[13px] leading-5 text-muted-foreground">
-                                <strong className="font-medium text-foreground/80">{isVi ? "Lý do gợi ý:" : "Why suggested:"}</strong>{" "}
-                                {need.rationale}
-                              </p>
-                              {need.plainExplanation && need.plainExplanation !== need.description && (
-                                <p className="text-[13px] leading-5 text-muted-foreground">{need.plainExplanation}</p>
-                              )}
-                            </>
-                          )}
-                        </div>
-
-                        {canManage && (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {need.status !== "CONFIRMED" ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="default"
-                                className="h-8 gap-1 px-2.5 text-xs"
-                                onClick={() => setNeedStatus(need.id, "CONFIRMED")}
-                              >
-                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{isVi ? "Xác nhận" : "Confirm"}</span>
-                              </Button>
-                            ) : (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-8 px-2.5 text-xs text-emerald-700 dark:text-emerald-400"
-                                onClick={() => setNeedStatus(need.id, "SUGGESTED")}
-                              >
-                                {isVi ? "Đã xác nhận" : "Confirmed"}
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8 text-muted-foreground"
-                              aria-label={isVi ? "Chỉnh sửa nhu cầu" : "Edit need"}
-                              onClick={() => setEditingId(isEditing ? null : need.id)}
-                            >
-                              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                              aria-label={isVi ? "Bỏ qua nhu cầu" : "Dismiss need"}
-                              onClick={() => setNeedStatus(need.id, "DISMISSED")}
-                            >
-                              <X className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-
-            <p className="flex items-start gap-2 text-[13px] leading-5 text-muted-foreground border-t border-border/70 pt-3">
-              <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>
-                {isVi
-                  ? "Xác nhận nhu cầu chỉ giúp cải thiện việc đối chiếu và đề xuất giảng viên. Hệ thống không tự ý thay đổi Kế hoạch nghiên cứu hay gửi lời mời."
-                  : "Confirming support needs only guides mentor comparison. It never modifies your official Research Plan or sends invitations."}
-              </span>
-            </p>
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" className="h-9 px-4" onClick={() => setDialogOpen(false)}>
-                {t("Close")}
-              </Button>
-              {canManage && (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-9 px-4"
-                  disabled={saveMutation.isPending}
-                  onClick={() => saveMutation.mutate()}
-                >
-                  {saveMutation.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
-                  <span>{isVi ? "Lưu nhu cầu & cập nhật đề xuất" : "Save needs & update recommendations"}</span>
-                </Button>
-              )}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
+        <footer className="research-needs-dialog-footer">
+          {save.isError && <p role="alert">{isVi ? "Chưa lưu được. Bản nháp vẫn giữ nguyên. Nếu dữ liệu dự án đã thay đổi, hãy đối chiếu bản lưu mới trước khi thử lại." : "Save failed; your draft is intact. If project settings changed, review the latest saved version before retrying."}</p>}
+          {discard ? <div className="research-needs-discard" role="alert"><p>{isVi ? "Bạn có thay đổi chưa lưu. Bỏ bản nháp này?" : "Discard these unsaved changes?"}</p><Button size="sm" variant="outline" onClick={() => setDiscard(false)}>{isVi ? "Tiếp tục chỉnh sửa" : "Keep editing"}</Button><Button size="sm" variant="outline" onClick={() => setOpen(false)}>{isVi ? "Bỏ thay đổi" : "Discard changes"}</Button></div> : <><p>{isVi ? `3. Lưu ${draftConfirmed} nhu cầu đã xác nhận và ${visibleDraft.length - draftConfirmed} gợi ý chưa xác nhận. Chỉ bản đã lưu mới cập nhật đối chiếu; kế hoạch và lời mời giữ nguyên.` : `3. Save ${draftConfirmed} confirmed needs and ${visibleDraft.length - draftConfirmed} unconfirmed suggestions. Only saved changes update matching; the plan and invitations stay unchanged.`}</p><div><Button size="sm" variant="outline" disabled={busy} onClick={close}>{t("Close")}</Button>{canManage && <Button size="sm" disabled={busy || invalid || Boolean(customTitle.trim() || customDescription.trim())} onClick={() => save.mutate()}>{save.isPending && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}{isVi ? "Lưu nhu cầu & cập nhật đề xuất" : "Save needs & update recommendations"}</Button>}</div></>}
+        </footer>
+      </DialogContent>
+    </Dialog>
+  </>;
 }

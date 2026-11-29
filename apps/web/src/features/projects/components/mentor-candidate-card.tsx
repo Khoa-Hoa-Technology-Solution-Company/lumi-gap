@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import type { AvailableMentor } from "@trend/shared-types";
 import {
-  ArrowUpRight,
   BookOpen,
   Check,
   ExternalLink,
@@ -313,30 +312,19 @@ export function MentorCandidateCard({
             <span>{isVi ? "Đánh giá & chuẩn bị" : "Assess & prepare"}</span>
           </Button>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mentor-card-quiet-btn"
-            asChild
-          >
-            <Link target="_blank" rel="noopener noreferrer" to={`/academics/${encodeURIComponent(mentor._id)}`}>
-              <span>{isVi ? "Hồ sơ học thuật" : t("View profile")}</span>
-              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </Link>
-          </Button>
-
           {onToggleCompare && (
             <Button
               type="button"
               variant={isCompared ? "secondary" : "ghost"}
               size="sm"
               aria-pressed={isCompared}
+              title={isVi ? (isCompared ? "Bỏ giảng viên khỏi so sánh" : "Chọn 2–3 giảng viên để đối chiếu song song") : (isCompared ? "Remove lecturer from comparison" : "Select 2–3 lecturers to compare side by side")}
               disabled={compareDisabled && !isCompared}
               className={`mentor-card-quiet-btn ${isCompared ? "is-active-compare" : ""}`}
               onClick={() => onToggleCompare(mentor)}
             >
               {isCompared ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-              <span>{isVi ? (isCompared ? "Đang so sánh" : "So sánh") : (isCompared ? "Selected" : "Compare")}</span>
+              <span>{isVi ? (isCompared ? "Đã chọn so sánh" : "Chọn so sánh") : (isCompared ? "Selected for comparison" : "Select to compare")}</span>
             </Button>
           )}
         </div>

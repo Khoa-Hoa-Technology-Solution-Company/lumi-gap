@@ -65,6 +65,8 @@ export type AcademicReviewType =
 
 export interface AcademicAffiliation {
   institutionId?: string;
+  /** Stable canonical institution slug (institutions.slug); presentation-only branding key. */
+  institutionSlug?: string;
   hostInstitution?: boolean;
   programId?: string;
   programName?: string;

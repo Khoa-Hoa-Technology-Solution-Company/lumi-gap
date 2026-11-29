@@ -778,8 +778,12 @@ export interface AvailableMentor extends MentorshipPerson {
   pendingRequestDirection?: "PROJECT_TO_LECTURER" | "LECTURER_TO_PROJECT";
   matchExplanation?: { relevance: "HIGHLY_RELEVANT" | "RELEVANT" | "POTENTIAL"; topics: string[]; subfields: string[]; fields: string[]; skills: string[]; interests: string[]; supervisionTopics?: string[]; support: string[]; gaps: string[] };
   recommendation?: import("./mentor-recommendation.js").MentorRecommendationSummary;
+  /** Need-linked public profile/publication evidence from the existing batched search. */
+  recommendationEvidence?: import("./mentor-recommendation.js").MentorEvidenceItem[];
   representativePublications?: Array<{
     title: string;
+    /** Public provenance already supplied by the batched recommendation evidence. */
+    source?: string;
     year?: number;
     venue?: string;
     href?: string;

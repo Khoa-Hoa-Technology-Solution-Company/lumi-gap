@@ -167,6 +167,9 @@ export interface ProjectResearchLibrary extends WorkspacePage<ProjectResearchPap
   people: WorkspacePerson[];
 }
 export interface GapResearchView {
+  importedFrom?: import("./gaps.js").ImportedGapSource;
+  importSourceChanged?: boolean;
+  canOpenImportSource?: boolean;
   canContribute: boolean;
   canRequestExpertReview?: boolean;
   relatedLiterature?: Array<{ paperId: string; title: string; publicationYear: number | null; suggestedSupport: boolean }>;

@@ -26,11 +26,11 @@ import { env } from "../src/config/env.js";
 import { getPrisma, disconnectPostgres } from "../src/infrastructure/database/prisma.js";
 import { passwordService } from "../src/modules/auth/password.service.js";
 
-if (process.env.NODE_ENV === "production") {
+if (env.NODE_ENV === "production") {
   throw new Error("Refusing to run dev work-queue demo seeder in production.");
 }
-const dbHost = new URL(env.DATABASE_URL).hostname;
-if (!["localhost", "127.0.0.1", "::1"].includes(dbHost)) {
+const dbHost = new URL(env.DATABASE_URL ?? "").hostname;
+if (!["localhost", "127.0.0.1", "[::1]"].includes(dbHost)) {
   throw new Error(`Refusing to seed work-queue demo fixtures against non-loopback host: ${dbHost}`);
 }
 
@@ -39,9 +39,9 @@ const deterministicId = (key: string): string => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 };
 
-async function main() {
+export async function runMentorWorkQueueSeed(seedPassword?: string) {
   const prisma = getPrisma();
-  const demoPassword = env.MENTORSHIP_DEMO_PASSWORD || `WorkQDemo-${randomBytes(8).toString("hex")}`;
+  const demoPassword = seedPassword || process.env.MENTORSHIP_DEMO_PASSWORD || `WorkQDemo-${randomBytes(8).toString("hex")}`;
   const passwordHash = await passwordService.hash(demoPassword);
 
   const lecturerId = deterministicId("user:lecturer");
@@ -74,6 +74,9 @@ async function main() {
           email: u.email,
           passwordHash,
           fullName: u.fullName,
+          academicProfileType: u.role.toLowerCase(),
+          institution: "Viện Kiểm thử LumiGap (Demo)",
+          researchInterests: ["Artificial Intelligence", "Software Engineering"],
           emailVerifiedAt: hoursAgo(72),
           onboardingCompletedAt: hoursAgo(72),
           isActive: true,
@@ -85,18 +88,32 @@ async function main() {
         update: {},
         create: {
           userId: u.id,
+          publicHandle: `demo.queue.${u.id.slice(0, 8)}`,
           academicRole: u.role,
+          positionCategory: u.role,
+          positionTitle: u.verified ? "Giảng viên" : "Sinh viên",
+          headline: u.verified ? "Giảng viên AI và phương pháp nghiên cứu (Demo)" : "Sinh viên nghiên cứu phần mềm (Demo)",
+          biography: "Hồ sơ giả lập dành cho kiểm thử local, không đại diện cho cá nhân thực.",
+          skills: ["Python", "Experimental Design"],
+          expertiseAreas: ["Artificial Intelligence", "Software Engineering"],
+          researchKeywords: ["LLM Evaluation", "Research Methodology"],
+          emailStatus: "VERIFIED",
+          profileVisibility: "PUBLIC",
+          supportAvailability: { enabled: u.verified, types: ["RESEARCH_DIRECTION", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"], preferredTopics: ["Artificial Intelligence"], maxActiveProjects: 5 },
+          mentorshipEmailEnabled: false,
+          onboardingCompletedAt: hoursAgo(72),
           primaryPosition: u.role,
           roleVerificationStatus: u.verified ? "VERIFIED" : "SELF_DECLARED",
           positionStatus: u.verified ? "VERIFIED" : "NOT_SUBMITTED",
         },
       });
+      await tx.userEmail.upsert({ where: { normalizedEmail: u.email }, update: {}, create: { userId: u.id, normalizedEmail: u.email, isPrimary: true, purpose: "ACCOUNT", verifiedAt: hoursAgo(72) } });
     }
 
     const projects = [
       { id: projectPrimaryId, ownerId: ownerAId, title: "LumiGap (Work Queue Demo)", researchField: "Software Engineering", status: "ACTIVE", researchStage: "REVIEW" },
       { id: projectSecondaryId, ownerId: ownerBId, title: "Clinical LLM Evaluation (Demo)", researchField: "AI in Healthcare", status: "ACTIVE", researchStage: "WRITING" },
-      { id: projectArchivedId, ownerId: ownerAId, title: "Archived Study 2025 (Demo)", researchField: "Education", status: "ARCHIVED", researchStage: "COMPLETED" },
+      { id: projectArchivedId, ownerId: ownerAId, title: "Archived Study 2025 (Demo)", researchField: "Education", status: "ARCHIVED", researchStage: "REVIEW" },
     ];
 
     const accessByProject = new Map<string, { accessId: string; relationshipId: string }>();
@@ -114,6 +131,9 @@ async function main() {
           researchStage: p.researchStage,
         },
       });
+      for (const userId of [p.ownerId, memberId]) {
+        await tx.projectMember.upsert({ where: { projectId_userId: { projectId: p.id, userId } }, update: {}, create: { projectId: p.id, userId, role: userId === p.ownerId ? "OWNER" : "MEMBER", status: "ACTIVE", mentorshipProfileShared: true } });
+      }
       const reqId = deterministicId(`mentorship-req:${p.id}`);
       const relId = deterministicId(`mentorship-rel:${p.id}`);
       const accId = deterministicId(`mentorship-acc:${p.id}`);
@@ -185,6 +205,8 @@ async function main() {
       },
     });
 
+    await tx.reviewTemplate.updateMany({ where: { id: templateId, activeVersionId: null }, data: { activeVersionId: templateVersionId } });
+
     // Helper to seed a review scenario
     const seedReview = async (cfg: {
       key: string;
@@ -200,6 +222,8 @@ async function main() {
       const { accessId } = accessByProject.get(cfg.projectId)!;
       const subId = deterministicId(`sub:${cfg.key}`);
       const revIds = Array.from({ length: cfg.revisions }, (_, i) => deterministicId(`rev:${cfg.key}:${i + 1}`));
+      const existingSubmission = await tx.submission.findUnique({ where: { id: subId } });
+      if (existingSubmission) return; // Preserve decisions and current revisions on reruns.
       await tx.submission.upsert({
         where: { id: subId },
         update: {},
@@ -223,7 +247,7 @@ async function main() {
             uploadedById: cfg.requesterId,
             contentType: "MARKDOWN",
             contentSnapshot: `# ${cfg.title} (v${i + 1})\n\nSynthetic research draft for work queue verification.`,
-            sizeBytes: 120,
+            sizeBytes: Buffer.byteLength(`# ${cfg.title} (v${i + 1})\n\nSynthetic research draft for work queue verification.`),
           },
         });
       }
@@ -273,7 +297,8 @@ async function main() {
           reviewerId: lecturerId,
           assignedById: cfg.requesterId,
           anonymousCode: `workq-${cfg.key}`,
-          status: cfg.status === "REQUESTED" ? "assigned" : "accepted",
+          status: cfg.status === "COMPLETED" ? "completed" : cfg.status === "REQUESTED" ? "assigned" : "accepted",
+          completedAt: cfg.status === "COMPLETED" ? hoursAgo(4) : null,
           dueAt: cfg.dueAt,
         },
       });
@@ -292,6 +317,11 @@ async function main() {
             templateVersionId,
             roundNumber: rd.roundNumber,
             status: rd.status,
+            overallComment: rd.status === "SUBMITTED" ? "Bản thảo có câu hỏi rõ ràng. Cần mô tả đầy đủ cỡ mẫu, quy trình đánh giá và giới hạn của kết quả giả lập." : "Đang kiểm tra phương pháp và phản hồi chỉnh sửa của nhóm.",
+            keyStrengths: "Phạm vi nghiên cứu cụ thể và có thiết kế đối chứng.",
+            keyConcerns: "Cần làm rõ phương pháp chọn mẫu và kiểm soát sai lệch.",
+            overallAssessment: rd.status === "SUBMITTED" ? (cfg.status === "COMPLETED" ? "STRONG" : "MAJOR_REVISION") : null,
+            reviewerAcademicRole: "LECTURER",
             submittedAt: rd.submittedAt,
             updatedAt: rd.updatedAt,
           },
@@ -466,7 +496,7 @@ async function main() {
         projectId: projectPrimaryId,
         threadId: waitingQId,
         senderId: lecturerId,
-        body: "Cần bổ sung mốc thời gian công bố và tiêu chí đánh giá chất lượng.",
+        content: "Cần bổ sung mốc thời gian công bố và tiêu chí đánh giá chất lượng.",
         clientKey: deterministicId("ck:qmsg:waiting:reply"),
       },
     });
@@ -528,19 +558,19 @@ async function main() {
           status: item.status,
           priority: item.priority,
           dueAt: item.dueAt,
-          blockedReason: item.blockedReason ?? null,
+          blockedReason: item.blockedReason ?? "",
           completedAt: item.status === "DONE" ? hoursAgo(12) : null,
           completedById: item.status === "DONE" ? lecturerId : null,
           clientKey: deterministicId(`ck:task:${item.key}`),
         },
       });
     }
-  });
+  }, { timeout: 60_000 });
 
   console.log("Seeded dev work-queue fixtures safely (lecturer.queue@lumigap-workqueue.test).");
 }
 
-main()
+if (process.argv[1]?.replace(/\\/g, "/").endsWith("seed-mentor-work-queue-demo.ts")) runMentorWorkQueueSeed()
   .catch(err => {
     console.error(err);
     process.exitCode = 1;

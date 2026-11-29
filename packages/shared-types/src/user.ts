@@ -148,6 +148,8 @@ export interface AcademicOnboardingOptions {
     id: string;
     name: string;
   };
+  /** Institution proven by one of the viewer's verified emails; used only to prefill the picker. */
+  recognizedInstitution?: { id: string; name: string; domain: string };
   campuses: Array<{
     id: string;
     name: string;

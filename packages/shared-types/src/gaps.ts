@@ -24,6 +24,27 @@ export interface GapProjectEvidence {
   evidenceConfidence: number;
 }
 
+/** Frozen discovery context, never an accepted project evidence packet. */
+export interface ImportedGapSource {
+  kind: "GLOBAL_GAP";
+  gapId: string;
+  version: number;
+  title: string;
+  importedAt: string;
+  sourceUpdatedAt: string;
+  topic: string;
+  probe?: ResearchGapItem["probe"];
+  evidenceScopeSize?: number;
+  source: GapSource;
+  sourceReportId?: string;
+  analysis?: { id: string; topic: string; yearFrom: number | null; yearTo: number | null; evidenceMode: string; promptVersion: string; modelVersion: string };
+  paperReferences: Array<{ paperId: string; title: string; kind: string; position: number; updatedAt: string }>;
+  evidenceReferences: Array<{ id: string; paperId: string; kind: string; type: string }>;
+}
+
+export interface ImportGapCandidateRequest { sourceGapId: string; expectedSourceVersion: number }
+export interface ImportGapCandidateResult { gapId: string; projectId: string; alreadyImported: boolean; status: GapStatus }
+
 /** Share of a topic's most relevant OpenAlex works that the local corpus holds (`low`: below the configured minimum). */
 export interface GapCorpusCoverage {
   checked: number;
@@ -80,6 +101,7 @@ export interface GapGlobalEvidence {
 }
 
 export interface ResearchGapItem {
+  importedFrom?: ImportedGapSource;
   analysisMode?: "DRAFT" | "OFFICIAL";
   assessmentStatus?: import("./project-research.js").GapAssessment;
   version?: number;

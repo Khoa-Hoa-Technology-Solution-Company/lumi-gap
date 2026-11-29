@@ -10,15 +10,15 @@ async function selectTab(dialog: Element, label: string) {
   await act(async () => (dialog.querySelector(`[role="tab"][aria-label="${label}"]`) as HTMLButtonElement).click());
 }
 
-const mocks = vi.hoisted(() => ({ decide: vi.fn().mockResolvedValue(undefined), download: vi.fn(), sources: [] as Array<Record<string, unknown>> }));
-beforeEach(() => { mocks.sources = []; mocks.decide.mockClear(); mocks.download.mockReset(); });
+const mocks = vi.hoisted(() => ({ requestType: "POSITION", academicRole: "LECTURER", list: vi.fn(), decide: vi.fn().mockResolvedValue(undefined), download: vi.fn(), sources: [] as Array<Record<string, unknown>> }));
+beforeEach(() => { mocks.requestType = "POSITION"; mocks.academicRole = "LECTURER"; mocks.list.mockClear(); mocks.sources = []; mocks.decide.mockClear(); mocks.download.mockReset(); });
 vi.mock("@/features/academic-profile", () => {
   const item = () => {
-    const request = { id: "request", type: "POSITION", targetValue: "Lecturer", evidenceType: "INSTITUTIONAL_PROFILE", status: "PENDING", submittedAt: "2026-10-07", verificationMethod: "MANUAL_INSTITUTIONAL_EVIDENCE", metadata: { academicRole: "LECTURER" }, sources: mocks.sources };
-    return { request, profile: { academicRole: "LECTURER", displayName: "Lecturer Test", positionTitle: "Associate Professor", affiliation: { institutionName: "University", institutionalEmail: "staff@university.edu" } }, history: [request], accountEmail: "staff@university.edu", accountEmailVerified: true };
+    const request = { id: "request", type: mocks.requestType, targetValue: "Lecturer", evidenceType: "INSTITUTIONAL_PROFILE", status: "PENDING", submittedAt: "2026-10-07", verificationMethod: "MANUAL_INSTITUTIONAL_EVIDENCE", metadata: { academicRole: mocks.academicRole }, sources: mocks.sources };
+    return { request, profile: { academicRole: mocks.academicRole, displayName: "Lecturer Test", positionTitle: "Associate Professor", affiliation: { institutionName: "University", institutionalEmail: "staff@university.edu" } }, history: [request], accountEmail: "staff@university.edu", accountEmailVerified: true };
   };
   return {
-    useAcademicVerifications: () => ({ data: { data: [item()], meta: { totalPages: 1 } } }),
+    useAcademicVerifications: (...args: unknown[]) => { mocks.list(...args); return { data: { data: [item()], meta: { totalPages: 1 } } }; },
     useAcademicVerificationDetails: () => ({ data: item() }),
     useAcademicVerificationEvidenceFile: () => ({ mutateAsync: mocks.download }),
     useDecideAcademicVerification: () => ({ mutateAsync: mocks.decide }),
@@ -181,5 +181,41 @@ it("does not call submitted evidence valid before the administrator checks it", 
     const pipeline = container.querySelector<HTMLElement>('[title^="Tiến trình thẩm định"]')!;
     expect(pipeline.title).toContain("Minh chứng hợp lệ (Chưa hoàn tất)");
     expect(pipeline.title).toContain("(1/5)");
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+it("defaults admin review to explicit Lecturer position requests", async () => {
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  try {
+    await act(async () => root.render(<MemoryRouter><AdminAcademicVerificationsPage /></MemoryRouter>));
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Verification type"]')!.value).toBe("POSITION");
+    expect(JSON.stringify(mocks.list.mock.calls.at(-1))).toContain('"verificationType":"POSITION"');
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+it("keeps pending legacy affiliation history read-only", async () => {
+  mocks.requestType = "AFFILIATION";
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={["/admin/academic-verifications?type=AFFILIATION&requestId=request"]}><AdminAcademicVerificationsPage /></MemoryRouter>));
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Verification type"]')!.value).toBe("AFFILIATION");
+    const dialog = document.querySelector('[role="dialog"]')!;
+    await selectTab(dialog, "Decision & History");
+    expect(dialog.textContent).toContain("Affiliation verification history");
+    expect(dialog.querySelector("#verification-rejection-reason, #verification-admin-note")).toBeNull();
+    expect([...dialog.querySelectorAll("button")].some(button => /Approve|Request more information|Reject request/.test(button.textContent ?? ""))).toBe(false);
+    expect(mocks.decide).not.toHaveBeenCalled();
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+it("does not offer approval for an ordinary legacy Researcher position claim", async () => {
+  mocks.academicRole = "RESEARCHER";
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={["/admin/academic-verifications?requestId=request"]}><AdminAcademicVerificationsPage /></MemoryRouter>));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    await selectTab(dialog, "Decision & History");
+    expect(dialog.textContent).toContain("Historical request, no review required");
+    expect(dialog.querySelector("#verification-rejection-reason, #verification-admin-note")).toBeNull();
+    expect(mocks.decide).not.toHaveBeenCalled();
   } finally { await act(async () => root.unmount()); container.remove(); }
 });

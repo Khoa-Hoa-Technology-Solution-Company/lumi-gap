@@ -7,6 +7,7 @@ const path = (id: string, suffix: string) => `/projects/${encodeURIComponent(id)
 async function get<T>(id: string, suffix: string, params?: Record<string, string | number | undefined>) { return (await api.get<{ data: T }>(path(id, suffix), { params })).data.data; }
 async function write<T = unknown>(id: string, suffix: string, data: unknown, method = "post") { return (await api.request<{ data: T }>({ url: path(id, suffix), method, data })).data.data; }
 export const researchApi = {
+  importGap: (id: string, data: import("@trend/shared-types").ImportGapCandidateRequest) => write<import("@trend/shared-types").ImportGapCandidateResult>(id, "gaps/import", data),
   discovery: (id: string) => get<ProjectGapDiscoveryOverview>(id, "discovery"),
   paperAnalysis: (id: string, paperId: string) => get<ProjectPaperAnalysis>(id, `papers/${encodeURIComponent(paperId)}/analysis`),
   requestPaperAnalysis: (id: string, paperId: string) => write(id, `papers/${encodeURIComponent(paperId)}/analysis`, {}),

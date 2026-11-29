@@ -21,6 +21,8 @@ import { isEligibleVerifiedLecturer, normalizeEmail } from "../identity/identity
 import { participantScopeForUser } from "../identity/participant-scope.service.js";
 import { applyDisplayNameChangeLimit } from "../academic-profiles/display-name-policy.service.js";
 import { affiliationService } from "../verification/affiliation.service.js";
+import { emailRecognisedAffiliation, recognisedInstitutionForUser } from "../academic-profiles/institutional-identity.service.js";
+import { googleIdentityMayRecogniseInstitution } from "../academic-profiles/academic-identity.policy.js";
 import { authMailService, PASSWORD_RESET_TOKEN_TTL_MINUTES, type MailLocale } from "./auth-mail.service.js";
 import {
   EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
@@ -168,9 +170,11 @@ async function runPostActivationHooks(input: {
   isPrimary: boolean;
   sendWelcome: boolean;
   locale?: MailLocale;
+  /** False when the sign-in provider cannot vouch for the mailbox's institution (e.g. Google with an inconsistent `hd`). */
+  recogniseInstitution?: boolean;
 }): Promise<void> {
   try {
-    await affiliationService.verifyFromEmail(input.userId, input.email);
+    if (input.recogniseInstitution !== false) await affiliationService.verifyFromEmail(input.userId, input.email, { preserveSelectedInstitution: true });
   } catch (error) {
     logger.warn({ event: "auth.post_activation.affiliation_failed", userId: input.userId, err: error instanceof Error ? error.message : "unknown" }, "Affiliation verification after email activation failed");
   }
@@ -463,7 +467,7 @@ export const authService = {
     let matchedUser: PrismaUser | null = providerIdentity
       ? await prisma.user.findUnique({ where: { id: providerIdentity.userId } })
       : null;
-    let matchedUserEmail = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
+    const matchedUserEmail = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
 
     if (!matchedUser) {
       if (matchedUserEmail) {
@@ -597,6 +601,7 @@ export const authService = {
       fullName: user.fullName,
       isPrimary: normalizeEmail(user.email) === email,
       sendWelcome: isNewlyActivated,
+      recogniseInstitution: googleIdentityMayRecogniseInstitution(identity),
     });
     return { user: await toUserDto(user), tokens: await issueTokens(user, context) };
   },
@@ -1121,8 +1126,10 @@ export const authService = {
     return toUserDto(updated);
   },
 
-  async academicOnboardingOptions(query: { q?: string; institutionId?: string } = {}) {
+  async academicOnboardingOptions(query: { q?: string; institutionId?: string } = {}, userId?: string) {
     const prisma = getPrisma();
+    const viewer = userId ? await findUser(userId) : null;
+    const recognizedInstitution = viewer ? await recognisedInstitutionForUser(viewer.id) ?? undefined : undefined;
     const hostInstitution = await prisma.institution.findFirst({
       where: { hostInstitution: true, status: "ACTIVE", isActive: true },
       orderBy: { name: "asc" },
@@ -1134,13 +1141,14 @@ export const authService = {
       prisma.researchTopic.findMany({ where: { level: "topic", status: "active" }, orderBy: [{ paperCount: "desc" }, { topicName: "asc" }], take: 300, select: { topicName: true } }),
     ]);
     const researchAreas = [...new Set(["Computer Science", "Software Engineering", "Artificial Intelligence", "Data Science", "Information Systems", "Cybersecurity", "Education", "Business and Management", ...fields.flatMap(item => item.fieldName ? [item.fieldName] : [])])];
-    const selectedInstitutionId = query.institutionId ?? hostInstitution?.id;
+    const selectedInstitutionId = query.institutionId ?? recognizedInstitution?.id ?? hostInstitution?.id;
     if (!hostInstitution && !selectedInstitutionId) {
       return { institutions, researchAreas, researchSpecializations: subfields.map(item => item.topicName), researchTopics: topics.map(item => item.topicName),
         hostInstitution: undefined,
+        recognizedInstitution,
         campuses: [],
         programs: [],
-        verificationMethods: { feid: false, institutionalEmail: false, manualReview: true },
+        verificationMethods: { feid: false, institutionalEmail: false, manualReview: false },
       };
     }
     const [campuses, programs, domains] = await Promise.all([
@@ -1159,6 +1167,7 @@ export const authService = {
     return {
       institutions, researchAreas, researchSpecializations: subfields.map(item => item.topicName), researchTopics: topics.map(item => item.topicName),
       hostInstitution: hostInstitution ? { id: hostInstitution.id, name: hostInstitution.name } : undefined,
+      recognizedInstitution,
       campuses: campuses.map((campus) => ({
         id: campus.id,
         name: campus.name,
@@ -1177,10 +1186,8 @@ export const authService = {
           || policyFlag(hostInstitution?.verificationPolicy, ["feidEnabled", "allowFeidVerification", "feid"]),
         institutionalEmail: domains.some((domain) => domain.verificationMethod === "INSTITUTIONAL_EMAIL")
           || policyFlag(hostInstitution?.verificationPolicy, ["allowInstitutionalEmailVerification", "institutionalEmail"]),
-        manualReview: policyFlag(hostInstitution?.verificationPolicy, ["allowManualReview", "manualReview"])
-          || !("allowManualReview" in ((hostInstitution?.verificationPolicy && typeof hostInstitution?.verificationPolicy === "object")
-            ? hostInstitution?.verificationPolicy as Record<string, unknown>
-            : {})),
+        // Manual affiliation approval is retired; institutions are self-declared or recognised from email.
+        manualReview: false,
       },
     };
   },
@@ -1275,11 +1282,14 @@ export const authService = {
         where: { userId: user.id, isPrimary: true, isCurrent: true },
       });
       const keepsCurrentAffiliation = Boolean(institution && currentAffiliation?.institutionId === institution.id);
+      // Institution is profile information: recognise it from a verified email, never from a form or document.
+      const recognition = !keepsCurrentAffiliation || currentAffiliation?.verificationStatus !== "VERIFIED"
+        ? await emailRecognisedAffiliation(user.id, institution.id, tx) : null;
       const liveProfile = await tx.academicProfile.findUnique({ where: { userId: user.id } });
       const positionChanged = liveProfile?.academicRole !== academicRole || liveProfile?.positionTitle !== positionTitle || !keepsCurrentAffiliation;
       if (positionChanged) await tx.verificationEvidence.updateMany({ where: { userId: user.id, verificationType: "POSITION", status: "PENDING" }, data: { status: "INVALIDATED", reviewedAt: now, rejectionReason: "Academic identity changed" } });
       if (!keepsCurrentAffiliation || liveProfile?.academicRole !== academicRole) await tx.verificationEvidence.updateMany({ where: { userId: user.id, verificationType: "AFFILIATION", status: { in: ["PENDING", "NEEDS_MORE_INFORMATION"] }, supersededAt: null }, data: { status: "INVALIDATED", supersededAt: now, reviewedAt: now, rejectionReason: "Academic identity changed" } });
-      const nextAffiliationStatus = keepsCurrentAffiliation
+      const nextAffiliationStatus = recognition ? "VERIFIED" : keepsCurrentAffiliation
         ? (liveProfile?.academicRole !== academicRole && currentAffiliation!.verificationStatus === "PENDING" ? "NOT_SUBMITTED" : currentAffiliation!.verificationStatus)
         : "NOT_SUBMITTED";
 
@@ -1371,7 +1381,7 @@ export const authService = {
         if (currentAffiliation && keepsCurrentAffiliation) {
           await tx.affiliation.update({
             where: { id: currentAffiliation.id },
-            data: affiliationData,
+            data: { ...affiliationData, ...(recognition?.affiliationPatch ?? {}) },
           });
         } else {
           await tx.affiliation.create({
@@ -1381,6 +1391,7 @@ export const authService = {
               ...affiliationData,
               verificationStatus: "NOT_SUBMITTED",
               verificationSource: "SELF_DECLARED",
+              ...(recognition?.affiliationPatch ?? {}),
               isPrimary: true, isCurrent: true, startDate: now, validFrom: now,
             },
           });

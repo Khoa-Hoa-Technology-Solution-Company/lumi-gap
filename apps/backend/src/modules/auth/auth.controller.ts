@@ -92,7 +92,7 @@ export const authController = {
 
   async academicOnboardingOptions(req: Request, res: Response) {
     if (!req.user) return res.status(401).json({ success: false, error: { message: "Unauthorized" } });
-    const options = await authService.academicOnboardingOptions(AcademicOnboardingOptionsSchema.parse(req.query));
+    const options = await authService.academicOnboardingOptions(AcademicOnboardingOptionsSchema.parse(req.query), req.user.sub);
     res.json({ success: true, data: options });
   },
 
