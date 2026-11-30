@@ -46,6 +46,11 @@ let inFlight: Promise<void> | null = null;
  */
 const localCooldown = new Map<string, { until: number; markedAt: number }>();
 const localInvalid = new Map<string, number>();
+/**
+ * Short per-minute rests (API_KEY_POOL_STRATEGY=spread), until when. Never written to the database, so they are kept
+ * apart from the marks above: `reconcileLocalMarks` would drop them as soon as any write (a success count) touched the row.
+ */
+const localRateLimit = new Map<string, number>();
 /** Successful calls not yet written to the database; flushed on the next refresh. */
 const pendingSuccess = new Map<string, { count: number; at: Date }>();
 /** Round-robin position per provider for API_KEY_POOL_STRATEGY=spread. */
@@ -139,10 +144,11 @@ export function invalidateApiKeys(): void {
   snapshot = null;
   localCooldown.clear();
   localInvalid.clear();
+  localRateLimit.clear();
 }
 
 function cooldownOf(id: string, entry?: PoolEntry): number {
-  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id)?.until ?? 0);
+  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id)?.until ?? 0, localRateLimit.get(id) ?? 0);
 }
 
 function usable(entry: PoolEntry, now: number): boolean {
@@ -222,7 +228,7 @@ export function reportApiKeyFailure(provider: ApiKeyProvider, key: SelectedApiKe
  */
 export function reportApiKeyRateLimited(provider: ApiKeyProvider, key: SelectedApiKey, ms: number): void {
   const id = key.id ?? ENV_ID(provider);
-  localCooldown.set(id, Math.max(localCooldown.get(id) ?? 0, Date.now() + ms));
+  localRateLimit.set(id, Math.max(localRateLimit.get(id) ?? 0, Date.now() + ms));
   logger.debug({ provider, keyId: key.id ?? "env", restMs: ms }, "API key rate-limited; moving to the next key");
 }
 
@@ -282,6 +288,7 @@ export function resetApiKeyPoolForTests(): void {
   inFlight = null;
   localCooldown.clear();
   localInvalid.clear();
+  localRateLimit.clear();
   pendingSuccess.clear();
   cursor.GEMINI = 0;
   cursor.OPENALEX = 0;
