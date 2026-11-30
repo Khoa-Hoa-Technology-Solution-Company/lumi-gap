@@ -1,4 +1,5 @@
 import { mentorResearchIdentityEn } from "./mentor-research-identity";
+import { workflowConsistencyEn } from "./workflow-consistency";
 import { mentorRecommendationEn } from "./mentor-recommendation";
 import { workflowSourceEn } from "./workflow-source";
 import { sourceUpdatesEn } from "./source-updates";
@@ -61,6 +62,7 @@ export const en = {
   ...uiCoverageBackfillEn,
   ...mentorRecommendationEn,
   ...mentorWorkspaceEn,
+  ...workflowConsistencyEn,
   ...mentorLifecycleEn,
   ...registrationEn,
   ...personalizationStrings,
