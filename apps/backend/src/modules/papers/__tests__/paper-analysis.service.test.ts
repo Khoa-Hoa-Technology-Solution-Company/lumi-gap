@@ -27,6 +27,7 @@ vi.mock("../../knowledge/knowledge.ingest.js", () => ({
   PAPER_INDEX_LEASE_MS: 15 * 60_000,
   PaperIndexBusyError: class PaperIndexBusyError extends Error {},
 }));
+vi.mock("../../api-keys/extraction-ai.js", () => ({ withExtractionAi: (operation: () => Promise<unknown>) => operation() }));
 vi.mock("../../knowledge/knowledge.text.js", () => ({ RAG_INDEX_VERSION: "test" }));
 
 import { LlmQuotaError } from "../../llm/gemini.client.js";

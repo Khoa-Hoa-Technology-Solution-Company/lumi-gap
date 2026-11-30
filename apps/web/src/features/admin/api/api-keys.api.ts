@@ -8,6 +8,9 @@ export interface ApiKeyDraft {
   apiKey: string;
   priority: number;
   purpose?: PlatformApiKeyPurpose;
+  /** OPENAI_COMPATIBLE only. */
+  baseUrl?: string;
+  model?: string;
 }
 
 export interface ApiKeyChanges {
@@ -15,6 +18,8 @@ export interface ApiKeyChanges {
   priority?: number;
   isEnabled?: boolean;
   purpose?: PlatformApiKeyPurpose;
+  baseUrl?: string;
+  model?: string;
   apiKey?: string;
 }
 

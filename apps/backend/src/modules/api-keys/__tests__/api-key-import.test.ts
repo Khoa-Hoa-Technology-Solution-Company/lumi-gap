@@ -11,6 +11,8 @@ vi.mock("../../../config/env.js", () => ({ env: { GEMINI_API_KEY: "env-gemini", 
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => ({ platformApiKey: { findMany: mocks.findMany, createMany: mocks.createMany, deleteMany: mocks.deleteMany } }) }));
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: mocks.audit } }));
 vi.mock("../../llm/gemini.client.js", () => ({ probeGeminiKey: vi.fn() }));
+vi.mock("../../user-ai/personal-ai.client.js", () => ({ personalGenerate: vi.fn() }));
+vi.mock("../extraction-ai.js", () => ({ classifyEndpointError: () => null }));
 // The stored value is "enc:<secret>" in these tests.
 vi.mock("../../user-ai/user-ai.crypto.js", () => ({
   encryptAiKey: (value: string) => `enc:${value}`,
@@ -19,7 +21,7 @@ vi.mock("../../user-ai/user-ai.crypto.js", () => ({
 vi.mock("../api-key-pool.js", () => ({ apiKeyScope: (id: string) => `api-key:${id}`, invalidateApiKeys: mocks.invalidate }));
 
 import { apiKeyService } from "../api-key.service.js";
-import { BulkDeleteApiKeysSchema, ImportApiKeysSchema } from "../api-key.schema.js";
+import { BulkDeleteApiKeysSchema, CreateApiKeySchema, ImportApiKeysSchema } from "../api-key.schema.js";
 
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
@@ -62,6 +64,19 @@ describe("apiKeyService.importMany", () => {
 
   it("rejects a purpose other than ALL for OpenAlex", () => {
     expect(ImportApiKeysSchema.safeParse({ provider: "OPENALEX", purpose: "EMBED", keys: [{ label: "x", apiKey: "fake-key-oa000001" }] }).success).toBe(false);
+  });
+
+  it("rejects OpenAI-compatible endpoints, which need a base URL and model each", () => {
+    expect(ImportApiKeysSchema.safeParse({ provider: "OPENAI_COMPATIBLE", keys: [{ label: "x", apiKey: "fake-key-local001" }] }).success).toBe(false);
+  });
+});
+
+describe("CreateApiKeySchema", () => {
+  const base = { label: "Local", apiKey: "fake-key-local001" };
+  it("requires a base URL and model for an OpenAI-compatible endpoint, and only for it", () => {
+    expect(CreateApiKeySchema.safeParse({ ...base, provider: "OPENAI_COMPATIBLE", baseUrl: "http://localhost:1234/v1", model: "qwen2.5-7b" }).success).toBe(true);
+    expect(CreateApiKeySchema.safeParse({ ...base, provider: "OPENAI_COMPATIBLE", baseUrl: "http://localhost:1234/v1" }).success).toBe(false);
+    expect(CreateApiKeySchema.safeParse({ ...base, provider: "GEMINI", baseUrl: "http://localhost:1234/v1", model: "x" }).success).toBe(false);
   });
 });
 

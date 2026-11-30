@@ -3,6 +3,7 @@ import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { indexPaper, PAPER_INDEX_LEASE_MS, PaperIndexBusyError } from "../knowledge/knowledge.ingest.js";
+import { withExtractionAi } from "../api-keys/extraction-ai.js";
 import { RAG_INDEX_VERSION } from "../knowledge/knowledge.text.js";
 import { LlmQuotaError } from "../llm/gemini.client.js";
 import { AiProviderHttpError } from "../user-ai/provider-http.js";
@@ -61,7 +62,8 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
         skipped++;
         return;
       }
-      const aiAnalysis = await indexPaper(paper.id, Boolean(job.force)) as { keyTerms?: string[] };
+      // The LLM part may go to an OpenAI-compatible endpoint from the key pool; embeddings stay on Gemini.
+      const aiAnalysis = await withExtractionAi(() => indexPaper(paper.id, Boolean(job.force))) as { keyTerms?: string[] };
       const mergedKeywords = mergeAiKeyTerms(
         paper.keywords.map((keyword) => ({
           keywordName: keyword.keywordName,

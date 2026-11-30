@@ -3,7 +3,10 @@ import { z } from "zod";
 const secret = z.string().trim().min(8, "The API key looks too short").max(4096)
   .regex(/^[^\s\x00-\x1f\x7f]+$/, "The API key must not contain spaces or control characters");
 
-export const ApiKeyProviderSchema = z.enum(["GEMINI", "OPENALEX"]);
+export const ApiKeyProviderSchema = z.enum(["GEMINI", "OPENALEX", "OPENAI_COMPATIBLE"]);
+/** OPENAI_COMPATIBLE: the endpoint (normalized by the service) and the model name it serves. */
+const baseUrl = z.string().trim().min(1).max(500);
+const model = z.string().trim().min(1).max(200).regex(/^[^\s\x00-\x1f\x7f]+$/, "The model name must not contain spaces");
 export const ApiKeyPurposeSchema = z.enum(["ALL", "GENERATE", "EMBED"]);
 
 export const CreateApiKeySchema = z.object({
@@ -12,13 +15,21 @@ export const CreateApiKeySchema = z.object({
   apiKey: secret,
   priority: z.number().int().min(0).max(10_000).default(100),
   purpose: ApiKeyPurposeSchema.default("ALL"),
-}).strict().refine((value) => value.provider === "GEMINI" || value.purpose === "ALL", { message: "Only Gemini keys can be reserved for generation or embeddings", path: ["purpose"] });
+  baseUrl: baseUrl.optional(),
+  model: model.optional(),
+}).strict()
+  .refine((value) => value.provider === "GEMINI" || value.purpose === "ALL", { message: "Only Gemini keys can be reserved for generation or embeddings", path: ["purpose"] })
+  .refine((value) => value.provider !== "OPENAI_COMPATIBLE" || (value.baseUrl && value.model), { message: "An OpenAI-compatible endpoint needs a base URL and a model", path: ["baseUrl"] })
+  .refine((value) => value.provider === "OPENAI_COMPATIBLE" || (!value.baseUrl && !value.model), { message: "Only an OpenAI-compatible endpoint has a base URL and a model", path: ["baseUrl"] });
 
 export const UpdateApiKeySchema = z.object({
   label: z.string().trim().min(1).max(100).optional(),
   priority: z.number().int().min(0).max(10_000).optional(),
   isEnabled: z.boolean().optional(),
   purpose: ApiKeyPurposeSchema.optional(),
+  /** OPENAI_COMPATIBLE only. */
+  baseUrl: baseUrl.optional(),
+  model: model.optional(),
   /** Replaces the secret; resets the key's status and counters. */
   apiKey: secret.optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "Nothing to update");
@@ -40,7 +51,9 @@ export const ImportApiKeysSchema = z.object({
   purpose: ApiKeyPurposeSchema.default("ALL"),
   priority: z.number().int().min(0).max(10_000).default(100),
   keys: z.array(z.object({ label: z.string().trim().min(1).max(100), apiKey: secret }).strict()).min(1).max(MAX_IMPORT_KEYS),
-}).strict().refine((value) => value.provider === "GEMINI" || value.purpose === "ALL", { message: "Only Gemini keys can be reserved for generation or embeddings", path: ["purpose"] });
+}).strict()
+  .refine((value) => value.provider !== "OPENAI_COMPATIBLE", { message: "Add OpenAI-compatible endpoints one at a time: each needs its base URL and model", path: ["provider"] })
+  .refine((value) => value.provider === "GEMINI" || value.purpose === "ALL", { message: "Only Gemini keys can be reserved for generation or embeddings", path: ["purpose"] });
 export type ImportApiKeysInput = z.infer<typeof ImportApiKeysSchema>;
 
 /** Body for POST /admin/api-keys/bulk-delete: the keys an admin selected in the list. */
