@@ -10,6 +10,18 @@ const UNREACHABLE_COOLDOWN_MS = 5 * 60_000;
 const QUOTA_COOLDOWN_MS = 15 * 60_000;
 
 /**
+ * The model answered, but the answer had nothing usable in it (wrong shape, every field empty). Small/local models do
+ * this on some papers. The endpoint is still healthy, so it is not penalised, but the paper moves on to the next
+ * endpoint (or Gemini) instead of failing: with temperature 0 the same endpoint would return the same answer again.
+ */
+export class UnusableExtractionOutputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnusableExtractionOutputError";
+  }
+}
+
+/**
  * Whether an error from an OPENAI_COMPATIBLE endpoint means the endpoint itself cannot serve extraction now, so the
  * paper should move to the next endpoint (or Gemini). Anything else (bad output, a slow answer) is about the paper.
  */
@@ -60,6 +72,10 @@ export async function withExtractionAi<T>(operation: () => Promise<T>): Promise<
       reportApiKeySuccess(key);
       return result;
     } catch (error) {
+      if (error instanceof UnusableExtractionOutputError) {
+        logger.warn({ keyId: key.id, reason: error.message }, "extraction endpoint returned unusable output; retrying the paper on the next endpoint or Gemini");
+        continue;
+      }
       const failure = classifyEndpointError(error);
       if (!failure) throw error;
       reportApiKeyFailure("OPENAI_COMPATIBLE", key, failure);

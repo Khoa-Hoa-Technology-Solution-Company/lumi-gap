@@ -6,7 +6,9 @@ import { isUsableSearchVector } from "../../infrastructure/database/postgres-pap
 import { getEmbeddingProvider } from "../embeddings/embedding.factory.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
 import { sanitizeForPrompt, UNTRUSTED_DATA_PREAMBLE } from "../llm/grounding.js";
-import { sanitizePaperAnalysis, withAnalysisMetadata, type PaperAnalysisContent } from "../papers/paper-ai-analysis.js";
+import { logger } from "../../infrastructure/logger.js";
+import { isEmptyPaperAnalysis, sanitizePaperAnalysis, withAnalysisMetadata, type PaperAnalysisContent } from "../papers/paper-ai-analysis.js";
+import { UnusableExtractionOutputError } from "../api-keys/extraction-ai.js";
 import { chunkPages, digest, normalizeText, RAG_INDEX_VERSION, RELATION_KINDS, sourceFingerprint, validateRelations } from "./knowledge.text.js";
 import { loadPaperSource } from "./knowledge.source.js";
 import type { GroundedRelation } from "./knowledge.types.js";
@@ -67,10 +69,15 @@ export async function indexPaper(paperId: string, force = false) {
           ...batch.map((chunk) => `<<<PASSAGE_${chunk.position} page=${chunk.pageNumber ?? "abstract"}>>>\n${sanitizeForPrompt(chunk.text)}\n<<<END_PASSAGE_${chunk.position}>>>`),
         ].join("\n\n"),
         validate: (raw) => {
-          if (!raw || typeof raw !== "object" || !("analysis" in raw)) throw new Error("Invalid knowledge extraction output");
-          const analysis = sanitizePaperAnalysis(raw.analysis);
-          if (!analysis.summary && !analysis.methods && !analysis.dataset && !analysis.findings.length && !analysis.limitations.length && !analysis.keyTerms.length && !analysis.contributions.length && !analysis.futureWork.length) throw new Error("Knowledge extraction returned no content");
-          return { analysis, relations: validateRelations(raw.relations, batch) };
+          if (!raw || typeof raw !== "object") throw new UnusableExtractionOutputError("Invalid knowledge extraction output");
+          const output = raw as { analysis?: unknown; relations?: unknown };
+          // Some models put the fields at the top level instead of under `analysis`.
+          const analysis = sanitizePaperAnalysis(output.analysis ?? output);
+          if (isEmptyPaperAnalysis(analysis)) {
+            logger.warn({ paperId, positions: batch.map((chunk) => chunk.position), raw: JSON.stringify(raw).slice(0, 2000) }, "knowledge extraction output had no usable fields");
+            throw new UnusableExtractionOutputError("Knowledge extraction returned no content");
+          }
+          return { analysis, relations: validateRelations(output.relations, batch) };
         },
         options: { system: `Extract grounded scientific knowledge. ${UNTRUSTED_DATA_PREAMBLE}`, temperature: 0, maxOutputTokens: Math.max(env.PAPER_ANALYSIS_MAX_OUTPUT_TOKENS, 4096) },
       });
