@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
@@ -8,7 +9,7 @@ import { probeGeminiKey } from "../llm/gemini.client.js";
 import { decryptAiKey, encryptAiKey } from "../user-ai/user-ai.crypto.js";
 import { classifyGeminiKeyError, classifyOpenAlexKeyResponse } from "./api-key-errors.js";
 import { apiKeyScope, invalidateApiKeys } from "./api-key-pool.js";
-import type { CreateApiKeyInput, UpdateApiKeyInput } from "./api-key.schema.js";
+import type { CreateApiKeyInput, ImportApiKeysInput, UpdateApiKeyInput } from "./api-key.schema.js";
 
 const REFRESH_PARALLELISM = 4;
 
@@ -178,6 +179,40 @@ export const apiKeyService = {
     const row = await recordProbe(id, result);
     invalidateApiKeys();
     return { ok: !result, message: result?.message ?? "The provider accepted the key.", key: await presentOne(row) };
+  },
+
+  /**
+   * Adds many keys in one transaction. Keys already in the pool, repeated in the file, or past the pool limit are
+   * skipped with a reason instead of failing the whole import. Keys are not tested here (that would cost two provider
+   * calls each inside the request); a bad key is taken out of rotation on its first call, or by "Refresh status".
+   */
+  async importMany(adminId: string, input: ImportApiKeysInput): Promise<PlatformApiKeyImportResult> {
+    const skipped: PlatformApiKeyImportResult["skipped"] = [];
+    const existingRows = await getPrisma().platformApiKey.findMany({ where: { provider: input.provider }, select: { id: true, encryptedKey: true, keyHint: true } });
+    const saved = new Set<string>();
+    const hints = new Set(input.keys.map((key) => hint(key.apiKey)));
+    // Only rows that share the last 4 characters can be duplicates, so only those are decrypted.
+    for (const row of existingRows) {
+      if (!hints.has(row.keyHint)) continue;
+      try { saved.add(decryptAiKey(row.encryptedKey, apiKeyScope(row.id))); } catch { /* unreadable row: cannot be a duplicate we can detect */ }
+    }
+    let room = MAX_KEYS_PER_PROVIDER - existingRows.length;
+    const seen = new Set<string>();
+    const data: Prisma.PlatformApiKeyCreateManyInput[] = [];
+    for (const key of input.keys) {
+      if (saved.has(key.apiKey)) { skipped.push({ label: key.label, reason: "ALREADY_IN_POOL" }); continue; }
+      if (seen.has(key.apiKey)) { skipped.push({ label: key.label, reason: "DUPLICATE_IN_FILE" }); continue; }
+      if (room <= 0) { skipped.push({ label: key.label, reason: "POOL_FULL" }); continue; }
+      seen.add(key.apiKey);
+      room--;
+      // The id is fixed before encrypting, because the key is bound to it.
+      const id = crypto.randomUUID();
+      data.push({ id, provider: input.provider, label: key.label, priority: input.priority, purpose: input.purpose, encryptedKey: encryptAiKey(key.apiKey, apiKeyScope(id)), keyHint: hint(key.apiKey), createdById: adminId });
+    }
+    if (data.length) await getPrisma().platformApiKey.createMany({ data });
+    invalidateApiKeys();
+    await auditService.log("platform_api_key.imported", { userId: adminId, targetTableName: "platform_api_keys", details: { provider: input.provider, purpose: input.purpose, priority: input.priority, created: data.length, skipped: skipped.length } });
+    return { created: data.length, skipped };
   },
 
   async update(adminId: string, id: string, input: UpdateApiKeyInput): Promise<PlatformApiKey> {

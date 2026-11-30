@@ -219,6 +219,7 @@ export const API_ROUTES = {
       key: (id: string) => `/admin/api-keys/${id}`,
       test: (id: string) => `/admin/api-keys/${id}/test`,
       refresh: "/admin/api-keys/refresh",
+      import: "/admin/api-keys/import",
     },
     sync: "/admin/sync",
     syncRuns: "/admin/sync/runs",

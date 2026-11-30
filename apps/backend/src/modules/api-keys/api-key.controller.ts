@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { apiKeyService } from "./api-key.service.js";
-import type { CreateApiKeyInput, RefreshApiKeysInput, UpdateApiKeyInput } from "./api-key.schema.js";
+import type { CreateApiKeyInput, ImportApiKeysInput, RefreshApiKeysInput, UpdateApiKeyInput } from "./api-key.schema.js";
 
 /** Thin HTTP handlers for Admin → API Keys. */
 export const apiKeyController = {
@@ -9,6 +9,9 @@ export const apiKeyController = {
   },
   async create(req: Request<unknown, unknown, CreateApiKeyInput>, res: Response) {
     res.status(201).json({ success: true, data: await apiKeyService.create(req.user!.sub, req.body) });
+  },
+  async importMany(req: Request<unknown, unknown, ImportApiKeysInput>, res: Response) {
+    res.status(201).json({ success: true, data: await apiKeyService.importMany(req.user!.sub, req.body) });
   },
   async update(req: Request<{ id: string }, unknown, UpdateApiKeyInput>, res: Response) {
     res.json({ success: true, data: await apiKeyService.update(req.user!.sub, req.params.id, req.body) });

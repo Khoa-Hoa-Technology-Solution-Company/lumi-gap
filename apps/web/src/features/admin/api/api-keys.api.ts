@@ -1,4 +1,4 @@
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants/api";
 
@@ -35,6 +35,10 @@ export const apiKeysApi = {
   /** Re-tests every enabled key of the provider (or all providers) and returns the updated pool. */
   async refresh(provider?: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
     return (await api.post(API_ROUTES.admin.apiKeys.refresh, provider ? { provider } : {})).data.data;
+  },
+  /** Adds many keys at once (from a JSON file); they are not tested until "Refresh status". */
+  async importMany(input: { provider: PlatformApiKeyProvider; purpose?: PlatformApiKeyPurpose; priority: number; keys: Array<{ label: string; apiKey: string }> }): Promise<PlatformApiKeyImportResult> {
+    return (await api.post(API_ROUTES.admin.apiKeys.import, input)).data.data;
   },
   async remove(id: string): Promise<void> {
     await api.delete(API_ROUTES.admin.apiKeys.key(id));

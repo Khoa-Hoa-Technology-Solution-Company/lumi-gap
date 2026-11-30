@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CheckCircle2, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, CheckCircle2, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
 import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyStatus } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { apiKeysApi, type ApiKeyChanges } from "../api/api-keys.api";
 import { AdminErrorPanel } from "./admin-state-panels";
+import { parseApiKeyJson, type ParsedApiKey } from "../utils/parse-api-key-json";
 
 const queryKey = ["admin", "api-keys"];
 type Translate = ReturnType<typeof useI18n>["t"];
@@ -108,6 +109,48 @@ function KeyRow({ item, busy, onTest, onUpdate, onRemove, t, formatDate }: {
   </li>;
 }
 
+/** File.text() where available; FileReader otherwise (older browsers and jsdom). */
+function readFileText(file: File): Promise<string> {
+  if (typeof file.text === "function") return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+}
+
+interface ImportDraft { fileName: string; keys: ParsedApiKey[]; invalidEntries: number[]; priority: string; purpose: PlatformApiKeyPurpose }
+
+/** Preview of a parsed JSON key file: how many keys were read, and the purpose and priority they will get. */
+function ImportPanel({ draft, onChange, busy, showPurpose, onSubmit, onCancel, t }: {
+  draft: ImportDraft; onChange: (draft: ImportDraft) => void; busy: boolean; showPurpose: boolean;
+  onSubmit: () => void; onCancel: () => void; t: Translate;
+}) {
+  const valid = draft.keys.length > 0 && /^\d+$/.test(draft.priority);
+  return <form aria-label={t("Import keys from JSON")} className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 dark:border-blue-900 dark:bg-blue-950/20" onSubmit={(event) => { event.preventDefault(); if (valid) onSubmit(); }}>
+    <p className="text-sm font-semibold text-slate-900 dark:text-white">{t("{{count}} keys read from {{file}}", { count: draft.keys.length, file: draft.fileName })}</p>
+    {draft.invalidEntries.length ? <p className="text-xs text-amber-700 dark:text-amber-300">{t("Skipped entries without a valid apiKey: {{rows}}", { rows: draft.invalidEntries.slice(0, 20).join(", ") + (draft.invalidEntries.length > 20 ? "…" : "") })}</p> : null}
+    <ul className="max-h-32 overflow-y-auto rounded-lg border bg-white/70 px-3 py-2 text-xs text-muted-foreground dark:bg-slate-950/40">
+      {draft.keys.map((key, index) => <li key={index} className="truncate">{key.label} <span className="font-mono">••••{key.apiKey.slice(-4)}</span></li>)}
+    </ul>
+    <div className={cn("grid gap-3 sm:items-end", showPurpose ? "sm:grid-cols-[7rem_11rem_auto]" : "sm:grid-cols-[7rem_auto]")}>
+      <div className="space-y-1.5"><Label htmlFor="api-key-import-priority">{t("Priority")}</Label>
+        <Input id="api-key-import-priority" inputMode="numeric" value={draft.priority} onChange={(event) => onChange({ ...draft, priority: event.target.value.replace(/\D/g, "").slice(0, 5) })} /></div>
+      {showPurpose ? <div className="space-y-1.5"><Label htmlFor="api-key-import-purpose">{t("Used for")}</Label>
+        <select id="api-key-import-purpose" value={draft.purpose} onChange={(event) => onChange({ ...draft, purpose: event.target.value as PlatformApiKeyPurpose })}
+          className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+          {(Object.keys(PURPOSE_LABEL) as PlatformApiKeyPurpose[]).map((purpose) => <option key={purpose} value={purpose}>{t(PURPOSE_LABEL[purpose])}</option>)}
+        </select></div> : null}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={!valid || busy}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}{t("Import {{count}} keys", { count: draft.keys.length })}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>{t("Cancel")}</Button>
+      </div>
+    </div>
+    <p className="text-xs text-muted-foreground">{t("Keys are not tested on import. Use Refresh status afterwards to test them.")}</p>
+  </form>;
+}
+
 const PROVIDER_COPY: Record<PlatformApiKeyProvider, { name: string; usage: string; icon: typeof Sparkles }> = {
   GEMINI: { name: "Gemini (Google AI Studio)", usage: "Embeddings, paper analysis, reports, research gaps and chat for users without a personal AI connection.", icon: Sparkles },
   OPENALEX: { name: "OpenAlex", usage: "Paper sync, million-scale ingest campaigns, taxonomy sync and trend lookups.", icon: BookOpen },
@@ -123,7 +166,29 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
   const test = useMutation({ mutationFn: (id: string) => apiKeysApi.test(id) });
   const remove = useMutation({ mutationFn: (id: string) => apiKeysApi.remove(id) });
   const refreshAll = useMutation({ mutationFn: () => apiKeysApi.refresh(entry.provider) });
-  const busy = create.isPending || update.isPending || test.isPending || remove.isPending || refreshAll.isPending;
+  const importKeys = useMutation({ mutationFn: (input: Parameters<typeof apiKeysApi.importMany>[0]) => apiKeysApi.importMany(input) });
+  const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const busy = create.isPending || update.isPending || test.isPending || remove.isPending || refreshAll.isPending || importKeys.isPending;
+
+  const readFile = async (file: File) => {
+    setNotice(null);
+    setForm(null);
+    let raw: string;
+    try {
+      raw = await readFileText(file);
+    } catch {
+      setNotice({ ok: false, text: t("Could not read {{file}}.", { file: file.name }) });
+      return;
+    }
+    try {
+      const parsed = parseApiKeyJson(raw);
+      if (!parsed.keys.length) { setNotice({ ok: false, text: t("No valid keys found in {{file}}.", { file: file.name }) }); return; }
+      setImportDraft({ fileName: file.name, ...parsed, priority: String(nextPriority), purpose: "ALL" });
+    } catch (error) {
+      setNotice({ ok: false, text: (error as Error).message === "NOT_JSON" ? t("{{file}} is not valid JSON.", { file: file.name }) : t("The JSON file must be a list of keys, e.g. [{\"keyName\": \"…\", \"apiKey\": \"…\"}].") });
+    }
+  };
   const copy = PROVIDER_COPY[entry.provider];
   const Icon = copy.icon;
   const nextPriority = (entry.keys.at(-1)?.priority ?? 0) + 10;
@@ -153,9 +218,25 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
             : { ok: result.failed === 0, text: t("Refreshed {{tested}} keys: {{ok}} ready, {{failed}} rejected.", { tested: result.tested, ok: result.ok, failed: result.failed }) })}>
           <RefreshCw className={cn("mr-2 h-4 w-4", refreshAll.isPending && "animate-spin")} />{t("Refresh status")}
         </Button>
-        <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{t("Add key")}</Button>
+        <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label={t("Choose a JSON key file")}
+          onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void readFile(file); }} />
+        <Button size="sm" variant="outline" disabled={busy || Boolean(importDraft)} title={t("Add many keys from a JSON file")} onClick={() => fileInput.current?.click()}><Upload className="mr-2 h-4 w-4" />{t("Import JSON")}</Button>
+        <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setImportDraft(null); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{t("Add key")}</Button>
       </div>
     </header>
+
+    {importDraft ? <ImportPanel draft={importDraft} onChange={setImportDraft} busy={busy} showPurpose={entry.provider === "GEMINI"} t={t}
+      onCancel={() => setImportDraft(null)}
+      onSubmit={async () => {
+        const ok = await run(() => importKeys.mutateAsync({ provider: entry.provider, priority: Number(importDraft.priority), keys: importDraft.keys, ...(entry.provider === "GEMINI" ? { purpose: importDraft.purpose } : {}) }),
+          (result) => ({
+            ok: result.created > 0,
+            text: result.skipped.length
+              ? t("Imported {{created}} keys, skipped {{skipped}} (already in the pool, repeated in the file or pool full). Use Refresh status to test them.", { created: result.created, skipped: result.skipped.length })
+              : t("Imported {{created}} keys. Use Refresh status to test them.", { created: result.created }),
+          }));
+        if (ok) setImportDraft(null);
+      }} /> : null}
 
     {form ? <KeyForm form={form} onChange={setForm} keyRequired busy={busy} submitLabel={t("Save and test")} t={t} showPurpose={entry.provider === "GEMINI"}
       onCancel={() => setForm(null)}

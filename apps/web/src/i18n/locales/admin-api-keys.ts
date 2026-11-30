@@ -55,6 +55,20 @@ export const adminApiKeysVi = {
   "Extraction & LLM only": "Chỉ trích xuất & LLM",
   "Embeddings only": "Chỉ embedding",
   "Shared keys (All calls) are split automatically: extraction uses every other key and embeddings the rest, so both run at once on different keys and borrow the other half only when theirs are resting. Used for reserves a key for one kind.": "Key dùng chung (Mọi lệnh gọi) được tự động chia: trích xuất dùng một nửa, embedding dùng nửa còn lại, nên hai việc chạy song song trên các key khác nhau và chỉ mượn nửa kia khi key của mình đang nghỉ. “Dùng cho” để dành riêng một key cho một việc.",
+  "Could not read {{file}}.": "Không đọc được {{file}}.",
+  "Import JSON": "Nhập từ JSON",
+  "Add many keys from a JSON file": "Thêm nhiều key cùng lúc từ file JSON",
+  "Choose a JSON key file": "Chọn file JSON chứa key",
+  "Import keys from JSON": "Nhập key từ JSON",
+  "{{count}} keys read from {{file}}": "Đọc được {{count}} key từ {{file}}",
+  "Skipped entries without a valid apiKey: {{rows}}": "Bỏ qua các mục không có apiKey hợp lệ: {{rows}}",
+  "Import {{count}} keys": "Nhập {{count}} key",
+  "Keys are not tested on import. Use Refresh status afterwards to test them.": "Key không được kiểm tra khi nhập. Bấm Làm mới trạng thái sau đó để kiểm tra.",
+  "No valid keys found in {{file}}.": "Không tìm thấy key hợp lệ nào trong {{file}}.",
+  "{{file}} is not valid JSON.": "{{file}} không phải JSON hợp lệ.",
+  "The JSON file must be a list of keys, e.g. [{\"keyName\": \"…\", \"apiKey\": \"…\"}].": "File JSON phải là danh sách key, ví dụ [{\"keyName\": \"…\", \"apiKey\": \"…\"}].",
+  "Imported {{created}} keys, skipped {{skipped}} (already in the pool, repeated in the file or pool full). Use Refresh status to test them.": "Đã nhập {{created}} key, bỏ qua {{skipped}} (đã có trong pool, trùng trong file hoặc pool đã đầy). Bấm Làm mới trạng thái để kiểm tra.",
+  "Imported {{created}} keys. Use Refresh status to test them.": "Đã nhập {{created}} key. Bấm Làm mới trạng thái để kiểm tra.",
 } as const;
 
 export const adminApiKeysEn = Object.fromEntries(
