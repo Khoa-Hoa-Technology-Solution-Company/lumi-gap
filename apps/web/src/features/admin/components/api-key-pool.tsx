@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, CheckCircle2, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Sparkles, Trash2 } from "lucide-react";
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyStatus } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyStatus } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,21 +31,32 @@ function StatusBadge({ status, t }: { status: PlatformApiKeyStatus; t: Translate
   return <Badge variant="outline" className={cn("whitespace-nowrap", STATUS_STYLE[status])}>{label}</Badge>;
 }
 
-interface Form { label: string; apiKey: string; priority: string }
-const emptyForm = (priority: number): Form => ({ label: "", apiKey: "", priority: String(priority) });
+interface Form { label: string; apiKey: string; priority: string; purpose: PlatformApiKeyPurpose }
+const emptyForm = (priority: number): Form => ({ label: "", apiKey: "", priority: String(priority), purpose: "ALL" });
 
-function KeyForm({ form, onChange, keyRequired, busy, submitLabel, onSubmit, onCancel, t }: {
+const PURPOSE_LABEL: Record<PlatformApiKeyPurpose, string> = {
+  ALL: "All calls",
+  GENERATE: "Extraction & LLM only",
+  EMBED: "Embeddings only",
+};
+
+function KeyForm({ form, onChange, keyRequired, busy, submitLabel, onSubmit, onCancel, t, showPurpose }: {
   form: Form; onChange: (form: Form) => void; keyRequired: boolean; busy: boolean; submitLabel: string;
-  onSubmit: () => void; onCancel: () => void; t: Translate;
+  onSubmit: () => void; onCancel: () => void; t: Translate; showPurpose: boolean;
 }) {
   const valid = form.label.trim() && (!keyRequired || form.apiKey.trim().length >= 8) && /^\d+$/.test(form.priority);
-  return <form className="grid gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 sm:grid-cols-[1fr_1.4fr_7rem_auto] sm:items-end dark:border-blue-900 dark:bg-blue-950/20" onSubmit={(event) => { event.preventDefault(); if (valid) onSubmit(); }}>
+  return <form className={cn("grid gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 sm:items-end dark:border-blue-900 dark:bg-blue-950/20", showPurpose ? "sm:grid-cols-[1fr_1.4fr_7rem_11rem_auto]" : "sm:grid-cols-[1fr_1.4fr_7rem_auto]")} onSubmit={(event) => { event.preventDefault(); if (valid) onSubmit(); }}>
     <div className="space-y-1.5"><Label htmlFor="api-key-label">{t("Name")}</Label>
       <Input id="api-key-label" value={form.label} maxLength={100} placeholder={t("e.g. Project lumiGAP")} onChange={(event) => onChange({ ...form, label: event.target.value })} /></div>
     <div className="space-y-1.5"><Label htmlFor="api-key-secret">{keyRequired ? t("API key") : t("New API key (optional)")}</Label>
       <Input id="api-key-secret" type="password" autoComplete="off" spellCheck={false} value={form.apiKey} placeholder={keyRequired ? t("Paste the key") : t("Leave empty to keep the current key")} onChange={(event) => onChange({ ...form, apiKey: event.target.value })} /></div>
     <div className="space-y-1.5"><Label htmlFor="api-key-priority">{t("Priority")}</Label>
       <Input id="api-key-priority" inputMode="numeric" value={form.priority} onChange={(event) => onChange({ ...form, priority: event.target.value.replace(/\D/g, "").slice(0, 5) })} /></div>
+    {showPurpose ? <div className="space-y-1.5"><Label htmlFor="api-key-purpose">{t("Used for")}</Label>
+      <select id="api-key-purpose" value={form.purpose} onChange={(event) => onChange({ ...form, purpose: event.target.value as PlatformApiKeyPurpose })}
+        className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+        {(Object.keys(PURPOSE_LABEL) as PlatformApiKeyPurpose[]).map((purpose) => <option key={purpose} value={purpose}>{t(PURPOSE_LABEL[purpose])}</option>)}
+      </select></div> : null}
     <div className="flex gap-2">
       <Button type="submit" size="sm" disabled={!valid || busy}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}{submitLabel}</Button>
       <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>{t("Cancel")}</Button>
@@ -60,10 +71,10 @@ function KeyRow({ item, busy, onTest, onUpdate, onRemove, t, formatDate }: {
   const [editing, setEditing] = useState<Form | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (editing) {
-    return <li className="py-3"><KeyForm form={editing} onChange={setEditing} keyRequired={false} busy={busy} submitLabel={t("Save")} t={t}
+    return <li className="py-3"><KeyForm form={editing} onChange={setEditing} keyRequired={false} busy={busy} submitLabel={t("Save")} t={t} showPurpose={item.provider === "GEMINI"}
       onCancel={() => setEditing(null)}
       onSubmit={async () => {
-        const ok = await onUpdate({ label: editing.label.trim(), priority: Number(editing.priority), ...(editing.apiKey.trim() ? { apiKey: editing.apiKey.trim() } : {}) });
+        const ok = await onUpdate({ label: editing.label.trim(), priority: Number(editing.priority), ...(item.provider === "GEMINI" ? { purpose: editing.purpose } : {}), ...(editing.apiKey.trim() ? { apiKey: editing.apiKey.trim() } : {}) });
         if (ok) setEditing(null);
       }} /></li>;
   }
@@ -73,6 +84,7 @@ function KeyRow({ item, busy, onTest, onUpdate, onRemove, t, formatDate }: {
       <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
         <span className="truncate">{item.label}</span>
         {item.inUse ? <Badge className="bg-blue-600 text-white hover:bg-blue-600">{t("In use")}</Badge> : null}
+        {item.purpose !== "ALL" ? <Badge variant="outline" className="border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300">{t(PURPOSE_LABEL[item.purpose])}</Badge> : null}
       </p>
       <p className="font-mono text-xs text-muted-foreground">••••{item.keyHint}</p>
     </div>
@@ -88,7 +100,7 @@ function KeyRow({ item, busy, onTest, onUpdate, onRemove, t, formatDate }: {
     <div className="flex flex-wrap gap-1.5 lg:justify-end">
       <Button size="sm" variant="outline" disabled={busy} onClick={onTest} title={t("Call the provider with this key")}><RefreshCw className="mr-1.5 h-3.5 w-3.5" />{t("Test")}</Button>
       <Button size="sm" variant="outline" disabled={busy} onClick={() => void onUpdate({ isEnabled: !item.isEnabled })}><Power className="mr-1.5 h-3.5 w-3.5" />{item.isEnabled ? t("Disable") : t("Enable")}</Button>
-      <Button size="sm" variant="ghost" disabled={busy} aria-label={t("Edit")} onClick={() => setEditing({ label: item.label, apiKey: "", priority: String(item.priority) })}><Pencil className="h-3.5 w-3.5" /></Button>
+      <Button size="sm" variant="ghost" disabled={busy} aria-label={t("Edit")} onClick={() => setEditing({ label: item.label, apiKey: "", priority: String(item.priority), purpose: item.purpose })}><Pencil className="h-3.5 w-3.5" /></Button>
       {confirmDelete
         ? <Button size="sm" variant="destructive" disabled={busy} onClick={onRemove} onBlur={() => setConfirmDelete(false)}>{t("Confirm delete")}</Button>
         : <Button size="sm" variant="ghost" disabled={busy} aria-label={t("Delete")} onClick={() => setConfirmDelete(true)}><Trash2 className="h-3.5 w-3.5 text-rose-600" /></Button>}
@@ -145,10 +157,10 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
       </div>
     </header>
 
-    {form ? <KeyForm form={form} onChange={setForm} keyRequired busy={busy} submitLabel={t("Save and test")} t={t}
+    {form ? <KeyForm form={form} onChange={setForm} keyRequired busy={busy} submitLabel={t("Save and test")} t={t} showPurpose={entry.provider === "GEMINI"}
       onCancel={() => setForm(null)}
       onSubmit={async () => {
-        const ok = await run(() => create.mutateAsync({ provider: entry.provider, label: form.label.trim(), apiKey: form.apiKey.trim(), priority: Number(form.priority) }),
+        const ok = await run(() => create.mutateAsync({ provider: entry.provider, label: form.label.trim(), apiKey: form.apiKey.trim(), priority: Number(form.priority), ...(entry.provider === "GEMINI" ? { purpose: form.purpose } : {}) }),
           (result) => ({ ok: result.ok, text: result.ok ? t("Key saved. The provider accepted it.") : t("Key saved, but the test failed: {{message}}", { message: result.message }) }));
         if (ok) setForm(null);
       }} /> : null}
@@ -182,6 +194,7 @@ export function ApiKeyPool() {
         <li>{t("Calls use the ready key with the lowest priority number. The env key (.env) is the last fallback.")}</li>
         <li>{t("When the provider rejects a key (invalid, billing, daily quota), the call is repeated with the next key at once and the rejected key rests: 1 hour for Gemini, until the next UTC day for an OpenAlex daily budget.")}</li>
         <li>{t("A rejected key stays out until you test it again or replace it. Keys are stored encrypted and never shown again.")}</li>
+        <li>{t("Shared keys (All calls) are split automatically: extraction uses every other key and embeddings the rest, so both run at once on different keys and borrow the other half only when theirs are resting. Used for reserves a key for one kind.")}</li>
         <li>{t("Use extra keys as backups for outages, not to multiply free quota: spreading one workload over many free projects can break the provider's terms.")}</li>
       </ul>
     </section>

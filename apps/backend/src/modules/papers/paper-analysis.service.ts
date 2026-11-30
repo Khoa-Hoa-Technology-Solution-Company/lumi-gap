@@ -41,6 +41,8 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
   const batchSize = Math.min(job.batchSize ?? env.PAPER_ANALYSIS_BATCH_SIZE, env.PAPER_ANALYSIS_BATCH_SIZE);
   const maxPapers = Math.min(job.maxPapers ?? env.PAPER_ANALYSIS_MAX_PAPERS_PER_RUN, env.PAPER_ANALYSIS_MAX_PAPERS_PER_RUN);
   const concurrency = Math.max(1, env.PAPER_ANALYSIS_CONCURRENCY);
+  // A batch smaller than the pool would leave workers idle while the next batch is fetched.
+  const fetchSize = job.paperIds?.length ? batchSize : Math.max(batchSize, concurrency * 2);
   let analyzed = 0;
   let failed = 0;
   let skipped = 0;
@@ -97,7 +99,7 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
   while (!quotaError && !targetedError && analyzed + failed + skipped < maxPapers) {
     if (timeUp()) break;
     const remaining = maxPapers - analyzed - failed - skipped;
-    const papers = await findAnalysisCandidates(Math.min(batchSize, remaining), Boolean(job.force), seenIds, job.paperIds);
+    const papers = await findAnalysisCandidates(Math.min(fetchSize, remaining), Boolean(job.force), seenIds, job.paperIds);
     if (papers.length === 0) break;
     papers.forEach((paper) => seenIds.add(paper.id));
 

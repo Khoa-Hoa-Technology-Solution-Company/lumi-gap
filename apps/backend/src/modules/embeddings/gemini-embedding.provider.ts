@@ -91,7 +91,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
       if ((status === 429 || status === 503) && attempt <= MAX_RETRIES) {
         // With a spread key pool the error means every key is resting: wait only until the first one is ready.
         const backoff = apiKeyPoolSpreads() && status === 429
-          ? Math.max(1000, Math.min(msUntilApiKeyReady("GEMINI") + 500, retryDelayMs(err) || 60_000))
+          ? Math.max(1000, Math.min(msUntilApiKeyReady("GEMINI", "EMBED") + 500, retryDelayMs(err) || 60_000))
           : Math.max(3000 * 2 ** (attempt - 1), retryDelayMs(err)); // 3s, 6s, 12s, 24s
         logger.warn({ status, attempt, backoffMs: backoff }, "gemini embed rate-limited — retrying");
         await sleep(backoff);

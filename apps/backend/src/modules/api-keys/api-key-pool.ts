@@ -24,9 +24,17 @@ export interface SelectedApiKey {
   secret: string;
 }
 
+/**
+ * What a call needs a key for. A pool key serves ALL calls by default; a key set to GENERATE or EMBED serves only
+ * that kind, so extraction (LLM) and embeddings can run side by side on their own keys.
+ */
+export type ApiKeyPurpose = "GENERATE" | "EMBED";
+type KeyPurpose = ApiKeyPurpose | "ALL";
+
 interface PoolEntry {
   id: string;
   priority: number;
+  purpose: KeyPurpose;
   cooldownUntil: number;
   invalid: boolean;
   readonly secret: string;
@@ -53,8 +61,8 @@ const localInvalid = new Map<string, number>();
 const localRateLimit = new Map<string, number>();
 /** Successful calls not yet written to the database; flushed on the next refresh. */
 const pendingSuccess = new Map<string, { count: number; at: Date }>();
-/** Round-robin position per provider for API_KEY_POOL_STRATEGY=spread. */
-const cursor: Record<ApiKeyProvider, number> = { GEMINI: 0, OPENALEX: 0 };
+/** Round-robin positions for API_KEY_POOL_STRATEGY=spread, per provider, purpose and key group. */
+const cursor = new Map<string, number>();
 
 /**
  * failover (default): every call uses the highest-priority ready key; the others are backups for a rejected key.
@@ -73,11 +81,12 @@ function envKey(provider: ApiKeyProvider): string {
   return value && value !== "mock-gemini-key" ? value : "";
 }
 
-function toEntry(row: { id: string; priority: number; encryptedKey: string; cooldownUntil: Date | null; invalidAt: Date | null }): PoolEntry {
+function toEntry(row: { id: string; priority: number; purpose?: string | null; encryptedKey: string; cooldownUntil: Date | null; invalidAt: Date | null }): PoolEntry {
   let decrypted: string | undefined;
   return {
     id: row.id,
     priority: row.priority,
+    purpose: row.purpose === "GENERATE" || row.purpose === "EMBED" ? row.purpose : "ALL",
     cooldownUntil: row.cooldownUntil?.getTime() ?? 0,
     invalid: row.invalidAt !== null,
     // Decrypted lazily, only when a call actually uses the key.
@@ -107,7 +116,7 @@ export async function refreshApiKeys(force = false): Promise<void> {
       const rows = await getPrisma().platformApiKey.findMany({
         where: { isEnabled: true },
         orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
-        select: { id: true, provider: true, priority: true, encryptedKey: true, cooldownUntil: true, invalidAt: true, updatedAt: true },
+        select: { id: true, provider: true, priority: true, purpose: true, encryptedKey: true, cooldownUntil: true, invalidAt: true, updatedAt: true },
       });
       reconcileLocalMarks(rows);
       const entries: Record<ApiKeyProvider, PoolEntry[]> = { GEMINI: [], OPENALEX: [] };
@@ -155,15 +164,40 @@ function usable(entry: PoolEntry, now: number): boolean {
   return !entry.invalid && !localInvalid.has(entry.id) && cooldownOf(entry.id, entry) <= now;
 }
 
-/** Pool keys in the order calls try them: usable keys by priority, then the env key. */
-function candidates(provider: ApiKeyProvider, now = Date.now()): SelectedApiKey[] {
+/**
+ * Keys that may serve `purpose`, in groups tried in order: the purpose's own reserved keys, then its half of the
+ * shared (ALL) keys, then the other half. Shared keys are split by position (generation takes the 1st, 3rd, ...,
+ * embeddings the 2nd, 4th, ...), so extraction and embeddings run on different keys without any setup and only borrow
+ * the other half when theirs are resting. With a single shared key both use it. No purpose: every key.
+ */
+export function poolFor(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): PoolEntry[][] {
   const entries = snapshot?.entries[provider] ?? [];
-  let ready = entries.filter((entry) => usable(entry, now));
-  if (apiKeyPoolSpreads() && ready.length > 1) {
-    const start = cursor[provider]++ % ready.length;
-    ready = [...ready.slice(start), ...ready.slice(0, start)];
-  }
-  const out: SelectedApiKey[] = ready.map((entry) => ({ id: entry.id, get secret() { return entry.secret; } }));
+  if (!purpose) return [entries];
+  const shared = entries.filter((entry) => entry.purpose === "ALL");
+  const mine = purpose === "GENERATE" ? 0 : 1;
+  return [
+    entries.filter((entry) => entry.purpose === purpose),
+    shared.filter((_, index) => index % 2 === mine),
+    shared.filter((_, index) => index % 2 !== mine),
+  ];
+}
+
+const cursorKey = (provider: ApiKeyProvider, purpose: ApiKeyPurpose | undefined, group: number) => `${provider}:${purpose ?? "ANY"}:${group}`;
+
+/** Pool keys in the order calls try them: usable keys by priority (the purpose's own keys first), then the env key. */
+function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Date.now()): SelectedApiKey[] {
+  const out: SelectedApiKey[] = [];
+  poolFor(provider, purpose).forEach((group, index) => {
+    let ready = group.filter((entry) => usable(entry, now));
+    if (apiKeyPoolSpreads() && ready.length > 1) {
+      const key = cursorKey(provider, purpose, index);
+      const position = cursor.get(key) ?? 0;
+      cursor.set(key, position + 1);
+      const start = position % ready.length;
+      ready = [...ready.slice(start), ...ready.slice(0, start)];
+    }
+    for (const entry of ready) out.push({ id: entry.id, get secret() { return entry.secret; } });
+  });
   const fallback = envKey(provider);
   if (fallback && cooldownOf(ENV_ID(provider)) <= now && !localInvalid.has(ENV_ID(provider))) out.push({ id: null, secret: fallback });
   return out;
@@ -174,12 +208,12 @@ function candidates(provider: ApiKeyProvider, now = Date.now()): SelectedApiKey[
  * returns the one that recovers first (or the env key), so the provider's own error reaches the caller.
  * Call `refreshApiKeys()` first in long-lived code paths.
  */
-export function currentApiKey(provider: ApiKeyProvider): SelectedApiKey | null {
-  const first = candidates(provider)[0];
+export function currentApiKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): SelectedApiKey | null {
+  const first = candidates(provider, purpose)[0];
   if (first) return first;
   const fallback = envKey(provider);
   if (fallback) return { id: null, secret: fallback };
-  const entries = (snapshot?.entries[provider] ?? []).filter((entry) => !entry.invalid && !localInvalid.has(entry.id));
+  const entries = poolFor(provider, purpose).flat().filter((entry) => !entry.invalid && !localInvalid.has(entry.id));
   const soonest = entries.sort((a, b) => cooldownOf(a.id, a) - cooldownOf(b.id, b))[0];
   return soonest ? { id: soonest.id, get secret() { return soonest.secret; } } : null;
 }
@@ -233,9 +267,9 @@ export function reportApiKeyRateLimited(provider: ApiKeyProvider, key: SelectedA
 }
 
 /** Milliseconds until the first key of the provider is ready again (0 when one is ready now). */
-export function msUntilApiKeyReady(provider: ApiKeyProvider): number {
+export function msUntilApiKeyReady(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): number {
   const now = Date.now();
-  const ids = [...(snapshot?.entries[provider] ?? []).filter((entry) => !entry.invalid && !localInvalid.has(entry.id)).map((entry) => cooldownOf(entry.id, entry))];
+  const ids = [...poolFor(provider, purpose).flat().filter((entry) => !entry.invalid && !localInvalid.has(entry.id)).map((entry) => cooldownOf(entry.id, entry))];
   if (envKey(provider) && !localInvalid.has(ENV_ID(provider))) ids.push(cooldownOf(ENV_ID(provider)));
   if (!ids.length) return 0;
   return Math.max(0, Math.min(...ids) - now);
@@ -252,10 +286,12 @@ export async function withApiKey<T>(
   classify: (error: unknown) => ApiKeyFailure | null,
   /** With API_KEY_POOL_STRATEGY=spread: how long a key must rest after a per-minute limit, or null when it is not one. */
   rateLimitMs?: (error: unknown) => number | null,
+  /** The kind of call, so a key reserved for the other kind is never used. */
+  purpose?: ApiKeyPurpose,
 ): Promise<T> {
   await refreshApiKeys();
   const tried = new Set<string>();
-  let key = currentApiKey(provider);
+  let key = currentApiKey(provider, purpose);
   if (!key) return call({ id: null, secret: "" });
   for (;;) {
     tried.add(key.id ?? ENV_ID(provider));
@@ -269,13 +305,13 @@ export async function withApiKey<T>(
         const restMs = apiKeyPoolSpreads() && rateLimitMs ? rateLimitMs(error) : null;
         if (restMs === null) throw error;
         reportApiKeyRateLimited(provider, key, restMs);
-        const next = candidates(provider).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
+        const next = candidates(provider, purpose).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
         if (!next) throw error; // every key is resting: the caller's own backoff waits it out
         key = next;
         continue;
       }
       reportApiKeyFailure(provider, key, failure);
-      const next = candidates(provider).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
+      const next = candidates(provider, purpose).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
       if (!next) throw error;
       key = next;
     }
@@ -290,6 +326,5 @@ export function resetApiKeyPoolForTests(): void {
   localInvalid.clear();
   localRateLimit.clear();
   pendingSuccess.clear();
-  cursor.GEMINI = 0;
-  cursor.OPENALEX = 0;
+  cursor.clear();
 }

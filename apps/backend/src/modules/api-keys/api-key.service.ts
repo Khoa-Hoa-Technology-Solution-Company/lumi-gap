@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -12,7 +12,7 @@ import type { CreateApiKeyInput, UpdateApiKeyInput } from "./api-key.schema.js";
 
 const REFRESH_PARALLELISM = 4;
 
-const MAX_KEYS_PER_PROVIDER = 100;
+const MAX_KEYS_PER_PROVIDER = 300;
 const PROVIDERS: PlatformApiKeyProvider[] = ["GEMINI", "OPENALEX"];
 
 type Row = Awaited<ReturnType<ReturnType<typeof getPrisma>["platformApiKey"]["findMany"]>>[number];
@@ -24,7 +24,24 @@ function statusOf(row: Row, now: number): PlatformApiKeyStatus {
   return "ACTIVE";
 }
 
-function present(row: Row, inUseId: string | null, now: number): PlatformApiKey {
+/**
+ * The keys calls go to now: for Gemini the first ready key for generation and the first for embeddings (each prefers
+ * its own reserved keys, then shared ones); for OpenAlex the first ready key.
+ */
+function inUseIds(rows: Row[], now: number): Set<string> {
+  const ready = rows.filter((row) => statusOf(row, now) === "ACTIVE");
+  // Mirrors poolFor in api-key-pool.ts: reserved keys first, then this purpose's half of the shared keys, then the rest.
+  const shared = rows.filter((row) => row.purpose === "ALL");
+  const firstFor = (purpose: string) => {
+    const mine = purpose === "GENERATE" ? 0 : 1;
+    const half = (parity: number) => shared.filter((_, index) => index % 2 === parity).find((row) => ready.includes(row));
+    return (ready.find((row) => row.purpose === purpose) ?? half(mine) ?? half(1 - mine))?.id;
+  };
+  const ids = rows[0]?.provider === "GEMINI" ? [firstFor("GENERATE"), firstFor("EMBED")] : [ready[0]?.id];
+  return new Set(ids.filter((id): id is string => Boolean(id)));
+}
+
+function present(row: Row, inUse: Set<string>, now: number): PlatformApiKey {
   const status = statusOf(row, now);
   return {
     id: row.id,
@@ -32,9 +49,10 @@ function present(row: Row, inUseId: string | null, now: number): PlatformApiKey 
     label: row.label,
     keyHint: row.keyHint,
     priority: row.priority,
+    purpose: (row.purpose === "GENERATE" || row.purpose === "EMBED" ? row.purpose : "ALL") as PlatformApiKeyPurpose,
     isEnabled: row.isEnabled,
     status,
-    inUse: row.id === inUseId,
+    inUse: inUse.has(row.id),
     cooldownUntil: status === "COOLDOWN" ? row.cooldownUntil!.toISOString() : null,
     lastError: row.lastError,
     lastErrorAt: row.lastErrorAt?.toISOString() ?? null,
@@ -67,8 +85,7 @@ async function existing(id: string) {
 async function presentOne(row: Row): Promise<PlatformApiKey> {
   const now = Date.now();
   const rows = await rowsFor(row.provider as PlatformApiKeyProvider);
-  const inUse = rows.find((candidate) => statusOf(candidate, now) === "ACTIVE")?.id ?? null;
-  return present(row, inUse, now);
+  return present(row, inUseIds(rows, now), now);
 }
 
 /** A key already in the pool for the provider, compared on the decrypted secret (pools are small). */
@@ -138,9 +155,9 @@ export const apiKeyService = {
     return {
       providers: PROVIDERS.map((provider) => {
         const own = rows.filter((row) => row.provider === provider);
-        const inUse = own.find((row) => statusOf(row, now) === "ACTIVE")?.id ?? null;
+        const inUse = inUseIds(own, now);
         const hasEnvKey = Boolean(envKeyFor(provider));
-        return { provider, keys: own.map((row) => present(row, inUse, now)), hasEnvKey, usingEnvKey: !inUse && hasEnvKey };
+        return { provider, keys: own.map((row) => present(row, inUse, now)), hasEnvKey, usingEnvKey: inUse.size === 0 && hasEnvKey };
       }),
     };
   },
@@ -154,9 +171,9 @@ export const apiKeyService = {
     // The id is fixed before encrypting, because the key is bound to it.
     const id = crypto.randomUUID();
     await getPrisma().platformApiKey.create({
-      data: { id, provider: input.provider, label: input.label, priority: input.priority, encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey), createdById: adminId },
+      data: { id, provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey), createdById: adminId },
     });
-    await auditService.log("platform_api_key.created", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { provider: input.provider, label: input.label, priority: input.priority } });
+    await auditService.log("platform_api_key.created", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose } });
     const result = await probe(input.provider, input.apiKey);
     const row = await recordProbe(id, result);
     invalidateApiKeys();
@@ -167,12 +184,14 @@ export const apiKeyService = {
     const row = await existing(id);
     const provider = row.provider as PlatformApiKeyProvider;
     if (input.apiKey) await assertNotDuplicate(provider, input.apiKey, id);
+    if (input.purpose && input.purpose !== "ALL" && provider !== "GEMINI") throw AppError.badRequest("Only Gemini keys can be reserved for generation or embeddings");
     const updated = await getPrisma().platformApiKey.update({
       where: { id },
       data: {
         label: input.label,
         priority: input.priority,
         isEnabled: input.isEnabled,
+        purpose: input.purpose,
         ...(input.apiKey ? {
           encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey),
           invalidAt: null, cooldownUntil: null, lastError: null, lastErrorAt: null, successCount: 0, failureCount: 0, lastUsedAt: null,
@@ -182,7 +201,7 @@ export const apiKeyService = {
       },
     });
     invalidateApiKeys();
-    await auditService.log("platform_api_key.updated", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { label: input.label, priority: input.priority, isEnabled: input.isEnabled, keyReplaced: Boolean(input.apiKey) } });
+    await auditService.log("platform_api_key.updated", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { label: input.label, priority: input.priority, isEnabled: input.isEnabled, purpose: input.purpose, keyReplaced: Boolean(input.apiKey) } });
     return presentOne(updated);
   },
 

@@ -50,6 +50,11 @@ export const adminApiKeysVi = {
   "Test every enabled key again and update its status": "Kiểm tra lại mọi key đang bật và cập nhật trạng thái",
   "Refreshed {{tested}} keys: {{ok}} ready, {{failed}} rejected.": "Đã làm mới {{tested}} key: {{ok}} sẵn sàng, {{failed}} bị từ chối.",
   "No enabled keys to refresh.": "Không có key nào đang bật để làm mới.",
+  "Used for": "Dùng cho",
+  "All calls": "Mọi lệnh gọi",
+  "Extraction & LLM only": "Chỉ trích xuất & LLM",
+  "Embeddings only": "Chỉ embedding",
+  "Shared keys (All calls) are split automatically: extraction uses every other key and embeddings the rest, so both run at once on different keys and borrow the other half only when theirs are resting. Used for reserves a key for one kind.": "Key dùng chung (Mọi lệnh gọi) được tự động chia: trích xuất dùng một nửa, embedding dùng nửa còn lại, nên hai việc chạy song song trên các key khác nhau và chỉ mượn nửa kia khi key của mình đang nghỉ. “Dùng cho” để dành riêng một key cho một việc.",
 } as const;
 
 export const adminApiKeysEn = Object.fromEntries(
