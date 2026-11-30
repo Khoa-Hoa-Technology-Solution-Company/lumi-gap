@@ -270,6 +270,7 @@ export const gapEvidenceWorkflowStrings = {
   ". This is a deterministic impact and metadata score, not an AI judgment of scientific correctness.":
     ". This is a deterministic impact and metadata score, not an AI judgment of scientific correctness.",
   "Abstract-only advisory score": "Abstract-only advisory score",
+  "Academic Impact": "Academic Impact",
   "Academic Impact Summary": "Academic Impact Summary",
   "Academic Impact:": "Academic Impact:",
   "arXiv": "arXiv",
@@ -435,6 +436,7 @@ export const gapEvidenceWorkflowViStrings: Record<
   string
 > = {
   ...gapEvidenceWorkflowStrings,
+  "Academic Impact": "Tác động học thuật",
   "% match": "% phù hợp",
   "Add a paper from the corpus": "Thêm bài báo từ kho dữ liệu",
   "Change topic": "Đổi chủ đề",
