@@ -16,7 +16,7 @@ vi.mock("@/i18n", () => ({
 }));
 
 const key = (overrides: Partial<PlatformApiKey>): PlatformApiKey => ({
-  id: "k1", provider: "GEMINI", label: "Primary", keyHint: "AbCd", priority: 10, isEnabled: true, status: "ACTIVE", inUse: true,
+  id: "k1", provider: "GEMINI", label: "Primary", keyHint: "AbCd", priority: 10, purpose: "ALL", isEnabled: true, status: "ACTIVE", inUse: true,
   cooldownUntil: null, lastError: null, lastErrorAt: null, lastUsedAt: null, successCount: 12, failureCount: 0,
   createdAt: "2026-11-28T00:00:00.000Z", updatedAt: "2026-11-28T00:00:00.000Z", ...overrides,
 });

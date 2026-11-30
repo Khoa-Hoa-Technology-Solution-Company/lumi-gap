@@ -1,4 +1,4 @@
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants/api";
 
@@ -7,12 +7,14 @@ export interface ApiKeyDraft {
   label: string;
   apiKey: string;
   priority: number;
+  purpose?: PlatformApiKeyPurpose;
 }
 
 export interface ApiKeyChanges {
   label?: string;
   priority?: number;
   isEnabled?: boolean;
+  purpose?: PlatformApiKeyPurpose;
   apiKey?: string;
 }
 

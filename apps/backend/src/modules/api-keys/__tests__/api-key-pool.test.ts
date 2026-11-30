@@ -200,3 +200,46 @@ describe("spread strategy", () => {
     expect(geminiRateLimitMs(geminiError(503, "overloaded"))).toBeNull();
   });
 });
+
+describe("key purpose", () => {
+  const withPurpose = (id: string, priority: number, purpose: "ALL" | "GENERATE" | "EMBED") => ({ ...row(id, "GEMINI", priority), purpose });
+
+  it("gives extraction and embeddings their own keys, with shared keys as the backup", async () => {
+    mocks.findMany.mockResolvedValue([withPurpose("shared", 1, "ALL"), withPurpose("llm", 5, "GENERATE"), withPurpose("embed", 9, "EMBED")]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("llm");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("embed");
+    expect(currentApiKey("GEMINI")?.id).toBe("shared");
+  });
+
+  it("never sends a call to a key reserved for the other kind", async () => {
+    mocks.findMany.mockResolvedValue([withPurpose("embed", 1, "EMBED")]);
+    mocks.env.GEMINI_API_KEY = "env-gemini";
+    const seen: string[] = [];
+    await withApiKey("GEMINI", async (key) => { seen.push(key.secret); return key.secret; }, keyRejected, undefined, "GENERATE");
+    expect(seen).toEqual(["env-gemini"]);
+  });
+});
+
+describe("automatic split of shared keys", () => {
+  it("puts extraction and embeddings on different shared keys, borrowing the other half only when needed", async () => {
+    mocks.findMany.mockResolvedValue([row("k1", "GEMINI", 1), row("k2", "GEMINI", 2), row("k3", "GEMINI", 3), row("k4", "GEMINI", 4)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("k1");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("k2");
+
+    mocks.findMany.mockResolvedValue([
+      row("k1", "GEMINI", 1, { invalidAt: new Date() }), row("k2", "GEMINI", 2),
+      row("k3", "GEMINI", 3, { invalidAt: new Date() }), row("k4", "GEMINI", 4),
+    ]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("k2"); // its own half is out, so it borrows
+  });
+
+  it("shares a single key between both kinds", async () => {
+    mocks.findMany.mockResolvedValue([row("only", "GEMINI", 1)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("only");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("only");
+  });
+});

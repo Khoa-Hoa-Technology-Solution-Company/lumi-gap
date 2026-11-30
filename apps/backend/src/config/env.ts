@@ -123,7 +123,7 @@ export const EnvSchema = z.object({
   // projects that have billing: spreading one workload over free-tier projects to get more quota breaks the terms.
   API_KEY_POOL_STRATEGY: z.enum(["failover", "spread"]).default("failover"),
   // Parallel embedding requests per worker process (each request is one text). Raise it with more paid keys.
-  GEMINI_EMBED_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(3),
+  GEMINI_EMBED_CONCURRENCY: z.coerce.number().int().min(1).max(128).default(3),
   GEMINI_BASE_URL: z.string().url().default("https://generativelanguage.googleapis.com"),
   AI_CONNECTION_ENCRYPTION_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().min(32).optional()),
   AI_ALLOWED_BASE_URLS: z.string().default(""),
@@ -219,9 +219,9 @@ export const EnvSchema = z.object({
   // so the backlog drains until it is empty or the Gemini quota is used up. PAPER_ANALYSIS_CONCURRENCY papers are
   // indexed at once (per-minute 429s are retried with the provider's delay).
   PAPER_ANALYSIS_CRON: z.string().default("0 * * * *"),
-  PAPER_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
+  PAPER_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(25),
   PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(300),
-  PAPER_ANALYSIS_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+  PAPER_ANALYSIS_CONCURRENCY: z.coerce.number().int().min(1).max(128).default(4),
   // BullMQ jobs the paper-analysis worker runs at once: a user's "index this paper" job runs beside the backlog run.
   PAPER_ANALYSIS_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
   // A backlog run stops starting new papers after this many minutes and queues the next run, so one long run never

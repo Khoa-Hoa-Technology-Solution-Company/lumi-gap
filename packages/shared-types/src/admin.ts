@@ -534,6 +534,13 @@ export interface PlatformEmbeddingSettings {
 export type PlatformApiKeyProvider = "GEMINI" | "OPENALEX";
 
 /**
+ * What a Gemini pool key serves. ALL: every call. GENERATE: LLM calls only (extraction, reports, chat).
+ * EMBED: embeddings only. A key reserved for one kind lets that work run beside the other on its own key.
+ * OpenAlex keys are always ALL.
+ */
+export type PlatformApiKeyPurpose = "ALL" | "GENERATE" | "EMBED";
+
+/**
  * ACTIVE: usable. COOLDOWN: the provider rejected it for quota or billing; retried after `cooldownUntil`.
  * INVALID: the provider rejected the key itself; skipped until an admin tests or replaces it. DISABLED: turned off.
  */
@@ -547,6 +554,7 @@ export interface PlatformApiKey {
   keyHint: string;
   /** Lower is tried first. */
   priority: number;
+  purpose: PlatformApiKeyPurpose;
   isEnabled: boolean;
   status: PlatformApiKeyStatus;
   /** True for the key calls currently go to (the first usable key in priority order). */
