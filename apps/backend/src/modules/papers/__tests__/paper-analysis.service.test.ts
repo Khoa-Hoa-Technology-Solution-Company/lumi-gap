@@ -31,6 +31,7 @@ vi.mock("../../api-keys/extraction-ai.js", () => ({ withExtractionAi: (operation
 vi.mock("../../knowledge/knowledge.text.js", () => ({ RAG_INDEX_VERSION: "test" }));
 
 import { LlmQuotaError } from "../../llm/gemini.client.js";
+import { withExtractionAi } from "../../api-keys/extraction-ai.js";
 import { AiProviderHttpError } from "../../user-ai/provider-http.js";
 import { PaperIndexBusyError } from "../../knowledge/knowledge.ingest.js";
 import { isProviderWideError, runPaperAnalysis } from "../paper-analysis.service.js";
@@ -70,7 +71,8 @@ describe("runPaperAnalysis", () => {
   it("still throws for a targeted job so BullMQ retries it", async () => {
     m.findMany.mockResolvedValueOnce([paper("a")]);
     m.indexPaper.mockRejectedValue(new LlmQuotaError("quota"));
-    await expect(runPaperAnalysis({ paperIds: ["a"] })).rejects.toBeInstanceOf(LlmQuotaError);
+    await expect(runPaperAnalysis({ paperIds: ["a"], force: true })).rejects.toBeInstanceOf(LlmQuotaError);
+    expect(m.indexPaper).toHaveBeenCalledWith("a", true, withExtractionAi);
   });
 
   it("stops starting new papers once the time budget is spent", async () => {
