@@ -44,6 +44,18 @@ const localCooldown = new Map<string, number>();
 const localInvalid = new Set<string>();
 /** Successful calls not yet written to the database; flushed on the next refresh. */
 const pendingSuccess = new Map<string, { count: number; at: Date }>();
+/** Round-robin position per provider for API_KEY_POOL_STRATEGY=spread. */
+const cursor: Record<ApiKeyProvider, number> = { GEMINI: 0, OPENALEX: 0 };
+
+/**
+ * failover (default): every call uses the highest-priority ready key; the others are backups for a rejected key.
+ * spread: calls take turns over the ready keys, and a key that hits a per-minute limit rests for the provider's
+ * retry delay while the call moves on to the next key. Only for keys from projects you pay for: spreading one
+ * workload over several free-tier projects to get more quota breaks the Gemini API terms.
+ */
+export function apiKeyPoolSpreads(): boolean {
+  return env.API_KEY_POOL_STRATEGY === "spread";
+}
 
 const ENV_ID = (provider: ApiKeyProvider) => `env:${provider}`;
 
@@ -119,8 +131,12 @@ function usable(entry: PoolEntry, now: number): boolean {
 /** Pool keys in the order calls try them: usable keys by priority, then the env key. */
 function candidates(provider: ApiKeyProvider, now = Date.now()): SelectedApiKey[] {
   const entries = snapshot?.entries[provider] ?? [];
-  const out: SelectedApiKey[] = [];
-  for (const entry of entries) if (usable(entry, now)) out.push({ id: entry.id, get secret() { return entry.secret; } });
+  let ready = entries.filter((entry) => usable(entry, now));
+  if (apiKeyPoolSpreads() && ready.length > 1) {
+    const start = cursor[provider]++ % ready.length;
+    ready = [...ready.slice(start), ...ready.slice(0, start)];
+  }
+  const out: SelectedApiKey[] = ready.map((entry) => ({ id: entry.id, get secret() { return entry.secret; } }));
   const fallback = envKey(provider);
   if (fallback && cooldownOf(ENV_ID(provider)) <= now && !localInvalid.has(ENV_ID(provider))) out.push({ id: null, secret: fallback });
   return out;
@@ -180,6 +196,25 @@ export function reportApiKeyFailure(provider: ApiKeyProvider, key: SelectedApiKe
 }
 
 /**
+ * A key hit a short limit (requests per minute). It rests in this process only, for `ms`; nothing is written to the
+ * database or shown as an error, because the key is fine and recovers by itself.
+ */
+export function reportApiKeyRateLimited(provider: ApiKeyProvider, key: SelectedApiKey, ms: number): void {
+  const id = key.id ?? ENV_ID(provider);
+  localCooldown.set(id, Math.max(localCooldown.get(id) ?? 0, Date.now() + ms));
+  logger.debug({ provider, keyId: key.id ?? "env", restMs: ms }, "API key rate-limited; moving to the next key");
+}
+
+/** Milliseconds until the first key of the provider is ready again (0 when one is ready now). */
+export function msUntilApiKeyReady(provider: ApiKeyProvider): number {
+  const now = Date.now();
+  const ids = [...(snapshot?.entries[provider] ?? []).filter((entry) => !entry.invalid && !localInvalid.has(entry.id)).map((entry) => cooldownOf(entry.id, entry))];
+  if (envKey(provider) && !localInvalid.has(ENV_ID(provider))) ids.push(cooldownOf(ENV_ID(provider)));
+  if (!ids.length) return 0;
+  return Math.max(0, Math.min(...ids) - now);
+}
+
+/**
  * Runs `call` with the current key and, when `classify` says the provider rejected that key, retries with the next
  * usable key until one succeeds or none is left. Any other error is thrown unchanged. The last key's error is
  * thrown when every key was rejected.
@@ -188,6 +223,8 @@ export async function withApiKey<T>(
   provider: ApiKeyProvider,
   call: (key: SelectedApiKey) => Promise<T>,
   classify: (error: unknown) => ApiKeyFailure | null,
+  /** With API_KEY_POOL_STRATEGY=spread: how long a key must rest after a per-minute limit, or null when it is not one. */
+  rateLimitMs?: (error: unknown) => number | null,
 ): Promise<T> {
   await refreshApiKeys();
   const tried = new Set<string>();
@@ -201,7 +238,15 @@ export async function withApiKey<T>(
       return result;
     } catch (error) {
       const failure = classify(error);
-      if (!failure) throw error;
+      if (!failure) {
+        const restMs = apiKeyPoolSpreads() && rateLimitMs ? rateLimitMs(error) : null;
+        if (restMs === null) throw error;
+        reportApiKeyRateLimited(provider, key, restMs);
+        const next = candidates(provider).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
+        if (!next) throw error; // every key is resting: the caller's own backoff waits it out
+        key = next;
+        continue;
+      }
       reportApiKeyFailure(provider, key, failure);
       const next = candidates(provider).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
       if (!next) throw error;
@@ -217,4 +262,6 @@ export function resetApiKeyPoolForTests(): void {
   localCooldown.clear();
   localInvalid.clear();
   pendingSuccess.clear();
+  cursor.GEMINI = 0;
+  cursor.OPENALEX = 0;
 }

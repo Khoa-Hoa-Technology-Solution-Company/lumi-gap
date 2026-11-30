@@ -11,6 +11,20 @@ import { chunkPages, digest, normalizeText, RAG_INDEX_VERSION, RELATION_KINDS, s
 import { loadPaperSource } from "./knowledge.source.js";
 import type { GroundedRelation } from "./knowledge.types.js";
 
+/**
+ * How long a "processing" paper belongs to the run that claimed it. The run renews it after every passage batch, so
+ * only a run that died (worker restart, crash) lets it lapse; then another run may take the paper over.
+ */
+export const PAPER_INDEX_LEASE_MS = 15 * 60 * 1000;
+
+/** Another run holds this paper right now: not a failure, the paper is simply skipped by this run. */
+export class PaperIndexBusyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PaperIndexBusyError";
+  }
+}
+
 export async function indexPaper(paperId: string, force = false) {
   const prisma = getPrisma();
   const paper = await prisma.paper.findUniqueOrThrow({ where: { id: paperId } });
@@ -21,9 +35,9 @@ export async function indexPaper(paperId: string, force = false) {
   const indexingToken = randomUUID();
   const document = await prisma.$transaction(async (tx) => {
     const locks = await tx.$queryRaw<Array<{ locked: boolean }>>`SELECT pg_try_advisory_xact_lock(hashtextextended(${`rag:${paperId}`}, 0)) AS locked`;
-    if (!locks[0]?.locked) throw new Error("Paper indexing is already being claimed");
+    if (!locks[0]?.locked) throw new PaperIndexBusyError("Paper indexing is already being claimed");
     const latest = await tx.paperDocument.findUnique({ where: { paperId } });
-    if (latest?.status === "processing" && latest.updatedAt.getTime() > Date.now() - 30 * 60 * 1000) throw new Error("Paper indexing is already running");
+    if (latest?.status === "processing" && latest.updatedAt.getTime() > Date.now() - PAPER_INDEX_LEASE_MS) throw new PaperIndexBusyError("Paper indexing is already running");
     return tx.paperDocument.upsert({
       where: { paperId }, create: { paperId, sourceHash, indexingToken, status: "processing" },
       update: { sourceHash, indexingToken, status: "processing", errorMessage: null },

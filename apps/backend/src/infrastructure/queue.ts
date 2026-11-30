@@ -93,6 +93,12 @@ export const PAPER_ANALYSIS_BACKLOG_JOB: JobsOptions = {
   attempts: 1,
 };
 
+/** Same for "embed every paper still missing a vector" jobs: one waiting or running, never one per import. */
+export const EMBEDDING_BACKLOG_JOB: JobsOptions = {
+  deduplication: { id: "embedding-backlog" },
+  attempts: 2,
+};
+
 export const reportQueue = new Queue(QUEUE_NAMES.report, {
   connection: makeConnection(),
   defaultJobOptions,

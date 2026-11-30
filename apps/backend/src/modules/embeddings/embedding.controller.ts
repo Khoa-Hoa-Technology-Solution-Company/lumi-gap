@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
-import { embeddingQueue } from "../../infrastructure/queue.js";
+import { EMBEDDING_BACKLOG_JOB, embeddingQueue } from "../../infrastructure/queue.js";
 
 /**
  * Thin HTTP layer for embedding. Triggering only ENQUEUES a BullMQ job and
@@ -9,7 +9,7 @@ import { embeddingQueue } from "../../infrastructure/queue.js";
  */
 export const embeddingController = {
   async trigger(_req: Request, res: Response) {
-    const job = await embeddingQueue.add("manual-embedding", {});
+    const job = await embeddingQueue.add("manual-embedding", {}, EMBEDDING_BACKLOG_JOB);
     res.status(202).json({ success: true, data: { jobId: job.id, status: "queued" } });
   },
 

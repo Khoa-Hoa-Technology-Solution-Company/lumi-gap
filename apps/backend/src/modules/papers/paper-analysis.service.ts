@@ -2,10 +2,12 @@ import { env } from "../../config/env.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
-import { indexPaper } from "../knowledge/knowledge.ingest.js";
+import { indexPaper, PAPER_INDEX_LEASE_MS, PaperIndexBusyError } from "../knowledge/knowledge.ingest.js";
 import { RAG_INDEX_VERSION } from "../knowledge/knowledge.text.js";
 import { LlmQuotaError } from "../llm/gemini.client.js";
 import { AiProviderHttpError } from "../user-ai/provider-http.js";
+
+const FAILED_RETRY_MS = 24 * 60 * 60 * 1000;
 
 export interface RunPaperAnalysisJob {
   userId?: string;
@@ -82,6 +84,8 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
       }
       analyzed++;
     } catch (err) {
+      // Another run (or a user's targeted job) holds the paper: it is being indexed, not failing.
+      if (err instanceof PaperIndexBusyError) { skipped++; return; }
       failed++;
       logger.warn({ err, paperId: publicDatabaseId(paper) }, "paper ai analysis failed");
       // Stop the run when every key's quota is exhausted; targeted jobs must fail so BullMQ retries them.
@@ -129,7 +133,10 @@ async function findAnalysisCandidates(limit: number, force: boolean, seenIds: Se
         { document: { is: null } },
         { document: { is: { indexVersion: { not: RAG_INDEX_VERSION } } } },
         { document: { is: { status: "queued" } } },
-        { document: { is: { status: { in: ["failed", "processing"] }, updatedAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } } } },
+        // A run that died mid-paper loses its lease and the paper is picked up again. A paper that failed (for
+        // example the model found nothing to extract) waits a day, so it does not spend quota on every run.
+        { document: { is: { status: "processing", updatedAt: { lt: new Date(Date.now() - PAPER_INDEX_LEASE_MS) } } } },
+        { document: { is: { status: "failed", updatedAt: { lt: new Date(Date.now() - FAILED_RETRY_MS) } } } },
       ] }),
     },
     orderBy: [{ citationCount: "desc" }, { publicationYear: "desc" }],

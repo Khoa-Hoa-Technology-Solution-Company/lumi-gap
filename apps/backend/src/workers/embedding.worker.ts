@@ -3,6 +3,7 @@ import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-
 import { env } from "../config/env.js";
 import { connectPostgres, disconnectPostgres } from "../infrastructure/database/prisma.js";
 import { embeddingQueue, makeConnection, QUEUE_NAMES } from "../infrastructure/queue.js";
+import { collapseBacklogJobs } from "../infrastructure/queue-maintenance.js";
 import { logger } from "../infrastructure/logger.js";
 import { startWorkerHeartbeat } from "../infrastructure/worker-heartbeat.js";
 import { COMMUNITY_EMBEDDING_JOB, enqueueCommunityEmbedding, runCommunityEmbedding } from "../modules/communities/community-embedding.service.js";
@@ -36,6 +37,9 @@ async function main() {
 
   worker.on("completed", (job) => logger.info({ jobId: job.id }, "embedding job completed"));
   worker.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "embedding job failed"));
+
+  await collapseBacklogJobs(embeddingQueue, (job) => job.name !== COMMUNITY_EMBEDDING_JOB)
+    .catch((err) => logger.warn({ err }, "could not collapse duplicate embedding jobs"));
 
   // Daily cron. BullMQ dedups by repeat key, so re-running the worker does not
   // stack duplicate schedules.
