@@ -50,6 +50,10 @@ export type AcceptTagSuggestionInput = z.infer<typeof AcceptTagSuggestionSchema>
 export const MergeTagSuggestionSchema = z.object({ tagId: catalogIdSchema }).strict();
 export type MergeTagSuggestionInput = z.infer<typeof MergeTagSuggestionSchema>;
 
+/** Body of DELETE /admin/tags/:id/permanent: the tag name, typed by the admin. */
+export const DeleteTagPermanentlySchema = z.object({ confirmName: z.string().min(1).max(200) }).strict();
+export type DeleteTagPermanentlyInput = z.infer<typeof DeleteTagPermanentlySchema>;
+
 export const UpdateTagSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().max(2000).nullable().optional(),

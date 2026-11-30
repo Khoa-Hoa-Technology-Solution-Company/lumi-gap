@@ -284,6 +284,8 @@ export const API_ROUTES = {
       suggestionsRefresh: "/admin/tags/suggestions/refresh",
       suggestion: (id: string, action: "accept" | "merge" | "dismiss" | "restore") => `/admin/tags/suggestions/${id}/${action}`,
       tag: (id: string) => `/admin/tags/${id}`,
+      deleteImpact: (id: string) => `/admin/tags/${id}/delete-impact`,
+      permanent: (id: string) => `/admin/tags/${id}/permanent`,
       rules: (id: string) => `/admin/tags/${id}/rules`,
       preview: (id: string) => `/admin/tags/${id}/preview`,
       apply: (id: string) => `/admin/tags/${id}/apply`,

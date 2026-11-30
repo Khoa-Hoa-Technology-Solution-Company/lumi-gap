@@ -16,6 +16,7 @@ export const tagKeys = {
   preview: (id?: string) => ["admin", "tags", "preview", id] as const,
   papers: (id: string | undefined, params: TagPapersParams) => ["admin", "tags", "papers", id, params] as const,
   suggestions: (status: TagSuggestionStatus) => ["admin", "tags", "suggestions", status] as const,
+  deleteImpact: (id?: string) => ["admin", "tags", "delete-impact", id] as const,
 };
 
 export function useAdminTags(params: TagListParams) {
@@ -84,6 +85,31 @@ export function useReplaceTagRules() {
 export function useArchiveTag() {
   const invalidate = useInvalidateTags();
   return useMutation({ mutationFn: (id: string) => tagsApi.archive(id), onSuccess: invalidate });
+}
+
+/** What permanently deleting a tag would remove; loaded only while the delete dialog is open. */
+export function useTagDeleteImpact(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: tagKeys.deleteImpact(id),
+    queryFn: () => tagsApi.deleteImpact(id!),
+    enabled: Boolean(id) && enabled,
+    staleTime: 0,
+  });
+}
+
+export function useDeleteTagPermanently() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, confirmName }: { id: string; confirmName: string }) => tagsApi.deletePermanently(id, confirmName),
+    onSuccess: (_result, { id }) => {
+      // Drop the deleted tag's own queries so nothing refetches a 404, then refresh lists and stats.
+      qc.removeQueries({ queryKey: tagKeys.detail(id) });
+      qc.removeQueries({ queryKey: tagKeys.preview(id) });
+      qc.removeQueries({ queryKey: tagKeys.deleteImpact(id) });
+      void qc.invalidateQueries({ queryKey: tagKeys.all });
+      void qc.invalidateQueries({ queryKey: ["admin", "taxonomy"] });
+    },
+  });
 }
 
 export function useApplyTag() {

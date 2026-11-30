@@ -3,7 +3,7 @@ import { requireAuth, requireSystemRole } from "../../common/middleware/auth.js"
 import { validate } from "../../common/middleware/validate.js";
 import { CatalogIdParamsSchema } from "../taxonomy/dto/taxonomy.schema.js";
 import {
-  AcceptTagSuggestionSchema, AddTagPapersSchema, CreateTagSchema, CreateTagsFromTaxonomySchema, ListTagPapersQuerySchema,
+  AcceptTagSuggestionSchema, AddTagPapersSchema, DeleteTagPermanentlySchema, CreateTagSchema, CreateTagsFromTaxonomySchema, ListTagPapersQuerySchema,
   ListTagSuggestionsQuerySchema, ListTagsQuerySchema, MergeTagSuggestionSchema, ReplaceRulesSchema, TagPaperParamsSchema,
   UpdateTagSchema,
 } from "./dto/tag.schema.js";
@@ -44,7 +44,15 @@ tagRouter.put(
   validate(ReplaceRulesSchema),
   tagController.replaceRules,
 );
+// DELETE /:id archives (reversible). Permanent deletion is a separate, guarded route for archived tags only.
 tagRouter.delete("/:id", validate(CatalogIdParamsSchema, "params"), tagController.archive);
+tagRouter.get("/:id/delete-impact", validate(CatalogIdParamsSchema, "params"), tagController.deleteImpact);
+tagRouter.delete(
+  "/:id/permanent",
+  validate(CatalogIdParamsSchema, "params"),
+  validate(DeleteTagPermanentlySchema),
+  tagController.deletePermanently,
+);
 tagRouter.get("/:id/preview", validate(CatalogIdParamsSchema, "params"), tagController.preview);
 tagRouter.post("/:id/apply", validate(CatalogIdParamsSchema, "params"), tagController.apply);
 tagRouter.get(
