@@ -1,6 +1,9 @@
 import type { PaperAiScore } from "@trend/shared-types";
 
-/** Bump when the formula/weights change (mirrors prompt_version convention). */
+/**
+ * Bump when the formula/weights change (mirrors prompt_version convention), and update the user docs at
+ * /docs/paper-research-signal (apps/web/src/features/docs/content/papers), which spell out this formula.
+ */
 export const PAPER_SCORE_VERSION = "paper-score-v3";
 
 const RECENCY_WINDOW = 10; // years; older than this → 0

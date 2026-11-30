@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { formatLanguageName } from "@/utils/language";
 import { formatNumber } from "@/utils";
 import { useAuthStore } from "@/stores/auth-store";
+import { DOCS_SECTIONS, docsPath } from "@/features/docs/docs-section-ids";
 
 export interface PaperCardProps {
   id: string;
@@ -223,9 +224,9 @@ export function PaperCard({
           )}
 
           {dataQualityScore !== undefined && (
-            <span className="flex items-center gap-1.5" title={`Data quality score: ${Math.round(dataQualityScore * 100)}%`}>
+            <span className="flex items-center gap-1.5" title={`Metadata completeness: ${Math.round(dataQualityScore * 7)} of 7 fields present (title, abstract, DOI, venue, year, authors, open-access link). Not a judgment of scientific quality.`}>
               <span className={`w-1.5 h-1.5 rounded-full ${Math.round(dataQualityScore * 100) >= 80 ? "bg-emerald-500" : "bg-amber-500"}`}></span>
-              Quality: <span className="text-slate-600 dark:text-slate-300 font-bold">{Math.round(dataQualityScore * 100)}%</span>
+              <Link to={docsPath(DOCS_SECTIONS.paperQuality)} className="underline decoration-dotted underline-offset-2 hover:text-slate-600 dark:hover:text-slate-300">Quality</Link>: <span className="text-slate-600 dark:text-slate-300 font-bold">{Math.round(dataQualityScore * 100)}%</span>
             </span>
           )}
 
@@ -234,7 +235,7 @@ export function PaperCard({
               <span className="text-slate-200 dark:text-slate-800">|</span>
               <span className="flex items-center gap-1.5" title={`Deterministic academic impact score: ${aiScore}`}>
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                Academic Impact: <span className="text-blue-600 dark:text-blue-400 font-bold">{aiScore.toFixed(2)}</span>
+                <Link to={docsPath(DOCS_SECTIONS.paperResearchSignal)} className="underline decoration-dotted underline-offset-2 hover:text-slate-600 dark:hover:text-slate-300">Academic Impact</Link>: <span className="text-blue-600 dark:text-blue-400 font-bold">{aiScore.toFixed(2)}</span>
               </span>
             </>
           )}
