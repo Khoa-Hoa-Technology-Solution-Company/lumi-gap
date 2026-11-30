@@ -74,8 +74,12 @@ model PlatformEmbeddingConnection {
  */
 model PlatformApiKey {
   id            String    @id @default(uuid()) @db.Uuid
-  provider      String    @db.VarChar(16)
+  /// GEMINI | OPENALEX | OPENAI_COMPATIBLE (an OpenAI-compatible endpoint used only for paper extraction)
+  provider      String    @db.VarChar(32)
   label         String    @db.VarChar(100)
+  /// OPENAI_COMPATIBLE only: the endpoint (e.g. http://localhost:1234/v1) and the model it serves.
+  baseUrl       String?   @map("base_url") @db.VarChar(500)
+  model         String?   @db.VarChar(200)
   encryptedKey  String    @map("encrypted_key")
   keyHint       String    @map("key_hint") @db.VarChar(8)
   priority      Int       @default(100)

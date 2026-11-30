@@ -16,7 +16,7 @@ vi.mock("@/i18n", () => ({
 }));
 
 const key = (overrides: Partial<PlatformApiKey>): PlatformApiKey => ({
-  id: "k1", provider: "GEMINI", label: "Primary", keyHint: "AbCd", priority: 10, purpose: "ALL", isEnabled: true, status: "ACTIVE", inUse: true,
+  id: "k1", provider: "GEMINI", label: "Primary", keyHint: "AbCd", priority: 10, purpose: "ALL", baseUrl: null, model: null, isEnabled: true, status: "ACTIVE", inUse: true,
   cooldownUntil: null, lastError: null, lastErrorAt: null, lastUsedAt: null, successCount: 12, failureCount: 0,
   createdAt: "2026-11-28T00:00:00.000Z", updatedAt: "2026-11-28T00:00:00.000Z", ...overrides,
 });
@@ -27,6 +27,7 @@ const settings: PlatformApiKeySettings = {
       key({ id: "k2", label: "Backup", keyHint: "WxYz", priority: 20, status: "COOLDOWN", inUse: false, cooldownUntil: "2026-11-28T10:00:00.000Z", lastError: "Gemini denied access (403): billing", lastErrorAt: "2026-11-28T09:00:00.000Z", failureCount: 1 }),
     ] },
     { provider: "OPENALEX", hasEnvKey: false, usingEnvKey: false, keys: [] },
+    { provider: "OPENAI_COMPATIBLE", hasEnvKey: false, usingEnvKey: false, keys: [] },
   ],
 };
 
@@ -81,6 +82,23 @@ describe("ApiKeyPool", () => {
     await act(async () => { (openAlex.querySelector("form") as HTMLFormElement).requestSubmit(); });
     expect(mocks.create).toHaveBeenCalledWith({ provider: "OPENALEX", label: "Main", apiKey: "secret-openalex-key", priority: 10 });
     expect(openAlex.textContent).toContain("Key saved, but the test failed: OpenAlex rejected the api_key (401)");
+  });
+
+  it("adds an extraction endpoint with its base URL and model, without a JSON import", async () => {
+    mocks.create.mockResolvedValue({ ok: true, message: "ok", key: key({ provider: "OPENAI_COMPATIBLE" }) });
+    const endpoint = container.querySelector('[aria-labelledby="api-keys-OPENAI_COMPATIBLE"]')!;
+    expect(button("Import JSON", endpoint)).toBeUndefined();
+    expect(endpoint.textContent).toContain("Extraction uses Gemini now");
+    await act(async () => button("Add endpoint", endpoint).click());
+    const field = (id: string) => endpoint.querySelector(`#${id}`) as HTMLInputElement;
+    await act(async () => {
+      type(field("api-key-label"), "LM Studio");
+      type(field("api-key-base-url"), "http://localhost:1234/v1");
+      type(field("api-key-model"), "qwen2.5-7b-instruct");
+      type(field("api-key-secret"), "lm-studio-key");
+    });
+    await act(async () => { (endpoint.querySelector("form") as HTMLFormElement).requestSubmit(); });
+    expect(mocks.create).toHaveBeenCalledWith({ provider: "OPENAI_COMPATIBLE", label: "LM Studio", apiKey: "lm-studio-key", priority: 10, baseUrl: "http://localhost:1234/v1", model: "qwen2.5-7b-instruct" });
   });
 
   it("imports keys from a JSON file with the chosen priority and purpose", async () => {

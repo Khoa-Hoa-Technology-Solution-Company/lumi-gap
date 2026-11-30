@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CheckCircle2, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
+import { BookOpen, CheckCircle2, Cpu, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
 import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyStatus } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,8 +32,10 @@ function StatusBadge({ status, t }: { status: PlatformApiKeyStatus; t: Translate
   return <Badge variant="outline" className={cn("whitespace-nowrap", STATUS_STYLE[status])}>{label}</Badge>;
 }
 
-interface Form { label: string; apiKey: string; priority: string; purpose: PlatformApiKeyPurpose }
-const emptyForm = (priority: number): Form => ({ label: "", apiKey: "", priority: String(priority), purpose: "ALL" });
+interface Form { label: string; apiKey: string; priority: string; purpose: PlatformApiKeyPurpose; baseUrl: string; model: string }
+const emptyForm = (priority: number): Form => ({ label: "", apiKey: "", priority: String(priority), purpose: "ALL", baseUrl: "", model: "" });
+/** OPENAI_COMPATIBLE: an endpoint with its own base URL and model, used only for paper extraction. */
+const hasEndpoint = (provider: PlatformApiKeyProvider) => provider === "OPENAI_COMPATIBLE";
 
 const PURPOSE_LABEL: Record<PlatformApiKeyPurpose, string> = {
   ALL: "All calls",
@@ -41,14 +43,19 @@ const PURPOSE_LABEL: Record<PlatformApiKeyPurpose, string> = {
   EMBED: "Embeddings only",
 };
 
-function KeyForm({ form, onChange, keyRequired, busy, submitLabel, onSubmit, onCancel, t, showPurpose }: {
+function KeyForm({ form, onChange, keyRequired, busy, submitLabel, onSubmit, onCancel, t, showPurpose, showEndpoint = false }: {
   form: Form; onChange: (form: Form) => void; keyRequired: boolean; busy: boolean; submitLabel: string;
-  onSubmit: () => void; onCancel: () => void; t: Translate; showPurpose: boolean;
+  onSubmit: () => void; onCancel: () => void; t: Translate; showPurpose: boolean; showEndpoint?: boolean;
 }) {
-  const valid = form.label.trim() && (!keyRequired || form.apiKey.trim().length >= 8) && /^\d+$/.test(form.priority);
-  return <form className={cn("grid gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 sm:items-end dark:border-blue-900 dark:bg-blue-950/20", showPurpose ? "sm:grid-cols-[1fr_1.4fr_7rem_11rem_auto]" : "sm:grid-cols-[1fr_1.4fr_7rem_auto]")} onSubmit={(event) => { event.preventDefault(); if (valid) onSubmit(); }}>
+  const valid = form.label.trim() && (!keyRequired || form.apiKey.trim().length >= 8) && /^\d+$/.test(form.priority)
+    && (!showEndpoint || (/^https?:\/\/\S+$/i.test(form.baseUrl.trim()) && /^\S+$/.test(form.model.trim())));
+  return <form className={cn("grid gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 sm:items-end dark:border-blue-900 dark:bg-blue-950/20", showEndpoint ? "sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_1fr_1fr_7rem_auto]" : showPurpose ? "sm:grid-cols-[1fr_1.4fr_7rem_11rem_auto]" : "sm:grid-cols-[1fr_1.4fr_7rem_auto]")} onSubmit={(event) => { event.preventDefault(); if (valid) onSubmit(); }}>
     <div className="space-y-1.5"><Label htmlFor="api-key-label">{t("Name")}</Label>
-      <Input id="api-key-label" value={form.label} maxLength={100} placeholder={t("e.g. Project lumiGAP")} onChange={(event) => onChange({ ...form, label: event.target.value })} /></div>
+      <Input id="api-key-label" value={form.label} maxLength={100} placeholder={showEndpoint ? t("e.g. LM Studio on my PC") : t("e.g. Project lumiGAP")} onChange={(event) => onChange({ ...form, label: event.target.value })} /></div>
+    {showEndpoint ? <div className="space-y-1.5"><Label htmlFor="api-key-base-url">{t("Base URL")}</Label>
+      <Input id="api-key-base-url" value={form.baseUrl} maxLength={500} spellCheck={false} placeholder="http://localhost:1234/v1" onChange={(event) => onChange({ ...form, baseUrl: event.target.value })} /></div> : null}
+    {showEndpoint ? <div className="space-y-1.5"><Label htmlFor="api-key-model">{t("Model")}</Label>
+      <Input id="api-key-model" value={form.model} maxLength={200} spellCheck={false} placeholder="qwen2.5-7b-instruct" onChange={(event) => onChange({ ...form, model: event.target.value })} /></div> : null}
     <div className="space-y-1.5"><Label htmlFor="api-key-secret">{keyRequired ? t("API key") : t("New API key (optional)")}</Label>
       <Input id="api-key-secret" type="password" autoComplete="off" spellCheck={false} value={form.apiKey} placeholder={keyRequired ? t("Paste the key") : t("Leave empty to keep the current key")} onChange={(event) => onChange({ ...form, apiKey: event.target.value })} /></div>
     <div className="space-y-1.5"><Label htmlFor="api-key-priority">{t("Priority")}</Label>
@@ -73,10 +80,10 @@ function KeyRow({ item, busy, selected, onSelect, onTest, onUpdate, onRemove, t,
   const [editing, setEditing] = useState<Form | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (editing) {
-    return <li className="py-3"><KeyForm form={editing} onChange={setEditing} keyRequired={false} busy={busy} submitLabel={t("Save")} t={t} showPurpose={item.provider === "GEMINI"}
+    return <li className="py-3"><KeyForm form={editing} onChange={setEditing} keyRequired={false} busy={busy} submitLabel={t("Save")} t={t} showPurpose={item.provider === "GEMINI"} showEndpoint={hasEndpoint(item.provider)}
       onCancel={() => setEditing(null)}
       onSubmit={async () => {
-        const ok = await onUpdate({ label: editing.label.trim(), priority: Number(editing.priority), ...(item.provider === "GEMINI" ? { purpose: editing.purpose } : {}), ...(editing.apiKey.trim() ? { apiKey: editing.apiKey.trim() } : {}) });
+        const ok = await onUpdate({ label: editing.label.trim(), priority: Number(editing.priority), ...(item.provider === "GEMINI" ? { purpose: editing.purpose } : {}), ...(hasEndpoint(item.provider) ? { baseUrl: editing.baseUrl.trim(), model: editing.model.trim() } : {}), ...(editing.apiKey.trim() ? { apiKey: editing.apiKey.trim() } : {}) });
         if (ok) setEditing(null);
       }} /></li>;
   }
@@ -90,6 +97,7 @@ function KeyRow({ item, busy, selected, onSelect, onTest, onUpdate, onRemove, t,
         {item.purpose !== "ALL" ? <Badge variant="outline" className="border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300">{t(PURPOSE_LABEL[item.purpose])}</Badge> : null}
       </p>
       <p className="font-mono text-xs text-muted-foreground">••••{item.keyHint}</p>
+      {item.baseUrl ? <p className="truncate font-mono text-xs text-muted-foreground" title={`${item.model} · ${item.baseUrl}`}>{item.model} · {item.baseUrl}</p> : null}
     </div>
     <div className="space-y-1 text-xs text-muted-foreground">
       <StatusBadge status={item.status} t={t} />
@@ -103,7 +111,7 @@ function KeyRow({ item, busy, selected, onSelect, onTest, onUpdate, onRemove, t,
     <div className="flex flex-wrap gap-1.5 lg:justify-end">
       <Button size="sm" variant="outline" disabled={busy} onClick={onTest} title={t("Call the provider with this key")}><RefreshCw className="mr-1.5 h-3.5 w-3.5" />{t("Test")}</Button>
       <Button size="sm" variant="outline" disabled={busy} onClick={() => void onUpdate({ isEnabled: !item.isEnabled })}><Power className="mr-1.5 h-3.5 w-3.5" />{item.isEnabled ? t("Disable") : t("Enable")}</Button>
-      <Button size="sm" variant="ghost" disabled={busy} aria-label={t("Edit")} onClick={() => setEditing({ label: item.label, apiKey: "", priority: String(item.priority), purpose: item.purpose })}><Pencil className="h-3.5 w-3.5" /></Button>
+      <Button size="sm" variant="ghost" disabled={busy} aria-label={t("Edit")} onClick={() => setEditing({ label: item.label, apiKey: "", priority: String(item.priority), purpose: item.purpose, baseUrl: item.baseUrl ?? "", model: item.model ?? "" })}><Pencil className="h-3.5 w-3.5" /></Button>
       {confirmDelete
         ? <Button size="sm" variant="destructive" disabled={busy} onClick={onRemove} onBlur={() => setConfirmDelete(false)}>{t("Confirm delete")}</Button>
         : <Button size="sm" variant="ghost" disabled={busy} aria-label={t("Delete")} onClick={() => setConfirmDelete(true)}><Trash2 className="h-3.5 w-3.5 text-rose-600" /></Button>}
@@ -156,6 +164,7 @@ function ImportPanel({ draft, onChange, busy, showPurpose, onSubmit, onCancel, t
 const PROVIDER_COPY: Record<PlatformApiKeyProvider, { name: string; usage: string; icon: typeof Sparkles }> = {
   GEMINI: { name: "Gemini (Google AI Studio)", usage: "Embeddings, paper analysis, reports, research gaps and chat for users without a personal AI connection.", icon: Sparkles },
   OPENALEX: { name: "OpenAlex", usage: "Paper sync, million-scale ingest campaigns, taxonomy sync and trend lookups.", icon: BookOpen },
+  OPENAI_COMPATIBLE: { name: "OpenAI-compatible endpoint (extraction only)", usage: "Paper extraction (AI Knowledge) only: a model on your machine (LM Studio, Ollama, vLLM) or a service such as OpenRouter. Embeddings stay on Gemini. When no endpoint is ready, extraction falls back to Gemini.", icon: Cpu },
 };
 
 function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettings["providers"][number]; t: Translate; formatDate: (value: string | null) => string }) {
@@ -218,9 +227,13 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
         <p className="mt-1 max-w-2xl text-xs text-muted-foreground">{t(copy.usage)}</p>
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
           <Badge variant="outline">{t("{{count}} keys in the pool", { count: entry.keys.length })}</Badge>
-          <Badge variant="outline" className={entry.hasEnvKey ? "" : "text-muted-foreground"}>{entry.hasEnvKey ? t("Env key set (last fallback)") : t("No env key")}</Badge>
-          {entry.usingEnvKey ? <Badge variant="outline" className={STATUS_STYLE.COOLDOWN}>{t("Calls use the env key now")}</Badge> : null}
-          {!usable && !entry.hasEnvKey ? <Badge variant="outline" className={STATUS_STYLE.INVALID}>{t("No usable key")}</Badge> : null}
+          {hasEndpoint(entry.provider)
+            ? <Badge variant="outline" className={usable ? "" : STATUS_STYLE.COOLDOWN}>{usable ? t("Extraction runs on the endpoint in use") : t("Extraction uses Gemini now")}</Badge>
+            : <>
+              <Badge variant="outline" className={entry.hasEnvKey ? "" : "text-muted-foreground"}>{entry.hasEnvKey ? t("Env key set (last fallback)") : t("No env key")}</Badge>
+              {entry.usingEnvKey ? <Badge variant="outline" className={STATUS_STYLE.COOLDOWN}>{t("Calls use the env key now")}</Badge> : null}
+              {!usable && !entry.hasEnvKey ? <Badge variant="outline" className={STATUS_STYLE.INVALID}>{t("No usable key")}</Badge> : null}
+            </>}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -232,8 +245,8 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
         </Button>
         <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label={t("Choose a JSON key file")}
           onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void readFile(file); }} />
-        <Button size="sm" variant="outline" disabled={busy || Boolean(importDraft)} title={t("Add many keys from a JSON file")} onClick={() => fileInput.current?.click()}><Upload className="mr-2 h-4 w-4" />{t("Import JSON")}</Button>
-        <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setImportDraft(null); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{t("Add key")}</Button>
+        {hasEndpoint(entry.provider) ? null : <Button size="sm" variant="outline" disabled={busy || Boolean(importDraft)} title={t("Add many keys from a JSON file")} onClick={() => fileInput.current?.click()}><Upload className="mr-2 h-4 w-4" />{t("Import JSON")}</Button>}
+        <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setImportDraft(null); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{hasEndpoint(entry.provider) ? t("Add endpoint") : t("Add key")}</Button>
       </div>
     </header>
 
@@ -250,10 +263,10 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
         if (ok) setImportDraft(null);
       }} /> : null}
 
-    {form ? <KeyForm form={form} onChange={setForm} keyRequired busy={busy} submitLabel={t("Save and test")} t={t} showPurpose={entry.provider === "GEMINI"}
+    {form ? <KeyForm form={form} onChange={setForm} keyRequired busy={busy} submitLabel={t("Save and test")} t={t} showPurpose={entry.provider === "GEMINI"} showEndpoint={hasEndpoint(entry.provider)}
       onCancel={() => setForm(null)}
       onSubmit={async () => {
-        const ok = await run(() => create.mutateAsync({ provider: entry.provider, label: form.label.trim(), apiKey: form.apiKey.trim(), priority: Number(form.priority), ...(entry.provider === "GEMINI" ? { purpose: form.purpose } : {}) }),
+        const ok = await run(() => create.mutateAsync({ provider: entry.provider, label: form.label.trim(), apiKey: form.apiKey.trim(), priority: Number(form.priority), ...(entry.provider === "GEMINI" ? { purpose: form.purpose } : {}), ...(hasEndpoint(entry.provider) ? { baseUrl: form.baseUrl.trim(), model: form.model.trim() } : {}) }),
           (result) => ({ ok: result.ok, text: result.ok ? t("Key saved. The provider accepted it.") : t("Key saved, but the test failed: {{message}}", { message: result.message }) }));
         if (ok) setForm(null);
       }} /> : null}
@@ -261,7 +274,7 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
     {notice ? <p role="status" className={cn("rounded-lg border px-3 py-2 text-xs", notice.ok ? STATUS_STYLE.ACTIVE : STATUS_STYLE.INVALID)}>{notice.text}</p> : null}
 
     {entry.keys.length === 0
-      ? <p className="rounded-xl border border-dashed p-4 text-center text-xs text-muted-foreground">{entry.hasEnvKey ? t("No pool keys yet. Calls use the env key; add keys here to fail over automatically.") : t("No keys yet. Add a key to enable this provider.")}</p>
+      ? <p className="rounded-xl border border-dashed p-4 text-center text-xs text-muted-foreground">{hasEndpoint(entry.provider) ? t("No endpoint yet. Extraction uses Gemini; add an endpoint to move it to your own model.") : entry.hasEnvKey ? t("No pool keys yet. Calls use the env key; add keys here to fail over automatically.") : t("No keys yet. Add a key to enable this provider.")}</p>
       : <>
       <div role="toolbar" aria-label={t("Select keys")} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/40">
         <label className="flex items-center gap-2 font-medium">

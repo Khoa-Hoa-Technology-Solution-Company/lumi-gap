@@ -78,6 +78,15 @@ export const adminApiKeysVi = {
   "Delete selected": "Xoá các key đã chọn",
   "Confirm: delete {{count}} keys permanently": "Xác nhận: xoá vĩnh viễn {{count}} key",
   "Deleted {{count}} keys.": "Đã xoá {{count}} key.",
+  "OpenAI-compatible endpoint (extraction only)": "Endpoint OpenAI-compatible (chỉ trích xuất)",
+  "Paper extraction (AI Knowledge) only: a model on your machine (LM Studio, Ollama, vLLM) or a service such as OpenRouter. Embeddings stay on Gemini. When no endpoint is ready, extraction falls back to Gemini.": "Chỉ dùng cho trích xuất bài báo (AI Knowledge): model chạy trên máy bạn (LM Studio, Ollama, vLLM) hoặc dịch vụ như OpenRouter. Embedding vẫn dùng Gemini. Khi không có endpoint nào sẵn sàng, trích xuất quay về Gemini.",
+  "Base URL": "Base URL",
+  "Model": "Model",
+  "e.g. LM Studio on my PC": "VD: LM Studio trên máy tôi",
+  "Add endpoint": "Thêm endpoint",
+  "Extraction runs on the endpoint in use": "Trích xuất đang chạy trên endpoint “Đang dùng”",
+  "Extraction uses Gemini now": "Trích xuất đang dùng Gemini",
+  "No endpoint yet. Extraction uses Gemini; add an endpoint to move it to your own model.": "Chưa có endpoint. Trích xuất đang dùng Gemini; thêm endpoint để chuyển sang model của bạn.",
 } as const;
 
 export const adminApiKeysEn = Object.fromEntries(

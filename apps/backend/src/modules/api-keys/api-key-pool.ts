@@ -3,7 +3,8 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { decryptAiKey } from "../user-ai/user-ai.crypto.js";
 
-export type ApiKeyProvider = "GEMINI" | "OPENALEX";
+/** OPENAI_COMPATIBLE: an OpenAI-compatible endpoint (base URL + model) used only for paper extraction; it has no env key. */
+export type ApiKeyProvider = "GEMINI" | "OPENALEX" | "OPENAI_COMPATIBLE";
 
 /** Additional data bound into the encryption of a pooled key, so it cannot be swapped with another row's key. */
 export const apiKeyScope = (id: string) => `api-key:${id}`;
@@ -22,6 +23,14 @@ export interface ApiKeyFailure {
 export interface SelectedApiKey {
   id: string | null;
   secret: string;
+  /** OPENAI_COMPATIBLE only. */
+  endpoint?: ApiKeyEndpoint;
+}
+
+/** Where an OPENAI_COMPATIBLE key is sent. */
+export interface ApiKeyEndpoint {
+  baseUrl: string;
+  model: string;
 }
 
 /**
@@ -37,6 +46,7 @@ interface PoolEntry {
   purpose: KeyPurpose;
   cooldownUntil: number;
   invalid: boolean;
+  endpoint?: ApiKeyEndpoint;
   readonly secret: string;
 }
 
@@ -77,11 +87,12 @@ export function apiKeyPoolSpreads(): boolean {
 const ENV_ID = (provider: ApiKeyProvider) => `env:${provider}`;
 
 function envKey(provider: ApiKeyProvider): string {
+  if (provider === "OPENAI_COMPATIBLE") return "";
   const value = provider === "GEMINI" ? env.GEMINI_API_KEY : env.OPENALEX_API_KEY;
   return value && value !== "mock-gemini-key" ? value : "";
 }
 
-function toEntry(row: { id: string; priority: number; purpose?: string | null; encryptedKey: string; cooldownUntil: Date | null; invalidAt: Date | null }): PoolEntry {
+function toEntry(row: { id: string; priority: number; purpose?: string | null; baseUrl?: string | null; model?: string | null; encryptedKey: string; cooldownUntil: Date | null; invalidAt: Date | null }): PoolEntry {
   let decrypted: string | undefined;
   return {
     id: row.id,
@@ -89,6 +100,7 @@ function toEntry(row: { id: string; priority: number; purpose?: string | null; e
     purpose: row.purpose === "GENERATE" || row.purpose === "EMBED" ? row.purpose : "ALL",
     cooldownUntil: row.cooldownUntil?.getTime() ?? 0,
     invalid: row.invalidAt !== null,
+    ...(row.baseUrl && row.model ? { endpoint: { baseUrl: row.baseUrl, model: row.model } } : {}),
     // Decrypted lazily, only when a call actually uses the key.
     get secret() { return (decrypted ??= decryptAiKey(row.encryptedKey, apiKeyScope(row.id))); },
   };
@@ -116,15 +128,19 @@ export async function refreshApiKeys(force = false): Promise<void> {
       const rows = await getPrisma().platformApiKey.findMany({
         where: { isEnabled: true },
         orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
-        select: { id: true, provider: true, priority: true, purpose: true, encryptedKey: true, cooldownUntil: true, invalidAt: true, updatedAt: true },
+        select: { id: true, provider: true, priority: true, purpose: true, baseUrl: true, model: true, encryptedKey: true, cooldownUntil: true, invalidAt: true, updatedAt: true },
       });
       reconcileLocalMarks(rows);
-      const entries: Record<ApiKeyProvider, PoolEntry[]> = { GEMINI: [], OPENALEX: [] };
-      for (const row of rows) if (row.provider === "GEMINI" || row.provider === "OPENALEX") entries[row.provider].push(toEntry(row));
+      const entries: Record<ApiKeyProvider, PoolEntry[]> = { GEMINI: [], OPENALEX: [], OPENAI_COMPATIBLE: [] };
+      for (const row of rows) {
+        if (row.provider === "GEMINI" || row.provider === "OPENALEX") entries[row.provider].push(toEntry(row));
+        // An endpoint key without its base URL or model cannot be called (the database constraint prevents it anyway).
+        else if (row.provider === "OPENAI_COMPATIBLE" && row.baseUrl && row.model) entries.OPENAI_COMPATIBLE.push(toEntry(row));
+      }
       snapshot = { entries, loadedAt: Date.now() };
     } catch (error) {
       logger.warn({ err: error }, "could not load the platform API key pool; using the previous pool or env keys");
-      snapshot = { entries: snapshot?.entries ?? { GEMINI: [], OPENALEX: [] }, loadedAt: Date.now() };
+      snapshot = { entries: snapshot?.entries ?? { GEMINI: [], OPENALEX: [], OPENAI_COMPATIBLE: [] }, loadedAt: Date.now() };
     } finally {
       inFlight = null;
     }
@@ -196,7 +212,7 @@ function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Dat
       const start = position % ready.length;
       ready = [...ready.slice(start), ...ready.slice(0, start)];
     }
-    for (const entry of ready) out.push({ id: entry.id, get secret() { return entry.secret; } });
+    for (const entry of ready) out.push({ id: entry.id, get secret() { return entry.secret; }, ...(entry.endpoint ? { endpoint: entry.endpoint } : {}) });
   });
   const fallback = envKey(provider);
   if (fallback && cooldownOf(ENV_ID(provider)) <= now && !localInvalid.has(ENV_ID(provider))) out.push({ id: null, secret: fallback });
@@ -215,7 +231,15 @@ export function currentApiKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose)
   if (fallback) return { id: null, secret: fallback };
   const entries = poolFor(provider, purpose).flat().filter((entry) => !entry.invalid && !localInvalid.has(entry.id));
   const soonest = entries.sort((a, b) => cooldownOf(a.id, a) - cooldownOf(b.id, b))[0];
-  return soonest ? { id: soonest.id, get secret() { return soonest.secret; } } : null;
+  return soonest ? { id: soonest.id, get secret() { return soonest.secret; }, ...(soonest.endpoint ? { endpoint: soonest.endpoint } : {}) } : null;
+}
+
+/**
+ * The usable keys of the provider in the order calls try them, without the env key. For callers that pick a key
+ * themselves (paper extraction picks an OPENAI_COMPATIBLE endpoint per paper). Call `refreshApiKeys()` first.
+ */
+export function readyApiKeys(provider: ApiKeyProvider): SelectedApiKey[] {
+  return candidates(provider).filter((key) => key.id !== null);
 }
 
 /** True when any key (pool or env) can be used for the provider; refreshes the pool first. */

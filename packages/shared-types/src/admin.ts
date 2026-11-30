@@ -531,7 +531,11 @@ export interface PlatformEmbeddingSettings {
 }
 
 /** Provider whose platform API keys an admin manages in the key pool. */
-export type PlatformApiKeyProvider = "GEMINI" | "OPENALEX";
+/**
+ * GEMINI and OPENALEX keys back those providers. OPENAI_COMPATIBLE is an OpenAI-compatible endpoint (a model running
+ * locally, OpenRouter, ...) with its own base URL and model, used only for paper extraction; embeddings stay on Gemini.
+ */
+export type PlatformApiKeyProvider = "GEMINI" | "OPENALEX" | "OPENAI_COMPATIBLE";
 
 /**
  * What a Gemini pool key serves. ALL: every call. GENERATE: LLM calls only (extraction, reports, chat).
@@ -555,6 +559,9 @@ export interface PlatformApiKey {
   /** Lower is tried first. */
   priority: number;
   purpose: PlatformApiKeyPurpose;
+  /** OPENAI_COMPATIBLE only: the endpoint and the model it serves; null for other providers. */
+  baseUrl: string | null;
+  model: string | null;
   isEnabled: boolean;
   status: PlatformApiKeyStatus;
   /** True for the key calls currently go to (the first usable key in priority order). */

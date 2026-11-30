@@ -6,15 +6,18 @@ import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { probeGeminiKey } from "../llm/gemini.client.js";
+import { personalGenerate } from "../user-ai/personal-ai.client.js";
+import { normalizeAiBaseUrl } from "../user-ai/provider-http.js";
 import { decryptAiKey, encryptAiKey } from "../user-ai/user-ai.crypto.js";
 import { classifyGeminiKeyError, classifyOpenAlexKeyResponse } from "./api-key-errors.js";
-import { apiKeyScope, invalidateApiKeys } from "./api-key-pool.js";
+import { apiKeyScope, invalidateApiKeys, type ApiKeyEndpoint } from "./api-key-pool.js";
+import { classifyEndpointError } from "./extraction-ai.js";
 import type { CreateApiKeyInput, ImportApiKeysInput, UpdateApiKeyInput } from "./api-key.schema.js";
 
 const REFRESH_PARALLELISM = 4;
 
 const MAX_KEYS_PER_PROVIDER = 300;
-const PROVIDERS: PlatformApiKeyProvider[] = ["GEMINI", "OPENALEX"];
+const PROVIDERS: PlatformApiKeyProvider[] = ["GEMINI", "OPENALEX", "OPENAI_COMPATIBLE"];
 
 type Row = Awaited<ReturnType<ReturnType<typeof getPrisma>["platformApiKey"]["findMany"]>>[number];
 
@@ -51,6 +54,8 @@ function present(row: Row, inUse: Set<string>, now: number): PlatformApiKey {
     keyHint: row.keyHint,
     priority: row.priority,
     purpose: (row.purpose === "GENERATE" || row.purpose === "EMBED" ? row.purpose : "ALL") as PlatformApiKeyPurpose,
+    baseUrl: row.baseUrl,
+    model: row.model,
     isEnabled: row.isEnabled,
     status,
     inUse: inUse.has(row.id),
@@ -66,7 +71,7 @@ function present(row: Row, inUse: Set<string>, now: number): PlatformApiKey {
 }
 
 const hint = (secret: string) => secret.slice(-4);
-const envKeyFor = (provider: PlatformApiKeyProvider) => provider === "GEMINI"
+const envKeyFor = (provider: PlatformApiKeyProvider) => provider === "OPENAI_COMPATIBLE" ? "" : provider === "GEMINI"
   ? (env.GEMINI_API_KEY && env.GEMINI_API_KEY !== "mock-gemini-key" ? env.GEMINI_API_KEY : "")
   : (env.OPENALEX_API_KEY ?? "");
 
@@ -91,6 +96,8 @@ async function presentOne(row: Row): Promise<PlatformApiKey> {
 
 /** A key already in the pool for the provider, compared on the decrypted secret (pools are small). */
 async function assertNotDuplicate(provider: PlatformApiKeyProvider, secret: string, exceptId?: string) {
+  // Local gateways often take any placeholder key, so several endpoints may share one.
+  if (provider === "OPENAI_COMPATIBLE") return;
   const rows = await getPrisma().platformApiKey.findMany({ where: { provider, keyHint: hint(secret) }, select: { id: true, encryptedKey: true } });
   for (const row of rows) {
     if (row.id === exceptId) continue;
@@ -101,7 +108,19 @@ async function assertNotDuplicate(provider: PlatformApiKeyProvider, secret: stri
 }
 
 /** Calls the provider with the key once; returns null when it works, else the provider's reason. */
-async function probe(provider: PlatformApiKeyProvider, secret: string): Promise<{ failure: ReturnType<typeof classifyGeminiKeyError>; message: string } | null> {
+async function probe(provider: PlatformApiKeyProvider, secret: string, endpoint?: ApiKeyEndpoint | null): Promise<{ failure: ReturnType<typeof classifyGeminiKeyError>; message: string } | null> {
+  if (provider === "OPENAI_COMPATIBLE") {
+    if (!endpoint) return { failure: { kind: "INVALID", reason: "The endpoint has no base URL or model" }, message: "The endpoint has no base URL or model" };
+    try {
+      // One tiny completion proves the URL, the key and the model together.
+      await personalGenerate({ id: "probe", userId: "platform-extraction", provider: "openai-compatible", baseUrl: endpoint.baseUrl, model: endpoint.model, apiKey: secret, cacheNamespace: "probe" },
+        "Reply with OK.", { temperature: 0, maxOutputTokens: 16 });
+      return null;
+    } catch (error) {
+      const failure = classifyEndpointError(error);
+      return { failure, message: failure?.reason ?? `Endpoint test call failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300) };
+    }
+  }
   if (provider === "GEMINI") {
     try {
       await probeGeminiKey(secret);
@@ -129,6 +148,9 @@ async function probe(provider: PlatformApiKeyProvider, secret: string): Promise<
     return { failure: null, message: `OpenAlex test call failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300) };
   }
 }
+
+const endpointOf = (row: { baseUrl: string | null; model: string | null }): ApiKeyEndpoint | null =>
+  row.baseUrl && row.model ? { baseUrl: row.baseUrl, model: row.model } : null;
 
 /** Stores a test result: success clears the key's errors; a key rejection takes it out of rotation like a live call. */
 async function recordProbe(id: string, result: Awaited<ReturnType<typeof probe>>) {
@@ -169,13 +191,14 @@ export const apiKeyService = {
       throw AppError.badRequest(`You can save up to ${MAX_KEYS_PER_PROVIDER} keys per provider`);
     }
     await assertNotDuplicate(input.provider, input.apiKey);
+    const endpoint = input.provider === "OPENAI_COMPATIBLE" ? { baseUrl: normalizeAiBaseUrl(input.baseUrl!, "openai-compatible"), model: input.model! } : null;
     // The id is fixed before encrypting, because the key is bound to it.
     const id = crypto.randomUUID();
     await getPrisma().platformApiKey.create({
-      data: { id, provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey), createdById: adminId },
+      data: { id, provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, ...(endpoint ?? {}), encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey), createdById: adminId },
     });
-    await auditService.log("platform_api_key.created", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose } });
-    const result = await probe(input.provider, input.apiKey);
+    await auditService.log("platform_api_key.created", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, ...(endpoint ?? {}) } });
+    const result = await probe(input.provider, input.apiKey, endpoint);
     const row = await recordProbe(id, result);
     invalidateApiKeys();
     return { ok: !result, message: result?.message ?? "The provider accepted the key.", key: await presentOne(row) };
@@ -220,6 +243,10 @@ export const apiKeyService = {
     const provider = row.provider as PlatformApiKeyProvider;
     if (input.apiKey) await assertNotDuplicate(provider, input.apiKey, id);
     if (input.purpose && input.purpose !== "ALL" && provider !== "GEMINI") throw AppError.badRequest("Only Gemini keys can be reserved for generation or embeddings");
+    if ((input.baseUrl || input.model) && provider !== "OPENAI_COMPATIBLE") throw AppError.badRequest("Only an OpenAI-compatible endpoint has a base URL and a model");
+    const baseUrl = input.baseUrl ? normalizeAiBaseUrl(input.baseUrl, "openai-compatible") : undefined;
+    // A new endpoint or model deserves a fresh chance, like a replaced key.
+    const endpointChanged = (baseUrl !== undefined && baseUrl !== row.baseUrl) || (input.model !== undefined && input.model !== row.model);
     const updated = await getPrisma().platformApiKey.update({
       where: { id },
       data: {
@@ -227,6 +254,9 @@ export const apiKeyService = {
         priority: input.priority,
         isEnabled: input.isEnabled,
         purpose: input.purpose,
+        baseUrl,
+        model: input.model,
+        ...(endpointChanged ? { invalidAt: null, cooldownUntil: null, lastError: null, lastErrorAt: null } : {}),
         ...(input.apiKey ? {
           encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey),
           invalidAt: null, cooldownUntil: null, lastError: null, lastErrorAt: null, successCount: 0, failureCount: 0, lastUsedAt: null,
@@ -236,14 +266,14 @@ export const apiKeyService = {
       },
     });
     invalidateApiKeys();
-    await auditService.log("platform_api_key.updated", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { label: input.label, priority: input.priority, isEnabled: input.isEnabled, purpose: input.purpose, keyReplaced: Boolean(input.apiKey) } });
+    await auditService.log("platform_api_key.updated", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { label: input.label, priority: input.priority, isEnabled: input.isEnabled, purpose: input.purpose, baseUrl, model: input.model, keyReplaced: Boolean(input.apiKey) } });
     return presentOne(updated);
   },
 
   /** Calls the provider with the key; success puts an invalid or cooling-down key back into rotation. */
   async test(adminId: string, id: string): Promise<PlatformApiKeyTestResult> {
     const row = await existing(id);
-    const result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)));
+    const result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)), endpointOf(row));
     const updated = await recordProbe(id, result);
     invalidateApiKeys();
     await auditService.log("platform_api_key.tested", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { ok: !result } });
@@ -264,7 +294,7 @@ export const apiKeyService = {
         const row = rows[next++]!;
         let result: Awaited<ReturnType<typeof probe>>;
         try {
-          result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)));
+          result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)), endpointOf(row));
         } catch (error) {
           result = { failure: null, message: `Could not test the key: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300) };
         }
