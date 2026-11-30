@@ -96,5 +96,9 @@ describe("isProviderWideError", () => {
     expect(isProviderWideError(new AiProviderHttpError(429, 5_000))).toBe(false);
     expect(isProviderWideError(new AiProviderHttpError(503))).toBe(false);
     expect(isProviderWideError(new Error("bad pdf"))).toBe(false);
+    // Gemini SDK errors after every pooled key was rejected
+    expect(isProviderWideError(Object.assign(new Error("Access requires an eligible paid billing account"), { status: 403 }))).toBe(true);
+    expect(isProviderWideError(Object.assign(new Error("API key not valid"), { status: 401 }))).toBe(true);
+    expect(isProviderWideError(Object.assign(new Error("overloaded"), { status: 503 }))).toBe(false);
   });
 });
