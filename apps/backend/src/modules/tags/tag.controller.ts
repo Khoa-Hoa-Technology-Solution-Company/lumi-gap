@@ -1,8 +1,9 @@
 import type { Request, Response } from "express";
 import type {
-  AcceptTagSuggestionInput, AddTagPapersInput, CreateTagInput, CreateTagsFromTaxonomyInput, ListTagPapersQuery,
+  AcceptTagSuggestionInput, AddTagPapersInput, DeleteTagPermanentlyInput, CreateTagInput, CreateTagsFromTaxonomyInput, ListTagPapersQuery,
   ListTagSuggestionsQuery, ListTagsQuery, MergeTagSuggestionInput, ReplaceRulesInput, UpdateTagInput,
 } from "./dto/tag.schema.js";
+import { tagDeleteService } from "./tag-delete.service.js";
 import { tagSuggestionService } from "./tag-suggestion.service.js";
 import { tagAssignmentService } from "./tag-assignment.service.js";
 import { tagService } from "./tag.service.js";
@@ -61,6 +62,14 @@ export const tagController = {
 
   async archive(req: Request<{ id: string }>, res: Response) {
     res.json({ success: true, data: await tagService.archive(req.params.id) });
+  },
+
+  async deleteImpact(req: Request<{ id: string }>, res: Response) {
+    res.json({ success: true, data: await tagDeleteService.impact(req.params.id) });
+  },
+
+  async deletePermanently(req: Request<{ id: string }, unknown, DeleteTagPermanentlyInput>, res: Response) {
+    res.json({ success: true, data: await tagDeleteService.deletePermanently(req.user?.sub, req.params.id, req.body.confirmName) });
   },
 
   async preview(req: Request<{ id: string }>, res: Response) {

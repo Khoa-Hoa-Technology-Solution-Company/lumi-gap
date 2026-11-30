@@ -329,3 +329,36 @@ export interface TagSuggestionList {
   /** The settings the generator ran with (TAG_SUGGEST_*). */
   settings: { fieldIds: string[]; minPapers: number; max: number };
 }
+
+/** Why a tag cannot be deleted permanently right now. */
+export type TagDeleteBlocker = "NOT_ARCHIVED" | "LIVE_CAMPAIGN" | "LIVE_BACKFILL";
+
+/**
+ * What permanently deleting a tag would remove or change. GET /admin/tags/:id/delete-impact.
+ * Deleting is only allowed for an archived tag with no blockers; archiving stays the reversible option.
+ */
+export interface TagDeleteImpact {
+  tag: { id: string; name: string; slug: string; status: TagStatus };
+  /** Rows removed from paper_tags, by source (blocked rows included). */
+  papers: { rule: number; embedding: number; manual: number; blocked: number };
+  rules: number;
+  /** Ingest campaigns planned from this tag; finished ones only lose the link. */
+  campaigns: { live: number; total: number };
+  /** Daily topic watches following this tag; deleted with it. */
+  watches: { enabled: number; total: number };
+  /** On-demand OpenAlex imports for this tag; finished ones are deleted with it. */
+  backfillRuns: { live: number; total: number };
+  /** Accepted suggestions that created or were merged into this tag; they go back to pending. */
+  suggestions: number;
+  blockers: TagDeleteBlocker[];
+  canDelete: boolean;
+}
+
+export interface TagDeleteResult {
+  id: string;
+  name: string;
+  removedPaperTags: number;
+  removedWatches: number;
+  removedBackfillRuns: number;
+  reopenedSuggestions: number;
+}

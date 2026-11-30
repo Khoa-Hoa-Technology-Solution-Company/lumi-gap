@@ -7,6 +7,8 @@ import type {
   TagApplyJob,
   TagCampaign,
   TagCampaignPreflight,
+  TagDeleteImpact,
+  TagDeleteResult,
   TagDetail,
   TagFromTaxonomyResult,
   TagPreview,
@@ -171,6 +173,14 @@ export const tagsApi = {
   async archive(id: string): Promise<unknown> {
     const res = await api.delete(API_ROUTES.admin.tags.tag(id));
     return res.data.data;
+  },
+  async deleteImpact(id: string): Promise<TagDeleteImpact> {
+    const res = await api.get(API_ROUTES.admin.tags.deleteImpact(id));
+    return res.data.data as TagDeleteImpact;
+  },
+  async deletePermanently(id: string, confirmName: string): Promise<TagDeleteResult> {
+    const res = await api.delete(API_ROUTES.admin.tags.permanent(id), { data: { confirmName } });
+    return res.data.data as TagDeleteResult;
   },
   async preview(id: string): Promise<TagPreview> {
     const res = await api.get(API_ROUTES.admin.tags.preview(id));
