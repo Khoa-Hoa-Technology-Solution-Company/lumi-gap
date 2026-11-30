@@ -1,3 +1,4 @@
+import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -35,7 +36,10 @@ export interface RunPaperAnalysisResult {
 export function isProviderWideError(error: unknown): boolean {
   if (error instanceof LlmQuotaError) return true;
   if (error instanceof AiProviderHttpError) return error.nonRetryable || [401, 403, 404].includes(error.status);
-  return false;
+  // A Gemini SDK error (generation or embeddings) that still says 401/403 after the key pool tried every key: no key
+  // can serve the call (billing, region, revoked key). Our own AppErrors carry `statusCode`, not `status`.
+  const status = (error as { status?: unknown } | null)?.status;
+  return !(error instanceof AppError) && (status === 401 || status === 403);
 }
 
 export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<RunPaperAnalysisResult> {

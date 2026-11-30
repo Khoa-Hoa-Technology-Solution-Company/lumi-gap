@@ -1,3 +1,4 @@
+import { backlogTriggerMessage } from "@/features/admin/api/admin.api";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -78,11 +79,7 @@ export function AdminCorpusValidationPage() {
   const handleTriggerEmbedding = async () => {
     try {
       const res = await embedMutation.mutateAsync();
-      toast.success(
-        isVi
-          ? `Đã đưa tác vụ tạo vector vào hàng đợi (Job #${res.jobId}).`
-          : `Batch embedding queued (Job #${res.jobId}).`,
-      );
+      toast.success(backlogTriggerMessage(res, { vi: "Tác vụ tạo vector", en: "Batch embedding" }, isVi));
     } catch {
       toast.error(isVi ? "Không thể kích hoạt tạo vector embedding." : "Failed to trigger batch embedding.");
     }

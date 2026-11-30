@@ -123,12 +123,15 @@ export const adminApi = {
       totalPapers: number;
       embeddedPapers: number;
       pendingPapers: number;
+      /** A paper embedding run is going now. */
       isEmbeddingActive?: boolean;
+      /** When the next waiting run (a retry or continuation) is due; "Run now" starts it at once. */
+      nextRunAt?: string | null;
     };
   },
   async triggerEmbedding() {
     const res = await api.post(API_ROUTES.admin.triggerEmbed);
-    return res.data.data as { jobId: string; status: string };
+    return res.data.data as BacklogTriggerResult;
   },
   async listOpenAlexCampaigns() {
     const res = await api.get(API_ROUTES.admin.openAlexIngestCampaigns);
@@ -200,3 +203,16 @@ export const adminApi = {
     return res.data.data as AdminApiProviderSettingItem;
   },
 };
+
+/** What "run now" did: queued a new run, started one waiting for its delay, or found one already running. */
+export interface BacklogTriggerResult {
+  jobId: string;
+  status: "queued" | "started" | "running";
+}
+
+/** Toast text for a "run now" result. */
+export function backlogTriggerMessage(result: BacklogTriggerResult, what: { vi: string; en: string }, isVi: boolean): string {
+  if (result.status === "running") return isVi ? `${what.vi} đang chạy (Job #${result.jobId}); không cần bấm lại.` : `${what.en} is already running (Job #${result.jobId}).`;
+  if (result.status === "started") return isVi ? `Đã cho ${what.vi.toLowerCase()} đang chờ chạy ngay (Job #${result.jobId}).` : `Started the waiting ${what.en.toLowerCase()} now (Job #${result.jobId}).`;
+  return isVi ? `Đã đưa ${what.vi.toLowerCase()} vào hàng đợi (Job #${result.jobId}).` : `${what.en} queued (Job #${result.jobId}).`;
+}

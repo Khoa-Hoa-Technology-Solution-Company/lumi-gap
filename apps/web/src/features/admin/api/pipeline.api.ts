@@ -1,3 +1,4 @@
+import type { BacklogTriggerResult } from "./admin.api";
 import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants/api";
 
@@ -110,7 +111,7 @@ export async function getPipelineStatus(): Promise<PipelineStatusResponse> {
 }
 
 /** Queues an AI knowledge extraction run now; the worker keeps draining the backlog until it is empty or out of quota. */
-export async function triggerPaperAnalysis(): Promise<{ jobId: string; status: string }> {
-  const res = await api.post<{ data: { jobId: string; status: string } }>(API_ROUTES.admin.triggerPaperAnalysis);
+export async function triggerPaperAnalysis(): Promise<BacklogTriggerResult> {
+  const res = await api.post<{ data: BacklogTriggerResult }>(API_ROUTES.admin.triggerPaperAnalysis);
   return res.data.data;
 }
