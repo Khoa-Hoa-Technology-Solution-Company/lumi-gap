@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  keywordFindMany: vi.fn(),
+  createMany: vi.fn(),
+  indexPaper: vi.fn(),
+  env: {
+    PAPER_ANALYSIS_BATCH_SIZE: 10,
+    PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: 10,
+    PAPER_ANALYSIS_CONCURRENCY: 2,
+    PAPER_ANALYSIS_MAX_RUN_MINUTES: 20,
+  },
+}));
+
+vi.mock("../../../config/env.js", () => ({ env: m.env }));
+vi.mock("../../../infrastructure/logger.js", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
+vi.mock("../../../infrastructure/database/database-id.js", () => ({ publicDatabaseId: (row: { id: string }) => row.id }));
+vi.mock("../../../infrastructure/database/prisma.js", () => ({
+  getPrisma: () => ({
+    paper: { findMany: m.findMany },
+    paperKeyword: { findMany: m.keywordFindMany, createMany: m.createMany },
+  }),
+}));
+vi.mock("../../knowledge/knowledge.ingest.js", () => ({ indexPaper: m.indexPaper }));
+vi.mock("../../knowledge/knowledge.text.js", () => ({ RAG_INDEX_VERSION: "test" }));
+
+import { LlmQuotaError } from "../../llm/gemini.client.js";
+import { AiProviderHttpError } from "../../user-ai/provider-http.js";
+import { isProviderWideError, runPaperAnalysis } from "../paper-analysis.service.js";
+
+const paper = (id: string) => ({ id, title: `Paper ${id}`, abstractText: "An abstract.", pdfPath: null, openAccessUrl: null });
+
+describe("runPaperAnalysis", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.keywordFindMany.mockResolvedValue([]);
+    m.createMany.mockResolvedValue({ count: 0 });
+    m.indexPaper.mockResolvedValue({ keyTerms: [] });
+  });
+
+  it("indexes every candidate and reports the paper budget when it is used up", async () => {
+    m.findMany.mockResolvedValueOnce(Array.from({ length: 10 }, (_, i) => paper(String(i))));
+    const result = await runPaperAnalysis();
+    expect(m.indexPaper).toHaveBeenCalledTimes(10);
+    expect(result).toMatchObject({ analyzed: 10, failed: 0, stoppedBy: "paper-budget" });
+  });
+
+  it("ends a backlog run without throwing when the quota is used up, instead of failing every paper", async () => {
+    m.findMany.mockResolvedValueOnce(Array.from({ length: 10 }, (_, i) => paper(String(i))));
+    m.indexPaper.mockRejectedValue(new LlmQuotaError("quota"));
+    const result = await runPaperAnalysis();
+    expect(m.indexPaper.mock.calls.length).toBeLessThanOrEqual(2); // only the papers already in flight
+    expect(result).toMatchObject({ stoppedBy: "provider", providerError: "quota" });
+  });
+
+  it("still throws for a targeted job so BullMQ retries it", async () => {
+    m.findMany.mockResolvedValueOnce([paper("a")]);
+    m.indexPaper.mockRejectedValue(new LlmQuotaError("quota"));
+    await expect(runPaperAnalysis({ paperIds: ["a"] })).rejects.toBeInstanceOf(LlmQuotaError);
+  });
+
+  it("stops starting new papers once the time budget is spent", async () => {
+    vi.useFakeTimers();
+    try {
+      m.findMany.mockResolvedValue(Array.from({ length: 10 }, (_, i) => paper(String(i))));
+      m.indexPaper.mockImplementation(async () => { vi.advanceTimersByTime(11 * 60_000); return { keyTerms: [] }; });
+      const result = await runPaperAnalysis();
+      expect(result.stoppedBy).toBe("time-budget");
+      expect(result.analyzed).toBeLessThan(10);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("isProviderWideError", () => {
+  it("treats quota and key/endpoint rejections as provider-wide, other failures as per paper", () => {
+    expect(isProviderWideError(new LlmQuotaError("quota"))).toBe(true);
+    expect(isProviderWideError(new AiProviderHttpError(401))).toBe(true);
+    expect(isProviderWideError(new AiProviderHttpError(404))).toBe(true);
+    expect(isProviderWideError(new AiProviderHttpError(429))).toBe(true);
+    expect(isProviderWideError(new AiProviderHttpError(429, 5_000))).toBe(false);
+    expect(isProviderWideError(new AiProviderHttpError(503))).toBe(false);
+    expect(isProviderWideError(new Error("bad pdf"))).toBe(false);
+  });
+});
