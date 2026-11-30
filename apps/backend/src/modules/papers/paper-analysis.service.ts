@@ -67,7 +67,7 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
         return;
       }
       // The LLM part may go to an OpenAI-compatible endpoint from the key pool; embeddings stay on Gemini.
-      const aiAnalysis = await withExtractionAi(() => indexPaper(paper.id, Boolean(job.force))) as { keyTerms?: string[] };
+      const aiAnalysis = await indexPaper(paper.id, Boolean(job.force), withExtractionAi) as { keyTerms?: string[] };
       const mergedKeywords = mergeAiKeyTerms(
         paper.keywords.map((keyword) => ({
           keywordName: keyword.keywordName,

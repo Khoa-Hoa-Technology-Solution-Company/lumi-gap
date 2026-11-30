@@ -13,6 +13,8 @@ import { chunkPages, digest, normalizeText, RAG_INDEX_VERSION, RELATION_KINDS, s
 import { loadPaperSource } from "./knowledge.source.js";
 import type { GroundedRelation } from "./knowledge.types.js";
 
+const PASSAGE_BATCH_SIZE = 8;
+
 /**
  * How long a "processing" paper belongs to the run that claimed it. The run renews it after every passage batch, so
  * only a run that died (worker restart, crash) lets it lapse; then another run may take the paper over.
@@ -27,7 +29,11 @@ export class PaperIndexBusyError extends Error {
   }
 }
 
-export async function indexPaper(paperId: string, force = false) {
+export async function indexPaper(
+  paperId: string,
+  force = false,
+  runExtraction: <T>(operation: () => Promise<T>) => Promise<T> = (operation) => operation(),
+) {
   const prisma = getPrisma();
   const paper = await prisma.paper.findUniqueOrThrow({ where: { id: paperId } });
   if (paper.dataStatus !== "active") throw new Error("Only approved active papers can be indexed in the shared corpus");
@@ -45,48 +51,60 @@ export async function indexPaper(paperId: string, force = false) {
       update: { sourceHash, indexingToken, status: "processing", errorMessage: null },
     });
   });
+  const renewLease = async () => {
+    const heartbeat = await prisma.paperDocument.updateMany({ where: { id: document.id, indexingToken, status: "processing" }, data: { updatedAt: new Date() } });
+    if (!heartbeat.count) throw new Error("Paper index lease was superseded by a source update or another job");
+  };
   try {
     const source = await loadPaperSource(paper);
     const chunks = chunkPages(source.pages, env.RAG_CHUNK_CHARS, env.RAG_MAX_CHUNKS);
     const contentHash = digest(JSON.stringify(chunks.map((chunk) => [chunk.pageNumber, chunk.text])));
-    const analyses: PaperAnalysisContent[] = [];
-    const relations: GroundedRelation[] = [];
-    const vectors: number[][] = [];
     const provider = getEmbeddingProvider();
     if (provider.dimensions !== 768) throw new Error("RAG requires a 768-dimensional embedding provider");
-    for (let offset = 0; offset < chunks.length; offset += 8) {
-      const batch = chunks.slice(offset, offset + 8);
-      const result = await cachedGenerateJSON<{ analysis: PaperAnalysisContent; relations: GroundedRelation[] }>({
-        task: "extract", promptVersion: `${RAG_INDEX_VERSION}-questions-v2`,
-        keyParts: { paperId, contentHash, positions: batch.map((chunk) => chunk.position) },
-        model: aiModel(),
-        prompt: [
-          `Paper title: ${sanitizeForPrompt(paper.title)}`,
-          `Source coverage: ${source.sourceKind}`,
-          "Extract summary, researchQuestions[], methods, dataset, findings[], limitations[], contributions[], futureWork[], keyTerms[] from ONLY the passages. Research questions must be explicitly stated by the source, never inferred. Missing scalars=null, missing lists=[].",
-          `Return JSON {analysis: {...}, relations: [{kind, name, quote, chunkPosition}]}. Allowed kinds: ${RELATION_KINDS.join(", ")}.`,
-          "Every relation must have an exact verbatim quote (12-1000 characters) from its chunk. Do not infer results, missing experiments, or future work. Entity name is a concise label for the quoted fact. Max 24 relations.",
-          ...batch.map((chunk) => `<<<PASSAGE_${chunk.position} page=${chunk.pageNumber ?? "abstract"}>>>\n${sanitizeForPrompt(chunk.text)}\n<<<END_PASSAGE_${chunk.position}>>>`),
-        ].join("\n\n"),
-        validate: (raw) => {
-          if (!raw || typeof raw !== "object") throw new UnusableExtractionOutputError("Invalid knowledge extraction output");
-          const output = raw as { analysis?: unknown; relations?: unknown };
-          // Some models put the fields at the top level instead of under `analysis`.
-          const analysis = sanitizePaperAnalysis(output.analysis ?? output);
-          if (isEmptyPaperAnalysis(analysis)) {
-            logger.warn({ paperId, positions: batch.map((chunk) => chunk.position), raw: JSON.stringify(raw).slice(0, 2000) }, "knowledge extraction output had no usable fields");
-            throw new UnusableExtractionOutputError("Knowledge extraction returned no content");
-          }
-          return { analysis, relations: validateRelations(output.relations, batch) };
-        },
-        options: { system: `Extract grounded scientific knowledge. ${UNTRUSTED_DATA_PREAMBLE}`, temperature: 0, maxOutputTokens: Math.max(env.PAPER_ANALYSIS_MAX_OUTPUT_TOKENS, 4096) },
-      });
-      analyses.push(result.analysis); relations.push(...result.relations);
+    const { analyses, relations } = await runExtraction(async () => {
+      const analyses: PaperAnalysisContent[] = [];
+      const relations: GroundedRelation[] = [];
+      for (let offset = 0; offset < chunks.length; offset += PASSAGE_BATCH_SIZE) {
+        await renewLease();
+        const batch = chunks.slice(offset, offset + PASSAGE_BATCH_SIZE);
+        const result = await cachedGenerateJSON<{ analysis: PaperAnalysisContent; relations: GroundedRelation[] }>({
+          task: "extract", promptVersion: `${RAG_INDEX_VERSION}-questions-v2`,
+          keyParts: { paperId, contentHash, positions: batch.map((chunk) => chunk.position) },
+          model: aiModel(),
+          prompt: [
+            `Paper title: ${sanitizeForPrompt(paper.title)}`,
+            `Source coverage: ${source.sourceKind}`,
+            "Extract summary, researchQuestions[], methods, dataset, findings[], limitations[], contributions[], futureWork[], keyTerms[] from ONLY the passages. Research questions must be explicitly stated by the source, never inferred. Missing scalars=null, missing lists=[].",
+            `Return JSON {analysis: {...}, relations: [{kind, name, quote, chunkPosition}]}. Allowed kinds: ${RELATION_KINDS.join(", ")}.`,
+            "Every relation must have an exact verbatim quote (12-1000 characters) from its chunk. Do not infer results, missing experiments, or future work. Entity name is a concise label for the quoted fact. Max 24 relations.",
+            ...batch.map((chunk) => `<<<PASSAGE_${chunk.position} page=${chunk.pageNumber ?? "abstract"}>>>\n${sanitizeForPrompt(chunk.text)}\n<<<END_PASSAGE_${chunk.position}>>>`),
+          ].join("\n\n"),
+          validate: (raw) => {
+            if (!raw || typeof raw !== "object") throw new UnusableExtractionOutputError("Invalid knowledge extraction output");
+            const output = raw as { analysis?: unknown; relations?: unknown };
+            // Some models put the fields at the top level instead of under `analysis`.
+            const analysis = sanitizePaperAnalysis(output.analysis ?? output);
+            if (isEmptyPaperAnalysis(analysis)) {
+              logger.warn({ paperId, positions: batch.map((chunk) => chunk.position), raw: JSON.stringify(raw).slice(0, 2000) }, "knowledge extraction output had no usable fields");
+              throw new UnusableExtractionOutputError("Knowledge extraction returned no content");
+            }
+            return { analysis, relations: validateRelations(output.relations, batch) };
+          },
+          options: { system: `Extract grounded scientific knowledge. ${UNTRUSTED_DATA_PREAMBLE}`, temperature: 0, maxOutputTokens: Math.max(env.PAPER_ANALYSIS_MAX_OUTPUT_TOKENS, 4096) },
+        });
+        analyses.push(result.analysis);
+        relations.push(...result.relations);
+      }
+      return { analyses, relations };
+    });
+
+    const vectors: number[][] = [];
+    for (let offset = 0; offset < chunks.length; offset += PASSAGE_BATCH_SIZE) {
+      const batch = chunks.slice(offset, offset + PASSAGE_BATCH_SIZE);
+      await renewLease();
       const embedded = await provider.embedBatch(batch.map((chunk) => chunk.text));
       if (embedded.length !== batch.length || embedded.some((vector) => !isUsableSearchVector(vector))) throw new Error("Invalid passage embeddings");
       vectors.push(...embedded);
-      const heartbeat = await prisma.paperDocument.updateMany({ where: { id: document.id, indexingToken, status: "processing" }, data: { updatedAt: new Date() } });
-      if (!heartbeat.count) throw new Error("Paper index lease was superseded by a source update or another job");
     }
     const merged = mergeAnalyses(analyses);
     const aiAnalysis = { ...withAnalysisMetadata(merged), sourceKind: source.sourceKind, contentHash, analysisPromptVersion: `${RAG_INDEX_VERSION}-questions-v2`, warnings: source.warnings };

@@ -52,12 +52,12 @@ function runtimeFor(key: SelectedApiKey): PersonalAiRuntime {
 }
 
 /**
- * Runs one paper's extraction on an OPENAI_COMPATIBLE endpoint from the key pool, when there is one:
+ * Runs the LLM extraction stage on an OPENAI_COMPATIBLE endpoint from the key pool, when there is one:
  * - a user's own AI connection (a job they started) still wins;
  * - endpoints are tried by priority; one that rejects the key, is missing the model or cannot be reached is taken out
  *   of rotation (like any pool key) and the paper is retried on the next one;
  * - with no usable endpoint, the paper runs as before (platform AI connection or the Gemini key pool).
- * Only the LLM calls move: embeddings inside `operation` always use the Gemini key pool.
+ * The caller owns the indexing lease and runs embeddings separately.
  */
 export async function withExtractionAi<T>(operation: () => Promise<T>): Promise<T> {
   if (personalAiRuntime()) return operation();

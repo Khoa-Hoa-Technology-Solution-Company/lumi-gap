@@ -9,17 +9,21 @@ const mocks = vi.hoisted(() => {
     knowledgeEntity: { upsert: vi.fn() }, knowledgeRelation: { create: vi.fn() },
     $transaction: vi.fn(), $queryRaw: vi.fn(), $executeRaw: vi.fn(),
   };
-  return { db, paper, document, source: vi.fn(), llm: vi.fn(), embedBatch: vi.fn() };
+  return { db, paper, document, source: vi.fn(), llm: vi.fn(), embedBatch: vi.fn(), readyApiKeys: vi.fn() };
 });
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.db }));
 // The partial env above has no LOG_LEVEL; the LLM routing modules import the logger.
 vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../../../config/env.js", () => ({ env: { RAG_CHUNK_CHARS: 2400, RAG_MAX_CHUNKS: 300, GEMINI_MODEL_FAST: "test", PAPER_ANALYSIS_MAX_OUTPUT_TOKENS: 4096 } }));
 vi.mock("../../embeddings/embedding.factory.js", () => ({ getEmbeddingProvider: () => ({ dimensions: 768, embedBatch: mocks.embedBatch }) }));
+vi.mock("../../api-keys/api-key-pool.js", () => ({ readyApiKeys: mocks.readyApiKeys, refreshApiKeys: vi.fn(), reportApiKeySuccess: vi.fn(), reportApiKeyFailure: vi.fn() }));
 vi.mock("../../llm/llm.run.js", () => ({ cachedGenerateJSON: mocks.llm }));
 vi.mock("../knowledge.source.js", () => ({ loadPaperSource: mocks.source }));
+import { withExtractionAi } from "../../api-keys/extraction-ai.js";
 import { indexPaper } from "../knowledge.ingest.js";
 import { RAG_INDEX_VERSION, sourceFingerprint } from "../knowledge.text.js";
+
+const endpoint = { id: "local", secret: "test-key", endpoint: { baseUrl: "http://localhost/v1", model: "local-model" } };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -52,6 +56,40 @@ describe("paper ingestion lifecycle", () => {
     expect(mocks.db.knowledgeRelation.create).toHaveBeenCalledOnce();
     expect(mocks.db.knowledgeRelation.create.mock.calls[0]?.[0].data.quote).toBe(mocks.paper.abstractText);
     expect(mocks.db.paperDocument.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "ready", pageCount: 3, indexingToken: null }) }));
+  });
+
+  it("keeps the same indexing lease when an empty extraction falls back to the default provider", async () => {
+    mocks.readyApiKeys.mockReturnValue([endpoint]);
+    mocks.llm
+      .mockImplementationOnce(async ({ model, validate }) => {
+        expect(model).toBe("local-model");
+        return validate({ analysis: {} });
+      })
+      .mockImplementationOnce(async ({ model, validate }) => {
+        expect(model).toBe("test");
+        expect(mocks.document.status).toBe("processing");
+        expect(mocks.db.paperDocument.upsert).toHaveBeenCalledOnce();
+        expect(mocks.db.paperDocument.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "failed" }) }));
+        return validate({ analysis: { summary: "Random Forest evaluation" }, relations: [] });
+      });
+
+    await expect(indexPaper(mocks.paper.id, true, withExtractionAi)).resolves.toMatchObject({ summary: "Random Forest evaluation" });
+    expect(mocks.source).toHaveBeenCalledOnce();
+    expect(mocks.embedBatch).toHaveBeenCalledOnce();
+    expect(mocks.db.paperDocument.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "ready", errorMessage: null }) }));
+  });
+
+  it("records one failure when all extraction providers return empty output", async () => {
+    mocks.readyApiKeys.mockReturnValue([endpoint]);
+    mocks.llm.mockImplementation(async ({ validate }) => validate({ analysis: {} }));
+
+    await expect(indexPaper(mocks.paper.id, true, withExtractionAi)).rejects.toThrow("Knowledge extraction returned no content");
+    expect(mocks.llm).toHaveBeenCalledTimes(2);
+    expect(mocks.embedBatch).not.toHaveBeenCalled();
+    expect(mocks.db.paperChunk.deleteMany).not.toHaveBeenCalled();
+    const failures = mocks.db.paperDocument.updateMany.mock.calls.filter(([args]) => args.data.status === "failed");
+    expect(failures).toHaveLength(1);
+    expect(failures[0]?.[0].where.indexingToken).toBe(mocks.document.indexingToken);
   });
   it("replays a current ready document without extraction, embedding or LLM calls", async () => {
     Object.assign(mocks.document, { status: "ready", sourceHash: sourceFingerprint(mocks.paper), indexVersion: RAG_INDEX_VERSION });
