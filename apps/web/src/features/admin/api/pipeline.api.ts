@@ -108,3 +108,9 @@ export async function getPipelineStatus(): Promise<PipelineStatusResponse> {
   const res = await api.get<{ data: PipelineStatusResponse }>(API_ROUTES.admin.pipelineStatus);
   return res.data.data;
 }
+
+/** Queues an AI knowledge extraction run now; the worker keeps draining the backlog until it is empty or out of quota. */
+export async function triggerPaperAnalysis(): Promise<{ jobId: string; status: string }> {
+  const res = await api.post<{ data: { jobId: string; status: string } }>(API_ROUTES.admin.triggerPaperAnalysis);
+  return res.data.data;
+}

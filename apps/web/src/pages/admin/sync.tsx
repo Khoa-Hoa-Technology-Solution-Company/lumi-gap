@@ -539,7 +539,7 @@ export function AdminSyncPage() {
                     id="maxPages"
                     type="number"
                     min={1}
-                    max={50}
+                    max={200}
                     value={maxPages}
                     onChange={(e) => setMaxPages(parseInt(e.target.value) || 1)}
                     required
