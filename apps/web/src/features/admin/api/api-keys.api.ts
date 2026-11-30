@@ -1,4 +1,4 @@
-import type { PlatformApiKey, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyBulkDeleteResult, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants/api";
 
@@ -39,6 +39,10 @@ export const apiKeysApi = {
   /** Adds many keys at once (from a JSON file); they are not tested until "Refresh status". */
   async importMany(input: { provider: PlatformApiKeyProvider; purpose?: PlatformApiKeyPurpose; priority: number; keys: Array<{ label: string; apiKey: string }> }): Promise<PlatformApiKeyImportResult> {
     return (await api.post(API_ROUTES.admin.apiKeys.import, input)).data.data;
+  },
+  /** Deletes the selected keys at once. */
+  async removeMany(ids: string[]): Promise<PlatformApiKeyBulkDeleteResult> {
+    return (await api.post(API_ROUTES.admin.apiKeys.bulkDelete, { ids })).data.data;
   },
   async remove(id: string): Promise<void> {
     await api.delete(API_ROUTES.admin.apiKeys.key(id));
