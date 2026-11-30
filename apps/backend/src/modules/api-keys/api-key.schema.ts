@@ -22,5 +22,8 @@ export const UpdateApiKeySchema = z.object({
 
 export const ApiKeyIdParamsSchema = z.object({ id: z.string().uuid() });
 
+export const RefreshApiKeysSchema = z.object({ provider: ApiKeyProviderSchema }).strict();
+export type RefreshApiKeysInput = z.infer<typeof RefreshApiKeysSchema>;
+
 export type CreateApiKeyInput = z.infer<typeof CreateApiKeySchema>;
 export type UpdateApiKeyInput = z.infer<typeof UpdateApiKeySchema>;

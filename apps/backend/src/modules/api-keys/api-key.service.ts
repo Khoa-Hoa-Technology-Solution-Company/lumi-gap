@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -11,6 +11,8 @@ import { apiKeyScope, invalidateApiKeys } from "./api-key-pool.js";
 import type { CreateApiKeyInput, UpdateApiKeyInput } from "./api-key.schema.js";
 
 const MAX_KEYS_PER_PROVIDER = 100;
+/** Provider test calls run at once by "Refresh all". */
+const REFRESH_CONCURRENCY = 5;
 const PROVIDERS: PlatformApiKeyProvider[] = ["GEMINI", "OPENALEX"];
 
 type Row = Awaited<ReturnType<ReturnType<typeof getPrisma>["platformApiKey"]["findMany"]>>[number];
@@ -192,6 +194,35 @@ export const apiKeyService = {
     invalidateApiKeys();
     await auditService.log("platform_api_key.tested", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { ok: !result } });
     return { ok: !result, message: result?.message ?? "The provider accepted the key. It is back in rotation.", key: await presentOne(updated) };
+  },
+
+  /**
+   * Re-tests every enabled key of the provider that is cooling down, rejected or carries an error, so keys whose
+   * quota has reset go back into rotation at once. Healthy keys are not called, to save quota. A few calls run at a
+   * time; every process picks up the result within the pool TTL.
+   */
+  async refreshAll(adminId: string, provider: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
+    const now = Date.now();
+    const rows = (await rowsFor(provider)).filter((row) => row.isEnabled && (statusOf(row, now) !== "ACTIVE" || row.lastError));
+    let recovered = 0;
+    const failed: PlatformApiKeyRefreshResult["failed"] = [];
+    for (let offset = 0; offset < rows.length; offset += REFRESH_CONCURRENCY) {
+      await Promise.all(rows.slice(offset, offset + REFRESH_CONCURRENCY).map(async (row) => {
+        let result: Awaited<ReturnType<typeof probe>>;
+        try {
+          result = await probe(provider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)));
+        } catch (error) {
+          failed.push({ id: row.id, label: row.label, message: error instanceof Error ? error.message.slice(0, 300) : "Could not test this key" });
+          return;
+        }
+        await recordProbe(row.id, result);
+        if (result) failed.push({ id: row.id, label: row.label, message: result.message });
+        else recovered++;
+      }));
+    }
+    invalidateApiKeys();
+    await auditService.log("platform_api_key.refreshed", { userId: adminId, targetTableName: "platform_api_keys", details: { provider, tested: rows.length, recovered, failed: failed.length } });
+    return { provider, tested: rows.length, recovered, failed };
   },
 
   async remove(adminId: string, id: string): Promise<void> {

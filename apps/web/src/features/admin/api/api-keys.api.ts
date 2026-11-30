@@ -1,4 +1,4 @@
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants/api";
 
@@ -29,6 +29,9 @@ export const apiKeysApi = {
   },
   async test(id: string): Promise<PlatformApiKeyTestResult> {
     return (await api.post(API_ROUTES.admin.apiKeys.test(id))).data.data;
+  },
+  async refreshAll(provider: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
+    return (await api.post(API_ROUTES.admin.apiKeys.refresh, { provider })).data.data;
   },
   async remove(id: string): Promise<void> {
     await api.delete(API_ROUTES.admin.apiKeys.key(id));

@@ -39,9 +39,13 @@ const MAX_ERROR_LENGTH = 500;
 
 let snapshot: { entries: Record<ApiKeyProvider, PoolEntry[]>; loadedAt: number } | null = null;
 let inFlight: Promise<void> | null = null;
-/** Marks made in this process, kept until the database copy catches up (the write is asynchronous). */
-const localCooldown = new Map<string, number>();
-const localInvalid = new Set<string>();
+/**
+ * Marks made in this process, kept until the database copy catches up (the write is asynchronous). For pool keys
+ * `refreshApiKeys` drops a mark once the row has changed since it was made, so a key an admin tests or refreshes
+ * back into rotation is used again by every process within the TTL. The env key has no row, so its marks only expire.
+ */
+const localCooldown = new Map<string, { until: number; markedAt: number }>();
+const localInvalid = new Map<string, number>();
 /** Successful calls not yet written to the database; flushed on the next refresh. */
 const pendingSuccess = new Map<string, { count: number; at: Date }>();
 
@@ -86,8 +90,9 @@ export async function refreshApiKeys(force = false): Promise<void> {
       const rows = await getPrisma().platformApiKey.findMany({
         where: { isEnabled: true },
         orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
-        select: { id: true, provider: true, priority: true, encryptedKey: true, cooldownUntil: true, invalidAt: true },
+        select: { id: true, provider: true, priority: true, encryptedKey: true, cooldownUntil: true, invalidAt: true, updatedAt: true },
       });
+      reconcileLocalMarks(rows);
       const entries: Record<ApiKeyProvider, PoolEntry[]> = { GEMINI: [], OPENALEX: [] };
       for (const row of rows) if (row.provider === "GEMINI" || row.provider === "OPENALEX") entries[row.provider].push(toEntry(row));
       snapshot = { entries, loadedAt: Date.now() };
@@ -101,6 +106,22 @@ export async function refreshApiKeys(force = false): Promise<void> {
   return inFlight;
 }
 
+/**
+ * Once a pool row was written at or after a local mark, the database is the source of truth for that key: it holds
+ * this process's own failure (same cooldown or invalid flag) or a newer admin change that cleared it. Marks for keys
+ * no longer in the enabled pool are dropped too, so a re-enabled key starts fresh.
+ */
+function reconcileLocalMarks(rows: Array<{ id: string; updatedAt: Date | null }>): void {
+  const updatedAt = new Map(rows.map((row) => [row.id, row.updatedAt?.getTime() ?? 0]));
+  const caughtUp = (id: string, markedAt: number) => {
+    if (id.startsWith("env:")) return false;
+    const written = updatedAt.get(id);
+    return written === undefined || written >= markedAt;
+  };
+  for (const [id, mark] of localCooldown) if (caughtUp(id, mark.markedAt)) localCooldown.delete(id);
+  for (const [id, markedAt] of localInvalid) if (caughtUp(id, markedAt)) localInvalid.delete(id);
+}
+
 /** Drops the cached pool in this process (after an admin change); other processes follow within the TTL. */
 export function invalidateApiKeys(): void {
   snapshot = null;
@@ -109,7 +130,7 @@ export function invalidateApiKeys(): void {
 }
 
 function cooldownOf(id: string, entry?: PoolEntry): number {
-  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id) ?? 0);
+  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id)?.until ?? 0);
 }
 
 function usable(entry: PoolEntry, now: number): boolean {
@@ -164,8 +185,8 @@ export function reportApiKeyFailure(provider: ApiKeyProvider, key: SelectedApiKe
   const id = key.id ?? ENV_ID(provider);
   const now = new Date();
   const lastError = failure.reason.slice(0, MAX_ERROR_LENGTH);
-  if (failure.kind === "INVALID") localInvalid.add(id);
-  else localCooldown.set(id, now.getTime() + (failure.cooldownMs ?? DEFAULT_COOLDOWN_MS));
+  if (failure.kind === "INVALID") localInvalid.set(id, now.getTime());
+  else localCooldown.set(id, { until: now.getTime() + (failure.cooldownMs ?? DEFAULT_COOLDOWN_MS), markedAt: now.getTime() });
   logger.warn({ provider, keyId: key.id ?? "env", kind: failure.kind, reason: lastError }, "platform API key rejected; rotating to the next key");
   if (!key.id) return;
   void getPrisma().platformApiKey.updateMany({

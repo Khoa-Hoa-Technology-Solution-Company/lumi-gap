@@ -104,6 +104,32 @@ describe("withApiKey failover", () => {
   });
 });
 
+describe("recovery across processes", () => {
+  const quota = geminiError(429, '{"error":{"message":"You exceeded your current quota","details":[{"violations":[{"quotaId":"EmbedContentRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}');
+
+  it("uses a key again once an admin clears it in the database, even though this process marked it", async () => {
+    mocks.findMany.mockResolvedValue([row("a", "GEMINI", 1, { updatedAt: new Date(0) } as never), row("b", "GEMINI", 2, { updatedAt: new Date(0) } as never)]);
+    await withApiKey("GEMINI", async (key) => { if (key.secret === "secret-a") throw quota; return "ok"; }, keyRejected);
+    // The failure write has not landed yet: the local mark keeps "a" out.
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI")?.id).toBe("b");
+    // "Refresh all" tested "a" and cleared it: the row changed after the mark.
+    mocks.findMany.mockResolvedValue([row("a", "GEMINI", 1, { updatedAt: new Date(Date.now() + 1000) } as never), row("b", "GEMINI", 2, { updatedAt: new Date(0) } as never)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI")?.id).toBe("a");
+  });
+
+  it("keeps the env key's own cooldown, which has no row to reconcile with", async () => {
+    mocks.findMany.mockResolvedValue([]);
+    await expect(withApiKey("GEMINI", async () => { throw quota; }, keyRejected)).rejects.toBe(quota);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI")).toEqual({ id: null, secret: "env-gemini" }); // last resort is still returned
+    mocks.findMany.mockResolvedValue([row("c", "GEMINI", 5)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI")?.id).toBe("c");
+  });
+});
+
 describe("OpenAlex", () => {
   it("classifies key rejections and daily budget, but not a too-fast 429", () => {
     expect(classifyOpenAlexKeyResponse(401, "Invalid api_key")?.kind).toBe("INVALID");

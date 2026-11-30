@@ -110,7 +110,8 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
   const update = useMutation({ mutationFn: ({ id, changes }: { id: string; changes: ApiKeyChanges }) => apiKeysApi.update(id, changes) });
   const test = useMutation({ mutationFn: (id: string) => apiKeysApi.test(id) });
   const remove = useMutation({ mutationFn: (id: string) => apiKeysApi.remove(id) });
-  const busy = create.isPending || update.isPending || test.isPending || remove.isPending;
+  const refreshAll = useMutation({ mutationFn: () => apiKeysApi.refreshAll(entry.provider) });
+  const busy = create.isPending || update.isPending || test.isPending || remove.isPending || refreshAll.isPending;
   const copy = PROVIDER_COPY[entry.provider];
   const Icon = copy.icon;
   const nextPriority = (entry.keys.at(-1)?.priority ?? 0) + 10;
@@ -133,7 +134,17 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
           {!usable && !entry.hasEnvKey ? <Badge variant="outline" className={STATUS_STYLE.INVALID}>{t("No usable key")}</Badge> : null}
         </div>
       </div>
-      <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{t("Add key")}</Button>
+      <div className="flex flex-wrap gap-2">
+        {entry.keys.length > 0 ? <Button size="sm" variant="outline" disabled={busy} title={t("Test every key that is cooling down or rejected, and put the ones that work back into rotation")}
+          onClick={() => void run(() => refreshAll.mutateAsync(), (result) => {
+            if (result.tested === 0) return { ok: true, text: t("Every key is already ready. Nothing to refresh.") };
+            if (result.failed.length === 0) return { ok: true, text: t("Refreshed {{tested}} keys: {{recovered}} back in rotation.", { tested: result.tested, recovered: result.recovered }) };
+            return { ok: result.recovered > 0, text: t("Refreshed {{tested}} keys: {{recovered}} back in rotation, {{failed}} still failing ({{names}}).", { tested: result.tested, recovered: result.recovered, failed: result.failed.length, names: result.failed.map((item) => item.label).join(", ") }) };
+          })}>
+          <RefreshCw className={cn("mr-2 h-4 w-4", refreshAll.isPending && "animate-spin")} />{t("Refresh all")}
+        </Button> : null}
+        <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{t("Add key")}</Button>
+      </div>
     </header>
 
     {form ? <KeyForm form={form} onChange={setForm} keyRequired busy={busy} submitLabel={t("Save and test")} t={t}
