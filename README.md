@@ -84,7 +84,7 @@ The demo seed creates demo records and the OpenAlex provider. To initialize only
 
 ### Mobile and optional services
 
-- Run `pnpm dev:flutter_mobile` after setting the public URLs in the root `.env`. For the Android emulator, use `API_BASE_URL=http://10.0.2.2:4000/api/v1` and set `WEB_ORIGIN` to `http://10.0.2.2:3000` for Vite or `http://10.0.2.2:8080` for Docker. For a physical device, use your computer's LAN IP. For production, use `https://api.lumigap.io.vn/api/v1` and `https://lumigap.io.vn`.
+- Run `pnpm dev:flutter_mobile`. By default the app talks to the deployed backend (`https://api.lumigap.io.vn/api/v1`) and web (`https://lumigap.io.vn`), so it works on any machine and any device. To test against a backend on this computer, set `API_BASE_URL=http://10.0.2.2:4000/api/v1` in the root `.env` and `WEB_ORIGIN` to `http://10.0.2.2:3000` for Vite or `http://10.0.2.2:8080` for Docker (Android emulator); on a physical device use your computer's LAN IP.
 - To use LibreTranslate locally, set `TRANSLATION_PROVIDER=libretranslate` and run `docker compose --profile translation up -d --build`. The default provider is Gemini.
 - PDF compilation needs the optional LaTeX compiler and its worker. [Manuscript compilation setup](docs/manuscript-compilation.md)
 

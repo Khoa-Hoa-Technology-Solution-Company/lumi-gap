@@ -12,7 +12,7 @@ implemented; for the complete endpoint list use the generated OpenAPI documentat
 | Client | Setting | Value |
 |---|---|---|
 | Web | `VITE_API_BASE` in the root `.env` (`.env.example` sets `/api/v1`) | Relative `/api/v1`, proxied by Vite (dev) or nginx (Docker). If unset, `apps/web/src/services/api-client.ts` falls back to `/api/v1`. |
-| Mobile (Flutter) | `API_BASE_URL` in the root `.env`, passed by `pnpm dev:flutter_mobile` | `http://10.0.2.2:4000/api/v1` for the Android emulator; use the machine's LAN IP on a real device. |
+| Mobile (Flutter) | Optional `API_BASE_URL` in the root `.env`, passed by `pnpm dev:flutter_mobile` | Unset: the deployed API `https://api.lumigap.io.vn/api/v1` (default in `app_config.dart`). Local backend: `http://10.0.2.2:4000/api/v1` for the Android emulator, the machine's LAN IP on a real device. |
 
 On an Android emulator `localhost` is the emulator itself, hence `10.0.2.2`. Start the backend with `pnpm dev:backend`
 (native) or `pnpm docker:up` (Docker); the API listens on `API_PORT` (default 4000).

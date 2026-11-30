@@ -62,7 +62,7 @@ Vite chỉ đưa `VITE_*` vào bundle; giữ `VITE_API_BASE=/api/v1` để dùng
 pnpm dev:flutter_mobile
 ```
 
-Flutter dùng `API_BASE_URL` từ root `.env`.
+Mặc định Flutter gọi backend đã deploy (`https://api.lumigap.io.vn/api/v1`), nên chạy được trên mọi máy. Muốn dùng backend local thì đặt `API_BASE_URL` trong root `.env` (emulator Android: `http://10.0.2.2:4000/api/v1`).
 Flutter được truyền riêng URL qua JSON tạm `--dart-define-from-file`, không nhúng file chứa secret.
 Emulator Android dùng `http://10.0.2.2:4000/api/v1`; điện thoại thật cần IP LAN
 của máy và cùng mạng. Flutter SDK phải được cài riêng.
