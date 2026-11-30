@@ -110,7 +110,8 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
   const update = useMutation({ mutationFn: ({ id, changes }: { id: string; changes: ApiKeyChanges }) => apiKeysApi.update(id, changes) });
   const test = useMutation({ mutationFn: (id: string) => apiKeysApi.test(id) });
   const remove = useMutation({ mutationFn: (id: string) => apiKeysApi.remove(id) });
-  const busy = create.isPending || update.isPending || test.isPending || remove.isPending;
+  const refreshAll = useMutation({ mutationFn: () => apiKeysApi.refresh(entry.provider) });
+  const busy = create.isPending || update.isPending || test.isPending || remove.isPending || refreshAll.isPending;
   const copy = PROVIDER_COPY[entry.provider];
   const Icon = copy.icon;
   const nextPriority = (entry.keys.at(-1)?.priority ?? 0) + 10;
@@ -133,7 +134,15 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
           {!usable && !entry.hasEnvKey ? <Badge variant="outline" className={STATUS_STYLE.INVALID}>{t("No usable key")}</Badge> : null}
         </div>
       </div>
-      <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{t("Add key")}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={busy || entry.keys.length === 0} title={t("Test every enabled key again and update its status")}
+          onClick={() => void run(() => refreshAll.mutateAsync(), (result) => result.tested === 0
+            ? { ok: true, text: t("No enabled keys to refresh.") }
+            : { ok: result.failed === 0, text: t("Refreshed {{tested}} keys: {{ok}} ready, {{failed}} rejected.", { tested: result.tested, ok: result.ok, failed: result.failed }) })}>
+          <RefreshCw className={cn("mr-2 h-4 w-4", refreshAll.isPending && "animate-spin")} />{t("Refresh status")}
+        </Button>
+        <Button size="sm" disabled={busy || Boolean(form)} onClick={() => { setForm(emptyForm(nextPriority)); setNotice(null); }}><Plus className="mr-2 h-4 w-4" />{t("Add key")}</Button>
+      </div>
     </header>
 
     {form ? <KeyForm form={form} onChange={setForm} keyRequired busy={busy} submitLabel={t("Save and test")} t={t}

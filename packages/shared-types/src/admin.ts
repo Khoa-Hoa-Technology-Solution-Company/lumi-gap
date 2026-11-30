@@ -579,3 +579,11 @@ export interface PlatformApiKeyTestResult {
   message: string;
   key: PlatformApiKey;
 }
+
+/** POST /admin/api-keys/refresh result: every enabled key was re-tested and the pool status is current. */
+export interface PlatformApiKeyRefreshResult {
+  tested: number;
+  ok: number;
+  failed: number;
+  settings: PlatformApiKeySettings;
+}

@@ -46,6 +46,10 @@ export const adminApiKeysVi = {
   "No pool keys yet. Calls use the env key; add keys here to fail over automatically.": "Chưa có key nào. Hệ thống đang dùng key .env; thêm key ở đây để tự chuyển khi có lỗi.",
   "No keys yet. Add a key to enable this provider.": "Chưa có key nào. Thêm key để dùng nhà cung cấp này.",
   "Could not complete this request. Please try again.": "Không thể hoàn tất yêu cầu. Vui lòng thử lại.",
+  "Refresh status": "Làm mới trạng thái",
+  "Test every enabled key again and update its status": "Kiểm tra lại mọi key đang bật và cập nhật trạng thái",
+  "Refreshed {{tested}} keys: {{ok}} ready, {{failed}} rejected.": "Đã làm mới {{tested}} key: {{ok}} sẵn sàng, {{failed}} bị từ chối.",
+  "No enabled keys to refresh.": "Không có key nào đang bật để làm mới.",
 } as const;
 
 export const adminApiKeysEn = Object.fromEntries(

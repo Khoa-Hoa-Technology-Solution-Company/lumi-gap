@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -9,6 +9,8 @@ import { decryptAiKey, encryptAiKey } from "../user-ai/user-ai.crypto.js";
 import { classifyGeminiKeyError, classifyOpenAlexKeyResponse } from "./api-key-errors.js";
 import { apiKeyScope, invalidateApiKeys } from "./api-key-pool.js";
 import type { CreateApiKeyInput, UpdateApiKeyInput } from "./api-key.schema.js";
+
+const REFRESH_PARALLELISM = 4;
 
 const MAX_KEYS_PER_PROVIDER = 100;
 const PROVIDERS: PlatformApiKeyProvider[] = ["GEMINI", "OPENALEX"];
@@ -192,6 +194,33 @@ export const apiKeyService = {
     invalidateApiKeys();
     await auditService.log("platform_api_key.tested", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { ok: !result } });
     return { ok: !result, message: result?.message ?? "The provider accepted the key. It is back in rotation.", key: await presentOne(updated) };
+  },
+
+  /**
+   * Re-tests every enabled key (of one provider, or all) so the pool status is current: keys that work again leave
+   * cooldown or the rejected state at once, keys that still fail record the provider's latest reason.
+   */
+  async refresh(adminId: string, provider?: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
+    const rows = (await rowsFor(provider)).filter((row) => row.isEnabled);
+    let ok = 0;
+    let failed = 0;
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(REFRESH_PARALLELISM, rows.length) }, async () => {
+      while (next < rows.length) {
+        const row = rows[next++]!;
+        let result: Awaited<ReturnType<typeof probe>>;
+        try {
+          result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)));
+        } catch (error) {
+          result = { failure: null, message: `Could not test the key: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300) };
+        }
+        await recordProbe(row.id, result);
+        if (result) failed++; else ok++;
+      }
+    }));
+    invalidateApiKeys();
+    await auditService.log("platform_api_key.refreshed", { userId: adminId, targetTableName: "platform_api_keys", details: { provider: provider ?? "ALL", tested: rows.length, ok, failed } });
+    return { tested: rows.length, ok, failed, settings: await this.list() };
   },
 
   async remove(adminId: string, id: string): Promise<void> {
