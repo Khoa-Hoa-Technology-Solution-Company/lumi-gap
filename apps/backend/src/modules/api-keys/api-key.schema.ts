@@ -43,6 +43,10 @@ export const ImportApiKeysSchema = z.object({
 }).strict().refine((value) => value.provider === "GEMINI" || value.purpose === "ALL", { message: "Only Gemini keys can be reserved for generation or embeddings", path: ["purpose"] });
 export type ImportApiKeysInput = z.infer<typeof ImportApiKeysSchema>;
 
+/** Body for POST /admin/api-keys/bulk-delete: the keys an admin selected in the list. */
+export const BulkDeleteApiKeysSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_IMPORT_KEYS) }).strict();
+export type BulkDeleteApiKeysInput = z.infer<typeof BulkDeleteApiKeysSchema>;
+
 /** Body for POST /admin/api-keys/refresh: re-test one provider's keys, or every key when provider is omitted. */
 export const RefreshApiKeysSchema = z.object({ provider: ApiKeyProviderSchema.optional() }).strict().default({});
 export type RefreshApiKeysInput = z.infer<typeof RefreshApiKeysSchema>;

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformApiKey, PlatformApiKeySettings } from "@trend/shared-types";
 import { ApiKeyPool } from "../api-key-pool";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn(), refresh: vi.fn(), importMany: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn(), refresh: vi.fn(), importMany: vi.fn(), removeMany: vi.fn() }));
 vi.mock("../../api/api-keys.api", () => ({ apiKeysApi: mocks }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -102,6 +102,22 @@ describe("ApiKeyPool", () => {
       { label: "Dup", apiKey: "fake-key-import02" },
     ] });
     expect(gemini.textContent).toContain("Imported 1 keys, skipped 1");
+  });
+
+  it("selects keys in bulk and deletes them only after a confirmation", async () => {
+    mocks.removeMany.mockResolvedValue({ deleted: 1 });
+    const gemini = container.querySelector('[aria-labelledby="api-keys-GEMINI"]')!;
+    await act(async () => button("Cooling down (1)", gemini).click());
+    expect(gemini.textContent).toContain("1 selected");
+    await act(async () => button("Delete selected", gemini).click());
+    expect(mocks.removeMany).not.toHaveBeenCalled();
+    await act(async () => button("Confirm: delete 1 keys permanently", gemini).click());
+    expect(mocks.removeMany).toHaveBeenCalledWith(["k2"]);
+    expect(gemini.textContent).toContain("Deleted 1 keys.");
+    // Select all, through the header checkbox.
+    const all = gemini.querySelector('[role="toolbar"] input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => all.click());
+    expect(gemini.textContent).toContain("2 selected");
   });
 
   it("tests and disables a key", async () => {

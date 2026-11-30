@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { PlatformApiKey, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyBulkDeleteResult, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { env } from "../../config/env.js";
@@ -275,6 +275,15 @@ export const apiKeyService = {
     invalidateApiKeys();
     await auditService.log("platform_api_key.refreshed", { userId: adminId, targetTableName: "platform_api_keys", details: { provider: provider ?? "ALL", tested: rows.length, ok, failed } });
     return { tested: rows.length, ok, failed, settings: await this.list() };
+  },
+
+  /** Deletes the selected keys in one statement; ids that no longer exist are simply not counted. */
+  async removeMany(adminId: string, ids: string[]): Promise<PlatformApiKeyBulkDeleteResult> {
+    const unique = [...new Set(ids)];
+    const result = await getPrisma().platformApiKey.deleteMany({ where: { id: { in: unique } } });
+    invalidateApiKeys();
+    await auditService.log("platform_api_key.bulk_deleted", { userId: adminId, targetTableName: "platform_api_keys", details: { requested: unique.length, deleted: result.count, ids: unique } });
+    return { deleted: result.count };
   },
 
   async remove(adminId: string, id: string): Promise<void> {

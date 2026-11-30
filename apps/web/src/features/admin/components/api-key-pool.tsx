@@ -65,8 +65,9 @@ function KeyForm({ form, onChange, keyRequired, busy, submitLabel, onSubmit, onC
   </form>;
 }
 
-function KeyRow({ item, busy, onTest, onUpdate, onRemove, t, formatDate }: {
-  item: PlatformApiKey; busy: boolean; onTest: () => void; onUpdate: (changes: ApiKeyChanges) => Promise<boolean>; onRemove: () => void;
+function KeyRow({ item, busy, selected, onSelect, onTest, onUpdate, onRemove, t, formatDate }: {
+  item: PlatformApiKey; busy: boolean; selected: boolean; onSelect: (selected: boolean) => void;
+  onTest: () => void; onUpdate: (changes: ApiKeyChanges) => Promise<boolean>; onRemove: () => void;
   t: Translate; formatDate: (value: string | null) => string;
 }) {
   const [editing, setEditing] = useState<Form | null>(null);
@@ -79,7 +80,8 @@ function KeyRow({ item, busy, onTest, onUpdate, onRemove, t, formatDate }: {
         if (ok) setEditing(null);
       }} /></li>;
   }
-  return <li className="grid gap-3 py-3 lg:grid-cols-[3rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto] lg:items-center">
+  return <li className={cn("grid gap-3 py-3 lg:grid-cols-[1.5rem_3rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto] lg:items-center", selected && "bg-blue-50/60 dark:bg-blue-950/20")}>
+    <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={selected} disabled={busy} aria-label={t("Select {{name}}", { name: item.label })} onChange={(event) => onSelect(event.target.checked)} />
     <span className="text-xs font-semibold tabular-nums text-muted-foreground" title={t("Priority")}>#{item.priority}</span>
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
@@ -165,11 +167,21 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
   const update = useMutation({ mutationFn: ({ id, changes }: { id: string; changes: ApiKeyChanges }) => apiKeysApi.update(id, changes) });
   const test = useMutation({ mutationFn: (id: string) => apiKeysApi.test(id) });
   const remove = useMutation({ mutationFn: (id: string) => apiKeysApi.remove(id) });
+  const removeMany = useMutation({ mutationFn: (ids: string[]) => apiKeysApi.removeMany(ids) });
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  // Only ids still in the list count; a key deleted or moved elsewhere drops out of the selection.
+  const selected = entry.keys.filter((key) => selectedIds.has(key.id));
+  const selectKeys = (ids: string[], on: boolean) => {
+    setConfirmBulkDelete(false);
+    setSelectedIds((current) => { const next = new Set(current); ids.forEach((id) => (on ? next.add(id) : next.delete(id))); return next; });
+  };
+  const selectOnly = (keys: PlatformApiKey[]) => { setConfirmBulkDelete(false); setSelectedIds(new Set(keys.map((key) => key.id))); };
   const refreshAll = useMutation({ mutationFn: () => apiKeysApi.refresh(entry.provider) });
   const importKeys = useMutation({ mutationFn: (input: Parameters<typeof apiKeysApi.importMany>[0]) => apiKeysApi.importMany(input) });
   const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const busy = create.isPending || update.isPending || test.isPending || remove.isPending || refreshAll.isPending || importKeys.isPending;
+  const busy = create.isPending || update.isPending || test.isPending || remove.isPending || refreshAll.isPending || importKeys.isPending || removeMany.isPending;
 
   const readFile = async (file: File) => {
     setNotice(null);
@@ -250,12 +262,42 @@ function ProviderSection({ entry, t, formatDate }: { entry: PlatformApiKeySettin
 
     {entry.keys.length === 0
       ? <p className="rounded-xl border border-dashed p-4 text-center text-xs text-muted-foreground">{entry.hasEnvKey ? t("No pool keys yet. Calls use the env key; add keys here to fail over automatically.") : t("No keys yet. Add a key to enable this provider.")}</p>
-      : <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+      : <>
+      <div role="toolbar" aria-label={t("Select keys")} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/40">
+        <label className="flex items-center gap-2 font-medium">
+          <input type="checkbox" className="h-4 w-4 accent-blue-600" disabled={busy}
+            checked={selected.length > 0 && selected.length === entry.keys.length}
+            ref={(element) => { if (element) element.indeterminate = selected.length > 0 && selected.length < entry.keys.length; }}
+            onChange={(event) => selectOnly(event.target.checked ? entry.keys : [])} />
+          {t("Select all")}
+        </label>
+        <span className="text-muted-foreground">{t("Quick select:")}</span>
+        {([["INVALID", "Rejected"], ["COOLDOWN", "Cooling down"], ["DISABLED", "Disabled"]] as const).map(([status, label]) => {
+          const matching = entry.keys.filter((key) => key.status === status);
+          return <Button key={status} type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy || matching.length === 0} onClick={() => selectOnly(matching)}>{t(label)} ({matching.length})</Button>;
+        })}
+        {selected.length ? <div className="ml-auto flex items-center gap-2">
+          <span className="font-semibold tabular-nums">{t("{{count}} selected", { count: selected.length })}</span>
+          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => selectOnly([])}>{t("Clear")}</Button>
+          {confirmBulkDelete
+            ? <Button type="button" size="sm" variant="destructive" className="h-7 px-2 text-xs" disabled={busy}
+              onClick={async () => {
+                const ids = selected.map((key) => key.id);
+                const ok = await run(() => removeMany.mutateAsync(ids), (result) => ({ ok: true, text: t("Deleted {{count}} keys.", { count: result.deleted }) }));
+                setConfirmBulkDelete(false);
+                if (ok) selectKeys(ids, false);
+              }}>{removeMany.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Trash2 className="mr-1.5 h-3.5 w-3.5" />}{t("Confirm: delete {{count}} keys permanently", { count: selected.length })}</Button>
+            : <Button type="button" size="sm" variant="outline" className="h-7 border-rose-300 px-2 text-xs text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300" disabled={busy} onClick={() => setConfirmBulkDelete(true)}><Trash2 className="mr-1.5 h-3.5 w-3.5" />{t("Delete selected")}</Button>}
+        </div> : null}
+      </div>
+      <ul className="divide-y divide-slate-200 dark:divide-slate-800">
         {entry.keys.map((item) => <KeyRow key={item.id} item={item} busy={busy} t={t} formatDate={formatDate}
+          selected={selectedIds.has(item.id)} onSelect={(on) => selectKeys([item.id], on)}
           onTest={() => void run(() => test.mutateAsync(item.id), (result) => ({ ok: result.ok, text: result.ok ? t("“{{name}}” works and is in rotation.", { name: item.label }) : t("“{{name}}” failed: {{message}}", { name: item.label, message: result.message }) }))}
           onUpdate={(changes) => run(() => update.mutateAsync({ id: item.id, changes }), () => ({ ok: true, text: t("Saved. Every worker uses the change within 30 seconds.") }))}
           onRemove={() => void run(() => remove.mutateAsync(item.id), () => ({ ok: true, text: t("Key deleted.") }))} />)}
-      </ul>}
+      </ul>
+      </>}
   </section>;
 }
 

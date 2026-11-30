@@ -594,6 +594,11 @@ export interface PlatformApiKeyImportResult {
   skipped: Array<{ label: string; reason: "ALREADY_IN_POOL" | "DUPLICATE_IN_FILE" | "POOL_FULL" }>;
 }
 
+/** POST /admin/api-keys/bulk-delete result. */
+export interface PlatformApiKeyBulkDeleteResult {
+  deleted: number;
+}
+
 /** POST /admin/api-keys/refresh result: every enabled key was re-tested and the pool status is current. */
 export interface PlatformApiKeyRefreshResult {
   tested: number;

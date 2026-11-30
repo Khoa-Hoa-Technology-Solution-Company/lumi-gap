@@ -69,6 +69,15 @@ export const adminApiKeysVi = {
   "The JSON file must be a list of keys, e.g. [{\"keyName\": \"…\", \"apiKey\": \"…\"}].": "File JSON phải là danh sách key, ví dụ [{\"keyName\": \"…\", \"apiKey\": \"…\"}].",
   "Imported {{created}} keys, skipped {{skipped}} (already in the pool, repeated in the file or pool full). Use Refresh status to test them.": "Đã nhập {{created}} key, bỏ qua {{skipped}} (đã có trong pool, trùng trong file hoặc pool đã đầy). Bấm Làm mới trạng thái để kiểm tra.",
   "Imported {{created}} keys. Use Refresh status to test them.": "Đã nhập {{created}} key. Bấm Làm mới trạng thái để kiểm tra.",
+  "Select {{name}}": "Chọn {{name}}",
+  "Select keys": "Chọn key",
+  "Select all": "Chọn tất cả",
+  "Quick select:": "Chọn nhanh:",
+  "{{count}} selected": "Đã chọn {{count}}",
+  "Clear": "Bỏ chọn",
+  "Delete selected": "Xoá các key đã chọn",
+  "Confirm: delete {{count}} keys permanently": "Xác nhận: xoá vĩnh viễn {{count}} key",
+  "Deleted {{count}} keys.": "Đã xoá {{count}} key.",
 } as const;
 
 export const adminApiKeysEn = Object.fromEntries(
