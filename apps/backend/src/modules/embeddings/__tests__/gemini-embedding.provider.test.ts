@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getEmbeddingProvider } from "../embedding.factory.js";
 import { GeminiEmbeddingProvider } from "../gemini-embedding.provider.js";
 
-const embedContent = vi.hoisted(() => vi.fn());
-vi.mock("../../llm/gemini.client.js", () => ({ geminiClient: { models: { embedContent } } }));
+const { embedContent, hasKnowledgeEmbeddingKeys, refreshPlatformEmbedding } = vi.hoisted(() => ({
+  embedContent: vi.fn(),
+  hasKnowledgeEmbeddingKeys: vi.fn(),
+  refreshPlatformEmbedding: vi.fn(),
+}));
+vi.mock("../../llm/gemini.client.js", () => ({ geminiClient: { models: { embedContent } }, LlmQuotaError: class extends Error {} }));
+vi.mock("../../api-keys/api-key-pool.js", () => ({ hasKnowledgeEmbeddingKeys, apiKeyPoolSpreads: () => false }));
+vi.mock("../../user-ai/platform-embedding.runtime.js", () => ({ refreshPlatformEmbedding }));
 
 const quotaBody = (quotaId: string) => JSON.stringify({
   error: {
@@ -25,6 +32,8 @@ describe("GeminiEmbeddingProvider rate limits", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     embedContent.mockReset();
+    hasKnowledgeEmbeddingKeys.mockReset().mockResolvedValue(false);
+    refreshPlatformEmbedding.mockReset().mockResolvedValue(null);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -54,5 +63,31 @@ describe("GeminiEmbeddingProvider rate limits", () => {
 
     await expect(provider.embedBatch(["a paper"])).rejects.toMatchObject({ statusCode: 503 });
     expect(embedContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes only paper passages to the dedicated group when an admin enables it", async () => {
+    embedContent.mockResolvedValue(vector());
+    const knowledge = getEmbeddingProvider("KNOWLEDGE_EMBED");
+
+    await knowledge.embedBatch(["shared before setup"]);
+    hasKnowledgeEmbeddingKeys.mockResolvedValue(true);
+    await knowledge.embedBatch(["paper passage"]);
+    await getEmbeddingProvider().embedBatch(["corpus abstract"]);
+
+    expect(embedContent.mock.calls.map(([params, purpose]) => [params.contents, purpose])).toEqual([
+      ["shared before setup", "EMBED"],
+      ["paper passage", "KNOWLEDGE_EMBED"],
+      ["corpus abstract", "EMBED"],
+    ]);
+    expect(refreshPlatformEmbedding).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not switch a passage batch to shared embeddings when the dedicated quota is exhausted", async () => {
+    hasKnowledgeEmbeddingKeys.mockResolvedValue(true);
+    embedContent.mockRejectedValueOnce(rateError(DAY));
+
+    await expect(getEmbeddingProvider("KNOWLEDGE_EMBED").embedBatch(["paper passage"])).rejects.toThrow("Knowledge embeddings quota exhausted");
+    expect(embedContent).toHaveBeenCalledOnce();
+    expect(refreshPlatformEmbedding).not.toHaveBeenCalled();
   });
 });

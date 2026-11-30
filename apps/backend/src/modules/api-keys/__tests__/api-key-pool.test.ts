@@ -11,7 +11,8 @@ vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => 
 // The stored value is the secret itself in these tests.
 vi.mock("../../user-ai/user-ai.crypto.js", () => ({ decryptAiKey: (value: string) => value }));
 
-import { currentApiKey, hasApiKey, refreshApiKeys, resetApiKeyPoolForTests, withApiKey } from "../api-key-pool.js";
+import { currentApiKey, hasApiKey, hasKnowledgeEmbeddingKeys, refreshApiKeys, resetApiKeyPoolForTests, withApiKey } from "../api-key-pool.js";
+import type { PlatformApiKeyPurpose } from "@trend/shared-types";
 import { classifyGeminiKeyError, classifyOpenAlexKeyResponse, geminiRateLimitMs } from "../api-key-errors.js";
 import { openAlexFetch } from "../openalex-key-fetch.js";
 
@@ -202,7 +203,7 @@ describe("spread strategy", () => {
 });
 
 describe("key purpose", () => {
-  const withPurpose = (id: string, priority: number, purpose: "ALL" | "GENERATE" | "EMBED") => ({ ...row(id, "GEMINI", priority), purpose });
+  const withPurpose = (id: string, priority: number, purpose: PlatformApiKeyPurpose) => ({ ...row(id, "GEMINI", priority), purpose });
 
   it("gives extraction and embeddings their own keys, with shared keys as the backup", async () => {
     mocks.findMany.mockResolvedValue([withPurpose("shared", 1, "ALL"), withPurpose("llm", 5, "GENERATE"), withPurpose("embed", 9, "EMBED")]);
@@ -218,6 +219,31 @@ describe("key purpose", () => {
     const seen: string[] = [];
     await withApiKey("GEMINI", async (key) => { seen.push(key.secret); return key.secret; }, keyRejected, undefined, "GENERATE");
     expect(seen).toEqual(["env-gemini"]);
+  });
+
+  it("isolates passage embeddings from generation, shared embeddings and the env fallback", async () => {
+    mocks.findMany.mockResolvedValue([
+      withPurpose("passages-first", 1, "KNOWLEDGE_EMBED"),
+      withPurpose("passages-backup", 2, "KNOWLEDGE_EMBED"),
+      { ...withPurpose("passages-cooling", 3, "KNOWLEDGE_EMBED"), cooldownUntil: new Date(Date.now() + 3600_000) },
+      withPurpose("shared", 3, "ALL"),
+      withPurpose("llm", 4, "GENERATE"),
+      withPurpose("corpus", 5, "EMBED"),
+    ]);
+    expect(await hasKnowledgeEmbeddingKeys()).toBe(true);
+    expect(currentApiKey("GEMINI")?.id).toBe("shared");
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("llm");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("corpus");
+
+    const rejected = geminiError(401, "invalid API key");
+    const call = vi.fn(async () => { throw rejected; });
+    await expect(withApiKey("GEMINI", call, keyRejected, undefined, "KNOWLEDGE_EMBED")).rejects.toBe(rejected);
+    expect(call.mock.calls).toEqual([
+      [expect.objectContaining({ id: "passages-first" })],
+      [expect.objectContaining({ id: "passages-backup" })],
+    ]);
+    expect(await hasKnowledgeEmbeddingKeys()).toBe(true);
+    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")).toBeNull();
   });
 });
 

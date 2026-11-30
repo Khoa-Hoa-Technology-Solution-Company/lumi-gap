@@ -7,7 +7,7 @@ export const ApiKeyProviderSchema = z.enum(["GEMINI", "OPENALEX", "OPENAI_COMPAT
 /** OPENAI_COMPATIBLE: the endpoint (normalized by the service) and the model name it serves. */
 const baseUrl = z.string().trim().min(1).max(500);
 const model = z.string().trim().min(1).max(200).regex(/^[^\s\x00-\x1f\x7f]+$/, "The model name must not contain spaces");
-export const ApiKeyPurposeSchema = z.enum(["ALL", "GENERATE", "EMBED"]);
+export const ApiKeyPurposeSchema = z.enum(["ALL", "GENERATE", "EMBED", "KNOWLEDGE_EMBED"]);
 
 export const CreateApiKeySchema = z.object({
   provider: ApiKeyProviderSchema,

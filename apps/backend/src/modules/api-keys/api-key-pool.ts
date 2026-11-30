@@ -1,7 +1,9 @@
 import { env } from "../../config/env.js";
+import type { PlatformApiKeyPurpose } from "@trend/shared-types";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { decryptAiKey } from "../user-ai/user-ai.crypto.js";
+import { ApiKeyPurposeSchema } from "./api-key.schema.js";
 
 /** OPENAI_COMPATIBLE: an OpenAI-compatible endpoint (base URL + model) used only for paper extraction; it has no env key. */
 export type ApiKeyProvider = "GEMINI" | "OPENALEX" | "OPENAI_COMPATIBLE";
@@ -34,16 +36,15 @@ export interface ApiKeyEndpoint {
 }
 
 /**
- * What a call needs a key for. A pool key serves ALL calls by default; a key set to GENERATE or EMBED serves only
- * that kind, so extraction (LLM) and embeddings can run side by side on their own keys.
+ * What a call needs a key for. Knowledge embeddings can reserve a separate pool from generation and shared embeddings.
  */
-export type ApiKeyPurpose = "GENERATE" | "EMBED";
-type KeyPurpose = ApiKeyPurpose | "ALL";
+export type ApiKeyPurpose = Exclude<PlatformApiKeyPurpose, "ALL">;
+export type EmbeddingKeyPurpose = Exclude<ApiKeyPurpose, "GENERATE">;
 
 interface PoolEntry {
   id: string;
   priority: number;
-  purpose: KeyPurpose;
+  purpose: PlatformApiKeyPurpose;
   cooldownUntil: number;
   invalid: boolean;
   endpoint?: ApiKeyEndpoint;
@@ -86,8 +87,8 @@ export function apiKeyPoolSpreads(): boolean {
 
 const ENV_ID = (provider: ApiKeyProvider) => `env:${provider}`;
 
-function envKey(provider: ApiKeyProvider): string {
-  if (provider === "OPENAI_COMPATIBLE") return "";
+function envKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): string {
+  if (provider === "OPENAI_COMPATIBLE" || purpose === "KNOWLEDGE_EMBED") return "";
   const value = provider === "GEMINI" ? env.GEMINI_API_KEY : env.OPENALEX_API_KEY;
   return value && value !== "mock-gemini-key" ? value : "";
 }
@@ -97,7 +98,7 @@ function toEntry(row: { id: string; priority: number; purpose?: string | null; b
   return {
     id: row.id,
     priority: row.priority,
-    purpose: row.purpose === "GENERATE" || row.purpose === "EMBED" ? row.purpose : "ALL",
+    purpose: ApiKeyPurposeSchema.catch("ALL").parse(row.purpose),
     cooldownUntil: row.cooldownUntil?.getTime() ?? 0,
     invalid: row.invalidAt !== null,
     ...(row.baseUrl && row.model ? { endpoint: { baseUrl: row.baseUrl, model: row.model } } : {}),
@@ -172,8 +173,8 @@ export function invalidateApiKeys(): void {
   localRateLimit.clear();
 }
 
-function cooldownOf(id: string, entry?: PoolEntry): number {
-  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id)?.until ?? 0, localRateLimit.get(id) ?? 0);
+function cooldownOf(id: string, entry?: PoolEntry, includeRateLimit = true): number {
+  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id)?.until ?? 0, (includeRateLimit ? localRateLimit.get(id) : undefined) ?? 0);
 }
 
 function usable(entry: PoolEntry, now: number): boolean {
@@ -184,18 +185,26 @@ function usable(entry: PoolEntry, now: number): boolean {
  * Keys that may serve `purpose`, in groups tried in order: the purpose's own reserved keys, then its half of the
  * shared (ALL) keys, then the other half. Shared keys are split by position (generation takes the 1st, 3rd, ...,
  * embeddings the 2nd, 4th, ...), so extraction and embeddings run on different keys without any setup and only borrow
- * the other half when theirs are resting. With a single shared key both use it. No purpose: every key.
+ * the other half when theirs are resting. Knowledge embeddings use only their dedicated keys.
  */
 export function poolFor(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): PoolEntry[][] {
   const entries = snapshot?.entries[provider] ?? [];
-  if (!purpose) return [entries];
+  if (!purpose) return [entries.filter((entry) => entry.purpose !== "KNOWLEDGE_EMBED")];
+  const reserved = entries.filter((entry) => entry.purpose === purpose);
+  if (purpose === "KNOWLEDGE_EMBED") return [reserved];
   const shared = entries.filter((entry) => entry.purpose === "ALL");
   const mine = purpose === "GENERATE" ? 0 : 1;
   return [
-    entries.filter((entry) => entry.purpose === purpose),
+    reserved,
     shared.filter((_, index) => index % 2 === mine),
     shared.filter((_, index) => index % 2 !== mine),
   ];
+}
+
+/** Enabled dedicated keys opt in to isolation, even when those keys are cooling down or invalid. */
+export async function hasKnowledgeEmbeddingKeys(): Promise<boolean> {
+  await refreshApiKeys();
+  return snapshot?.entries.GEMINI.some((entry) => entry.purpose === "KNOWLEDGE_EMBED") ?? false;
 }
 
 const cursorKey = (provider: ApiKeyProvider, purpose: ApiKeyPurpose | undefined, group: number) => `${provider}:${purpose ?? "ANY"}:${group}`;
@@ -214,7 +223,7 @@ function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Dat
     }
     for (const entry of ready) out.push({ id: entry.id, get secret() { return entry.secret; }, ...(entry.endpoint ? { endpoint: entry.endpoint } : {}) });
   });
-  const fallback = envKey(provider);
+  const fallback = envKey(provider, purpose);
   if (fallback && cooldownOf(ENV_ID(provider)) <= now && !localInvalid.has(ENV_ID(provider))) out.push({ id: null, secret: fallback });
   return out;
 }
@@ -222,14 +231,18 @@ function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Dat
 /**
  * The key a call should use now: the first usable pool key, else the env key. When every key is cooling down it
  * returns the one that recovers first (or the env key), so the provider's own error reaches the caller.
+ * Dedicated passage keys respect quota cooldowns and can only retry short, per-minute limits.
  * Call `refreshApiKeys()` first in long-lived code paths.
  */
 export function currentApiKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): SelectedApiKey | null {
   const first = candidates(provider, purpose)[0];
   if (first) return first;
-  const fallback = envKey(provider);
+  const fallback = envKey(provider, purpose);
   if (fallback) return { id: null, secret: fallback };
-  const entries = poolFor(provider, purpose).flat().filter((entry) => !entry.invalid && !localInvalid.has(entry.id));
+  const now = Date.now();
+  const entries = poolFor(provider, purpose).flat().filter((entry) =>
+    !entry.invalid && !localInvalid.has(entry.id) && (purpose !== "KNOWLEDGE_EMBED" || cooldownOf(entry.id, entry, false) <= now),
+  );
   const soonest = entries.sort((a, b) => cooldownOf(a.id, a) - cooldownOf(b.id, b))[0];
   return soonest ? { id: soonest.id, get secret() { return soonest.secret; }, ...(soonest.endpoint ? { endpoint: soonest.endpoint } : {}) } : null;
 }
@@ -294,7 +307,7 @@ export function reportApiKeyRateLimited(provider: ApiKeyProvider, key: SelectedA
 export function msUntilApiKeyReady(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): number {
   const now = Date.now();
   const ids = [...poolFor(provider, purpose).flat().filter((entry) => !entry.invalid && !localInvalid.has(entry.id)).map((entry) => cooldownOf(entry.id, entry))];
-  if (envKey(provider) && !localInvalid.has(ENV_ID(provider))) ids.push(cooldownOf(ENV_ID(provider)));
+  if (envKey(provider, purpose) && !localInvalid.has(ENV_ID(provider))) ids.push(cooldownOf(ENV_ID(provider)));
   if (!ids.length) return 0;
   return Math.max(0, Math.min(...ids) - now);
 }

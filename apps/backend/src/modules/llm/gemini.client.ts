@@ -5,7 +5,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { aiModel, personalAiRuntime, resolveAiConnection } from "../user-ai/user-ai.runtime.js";
 import { refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
 import { personalGenerate, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
-import { apiKeyPoolSpreads, msUntilApiKeyReady, withApiKey, type ApiKeyPurpose } from "../api-keys/api-key-pool.js";
+import { apiKeyPoolSpreads, msUntilApiKeyReady, withApiKey, type ApiKeyPurpose, type EmbeddingKeyPurpose } from "../api-keys/api-key-pool.js";
 import { classifyGeminiKeyError, geminiRateLimitMs } from "../api-keys/api-key-errors.js";
 
 /**
@@ -33,7 +33,12 @@ function clientFor(apiKey: string): GoogleGenAI {
 
 /** Runs a Gemini SDK call with the platform key pool, rotating to the next key when Gemini rejects one. */
 export function withGeminiKey<T>(call: (client: GoogleGenAI) => Promise<T>, purpose: ApiKeyPurpose = "GENERATE"): Promise<T> {
-  return withApiKey("GEMINI", (key) => call(clientFor(key.secret)), classifyGeminiKeyError, geminiRateLimitMs, purpose);
+  return withApiKey("GEMINI", (key) => {
+    if (purpose === "KNOWLEDGE_EMBED" && !key.id) {
+      throw new LlmQuotaError("No Knowledge embeddings key is available. Check Admin → API Keys.");
+    }
+    return call(clientFor(key.secret));
+  }, classifyGeminiKeyError, geminiRateLimitMs, purpose);
 }
 
 type GeminiModels = GoogleGenAI["models"];
@@ -41,7 +46,8 @@ type GeminiModels = GoogleGenAI["models"];
 const client = {
   models: {
     generateContent: (params: Parameters<GeminiModels["generateContent"]>[0]) => withGeminiKey((c) => c.models.generateContent(params)),
-    embedContent: (params: Parameters<GeminiModels["embedContent"]>[0]) => withGeminiKey((c) => c.models.embedContent(params), "EMBED"),
+    embedContent: (params: Parameters<GeminiModels["embedContent"]>[0], purpose: EmbeddingKeyPurpose = "EMBED") =>
+      withGeminiKey((c) => c.models.embedContent(params), purpose),
   },
 };
 
@@ -319,10 +325,12 @@ export { client as geminiClient };
 
 /**
  * Checks one key outside the pool (Admin → API Keys → Test): an embedding with GEMINI_EMBEDDING_MODEL and a one-token
- * generation with GEMINI_MODEL_FAST, the two capabilities the platform depends on. Throws the provider error.
+ * generation with GEMINI_MODEL_FAST. Dedicated Knowledge embeddings keys only need the embedding probe.
  */
-export async function probeGeminiKey(apiKey: string): Promise<void> {
+export async function probeGeminiKey(apiKey: string, embeddingOnly = false): Promise<void> {
   const probe = new GoogleGenAI({ apiKey, httpOptions: { baseUrl: env.GEMINI_BASE_URL, timeout: 20_000 } });
   await probe.models.embedContent({ model: env.GEMINI_EMBEDDING_MODEL, contents: "ping", config: { outputDimensionality: env.GEMINI_EMBEDDING_DIMENSIONS } });
-  await probe.models.generateContent({ model: env.GEMINI_MODEL_FAST, contents: "ping", config: { maxOutputTokens: 1 } });
+  if (!embeddingOnly) {
+    await probe.models.generateContent({ model: env.GEMINI_MODEL_FAST, contents: "ping", config: { maxOutputTokens: 1 } });
+  }
 }

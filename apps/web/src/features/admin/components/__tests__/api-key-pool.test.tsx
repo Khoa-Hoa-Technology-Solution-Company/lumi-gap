@@ -101,7 +101,7 @@ describe("ApiKeyPool", () => {
     expect(mocks.create).toHaveBeenCalledWith({ provider: "OPENAI_COMPATIBLE", label: "LM Studio", apiKey: "lm-studio-key", priority: 10, baseUrl: "http://localhost:1234/v1", model: "qwen2.5-7b-instruct" });
   });
 
-  it("imports keys from a JSON file with the chosen priority and purpose", async () => {
+  it.each(["EMBED", "KNOWLEDGE_EMBED"])("imports %s keys from a JSON file with the chosen priority", async (poolPurpose) => {
     mocks.importMany.mockResolvedValue({ created: 1, skipped: [{ label: "Dup", reason: "ALREADY_IN_POOL" }] });
     const gemini = container.querySelector('[aria-labelledby="api-keys-GEMINI"]')!;
     const file = new File([JSON.stringify([{ projectId: "p1", keyName: "Batch", apiKey: "fake-key-import01" }, { keyName: "Dup", apiKey: "fake-key-import02" }])], "keys.json", { type: "application/json" });
@@ -112,10 +112,10 @@ describe("ApiKeyPool", () => {
     expect(gemini.textContent).not.toContain("fake-key-import01");
     const form = gemini.querySelector('form[aria-label="Import keys from JSON"]') as HTMLFormElement;
     const purpose = form.querySelector("select") as HTMLSelectElement;
-    purpose.value = "EMBED";
+    purpose.value = poolPurpose;
     await act(async () => { purpose.dispatchEvent(new Event("change", { bubbles: true })); });
     await act(async () => { form.requestSubmit(); });
-    expect(mocks.importMany).toHaveBeenCalledWith({ provider: "GEMINI", priority: 30, purpose: "EMBED", keys: [
+    expect(mocks.importMany).toHaveBeenCalledWith({ provider: "GEMINI", priority: 30, purpose: poolPurpose, keys: [
       { label: "Batch · p1", apiKey: "fake-key-import01" },
       { label: "Dup", apiKey: "fake-key-import02" },
     ] });

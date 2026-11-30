@@ -41,6 +41,7 @@ const PURPOSE_LABEL: Record<PlatformApiKeyPurpose, string> = {
   ALL: "All calls",
   GENERATE: "Extraction & LLM only",
   EMBED: "Embeddings only",
+  KNOWLEDGE_EMBED: "Knowledge embeddings",
 };
 
 function KeyForm({ form, onChange, keyRequired, busy, submitLabel, onSubmit, onCancel, t, showPurpose, showEndpoint = false }: {
@@ -91,11 +92,11 @@ function KeyRow({ item, busy, selected, onSelect, onTest, onUpdate, onRemove, t,
     <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={selected} disabled={busy} aria-label={t("Select {{name}}", { name: item.label })} onChange={(event) => onSelect(event.target.checked)} />
     <span className="text-xs font-semibold tabular-nums text-muted-foreground" title={t("Priority")}>#{item.priority}</span>
     <div className="min-w-0">
-      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
         <span className="truncate">{item.label}</span>
         {item.inUse ? <Badge className="bg-blue-600 text-white hover:bg-blue-600">{t("In use")}</Badge> : null}
         {item.purpose !== "ALL" ? <Badge variant="outline" className="border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300">{t(PURPOSE_LABEL[item.purpose])}</Badge> : null}
-      </p>
+      </div>
       <p className="font-mono text-xs text-muted-foreground">••••{item.keyHint}</p>
       {item.baseUrl ? <p className="truncate font-mono text-xs text-muted-foreground" title={`${item.model} · ${item.baseUrl}`}>{item.model} · {item.baseUrl}</p> : null}
     </div>
@@ -331,6 +332,7 @@ export function ApiKeyPool() {
         <li>{t("When the provider rejects a key (invalid, billing, daily quota), the call is repeated with the next key at once and the rejected key rests: 1 hour for Gemini, until the next UTC day for an OpenAlex daily budget.")}</li>
         <li>{t("A rejected key stays out until you test it again or replace it. Keys are stored encrypted and never shown again.")}</li>
         <li>{t("Shared keys (All calls) are split automatically: extraction uses every other key and embeddings the rest, so both run at once on different keys and borrow the other half only when theirs are resting. Used for reserves a key for one kind.")}</li>
+        <li>{t("Paper passage embeddings use the Knowledge embeddings keys when enabled. Keep at least one key available for paper indexing.")}</li>
         <li>{t("Use extra keys as backups for outages, not to multiply free quota: spreading one workload over many free projects can break the provider's terms.")}</li>
       </ul>
     </section>
