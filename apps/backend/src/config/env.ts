@@ -216,6 +216,9 @@ export const EnvSchema = z.object({
   PAPER_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
   PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(300),
   PAPER_ANALYSIS_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+  // A backlog run stops starting new papers after this many minutes and queues the next run, so one long run never
+  // holds the worker for hours (a full open-access PDF can need dozens of LLM calls).
+  PAPER_ANALYSIS_MAX_RUN_MINUTES: z.coerce.number().int().min(1).max(240).default(20),
   PAPER_ANALYSIS_CONTINUOUS: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
   PAPER_ANALYSIS_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(1024),
   RAG_MAX_CHUNKS: z.coerce.number().int().min(1).max(400).default(300),

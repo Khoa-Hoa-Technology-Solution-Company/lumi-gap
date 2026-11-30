@@ -2,7 +2,7 @@ import { UnrecoverableError, Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
 import { env } from "../config/env.js";
 import { connectPostgres, disconnectPostgres } from "../infrastructure/database/prisma.js";
-import { makeConnection, paperAnalysisQueue, QUEUE_NAMES } from "../infrastructure/queue.js";
+import { makeConnection, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue, QUEUE_NAMES } from "../infrastructure/queue.js";
 import { logger } from "../infrastructure/logger.js";
 import { startWorkerHeartbeat } from "../infrastructure/worker-heartbeat.js";
 import { runPaperAnalysis, type RunPaperAnalysisJob } from "../modules/papers/paper-analysis.service.js";
@@ -47,8 +47,11 @@ async function main() {
   worker.on("completed", (job) => logger.info({ jobId: job.id }, "paper analysis job completed"));
   worker.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "paper analysis job failed"));
 
+  await collapseDuplicateBacklogJobs().catch((err) => logger.warn({ err }, "could not collapse duplicate backlog jobs"));
   await paperAnalysisQueue.add("scheduled-paper-analysis", {} satisfies RunPaperAnalysisJob, {
     repeat: { pattern: env.PAPER_ANALYSIS_CRON },
+    priority: PAPER_ANALYSIS_BACKLOG_JOB.priority,
+    attempts: 1,
   });
 
   logger.info({ cron: env.PAPER_ANALYSIS_CRON }, "paper analysis worker listening on queue");
@@ -65,18 +68,35 @@ async function main() {
 }
 
 /**
- * Drains the backlog instead of waiting for the next cron tick: a backlog run that used its whole
- * PAPER_ANALYSIS_MAX_PAPERS_PER_RUN budget queues the next run at once. It stops by itself when no candidates are
- * left (the run ends under budget) or when every Gemini key's quota is used up (the run throws LlmQuotaError).
+ * Drains the backlog instead of waiting for the next cron tick: a backlog run that ended on its paper or time budget
+ * queues the next run at once. It stops by itself when no candidates are left or the AI provider refuses (quota used
+ * up, key rejected); the hourly cron tries again later.
  */
 async function continueBacklog(input: RunPaperAnalysisJob, result: Awaited<ReturnType<typeof runPaperAnalysis>>) {
   if (!env.PAPER_ANALYSIS_CONTINUOUS || input.paperIds?.length || input.userId) return;
-  const processed = result.analyzed + result.failed + result.skipped;
-  if (processed < env.PAPER_ANALYSIS_MAX_PAPERS_PER_RUN || result.analyzed === 0) return;
-  const waiting = await paperAnalysisQueue.getWaitingCount();
-  if (waiting > 0) return;
-  await paperAnalysisQueue.add("continue-paper-analysis", {} satisfies RunPaperAnalysisJob, { delay: 5_000, attempts: 1 });
-  logger.info({ processed }, "paper analysis backlog remains; next run queued");
+  if (result.stoppedBy === "provider") {
+    logger.warn({ reason: result.providerError }, "paper analysis paused: the AI provider refused; the cron retries later");
+    return;
+  }
+  if (!result.stoppedBy || result.analyzed === 0) return;
+  // The running job still holds the deduplication id, so the continuation is added without it.
+  const { deduplication: _dedup, ...options } = PAPER_ANALYSIS_BACKLOG_JOB;
+  await paperAnalysisQueue.add("continue-paper-analysis", {} satisfies RunPaperAnalysisJob, { ...options, delay: 5_000 });
+  logger.info({ stoppedBy: result.stoppedBy, analyzed: result.analyzed }, "paper analysis backlog remains; next run queued");
+}
+
+/**
+ * Before this worker deduplicated backlog jobs, every finished campaign page queued its own full backlog run.
+ * Keep one waiting backlog job and drop the copies; targeted "index this paper" jobs are never touched.
+ */
+async function collapseDuplicateBacklogJobs() {
+  const jobs = await paperAnalysisQueue.getJobs(["waiting", "prioritized", "delayed"], 0, 1000);
+  const backlog = jobs.filter((job) => job && !job.repeatJobKey && !(job.data as RunPaperAnalysisJob)?.paperIds?.length);
+  let removed = 0;
+  for (const job of backlog.slice(1)) {
+    try { await job.remove(); removed++; } catch { /* already picked up or removed */ }
+  }
+  if (removed) logger.info({ removed }, "removed duplicate paper analysis backlog jobs");
 }
 
 main().catch((err) => {

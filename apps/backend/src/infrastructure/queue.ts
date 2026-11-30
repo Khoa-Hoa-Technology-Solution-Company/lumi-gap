@@ -1,4 +1,4 @@
-import { Queue, type QueueOptions } from "bullmq";
+import { Queue, type JobsOptions, type QueueOptions } from "bullmq";
 import { Redis } from "ioredis";
 import { env } from "../config/env.js";
 
@@ -80,6 +80,18 @@ export const paperAnalysisQueue = new Queue(QUEUE_NAMES.paperAnalysis, {
   connection: makeConnection(),
   defaultJobOptions,
 });
+
+/**
+ * Options for a "work through the backlog" paper-analysis job (no paperIds). Every sync, campaign page and import
+ * asks for one; deduplication keeps at most one waiting or running, instead of one per finished page. A lower
+ * priority lets a user's targeted "index this paper" job run first, and no retries: a failed backlog run is
+ * picked up again by the next trigger or the hourly cron.
+ */
+export const PAPER_ANALYSIS_BACKLOG_JOB: JobsOptions = {
+  deduplication: { id: "paper-analysis-backlog" },
+  priority: 10,
+  attempts: 1,
+};
 
 export const reportQueue = new Queue(QUEUE_NAMES.report, {
   connection: makeConnection(),

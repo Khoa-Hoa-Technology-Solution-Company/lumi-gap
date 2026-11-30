@@ -119,6 +119,7 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `PAPER_ANALYSIS_MAX_PAPERS_PER_RUN` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_MAX_OUTPUT_TOKENS` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_CONCURRENCY` | `EnvSchema` / backend | Default / optional (see template) |
+| `PAPER_ANALYSIS_MAX_RUN_MINUTES` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_CONTINUOUS` | `EnvSchema` / backend | Default / optional (see template) |
 | `RAG_MAX_CHUNKS` | `EnvSchema` / backend | Default / optional (see template) |
 | `RAG_CHUNK_CHARS` | `EnvSchema` / backend | Default / optional (see template) |

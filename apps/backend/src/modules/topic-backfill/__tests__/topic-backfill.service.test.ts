@@ -29,6 +29,7 @@ vi.mock("../../../infrastructure/logger.js", () => ({
 vi.mock("../../../infrastructure/queue.js", () => ({
   embeddingQueue: { add: m.embeddingAdd },
   paperAnalysisQueue: { add: m.analysisAdd },
+  PAPER_ANALYSIS_BACKLOG_JOB: { deduplication: { id: "paper-analysis-backlog" } },
   topicBackfillQueue: { add: m.backfillAdd },
   hasLiveJob: m.hasLiveJob,
 }));
@@ -442,7 +443,7 @@ describe("runBackfill", () => {
     const result = await topicBackfillService.runBackfill(RUN);
     expect(m.refreshCounts).toHaveBeenCalledTimes(1);
     expect(m.embeddingAdd).toHaveBeenCalledWith("manual-embedding", {});
-    expect(m.analysisAdd).toHaveBeenCalledWith("synced-paper-knowledge", {});
+    expect(m.analysisAdd).toHaveBeenCalledWith("synced-paper-knowledge", {}, { deduplication: { id: "paper-analysis-backlog" } });
     expect(m.enqueueApplyAll).toHaveBeenCalledTimes(1);
     expect(m.enqueueApplyTag).not.toHaveBeenCalled();
     expect(updates().at(-1)).toMatchObject({ state: "completed", finishedAt: expect.any(Date) });

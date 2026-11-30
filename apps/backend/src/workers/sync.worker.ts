@@ -2,7 +2,7 @@ import { UnrecoverableError, Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
 import { env } from "../config/env.js";
 import { connectPostgres, disconnectPostgres } from "../infrastructure/database/prisma.js";
-import { apiSyncQueue, paperAnalysisQueue, makeConnection, QUEUE_NAMES } from "../infrastructure/queue.js";
+import { apiSyncQueue, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue, makeConnection, QUEUE_NAMES } from "../infrastructure/queue.js";
 import { logger } from "../infrastructure/logger.js";
 import { startWorkerHeartbeat } from "../infrastructure/worker-heartbeat.js";
 import { isNonRetryableOpenAlexError } from "../modules/api-sync/providers/openalex.client.js";
@@ -51,7 +51,7 @@ async function main() {
         if (isNonRetryableOpenAlexError(error)) throw new UnrecoverableError((error as Error).message);
         throw error;
       }
-      await paperAnalysisQueue.add("synced-paper-knowledge", {});
+      await paperAnalysisQueue.add("synced-paper-knowledge", {}, PAPER_ANALYSIS_BACKLOG_JOB);
       return result;
     },
     { connection: makeConnection(), concurrency: 1 }, // one sync at a time → respect rate limit

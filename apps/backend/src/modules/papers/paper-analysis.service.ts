@@ -5,6 +5,7 @@ import { logger } from "../../infrastructure/logger.js";
 import { indexPaper } from "../knowledge/knowledge.ingest.js";
 import { RAG_INDEX_VERSION } from "../knowledge/knowledge.text.js";
 import { LlmQuotaError } from "../llm/gemini.client.js";
+import { AiProviderHttpError } from "../user-ai/provider-http.js";
 
 export interface RunPaperAnalysisJob {
   userId?: string;
@@ -19,6 +20,19 @@ export interface RunPaperAnalysisResult {
   failed: number;
   skipped: number;
   promptVersion: string;
+  /** Why the run ended before the backlog was empty: its paper or time budget ran out, or the AI provider refused. */
+  stoppedBy?: "paper-budget" | "time-budget" | "provider";
+  providerError?: string;
+}
+
+/**
+ * An error that will hit every paper the same way: the quota of every key is used up, or the provider rejects the
+ * key, endpoint or model. Going on would only mark hundreds of papers failed, so the run stops instead.
+ */
+export function isProviderWideError(error: unknown): boolean {
+  if (error instanceof LlmQuotaError) return true;
+  if (error instanceof AiProviderHttpError) return error.nonRetryable || [401, 403, 404].includes(error.status);
+  return false;
 }
 
 export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<RunPaperAnalysisResult> {
@@ -29,6 +43,10 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
   let failed = 0;
   let skipped = 0;
   let quotaError: unknown = null;
+  const deadline = Date.now() + env.PAPER_ANALYSIS_MAX_RUN_MINUTES * 60_000;
+  let outOfTime = false;
+  // Only backlog runs have a time budget; a targeted job always finishes its papers.
+  const timeUp = () => (outOfTime ||= !job.paperIds?.length && Date.now() > deadline);
   let targetedError: unknown = null;
   const seenIds = new Set<string>();
 
@@ -67,12 +85,13 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
       failed++;
       logger.warn({ err, paperId: publicDatabaseId(paper) }, "paper ai analysis failed");
       // Stop the run when every key's quota is exhausted; targeted jobs must fail so BullMQ retries them.
-      if (err instanceof LlmQuotaError) quotaError ??= err;
+      if (isProviderWideError(err)) quotaError ??= err;
       else if (job.paperIds?.length) targetedError ??= err;
     }
   };
 
   while (!quotaError && !targetedError && analyzed + failed + skipped < maxPapers) {
+    if (timeUp()) break;
     const remaining = maxPapers - analyzed - failed - skipped;
     const papers = await findAnalysisCandidates(Math.min(batchSize, remaining), Boolean(job.force), seenIds, job.paperIds);
     if (papers.length === 0) break;
@@ -82,16 +101,22 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
     // the provider's delay inside the LLM client; a daily-quota error stops new papers from starting.
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(concurrency, papers.length) }, async () => {
-      while (next < papers.length && !quotaError && !targetedError) {
+      while (next < papers.length && !quotaError && !targetedError && !timeUp()) {
         await analyzeOne(papers[next++]!);
       }
     }));
   }
 
-  logger.info({ analyzed, failed, skipped, concurrency }, "paper ai analysis run completed");
-  if (quotaError) throw quotaError;
-  if (targetedError) throw targetedError;
-  return { analyzed, failed, skipped, promptVersion: RAG_INDEX_VERSION };
+  const processed = analyzed + failed + skipped;
+  const stoppedBy = quotaError ? "provider" as const : outOfTime ? "time-budget" as const : processed >= maxPapers ? "paper-budget" as const : undefined;
+  logger.info({ analyzed, failed, skipped, concurrency, stoppedBy }, "paper ai analysis run completed");
+  // Targeted jobs must fail so BullMQ retries them; a backlog run just ends and the next trigger picks it up again.
+  if (job.paperIds?.length && (quotaError || targetedError)) throw quotaError ?? targetedError;
+  return {
+    analyzed, failed, skipped, promptVersion: RAG_INDEX_VERSION,
+    ...(stoppedBy ? { stoppedBy } : {}),
+    ...(quotaError ? { providerError: quotaError instanceof Error ? quotaError.message : String(quotaError) } : {}),
+  };
 }
 
 async function findAnalysisCandidates(limit: number, force: boolean, seenIds: Set<string>, paperIds?: string[]) {
