@@ -12,7 +12,7 @@ vi.mock("../../user-ai/user-ai.crypto.js", () => ({ decryptAiKey: (value: string
 vi.mock("../../user-ai/platform-ai.runtime.js", () => ({ platformAiRuntime: () => null, refreshPlatformAi: async () => null }));
 
 import { resetApiKeyPoolForTests } from "../api-key-pool.js";
-import { classifyEndpointError, withExtractionAi } from "../extraction-ai.js";
+import { classifyEndpointError, UnusableExtractionOutputError, withExtractionAi } from "../extraction-ai.js";
 import { AiProviderHttpError } from "../../user-ai/provider-http.js";
 import { personalAiRuntime, withAiRuntime } from "../../user-ai/user-ai.runtime.js";
 import { AppError } from "../../../common/exceptions/app-error.js";
@@ -64,6 +64,19 @@ describe("withExtractionAi", () => {
     const operation = vi.fn(async () => { throw new Error("Knowledge extraction returned no content"); });
     await expect(withExtractionAi(operation)).rejects.toThrow("no content");
     expect(operation).toHaveBeenCalledTimes(1);
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("moves the paper on, without penalising the endpoint, when the endpoint returns unusable output", async () => {
+    mocks.findMany.mockResolvedValue([endpoint("a", 1)]);
+    const runs: Array<ReturnType<typeof seen>> = [];
+    const result = await withExtractionAi(async () => {
+      runs.push(seen());
+      if (seen()) throw new UnusableExtractionOutputError("Knowledge extraction returned no content");
+      return "done on gemini";
+    });
+    expect(result).toBe("done on gemini");
+    expect(runs).toEqual([{ model: "model-a", key: "secret-a" }, null]);
     expect(mocks.updateMany).not.toHaveBeenCalled();
   });
 

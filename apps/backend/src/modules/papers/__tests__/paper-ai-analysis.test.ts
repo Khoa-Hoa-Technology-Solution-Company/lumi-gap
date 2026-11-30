@@ -38,7 +38,7 @@ describe("sanitizePaperAnalysis", () => {
       methods: "",
       dataset: "Classroom logs",
       findings: ["Improves feedback", "", "x".repeat(400)],
-      limitations: "not-an-array",
+      limitations: "Single limitation as a string",
       contributions: ["Tutor design"],
       futureWork: ["Longitudinal evaluation"],
       keyTerms: ["LLM", "LLM", " tutoring "],
@@ -50,7 +50,7 @@ describe("sanitizePaperAnalysis", () => {
       methods: null,
       dataset: "Classroom logs",
       findings: ["Improves feedback", `${"x".repeat(237)}...`],
-      limitations: [],
+      limitations: ["Single limitation as a string"],
       contributions: ["Tutor design"],
       futureWork: ["Longitudinal evaluation"],
       keyTerms: ["llm", "tutoring"],
@@ -69,5 +69,31 @@ describe("sanitizePaperAnalysis", () => {
       futureWork: [],
       keyTerms: [],
     });
+  });
+});
+
+describe("sanitizePaperAnalysis tolerates model output variants", () => {
+  it("reads snake_case, spaced and alias keys", () => {
+    const result = sanitizePaperAnalysis({ Summary: "A study.", future_work: ["More data"], "Key Terms": ["LLM"], results: ["Works"] });
+    expect(result.summary).toBe("A study.");
+    expect(result.futureWork).toEqual(["More data"]);
+    expect(result.keyTerms).toEqual(["llm"]);
+    expect(result.findings).toEqual(["Works"]);
+  });
+
+  it("parses a JSON string and unwraps a nested analysis object", () => {
+    expect(sanitizePaperAnalysis('```json\n{"summary":"From a string"}\n```').summary).toBe("From a string");
+    expect(sanitizePaperAnalysis({ analysis: { methods: "Survey" } }).methods).toBe("Survey");
+  });
+
+  it("accepts single strings as lists, object items and list scalars", () => {
+    const result = sanitizePaperAnalysis({ findings: "Only one", keyTerms: [{ term: "RAG" }], methods: ["Interviews", "Survey"] });
+    expect(result.findings).toEqual(["Only one"]);
+    expect(result.keyTerms).toEqual(["rag"]);
+    expect(result.methods).toBe("Interviews; Survey");
+  });
+
+  it("treats placeholder text as missing", () => {
+    expect(sanitizePaperAnalysis({ summary: "N/A", dataset: "null" })).toMatchObject({ summary: null, dataset: null });
   });
 });
