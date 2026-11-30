@@ -111,7 +111,7 @@
 <line x1="1530" y1="912" x2="1542" y2="900" stroke="#555"/>
 <text x="945.0" y="934.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«external system»</text>
 <text x="945.0" y="955.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">External services</text>
-<text x="945.0" y="989.5" font-size="13" text-anchor="middle" font-weight="normal" fill="#1A1A1A">Google Gemini / LLM providers, OpenAlex, PayOS, Google OIDC, ORCID, SMTP, Cloudflare R2, GitHub</text>
+<text x="945.0" y="989.5" font-size="13" text-anchor="middle" font-weight="normal" fill="#1A1A1A">Google Gemini / LLM providers, OpenAlex, PayOS, Google OIDC, ORCID, SMTP, Cloudflare R2, GitHub, ccf-deadlines</text>
 <polyline points="260.0,185.0 390.0,185.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
 <polygon points="390.0,185.0 377.0,179.0 377.0,191.0" fill="#44546A"/>
 <text x="325.0" y="176.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS 443</text>
@@ -133,5 +133,5 @@
 <polyline points="945.0,840.0 945.0,900.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
 <polygon points="945.0,900.0 951.0,887.0 939.0,887.0" fill="#44546A"/>
 <text x="1050.0" y="874.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS (workers and backend)</text>
-<text x="30.0" y="1094.2" font-size="12" text-anchor="start" font-weight="normal" fill="#555">Source: deploy/vps (docker-compose.vps.yml, Caddyfile, deploy.sh, backup-db.sh), docker-compose.yml and .github/workflows/deploy-azure.yml on main 8f638288. The Jenkinsfile is kept but is not used by this deployment.</text>
+<text x="30.0" y="1094.2" font-size="12" text-anchor="start" font-weight="normal" fill="#555">Source: deploy/vps (docker-compose.vps.yml, Caddyfile, deploy.sh, backup-db.sh), docker-compose.yml and .github/workflows/deploy-azure.yml on main 15d04066. The Jenkinsfile is kept but is not used by this deployment.</text>
 </svg>

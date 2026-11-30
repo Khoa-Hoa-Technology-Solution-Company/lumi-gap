@@ -167,6 +167,6 @@
 <text x="1366.5" y="729" font-size="12" text-anchor="middle" fill="#444">/admin/sync</text>
 <line x1="1254" y1="716" x2="1274" y2="716" stroke="#44546A" stroke-width="1.6"/>
 <polygon points="1274,716 1262.0,711.0 1262.0,721.0" fill="#44546A"/>
-<text x="30" y="920" font-size="13" fill="#555">Links to screens that the mobile app does not have open the web app at WEB_ORIGIN (default https://lumigap.uk). Child screens are grouped under the tab they are usually opened from.</text>
-<text x="30" y="942" font-size="13" fill="#555">Source: apps/flutter_mobile/lib/core/router/app_router.dart on main 0be3737. They are top-level routes, so most can also be opened from other screens.</text>
+<text x="30" y="920" font-size="13" fill="#555">Links to screens that the mobile app does not have open the web app at WEB_ORIGIN (default https://lumigap.io.vn). Child screens are grouped under the tab they are usually opened from.</text>
+<text x="30" y="942" font-size="13" fill="#555">Source: apps/flutter_mobile/lib/core/router/app_router.dart on main 15d04066. They are top-level routes, so most can also be opened from other screens.</text>
 </svg>

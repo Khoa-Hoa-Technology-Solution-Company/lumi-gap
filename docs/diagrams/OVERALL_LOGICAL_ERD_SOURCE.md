@@ -1,6 +1,6 @@
 # Overall Logical ERD - Source (draw.io XML)
 
-Project: **LumiGap**. Notation: **Chen ERD**. Version: **1.2** (dictionary 1.3). Code baseline: `main` 40b22ffc.
+Project: **LumiGap**. Notation: **Chen ERD**. Version: **1.2** (dictionary 1.4). Code baseline: `main` 15d04066.
 
 ## Files
 
