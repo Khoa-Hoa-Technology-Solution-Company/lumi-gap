@@ -47,9 +47,7 @@ import {
   Ban,
   Database,
   Activity,
-  FileText,
-  Sparkles
-} from "lucide-react";
+  FileText} from "lucide-react";
 import { formatNumber } from "@/utils";
 import { useI18n } from "@/i18n";
 import { isAdminSystemRole } from "@trend/shared-types";
@@ -284,7 +282,7 @@ export function AdminSyncPage() {
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1 text-xs font-semibold text-[#787774] dark:text-slate-400 uppercase tracking-wide leading-snug break-words">Pipeline Status</span>
             <div className={`p-1.5 rounded-lg shrink-0 ${isPipelineRunning ? "bg-amber-500/10" : "bg-[#EDF3EC] dark:bg-[#1C2C20]"}`}>
-              <Sparkles className={`h-4 w-4 stroke-[1.5] ${isPipelineRunning ? "text-amber-500 animate-pulse" : "text-[#346538] dark:text-[#86EFAC]"}`} />
+              <Activity className={`h-4 w-4 stroke-[1.5] ${isPipelineRunning ? "text-amber-500 animate-pulse" : "text-[#346538] dark:text-[#86EFAC]"}`} />
             </div>
           </div>
           <div className="flex items-center self-center gap-2">

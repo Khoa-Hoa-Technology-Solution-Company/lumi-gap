@@ -8,7 +8,7 @@ import {
   ReceiptText,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
+  Tags,
   User,
   type LucideIcon,
 } from "lucide-react";
@@ -57,7 +57,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     id: "research",
     titleKey: "settings.group.research",
     items: [
-      { key: "interests", to: "/settings/interests", labelKey: "settings.nav.interests", icon: Sparkles },
+      { key: "interests", to: "/settings/interests", labelKey: "settings.nav.interests", icon: Tags },
       { key: "my-papers", to: "/settings/my-papers", labelKey: "settings.nav.works", icon: FileText, adminHidden: true },
     ],
   },

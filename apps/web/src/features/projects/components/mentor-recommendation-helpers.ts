@@ -302,7 +302,7 @@ export function formatConciseEvidenceSource(source: MentorEvidenceSourceKind, is
   }
 }
 
-function normalizeEvidenceDisplay(ev: MentorEvidenceItem, isVi: boolean): LinkedNeedEvidence {
+export function normalizeEvidenceDisplay(ev: MentorEvidenceItem, isVi: boolean): LinkedNeedEvidence {
   const isPublication = ev.source.startsWith("PUBLICATION_");
   const sourceLabel = formatConciseEvidenceSource(ev.source, isVi);
 

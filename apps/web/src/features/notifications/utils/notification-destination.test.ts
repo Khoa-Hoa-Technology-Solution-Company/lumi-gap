@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { getNotificationDestination } from "./notification-destination";
 
+it("opens the exact guidance thread and mentor across both role interfaces", () => {
+  const href = getNotificationDestination({ type: "MENTOR_GUIDANCE_UPDATED", targetKind: "project", targetId: "project/a", mentorAccessId: "access/b", mentorFeedbackId: "feedback/c" }, false)!;
+  const url = new URL(href, "http://localhost");
+  expect(url.pathname).toBe("/projects/project%2Fa");
+  expect(Object.fromEntries(url.searchParams)).toEqual({ tab: "chat", channel: "mentors", guidance: "1", mentorAccess: "access/b", feedback: "feedback/c" });
+});
+
 it("opens mentor paper feedback beside the team's paper detail and retains mentor project context", () => {
   expect(getNotificationDestination({ type: "MENTOR_PAPER_COMMENT", targetKind: "project", targetId: "project-a", paperId: "paper-a" }, false)).toBe("/projects/project-a?tab=papers&source=paper-a&section=mentor-comments");
   for (const type of ["MENTOR_RESOURCE_SHARED", "MENTOR_PAPER_REPLY"]) expect(getNotificationDestination({ type, targetKind: "project", targetId: "project-a", paperId: "paper-a" }, false)).toBe("/mentor-workspace?view=resources&projectId=project-a&paper=paper-a");
@@ -132,4 +139,11 @@ it("opens the exact project paper for screening assignment and consensus notific
 });
 it("opens a new screening message in the exact round's discussion", () => {
   expect(getNotificationDestination({ type: "SCREENING_DISCUSSION_MESSAGE", targetKind: "project", targetId: "p", paperId: "paper", screeningRoundId: "round" }, false)).toBe("/projects/p?tab=papers&view=my-work&paper=paper&round=round&section=discussion");
+});
+
+it("routes ORCID recovery notices to private request details and admin review without leaking account identities", () => {
+  const notice = { type: "ORCID_RECOVERY_REQUESTED", targetKind: null, targetId: null, orcidRecoveryRequestId: "case/1?other=value" };
+  expect(getNotificationDestination(notice, false)).toBe("/profile?tab=academic&orcidRecovery=case%2F1%3Fother%3Dvalue");
+  expect(getNotificationDestination({ ...notice, type: "ORCID_RECOVERY_REVIEW_REQUIRED" }, true)).toBe("/admin/orcid-recovery");
+  expect(getNotificationDestination({ type: "ORCID_RECOVERY_COMPLETED", targetKind: null, targetId: null }, false)).toBe("/profile?tab=academic&orcidRecovery=all");
 });

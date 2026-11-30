@@ -98,6 +98,7 @@ function ManuscriptWorkspace() {
   const [filesOpen, setFilesOpen] = useState(true), [asideOpen, setAsideOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mentorSendOpen, setMentorSendOpen] = useState(false);
+  const [mentorFocusSection, setMentorFocusSection] = useState<{ filePath: string; fromLine: number }>();
   const [citationPickerOpen, setCitationPickerOpen] = useState(false);
   const [refTab, setRefTab] = useState<"ALL" | "SELECTED" | "CITED">("ALL");
   const [structure, setStructure] = useState<StructureDraft>();
@@ -408,7 +409,7 @@ function ManuscriptWorkspace() {
         onInsert={(paperId, cmd) => addCitation(paperId, cmd)}
       />
     ) : null}
-    <MentorManuscriptDialog open={mentorSendOpen} onOpenChange={setMentorSendOpen} projectId={projectId} manuscriptId={id} prepareSnapshot={async () => {
+    <MentorManuscriptDialog open={mentorSendOpen} onOpenChange={setMentorSendOpen} projectId={projectId} manuscriptId={id} initialSection={mentorFocusSection} prepareSnapshot={async () => {
       if (alternateEditor.current || trackedDirty || visualDirty) throw new Error(t("Finish or cancel the open editing proposal before preparing a review version."));
       await flush();
       const minimumSequences = Object.fromEntries([...providers.current].map(([file, source]) => [file, source.getSnapshot().sequence]));
@@ -420,7 +421,7 @@ function ManuscriptWorkspace() {
       <div className="writing-online" aria-label={t("Online collaborators")}>{online.map(person => <span key={person.user.id} title={person.user.name} style={{ borderColor: person.user.color }} aria-label={person.user.name}>{person.user.name.split(" ").map(part => part[0]).join("").slice(0, 2)}</span>)}</div>
       <span role="status" className={`writing-sync ${displayedSync === "SAVED" ? "is-saved" : ""}`}>{snapshotId ? t("Read-only") : pendingAny || selected?.kind === "TEXT" ? t(syncLabels[displayedSync]) : t("Persisted file")}</span>
       <div className="writing-toolbar-actions">
-        {!snapshotId && canWrite ? <Button size="sm" variant="outline" className="writing-toolbar-trigger writing-mentor-trigger" onClick={() => setMentorSendOpen(true)}>{t("Send for mentor feedback")}</Button> : null}
+        {!snapshotId && canWrite ? <Button size="sm" variant="outline" className="writing-toolbar-trigger writing-mentor-trigger" onClick={() => { setMentorFocusSection(undefined); setMentorSendOpen(true); }}>{t("Send for mentor feedback")}</Button> : null}
         {!snapshotId ? <Button size="sm" variant="ghost" aria-label="GitHub" title="GitHub" aria-pressed={asideOpen && aside === "github"} onClick={() => openSide("github")}><Github className="h-4 w-4" aria-hidden="true" /><span>GitHub</span></Button> : null}
         {!snapshotId && canWrite ? <ManuscriptIntegrations project={projectId} manuscript={id} prepare={prepareIntegration} onChanged={() => { void detail.refetch(); void context.refetch(); }} /> : null}
         {!snapshotId ? <Button size="sm" variant="ghost" aria-label={t("AI Assistant")} title={t("AI Assistant")} aria-pressed={asideOpen && aside === "ai"} disabled={!canWrite} onClick={() => openSide("ai")}><Sparkles className="h-4 w-4" aria-hidden="true" /><span>{t("AI Assistant")}</span></Button> : null}
@@ -462,7 +463,7 @@ function ManuscriptWorkspace() {
         {fileForm ? <form className="writing-file-form" onSubmit={event => { event.preventDefault(); void fileOperation(); }}><strong>{t(fileForm === "DELETE" ? "Delete selected file?" : fileForm === "RENAME" ? "Rename or move file" : fileForm === "FOLDER" ? "Create folder" : "Create source file")}</strong>{fileTarget ? <p>{fileTarget.path}</p> : null}{fileForm === "DELETE" ? <p>{t("The live file will be removed. Its saved history and existing snapshots are retained.")}</p> : <Input aria-label={t("File path")} required value={path} maxLength={240} placeholder={fileForm === "FOLDER" ? "figures" : "sections/discussion.tex"} onChange={e => setPath(e.target.value)} />}<div className="writing-actions"><Button size="sm" disabled={busy || (fileForm !== "DELETE" && !path)}>{t(fileForm === "DELETE" ? "Delete" : "Confirm")}</Button><Button size="sm" type="button" variant="ghost" onClick={() => setFileForm(null)}>{t("Cancel")}</Button></div></form> : null}
         <ManuscriptFileTree files={files} selectedId={selected?.id} mainFileId={snapshot.data?.manifest?.mainFileId ?? detail.data?.mainFileId} onSelect={selectFile} />
         {canWrite && selectedAvailable && selected && "version" in selected ? <footer><Button size="sm" variant="ghost" onClick={() => { setFileForm("RENAME"); setFileTarget({ ...selected }); setPath(selected.path); }}><Pencil className="h-3 w-3" />{t("Rename / move")}</Button><Button size="sm" variant="ghost" onClick={() => { setFileForm("DELETE"); setFileTarget({ ...selected }); }}><Trash2 className="h-3 w-3" />{t("Delete")}</Button>{selected.kind === "TEXT" && selected.path.endsWith(".tex") ? <Button size="sm" variant="ghost" disabled={selected.id === detail.data?.mainFileId || busy} onClick={() => void run(async () => { await manuscriptsApi.changeFile(projectId, id, selected.id, { expectedVersion: selected.version, main: true }); await detail.refetch(); })}>{t("Set main file")}</Button> : null}</footer> : null}
-        {selected?.kind === "TEXT" && selected.path.endsWith(".tex") ? <ManuscriptOutline provider={snapshotId ? undefined : provider} text={snapshotId ? (selected as SnapshotFile).text ?? "" : ""} activeLine={cursor.line} onNavigate={line => { void navigateSource(selected.id, line); }} /> : null}
+        {selected?.kind === "TEXT" && selected.path.endsWith(".tex") ? <ManuscriptOutline provider={snapshotId ? undefined : provider} text={snapshotId ? (selected as SnapshotFile).text ?? "" : ""} activeLine={cursor.line} onRequestFeedback={!snapshotId && canWrite ? line => { setMentorFocusSection({ filePath: selected.path, fromLine: line }); setMentorSendOpen(true); } : undefined} onNavigate={line => { void navigateSource(selected.id, line); }} /> : null}
       </aside>} editor={
         <section className="writing-source" aria-label={t("Editor")}>
           <header className="writing-file-tabs" role="tablist" aria-label={t("Open files")}>{tabs.map(file => <div className={`writing-file-tab ${selected?.id === file.id ? "is-active" : ""}`} key={file.id}><button role="tab" tabIndex={selected?.id === file.id ? 0 : -1} aria-selected={selected?.id === file.id} aria-controls="writing-source-document" title={file.path} onClick={() => selectFile(file.id)} onKeyDown={event => {

@@ -11,7 +11,7 @@ vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: v
 const enabled = process.env.MENTOR_WORKSPACE_INTEGRATION === "1";
 if (enabled) {
   const url = new URL(process.env.DATABASE_URL!);
-  if (!/^codex_mentor_workspace_[a-f0-9]{12}_test$/.test(url.pathname.slice(1)) || !["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("Use the isolated mentor workspace test runner");
+  if (!(/^codex_mentor_workspace_[a-f0-9]{12}_test$/.test(url.pathname.slice(1)) || process.env.RESEARCH_MENTORSHIP_INTEGRATION === "1" && url.pathname === "/codex_mentorship_gap_import_test" && url.port === "5433") || !["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("Use the isolated mentor workspace test runner");
 }
 
 describe("mentor workspace routes and filters", () => {

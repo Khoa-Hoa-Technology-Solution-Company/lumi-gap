@@ -93,6 +93,7 @@ export function formatReviewVerdictLabel(assessment?: string | null): string {
 }
 
 export function normalizeReviewStatus(params: {
+  documentScope?: ResearchVersion["reviewScope"];
   requestStatus?: string | null;
   latestReview?: SubmittedVersionReview | null;
   submissionStatus?: string | null;
@@ -117,7 +118,7 @@ export function normalizeReviewStatus(params: {
     }
     if (req === "COMPLETED") {
       const internalApproval = Boolean(
-        review && ["STRONG", "READY_TO_ADVANCE"].includes((review.overallAssessment ?? "").toUpperCase()),
+        params.documentScope?.mode !== "EXCERPT" && review && ["STRONG", "READY_TO_ADVANCE"].includes((review.overallAssessment ?? "").toUpperCase()),
       );
       return {
         state: "COMPLETED",
@@ -480,6 +481,7 @@ export function resolveVersionReviewContext(params: {
     entry.reviews.sort((a, b) => a.roundNumber - b.roundNumber || Date.parse(a.submittedAt ?? "") - Date.parse(b.submittedAt ?? ""));
     const latestReview = entry.reviews.at(-1);
     const status = normalizeReviewStatus({
+      documentScope: version.reviewScope,
       requestStatus: entry.request?.status,
       latestReview,
       submissionStatus: isCurrentVersion ? submissionStatus : undefined,
@@ -511,6 +513,7 @@ export function resolveVersionReviewContext(params: {
     threads[0];
 
   const fallbackStatus = normalizeReviewStatus({
+    documentScope: version.reviewScope,
     submissionStatus: isCurrentVersion ? submissionStatus : undefined,
     hasAssignedMentor: Boolean(history?.assignedMentor),
   });

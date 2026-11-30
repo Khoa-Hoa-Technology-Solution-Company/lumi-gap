@@ -81,24 +81,19 @@ it("does not silently re-confirm an AI extraction changed by another member", as
   expect(container.querySelector<HTMLInputElement>('.gap-source-confirm input')?.checked).toBe(false); expect(container.querySelector<HTMLInputElement>('.gap-source-confirm input')?.disabled).toBe(true);
   const save = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Save team assessment")!; expect(save.disabled).toBe(true);
 });
-it("opens scoped mentor feedback and preserves the revision the author started commenting on", async () => {
+it("routes candidate requests to the canonical mentor conversation without broadcasting a legacy note", async () => {
   await render(<ResearchGapEvaluation projectId="p" gapId="g" />);
-  await click("Request mentor feedback");
-  const textarea = [...container.querySelectorAll("label")].find(label => label.textContent?.startsWith("Feedback or request"))?.querySelector("textarea");
-  expect(document.activeElement).toBe(textarea);
-  expect(textarea?.closest("details")?.open).toBe(true);
-  await fill("Feedback or request", "Can you challenge the population assumption?");
-  await act(async () => client.setQueryData(["project-research", "actor", "p", "gap", "g"], { ...gap, gap: { ...gap.gap, version: 4 } }));
-  mocks.guidance!.mockRejectedValue(new Error("The candidate changed"));
-  await click("Send feedback or request");
-  expect(mocks.guidance).toHaveBeenCalledWith("p", "g", expect.objectContaining({ expectedVersion: 3 }));
-  expect(textarea?.value).toBe("Can you challenge the population assumption?");
+  const link = [...container.querySelectorAll("a")].find(node => node.textContent === "Request mentor feedback");
+  expect(link?.getAttribute("href")).toBe("/projects/p?tab=support&view=mentors&guidance=1&guidanceKind=GAP&guidanceResource=g");
+  expect(container.textContent).not.toContain("Send feedback or request");
+  expect(mocks.guidance).not.toHaveBeenCalled();
 });
-it("lets mentors comment on the candidate without loading team-only edit resources", async () => {
+it("directs mentors to contextual guidance without loading team-only edit resources", async () => {
   await render(<ResearchGapEvaluation projectId="p" gapId="g" mentor />);
   expect(mocks.plan).not.toHaveBeenCalled(); expect(mocks.evidence).not.toHaveBeenCalled();
   expect(container.textContent).toContain("A bounded gap");
-  expect(container.textContent).toContain("Feedback or request");
+  expect(container.querySelector('a[href*="tab=chat&guidance=1"]')).not.toBeNull();
+  expect(container.textContent).not.toContain("Feedback or request");
   expect(container.textContent).not.toContain("Save team assessment");
   expect(container.textContent).not.toContain("Save candidate revision");
 });

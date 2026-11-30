@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { toast } from "sonner";
+import { confirmDiscardChanges } from "@/services/confirmation";
 import {
   mentorshipError,
   useMentoringPreferences,
@@ -56,7 +57,6 @@ export function MentoringSettingsDrawer({
   const [topics, setTopics] = useState<string[]>(pref?.preferredTopics ?? []);
   const [customTopic, setCustomTopic] = useState("");
   const [supportTypes, setSupportTypes] = useState<ResearchSupportType[]>(pref?.supportTypes ?? []);
-  const [preferredRoles, setPreferredRoles] = useState<("PRIMARY" | "SECONDARY")[]>(pref?.preferredRoles ?? []);
   const [frequency, setFrequency] = useState(pref?.expectedFrequency ?? "FLEXIBLE");
   const [duration, setDuration] = useState(pref?.expectedDuration ?? "FLEXIBLE");
   const [mode, setMode] = useState(pref?.communicationMode ?? "FLEXIBLE");
@@ -83,7 +83,6 @@ export function MentoringSettingsDrawer({
     setTopics(pref.preferredTopics ?? []);
     setCustomTopic("");
     setSupportTypes(pref.supportTypes ?? []);
-    setPreferredRoles(pref.preferredRoles ?? []);
     setFrequency(pref.expectedFrequency ?? "FLEXIBLE");
     setDuration(pref.expectedDuration ?? "FLEXIBLE");
     setMode(pref.communicationMode ?? "FLEXIBLE");
@@ -114,27 +113,22 @@ export function MentoringSettingsDrawer({
     const initMax = pref.maxActiveProjects != null ? String(pref.maxActiveProjects) : "";
     const initExt = pref.externalGroupCount != null ? String(pref.externalGroupCount) : "";
     return (
-      accepting !== Boolean(pref.acceptingMentorships)
+      Boolean(customTopic.trim()) || accepting !== Boolean(pref.acceptingMentorships)
       || maxLimit.trim() !== initMax
       || externalGroups.trim() !== initExt
       || JSON.stringify([...topics].sort()) !== JSON.stringify([...(pref.preferredTopics ?? [])].sort())
       || JSON.stringify([...supportTypes].sort()) !== JSON.stringify([...(pref.supportTypes ?? [])].sort())
-      || JSON.stringify([...preferredRoles].sort()) !== JSON.stringify([...(pref.preferredRoles ?? [])].sort())
       || frequency !== (pref.expectedFrequency ?? "FLEXIBLE")
       || duration !== (pref.expectedDuration ?? "FLEXIBLE")
       || mode !== (pref.communicationMode ?? "FLEXIBLE")
       || note.trim() !== (pref.note ?? "").trim()
       || emailEnabled !== (pref.emailEnabled ?? true)
     );
-  }, [accepting, maxLimit, externalGroups, topics, supportTypes, preferredRoles, frequency, duration, mode, note, emailEnabled, pref]);
+  }, [accepting, maxLimit, externalGroups, topics, customTopic, supportTypes, frequency, duration, mode, note, emailEnabled, pref]);
 
-  function requestClose(nextOpen: boolean) {
+  async function requestClose(nextOpen: boolean) {
     if (!nextOpen && isDirty) {
-      const confirmed = window.confirm(
-        isVi
-          ? "Bạn có thay đổi chưa lưu trong thiết lập hướng dẫn. Bạn có chắc muốn đóng không?"
-          : "You have unsaved changes in mentoring settings. Discard them?",
-      );
+      const confirmed = await confirmDiscardChanges();
       if (!confirmed) return;
     }
     onOpenChange(nextOpen);
@@ -160,9 +154,6 @@ export function MentoringSettingsDrawer({
     setSupportTypes(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
   }
 
-  function toggleRole(role: "PRIMARY" | "SECONDARY") {
-    setPreferredRoles(prev => (prev.includes(role) ? prev.filter(item => item !== role) : [...prev, role]));
-  }
 
   async function handleSave() {
     setErrorMessage(null);
@@ -195,7 +186,6 @@ export function MentoringSettingsDrawer({
         externalGroupCount: parsedExt,
         preferredTopics: dedupeAcademicTerms(topics, 12),
         supportTypes,
-        preferredRoles,
         expectedFrequency: frequency,
         expectedDuration: duration,
         communicationMode: mode,
@@ -477,43 +467,6 @@ export function MentoringSettingsDrawer({
             </summary>
 
             <div className="space-y-4 border-t border-border/70 px-4 py-4">
-              {/* Preferred mentor roles */}
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-foreground">
-                  {isVi ? "Vai trò hướng dẫn mong muốn" : "Preferred mentor roles"}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {(["PRIMARY", "SECONDARY"] as const).map(role => {
-                    const active = preferredRoles.includes(role);
-                    return (
-                      <button
-                        key={role}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleRole(role)}
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                          active
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                        )}
-                      >
-                        {active ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
-                        <span>
-                          {role === "PRIMARY"
-                            ? isVi
-                              ? "Cố vấn chính"
-                              : "Primary mentor"
-                            : isVi
-                              ? "Đồng hướng dẫn"
-                              : "Secondary mentor"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* Frequency / Duration / Mode */}
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="space-y-1 text-xs">

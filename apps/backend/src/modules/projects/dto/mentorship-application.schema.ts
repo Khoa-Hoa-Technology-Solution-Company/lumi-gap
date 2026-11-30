@@ -2,7 +2,7 @@ import { z } from "zod";
 const terms = z.array(z.string().trim().min(2).max(120)).max(10).transform(values => [...new Set(values)]).default([]);
 export const mentorshipApplicationSchema = z.object({
   message: z.string().trim().min(20).max(2000),
-  mentorRole: z.enum(["PRIMARY", "SECONDARY"]).optional(),
+  mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]).optional(),
   areas: terms,
   methodologies: terms,
   capabilities: terms,

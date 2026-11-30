@@ -102,3 +102,7 @@
   .mentor-project-research-toolbar { align-items: stretch; flex-direction: column; gap: 10px; }
   .mentor-project-materials > details { padding: 16px; }
 }
+
+/* The mentor shell already owns page spacing; project tabs share the same surface. */
+.coord-mentor-page[data-embedded="true"] { margin: 0; padding: 0; min-height: 0; }
+.coord-mentor-page[data-embedded="true"] .mentor-project-shell-inner { width: 100%; max-width: none; margin-inline: 0; padding: 0; }

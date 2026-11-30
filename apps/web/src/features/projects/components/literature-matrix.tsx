@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { confirmAction } from "@/services/confirmation";
+import { useI18n } from "@/i18n";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Download, Plus, Search } from "lucide-react";
 import { MAX_MATRIX_CRITERIA, type LiteratureMatrixQuery, type MatrixCriterion } from "@trend/shared-types";
@@ -64,6 +66,7 @@ function Cell({ value }: { value?: string }) {
 }
 
 function CriteriaManager({ projectId, criteria }: { projectId: string; criteria: MatrixCriterion[] }) {
+  const { t } = useI18n();
   const command = useResearchCommand(projectId);
   const [label, setLabel] = useState(""), [description, setDescription] = useState("");
   const [editing, setEditing] = useState<{ id: string; label: string; description: string; version: number } | null>(null);
@@ -86,7 +89,7 @@ function CriteriaManager({ projectId, criteria }: { projectId: string; criteria:
           <Button type="button" size="sm" variant="ghost" aria-label={`Chuyển cột ${column.label} sang trái`} disabled={index === 0 || command.isPending} onClick={() => move(index, -1)}><ArrowLeft size={14} aria-hidden="true" /></Button>
           <Button type="button" size="sm" variant="ghost" aria-label={`Chuyển cột ${column.label} sang phải`} disabled={index === criteria.length - 1 || command.isPending} onClick={() => move(index, 1)}><ArrowRight size={14} aria-hidden="true" /></Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setEditing({ id: column.id, label: column.label, description: column.description, version: column.version })}>Đổi tên</Button>
-          <Button type="button" size="sm" variant="ghost" disabled={command.isPending} onClick={() => { if (window.confirm(`Ẩn cột "${column.label}"? Giá trị đã ghi vẫn được giữ trong lịch sử trích xuất.`)) void run(() => researchApi.archiveCriterion(projectId, column.id, column.version)); }}>Ẩn cột</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={command.isPending} onClick={async () => { if (await confirmAction({ kind: "hide", description: `“${column.label}”. ${t("Existing values will remain in extraction history.")}` })) void run(() => researchApi.archiveCriterion(projectId, column.id, column.version)); }}>Ẩn cột</Button>
         </span>
       </>}
     </li>)}</ol>}

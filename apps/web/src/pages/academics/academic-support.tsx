@@ -4,7 +4,6 @@ import { mentorshipViewer } from "@/features/projects/utils/mentorship-viewer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { academicProfileApi } from "@/features/academic-profile/api/academic-profile.api";
 import { SupervisorInvitationForm } from "@/features/projects/components/supervisor-invitation-form";
-import { MentorRoleAssignments } from "@/features/projects/components/mentor-role-assignments";
 import { mentorRoleLabelKeys } from "@trend/shared-types";
 import { MentorshipApplicantPool, MentorshipApplicationDialog, MyMentorshipApplications } from "@/features/projects/components/mentorship-applicants";
 import { ResearchTeamDossierSheet, formatSupportLabel } from "@/features/projects/components/research-team-dossier-sheet";
@@ -41,7 +40,7 @@ import { OwnerMentorSuggestionsInbox, MemberMentorSuggestionsList } from "@/feat
 import { MentorSearchPagination } from "@/features/projects/components/mentor-search-pagination";
 import { projectsApi } from "@/features/projects/api/projects.api";
 import { useAuthStore } from "@/stores/auth-store";
-import { ArrowUpRight, BadgeCheck, Calendar, CheckCircle2, ChevronDown, FileText, GraduationCap, History, Inbox, Info, Mail, MessageSquare, MoreHorizontal, Paperclip, Search, Send, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Target, Users, X, XCircle } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Calendar, CheckCircle2, ChevronDown, FileText, GraduationCap, History, Inbox, Info, Mail, MessageSquare, MoreHorizontal, Paperclip, Search, Send, Settings2, ShieldCheck, SlidersHorizontal, Target, Users, X, XCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { useInvitationContent, InvitationAttachments, InvitationUpload } from "@/features/projects/components/mentorship-invitation-content";
@@ -462,7 +461,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
   const userId = useAuthStore(s => s.user?.id);
   const invitation = Boolean(mentor && !suggestion), direction = mentor ? "PROJECT_TO_LECTURER" : "LECTURER_TO_PROJECT";
   const positions = useQuery({ queryKey: ["academic-support", userId, "composer-positions", project.id], queryFn: () => academicSupportApi.list(project.id), enabled: invitation });
-  const allowedRoles: MentorRole[] = ["UNASSIGNED"];
+  const allowedRoles: MentorRole[] = invitation && (positions.data?.counts.active ?? 0) >= 2 ? [] : ["UNASSIGNED"];
   const content = useInvitationContent(project.id, direction, !suggestion, allowedRoles, mentor?._id);
   const [editingBrief, setEditingBrief] = useState(false), [closing, setClosing] = useState(false);
   const [step, setStep] = useState<"compose" | "preview">("compose");
@@ -610,15 +609,6 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
             </p>
           </div>
         </div>
-        {!suggestion && (
-          <label className="block space-y-1 pt-1 border-t border-border/60 text-xs">
-            <span className="font-medium text-foreground">{t("Mentor role")}</span>
-            <select aria-label={t("Mentor role")} className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={content.mentorRole} disabled={send.isPending || closing || !content.ready || positions.isFetching} onChange={e => change({ mentorRole: e.target.value as MentorRole })}>
-              <option value="PRIMARY" disabled={!allowedRoles.includes("PRIMARY")}>{t("Primary mentor")}</option><option value="SECONDARY" disabled={!allowedRoles.includes("SECONDARY")}>{t("Secondary mentor")}</option>
-            </select>
-            <p className="text-[11px] leading-4 text-muted-foreground">Lời mời mới độc lập, chưa phân vai và không tự động hết hạn.</p>
-          </label>
-        )}
       </div>
     )}
     {roleBlocked && <p role="status" className="text-sm leading-6 text-muted-foreground">{t("No mentoring position is available. Review current mentors and pending invitations before sending another request.")}</p>}
@@ -858,8 +848,6 @@ export function MentorshipList({
   onOpen,
   onOpenAccess,
   onManageAccess,
-  onManageRoles,
-  showRolesMenu = false,
   showEmpty = true,
   currentProjectId,
   variant,
@@ -868,8 +856,6 @@ export function MentorshipList({
   onOpen?: (id: string) => void;
   onOpenAccess?: () => void;
   onManageAccess?: (mentorUserId: string) => void;
-  onManageRoles?: () => void;
-  showRolesMenu?: boolean;
   showEmpty?: boolean;
   currentProjectId?: string;
   variant?: "active" | "pending" | "history";
@@ -1029,6 +1015,7 @@ export function MentorshipList({
                   ? `${isVi ? "Đồng hành từ" : "Mentoring since"} ${dateStr}`
                   : `${t("supervisor.sentOn")} ${dateStr}`}
               </p>
+              {item.kind === "RELATIONSHIP" && Boolean(item.initialAgreement?.agreedSupportAreas.length) && <p className="text-xs leading-5 text-foreground/85">{isVi ? "Phạm vi đã thống nhất: " : "Agreed support: "}{item.initialAgreement!.agreedSupportAreas.map(area => formatSupportLabel(area, language, t)).join(" · ")}</p>}
               {item.kind === "REQUEST" && item.message ? (
                 <p className="line-clamp-2 pt-0.5 text-xs leading-5 text-foreground/85">{item.message}</p>
               ) : null}
@@ -1085,7 +1072,7 @@ export function MentorshipList({
               <>
                 {item.status === "ACTIVE" && (
                   <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs font-medium" asChild>
-                    <Link to={`/projects/${encodeURIComponent(currentProjectId)}?tab=chat&channel=mentors`}>
+                    <Link to={`/projects/${encodeURIComponent(currentProjectId)}?tab=chat&channel=mentors&guidance=1&mentorUser=${encodeURIComponent(item.mentorUser._id)}`}>
                       <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                       {t("supervisor.chat")}
                     </Link>
@@ -1103,7 +1090,7 @@ export function MentorshipList({
                     <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 </Button>
-                {(item.actions.end || (showRolesMenu && onManageRoles)) && (
+                {item.actions.end && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-foreground" aria-label={`${t("supervisor.manageMentor")} ${item.mentorUser.fullName}`} title={t("supervisor.manageMentor")}>
@@ -1111,11 +1098,6 @@ export function MentorshipList({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      {showRolesMenu && onManageRoles && (
-                        <DropdownMenuItem onSelect={() => onManageRoles()}>
-                          {isVi ? "Phân vai hướng dẫn" : "Manage mentoring roles"}
-                        </DropdownMenuItem>
-                      )}
                       {item.actions.end && (
                         <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => choose(item, "end")}>
                           {t("End mentorship")}
@@ -1829,7 +1811,6 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
   const [showPlan, setShowPlan] = useState(false);
   const [sharingDialogOpen, setSharingDialogOpen] = useState(initialView === "access" || initialView === "permissions");
   const [focusedAccessMentorId, setFocusedAccessMentorId] = useState<string>();
-  const [rolesDialogOpen, setRolesDialogOpen] = useState(false);
   const [suggestedMentor, setSuggestedMentor] = useState<AvailableMentor>();
   const [selectedApplicant, setSelectedApplicant] = useState<MentorshipApplicationView>();
   const [planned, setPlanned] = useState<{ candidate: MentorPlanCandidate; version: number }>();
@@ -2131,7 +2112,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               aria-selected={requestSubTab === "suggestions"}
               onClick={() => setRequestSubTab("suggestions")}
             >
-              <Sparkles size={13} aria-hidden="true" />
+              <Users size={13} aria-hidden="true" />
               <span>{isVi ? "Đề xuất nội bộ" : "Team Suggestions"}</span>
               {pendingSuggestionsCount > 0 && <span className="mentor-tab-count">{pendingSuggestionsCount}</span>}
             </button>
@@ -2229,7 +2210,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               />
             ) : (
               <div className="mentor-empty-state">
-                <span className="mentor-empty-state-icon" aria-hidden="true"><Sparkles size={20} /></span>
+                <span className="mentor-empty-state-icon" aria-hidden="true"><Users size={20} /></span>
                 <h3 className="text-sm font-semibold text-foreground">
                   {isVi ? "Chưa có đề xuất nội bộ từ thành viên" : "No internal team suggestions yet"}
                 </h3>
@@ -2344,11 +2325,6 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
                     {isVi ? `Cố vấn đang hướng dẫn (${activeRelationships.length})` : `Active Mentors (${activeRelationships.length})`}
                   </h3>
                 </div>
-                {data.canManage && activeRelationships.length >= 2 && (
-                  <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setRolesDialogOpen(true)}>
-                    {isVi ? "Phân vai hướng dẫn" : "Manage mentoring roles"}
-                  </Button>
-                )}
               </div>
 
               <MentorshipList
@@ -2356,8 +2332,6 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
                 currentProjectId={projectId}
                 variant="active"
                 showEmpty={false}
-                showRolesMenu={data.canManage && activeRelationships.length >= 2}
-                onManageRoles={() => setRolesDialogOpen(true)}
                 onManageAccess={data.canManage ? mentorUserId => {
                   setFocusedAccessMentorId(mentorUserId);
                   setSharingDialogOpen(true);
@@ -2365,6 +2339,8 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               />
             </div>
           )}
+
+          {activeRelationships.length > 0 && <MentorAccessWorkspace projectId={projectId} mode="guidance" embedded />}
 
           {(endedRelationships.length > 0 || data.guidance.length > 0) && (
             <details className="group rounded-xl border border-border/80 bg-muted/15 overflow-hidden">
@@ -2492,19 +2468,5 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
       </Dialog>
     )}
 
-    {/* Mentor Role Assignments Dialog */}
-    {data.canManage && rolesDialogOpen && (
-      <Dialog open onOpenChange={setRolesDialogOpen}>
-        <DialogContent className="max-w-xl max-h-[85dvh] overflow-y-auto" data-no-i18n>
-          <DialogHeader>
-            <DialogTitle>{isVi ? "Phân vai hướng dẫn" : "Manage mentoring roles"}</DialogTitle>
-            <DialogDescription>
-              {t("mentorRoles.explanation")}
-            </DialogDescription>
-          </DialogHeader>
-          <MentorRoleAssignments projectId={projectId} />
-        </DialogContent>
-      </Dialog>
-    )}
   </section></TooltipProvider>;
 }

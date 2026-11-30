@@ -2,14 +2,18 @@ import { mentorDefaultPermissions, type MentorAssignedTask, type MentorAccessPag
 import { notificationService } from "../notifications/notification.service.js";
 import { dispatchMentorshipNotifications } from "./mentorship-notifications.js";
 import type { z } from "zod";
-import type { MentorshipRequest } from "../../generated/prisma/client.js";
+import { Prisma, type MentorshipRequest } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, jsonSnapshot, expectWorkspaceVersion, type WorkspaceContext, type WorkspaceDb } from "./workspace-access.js";
 import type * as schemas from "./dto/mentor-access.schema.js";
+import { parseTermsSnapshot } from "./mentorship-two-way.js";
+import { mentorGuidanceIntentSchema } from "./dto/mentor-access.schema.js";
 import { isVerifiedLecturer } from "./academic-relationship-access.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { closeAcceptedApplication, syncApplicationRequest } from "./mentorship-application-context.js";
 import { loadMentorSharedResourcesInbox } from "./mentor-shared-resources.js";
+import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
+import { isDeepStrictEqual } from "node:util";
 
 // Only bibliographic fields may cross the grant boundary. Never return the Paper
 // row (which contains private upload paths and analysis), or project notes.
@@ -57,6 +61,17 @@ async function scopedAccess(c: WorkspaceContext, id: string, write = false) {
   if (!row || !c.role && (row.mentorUserId !== c.actorId || !await effectiveMentorAccess(c.tx, row))) throw AppError.notFound("Không có quyền truy cập cố vấn này");
   if (write) writable(c);
   return row;
+}
+async function notifyGuidance(c: WorkspaceContext, access: Access, feedbackId: string, eventId: string) {
+  // Notify the opposite party only; a second mentor is never a recipient.
+  const members = c.role ? [] : await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });
+  const recipients = new Set(c.role ? [access.mentorUserId] : [c.project.ownerId, ...members.map(member => member.userId)]);
+  for (const userId of recipients) {
+    if (userId === c.actorId) continue;
+    const profile = await c.tx.academicProfile.findUnique({ where: { userId }, select: { notificationLocale: true } });
+    const vi = profile?.notificationLocale === "vi";
+    await notificationService.create({ userId, type: "MENTOR_GUIDANCE_UPDATED", title: vi ? "Cập nhật hướng dẫn nghiên cứu" : "Research guidance update", message: vi ? "Có trao đổi hoặc kết quả xử lý mới. Mở chủ đề để xem." : "A conversation or its resolution has been updated. Open the topic to view it.", targetKind: "project", targetId: c.project.id, eventKey: `MENTORSHIP_GUIDANCE:${eventId}:${userId}`, emailStatus: "SKIPPED", emailPayload: { accessId: access.id, feedbackId } }, c.tx);
+  }
 }
 async function configurable(c: WorkspaceContext, row: Access) {
   if (row.revokedAt) throw AppError.conflict("Quyền đã bị thu hồi. Cần lời mời mới để cấp lại");
@@ -169,11 +184,12 @@ export const mentorAccessService = {
         submissionId: permissions.has("SUBMISSIONS_VIEW") && row.targetKind?.toLowerCase() === "submission" ? row.targetId : null })), total, page);
     });
   },
-  async workspace(project: string, actor: string, page = 1, activeOnly = false): Promise<MentorAccessWorkspace> {
+  async workspace(project: string, actor: string, page = 1, activeOnly = false, accessId?: string): Promise<MentorAccessWorkspace> {
     return scoped(project, actor, false, async c => {
       const activeRelations = activeOnly ? await c.tx.mentorRelationship.findMany({where:{projectId:c.project.id,status:"ACTIVE"},select:{id:true}}) : null;
       const where = { projectId: c.project.id, ...(activeRelations ? {relationshipId:{in:activeRelations.map(r=>r.id)},revokedAt:null} : {}), ...(c.role ? {} : { mentorUserId: c.actorId, relationshipId: { not: null }, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }) };
       const [rows, total] = await Promise.all([c.tx.mentorAccess.findMany({ where, ...paging(page), orderBy: [{ createdAt: "desc" }, { id: "desc" }] }), c.tx.mentorAccess.count({ where })]);
+      if (accessId && !rows.some(row => row.id === accessId)) { const pinned = await c.tx.mentorAccess.findFirst({ where: { ...where, id: accessId } }); if (pinned) rows.unshift(pinned); }
       const policies: MentorAccessWorkspace["policies"] = [];
       const assignmentGrants = await c.tx.reviewerAssignment.findMany({ where: { mentorAccessId: { in: rows.map(r => r.id) }, status: { in: ["assigned", "accepted", "completed"] } } });
       const requests = await c.tx.reviewRequest.findMany({ where: { id: { in: assignmentGrants.flatMap(a => a.reviewRequestId ? [a.reviewRequestId] : []) }, projectId: c.project.id, origin: "MENTOR_GUIDANCE", status: { in: ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED", "COMPLETED"] } }, orderBy: { createdAt: "desc" } });
@@ -182,7 +198,7 @@ export const mentorAccessService = {
       for (const row of rows) {
         const effective = await effectiveMentorAccess(c.tx, row);
         if (!c.role && !effective) continue;
-        const [person, request, shares] = await Promise.all([c.tx.user.findUniqueOrThrow({ where: { id: row.mentorUserId }, select: { fullName: true, institution: true, avatarUrl: true } }), c.tx.mentorshipRequest.findUniqueOrThrow({ where: { id: row.requestId }, select: { status: true } }), c.tx.mentorResourceShare.findMany({ where: { accessId: row.id, revokedAt: null, ...(!c.role ? { OR: [{ kind: { in: (Object.keys(mentorViewPermission) as MentorResourceKind[]).filter(k => row.permissions.includes(mentorViewPermission[k])) } }, { kind: "PAPER", accessMode: { in: ["VIEW", "COMMENT"] } }] } : {}) }, orderBy: { createdAt: "desc" }, select: { id: true, sharedById: true, kind: true, resourceId: true, sectionKey: true, title: true, message: true, accessMode: true, createdAt: true, revokedAt: true } })]);
+        const [person, request, shares] = await Promise.all([c.tx.user.findUniqueOrThrow({ where: { id: row.mentorUserId }, select: { fullName: true, institution: true, avatarUrl: true } }), c.tx.mentorshipRequest.findUniqueOrThrow({ where: { id: row.requestId }, select: { status: true, termsSnapshot: true } }), c.tx.mentorResourceShare.findMany({ where: { accessId: row.id, revokedAt: null, ...(!c.role ? { OR: [{ kind: { in: (Object.keys(mentorViewPermission) as MentorResourceKind[]).filter(k => row.permissions.includes(mentorViewPermission[k])) } }, { kind: "PAPER", accessMode: { in: ["VIEW", "COMMENT"] } }] } : {}) }, orderBy: { createdAt: "desc" }, select: { id: true, sharedById: true, kind: true, resourceId: true, sectionKey: true, title: true, message: true, accessMode: true, createdAt: true, revokedAt: true } })]);
         const invitationState = request.status === "DECLINED" ? "REJECTED" : ["CANCELLED", "CANCELED_BY_PROJECT", "CLOSED_CAPACITY_REACHED"].includes(request.status) ? "CANCELLED" : request.status as "PENDING" | "ACCEPTED" | "EXPIRED";
         const reviewResources = effective ? requests.flatMap(r => {
           const grant = assignmentGrants.find(a => a.mentorAccessId === row.id && a.reviewerId === row.mentorUserId && a.reviewRequestId === r.id && a.artifactRevisionId === r.artifactRevisionId);
@@ -190,7 +206,8 @@ export const mentorAccessService = {
           return grant && s && v && !(r.status === "REQUESTED" && r.expiresAt && r.expiresAt <= new Date()) ? [{ id: r.id, submissionId: s.id, title: s.title, revisionId: v.id, revisionNumber: v.revisionNumber, status: r.status, createdAt: r.createdAt.toISOString() }] : [];
         }) : [];
         const role = row.relationshipId ? await c.tx.mentorRelationship.findUnique({ where: { id: row.relationshipId }, select: { mentorRole: true, startedAt: true } }) : null;
-        policies.push({ mentorRole: role?.mentorRole, startedAt: role?.startedAt.toISOString(), mentorInstitution: person.institution, mentorAvatarUrl: person.avatarUrl, reviewResources, policy: await policyDto(c.tx, row, effective), mentorId: row.mentorUserId, mentorName: person.fullName, invitationState, shares: shares.map(({sharedById, ...s}) => ({ ...s, canUnshare: c.role === "OWNER" || Boolean(c.role) && sharedById === c.actorId, kind: s.kind as MentorResourceKind, accessMode: s.accessMode as "VIEW" | "COMMENT" | null, canComment: !["ARCHIVED", "COMPLETED"].includes(c.project.status) && canCommentMentorShare(row, s), createdAt: s.createdAt.toISOString(), revokedAt: s.revokedAt?.toISOString() ?? null })) });
+        const confirmedSupportNeeds = request.status === "ACCEPTED" ? [...new Set((parseTermsSnapshot(request.termsSnapshot)?.needConfirmations ?? []).filter(need => need.response === "CAN_SUPPORT").map(need => need.needTitle))] : [];
+        policies.push({ ...(confirmedSupportNeeds.length ? { confirmedSupportNeeds } : {}), mentorRole: role?.mentorRole, startedAt: role?.startedAt.toISOString(), mentorInstitution: person.institution, mentorAvatarUrl: person.avatarUrl, reviewResources, policy: await policyDto(c.tx, row, effective), mentorId: row.mentorUserId, mentorName: person.fullName, invitationState, shares: shares.map(({sharedById, ...s}) => ({ ...s, canUnshare: c.role === "OWNER" || Boolean(c.role) && sharedById === c.actorId, kind: s.kind as MentorResourceKind, accessMode: s.accessMode as "VIEW" | "COMMENT" | null, canComment: !["ARCHIVED", "COMPLETED"].includes(c.project.status) && canCommentMentorShare(row, s), createdAt: s.createdAt.toISOString(), revokedAt: s.revokedAt?.toISOString() ?? null })) });
       }
       // Basic collaboration context for accepted mentors; never expose the private plan, description, or private profile fields.
       const members = await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });
@@ -315,7 +332,7 @@ export const mentorAccessService = {
         const ids = (await c.tx.projectPaper.findMany({ where: common, select: { paperId: true } })).map(p => p.paperId), where = { id: { in: ids }, title: search };
         total = await c.tx.paper.count({ where }); items = (await c.tx.paper.findMany({ where, ...paging(query.page), orderBy: { title: "asc" }, select: { id: true, title: true, abstractText: true, doi: true } })).map(p => ({ resourceId: p.id, title: p.title, content: [p.abstractText, p.doi].filter(Boolean).join("\n\n") || p.title }));
       }
-      if (kind === "GAP") { const where = { ...common, title: search }; total = await c.tx.researchGap.count({ where }); items = (await c.tx.researchGap.findMany({ where, ...paging(query.page), orderBy: { id: "asc" } })).map(p => ({ resourceId: p.id, title: p.title, content: [p.description, p.suggestedResearchQuestion].filter(Boolean).join("\n\n") || p.title })); }
+      if (kind === "GAP") { const where = { ...common, title: search, ...(query.resourceId ? { id: query.resourceId } : {}) }; total = await c.tx.researchGap.count({ where }); items = (await c.tx.researchGap.findMany({ where, ...paging(query.page), orderBy: { id: "asc" } })).map(p => ({ resourceId: p.id, title: p.title, content: [`v${p.version}`, p.description, p.suggestedResearchQuestion].filter(Boolean).join("\n\n") || p.title })); }
       if (kind === "TASK") { const where = { ...common, title: search, deletedAt: null }; total = await c.tx.projectTask.count({ where }); items = (await c.tx.projectTask.findMany({ where, ...paging(query.page), orderBy: { id: "asc" } })).map(p => ({ resourceId: p.id, title: p.title, content: [p.description, p.status].join("\n\n") })); }
       if (kind === "MILESTONE") { const where = { ...common, title: search }; total = await c.tx.projectMilestone.count({ where }); items = (await c.tx.projectMilestone.findMany({ where, ...paging(query.page), orderBy: { id: "asc" } })).map(p => ({ resourceId: p.id, title: p.title, content: [p.description, p.status].join("\n\n") })); }
       if (kind === "MANUSCRIPT") { const where = { ...common, name: search, deletedAt: null }; total = await c.tx.draftWorkspace.count({ where }); items = (await c.tx.draftWorkspace.findMany({ where, ...paging(query.page), orderBy: { id: "asc" }, select: { id: true, name: true } })).map(p => ({ resourceId: p.id, title: p.name, content: "" })); }
@@ -332,37 +349,92 @@ export const mentorAccessService = {
       return pageResult(items.map(item => ({ ...item, kind, sectionKey: "" })), total, query.page);
     });
   },
-  async feedback(project: string, actor: string, id: string, page = 1, shareId?: string) {
+  async feedback(project: string, actor: string, id: string, page = 1, shareId?: string, options: { guidanceOnly?: string; threadId?: string } = {}) {
     return scoped(project, actor, false, async c => {
       const row = await scopedAccess(c, id), shares = await c.tx.mentorResourceShare.findMany({ where: { accessId: id, revokedAt: null } });
       const readable = shares.filter(s => canReadMentorShare(row, s)).map(s => s.id);
       if (shareId && !c.role && !readable.includes(shareId)) throw AppError.notFound("Nội dung chưa được chia sẻ hoặc đã thu hồi");
       if (shareId && c.role && !await c.tx.mentorResourceShare.count({ where: { id: shareId, accessId: id, projectId: c.project.id } })) throw AppError.notFound("Nội dung không thuộc dự án");
       const where = { accessId: id, projectId: c.project.id, ...(shareId ? { shareId } : {}), ...(!c.role ? { OR: [...(row.permissions.includes("MENTOR_CHAT") ? [{ shareId: null }] : []), { shareId: { in: readable } }] } : {}) };
-      const [rows, total] = await Promise.all([c.tx.mentorFeedback.findMany({ where, ...paging(page), orderBy: [{ createdAt: "desc" }, { id: "desc" }] }), c.tx.mentorFeedback.count({ where })]);
+      let topicIds: string[] | undefined, topicTotal: number | undefined;
+      let threadShare: string | null | undefined;
+      if (options.threadId) {
+        const root = await c.tx.mentorFeedback.findFirst({ where: { ...where, id: options.threadId, replyToId: null } });
+        if (!root) throw AppError.notFound("Guidance thread is unavailable.");
+        threadShare = root.shareId;
+      }
+      if (options.guidanceOnly === "true" || options.threadId) {
+        const visible = c.role ? Prisma.sql`true` : Prisma.sql`(f.share_id IN (${Prisma.join((readable.length ? readable : ["00000000-0000-0000-0000-000000000000"]).map(value => Prisma.sql`${value}::uuid`))} ) OR (f.share_id IS NULL AND ${row.permissions.includes("MENTOR_CHAT")}))`;
+        const topicPredicate = options.threadId ? Prisma.sql`(f.id=${options.threadId}::uuid OR f.reply_to_id=${options.threadId}::uuid OR EXISTS (SELECT 1 FROM mentor_access_events child_event WHERE child_event.access_id=f.access_id AND child_event.project_id=f.project_id AND child_event.type='FEEDBACK_CREATED' AND child_event.details->>'feedbackId'=f.id::text AND child_event.details->>'guidanceRootId'=${options.threadId}))` : Prisma.sql`f.reply_to_id IS NULL AND EXISTS (SELECT 1 FROM mentor_access_events e WHERE e.access_id=f.access_id AND e.project_id=f.project_id AND e.type='FEEDBACK_CREATED' AND e.details->>'feedbackId'=f.id::text AND e.details->'guidance'->>'type' IN ('QUESTION','SUGGESTION','CHECK_IN'))`;
+        const topicWhere = Prisma.sql`f.project_id=${c.project.id}::uuid AND f.access_id=${id}::uuid AND ${visible} AND ${topicPredicate}`;
+        const rootOrder = options.threadId ? Prisma.sql`CASE WHEN f.id=${options.threadId}::uuid THEN 0 ELSE 1 END,` : Prisma.empty;
+        const [ids, counts] = await Promise.all([
+          c.tx.$queryRaw<{ id: string }[]>`SELECT f.id::text FROM mentor_feedback f WHERE ${topicWhere} ORDER BY ${rootOrder} f.created_at DESC,f.id DESC LIMIT 20 OFFSET ${(page-1)*20}`,
+          c.tx.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) AS count FROM mentor_feedback f WHERE ${topicWhere}`,
+        ]);
+        topicIds = ids.map(item => item.id); topicTotal = Number(counts[0]!.count);
+      }
+      const scopedWhere = { AND: [where, ...(topicIds ? [{ id: { in: topicIds } }] : []), ...(options.threadId ? [{ shareId: threadShare }] : [])] };
+      const [rows, total] = await Promise.all([c.tx.mentorFeedback.findMany({ where: scopedWhere, ...(topicIds ? {} : paging(page)), orderBy: [...(options.threadId ? [{ replyToId: { sort: "asc" as const, nulls: "first" as const } }] : []), { createdAt: "desc" }, { id: "desc" }] }), topicTotal !== undefined ? Promise.resolve(topicTotal) : c.tx.mentorFeedback.count({ where: scopedWhere })]);
       const people = await c.tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap(r => [r.authorId, ...(r.handledById ? [r.handledById] : [])]))] } }, select: { id: true, fullName: true } });
       const names = new Map(people.map(p => [p.id, p.fullName]));
-      return pageResult(rows.map(r => ({ ...r, authorName: names.get(r.authorId) ?? "Thành viên", handledByName: r.handledById ? names.get(r.handledById) : undefined, mentor: r.authorId === row.mentorUserId, createdAt: r.createdAt.toISOString(), handledAt: r.handledAt?.toISOString() ?? null })), total, page);
+      const intentEvents = rows.length ? await c.tx.mentorAccessEvent.findMany({ where: { projectId: c.project.id, accessId: id, type: "FEEDBACK_CREATED", OR: rows.map(r => ({ details: { path: ["feedbackId"], equals: r.id } })) }, select: { details: true } }) : [];
+      const guidance = new Map(intentEvents.flatMap(event => {
+        const details = event.details as { feedbackId?: string; guidance?: unknown };
+        const parsed = mentorGuidanceIntentSchema.safeParse(details.guidance);
+        return parsed.success && details.feedbackId ? [[details.feedbackId, parsed.data] as const] : [];
+      }));
+      const paperRefs = [...guidance.values()].flatMap(intent => intent.recommendedPaperId ? [parseDatabaseId(intent.recommendedPaperId)] : []).filter(ref => ref !== null);
+      const papers = paperRefs.length ? await c.tx.paper.findMany({ where: { dataStatus: "active", OR: paperRefs.map(ref => ref.kind === "uuid" ? { id: ref.value } : { legacyMongoId: ref.value }) }, select: { id: true, legacyMongoId: true, title: true } }) : [];
+      const projectPapers = c.role && papers.length ? await c.tx.projectPaper.findMany({ where: { projectId: c.project.id, paperId: { in: papers.map(p => p.id) } }, select: { paperId: true } }) : [];
+      const recommendedPaper = (feedbackId: string) => {
+        const ref = guidance.get(feedbackId)?.recommendedPaperId;
+        if (!ref) return {};
+        const paper = papers.find(p => p.id === ref || p.legacyMongoId === ref);
+        return { recommendedPaper: paper ? { id: paper.id, title: paper.title, inProject: Boolean(c.role) && projectPapers.some(p => p.paperId === paper.id) } : null };
+      };
+      const related = c.role && rows.length ? await c.tx.projectTask.findMany({ where: { projectId: c.project.id, targetKind: "MENTOR_FEEDBACK", targetId: { in: rows.map(r => r.id) }, deletedAt: null }, select: { id: true, title: true, status: true, targetId: true } }) : [];
+      return pageResult(rows.map(r => ({ ...r, ...recommendedPaper(r.id), ...(guidance.has(r.id) ? { guidance: guidance.get(r.id) } : {}), ...(c.role ? { relatedTasks: related.filter(t => t.targetId === r.id).map(({ id, title, status }) => ({ id, title, status })) } : {}), authorName: names.get(r.authorId) ?? "Thành viên", handledByName: r.handledById ? names.get(r.handledById) : undefined, mentor: r.authorId === row.mentorUserId, createdAt: r.createdAt.toISOString(), handledAt: r.handledAt?.toISOString() ?? null })), total, page);
     });
   },
   async comment(project: string, actor: string, id: string, input: z.infer<typeof schemas.mentorFeedbackSchema>) {
     const result = await scoped(project, actor, true, async c => {
       const row = await scopedAccess(c, id, true);
+      const { guidance, ...messageInput } = input;
+      if (guidance?.recommendedPaperId) {
+        requirePermission(c, row, "PAPERS_SUGGEST");
+        const parsed = parseDatabaseId(guidance.recommendedPaperId);
+        const paper = parsed && await c.tx.paper.findFirst({ where: { ...(parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value }), dataStatus: "active" }, select: { id: true } });
+        if (!paper) throw AppError.notFound("The recommended paper is not publicly available.");
+      }
+      const parent = input.replyToId ? await c.tx.mentorFeedback.findFirst({ where: { id: input.replyToId, accessId: id, projectId: c.project.id, shareId: input.shareId } }) : null;
+      if (input.replyToId && !parent) throw AppError.badRequest("The parent feedback does not belong to this conversation.");
+      const parentEvent = parent ? await c.tx.mentorAccessEvent.findFirst({ where: { projectId: c.project.id, accessId: id, type: "FEEDBACK_CREATED", details: { path: ["feedbackId"], equals: parent.id } } }) : null;
+      const parentDetails = parentEvent?.details as { guidance?: unknown; guidanceRootId?: string } | undefined;
+      const guidanceRootId = parentDetails?.guidance ? parent!.id : parentDetails?.guidanceRootId;
+      const guidanceRoot = guidanceRootId ? await c.tx.mentorFeedback.findFirst({ where: { id: guidanceRootId, accessId: id, projectId: c.project.id, shareId: input.shareId, replyToId: null } }) : null;
+      const guidanceContext = Boolean(guidance || guidanceRoot);
+      if (guidanceContext && !row.permissions.includes("MENTOR_CHAT")) throw AppError.forbidden("Research guidance is not enabled for this mentor.");
+      if (guidanceRoot && ["RESOLVED", "REJECTED"].includes(guidanceRoot.status)) throw AppError.conflict("This guidance thread is closed. Start a new question.");
       if (!await effectiveMentorAccess(c.tx, row)) throw AppError.conflict("Quan hệ cố vấn chưa hoạt động hoặc đã hết quyền truy cập");
       if (input.shareId) {
         const share = await c.tx.mentorResourceShare.findFirst({ where: { id: input.shareId, projectId: c.project.id, accessId: id, revokedAt: null } }); if (!share) throw AppError.notFound("Nội dung chưa được chia sẻ");
         const kind = share.kind as MentorResourceKind; if (!c.role && !canReadMentorShare(row, share)) throw AppError.forbidden("Nội dung chưa được chia sẻ");
         const permission: MentorPermission | undefined = input.kind === "REVIEW" ? kind === "MANUSCRIPT" ? "MANUSCRIPTS_REVIEW" : undefined : kind === "PAPER" ? input.kind === "SUGGESTION" ? "PAPERS_SUGGEST" : "PAPERS_COMMENT" : kind === "GAP" ? input.kind === "SUGGESTION" ? "GAPS_RECOMMEND" : "GAPS_COMMENT" : kind === "MANUSCRIPT" ? input.kind === "SUGGESTION" ? "MANUSCRIPTS_SUGGEST" : "MANUSCRIPTS_COMMENT" : ["TASK", "MILESTONE"].includes(kind) && input.kind === "SUGGESTION" ? "TASKS_SUGGEST" : undefined;
+        if (guidanceContext) { if (!canReadMentorShare(row, share)) throw AppError.forbidden("This resource is not accessible to the mentor."); if (kind === "PAPER" && !canCommentMentorShare(row, share)) throw AppError.forbidden("This paper is shared for viewing only."); }
+        else {
         if (!permission || input.kind === "MESSAGE") throw AppError.badRequest("Loại phản hồi chưa phù hợp với tài nguyên");
         if (!c.role && share.accessMode && kind === "PAPER") { if (share.accessMode !== "COMMENT" || input.kind !== "COMMENT") throw AppError.forbidden("Bài báo này chỉ cho phép thao tác đã được nhóm chia sẻ"); }
         else requirePermission(c, row, permission);
+        }
       } else { if (input.kind !== "MESSAGE") throw AppError.badRequest("Chọn tài nguyên cho nhận xét hoặc đề xuất"); requirePermission(c, row, "MENTOR_CHAT"); }
       if (input.replyToId) { const parent = await c.tx.mentorFeedback.findFirst({ where: { id: input.replyToId, accessId: id, shareId: input.shareId } }); if (!parent) throw AppError.badRequest("Phản hồi gốc không thuộc cuộc trao đổi này"); }
       const previous = await c.tx.mentorFeedback.findUnique({ where: { accessId_authorId_clientKey: { accessId: id, authorId: c.actorId, clientKey: input.clientKey } } });
-      if (previous) { if (previous.body !== input.body || previous.kind !== input.kind || previous.shareId !== input.shareId || previous.replyToId !== input.replyToId || JSON.stringify(previous.creditRoles) !== JSON.stringify(input.creditRoles)) throw AppError.conflict("Mã gửi đã được dùng cho nội dung khác"); return { id: previous.id }; }
-      const feedback = await c.tx.mentorFeedback.create({ data: { projectId: c.project.id, accessId: id, authorId: c.actorId, ...input } });
+      if (previous) { const event = await c.tx.mentorAccessEvent.findFirst({ where: { projectId: c.project.id, accessId: id, type: "FEEDBACK_CREATED", details: { path: ["feedbackId"], equals: previous.id } } }); if (!isDeepStrictEqual((event?.details as { guidance?: unknown } | undefined)?.guidance ?? null, guidance ?? null)) throw AppError.conflict("This request key was used for different guidance."); if (previous.body !== input.body || previous.kind !== input.kind || previous.shareId !== input.shareId || previous.replyToId !== input.replyToId || JSON.stringify(previous.creditRoles) !== JSON.stringify(input.creditRoles)) throw AppError.conflict("Mã gửi đã được dùng cho nội dung khác"); return { id: previous.id }; }
+      const feedback = await c.tx.mentorFeedback.create({ data: { projectId: c.project.id, accessId: id, authorId: c.actorId, ...messageInput } });
       const paperShare = input.shareId ? await c.tx.mentorResourceShare.findFirst({ where: { id: input.shareId, projectId: c.project.id, accessId: id, kind: "PAPER" } }) : null;
-      if (paperShare) {
+      if (guidanceContext) await notifyGuidance(c, row, guidanceRoot?.id ?? feedback.id, feedback.id);
+      if (paperShare && !guidanceContext) {
         const members = c.role ? [] : await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });
         const recipients = [...new Set(c.role ? [row.mentorUserId] : [c.project.ownerId, ...members.map(m => m.userId)])].filter(userId => userId !== c.actorId);
         for (const userId of recipients) {
@@ -370,21 +442,25 @@ export const mentorAccessService = {
           await notificationService.create({ userId, type: c.role ? "MENTOR_PAPER_REPLY" : "MENTOR_PAPER_COMMENT", title: preference?.notificationLocale === "vi" ? "Góp ý cho bài báo" : "Paper feedback", message: preference?.notificationLocale === "vi" ? "Có trao đổi mới tại bài báo được chia sẻ." : "A shared paper has a new comment.", targetKind: "project", targetId: c.project.id, paperId: paperShare.resourceId, eventKey: `MENTORSHIP_PAPER_COMMENT:${feedback.id}:${userId}`, emailStatus: "SKIPPED" }, c.tx);
         }
       }
-      await mentorAccessEvent(c.tx, row, c.actorId, "FEEDBACK_CREATED", { feedbackId: feedback.id, shareId: input.shareId, kind: input.kind, creditRoles: input.creditRoles }); return { id: feedback.id };
+      await mentorAccessEvent(c.tx, row, c.actorId, "FEEDBACK_CREATED", { feedbackId: feedback.id, shareId: input.shareId, kind: input.kind, creditRoles: input.creditRoles, ...(guidance ? { guidance } : {}), ...(guidanceRoot ? { guidanceRootId: guidanceRoot.id } : {}) }); return { id: feedback.id };
     });
     await dispatchMentorshipNotifications();
     return result;
   },
   async handle(project: string, actor: string, id: string, feedbackId: string, input: z.infer<typeof schemas.mentorFeedbackStatusSchema>) {
-    return scoped(project, actor, true, async c => {
+    const result = await scoped(project, actor, true, async c => {
       if (!c.role) throw AppError.forbidden("Chỉ nhóm dự án được xử lý phản hồi"); const row = await scopedAccess(c, id, true);
       const feedback = await c.tx.mentorFeedback.findFirst({ where: { id: feedbackId, accessId: id } }); if (!feedback) throw AppError.notFound("Không tìm thấy phản hồi"); expectWorkspaceVersion(feedback.version, input.expectedVersion);
       if (["REJECTED", "RESOLVED"].includes(feedback.status) || feedback.status === "ACCEPTED" && input.status !== "RESOLVED") throw AppError.conflict("Phản hồi đã được xử lý. Phản hồi được chấp nhận chỉ có thể chuyển sang đã giải quyết");
       await c.tx.mentorFeedback.update({ where: { id: feedbackId }, data: { status: input.status, response: input.response, ...(input.resultingRevisionRef !== undefined ? { resultingRevisionRef: input.resultingRevisionRef || null } : {}), handledById: c.actorId, handledAt: new Date(), version: { increment: 1 } } });
       await mentorAccessEvent(c.tx, row, c.actorId, "FEEDBACK_HANDLED", { feedbackId, previousStatus: feedback.status, ...input });
+      const intent = await c.tx.mentorAccessEvent.findFirst({ where: { accessId: id, projectId: c.project.id, type: "FEEDBACK_CREATED", details: { path: ["feedbackId"], equals: feedbackId } } });
+      if ((intent?.details as { guidance?: unknown } | undefined)?.guidance && await effectiveMentorAccess(c.tx, row)) await notifyGuidance(c, row, feedbackId, `${feedbackId}:${feedback.version + 1}`);
       await researchLedgerService.record({ tx: c.tx, projectId: c.project.id, actorId: c.actorId, eventType: "MENTOR_FEEDBACK_HANDLED", resourceKind: "MENTOR_FEEDBACK", resourceId: feedbackId, currentVersionRef: input.resultingRevisionRef ?? null, visibility: "PROJECT_TEAM", retentionClass: "RESEARCH_EVIDENCE", metadata: { mentorUserId: row.mentorUserId, status: input.status, creditRoles: feedback.creditRoles } });
       return { id: feedbackId };
     });
+    await dispatchMentorshipNotifications();
+    return result;
   },
   async history(project: string, actor: string, id: string, page = 1) {
     return scoped(project, actor, false, async c => {

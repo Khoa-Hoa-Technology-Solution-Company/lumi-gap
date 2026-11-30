@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Settings, FileText, Bell, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
+import { Settings, FileText, Bell, CheckCircle2, AlertCircle} from "lucide-react";
 import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from "@/features/notifications";
 import { getNotificationDestination } from "@/features/notifications/utils/notification-destination";
 import type { NotificationItem } from "@trend/shared-types";
@@ -82,14 +82,14 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
   return (
     <Container className={embedded ? "mentor-embedded-notifications" : "container py-8 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8"}>
       <div className="flex flex-col md:flex-row gap-8">
-        
+
         {/* Left Sidebar */}
         <aside className={embedded ? "mentor-notification-filters" : "w-full md:w-64 shrink-0 flex flex-col justify-between h-[calc(100vh-8rem)] sticky top-24"}>
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight mb-6 px-4">
               {t("Notifications")}
             </h1>
-            
+
             <nav className="space-y-1">
               <button
                 onClick={() => setActiveTab("all")}
@@ -111,7 +111,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                   </div>
                 )}
               </button>
-              
+
               <button
                 onClick={() => setActiveTab("papers")}
                 className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm transition-colors ${
@@ -132,7 +132,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                   </div>
                 )}
               </button>
-              
+
               <button
                 onClick={() => setActiveTab("system")}
                 className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm transition-colors ${
@@ -142,7 +142,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <Bell className="w-4 h-4 shrink-0" />
                   {t("System")}
                 </div>
                 {systemCount > 0 && (
@@ -155,7 +155,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
               </button>
             </nav>
           </div>
-          
+
           <div className="mt-8">
             <div className="flex items-center gap-3 px-4 py-2.5 text-slate-400 font-medium text-xs">
               <Settings className="w-4 h-4 shrink-0" /> Notification settings enabled
@@ -165,7 +165,7 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
 
         {/* Main Content */}
         <div className="flex-1 min-w-0">
-          
+
           <div className="flex items-center justify-between gap-3 mb-6">
             <div className="flex items-center gap-3">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t("Recent Activity")}</h2>

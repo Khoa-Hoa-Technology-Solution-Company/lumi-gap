@@ -47,7 +47,7 @@ it("opens the mentor conversation at the original project link despite member de
   await mount();
   expect(host.querySelector(".coord-heading h2")?.textContent).toBe("Trò chuyện nhóm");
   expect(host.textContent).toContain(data.title);
-  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("Research Conversations");
+  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("mentorGuidance.projectGuidance");
   expect(host.querySelector('.project-conversation [role="tabpanel"] .mentor-message-chat')).not.toBeNull();
   expect(host.querySelectorAll('.project-chat-channels [role="tab"]')).toHaveLength(1);
   expect(host.querySelector(".mentor-conversation-workspace ul")).toBeNull();
@@ -80,8 +80,8 @@ it("opens the mentor's own tasks at tab=tasks using the shared project navigatio
   await mount("/projects/project?tab=tasks&taskAssignee=another-user&taskMine=0");
   for (let attempt = 0; attempt < 10 && !host.textContent?.includes("Read my assigned manuscript"); attempt++) await tick();
   expect(host.querySelector("aside .coord-workspace-nav")).not.toBeNull();
-  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("Team tasks");
-  expect(host.querySelectorAll('aside [role="tab"]')).toHaveLength(3);
+  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("Overview");
+  expect(host.querySelectorAll('aside [role="tab"]')).toHaveLength(4);
   expect(host.textContent).toContain("mentorWorkspace.projectWork");
   expect(host.textContent).toContain("Read my assigned manuscript");
   expect(mocks.work).toHaveBeenCalledWith(expect.objectContaining({ projectId: "project", status: "ACTIONABLE" }));

@@ -448,31 +448,6 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
                   </label>
                 </div>
 
-                <div className="space-y-1">
-                  <span className="font-medium text-foreground">{isVi ? "Vai trò mentor đang tuyển (tùy chọn)" : "Recruiting mentor roles (optional)"}</span>
-                  <div className="flex flex-wrap gap-2">
-                    {(["PRIMARY", "SECONDARY"] as const).map(role => {
-                      const checked = draft.mentorshipProfile.recruitingRoles.includes(role);
-                      return (
-                        <label key={role} className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-2.5 py-1">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              updateProfile({
-                                recruitingRoles: checked
-                                  ? draft.mentorshipProfile.recruitingRoles.filter(r => r !== role)
-                                  : [...draft.mentorshipProfile.recruitingRoles, role],
-                              })
-                            }
-                          />
-                          <span>{role === "PRIMARY" ? (isVi ? "Cố vấn chính" : "Primary mentor") : (isVi ? "Cố vấn phụ" : "Secondary mentor")}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 {/* Safe introductory attachments */}
                 <div className="space-y-2 border-t border-border/60 pt-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">

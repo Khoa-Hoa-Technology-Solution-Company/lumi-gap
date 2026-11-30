@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Eye, Lock, Search, Shapes, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Eye, Lock, Search, Shapes } from "lucide-react";
 import { toast } from "sonner";
 import type { ReviewTemplateSource, ReviewTemplateSummary, ReviewTemplateVersionDetail } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
@@ -385,7 +385,6 @@ export function ReviewTemplateSelectorDialog({
                               </Badge>
                               {isSuggested ? (
                                 <Badge variant="secondary" className="gap-0.5 text-[10px]">
-                                  <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                                   {t("reviewTemplates.selector.suggestedBadge")}
                                 </Badge>
                               ) : null}

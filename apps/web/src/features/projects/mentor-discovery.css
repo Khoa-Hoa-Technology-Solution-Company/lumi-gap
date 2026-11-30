@@ -3061,270 +3061,6 @@
   flex-shrink: 0;
 }
 
-/* 5. Two-Column Mentor Decision & AI Preparation Workspace Dialog */
-.mentor-assessment-dialog {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 0 !important;
-  width: min(1180px, calc(100vw - 2rem)) !important;
-  max-width: 1180px !important;
-  border-radius: 16px !important;
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
-}
-
-.mentor-assessment-header {
-  flex-shrink: 0;
-  padding: 18px 24px 16px;
-  border-bottom: 1px solid hsl(var(--border) / 0.85);
-  background: hsl(var(--muted) / 0.2);
-}
-
-.mentor-assessment-identity {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding-right: 36px;
-}
-
-.mentor-assessment-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 20px 24px 24px;
-}
-
-.mentor-decision-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.mentor-decision-main {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-}
-
-.mentor-decision-side {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
-@media (min-width: 1024px) {
-  .mentor-assessment-dialog {
-    height: min(86dvh, 820px);
-  }
-
-  .mentor-assessment-body {
-    overflow: hidden;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .mentor-decision-grid {
-    flex: 1 1 auto;
-    min-height: 0;
-    height: 100%;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .mentor-decision-main {
-    min-height: 0;
-    overflow-y: auto;
-    padding: 20px 24px 24px;
-    border-right: 1px solid hsl(var(--border) / 0.75);
-  }
-
-  .mentor-decision-side {
-    min-height: 0;
-    overflow-y: auto;
-    padding: 20px 24px 24px;
-    background: hsl(var(--muted) / 0.14);
-  }
-}
-
-.mentor-decision-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.mentor-decision-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.mentor-decision-section-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.35;
-  color: hsl(var(--foreground));
-}
-
-.mentor-decision-needs-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid hsl(var(--border) / 0.7);
-}
-
-.mentor-decision-need-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 0;
-  border-bottom: 1px solid hsl(var(--border) / 0.65);
-}
-
-.mentor-decision-need-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 4px;
-}
-
-.mentor-decision-evidence-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 4px 0 0;
-  padding: 9px 12px;
-  border-radius: 9px;
-  border: 1px solid hsl(var(--border) / 0.75);
-  background: hsl(var(--muted) / 0.25);
-  list-style: none;
-}
-
-.mentor-decision-pub-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid hsl(var(--border) / 0.7);
-}
-
-.mentor-decision-pub-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 0;
-  border-bottom: 1px solid hsl(var(--border) / 0.65);
-}
-
-.mentor-decision-pub-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.mentor-assessment-excerpt {
-  margin: 4px 0 0;
-  padding: 9px 12px;
-  border-radius: 8px;
-  border: 1px solid hsl(var(--border) / 0.8);
-  background: hsl(var(--muted) / 0.3);
-  font-size: 13px;
-  line-height: 1.55;
-  color: hsl(var(--muted-foreground));
-  font-style: italic;
-}
-
-.mentor-decision-kv-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid hsl(var(--border) / 0.7);
-}
-
-.mentor-decision-kv-list>div {
-  display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  gap: 4px 14px;
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-
-.mentor-decision-kv-list dt {
-  font-weight: 550;
-  color: hsl(var(--muted-foreground));
-}
-
-.mentor-decision-kv-list dd {
-  margin: 0;
-  color: hsl(var(--foreground) / 0.9);
-  overflow-wrap: anywhere;
-}
-
-.mentor-decision-panel {
-  padding: 16px 18px;
-  border-radius: 12px;
-  border: 1px solid hsl(var(--border) / 0.85);
-  background: hsl(var(--card));
-}
-
-.mentor-decision-side-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.35;
-  color: hsl(var(--foreground));
-}
-
-.mentor-decision-uncertainties {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, #d97706 28%, hsl(var(--border)));
-  background: color-mix(in srgb, #f59e0b 6%, hsl(var(--background)));
-}
-
-:root.dark .mentor-decision-uncertainties {
-  border-color: rgba(245, 158, 11, 0.34);
-  background: rgba(245, 158, 11, 0.08);
-}
-
-.mentor-prep-heading {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 650;
-  color: hsl(var(--foreground));
-}
-
-.mentor-prep-item {
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid hsl(var(--border) / 0.7);
-  background: hsl(var(--muted) / 0.22);
-}
-
-.mentor-assessment-footer {
-  flex-shrink: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px 16px;
-  padding: 12px 24px;
-  border-top: 1px solid hsl(var(--border) / 0.85);
-  background: hsl(var(--card));
-}
-
 @container mentor-discovery (max-width: 860px) {
   .mentor-discovery-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -3346,13 +3082,6 @@
   .mentor-discovery-rail {
     position: static;
     order: -1;
-  }
-}
-
-@media (max-width: 1023px) {
-  .mentor-decision-grid {
-    grid-template-columns: 1fr;
-    gap: 20px;
   }
 }
 
@@ -3399,26 +3128,7 @@
     justify-content: center;
   }
 
-  .mentor-assessment-dialog {
-    width: calc(100vw - 1rem) !important;
-  }
 
-  .mentor-assessment-header {
-    padding: 14px 16px;
-  }
-
-  .mentor-assessment-body {
-    padding: 16px;
-  }
-
-  .mentor-decision-kv-list>div {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
-
-  .mentor-assessment-footer {
-    padding: 10px 16px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3429,69 +3139,137 @@
   }
 }
 
-/* Student-oriented mentor assessment: one reading flow and one scroll container. */
+/* Mentor assessment: a research workspace with visible, descriptive evidence. */
 .mentor-assessment-dialog {
-  width: min(920px, calc(100vw - 2rem)) !important;
-  max-width: 920px !important;
+  --assessment-blue: oklch(0.47 0.14 253);
+  --assessment-green: oklch(0.43 0.09 160);
+  --assessment-amber: oklch(0.48 0.1 70);
+  --assessment-blue-wash: oklch(0.96 0.014 253);
+  display: flex !important;
+  flex-direction: column;
+  gap: 0 !important;
+  width: min(1180px, calc(100vw - 2rem)) !important;
+  max-width: 1180px !important;
+  height: min(90dvh, 900px);
   padding: 0 !important;
   overflow: clip;
+  border-radius: 18px;
+  background: hsl(var(--card));
 }
-.mentor-assessment-dialog .mentor-assessment-body {
-  display: flex;
-  flex-direction: column;
-  gap: 26px;
-  overflow: auto;
-  padding: 22px 26px 28px;
-  scroll-padding-block: 20px;
-  overscroll-behavior: contain;
+.dark .mentor-assessment-dialog {
+  --assessment-blue: oklch(0.77 0.1 253);
+  --assessment-green: oklch(0.78 0.09 160);
+  --assessment-amber: oklch(0.8 0.1 75);
+  --assessment-blue-wash: oklch(0.28 0.028 253);
 }
-.mentor-assessment-body > * { flex-shrink: 0; min-width: 0; }
-.mentor-assessment-body p, .mentor-assessment-body li { overflow-wrap: anywhere; }
+.mentor-assessment-header { flex-shrink: 0; padding: 16px 24px; border-bottom: 1px solid hsl(var(--border) / 0.7); }
+.mentor-assessment-identity { display: flex; align-items: center; gap: 12px; padding-right: 30px; }
+.mentor-assessment-header .mentor-avatar { width: 42px; height: 42px; flex-shrink: 0; }
+.mentor-assessment-header .mentor-assessment-name { font-size: 21px; line-height: 1.3; font-weight: 700; margin-bottom: 3px; }
+.mentor-assessment-identity-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; margin-top: 5px; font-size: 12px; }
+.mentor-assessment-identity-meta > span, .mentor-assessment-identity-meta > a { display: inline-flex; align-items: center; gap: 5px; }
+.mentor-assessment-identity-meta > a, .mentor-assessment-identities a { color: var(--assessment-blue); text-underline-offset: 3px; }
+.mentor-assessment-identity-meta > a:hover, .mentor-assessment-identities a:hover { text-decoration: underline; }
+.mentor-assessment-verified { color: hsl(var(--muted-foreground)); }
+.mentor-assessment-availability { color: hsl(var(--muted-foreground)); }
+.mentor-assessment-availability[data-state='ACCEPTING'], .mentor-assessment-availability[data-state='ACTIVE_MENTOR'] { color: var(--assessment-green); }
+.mentor-assessment-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 20px; }
 .mentor-assessment-body:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
-.mentor-assessment-intro { display: grid; gap: 8px; padding-bottom: 20px; border-bottom: 1px solid hsl(var(--border)); }
-.mentor-assessment-intro h3 { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 650; }
-.mentor-assessment-intro > p { max-width: 75ch; line-height: 1.65; }
-.mentor-assessment-availability.is-open { color: oklch(0.43 0.09 160); }
-.dark .mentor-assessment-availability.is-open { color: oklch(0.79 0.08 160); }
-.mentor-assessment-need-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.mentor-assessment-need-heading h4 { font-size: 15px; line-height: 1.5; font-weight: 650; }
-.mentor-assessment-need-heading > span { color: hsl(var(--muted-foreground)); font-size: 12px; }
-.mentor-assessment-basis { font-size: 12px; font-weight: 550; color: hsl(var(--muted-foreground)); }
-.mentor-assessment-basis[data-relationship='LECTURER_CONFIRMED'] { color: oklch(0.43 0.09 160); }
-.dark .mentor-assessment-basis[data-relationship='LECTURER_CONFIRMED'] { color: oklch(0.79 0.08 160); }
-.mentor-assessment-refs { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-inline-start: 8px; }
-.mentor-assessment-refs a { color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; }
-.mentor-assessment-tasks, .mentor-assessment-text-list { display: grid; gap: 8px; padding-left: 18px; font-size: 14px; line-height: 1.65; }
-ol.mentor-assessment-text-list, .mentor-assessment-sources { list-style: decimal; }
-ul.mentor-assessment-text-list, .mentor-assessment-definitions ul { list-style: disc; }
-.mentor-assessment-tasks { padding: 0; list-style: none; }
+.mentor-assessment-body p, .mentor-assessment-body li, .mentor-assessment-body dd { overflow-wrap: anywhere; }
+.mentor-assessment-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; gap: 20px; padding: 20px 24px; }
+.mentor-assessment-main { min-width: 0; }
+.mentor-assessment-side { min-width: 0; align-self: start; padding: 16px; border-radius: 12px; background: hsl(var(--muted) / 0.4); }
+.mentor-assessment-followup { display: grid; gap: 20px; padding: 0 24px 24px; }
+.mentor-assessment-followup h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; line-height: 1.5; margin-bottom: 10px; }
+.mentor-assessment-affiliation { font-size: 12px; }
+.mentor-assessment-side > section + section { margin-top: 18px; }
+.mentor-assessment-dialog .mentor-assessment-side h3 { font-size: 14px; margin-bottom: 10px; }
+.mentor-assessment-side .mentor-assessment-inline-ai { font-size: 12px; line-height: 1.6; }
+.mentor-assessment-grid h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; line-height: 1.45; margin: 0 0 15px; }
+.mentor-assessment-side h3 > svg { color: hsl(var(--muted-foreground)); flex-shrink: 0; }
+.mentor-assessment-section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.mentor-assessment-section-head h3 { margin: 0; font-size: 19px; }
+.mentor-assessment-section-head > button { font-size: 12px; padding-inline: 10px; gap: 6px; border-radius: 8px; background: hsl(var(--card)); }
+.mentor-assessment-project-name { margin-top: 8px; font-size: 13px; line-height: 1.6; color: hsl(var(--muted-foreground)); }
+.mentor-assessment-ai-status { font-size: 12px; line-height: 1.6; color: hsl(var(--muted-foreground)); }
+.mentor-assessment-ai-status:not(:empty) { margin-top: 10px; }
+.mentor-assessment-needs { display: grid; gap: 12px; list-style: none; padding: 0; margin-top: 16px; }
+.mentor-assessment-overview { max-width: 72ch; font-size: 14px; line-height: 1.7; margin: 8px 0; color: hsl(var(--foreground)); }
+.mentor-assessment-complementary { color: hsl(var(--primary)); font-size: 13px; line-height: 1.6; margin: 8px 0; }
+.mentor-assessment-relevance { font-size: 13px; line-height: 1.7; max-width: 72ch; }
+.mentor-assessment-request { margin-top: 12px; font-size: 13px; line-height: 1.7; max-width: 72ch; }
+.mentor-assessment-request > strong { font-size: 12px; font-weight: 600; }
+.mentor-assessment-source-details { font-size: 12px; line-height: 1.7; margin-top: 6px; }
+.mentor-assessment-source-details > summary { cursor: pointer; color: hsl(var(--primary)); width: fit-content; padding: 4px 0; }
+.mentor-assessment-source-details > summary:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; border-radius: 3px; }
+.mentor-assessment-need { min-width: 0; padding: 14px 16px; border: 1px solid hsl(var(--border) / 0.8); border-radius: 12px; background: hsl(var(--card)); }
+.mentor-assessment-need-topline { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; font-size: 11px; line-height: 1.5; color: hsl(var(--muted-foreground)); }
+.mentor-assessment-need-state { display: inline-flex; align-items: center; gap: 4px; }
+.mentor-assessment-need[data-status='confirmed'] .mentor-assessment-need-state { color: var(--assessment-green); }
+.mentor-assessment-need[data-status='unresolved'] .mentor-assessment-need-state { color: var(--assessment-amber); }
+.mentor-assessment-need h4 { font-size: 16px; font-weight: 650; line-height: 1.5; margin-bottom: 8px; }
+.mentor-assessment-expertise { margin-bottom: 10px; color: var(--assessment-blue); font-size: 13px; font-weight: 550; line-height: 1.65; }
+.mentor-assessment-expertise mark, .mentor-assessment-relevant-name { background: var(--assessment-blue-wash); color: var(--assessment-blue); padding: 1px 3px; border-radius: 3px; box-decoration-break: clone; }
+.mentor-assessment-tasks { display: grid; gap: 6px; padding: 0; list-style: none; font-size: 13px; line-height: 1.7; }
 .mentor-assessment-tasks strong { font-weight: 600; }
-.mentor-assessment-relevant-term { color: inherit; background: oklch(0.93 0.025 275); border-radius: 2px; padding-inline: 2px; }
-.dark .mentor-assessment-relevant-term { background: oklch(0.32 0.045 275); }
-.mentor-assessment-definitions { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid hsl(var(--border)); }
-.mentor-assessment-definitions h4 { font-size: 13px; font-weight: 650; }
-.mentor-assessment-definitions ul { display: grid; gap: 10px; padding-left: 18px; font-size: 13px; line-height: 1.65; color: hsl(var(--muted-foreground)); max-width: 78ch; }
-.mentor-assessment-open-needs { display: grid; gap: 12px; list-style: none; padding: 0; font-size: 14px; }
-.mentor-assessment-open-needs li { display: grid; gap: 4px; }
-.mentor-assessment-open-needs span { color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.6; }
-.mentor-assessment-sources { display: grid; gap: 16px; padding-left: 23px; font-size: 14px; line-height: 1.6; }
-.mentor-assessment-sources li { scroll-margin-block: 20px; }
-.mentor-assessment-source-kind { color: hsl(var(--muted-foreground)); font-size: 12px; margin-bottom: 2px; }
-.mentor-assessment-ai { padding-top: 22px; border-top: 1px solid hsl(var(--border)); }
-.mentor-assessment-ai-output { display: grid; gap: 20px; font-size: 14px; line-height: 1.65; }
-.mentor-assessment-ai-output h4 { font-weight: 650; margin-bottom: 6px; }
-.mentor-assessment-ai-output ul, .mentor-assessment-ai-output ol { display: grid; gap: 10px; padding-left: 18px; }
-.mentor-assessment-ai-output ul { list-style: disc; }
-.mentor-assessment-ai-output ol { list-style: decimal; }
-.mentor-assessment-ai-output small { display: block; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.6; }
-.mentor-assessment-load-error { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; line-height: 1.6; color: hsl(var(--destructive)); }
+.mentor-assessment-missing { font-size: 13px; line-height: 1.7; color: hsl(var(--muted-foreground)); }
+.mentor-assessment-need-evidence { display: grid; gap: 9px; padding: 0; margin-top: 10px; list-style: none; }
+.mentor-assessment-evidence-item { min-width: 0; list-style: none; }
+.mentor-assessment-source-kind { font-size: 11px; line-height: 1.5; color: hsl(var(--muted-foreground)); margin-bottom: 3px; }
+.mentor-assessment-evidence-name { font-size: 13px; line-height: 1.65; font-weight: 600; }
+.mentor-assessment-evidence-name a { color: var(--assessment-blue); text-underline-offset: 3px; }
+.mentor-assessment-evidence-name a:hover { text-decoration: underline; }
+.mentor-assessment-evidence-name a:focus-visible, .mentor-assessment-identities a:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; border-radius: 2px; }
+.mentor-assessment-evidence-name a > svg { display: inline; margin-left: 5px; vertical-align: -1px; }
+.mentor-assessment-evidence-meta, .mentor-assessment-evidence-detail { margin-top: 3px; font-size: 11px; line-height: 1.7; color: hsl(var(--muted-foreground)); }
+.mentor-assessment-publications { display: grid; gap: 16px; list-style: none; padding: 0; }
+.mentor-assessment-publications .mentor-assessment-evidence-name { font-size: 13px; }
+.mentor-assessment-excerpt { margin: 10px 0 0; font-size: 12px; line-height: 1.7; color: hsl(var(--muted-foreground)); font-style: italic; padding: 0; border: 0; }
+.mentor-assessment-inline-ai { display: grid; gap: 5px; font-size: 13px; line-height: 1.7; margin-top: 10px; max-width: 72ch; }
+.mentor-assessment-ai-label { color: var(--assessment-blue); font-size: 11px; font-weight: 650; }
+.mentor-assessment-inline-ai .mentor-assessment-ai-limit { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.mentor-assessment-identities { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; font-size: 11px; }
+.mentor-assessment-identities a { display: inline-flex; gap: 5px; align-items: center; }
+.mentor-assessment-activity { display: grid; gap: 12px; list-style: none; padding: 0; }
+.mentor-assessment-conditions { display: grid; gap: 7px; font-size: 12px; line-height: 1.6; }
+.mentor-assessment-conditions > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.mentor-assessment-conditions dt { color: hsl(var(--muted-foreground)); }
+.mentor-assessment-conditions dd { margin: 0; font-weight: 500; }
+.mentor-assessment-conditions .mentor-assessment-capacity { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mentor-assessment-capacity[data-state="ACCEPTING"] { color: var(--assessment-green); }
+.mentor-assessment-conditions > .mentor-assessment-scope { grid-template-columns: 1fr; gap: 4px; margin-top: 4px; }
+.mentor-assessment-empty, .mentor-assessment-footnote { font-size: 12px; line-height: 1.7; color: hsl(var(--muted-foreground)); }
+.mentor-assessment-clarifications { padding: 16px 18px; border-radius: 10px; background: oklch(0.97 0.018 80); }
+.dark .mentor-assessment-clarifications { background: oklch(0.26 0.02 75); }
+.mentor-assessment-clarifications h3 { color: var(--assessment-amber); font-size: 14px; margin-bottom: 8px; }
+.mentor-assessment-clarifications ul, .mentor-assessment-questions ul { display: grid; gap: 9px; padding-left: 17px; list-style: disc; font-size: 13px; line-height: 1.7; }
+.mentor-assessment-questions .mentor-assessment-footnote { margin-top: 12px; }
+.mentor-assessment-load-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 20px 30px; color: hsl(var(--destructive)); font-size: 13px; }
+.mentor-assessment-loading { display: grid; grid-template-columns: 1.55fr 1fr; gap: 24px; padding: 30px; }
+.mentor-assessment-footer { display: flex; flex-shrink: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px 24px; border-top: 1px solid hsl(var(--border) / 0.7); background: hsl(var(--card)); }
+@media (min-width: 960px) {
+  .mentor-assessment-side[data-sticky="true"] { position: sticky; top: 12px; }
+}
+@media (max-width: 959px) {
+  .mentor-assessment-grid { grid-template-columns: minmax(0, 1fr); }
+  .mentor-assessment-side { position: static; }
+}
 @media (max-width: 639px) {
-  .mentor-assessment-dialog { width: calc(100vw - 1rem) !important; }
-  .mentor-assessment-dialog .mentor-assessment-body { padding: 18px 16px 22px; gap: 24px; }
-  .mentor-assessment-header { padding: 16px; }
-  .mentor-assessment-header .mentor-avatar { width: 36px; height: 36px; font-size: 12px; }
+  .mentor-assessment-dialog { width: calc(100vw - 1rem) !important; height: 92dvh; border-radius: 14px; }
+  .mentor-assessment-header { padding: 14px 16px; }
+  .mentor-assessment-identity { align-items: flex-start; gap: 11px; padding-right: 22px; }
+  .mentor-assessment-header .mentor-avatar { width: 38px; height: 38px; }
+  .mentor-assessment-header .mentor-assessment-name { font-size: 19px; }
+  .mentor-assessment-identity-meta { gap: 5px 12px; }
+  .mentor-assessment-body { padding: 0; }
+  .mentor-assessment-grid { padding: 18px 16px; gap: 18px; }
+  .mentor-assessment-followup { padding: 0 16px 20px; }
+  .mentor-assessment-side { padding: 14px; }
+  .mentor-assessment-section-head h3 { font-size: 17px; }
+  .mentor-assessment-need { padding: 14px; }
   .mentor-assessment-footer { padding: 12px 16px; }
-  .mentor-assessment-footer > button { flex: 1 1 auto; white-space: normal; height: auto; min-height: 36px; }
+  .mentor-assessment-footer > button { flex: 1 1 auto; height: auto; min-height: 36px; white-space: normal; }
+  .mentor-assessment-loading { grid-template-columns: 1fr; padding: 20px; }
 }
 
 /* Research-needs confirmation: grouped choices and one visible review list. */

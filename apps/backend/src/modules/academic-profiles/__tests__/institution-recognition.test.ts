@@ -8,11 +8,11 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => db }));
 
-import { emailRecognisedAffiliation, verifiedInstitutionalIdentity } from "../institutional-identity.service.js";
+import { emailRecognisedAffiliation, verifiedInstitutionalIdentity, recognisedInstitutionForUser } from "../institutional-identity.service.js";
 import { trustedInstitutionForEmail } from "../../identity/institution-domain.service.js";
 
-const FPT = { id: "inst-fpt", isActive: true, status: "ACTIVE", hostInstitution: true };
-const OTHER = { id: "inst-other", isActive: true, status: "ACTIVE", hostInstitution: false };
+const FPT = { id: "inst-fpt", name: "FPT University", isActive: true, status: "ACTIVE", hostInstitution: true };
+const OTHER = { id: "inst-other", name: "Another University", isActive: true, status: "ACTIVE", hostInstitution: false };
 const activeUser = (email: string, verified = true) => ({ id: "u1", email, isActive: true, accountStatus: "ACTIVE", emailVerifiedAt: verified ? new Date() : null });
 function registry(domains: Record<string, { institutionId: string; trusted?: boolean; status?: string; type?: string }>, institutions = [FPT, OTHER]) {
   db.institutionDomain.findUnique.mockImplementation(async ({ where }: { where: { domain: string } }) => {
@@ -48,6 +48,19 @@ describe("trusted institution registry lookup", () => {
 });
 
 describe("email-backed affiliation recognition (institution correction keeps provenance)", () => {
+  it.each(["me@gmail.com", "me@unknown-school.edu", "a@fpt.edu.vn.evil.com"])("does not project an institutional-email proof for %s", async email => {
+    db.user.findUnique.mockResolvedValue(activeUser(email));
+    expect(await recognisedInstitutionForUser("u1", db as never)).toBeNull();
+  });
+  it("requires verified ownership before projecting an institutional-email proof", async () => {
+    db.user.findUnique.mockResolvedValue(activeUser("student@fpt.edu.vn", false));
+    expect(await recognisedInstitutionForUser("u1", db as never)).toBeNull();
+  });
+  it("projects the canonical institution from a verified linked email rather than a profile claim", async () => {
+    db.user.findUnique.mockResolvedValue(activeUser("me@gmail.com"));
+    db.userEmail.findMany.mockResolvedValue([{ normalizedEmail: "student@fpt.edu.vn", verifiedAt: new Date() }]);
+    expect(await recognisedInstitutionForUser("u1", db as never)).toEqual({ id: "inst-fpt", name: "FPT University", domain: "fpt.edu.vn" });
+  });
   it("recognises the institution proven by a verified institutional email", async () => {
     db.user.findUnique.mockResolvedValue(activeUser("student@fpt.edu.vn"));
     const result = await emailRecognisedAffiliation("u1", "inst-fpt", db as never);

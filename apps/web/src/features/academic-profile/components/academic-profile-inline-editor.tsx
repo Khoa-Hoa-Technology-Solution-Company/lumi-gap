@@ -15,7 +15,8 @@ import {
   type UpdateAcademicProfileDetailsRequest,
 } from "@trend/shared-types";
 import { dedupeAcademicTerms, normalizeAcademicExpertise } from "../utils/expertise-normalization";
-import { BookOpen, Building2, Camera, Link2, Sparkles, Trash2, User } from "lucide-react";
+import { BookOpen, Building2, Camera, Link2, Trash2, User } from "lucide-react";
+import { confirmDiscardChanges } from "@/services/confirmation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
@@ -147,11 +148,13 @@ export function AcademicProfileInlineEditor({
   profile,
   onClose,
   onOpenAvatar,
+  onDirtyChange,
 }: {
   section: EditSection;
   profile: AcademicProfile;
   onClose: () => void;
   onOpenAvatar?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t, language } = useI18n();
   const update = useUpdateAcademicProfile();
@@ -166,6 +169,11 @@ export function AcademicProfileInlineEditor({
   );
   const [message, setMessage] = useState("");
   const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   // Normalized 3-group research expertise
   const normalizedInitial = useMemo(
@@ -312,8 +320,8 @@ export function AcademicProfileInlineEditor({
     [],
   );
 
-  function handleSafeClose() {
-    if (dirty && !window.confirm(t("profileRedesign.editor.unsavedConfirm"))) return;
+  async function handleSafeClose() {
+    if (dirty && !await confirmDiscardChanges()) return;
     onClose();
   }
 
@@ -456,7 +464,7 @@ export function AcademicProfileInlineEditor({
   const unifiedTabs: Array<{ id: UnifiedEditorTab; label: string; icon: typeof User }> = [
     { id: "basic", label: t("profileRedesign.editor.tab.basic"), icon: User },
     { id: "academic", label: t("profileRedesign.editor.tab.academic"), icon: Building2 },
-    { id: "research", label: t("profileRedesign.editor.tab.research"), icon: Sparkles },
+    { id: "research", label: t("profileRedesign.editor.tab.research"), icon: BookOpen },
     { id: "links", label: t("profileRedesign.editor.tab.links"), icon: Link2 },
   ];
 

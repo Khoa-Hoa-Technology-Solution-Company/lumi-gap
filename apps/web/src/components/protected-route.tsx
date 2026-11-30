@@ -31,8 +31,10 @@ export function ProtectedRoute() {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (user.systemRole !== "ADMIN" && !user.emailVerifiedAt) return <Navigate to="/verify-email" replace />;
+  // Email verification is required for all users (including admins)
+  if (!user.emailVerifiedAt) return <Navigate to="/verify-email" replace />;
 
+  // Academic profile onboarding is required for all users (including admins)
   if (requiresAcademicProfile(user)) {
     return <Navigate to="/onboarding/academic-profile" state={{ from: `${location.pathname}${location.search}${location.hash}` }} replace />;
   }

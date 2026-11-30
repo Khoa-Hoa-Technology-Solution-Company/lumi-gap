@@ -203,13 +203,7 @@ describe("Two-way Research Mentorship UI workflows", () => {
     const submitBtn = () => [...document.querySelectorAll<HTMLButtonElement>("button[type='submit']")][0]!;
     expect(submitBtn().disabled).toBe(true);
 
-    // Choose role explicitly (never auto-selected when multiple roles exist)
-    const roleSelect = document.querySelector<HTMLSelectElement>("#proposal-role")!;
-    expect(roleSelect.value).toBe("");
-    await act(async () => {
-      roleSelect.value = "SECONDARY";
-      roleSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    expect(document.querySelector("#proposal-role")).toBeNull();
 
     // Type meaningful message
     const msgInput = document.querySelector<HTMLTextAreaElement>("#formal-proposal-message")!;
@@ -236,7 +230,6 @@ describe("Two-way Research Mentorship UI workflows", () => {
     expect(apiMocks.propose).toHaveBeenCalledWith(
       "proj-1",
       expect.objectContaining({
-        mentorRole: "SECONDARY",
         consentConfirmed: true,
         expectedDiscoveryVersion: 5,
         expectedPolicyHash: "f".repeat(64),
@@ -244,6 +237,7 @@ describe("Two-way Research Mentorship UI workflows", () => {
     );
     const sentPayload = apiMocks.propose.mock.calls[0]![1] as Record<string, unknown>;
     expect(sentPayload).not.toHaveProperty("access");
+    expect(sentPayload).not.toHaveProperty("mentorRole");
   });
 
   it("lets a member toggle contextual profile sharing consent and warns when global profile is PRIVATE", async () => {

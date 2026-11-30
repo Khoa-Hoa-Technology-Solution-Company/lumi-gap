@@ -37,6 +37,7 @@ interface PreviousRevisionPanelProps {
   completed: boolean;
   canVerify: boolean;
   verifyingItemIds: Record<string, boolean>;
+  verificationErrors: Record<string, string>;
   onVerifyItem: (itemId: string, status: "ACCEPTED" | "REOPENED") => Promise<void>;
   onOpenCompare: () => void;
   onJumpToPage?: (page: number) => void;
@@ -68,6 +69,7 @@ export function PreviousRevisionPanel({
   completed,
   canVerify,
   verifyingItemIds,
+  verificationErrors,
   onVerifyItem,
   onOpenCompare,
   onJumpToPage,
@@ -252,7 +254,8 @@ export function PreviousRevisionPanel({
                     size="sm"
                     variant={item.status === "ACCEPTED" ? "default" : "outline"}
                     className="h-7 gap-1 text-xs"
-                    disabled={isSaving}
+                    disabled={isSaving || item.status === "ACCEPTED"}
+                    aria-pressed={item.status === "ACCEPTED"}
                     onClick={() => void onVerifyItem(item.id, "ACCEPTED")}
                   >
                     {isSaving ? (
@@ -267,7 +270,8 @@ export function PreviousRevisionPanel({
                     size="sm"
                     variant={item.status === "REOPENED" ? "destructive" : "outline"}
                     className="h-7 gap-1 text-xs"
-                    disabled={isSaving}
+                    disabled={isSaving || item.status === "REOPENED"}
+                    aria-pressed={item.status === "REOPENED"}
                     onClick={() => void onVerifyItem(item.id, "REOPENED")}
                   >
                     {isSaving ? (
@@ -279,6 +283,19 @@ export function PreviousRevisionPanel({
                   </Button>
                 </div>
               </div>
+            ) : null}
+            {canAct && isSaving ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {t("reviewWorkspace.revisionFirst.saving")}
+              </p>
+            ) : canAct && verificationErrors[item.id] ? (
+              <p role="alert" className="text-xs text-destructive">
+                {verificationErrors[item.id]}
+              </p>
+            ) : canAct && (item.status === "ACCEPTED" || item.status === "REOPENED") ? (
+              <p role="status" className="text-xs leading-5 text-muted-foreground">
+                {t(`reviewWorkspace.revisionFirst.saved.${item.status}`)}
+              </p>
             ) : null}
           </div>
         ) : null}

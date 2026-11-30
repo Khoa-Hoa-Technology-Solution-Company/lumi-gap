@@ -68,10 +68,10 @@ export function personInitials(name?: string | null): string {
   return `${firstChar}${secondChar}`.toUpperCase() || "?";
 }
 
-export function roleLabel(t: TranslateFn, role?: string | null): string {
-  if (role === "PRIMARY") return t("dossier.rolePrimary");
-  if (role === "SECONDARY") return t("dossier.roleSecondary");
-  return t("dossier.roleUnassigned");
+export function roleLabel(t: TranslateFn, role?: string | null, historical = false): string {
+  if (historical && role === "PRIMARY") return t("dossier.rolePrimary");
+  if (historical && role === "SECONDARY") return t("dossier.roleSecondary");
+  return t("Mentor");
 }
 
 export function stageLabel(t: TranslateFn, stage?: string | null): string {
@@ -219,7 +219,7 @@ export function timelineEventDescription(
   if (!event.description) return "";
   if (event.type === "ROLE_CHANGED" && event.description.includes("->")) {
     const [from, to] = event.description.split("->").map(s => s.trim());
-    return `${roleLabel(t, from)} → ${roleLabel(t, to)}`;
+    return `${roleLabel(t, from, true)} → ${roleLabel(t, to, true)}`;
   }
   if (event.type === "CLARIFICATION_RECORDED" && /^\d+$/.test(event.description.trim())) {
     const count = event.description.trim();
@@ -314,6 +314,10 @@ export function blockedReasonMessage(code: string | undefined, isVi: boolean): s
     POSITION_FILLED: {
       vi: "Vị trí cố vấn này đã được phân công.",
       en: "This mentoring position has already been filled.",
+    },
+    PROJECT_CAPACITY_REACHED: {
+      vi: "Dự án đã có đủ 2 người hướng dẫn. Lời mời được giữ để phản hồi khi còn chỗ.",
+      en: "Two mentors are active. This request is preserved and can be accepted when capacity opens.",
     },
     CAPACITY_REACHED: {
       vi: "Dự án đã đạt số lượng cố vấn tối đa.",

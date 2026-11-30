@@ -1167,7 +1167,11 @@ export const orcidImportService = {
     } catch (error) {
       const code = error instanceof AppError ? error.code : "ORCID_REFRESH_FAILED";
       const summary = error instanceof AppError ? error.message.slice(0, 240) : "ORCID refresh failed.";
-      await prisma.orcidSyncState.upsert({
+      await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
+        const active = await tx.academicIdentityLink.findFirst({ where: { id: link.id, userId, provider: "ORCID", identifier: orcid, verificationStatus: "PROVIDER_CONNECTED" } });
+        if (!active) return;
+        await tx.orcidSyncState.upsert({
         where: { userId },
         create: {
           userId,
@@ -1186,6 +1190,7 @@ export const orcidImportService = {
           lastErrorSummary: summary,
         },
       });
+      });
       throw error;
     }
 
@@ -1200,6 +1205,8 @@ export const orcidImportService = {
 
     const outcome = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
+      const activeLink = await tx.academicIdentityLink.findFirst({ where: { id: link.id, userId, provider: "ORCID", identifier: orcid, verificationStatus: "PROVIDER_CONNECTED" } });
+      if (!activeLink) throw AppError.conflict("ORCID was disconnected or transferred. Reconnect before synchronizing.", "ORCID_LINK_CHANGED");
       const existing = await tx.orcidImportedRecord.findMany({
         where: { userId, environment },
       });

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ScreeningAutomaticTask, ScreeningPersonalEvaluation, ScreeningWorkPaper, ScreeningWorkspaceSummary } from "@trend/shared-types";
 import { MyWorkView } from "../components/my-work-view";
+import { ConfirmationDialog } from "@/components/confirmation-dialog";
 const mocks = vi.hoisted(() => ({ workspaceSummary: vi.fn(), extend: vi.fn(), release: vi.fn(), success: vi.fn() }));
 vi.mock("../api/screening.api", () => ({ screeningApi: mocks }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: vi.fn(), info: vi.fn() } }));
@@ -29,7 +30,7 @@ let root: Root, container: HTMLDivElement, client: QueryClient, data: ScreeningW
 const openPaper = vi.fn();
 async function settle(ms = 30) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
 async function render() {
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><MyWorkView projectId="project" readOnly={false} onOpenPaper={openPaper} onSwitchView={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><MyWorkView projectId="project" readOnly={false} onOpenPaper={openPaper} onSwitchView={vi.fn()} /><ConfirmationDialog /></MemoryRouter></QueryClientProvider>));
   await settle();
 }
 async function reviewed() { await act(async () => (container.querySelectorAll('[role="tab"]')[1] as HTMLButtonElement).click()); }
@@ -194,9 +195,12 @@ it("refreshes claim operations through the shared cache and reports failed exten
   await act(async () => button('Gia hạn +24h').click()); await settle();
   expect(container.querySelector('[role="alert"]')).not.toBeNull();
   expect(mocks.success).toHaveBeenCalledTimes(1);
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   mocks.release.mockImplementationOnce(async () => { data.myActiveClaims = []; return {}; });
   await act(async () => button('Trả lại hàng đợi').click()); await settle();
+  expect(mocks.release).not.toHaveBeenCalled();
+  const confirmation = document.querySelector('[role="alertdialog"]')!;
+  expect(confirmation.textContent).toContain('Return paper to queue?');
+  await act(async () => [...confirmation.querySelectorAll('button')].find(b => b.textContent === 'Return to queue')!.click()); await settle();
   expect(container.querySelector('article')).toBeNull();
 });
 it("omits missing metadata without separators", async () => {

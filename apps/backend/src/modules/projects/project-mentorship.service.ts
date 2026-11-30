@@ -16,6 +16,7 @@ import {
 } from "./research-needs-analysis.service.js";
 import {
   batchLoadLecturerPublications,
+  computeMentorPreparationContextHash,
   evaluateCandidateRecommendation,
   generateValidatedMentorExplanation,
   tryEmbedQueryText,
@@ -32,12 +33,12 @@ import {
 import { dispatchMentorshipNotifications, mentorshipNotification, type MentorshipEvent } from "./mentorship-notifications.js";
 import { mentorshipDiscoveryService } from "./mentorship-discovery.service.js";
 import { mentorshipResearchContext, type ContextQuery } from "./mentorship-context.service.js";
-import { mentorPositions, assertMentorPosition, mentorshipPolicy } from "./mentorship-positions.js";
+import { mentorPositions, assertMentorCapacity, mentorshipPolicy } from "./mentorship-positions.js";
 import { invitationFiles, attachmentFields, invitationAttachmentDto } from "./mentorship-content.service.js";
 import type { AcademicSupportSearch as AcademicSearch, InvitationDossierInput, MentorRole, MentorSuggestionScope, MentorSuggestionStatus, MentorshipRequestStatus } from "@trend/shared-types";
 import { initializeMentorAccess, mentorAccessEvent, mentorPolicyDto, validateMentorPermissions } from "./mentor-access.service.js";
 import type { MentorPolicyInput } from "@trend/shared-types";
-import { ensureMentorPlan, prepareMentorCandidate } from "./mentor-plan.service.js";
+import { prepareMentorCandidate } from "./mentor-plan.service.js";
 import { buildDossierDefaults, buildInvitationDossier, buildMentorInvitationContext, projectRequestDossiers, officialInvitationDossierSchema } from "./mentorship-dossier.js";
 import {
   buildCurrentAccessSummary,
@@ -166,6 +167,8 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
   const userMap = new Map(users.map(u => [u.id, u])), profileMap = new Map(profiles.map(p => [p.userId, p])), projectMap = new Map(projects.map(p => [p.id, p]));
   const linkedBySourceRequestId = new Map(linked.map(rel => [rel.sourceRequestId, rel]));
   const messageCountMap = new Map(messageCounts.map(row => [row.requestId, row._count._all]));
+  const acceptedSources = relationships.length ? await db.mentorshipRequest.findMany({ where: { id: { in: relationships.map(r => r.sourceRequestId) }, status: "ACCEPTED" } }) : [];
+  const sourceById = new Map(acceptedSources.map(source => [source.id, source]));
   const teamCounts = await mentorshipTeamCounts(projects, db);
   const positions = new Map(await Promise.all(projects.map(async p => [p.id, await mentorPositions(p.id, db)] as const)));
   const accessRows = await db.mentorAccess.findMany({ where: { requestId: { in: [...requestIds, ...relationships.map(r => r.sourceRequestId)] } } });
@@ -195,7 +198,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
       const mentorProfileRow = profileMap.get(r.mentorUserId);
       const eligible = isVerifiedLecturer(userMap.get(r.mentorUserId) ?? null, mentorProfileRow ?? null);
       const lecturerAccepting = (mentorProfileRow?.supportAvailability as { enabled?: boolean } | null)?.enabled === true && mentorProfileRow?.allowCollaborationRequests !== false;
-      const role = r.mentorRole as MentorRole, position = positions.get(p.id)![role];
+      const role = r.mentorRole as MentorRole;
       const snapshot = r.invitationSnapshot as { project?: ReturnType<typeof mentorshipPreview>; sender?: ReturnType<typeof mentorshipPerson>; previewToken?: string; infoRequest?: { message: string; requestedAt: string; requestedByName?: string } } | null;
       const accessPolicy = accessPolicies.get(r.id);
       const accessRow = accessRowByRequestId.get(r.id);
@@ -205,7 +208,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
         ? r.requestedBy === p.ownerId
         : (!accessRow || accessRow.configuredById === p.ownerId);
       const accessValid = !accessPolicy?.revokedAt && (!accessPolicy?.expiresAt || new Date(accessPolicy.expiresAt) > new Date());
-      const roleAvailable = positions.get(p.id)!.UNASSIGNED.status !== "ASSIGNED" && (role === "UNASSIGNED" || position.pendingRequests <= 1) && !["ASSIGNED", "LOCKED"].includes(position.status);
+      const roleAvailable = positions.get(p.id)!.UNASSIGNED.status !== "ASSIGNED";
       const lecturerStillAvailableForProposal = r.direction !== "LECTURER_TO_PROJECT" || !terms || lecturerAccepting;
 
       let acceptBlockedReason: string | undefined;
@@ -215,7 +218,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
         else if (!lecturerStillAvailableForProposal) acceptBlockedReason = "LECTURER_NOT_ACCEPTING";
         else if (!ownerMatches) acceptBlockedReason = "OWNER_CHANGED";
         else if (!accessValid) acceptBlockedReason = "ACCESS_REVOKED_OR_EXPIRED";
-        else if (!roleAvailable) acceptBlockedReason = "ROLE_OR_CAPACITY_UNAVAILABLE";
+        else if (!roleAvailable) acceptBlockedReason = "PROJECT_CAPACITY_REACHED";
       }
 
       const canAccept = pending && receiver && !acceptBlockedReason;
@@ -240,7 +243,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
       return {
         kind: "REQUEST" as const, id: r.id, projectId: publicDatabaseId(p), project: snapshot?.project ?? mentorshipPreview(p, teamCounts.get(p.id)), mentorUser: person(r.mentorUserId), requestedBy: snapshot?.sender ?? person(r.requestedBy),
         viewer: sender ? "SENDER" as const : receiver ? "RECIPIENT" as const : "TEAM" as const,
-        mentorRole: role, legacyPreview: !snapshot, reviewRequired: pending && role !== "UNASSIGNED" && position.pendingRequests > 1, previewToken: snapshot?.previewToken ?? previewToken(p),
+        mentorRole: role, legacyPreview: !snapshot, reviewRequired: false, previewToken: snapshot?.previewToken ?? previewToken(p),
         proposalVersion: r.proposalVersion,
         ...(r.previousRequestId ? { previousRequestId: r.previousRequestId } : {}),
         ...(terms ? { terms } : {}),
@@ -273,6 +276,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
         kind: "RELATIONSHIP" as const, id: r.id, mentorRole: r.mentorRole as MentorRole, accessPolicy: accessPolicies.get(r.sourceRequestId), sourceRequestId: r.sourceRequestId, projectId: publicDatabaseId(p), project: mentorshipPreview(p, teamCounts.get(p.id)), mentorUser: person(r.mentorUserId), status: r.status,
         startedAt: r.startedAt.toISOString(), endedAt: r.endedAt?.toISOString(), endedById: r.endedById ?? undefined,
         endReason: principal ? r.endReason ?? undefined : undefined,
+        initialAgreement: sourceById.has(r.sourceRequestId) ? buildInitialAgreement(sourceById.get(r.sourceRequestId)!, parseTermsSnapshot(sourceById.get(r.sourceRequestId)!.termsSnapshot)) : undefined,
         createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), actions: { ...emptyActions, end: active && principal, openProject: active && (p.ownerId === actorId || mentorEligible && Boolean(accessPolicies.get(r.sourceRequestId)?.effective)) }
       };
     }),
@@ -727,7 +731,6 @@ export const projectMentorshipService = {
       if (input.externalGroupCount !== undefined) { nextAvailability.externalGroupCount = input.externalGroupCount; availabilityChanged = true; }
       if (input.supportTypes !== undefined) { nextAvailability.types = [...new Set(input.supportTypes)]; availabilityChanged = true; }
       if (input.preferredTopics !== undefined) { nextAvailability.preferredTopics = [...new Set(input.preferredTopics.map(t => t.trim()).filter(Boolean))].slice(0, 12); availabilityChanged = true; }
-      if (input.preferredRoles !== undefined) { nextAvailability.preferredRoles = [...new Set(input.preferredRoles)]; availabilityChanged = true; }
       if (input.expectedFrequency !== undefined) { nextAvailability.expectedFrequency = input.expectedFrequency.trim() || undefined; availabilityChanged = true; }
       if (input.expectedDuration !== undefined) { nextAvailability.expectedDuration = input.expectedDuration.trim() || undefined; availabilityChanged = true; }
       if (input.communicationMode !== undefined) { nextAvailability.communicationMode = input.communicationMode.trim() || undefined; availabilityChanged = true; }
@@ -795,7 +798,7 @@ export const projectMentorshipService = {
       capacityUpdatedAt: typeof support.updatedAt === "string" ? support.updatedAt : undefined,
       supportTypes: Array.isArray(support.types) ? support.types : [],
       preferredTopics: Array.isArray(support.preferredTopics) ? support.preferredTopics : [],
-      preferredRoles: Array.isArray(support.preferredRoles) ? support.preferredRoles : [],
+      preferredRoles: [],
       ...(typeof support.expectedFrequency === "string" && support.expectedFrequency ? { expectedFrequency: support.expectedFrequency } : {}),
       ...(typeof support.expectedDuration === "string" && support.expectedDuration ? { expectedDuration: support.expectedDuration } : {}),
       ...(typeof support.communicationMode === "string" && support.communicationMode ? { communicationMode: support.communicationMode } : {}),
@@ -826,7 +829,7 @@ export const projectMentorshipService = {
     if (!["PUBLIC", "MEMBERS_ONLY"].includes(profile.profileVisibility) || !profile.showInResearcherSearch) throw AppError.notFound("Mentor profile is not available for discovery");
 
     const baseTopics = [...new Set([...(readResearchClassification(p.researchClassification)?.nodes.map(node => node.name) ?? []), p.researchField ?? "", ...p.researchAreas, ...p.mentorshipResearchAreas, ...p.mentorshipExpertise].filter(Boolean))];
-    const [legacyEvidence, plan, pubMap, activeRels, pendingReq, projectActiveRel, completedCount] = await Promise.all([
+    const [legacyEvidence, plan, pubMap, activeRels, pendingReq, projectActiveRel, completedCount, projectMentors] = await Promise.all([
       lecturerMatchEvidence(mentor.id, a.id, { topics: baseTopics, methodologies: p.mentorshipMethodologies, needs: p.mentorshipNeeds }, { areas: [], methodologies: [], capabilities: [] }, true),
       db.researchPlan.findUnique({ where: { projectId: p.id }, select: { approach: true, problem: true, objectives: true, questions: true, scope: true, methodology: true, searchStrategy: true } }),
       batchLoadLecturerPublications([mentor.id], { includeEmbeddings: true, maxPapersPerLecturer: 12 }),
@@ -834,7 +837,17 @@ export const projectMentorshipService = {
       db.mentorshipRequest.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, select: { direction: true } }),
       db.mentorRelationship.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "ACTIVE" }, select: { id: true } }),
       db.mentorRelationship.count({ where: { mentorUserId: mentor.id, status: "ENDED" } }),
+      db.mentorRelationship.findMany({ where: { projectId: p.id, status: "ACTIVE" }, select: { mentorUserId: true, sourceRequestId: true } }),
     ]);
+    const activeRequests = projectMentors.length ? await db.mentorshipRequest.findMany({ where: { id: { in: projectMentors.map(relation => relation.sourceRequestId) } }, select: { id: true, termsSnapshot: true } }) : [];
+    const confirmationsFor = (requestId: string) => {
+      const snapshot = activeRequests.find(request => request.id === requestId)?.termsSnapshot;
+      if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) || !Array.isArray(snapshot.needConfirmations)) return [];
+      return snapshot.needConfirmations.flatMap(item => item && typeof item === "object" && !Array.isArray(item) && item.response === "CAN_SUPPORT" && typeof item.needId === "string" ? [item.needId] : []);
+    };
+    // Only exact confirmed need IDs, never translate a broad support area into a custom commitment.
+    const coveredNeedIdsByActiveMentors = [...new Set(projectMentors.flatMap(relation => confirmationsFor(relation.sourceRequestId)))];
+    const confirmedNeedIds = projectMentors.filter(relation => relation.mentorUserId === mentor.id).flatMap(relation => confirmationsFor(relation.sourceRequestId));
 
     const otherActiveProjectIds = [...new Set(activeRels.map(r => r.projectId))];
     const liveActiveProjectCount = otherActiveProjectIds.length
@@ -877,6 +890,7 @@ export const projectMentorshipService = {
         wantedMethods: p.mentorshipMethodologies,
         wantedSupportTypes: (p.mentorshipSupportTypes ?? []) as ResearchSupportType[],
         needs: effectiveNeeds,
+        coveredNeedIdsByActiveMentors,
         hasSufficientContext: ctx.contextSummary.completeness !== "SPARSE",
         locale,
       },
@@ -905,6 +919,7 @@ export const projectMentorshipService = {
         preferredTopics,
         preferredTopicIds,
         publications: candidatePubs,
+        confirmedNeedIds,
       },
       { projectQueryEmbedding },
     );
@@ -928,9 +943,31 @@ export const projectMentorshipService = {
         }))
       : legacyEvidence.publications;
 
+    const sourceGapIds = Array.isArray(plan?.questions) ? plan.questions.flatMap(question => question && typeof question === "object" && !Array.isArray(question) && typeof question.sourceGapId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(question.sourceGapId) ? [question.sourceGapId] : []).slice(0, 8) : [];
+    const [researchGaps, librarySources] = await Promise.all([
+      sourceGapIds.length ? db.researchGap.findMany({ where: { id: { in: sourceGapIds }, projectId: p.id, status: "active" }, select: { id: true, title: true, description: true, assessmentStatus: true, validationStatus: true, version: true }, take: 8, orderBy: { id: "asc" } }) : [],
+      db.projectPaper.findMany({ where: { projectId: p.id, screeningStatus: "INCLUDED" }, select: { paperId: true }, take: 8, orderBy: { paperId: "asc" } }),
+    ]);
+    const projectLiterature = librarySources.length ? await db.paper.findMany({ where: { id: { in: librarySources.map(item => item.paperId) }, dataStatus: "active" }, select: { id: true, title: true, publicationYear: true }, orderBy: { id: "asc" } }) : [];
+    const assessmentContext = {
+      researchGaps: researchGaps.map(gap => ({ ...gap, title: gap.title.slice(0, 200), description: gap.description.slice(0, 500) })),
+      literature: projectLiterature.map(paper => ({ paperId: paper.id, title: paper.title.slice(0, 240), year: paper.publicationYear ?? undefined, scope: "TITLE" as const })),
+      researchQuestions: [...(ctx.profile.researchQuestions ?? []), ...(Array.isArray(plan?.questions) ? plan.questions.flatMap(question => typeof question === "string" ? [question] : question && typeof question === "object" && !Array.isArray(question) && typeof question.text === "string" ? [question.text] : []) : [])].slice(0, 8),
+      scope: plan?.scope || undefined,
+      title: p.title, stage: ctx.stage, researchContext: ctx.combinedText,
+      problem: plan?.problem || ctx.profile.researchProblem,
+      objectives: plan?.objectives.length ? plan.objectives : ctx.profile.researchObjectives,
+      methodology: plan?.methodology || p.mentorshipMethodologies.join("; "),
+      needs: effectiveNeeds.filter(need => scored.recommendation.needs.some(n => n.needId === need.id)).map(need => ({
+        id: need.id, description: need.description, status: need.status, source: need.source,
+        relatedTerms: need.relatedTerms, uncertainty: need.uncertainty,
+      })),
+    };
     return {
       ...legacyEvidence,
       method: "HYBRID_EVIDENCE_V2" as const,
+      assessmentContext,
+      assessmentContextHash: computeMentorPreparationContextHash(scored, { actorId: a.id, locale, projectContext: assessmentContext }),
       publications: enrichedPublications,
       recommendation: scored.recommendation,
       evidenceItems: scored.evidenceItems,
@@ -963,8 +1000,7 @@ export const projectMentorshipService = {
     if (!evidence.recommendation) {
       throw AppError.notFound("Mentor recommendation context unavailable");
     }
-    const needsFingerprint = `${p.version}:${p.updatedAt.toISOString()}`;
-    return generateValidatedMentorExplanation(
+    const analysis = await generateValidatedMentorExplanation(
       {
         lecturerId: evidence.recommendation.lecturerId,
         internalScore: 0,
@@ -973,8 +1009,15 @@ export const projectMentorshipService = {
         evidenceItems: evidence.evidenceItems ?? [],
         publicationEvidence: evidence.publicationEvidence ?? [],
       },
-      { actorId: a.id, aiPolicyAllowed: p.aiDataPolicy !== "DISABLED", locale, needsFingerprint },
+      { actorId: a.id, aiPolicyAllowed: evidence.canGenerateAiExplanation !== false, locale, projectContext: evidence.assessmentContext },
     );
+    // Recheck access and material source changes after the external call, including cached responses.
+    const current = await this.mentorEvidence(p.id, a.id, mentorInput, locale);
+    if (current.assessmentContextHash !== evidence.assessmentContextHash || current.canGenerateAiExplanation === false) {
+      return { ...analysis, source: "DETERMINISTIC_TEMPLATE" as const, summary: "", needNotes: [], evidenceNotes: [], discussionQuestions: [], provisionalScope: undefined,
+        contextHash: current.assessmentContextHash, fallbackReason: locale === "vi" ? "Căn cứ đã thay đổi. Hãy tải lại trước khi phân tích." : "Evidence changed. Reload before analyzing." };
+    }
+    return analysis;
   },
   async suggestions(projectInput: string, actorInput: string, query: AcademicSearch & { scope?: MentorSuggestionScope } = {}) {
     const [p, a] = await Promise.all([project(projectInput), actor(actorInput)]);
@@ -1322,7 +1365,7 @@ export const projectMentorshipService = {
       mentorUserId: mentor.id,
       viewerId: mentor.id,
       message: input.message ?? "",
-      mentorRole: input.mentorRole ?? "UNASSIGNED",
+      mentorRole: "UNASSIGNED",
       access: input.access,
       dossier: input.dossier,
     });
@@ -1351,10 +1394,11 @@ export const projectMentorshipService = {
           previous.projectId !== p.id ||
           previous.mentorUserId !== a.id ||
           previous.direction !== "LECTURER_TO_PROJECT" ||
-          previous.mentorRole !== input.mentorRole ||
+          (previous.mentorRole !== "UNASSIGNED" && previous.mentorRole !== input.mentorRole) ||
           previous.message !== input.message.trim() ||
           prevTerms?.prospectivePolicyHash !== input.expectedPolicyHash ||
-          !isDeepStrictEqual(prevTerms?.supportAreas ?? [], input.supportAreas)
+          !isDeepStrictEqual(prevTerms?.supportAreas ?? [], input.supportAreas) ||
+          !isDeepStrictEqual(prevTerms?.availability ?? {}, input.availability ?? {})
         ) {
           throw AppError.conflict("Idempotency key was already used for a different proposal");
         }
@@ -1397,19 +1441,10 @@ export const projectMentorshipService = {
       if (prospectiveAccess.policyHash !== input.expectedPolicyHash) {
         throw AppError.conflict("The prospective access policy changed. Review the updated permissions before confirming.");
       }
-      if (parsedProfile.recruitingRoles?.length && input.mentorRole !== "UNASSIGNED" && !parsedProfile.recruitingRoles.includes(input.mentorRole)) {
-        throw AppError.conflict("This mentor role is not open for recruitment in this project");
-      }
 
       await expireInProject(tx, live);
       const now = new Date();
-      await assertMentorPosition(tx, p.id, input.mentorRole, true);
-      if (input.mentorRole !== "UNASSIGNED") {
-        const plan = await tx.mentorInvitationPlan.findFirst({ where: { projectId: p.id, status: "ACTIVE" } });
-        if (plan?.closedRoles.includes(input.mentorRole)) {
-          throw AppError.conflict("This mentor role is closed for recruitment");
-        }
-      }
+      await assertMentorCapacity(tx, p.id);
 
       // Cross-direction duplicate & active relationship guard
       const existingPending = await tx.mentorshipRequest.findFirst({
@@ -1458,7 +1493,7 @@ export const projectMentorshipService = {
           mentorUserId: a.id,
           requestedBy: a.id,
           direction: "LECTURER_TO_PROJECT",
-          mentorRole: input.mentorRole,
+          mentorRole: "UNASSIGNED",
           message: input.message.trim(),
           idempotencyKey: input.idempotencyKey,
           proposalVersion: 1,
@@ -1478,7 +1513,7 @@ export const projectMentorshipService = {
 
       await record(tx, live, a.id, "MENTORSHIP_OFFER_RECEIVED", created.id, {
         proposalVersion: 1,
-        mentorRole: input.mentorRole,
+        mentorRole: "UNASSIGNED",
         prospectivePolicyHash: prospectiveAccess.policyHash ?? null,
       });
       await mentorshipNotification(tx, {
@@ -1567,8 +1602,8 @@ export const projectMentorshipService = {
         await mentorAccessEvent(tx, prevAccess, a.id, "ACCESS_SUPERSEDED", { supersededByActorId: a.id, previousProposalVersion: live.proposalVersion });
       }
 
-      // 2. Validate new role after superseding old pending reservation
-      await assertMentorPosition(tx, p.id, input.mentorRole, true);
+      // 2. Check active capacity; pending versions never reserve places.
+      await assertMentorCapacity(tx, p.id);
 
       const nextDirection = live.direction === "LECTURER_TO_PROJECT" ? "PROJECT_TO_LECTURER" : "LECTURER_TO_PROJECT";
       const nextVersion = live.proposalVersion + 1;
@@ -1596,7 +1631,7 @@ export const projectMentorshipService = {
           mentorUserId: live.mentorUserId,
           requestedBy: a.id,
           direction: nextDirection,
-          mentorRole: input.mentorRole,
+          mentorRole: "UNASSIGNED",
           message: input.message.trim(),
           idempotencyKey: input.idempotencyKey,
           proposalVersion: nextVersion,
@@ -1612,7 +1647,7 @@ export const projectMentorshipService = {
       await record(tx, liveProject, a.id, "MENTORSHIP_TERMS_CHANGED", nextRow.id, {
         previousRequestId: live.id,
         proposalVersion: nextVersion,
-        mentorRole: input.mentorRole,
+        mentorRole: "UNASSIGNED",
         changeSummary: input.changeSummary.trim(),
       });
       await mentorshipNotification(tx, {
@@ -1719,7 +1754,7 @@ export const projectMentorshipService = {
     if (direction !== "PROJECT_TO_LECTURER") throw AppError.conflict("Lecturers express interest through the applicant pool");
     const [p, a] = await Promise.all([project(projectInput), actor(actorInput)]);
     const mentor = direction === "PROJECT_TO_LECTURER" ? await actor(input.mentorUserId!) : a;
-    const mentorRole = input.mentorRole ?? "UNASSIGNED", attachmentIds = input.attachmentIds ?? [];
+    const mentorRole = "UNASSIGNED", attachmentIds = input.attachmentIds ?? [];
     if (!["UNASSIGNED", "PRIMARY", "SECONDARY"].includes(mentorRole)) throw AppError.badRequest("Invalid mentor role");
     const row = await getPrisma().$transaction(async tx => {
       await locks(tx, p.id, [a.id, mentor.id, p.ownerId]); const live = await project(p.id, tx); await actor(a.id, tx);
@@ -1727,7 +1762,7 @@ export const projectMentorshipService = {
         const previous = await tx.mentorshipRequest.findUnique({ where: { requestedBy_idempotencyKey: { requestedBy: a.id, idempotencyKey: input.idempotencyKey } } });
         if (previous) {
           const linked = await tx.mentorshipRequestAttachment.findMany({ where: { requestId: previous.id } });
-          if (previous.projectId !== p.id || previous.mentorUserId !== mentor.id || previous.direction !== direction || previous.applicationId !== (input.applicationId ?? null) || (input.candidateId && previous.candidateId !== input.candidateId) || previous.mentorRole !== mentorRole || previous.message !== input.message.trim() || JSON.stringify(linked.map(l => l.attachmentId).sort()) !== JSON.stringify([...attachmentIds].sort())) throw AppError.conflict("Idempotency key was already used for a different request");
+          if (previous.projectId !== p.id || previous.mentorUserId !== mentor.id || previous.direction !== direction || previous.applicationId !== (input.applicationId ?? null) || (input.candidateId && previous.candidateId !== input.candidateId) || (previous.mentorRole !== mentorRole && previous.mentorRole !== input.mentorRole) || previous.message !== input.message.trim() || JSON.stringify(linked.map(l => l.attachmentId).sort()) !== JSON.stringify([...attachmentIds].sort())) throw AppError.conflict("Idempotency key was already used for a different request");
           const oldAccess = await tx.mentorAccess.findUnique({ where: { requestId: previous.id } });
           const proposal = oldAccess ? await tx.mentorAccessEvent.findFirst({ where: { accessId: oldAccess.id, type: "ACCESS_PROPOSED" }, orderBy: { createdAt: "asc" } }) : null;
           if (!isDeepStrictEqual((proposal?.details as { initialInput?: unknown } | undefined)?.initialInput ?? null, input.access ?? null)) throw AppError.conflict("Quyền trong lời mời đã khác yêu cầu gốc");
@@ -1751,7 +1786,7 @@ export const projectMentorshipService = {
       if (live.ownerId === mentor.id || member?.status === "ACTIVE") throw AppError.conflict("Project members cannot also become the project's academic mentor");
       if ((!input.message?.trim() && !attachmentIds.length) || input.message.trim().length > 1000) throw AppError.badRequest("Add a message or an attachment to your invitation");
       await expireInProject(tx, live); const now = new Date();
-      await assertMentorPosition(tx, p.id, mentorRole, true);
+      await assertMentorCapacity(tx, p.id);
       if (direction === "PROJECT_TO_LECTURER" && input.dossier?.researchSummary !== undefined) {
         const parsed = officialInvitationDossierSchema.safeParse(input.dossier);
         if (!parsed.success || !hasMeaningfulResearchText(input.message)) throw AppError.badRequest("Review the research summary, invitation reason, support needs and sharing consent");
@@ -1759,10 +1794,6 @@ export const projectMentorshipService = {
       if (direction === "PROJECT_TO_LECTURER" && input.dossier?.researchSummary === undefined && ((live.mentorshipSummary?.trim().length ?? 0) < 30 || (live.mentorshipSummary?.trim().split(/\s+/).length ?? 0) < 5)) throw AppError.badRequest("Bổ sung tóm tắt nghiên cứu được phép chia sẻ (ít nhất 30 ký tự, 5 từ) trước khi gửi");
       const application = input.applicationId ? await assertApplicationInvitation(tx, input.applicationId, p.id, mentor.id, input.expectedApplicationVersion) : null;
       const candidate = direction === "PROJECT_TO_LECTURER" && input.candidateId ? await prepareMentorCandidate(tx, p.id, live.ownerId, mentor.id, mentorRole, input.candidateId, input.expectedPlanVersion) : null;
-      if (direction === "PROJECT_TO_LECTURER" && !input.candidateId && mentorRole !== "UNASSIGNED") {
-        const plan = await tx.mentorInvitationPlan.findFirst({ where: { projectId: p.id, status: "ACTIVE" } });
-        if (plan?.closedRoles.includes(mentorRole)) throw AppError.conflict("Vai trò đã dừng tuyển. Chủ dự án cần mở đợt mới");
-      }
       await invitationFiles(tx, p.id, a.id, attachmentIds);
       const existingPairPending = await tx.mentorshipRequest.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "PENDING" }, select: { id: true, direction: true } });
       if (existingPairPending) {
@@ -1879,7 +1910,8 @@ export const projectMentorshipService = {
         }
         const member = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: p.id, userId: live.mentorUserId } } });
         if (liveProject.ownerId === live.mentorUserId || member?.status === "ACTIVE") throw AppError.conflict("Project members cannot also become the project's academic mentor");
-        await assertMentorPosition(tx, p.id, live.mentorRole as MentorRole);
+        if (await tx.mentorRelationship.count({ where: { projectId: p.id, mentorUserId: live.mentorUserId, status: "ACTIVE" } })) throw AppError.conflict("Giảng viên đã là người hướng dẫn của dự án.");
+        await assertMentorCapacity(tx, p.id);
         // Concurrency-safe mentor capacity check (serialized via FOR NO KEY UPDATE on mentor user row):
         // Enforced only when the mentor explicitly configured a positive maxActiveProjects limit.
         const mentorProfile = await tx.academicProfile.findUnique({ where: { userId: live.mentorUserId }, select: { supportAvailability: true } });
@@ -1928,7 +1960,7 @@ export const projectMentorshipService = {
         // Expired competitors keep their own outcome even between worker sweeps.
         await expireInProject(tx, liveProject);
         await tx.mentorSuggestion.updateMany({ where: { projectId: p.id, mentorUserId: live.mentorUserId, status: "PENDING" }, data: { status: "DISMISSED", resolvedBy: a.id, resolvedAt: now } });
-        const relationship = await tx.mentorRelationship.create({ data: { projectId: p.id, mentorUserId: live.mentorUserId, mentorRole: live.mentorRole, sourceRequestId: live.id, startedAt: now } });
+        const relationship = await tx.mentorRelationship.create({ data: { projectId: p.id, mentorUserId: live.mentorUserId, mentorRole: "UNASSIGNED", sourceRequestId: live.id, startedAt: now } });
         const access = await tx.mentorAccess.findUnique({ where: { requestId: live.id } }) ?? await initializeMentorAccess(tx, live, liveProject.ownerId);
         await tx.mentorAccess.update({ where: { id: access.id }, data: { relationshipId: relationship.id, version: { increment: 1 } } });
         await mentorAccessEvent(tx, access, a.id, "ACCESS_ACCEPTED", { relationshipId: relationship.id, acceptedPolicyVersion: access.version, preset: access.preset, permissions: access.permissions, expiresAt: access.expiresAt });
@@ -1998,11 +2030,7 @@ export const projectMentorshipService = {
       await closeAcceptedApplication(tx, source, a.id, live.id);
       const access = await tx.mentorAccess.findUnique({ where: { relationshipId: live.id } });
       if (access) { await tx.mentorAccess.update({ where: { id: access.id }, data: { revokedAt: new Date(), version: { increment: 1 } } }); await mentorAccessEvent(tx, access, a.id, "ACCESS_REVOKED", { reason: reason ?? "Kết thúc cố vấn" }); }
-      // A departure requires fresh owner authorization; it never contacts an old backup.
-      if (live.mentorRole !== "UNASSIGNED") {
-        const plan = await ensureMentorPlan(tx, p.id, liveProject.ownerId);
-        await tx.mentorInvitationPlan.update({ where: { id: plan.id }, data: { closedRoles: [...new Set([...plan.closedRoles, live.mentorRole])], version: { increment: 1 } } });
-      }
+      // Ending releases capacity; pending requests and historical role metadata remain intact.
       await record(tx, liveProject, a.id, "MENTORSHIP_ENDED", live.id);
       await mentorshipNotification(tx, { event: "MENTORSHIP_ENDED", recordId: live.id, projectId: p.id, projectTitle: liveProject.title, actorId: a.id, recipients: [liveProject.ownerId, live.mentorUserId] }); return result;
     });

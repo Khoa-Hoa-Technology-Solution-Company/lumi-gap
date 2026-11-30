@@ -209,7 +209,7 @@ describe("Student mentor suggestion workflow UI", () => {
     const text = host.textContent ?? "";
     expect(text).toContain("Đề xuất của tôi");
     expect(text).toContain("Đang chờ chủ dự án xem xét");
-    expect(text).toContain("Đã đưa vào kế hoạch mời (Cố vấn chính)");
+    expect(text).toContain("Đã đưa vào kế hoạch mời (Mentor)");
     expect(text).toContain("Chủ dự án đã gửi lời mời chính thức");
     expect(text).toContain("Giảng viên đã chấp nhận hướng dẫn dự án");
     expect(text).toContain("Đề xuất đã được bỏ qua");
@@ -272,8 +272,8 @@ describe("Student mentor suggestion workflow UI", () => {
     await act(async () => findButton("Thêm vào kế hoạch mời")!.click());
     await tick();
     const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("Thêm ứng viên vào kế hoạch");
-    const confirmAddBtn = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Thêm vào kế hoạch")!;
+    expect(dialog.textContent).toContain("Thêm vào danh sách cân nhắc");
+    const confirmAddBtn = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Thêm vào danh sách")!;
     expect(confirmAddBtn.disabled).toBe(false);
     await act(async () => confirmAddBtn.click());
     await tick();
@@ -281,7 +281,6 @@ describe("Student mentor suggestion workflow UI", () => {
       action: "add",
       expectedVersion: 1,
       mentorUserId: "lect-1",
-      mentorRole: "UNASSIGNED",
     });
 
     // Dismiss flow with optional note

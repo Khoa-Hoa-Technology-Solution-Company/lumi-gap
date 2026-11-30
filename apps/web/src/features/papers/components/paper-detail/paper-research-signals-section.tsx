@@ -7,7 +7,7 @@ import {
   Gift,
   Info,
   ShieldCheck,
-  Sparkles,
+  BarChart3,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AiEvaluation } from "@/components/ai-evaluation";
@@ -66,7 +66,7 @@ export function PaperResearchSignalsSection({
           id="signals-section-title"
           className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2"
         >
-          <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+          <BarChart3 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
           Research signals and review
         </h2>
       </div>

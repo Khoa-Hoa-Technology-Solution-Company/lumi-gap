@@ -19,7 +19,7 @@ export function MentoredProjectDirectory({ projects, compact = false, search = "
       {filtered.map(item => <li key={item.projectId} className="min-w-0">
         <Link to={embedded ? mentorWorkspaceDestination(`/projects/${encodeURIComponent(item.projectId)}?tab=overview`) : `/projects/${encodeURIComponent(item.projectId)}?tab=overview`} className={`flex min-w-0 items-center justify-between gap-3 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${compact ? "p-3" : "p-5"}`}>
           <span className="min-w-0"><strong className={`block break-words ${compact ? "text-sm" : "text-base"}`}>{item.project!.title}</strong>
-            <span className="mt-1 block text-sm text-muted-foreground">{t(item.mentorRole === "SECONDARY" ? "Secondary mentor" : "Primary mentor")} · {t(PROJECT_STATUS_LABELS[item.project!.stage])}</span>
+            <span className="mt-1 block text-sm text-muted-foreground">{t("Mentor")} · {t(PROJECT_STATUS_LABELS[item.project!.stage])}</span>
             {!compact && item.project?.researchField && <span className="mt-1 block break-words text-sm text-muted-foreground">{item.project.researchField}</span>}
           </span>
           <ArrowUpRight size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />

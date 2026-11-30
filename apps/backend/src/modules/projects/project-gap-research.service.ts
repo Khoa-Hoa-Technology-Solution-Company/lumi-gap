@@ -11,6 +11,7 @@ import { feasibilitySummary, feasibilitySummaries } from "./feasibility-summary.
 import { assertFeasibleForSupport, distinctPaperCount } from "./literature.rules.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { importedGapSource, importGapCandidate } from "./project-gap-import.js";
+import { effectiveMentorAccess } from "./mentor-access.service.js";
 
 export async function projectGap(context: WorkspaceContext, id: string) {
   const row = await context.tx.researchGap.findFirst({ where: { ...workspaceId(id), projectId: context.project.id } });
@@ -59,7 +60,10 @@ export const projectGapResearchService = {
       expectWorkspaceVersion(gap.version, input.expectedVersion);
       await captureGapRevision(context, gap.id);
       const note = await workspaceEvent(context, "MENTOR_GUIDANCE", "GAP", gap.id, { note: input.note, gapVersion: gap.version, attribution: context.role ? "TEAM" : "MENTOR", clientKey: input.clientKey });
-      const recipients = context.role ? (await context.tx.mentorRelationship.findMany({ where: { projectId: context.project.id, status: "ACTIVE" }, select: { mentorUserId: true } })).map(row => row.mentorUserId) : [context.project.ownerId];
+      // Legacy notes remain in history. Never broadcast private gap context to every mentor.
+      const sharedAccess = context.role ? await context.tx.mentorResourceShare.findMany({ where: { projectId: context.project.id, kind: "GAP", resourceId: gap.id, revokedAt: null }, select: { accessId: true } }) : [];
+      const grants = context.role ? await context.tx.mentorAccess.findMany({ where: { id: { in: sharedAccess.map(share => share.accessId) }, projectId: context.project.id, revokedAt: null, permissions: { has: "GAPS_VIEW" } } }) : [];
+      const recipients = context.role ? (await Promise.all(grants.map(async grant => await effectiveMentorAccess(context.tx, grant) ? grant.mentorUserId : null))).filter((id): id is string => Boolean(id)) : [context.project.ownerId];
       for (const userId of new Set(recipients.filter(id => id !== context.actorId))) await notificationService.create({ userId, type: context.role ? "PROJECT_WORKSPACE_GAP_GUIDANCE" : "PROJECT_WORKSPACE_MENTOR_FEEDBACK", title: "Research feedback", message: "A gap candidate has a new feedback request or comment.", targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:GAP_GUIDANCE:${note.id}:${userId}`, emailStatus: "SKIPPED" }, context.tx);
       return { id: note.id };
     });

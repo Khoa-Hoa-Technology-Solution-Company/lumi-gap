@@ -1,7 +1,7 @@
 import { confirmAction } from "@/services/confirmation";
 import React, { useState, useEffect } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
-import { Download, CheckCircle2, Info, Check, Clock, Sparkles, ChevronRight, Loader2, XCircle, Flower, Star, MessageSquare, Trash2, Bookmark as BookmarkIcon } from "lucide-react";
+import { Compass, Download, CheckCircle2, Info, Check, Clock, Sparkles, ChevronRight, Loader2, XCircle, Flower, Star, MessageSquare, Trash2, Bookmark as BookmarkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Bar, BarChart, ResponsiveContainer, XAxis, Tooltip, Cell } from "recharts";
 import { useReport } from "@/features/reports/hooks/use-reports";
@@ -82,7 +82,7 @@ const RosePetals = () => {
         const animationDelay = -Math.random() * 15 + 's';
         const width = 12 + Math.random() * 18 + 'px';
         const opacity = 0.5 + Math.random() * 0.5;
-        const fill = Math.random() > 0.5 ? 'rgba(236, 72, 153, 0.6)' : 'rgba(244, 114, 182, 0.7)'; 
+        const fill = Math.random() > 0.5 ? 'rgba(236, 72, 153, 0.6)' : 'rgba(244, 114, 182, 0.7)';
 
         return (
           <svg
@@ -186,7 +186,7 @@ export function ReportViewerPage() {
   return (
     <main className="container py-8 max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 bg-white dark:bg-[#0f1115] min-h-screen relative overflow-hidden">
       {showRoses && <RosePetals />}
-      
+
       {/* Left side network decoration */}
       <div className="hidden xl:block absolute left-0 top-0 bottom-0 w-[200px] pointer-events-none opacity-50 dark:opacity-20 print:hidden">
         <svg className="absolute w-full h-full" xmlns="http://www.w3.org/2000/svg">
@@ -194,16 +194,16 @@ export function ReportViewerPage() {
           <path d="M 40 50 L 40 2000" fill="none" stroke="#3b82f6" strokeWidth="1" strokeDasharray="4 6" className="opacity-30" />
           <path d="M 120 150 L 120 2000" fill="none" stroke="#60a5fa" strokeWidth="1.5" strokeDasharray="2 8" className="opacity-20" />
           <path d="M 80 0 L 80 2000" fill="none" stroke="#0ea5e9" strokeWidth="0.5" className="opacity-10" />
-          
+
           {/* Connecting diagonal lines */}
           <path d="M 40 400 L 120 500" fill="none" stroke="#3b82f6" strokeWidth="1" strokeDasharray="2 4" className="opacity-30" />
           <path d="M 120 800 L 40 900" fill="none" stroke="#3b82f6" strokeWidth="1" strokeDasharray="2 4" className="opacity-30" />
-          
+
           {/* Nodes */}
           <circle cx="40" cy="200" r="3" fill="#3b82f6" className="animate-pulse" />
           <circle cx="40" cy="400" r="4" fill="#3b82f6" className="animate-ping" style={{ animationDuration: '3s' }} />
           <circle cx="40" cy="900" r="3" fill="#3b82f6" className="animate-pulse" style={{ animationDelay: '1s' }} />
-          
+
           <circle cx="120" cy="150" r="2" fill="#60a5fa" className="animate-pulse" style={{ animationDelay: '500ms' }} />
           <circle cx="120" cy="500" r="4" fill="#60a5fa" className="animate-ping" style={{ animationDuration: '4s' }} />
           <circle cx="120" cy="800" r="3" fill="#60a5fa" className="animate-pulse" style={{ animationDelay: '1.5s' }} />
@@ -276,7 +276,7 @@ export function ReportViewerPage() {
           </div>
 
           <div className="prose prose-slate dark:prose-invert max-w-none prose-headings:font-bold prose-headings:tracking-tight prose-a:text-blue-600 dark:prose-a:text-blue-400">
-            
+
             {report?.groundingChecks?.unsupportedPercents?.length ? (
               <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
                 {t("Some percentages could not be matched to the evidence: {{list}}", { list: report.groundingChecks.unsupportedPercents.join(", ") })}
@@ -328,13 +328,13 @@ export function ReportViewerPage() {
                 View in Research Gaps <ChevronRight className="w-3 h-3 ml-1" />
               </Button>
             </div>
-            
+
             {report?.researchGaps && report.researchGaps.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
                 {report.researchGaps.map((gap, index) => (
                   <div key={index} className="bg-[hsl(var(--content-bg))] border-2 border-cyan-200 dark:border-cyan-900/50 rounded-xl p-5 shadow-sm flex flex-col h-full hover:border-cyan-400 dark:hover:border-cyan-700 transition-colors">
                     <h4 className="font-semibold text-slate-900 dark:text-white text-[16px] flex items-start gap-2 m-0 mb-2 leading-tight">
-                      <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-cyan-600 dark:text-cyan-400" /> 
+                      <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
                       {gap.title}
                     </h4>
                     <p className="text-[13px] text-slate-600 dark:text-slate-400 m-0 mb-3 leading-relaxed flex-1">
@@ -363,20 +363,20 @@ export function ReportViewerPage() {
           <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-slate-800 rounded-[2rem] p-2 shadow-xl mb-6 flex flex-col relative overflow-hidden group transition-all duration-500 hover:shadow-2xl hover:shadow-cyan-500/10">
             {/* The WOW Illustration Container */}
             <div className="w-full aspect-square relative rounded-[1.75rem] overflow-hidden bg-[#050b14] flex items-center justify-center z-10 border border-slate-800/80 shadow-inner">
-              
+
               {/* Animated subtle grid background */}
               <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_80%_80%_at_50%_50%,#000_20%,transparent_100%)] opacity-70" />
-              
+
               {/* Ambient glowing orbs in the background */}
               <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-cyan-900/40 via-transparent to-blue-900/40 opacity-50" />
               <div className="absolute top-1/4 left-1/4 w-32 h-32 bg-cyan-500/30 rounded-full blur-[40px] animate-pulse" style={{ animationDuration: '4s' }} />
               <div className="absolute bottom-1/4 right-1/4 w-32 h-32 bg-blue-500/30 rounded-full blur-[40px] animate-pulse" style={{ animationDuration: '6s', animationDelay: '1s' }} />
 
               {/* The Book Image */}
-              <img 
-                src={holographicBookImg} 
-                alt="AI Analysis Holographic Book" 
-                className="w-full h-full object-cover mix-blend-screen animate-[float_5s_ease-in-out_infinite] scale-110 brightness-110 contrast-125 relative z-10" 
+              <img
+                src={holographicBookImg}
+                alt="AI Analysis Holographic Book"
+                className="w-full h-full object-cover mix-blend-screen animate-[float_5s_ease-in-out_infinite] scale-110 brightness-110 contrast-125 relative z-10"
                 style={{ filter: 'drop-shadow(0 0 15px rgba(6,182,212,0.3))' }}
               />
 
@@ -386,7 +386,7 @@ export function ReportViewerPage() {
                 <div className="absolute top-[45%] right-[25%] w-1.5 h-1.5 bg-blue-300 rounded-full shadow-[0_0_10px_3px_rgba(147,197,253,0.8)] animate-pulse" style={{ animationDuration: '3s' }} />
                 <div className="absolute bottom-[40%] left-[40%] w-1 h-1 bg-white rounded-full shadow-[0_0_10px_2px_rgba(255,255,255,0.9)] animate-ping" style={{ animationDuration: '1.5s', animationDelay: '0.5s' }} />
               </div>
-              
+
               {/* Bottom gradient overlay to blend with the card below */}
               <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#050b14] to-transparent pointer-events-none z-30" />
             </div>
@@ -398,15 +398,15 @@ export function ReportViewerPage() {
                 100% { transform: translateY(0px) scale(1.1); }
               }
             `}</style>
-            
+
             <div className="px-5 pb-5 pt-6 text-center flex flex-col items-center">
               <h3 className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-300 mb-3 tracking-tight">AI Analysis Complete</h3>
               <p className="text-[13px] text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
                 Our AI has synthesized insights from thousands of papers to bring you this comprehensive report.
               </p>
-              
+
               <div className="w-full h-px bg-gradient-to-r from-transparent via-slate-200 dark:via-slate-800 to-transparent mb-5" />
-              
+
               <div className="flex flex-col gap-3.5 w-full text-[13px] text-slate-600 dark:text-slate-300 text-left font-medium">
                 <div className="flex items-center gap-3">
                   <div className="w-6 h-6 rounded-full bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center shrink-0">
@@ -429,11 +429,11 @@ export function ReportViewerPage() {
               </div>
             </div>
           </div>
-          
+
           {/* Quick Actions */}
           <div className="bg-gradient-to-br from-[#e0e7ff] to-[#dbeafe] dark:from-[#1e3a8a]/30 dark:to-[#172554]/30 border border-blue-200 dark:border-blue-800/50 rounded-2xl p-6 shadow-sm mb-6">
             <h3 className="text-base font-bold text-blue-900 dark:text-blue-100 mb-2 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Explore Further
+              <Compass className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Explore Further
             </h3>
             <p className="text-sm text-blue-800/80 dark:text-blue-200/80 mb-4 font-medium leading-relaxed">
               Found something interesting? Dive deeper into the research gaps or explore related topics.
@@ -509,7 +509,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
         toast.success("Feedback submitted! +5 contribution points earned.");
         setRating(0);
         setComment("");
-        
+
         // Instant points/credits update on UI!
         try {
           const resMe = await api.get("/auth/me");
@@ -537,7 +537,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
       const res = await api.delete(`/quality/rate/${ratingId}`);
       if (res.data.success) {
         toast.success("Review deleted successfully.");
-        
+
         // Instant points/credits update on UI!
         try {
           const resMe = await api.get("/auth/me");
@@ -604,8 +604,8 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
               >
                 <Star
                   className={`w-7 h-7 cursor-pointer transition-colors ${
-                    active 
-                      ? "text-amber-400 fill-amber-400 filter drop-shadow-[0_0_2px_rgba(250,204,21,0.4)]" 
+                    active
+                      ? "text-amber-400 fill-amber-400 filter drop-shadow-[0_0_2px_rgba(250,204,21,0.4)]"
                       : "text-slate-300 dark:text-slate-700"
                   }`}
                 />

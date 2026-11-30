@@ -281,8 +281,6 @@ export function TopicsTab({
               )}
             </div>
 
-            {/* Decal background icon */}
-            <Sparkles className="w-16 h-16 text-emerald-500/10 dark:text-emerald-400/5 absolute right-3 bottom-3 select-none pointer-events-none group-hover:scale-110 transition-transform duration-300" />
 
             {earlyKeyword && (
               <button

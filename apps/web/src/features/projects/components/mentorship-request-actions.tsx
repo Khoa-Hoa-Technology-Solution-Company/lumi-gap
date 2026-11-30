@@ -4,7 +4,6 @@ import {
   MENTOR_SUPPORT_AREAS,
   mentorRoleLabelKeys,
   type MentorPolicyInput,
-  type MentorRole,
   type MentorshipProposalHistoryEntry,
   type MentorshipRequest,
   type ResearchSupportType,
@@ -182,7 +181,6 @@ export function MentorshipCounterProposalDialog({
   const cache = useQueryClient();
   const isOwnerActing = item.direction === "LECTURER_TO_PROJECT";
 
-  const [mentorRole, setMentorRole] = useState<MentorRole>(item.mentorRole ?? "UNASSIGNED");
   const [supportAreas, setSupportAreas] = useState<ResearchSupportType[]>(
     item.terms?.supportAreas?.length ? [...item.terms.supportAreas] : ["RESEARCH_DIRECTION"],
   );
@@ -206,7 +204,6 @@ export function MentorshipCounterProposalDialog({
   const submit = useMutation({
     mutationFn: () =>
       academicSupportApi.counterPropose(item.projectId, item.id, {
-        mentorRole,
         supportAreas,
         availability: { frequency, duration, mode },
         changeSummary: changeSummary.trim(),
@@ -264,20 +261,6 @@ export function MentorshipCounterProposalDialog({
             submit.mutate();
           }}
         >
-          <div className="space-y-1.5">
-            <Label htmlFor="counter-role" className="text-xs font-semibold">{isVi ? "Vai trò cố vấn đề xuất" : "Proposed mentor role"}</Label>
-            <select
-              id="counter-role"
-              className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-              value={mentorRole}
-              onChange={e => setMentorRole(e.target.value as MentorRole)}
-            >
-              {(["UNASSIGNED", "PRIMARY", "SECONDARY"] as const).map(role => (
-                <option key={role} value={role}>{t(mentorRoleLabelKeys[role])}</option>
-              ))}
-            </select>
-          </div>
-
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">{isVi ? "Phạm vi nội dung hỗ trợ *" : "Support scope *"}</Label>
             <div className="grid gap-1.5 sm:grid-cols-2">
@@ -364,7 +347,7 @@ export function MentorshipCounterProposalDialog({
               minLength={5}
               maxLength={500}
               className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-              placeholder={isVi ? "VD: Điều chỉnh vai trò sang Cố vấn phụ và cập nhật phạm vi góp ý phương pháp" : "Example: Switch role to Secondary mentor and refine methodology scope"}
+              placeholder={isVi ? "VD: Làm rõ phạm vi góp ý phương pháp và tần suất trao đổi" : "Example: Clarify methodology support and meeting frequency"}
               value={changeSummary}
               onChange={e => { setChangeSummary(e.target.value); if (submit.isError) { setIdempotencyKey(crypto.randomUUID()); submit.reset(); } }}
             />

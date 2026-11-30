@@ -98,6 +98,7 @@ export function AdminLayout() {
       titleEn: "Users & Academic Trust",
       items: [
         { to: "/admin/users", labelVi: "Người dùng", labelEn: "Users", icon: Users },
+        { to: "/admin/orcid-recovery", labelVi: "Hỗ trợ ORCID", labelEn: "ORCID Support", icon: ShieldCheck },
         {
           to: "/admin/academic-verifications",
           labelVi: "Xác minh học thuật",

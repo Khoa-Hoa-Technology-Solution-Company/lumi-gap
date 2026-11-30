@@ -12,7 +12,6 @@ import {
   Compass,
   FileText,
   Inbox,
-  Layers3,
   ListTodo,
   MessageSquare,
   RefreshCw,
@@ -101,13 +100,6 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
     staleTime: 30_000,
   });
 
-  const templatesQuery = useQuery({
-    queryKey: ["review-templates", actorId],
-    queryFn: () => reviewsApi.templates(),
-    enabled: Boolean(actorId),
-    retry: false,
-    staleTime: 60_000,
-  });
 
   const notificationsQuery = useQuery({
     queryKey: ["notifications", actorId],
@@ -148,7 +140,6 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
 
   const opportunities = opportunitiesQuery.data?.items ?? [];
   const opportunitiesTotal = opportunitiesQuery.data?.meta?.total ?? opportunities.length;
-  const templatesCount = templatesQuery.data?.length ?? 0;
 
   const workloadTotal = summary.needsResponse + waitingCount + completedCount;
   const donePct = workloadTotal > 0 ? Math.round((completedCount / workloadTotal) * 100) : 0;
@@ -386,12 +377,6 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
                 <p>{t("mentorWorkspace.overview.progressHint")}</p>
               </div>
               <div className="mentor-section-inline-links">
-                {templatesCount > 0 ? (
-                  <Link className="mentor-inline-pill-link" to="/mentor-workspace?view=templates">
-                    <Layers3 size={13} aria-hidden="true" />
-                    <span>{t("mentorWorkspace.overview.templatesBadge", { count: templatesCount })}</span>
-                  </Link>
-                ) : null}
                 <Link className="mentor-inline-text-link" to="/mentor-workspace?view=reviews">
                   <span>{t("mentorWorkspace.overview.openReviewCenter")}</span>
                   <ArrowRight size={13} aria-hidden="true" />
@@ -595,9 +580,7 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
               <div className="mentor-overview-team-panel">
                 <ul className="mentor-overview-team-list">
                   {data.projects.slice(0, 4).map(project => {
-                    const roleKey = project.mentorRole && ["PRIMARY", "SECONDARY", "UNASSIGNED"].includes(project.mentorRole)
-                      ? `mentorWorkspace.overview.role.${project.mentorRole}`
-                      : null;
+                    const roleKey = "Mentor";
                     return (
                       <li key={project.id}>
                         <div className="mentor-overview-team-heading">

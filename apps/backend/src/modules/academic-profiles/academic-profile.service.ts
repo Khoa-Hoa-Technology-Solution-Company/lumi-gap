@@ -1,3 +1,4 @@
+import { visibleOrcidFeaturedWorks } from "./orcid-featured-visibility.js";
 import { readResearchClassification, resolveResearchClassification, validateSupervisionTopics } from "../taxonomy/research-classification.service.js";
 import { enqueueRecomputeForumTopics } from "../personalization/personalization-topics.service.js";
 import {
@@ -35,7 +36,7 @@ import { assertPdfMagic } from "../../common/middleware/upload.js";
 import { applyDisplayNameChangeLimit, getDisplayNamePolicy } from "./display-name-policy.service.js";
 import { affiliationVerificationService } from "./student-affiliation.service.js";
 import { AFFILIATION_MANUAL_APPROVAL_RETIRED_MESSAGE, canRequestLecturerVerification, lecturerVerificationRequestWhere } from "./academic-identity.policy.js";
-import { emailRecognisedAffiliation } from "./institutional-identity.service.js";
+import { emailRecognisedAffiliation, recognisedInstitutionForUser } from "./institutional-identity.service.js";
 import { prepareFeaturedWorks, resolveFeaturedWorks } from "./academic-featured-works.service.js";
 import { authMailService } from "../auth/auth-mail.service.js";
 import { submitLecturerVerification, reviewLecturerEvidence, type EvidenceUpload } from "./lecturer-verification.service.js";
@@ -354,7 +355,7 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
   const prisma = getPrisma();
   const user = await resolveUser(userId);
   const profile = await prisma.academicProfile.upsert({ where: { userId: user.id }, create: { userId: user.id, verificationStatus: "SELF_DECLARED" }, update: {} });
-  const [identities, identityLinks, works, legacyEvidence, affiliations, requests, history, displayNamePolicy] = await Promise.all([
+  const [identities, identityLinks, works, legacyEvidence, affiliations, requests, history, displayNamePolicy, emailInstitution] = await Promise.all([
     prisma.academicExternalIdentity.findMany({ where: { profileId: profile.id }, orderBy: { position: "asc" } }),
     prisma.academicIdentityLink.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     prisma.academicFeaturedWork.findMany({ where: { profileId: profile.id }, orderBy: { position: "asc" } }),
@@ -363,6 +364,7 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
     prisma.verificationEvidence.findMany({ where: { userId: user.id, verificationType: { in: ["POSITION", "AFFILIATION"] } }, include: { sources: { orderBy: { slot: "asc" } } }, orderBy: { submittedAt: "desc" } }),
     prisma.auditLog.findMany({ where: { userId: user.id, OR: [{ actionName: { startsWith: "academic_profile." } }, { actionName: { startsWith: "affiliation." } }] }, orderBy: { createdAt: "desc" }, take: 30 }),
     getDisplayNamePolicy(prisma, user.id),
+    recognisedInstitutionForUser(user.id, prisma),
   ]);
   const academicType = compatibilityType(profile.primaryPosition) ?? user.academicProfileType ?? legacyType(user.role) ?? "researcher";
   const support = record(profile.supportAvailability), review = record(profile.reviewAvailability);
@@ -385,6 +387,7 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
   };
   return {
     id: publicDatabaseId(profile), userId: publicUserId, points: Math.max(0, user.points), publicHandle: profile.publicHandle ?? undefined,
+    institutionalEmailVerification: emailInstitution ? { institutionId: emailInstitution.id, institutionName: emailInstitution.name } : undefined,
     academicType: academicType as AcademicProfileType,
     academicRole: profile.academicRole as "STUDENT" | "RESEARCHER" | "LECTURER" | null ?? undefined,
     academicRoleVerificationStatus: profile.roleVerificationStatus as VerificationStatus | "SELF_DECLARED",
@@ -420,7 +423,7 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
        verificationStatus: identity.verificationStatus as AcademicIdentityLink["verificationStatus"],
        visibility: identity.visibility as AcademicIdentityLink["visibility"],
      })),
-    featuredWorks: await resolveFeaturedWorks(works.map(work => ({ kind: work.kind as AcademicFeaturedWork["kind"], paperId: work.paperId ?? undefined, projectId: work.projectId ?? undefined, submissionId: work.submissionId ?? undefined, reportId: work.reportId ?? undefined, gapId: work.gapId ?? undefined, doi: work.doi ?? undefined, title: work.title ?? undefined, year: work.year ?? undefined, source: work.source as AcademicFeaturedWork["source"] })), context.viewerId),
+    featuredWorks: await resolveFeaturedWorks((await visibleOrcidFeaturedWorks(prisma, works, [{ id: profile.id, userId: user.id }], context.viewerId === publicUserId ? user.id : context.viewerId)).map(work => ({ kind: work.kind as AcademicFeaturedWork["kind"], paperId: work.paperId ?? undefined, projectId: work.projectId ?? undefined, submissionId: work.submissionId ?? undefined, reportId: work.reportId ?? undefined, gapId: work.gapId ?? undefined, doi: work.doi ?? undefined, title: work.title ?? undefined, year: work.year ?? undefined, source: work.source as AcademicFeaturedWork["source"] })), context.viewerId),
     orcidImportedRecords: await orcidImportService.listImportedRecords(
       user.id,
       context.viewerId === publicUserId ? user.id : context.viewerId,
@@ -537,7 +540,7 @@ async function publicProfile(userInput: string, viewerId?: string, options?: { p
   return result;
 }
 function compact(profile: PublicAcademicProfile): CompactAcademicProfile {
-  return { userId: profile.userId, publicHandle: profile.publicHandle, displayName: profile.displayName, avatarUrl: profile.avatarUrl, academicRole: profile.academicRole ?? academicRoleForPosition(profile.primaryPosition ?? positionFromLegacy(profile.academicType)), programMajor: profile.academicRole === "STUDENT" || profile.academicType === "student" ? profile.affiliation.programName : undefined, currentPosition: profile.academicRole === "STUDENT" || profile.academicType === "student" ? undefined : profile.positionTitle, affiliationVerification: profile.affiliation.affiliationVerificationStatus, fptAffiliationVerified: profile.affiliation.hostInstitution === true && profile.affiliation.isCurrent === true && profile.affiliation.affiliationVerificationStatus === "VERIFIED", positionVerification: profile.verificationStatuses?.position, academicTitle: profile.academicTitle, institutionName: profile.affiliation.institutionName, verificationStatus: profile.verificationStatus, expertiseAreas: profile.expertiseAreas, supportAvailable: profile.supportAvailability.enabled, reviewAvailable: profile.reviewAvailability.enabled };
+  return { institutionalEmailVerification: profile.institutionalEmailVerification, userId: profile.userId, publicHandle: profile.publicHandle, displayName: profile.displayName, avatarUrl: profile.avatarUrl, academicRole: profile.academicRole ?? academicRoleForPosition(profile.primaryPosition ?? positionFromLegacy(profile.academicType)), programMajor: profile.academicRole === "STUDENT" || profile.academicType === "student" ? profile.affiliation.programName : undefined, currentPosition: profile.academicRole === "STUDENT" || profile.academicType === "student" ? undefined : profile.positionTitle, affiliationVerification: profile.affiliation.affiliationVerificationStatus, fptAffiliationVerified: profile.affiliation.hostInstitution === true && profile.affiliation.isCurrent === true && profile.affiliation.affiliationVerificationStatus === "VERIFIED", positionVerification: profile.verificationStatuses?.position, academicTitle: profile.academicTitle, institutionName: profile.affiliation.institutionName, verificationStatus: profile.verificationStatus, expertiseAreas: profile.expertiseAreas, supportAvailable: profile.supportAvailability.enabled, reviewAvailable: profile.reviewAvailability.enabled };
 }
 
 export const academicProfileService = {

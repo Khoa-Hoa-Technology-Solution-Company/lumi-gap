@@ -147,7 +147,7 @@ export interface ReviewWorkspace {
   templateSelection?: ReviewTemplateSelectionState;
   criteria: ReviewTemplateVersionDetail["criteria"];
   artifactContent?: string;
-  artifactRevision?: { id: string; revisionNumber: number; contentType: string };
+  artifactRevision?: { id: string; revisionNumber: number; contentType: string; reviewScope?: import("@trend/shared-types").MentorReviewScopeView };
   manuscriptSource?: ManuscriptSourceVersionLink;
   integrityEvidence?: ReviewIntegrityEvidenceMap;
   previousReviews?: PreviousReviewRound[];
@@ -162,7 +162,7 @@ export interface ReviewRequestDetail extends ReviewCenterItem {
   artifactContent?: string;
   reviews: Array<{
     assignmentId?: string; templateVersionId?: string;
-    artifactRevision?: { id: string; revisionNumber: number; contentType: string };
+    artifactRevision?: { id: string; revisionNumber: number; contentType: string; reviewScope?: import("@trend/shared-types").MentorReviewScopeView };
     templateVersion?: ReviewTemplateVersionDetail;
     id: string; revisionId: string; weightedScore?: number | null; roundNumber: number; status: string; keyStrengths?: string; keyConcerns?: string; overallComment?: string;
     recommendation?: string | null;

@@ -256,6 +256,7 @@ export interface PublicationExpertiseEvidence {
   evidenceExcerpt?: string;
   explanation?: string;
   attributionStatus: PublicationAttributionStatus;
+  needMatches?: Array<{ needId: string; scope: PublicationEvidenceScope; matchedTerms: string[]; excerpt?: string }>;
 }
 
 export type MentorNeedRelationship =
@@ -274,6 +275,9 @@ export interface MentorNeedCoverageItem {
   evidenceIds: string[];
   explanation: string;
   evidenceLabel: string;
+  status?: ResearchSupportNeedStatus;
+  source?: ResearchSupportNeedSource;
+  alreadyCovered?: boolean;
 }
 
 export type LecturerAvailabilityState =
@@ -307,6 +311,15 @@ export interface MentorEvidenceItem {
   venue?: string;
   authors?: string[];
   excerpt?: string;
+  needMatches?: PublicationExpertiseEvidence["needMatches"];
+  /** Original lecturer values, never synthesized project requirements. */
+  matches?: Array<{
+    sourceValue: string;
+    sourceField: string;
+    requirement: string;
+    reason: "EXACT_TERM" | "TERM_OVERLAP" | "TAXONOMY_ID";
+    specificity: "SPECIFIC" | "BROAD_DOMAIN";
+  }>;
 }
 
 export interface MentorUncertaintyItem {
@@ -356,12 +369,17 @@ export interface MentorInvitationBriefSuggestion {
 }
 
 export interface ValidatedMentorAiExplanation {
+  /** Inline interpretation only; never a candidate ranking or invitation recommendation. */
+  kind?: "NEED_EVIDENCE_ASSESSMENT";
   summary: string;
   needNotes: Array<{
     needId: string;
     note: string;
     evidenceIds: string[];
+    uncertainty?: string;
+    supportRequest?: string;
   }>;
+  evidenceNotes?: Array<{ evidenceId: string; note: string; uncertainty?: string }>;
   discussionQuestions: string[];
   uncertainties: string[];
   /** Structured decision-preparation workspace sections (v2+). */
@@ -378,6 +396,22 @@ export interface ValidatedMentorAiExplanation {
   model?: string;
   promptVersion: string;
   generatedAt: ISODateString;
+  provisionalScope?: string;
+}
+
+/** Existing team-authorized research context, bounded before sending to the AI service. */
+export interface MentorAssessmentProjectContext {
+  title: string;
+  stage: string;
+  researchContext: string;
+  problem?: string;
+  objectives?: string[];
+  methodology?: string;
+  researchQuestions?: string[];
+  scope?: string;
+  researchGaps?: Array<{ id: string; title: string; description: string; assessmentStatus: string; validationStatus: string; version: number }>;
+  literature?: Array<{ paperId: string; title: string; year?: number; scope: "TITLE" }>;
+  needs: Array<Pick<ResearchSupportNeed, "id" | "description" | "status" | "source" | "relatedTerms" | "uncertainty">>;
 }
 
 export interface MentorRecommendationSummary {

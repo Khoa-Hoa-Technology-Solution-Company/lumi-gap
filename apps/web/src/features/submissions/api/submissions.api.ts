@@ -1,4 +1,4 @@
-import type { StructuredSubmissionInput, SubmissionType, SubmissionHistory, MentorManuscriptContext, MentorManuscriptSendInput, MentorManuscriptSendResult } from "@trend/shared-types";
+import type { StructuredSubmissionInput, SubmissionType, SubmissionHistory, MentorManuscriptContext, MentorManuscriptSendInput, MentorManuscriptSendResult, MentorReviewScopeView } from "@trend/shared-types";
 import { API_ROUTES } from "@/constants";
 import { api } from "@/services/api-client";
 
@@ -39,6 +39,7 @@ export interface SubmissionListReviewSummary {
 }
 
 export interface SubmissionSummary {
+  reviewScope?: MentorReviewScopeView;
   _id: string;
   sourceManuscriptId?: string | null;
   projectId: string;
@@ -99,14 +100,19 @@ export interface AiPreReview {
 }
 
 export const submissionsApi = {
-  async mentorFeedbackContext(input: { projectId: string; manuscriptId?: string; submissionId?: string }): Promise<MentorManuscriptContext> { return (await api.get("/submissions/mentor-feedback/context", { params: input, timeout: 20000 })).data.data; },
+  async mentorFeedbackContext(input: { projectId: string; manuscriptId?: string; submissionId?: string; snapshotId?: string; compilationId?: string; pages?: string; scope?: "FULL" | "FOCUSED" | "EXCERPT" }): Promise<MentorManuscriptContext> { return (await api.get("/submissions/mentor-feedback/context", { params: input, timeout: 20000 })).data.data; },
+  async previewMentorArtifact(input: import("@trend/shared-types").MentorArtifactPreviewInput): Promise<{ blob: Blob; checksum: string }> {
+    const response = await api.post<Blob>("/submissions/mentor-feedback/preview", input, { responseType: "blob", timeout: 30000 });
+    const checksum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await response.data.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    return { blob: response.data, checksum };
+  },
   async sendMentorFeedback(
     input: MentorManuscriptSendInput,
     file?: File,
     options?: { onUploadProgress?: (percent: number) => void },
   ): Promise<MentorManuscriptSendResult> {
     const body = new FormData();
-    for (const [key, value] of Object.entries(input)) if (value !== undefined) body.append(key, Array.isArray(value) ? JSON.stringify(value) : String(value));
+    for (const [key, value] of Object.entries(input)) if (value !== undefined) body.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
     if (file) body.append("pdf", file);
     return (
       await api.post("/submissions/mentor-feedback", body, {
@@ -149,7 +155,7 @@ export const submissionsApi = {
     const body = new FormData();
     for (const [key, value] of Object.entries(input)) {
       if (value === undefined) continue;
-      body.append(key, Array.isArray(value) ? JSON.stringify(value) : String(value));
+      body.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
     }
     if (file) body.append("pdf", file);
     const response = await api.post(API_ROUTES.submissions.create, body);

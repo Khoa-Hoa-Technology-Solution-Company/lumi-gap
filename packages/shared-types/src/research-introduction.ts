@@ -19,4 +19,4 @@ export function hasMeaningfulResearchText(value: string): boolean {
   return words.length >= 2 || /\p{Script=Han}{4}/u.test(text);
 }
 
-export const mentorRoleLabelKeys = { UNASSIGNED: "Mentor", PRIMARY: "Primary mentor", SECONDARY: "Secondary mentor" } as const;
+export const mentorRoleLabelKeys = { UNASSIGNED: "Mentor", PRIMARY: "Mentor", SECONDARY: "Mentor" } as const;

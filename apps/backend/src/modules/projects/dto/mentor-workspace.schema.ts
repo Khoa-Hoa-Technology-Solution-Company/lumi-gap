@@ -13,6 +13,6 @@ export const mentorWorkspaceQuerySchema = z.object({
   projectSearch: z.string().trim().max(160).optional(),
   projectFilter: z.enum(["ALL", "ATTENTION", "NO_PENDING"]).default("ALL"),
   projectSort: z.enum(["attention", "updated", "name"]).default("attention"),
-  item: z.string().regex(/^(TASK|REVIEW|QUESTION):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
+  item: z.string().regex(/^(TASK|REVIEW|QUESTION|GUIDANCE):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
 }).strict();
 export type MentorWorkspaceQuery = z.infer<typeof mentorWorkspaceQuerySchema>;

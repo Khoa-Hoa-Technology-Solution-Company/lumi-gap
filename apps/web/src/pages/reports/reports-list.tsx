@@ -624,7 +624,6 @@ export function ReportsListPage() {
                         : "text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     )}
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
                     Auto
                   </button>
                   <button
@@ -1031,7 +1030,7 @@ export function ReportsListPage() {
                             View paper
                             <ExternalLink className="h-3 w-3" />
                           </Link>
-                          
+
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1255,7 +1254,7 @@ export function ReportsListPage() {
 
             {processedReports.length === 0 ? (
               <div className="bg-slate-50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-800 p-12 rounded-2xl text-center space-y-3">
-                <Sparkles className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-2 opacity-50" />
+                <FileText className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-2 opacity-50" />
                 <h3 className="text-slate-900 dark:text-white font-bold text-base">No reports match your search</h3>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
                   We couldn't find any generated reports matching your search text. Try clearing the search query to show all reports.
@@ -1427,7 +1426,7 @@ export function ReportsListPage() {
               placeholder="Search title, keyword, topic, DOI..."
               className="flex-1 h-11 rounded-xl border border-input bg-background/60 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-glass"
             />
-            
+
             <div className="relative">
               <Button
                 onClick={() => setEvidenceFilterOpen(!evidenceFilterOpen)}
@@ -1441,7 +1440,7 @@ export function ReportsListPage() {
                 Filters
                 <ChevronDown className="h-3 w-3 ml-2 text-slate-400" />
               </Button>
-              
+
               {evidenceFilterOpen && (
                 <div className="absolute right-0 top-[calc(100%+8px)] w-[300px] bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl shadow-xl z-50 p-4 animate-in fade-in zoom-in-95 duration-100">
                   <div className="flex items-center justify-between mb-4">
@@ -1655,7 +1654,7 @@ export function ReportsListPage() {
                     );
                   })}
                 </div>
-              
+
               {paperSearchHasMore && (
                 <div className="py-4 flex justify-center">
                   <Button

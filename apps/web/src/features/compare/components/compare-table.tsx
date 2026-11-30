@@ -1,7 +1,7 @@
 import type { PaperComparison } from "@trend/shared-types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Check, X, Sparkles, BookOpen, Clock, BarChart3, Database, CornerDownRight } from "lucide-react";
+import { Check, X, BarChart3, BookOpen, Clock, Database, CornerDownRight } from "lucide-react";
 import { formatNumber } from "@/utils";
 
 interface CompareTableProps {
@@ -148,10 +148,10 @@ export function CompareTable({ comparison }: CompareTableProps) {
             })}
           </TableRow>
 
-          {/* AI Score Overall */}
+          {/* Deterministic research signal */}
           <TableRow className="border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-zinc-900/10 bg-cyan-50/10 dark:bg-cyan-950/5">
             <TableCell className="font-bold text-cyan-700 dark:text-cyan-400 py-4 px-6 text-sm flex items-center gap-2">
-              <Sparkles className="w-4 h-4" /> AI Overall Score
+              <BarChart3 className="w-4 h-4" /> Research signal
             </TableCell>
             {papers.map((paper) => {
               const metric = getMetricForPaper(paper.id);
@@ -169,7 +169,7 @@ export function CompareTable({ comparison }: CompareTableProps) {
             })}
           </TableRow>
 
-          {/* AI Score Details (Impact & Recency) */}
+          {/* Research signal details (Impact & Recency) */}
           <TableRow className="border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-zinc-900/10">
             <TableCell className="text-slate-500 dark:text-slate-400 pl-10 py-3 px-6 text-xs">
               <CornerDownRight className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />Citation Impact

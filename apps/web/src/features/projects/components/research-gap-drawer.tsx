@@ -10,6 +10,7 @@ import { ResearchAttribution } from "./research-attribution";
 import { canLeaveWorkspace } from "./workspace-common";
 import { researchApi } from "../api/project-research.api";
 import { useResearchResource } from "../hooks/use-project-research";
+import { ProjectMentorAction } from "./project-mentor-action";
 
 export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose }: { gap: ResearchGapItem; projectId: string; open: boolean; onClose: () => void }) {
   const { t, language } = useI18n();
@@ -20,6 +21,7 @@ export function ResearchGapDrawer({ gap: initialGap, projectId, open, onClose }:
     <Dialog.Overlay className="fixed inset-0 z-50 bg-black/35" />
     <Dialog.Content className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl overflow-y-auto border-l bg-background text-foreground px-5 py-6 sm:px-8" data-no-i18n>
       <header className="flex items-start justify-between gap-5"><div><p className="text-xs text-muted-foreground">{t(gap.origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate")}</p><Dialog.Title className="mt-2 text-xl font-semibold leading-snug">{gap.title}</Dialog.Title><Dialog.Description className="sr-only">{t("Candidate claim, evidence, team assessment and revision history")}</Dialog.Description></div><Button variant="ghost" size="icon" aria-label={t("Close details")} onClick={close}><X size={18} /></Button></header>
+      <ProjectMentorAction projectId={projectId} artifact={{ kind: "GAP", id: gap.id }} />
       {gap.analysisMode === "DRAFT" && <p className="screening-notice mt-4">Kết quả sơ bộ từ bộ bài nháp. Cần kiểm chứng nguồn và quyết định chọn bài trước khi sử dụng.</p>}
       {packet.data?.importedFrom && <section className="mt-5 space-y-2 border-y py-4 text-sm leading-6" aria-label={language === "vi" ? "Nguồn ý tưởng" : "Opportunity provenance"}>
         <h3 className="font-semibold">{language === "vi" ? "Ý tưởng từ khám phá nghiên cứu" : "Imported research opportunity"}</h3>

@@ -15,7 +15,6 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -622,7 +621,7 @@ function MetricsSections({ metrics }: { metrics: CorpusValidationMetrics }) {
         {/* Section 2: Metadata Readiness */}
         <div className="rounded-lg border bg-background/40 p-3 space-y-2">
           <p className="text-xs font-bold tracking-tight text-foreground flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-500" /> Metadata Readiness
+            <Database className="h-3.5 w-3.5 text-indigo-500" /> Metadata Readiness
           </p>
           <div className="space-y-1 text-xs">
             <MetricRow label="Active papers" value={formatCorpusValidationCoverage(metrics.papers.activePapers, canonical)} />

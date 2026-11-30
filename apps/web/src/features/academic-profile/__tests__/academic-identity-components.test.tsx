@@ -31,6 +31,16 @@ describe("scoped academic identity components", () => {
     await render(<AcademicVerificationBadge scopes={[]} />);
     expect(container.querySelector("button")).toBeNull();
   });
+  it("explains institutional email ownership without exposing an email address or certifying enrollment", async () => {
+    await render(<AcademicVerificationBadge scopes={[{ kind: "email", value: "FPT University" }]} />);
+    await act(async () => container.querySelector("button")!.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("academicIdentity.scope.email");
+    expect(dialog.textContent).toContain("FPT University");
+    expect(dialog.textContent).toContain("academicIdentity.emailDisclaimer");
+    expect(dialog.textContent).not.toContain("academicIdentity.scope.position");
+    expect(dialog.textContent).not.toContain("@");
+  });
   it("supports descriptive identity inside an existing author popover without nesting another interaction", async () => {
     await render(<AcademicVerificationBadge scopes={[{ kind: "affiliation", value: "FPT University" }]} interactive={false} compact />);
     expect(container.querySelector("button")).toBeNull();
@@ -48,6 +58,7 @@ describe("scoped academic identity components", () => {
     expect(container.querySelector("a")?.href).toBe("https://orcid.org/0000-0002-1825-0097");
     expect(container.querySelector("img")?.getAttribute("src")).toBe(authenticated ? "/orcid/id-authenticated.png" : "/orcid/id-unauthenticated.png");
     expect(container.textContent?.includes("academicIdentity.unauthenticated")).toBe(!authenticated);
+    expect(container.textContent?.includes("academicIdentity.orcidAuthenticated")).toBe(authenticated);
   });
   it("limits the header to two relevant availability states and keeps color accompanied by text", async () => {
     await render(<ResearchAvailabilityIndicator role="LECTURER" collaboration mentoring review />);

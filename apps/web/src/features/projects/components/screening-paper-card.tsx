@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, Clock, Scale, HelpCircle, X } from "lucide-react";
 import { toast } from "sonner";
+import { confirmAction } from "@/services/confirmation";
 import type { ScreeningPersonalEvaluation, ScreeningWorkspaceSummary } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth-store";
@@ -155,7 +156,7 @@ export function ScreeningTaskCard({ projectId, summary, task, onOpen, href, now,
     : task.kind === "DISCUSSION" ? "Thảo luận và giải quyết"
     : task.action;
   const changeClaim = async (action: "extend" | "release") => {
-    if (action === "release" && !window.confirm("Trả bài này về hàng đợi để thành viên khác đánh giá?")) return;
+    if (action === "release" && !await confirmAction({ kind: "release", description: "Return this paper to the queue so another team member can review it?" })) return;
     const ok = await command.run({ action, roundId: task.roundId }, key => screeningApi[action](projectId, task.roundId, { clientKey: key }));
     if (ok) toast.success(action === "extend" ? "Đã gia hạn thêm 24 giờ." : "Đã trả bài lại hàng đợi.");
   };

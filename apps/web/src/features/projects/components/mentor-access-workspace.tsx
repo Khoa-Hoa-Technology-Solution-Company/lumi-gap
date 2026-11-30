@@ -1,3 +1,5 @@
+import { useI18n } from "@/i18n";
+import { MentorResearchGuidance } from "./mentor-research-guidance";
 import { MentorPaperSharing, MentorSharedPaper } from "./mentor-paper-sharing";
 import { automaticTaskStatuses } from "../my-work-model";
 import { caseStatusLabels } from "./screening-case-controls";
@@ -38,7 +40,7 @@ export function MentorPolicyFields(_props: { projectId: string; value: MentorPol
  return <p className="text-sm text-muted-foreground">Sau khi chấp nhận, cố vấn có thể xem tổng quan và trao đổi với nhóm. Bài báo và phiên bản bản thảo chỉ được mở khi nhóm chủ động chia sẻ hoặc gửi góp ý.</p>;
 }
 
-type MentorWorkspaceMode = "manage" | "conversation" | "all";
+type MentorWorkspaceMode = "manage" | "conversation" | "all" | "guidance" | "documents" | "reviews";
 function conversationHref(projectId: string, accessId: string, page: number) {
   const params = new URLSearchParams({ tab: "chat", channel: "mentors", mentorAccess: accessId, mentorPage: String(page) });
   return `/projects/${encodeURIComponent(projectId)}?${params}`;
@@ -77,11 +79,13 @@ export function MentorAccessWorkspace({
   embedded?: boolean;
   hideMentorHeader?: boolean;
 }) {
-  const [params] = useSearchParams();
+  const { t } = useI18n();
+  const [params, setParams] = useSearchParams();
   const requestedPage = Number(params.get("mentorPage"));
   const actorId = useAuthStore(s => s.user?.id), [selected, setSelected] = useState(params.get("mentorAccess") ?? ""), [page, setPage] = useState(mode === "conversation" && Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000 ? requestedPage : 1);
   const [showInactive, setShowInactive] = useState(false);
-  const query = useQuery({ queryKey: ["mentor-access", actorId, projectId, "workspace", page], queryFn: () => mentorAccessApi.workspace(projectId, page), retry: false, refetchInterval: 5000 });
+  useEffect(() => { setSelected(params.get("mentorAccess") ?? ""); }, [params.get("mentorAccess")]);
+  const query = useQuery({ queryKey: ["mentor-access", actorId, projectId, "workspace", page, params.get("mentorAccess")], queryFn: () => mentorAccessApi.workspace(projectId, page, false, params.get("mentorAccess") || undefined), retry: false, refetchInterval: 5000 });
   const forbidden = denied(query.error);
 
   const rawPolicies = query.data
@@ -91,10 +95,11 @@ export function MentorAccessWorkspace({
     : [];
 
   useEffect(() => {
-    if (!focusMentorId || !rawPolicies.length) return;
-    const target = rawPolicies.find(p => p.mentorId === focusMentorId);
+    const mentorId = focusMentorId ?? params.get("mentorUser");
+    if (!mentorId || !rawPolicies.length) return;
+    const target = rawPolicies.find(p => p.mentorId === mentorId);
     if (target) setSelected(target.policy.id);
-  }, [focusMentorId, rawPolicies.length]);
+  }, [focusMentorId, params.get("mentorUser"), rawPolicies.length]);
 
   if (query.isLoading) return <WorkspaceLoading />;
   if (!query.data || forbidden) return <section className={`mentor-access-workspace ${embedded ? "is-embedded" : ""}`} data-no-i18n><h2>Không gian cố vấn chưa khả dụng</h2><p>Cần lời mời được hai bên chấp nhận và quyền truy cập còn hiệu lực.</p><AccessError error={query.error} /><Button variant="outline" onClick={() => void query.refetch()}>Tải lại</Button></section>;
@@ -130,7 +135,7 @@ export function MentorAccessWorkspace({
             {entry && (
               <p className="mentor-chat-header-sub">
                 {[
-                  entry.mentorRole === "PRIMARY" ? "Cố vấn chính" : entry.mentorRole === "SECONDARY" ? "Cố vấn phụ" : "Cố vấn hướng dẫn",
+                  "Người hướng dẫn",
                   entry.mentorInstitution,
                   entry.shares.length > 0 ? `${entry.shares.length} tài liệu đã chia sẻ` : null,
                 ].filter(Boolean).join(" · ")}
@@ -142,7 +147,7 @@ export function MentorAccessWorkspace({
           {((!entry || policies.length > 1) && policies.length > 0) && (
             <label className="mentor-chat-picker">
               <span className="sr-only">Cuộc trò chuyện</span>
-              <select aria-label="Chọn cố vấn để trao đổi" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) setSelected(next); }}>
+              <select aria-label="Chọn cố vấn để trao đổi" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
                 {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
                 {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName}${p.policy.effective ? "" : " · Chỉ đọc"}`}</option>)}
               </select>
@@ -153,7 +158,7 @@ export function MentorAccessWorkspace({
       </header>
     )}
     <AccessError error={query.error} />
-    {mentorView && mode !== "conversation" && (
+    {mentorView && ["all", "reviews"].includes(mode) && (
       <div className="space-y-4">
         <MentorSubmissionTasks projectId={projectId} />
         <MentorAdjudicationTasks projectId={projectId} />
@@ -219,13 +224,17 @@ export function MentorAccessWorkspace({
             </button>
           )}
         </div>
-      ) : mode !== "conversation" ? (
-        <label>Cố vấn và lời mời<select aria-label="Chọn cố vấn để quản lý quyền" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) setSelected(next); }}>
+      ) : mode !== "conversation" && (!hideMentorHeader || policies.length > 1) ? (
+        <label>Cố vấn và lời mời<select aria-label="Chọn cố vấn để quản lý quyền" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
           {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
           {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName} · ${statusLabels[p.invitationState]} · ${policyStatusText(p)}`}</option>)}
         </select></label>
       ) : null}
-      {entry && (mode === "conversation" ? <MentorConversationPanel key={entry.policy.id} projectId={projectId} entry={entry} readOnly={data.readOnly || !entry.policy.effective} actorId={data.viewerId} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />)}
+      {entry && ["guidance", "conversation"].includes(mode) && <div className="mb-4 flex gap-2" role="group" aria-label={t("mentorGuidance.conversationMode")}>
+        <Button type="button" size="sm" variant={mode === "guidance" && params.get("guidance") !== "0" || params.get("guidance") === "1" ? "secondary" : "ghost"} onClick={async () => { if (await canLeaveWorkspace()) { const next = new URLSearchParams(params); next.set("guidance", "1"); setParams(next); } }}>{t("mentorGuidance.title")}</Button>
+        <Button type="button" size="sm" variant={params.get("guidance") === "0" || mode === "conversation" && params.get("guidance") !== "1" ? "secondary" : "ghost"} onClick={async () => { if (await canLeaveWorkspace()) { const next = new URLSearchParams(params); next.set("guidance", "0"); next.delete("feedback"); setParams(next); } }}>{t("mentorGuidance.messages")}</Button>
+      </div>}
+      {entry && (mode === "guidance" && params.get("guidance") !== "0" || mode === "conversation" && params.get("guidance") === "1" ? <MentorResearchGuidance key={entry.policy.id} projectId={projectId} entry={entry} actorId={data.viewerId} readOnly={data.readOnly || !entry.policy.effective} /> : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : mode === "conversation" || mode === "guidance" ? <MentorConversationPanel key={entry.policy.id} projectId={projectId} entry={entry} readOnly={data.readOnly || !entry.policy.effective} actorId={data.viewerId} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />)}
     </>}
     {selected && !entry && <p role="status" className="px-4 py-3 text-sm text-muted-foreground">Cuộc trao đổi này không còn ở trang hiện tại hoặc bạn không còn quyền truy cập. Hãy chọn cố vấn hoặc chuyển trang.</p>}
     {!mentorView && mode === "conversation" && <div className="border-t border-border/60 px-4 py-2"><Button asChild variant="link" className="h-auto p-0 text-xs"><Link to={`/projects/${encodeURIComponent(projectId)}?tab=support`}>Tìm cố vấn và quản lý lời mời</Link></Button></div>}
@@ -348,7 +357,7 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page,
               <p className="!my-0.5 truncate text-xs text-muted-foreground">
                 {[
                   entry.mentorInstitution,
-                  entry.mentorRole === "PRIMARY" ? "Cố vấn chính" : entry.mentorRole === "SECONDARY" ? "Cố vấn phụ" : null,
+                  "Người hướng dẫn",
                   entry.startedAt ? `Từ ${new Date(entry.startedAt).toLocaleDateString("vi-VN")}` : null,
                 ].filter(Boolean).join(" · ")}
               </p>
@@ -944,3 +953,8 @@ function FeedbackItem({ projectId, accessId, item, contextLabel, canManage, canR
   );
 }
 function eventLabel(type: string) { return ({ ACCESS_PROPOSED: "Đề xuất quyền trong lời mời", ACCESS_ACCEPTED: "Chấp nhận truy cập", PERMISSIONS_CHANGED: "Thay đổi quyền", ACCESS_REVOKED: "Thu hồi quyền", RESOURCE_SHARED: "Chia sẻ nội dung", RESOURCE_REVOKED: "Ngừng chia sẻ nội dung", FEEDBACK_CREATED: "Gửi phản hồi", FEEDBACK_HANDLED: "Xử lý phản hồi", AGREEMENT_PROPOSED: "Đề xuất thỏa thuận", AGREEMENT_RESPONDED: "Phản hồi thỏa thuận" } as Record<string, string>)[type] ?? "Cập nhật cố vấn"; }
+
+function MentorProjectReviewHistory({ projectId, entry }: { projectId: string; entry: Entry }) {
+  const { t } = useI18n();
+  return <section className="space-y-4" aria-label={t("mentorGuidance.projectReviews")}><h2 className="text-lg font-semibold">{t("mentorGuidance.projectReviews")}</h2><p className="text-sm text-muted-foreground">{t("mentorGuidance.formalReviewDescription")}</p>{entry.reviewResources?.length ? <ul className="divide-y divide-border">{entry.reviewResources.map(resource => <li key={resource.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><strong className="text-sm">{resource.title}</strong><p className="text-xs text-muted-foreground">v{resource.revisionNumber} · {t(`reviewCenter.status.${resource.status}`)}</p></div><Button asChild size="sm" variant="outline"><Link to={mentorWorkspaceDestination(`/reviews/mentor-entry/${encodeURIComponent(resource.submissionId)}?revisionId=${encodeURIComponent(resource.revisionId)}`)}>{t("mentorGuidance.openReview")}</Link></Button></li>)}</ul> : <p className="text-sm text-muted-foreground">{t("mentorGuidance.noReview")}</p>}<Button asChild variant="link" className="h-auto p-0"><Link to={`/mentor-workspace?view=work&workProjectId=${encodeURIComponent(projectId)}&workKind=REVIEW&workStatus=ALL`}>{t("mentorGuidance.reviewHistory")}</Link></Button></section>;
+}

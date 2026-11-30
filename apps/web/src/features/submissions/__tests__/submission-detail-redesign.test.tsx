@@ -691,3 +691,14 @@ it("maps all review statuses and primary action plans accurately without fabrica
   });
   expect(ctx.versionStatus.state).toBe("UNSENT");
 });
+
+it("shows excerpt scope and never turns strong excerpt feedback into full internal approval", async () => {
+  const history = makeHistory(); history.versions[0]!.reviewScope = { mode: "EXCERPT", pages: [2, 4], sourceVersion: 3 };
+  mocks.history.mockReturnValue({ data: history, refetch: vi.fn() });
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
+  expect(container.textContent).toContain("Trang gốc theo thứ tự trong PDF này: 2, 4");
+  expect(container.textContent).toContain("không xác nhận toàn bộ bản thảo");
+  const review = { overallAssessment: "STRONG" } as import("@trend/shared-types").SubmittedVersionReview;
+  expect(normalizeReviewStatus({ requestStatus: "COMPLETED", latestReview: review, documentScope: { mode: "EXCERPT" } })).toMatchObject({ isInternalApproval: false, label: "Đã hoàn tất góp ý" });
+  expect(normalizeReviewStatus({ requestStatus: "COMPLETED", latestReview: review, documentScope: { mode: "FULL" } })).toMatchObject({ isInternalApproval: true });
+});
