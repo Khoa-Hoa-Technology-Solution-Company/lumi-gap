@@ -11,7 +11,7 @@ vi.mock("../../../config/env.js", () => ({
 }));
 vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../../../infrastructure/cache.js", () => ({ cache: { get: vi.fn().mockResolvedValue(null), set: vi.fn() }, hashKey: (value: unknown) => JSON.stringify(value) }));
-vi.mock("../../../infrastructure/queue.js", () => ({ embeddingQueue: { add: vi.fn().mockResolvedValue(undefined) } }));
+vi.mock("../../../infrastructure/queue.js", () => ({ embeddingQueue: { add: vi.fn().mockResolvedValue(undefined) }, EMBEDDING_BACKLOG_JOB: { deduplication: { id: "embedding-backlog" } } }));
 const prisma = vi.hoisted(() => ({ paper: { findMany: vi.fn() }, apiProvider: { findUnique: vi.fn() } }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => prisma }));
 vi.mock("../../api-sync/providers/openalex.client.js", () => ({ searchOpenAlexWorksForClosure: vi.fn() }));
@@ -61,7 +61,7 @@ describe("enrichCorpusForTopic", () => {
   it("ingests only the works the corpus is missing and queues their embeddings", async () => {
     expect(await enrichCorpusForTopic("program repair")).toEqual({ checked: 4, added: 3 });
     expect(vi.mocked(ingestOpenAlexWorks).mock.calls[0]![0].map((item) => item.id)).toEqual(["https://openalex.org/W1", "https://openalex.org/W3", "https://openalex.org/W4"]);
-    expect(embeddingQueue.add).toHaveBeenCalledWith("manual-embedding", {});
+    expect(embeddingQueue.add).toHaveBeenCalledWith("manual-embedding", {}, { deduplication: { id: "embedding-backlog" } });
   });
 });
 

@@ -2,6 +2,7 @@ import { env } from "../../config/env.js";
 import { geminiClient } from "../llm/gemini.client.js";
 import { logger } from "../../infrastructure/logger.js";
 import { AppError } from "../../common/exceptions/app-error.js";
+import { apiKeyPoolSpreads, msUntilApiKeyReady } from "../api-keys/api-key-pool.js";
 import type { EmbeddingProvider } from "./embedding.provider.js";
 
 /** True when an error looks like an expired/invalid Gemini API key. */
@@ -43,7 +44,7 @@ function retryDelayMs(err: unknown): number {
  * text individually in small concurrent waves. The real throughput limit is the
  * Gemini free-tier RPM, not the request count — handled by retry/backoff below.
  */
-const EMBED_CONCURRENCY = 3; // small waves to stay under free-tier RPM
+const EMBED_CONCURRENCY = Math.max(1, env.GEMINI_EMBED_CONCURRENCY ?? 3); // small waves to stay under the RPM
 const MAX_RETRIES = 4;
 const EMBED_REQUEST_TIMEOUT_MS = 15_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -88,7 +89,10 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
         throw AppError.serviceUnavailable("AI embedding quota exhausted. Retry later or use fallback retrieval.");
       }
       if ((status === 429 || status === 503) && attempt <= MAX_RETRIES) {
-        const backoff = Math.max(3000 * 2 ** (attempt - 1), retryDelayMs(err)); // 3s, 6s, 12s, 24s
+        // With a spread key pool the error means every key is resting: wait only until the first one is ready.
+        const backoff = apiKeyPoolSpreads() && status === 429
+          ? Math.max(1000, Math.min(msUntilApiKeyReady("GEMINI") + 500, retryDelayMs(err) || 60_000))
+          : Math.max(3000 * 2 ** (attempt - 1), retryDelayMs(err)); // 3s, 6s, 12s, 24s
         logger.warn({ status, attempt, backoffMs: backoff }, "gemini embed rate-limited — retrying");
         await sleep(backoff);
         return this.embedWithRetry(text, attempt + 1, waitOutMinuteLimit);

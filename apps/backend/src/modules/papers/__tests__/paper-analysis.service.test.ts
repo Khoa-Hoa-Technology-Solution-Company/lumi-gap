@@ -22,11 +22,16 @@ vi.mock("../../../infrastructure/database/prisma.js", () => ({
     paperKeyword: { findMany: m.keywordFindMany, createMany: m.createMany },
   }),
 }));
-vi.mock("../../knowledge/knowledge.ingest.js", () => ({ indexPaper: m.indexPaper }));
+vi.mock("../../knowledge/knowledge.ingest.js", () => ({
+  indexPaper: m.indexPaper,
+  PAPER_INDEX_LEASE_MS: 15 * 60_000,
+  PaperIndexBusyError: class PaperIndexBusyError extends Error {},
+}));
 vi.mock("../../knowledge/knowledge.text.js", () => ({ RAG_INDEX_VERSION: "test" }));
 
 import { LlmQuotaError } from "../../llm/gemini.client.js";
 import { AiProviderHttpError } from "../../user-ai/provider-http.js";
+import { PaperIndexBusyError } from "../../knowledge/knowledge.ingest.js";
 import { isProviderWideError, runPaperAnalysis } from "../paper-analysis.service.js";
 
 const paper = (id: string) => ({ id, title: `Paper ${id}`, abstractText: "An abstract.", pdfPath: null, openAccessUrl: null });
@@ -52,6 +57,13 @@ describe("runPaperAnalysis", () => {
     const result = await runPaperAnalysis();
     expect(m.indexPaper.mock.calls.length).toBeLessThanOrEqual(2); // only the papers already in flight
     expect(result).toMatchObject({ stoppedBy: "provider", providerError: "quota" });
+  });
+
+  it("skips a paper another run is indexing instead of counting it as failed", async () => {
+    m.findMany.mockResolvedValueOnce([paper("a"), paper("b")]);
+    m.indexPaper.mockRejectedValueOnce(new PaperIndexBusyError("busy")).mockResolvedValueOnce({ keyTerms: [] });
+    const result = await runPaperAnalysis({ maxPapers: 2 });
+    expect(result).toMatchObject({ analyzed: 1, failed: 0, skipped: 1 });
   });
 
   it("still throws for a targeted job so BullMQ retries it", async () => {

@@ -14,7 +14,7 @@ import { env } from "../../config/env.js";
 import { cache, hashKey } from "../../infrastructure/cache.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
-import { embeddingQueue } from "../../infrastructure/queue.js";
+import { EMBEDDING_BACKLOG_JOB, embeddingQueue } from "../../infrastructure/queue.js";
 import { searchOpenAlexWorksForClosure } from "../api-sync/providers/openalex.client.js";
 import { normalizeOpenAlexWork } from "../api-sync/providers/openalex.normalizer.js";
 import type { OpenAlexWork } from "../api-sync/providers/openalex.types.js";
@@ -70,7 +70,7 @@ async function ingestWorks(works: OpenAlexWork[], asked: string): Promise<Map<st
   const provider = await getPrisma().apiProvider.findUnique({ where: { providerName: "openalex" } });
   if (!provider) { logger.warn("openalex provider not seeded; cannot ingest gap literature"); return new Map(); }
   const result = await ingestOpenAlexWorks(works, provider.id, { origin: { source: "gap-enrichment", detail: asked } });
-  if (result.insertedCount) await embeddingQueue.add("manual-embedding", {}).catch((error) => logger.warn({ err: error }, "could not queue embeddings for ingested gap literature"));
+  if (result.insertedCount) await embeddingQueue.add("manual-embedding", {}, EMBEDDING_BACKLOG_JOB).catch((error) => logger.warn({ err: error }, "could not queue embeddings for ingested gap literature"));
   return new Map(result.records.filter((row) => row.paper?.dataStatus === "active").map((row) => [openAlexId(row.work), String(row.paper.id)]));
 }
 
