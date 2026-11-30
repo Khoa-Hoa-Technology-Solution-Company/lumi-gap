@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformApiKey, PlatformApiKeySettings } from "@trend/shared-types";
 import { ApiKeyPool } from "../api-key-pool";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn(), refresh: vi.fn(), importMany: vi.fn() }));
 vi.mock("../../api/api-keys.api", () => ({ apiKeysApi: mocks }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -76,11 +76,32 @@ describe("ApiKeyPool", () => {
     mocks.create.mockResolvedValue({ ok: false, message: "OpenAlex rejected the api_key (401)", key: key({ provider: "OPENALEX" }) });
     const openAlex = container.querySelector('[aria-labelledby="api-keys-OPENALEX"]')!;
     await act(async () => button("Add key", openAlex).click());
-    const inputs = openAlex.querySelectorAll("input");
+    const inputs = openAlex.querySelector("form")!.querySelectorAll("input");
     await act(async () => { type(inputs[0] as HTMLInputElement, "Main"); type(inputs[1] as HTMLInputElement, "secret-openalex-key"); });
     await act(async () => { (openAlex.querySelector("form") as HTMLFormElement).requestSubmit(); });
     expect(mocks.create).toHaveBeenCalledWith({ provider: "OPENALEX", label: "Main", apiKey: "secret-openalex-key", priority: 10 });
     expect(openAlex.textContent).toContain("Key saved, but the test failed: OpenAlex rejected the api_key (401)");
+  });
+
+  it("imports keys from a JSON file with the chosen priority and purpose", async () => {
+    mocks.importMany.mockResolvedValue({ created: 1, skipped: [{ label: "Dup", reason: "ALREADY_IN_POOL" }] });
+    const gemini = container.querySelector('[aria-labelledby="api-keys-GEMINI"]')!;
+    const file = new File([JSON.stringify([{ projectId: "p1", keyName: "Batch", apiKey: "fake-key-import01" }, { keyName: "Dup", apiKey: "fake-key-import02" }])], "keys.json", { type: "application/json" });
+    const picker = gemini.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(picker, "files", { value: [file], configurable: true });
+    await act(async () => { picker.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(gemini.textContent).toContain("2 keys read from keys.json");
+    expect(gemini.textContent).not.toContain("fake-key-import01");
+    const form = gemini.querySelector('form[aria-label="Import keys from JSON"]') as HTMLFormElement;
+    const purpose = form.querySelector("select") as HTMLSelectElement;
+    purpose.value = "EMBED";
+    await act(async () => { purpose.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => { form.requestSubmit(); });
+    expect(mocks.importMany).toHaveBeenCalledWith({ provider: "GEMINI", priority: 30, purpose: "EMBED", keys: [
+      { label: "Batch · p1", apiKey: "fake-key-import01" },
+      { label: "Dup", apiKey: "fake-key-import02" },
+    ] });
+    expect(gemini.textContent).toContain("Imported 1 keys, skipped 1");
   });
 
   it("tests and disables a key", async () => {

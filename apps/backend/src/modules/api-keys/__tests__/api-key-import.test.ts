@@ -1,0 +1,65 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  createMany: vi.fn(),
+  audit: vi.fn(),
+  invalidate: vi.fn(),
+}));
+vi.mock("../../../config/env.js", () => ({ env: { GEMINI_API_KEY: "env-gemini", OPENALEX_API_KEY: undefined } }));
+vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => ({ platformApiKey: { findMany: mocks.findMany, createMany: mocks.createMany } }) }));
+vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: mocks.audit } }));
+vi.mock("../../llm/gemini.client.js", () => ({ probeGeminiKey: vi.fn() }));
+// The stored value is "enc:<secret>" in these tests.
+vi.mock("../../user-ai/user-ai.crypto.js", () => ({
+  encryptAiKey: (value: string) => `enc:${value}`,
+  decryptAiKey: (value: string) => value.replace(/^enc:/, ""),
+}));
+vi.mock("../api-key-pool.js", () => ({ apiKeyScope: (id: string) => `api-key:${id}`, invalidateApiKeys: mocks.invalidate }));
+
+import { apiKeyService } from "../api-key.service.js";
+import { ImportApiKeysSchema } from "../api-key.schema.js";
+
+beforeEach(() => {
+  Object.values(mocks).forEach((mock) => mock.mockReset());
+  mocks.createMany.mockResolvedValue({ count: 0 });
+});
+
+describe("apiKeyService.importMany", () => {
+  it("adds new keys encrypted with the shared purpose and priority, skipping keys already saved or repeated", async () => {
+    mocks.findMany.mockResolvedValue([{ id: "old", encryptedKey: "enc:fake-key-saved001", keyHint: "d001" }]);
+    const input = ImportApiKeysSchema.parse({
+      provider: "GEMINI", purpose: "EMBED", priority: 50,
+      keys: [
+        { label: "A", apiKey: "fake-key-new00001" },
+        { label: "Saved", apiKey: "fake-key-saved001" },
+        { label: "A again", apiKey: "fake-key-new00001" },
+        { label: "B", apiKey: "fake-key-new00002" },
+      ],
+    });
+    const result = await apiKeyService.importMany("admin-1", input);
+
+    expect(result).toEqual({ created: 2, skipped: [{ label: "Saved", reason: "ALREADY_IN_POOL" }, { label: "A again", reason: "DUPLICATE_IN_FILE" }] });
+    const rows = mocks.createMany.mock.calls[0]![0].data as Array<Record<string, unknown>>;
+    expect(rows.map((row) => [row.label, row.keyHint, row.purpose, row.priority, row.createdById])).toEqual([
+      ["A", "0001", "EMBED", 50, "admin-1"],
+      ["B", "0002", "EMBED", 50, "admin-1"],
+    ]);
+    // Never stored in clear; each key is bound to its own row id.
+    expect(rows.every((row) => row.encryptedKey === `enc:fake-key-new0000${row.label === "A" ? 1 : 2}` && typeof row.id === "string")).toBe(true);
+    expect(mocks.invalidate).toHaveBeenCalled();
+    expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("fake-key");
+  });
+
+  it("stops at the per-provider pool limit", async () => {
+    mocks.findMany.mockResolvedValue(Array.from({ length: 299 }, (_, index) => ({ id: `r${index}`, encryptedKey: "enc:x", keyHint: "zzzz" })));
+    const result = await apiKeyService.importMany("admin-1", ImportApiKeysSchema.parse({
+      provider: "OPENALEX", keys: [{ label: "One", apiKey: "fake-key-room0001" }, { label: "Two", apiKey: "fake-key-room0002" }],
+    }));
+    expect(result).toEqual({ created: 1, skipped: [{ label: "Two", reason: "POOL_FULL" }] });
+  });
+
+  it("rejects a purpose other than ALL for OpenAlex", () => {
+    expect(ImportApiKeysSchema.safeParse({ provider: "OPENALEX", purpose: "EMBED", keys: [{ label: "x", apiKey: "fake-key-oa000001" }] }).success).toBe(false);
+  });
+});
