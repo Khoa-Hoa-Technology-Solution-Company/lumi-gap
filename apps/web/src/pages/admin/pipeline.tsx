@@ -3,6 +3,8 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth";
 import { usePipelineStatus } from "@/features/admin/hooks/use-pipeline-status";
+import { triggerPaperAnalysis } from "@/features/admin/api/pipeline.api";
+import { useMutation } from "@tanstack/react-query";
 import { OpenAlexCampaignMonitor } from "@/features/admin/components/openalex-campaign-monitor";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,6 +48,7 @@ export function AdminPipelinePage() {
 
   const { data: status, isLoading, isError, refetch, isFetching } = usePipelineStatus(isAdmin);
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
+  const runAnalysis = useMutation({ mutationFn: triggerPaperAnalysis, onSuccess: () => void refetch() });
 
   const handleRefresh = () => {
     refetch();
@@ -371,6 +374,26 @@ export function AdminPipelinePage() {
                     style={{ width: `${status.corpus.aiAnalysisCoveragePct}%` }}
                   />
                 </div>
+                {status.corpus.pendingAiAnalysis > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-[10px] text-muted-foreground leading-snug max-w-[42ch]">
+                      About one Gemini call per paper (summary, methods, findings, grounded quotes). The worker drains the backlog until it is empty or the Gemini quota runs out.
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={runAnalysis.isPending}
+                      onClick={() => runAnalysis.mutate()}
+                      className="h-7 text-xs"
+                    >
+                      <Sparkles className={cn("mr-1.5 h-3.5 w-3.5", runAnalysis.isPending && "animate-pulse")} />
+                      {runAnalysis.data?.status === "running" ? "Already running" : runAnalysis.data?.status === "started" ? "Started" : runAnalysis.isSuccess ? "Queued" : "Run extraction now"}
+                    </Button>
+                  </div>
+                )}
+                {runAnalysis.isError && (
+                  <span className="text-[10px] text-red-600 dark:text-red-400 block">Could not queue the extraction run. Try again.</span>
+                )}
               </div>
             </div>
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformApiKey, PlatformApiKeySettings } from "@trend/shared-types";
 import { ApiKeyPool } from "../api-key-pool";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn(), refresh: vi.fn(), importMany: vi.fn(), removeMany: vi.fn() }));
 vi.mock("../../api/api-keys.api", () => ({ apiKeysApi: mocks }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -16,7 +16,7 @@ vi.mock("@/i18n", () => ({
 }));
 
 const key = (overrides: Partial<PlatformApiKey>): PlatformApiKey => ({
-  id: "k1", provider: "GEMINI", label: "Primary", keyHint: "AbCd", priority: 10, isEnabled: true, status: "ACTIVE", inUse: true,
+  id: "k1", provider: "GEMINI", label: "Primary", keyHint: "AbCd", priority: 10, purpose: "ALL", baseUrl: null, model: null, isEnabled: true, status: "ACTIVE", inUse: true,
   cooldownUntil: null, lastError: null, lastErrorAt: null, lastUsedAt: null, successCount: 12, failureCount: 0,
   createdAt: "2026-11-28T00:00:00.000Z", updatedAt: "2026-11-28T00:00:00.000Z", ...overrides,
 });
@@ -27,6 +27,7 @@ const settings: PlatformApiKeySettings = {
       key({ id: "k2", label: "Backup", keyHint: "WxYz", priority: 20, status: "COOLDOWN", inUse: false, cooldownUntil: "2026-11-28T10:00:00.000Z", lastError: "Gemini denied access (403): billing", lastErrorAt: "2026-11-28T09:00:00.000Z", failureCount: 1 }),
     ] },
     { provider: "OPENALEX", hasEnvKey: false, usingEnvKey: false, keys: [] },
+    { provider: "OPENAI_COMPATIBLE", hasEnvKey: false, usingEnvKey: false, keys: [] },
   ],
 };
 
@@ -76,11 +77,65 @@ describe("ApiKeyPool", () => {
     mocks.create.mockResolvedValue({ ok: false, message: "OpenAlex rejected the api_key (401)", key: key({ provider: "OPENALEX" }) });
     const openAlex = container.querySelector('[aria-labelledby="api-keys-OPENALEX"]')!;
     await act(async () => button("Add key", openAlex).click());
-    const inputs = openAlex.querySelectorAll("input");
+    const inputs = openAlex.querySelector("form")!.querySelectorAll("input");
     await act(async () => { type(inputs[0] as HTMLInputElement, "Main"); type(inputs[1] as HTMLInputElement, "secret-openalex-key"); });
     await act(async () => { (openAlex.querySelector("form") as HTMLFormElement).requestSubmit(); });
     expect(mocks.create).toHaveBeenCalledWith({ provider: "OPENALEX", label: "Main", apiKey: "secret-openalex-key", priority: 10 });
     expect(openAlex.textContent).toContain("Key saved, but the test failed: OpenAlex rejected the api_key (401)");
+  });
+
+  it("adds an extraction endpoint with its base URL and model, without a JSON import", async () => {
+    mocks.create.mockResolvedValue({ ok: true, message: "ok", key: key({ provider: "OPENAI_COMPATIBLE" }) });
+    const endpoint = container.querySelector('[aria-labelledby="api-keys-OPENAI_COMPATIBLE"]')!;
+    expect(button("Import JSON", endpoint)).toBeUndefined();
+    expect(endpoint.textContent).toContain("Extraction uses Gemini now");
+    await act(async () => button("Add endpoint", endpoint).click());
+    const field = (id: string) => endpoint.querySelector(`#${id}`) as HTMLInputElement;
+    await act(async () => {
+      type(field("api-key-label"), "LM Studio");
+      type(field("api-key-base-url"), "http://localhost:1234/v1");
+      type(field("api-key-model"), "qwen2.5-7b-instruct");
+      type(field("api-key-secret"), "lm-studio-key");
+    });
+    await act(async () => { (endpoint.querySelector("form") as HTMLFormElement).requestSubmit(); });
+    expect(mocks.create).toHaveBeenCalledWith({ provider: "OPENAI_COMPATIBLE", label: "LM Studio", apiKey: "lm-studio-key", priority: 10, baseUrl: "http://localhost:1234/v1", model: "qwen2.5-7b-instruct" });
+  });
+
+  it("imports keys from a JSON file with the chosen priority and purpose", async () => {
+    mocks.importMany.mockResolvedValue({ created: 1, skipped: [{ label: "Dup", reason: "ALREADY_IN_POOL" }] });
+    const gemini = container.querySelector('[aria-labelledby="api-keys-GEMINI"]')!;
+    const file = new File([JSON.stringify([{ projectId: "p1", keyName: "Batch", apiKey: "fake-key-import01" }, { keyName: "Dup", apiKey: "fake-key-import02" }])], "keys.json", { type: "application/json" });
+    const picker = gemini.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(picker, "files", { value: [file], configurable: true });
+    await act(async () => { picker.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(gemini.textContent).toContain("2 keys read from keys.json");
+    expect(gemini.textContent).not.toContain("fake-key-import01");
+    const form = gemini.querySelector('form[aria-label="Import keys from JSON"]') as HTMLFormElement;
+    const purpose = form.querySelector("select") as HTMLSelectElement;
+    purpose.value = "EMBED";
+    await act(async () => { purpose.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => { form.requestSubmit(); });
+    expect(mocks.importMany).toHaveBeenCalledWith({ provider: "GEMINI", priority: 30, purpose: "EMBED", keys: [
+      { label: "Batch · p1", apiKey: "fake-key-import01" },
+      { label: "Dup", apiKey: "fake-key-import02" },
+    ] });
+    expect(gemini.textContent).toContain("Imported 1 keys, skipped 1");
+  });
+
+  it("selects keys in bulk and deletes them only after a confirmation", async () => {
+    mocks.removeMany.mockResolvedValue({ deleted: 1 });
+    const gemini = container.querySelector('[aria-labelledby="api-keys-GEMINI"]')!;
+    await act(async () => button("Cooling down (1)", gemini).click());
+    expect(gemini.textContent).toContain("1 selected");
+    await act(async () => button("Delete selected", gemini).click());
+    expect(mocks.removeMany).not.toHaveBeenCalled();
+    await act(async () => button("Confirm: delete 1 keys permanently", gemini).click());
+    expect(mocks.removeMany).toHaveBeenCalledWith(["k2"]);
+    expect(gemini.textContent).toContain("Deleted 1 keys.");
+    // Select all, through the header checkbox.
+    const all = gemini.querySelector('[role="toolbar"] input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => all.click());
+    expect(gemini.textContent).toContain("2 selected");
   });
 
   it("tests and disables a key", async () => {

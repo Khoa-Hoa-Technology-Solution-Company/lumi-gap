@@ -8,7 +8,7 @@ import { paperService } from "./paper.service.js";
 import { comparePapers } from "./paper.compare.js";
 import { PaperListQuerySchema, UpdatePaperStatusSchema, type UpdatePaperStatusInput } from "./dto/paper.schema.js";
 import { CompareBodySchema } from "./dto/compare.schema.js";
-import { embeddingQueue, paperAnalysisQueue } from "../../infrastructure/queue.js";
+import { EMBEDDING_BACKLOG_JOB, embeddingQueue, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue } from "../../infrastructure/queue.js";
 import { env } from "../../config/env.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { validate } from "../../common/middleware/validate.js";
@@ -61,8 +61,8 @@ const compareLimiter = createRateLimiter("papers:compareLimiter", {
 });
 
 const triggerEmbedding = (paperId?: string, userId?: string) => {
-  embeddingQueue.add("manual-embedding", {}).catch(() => {});
-  paperAnalysisQueue.add("paper-corpus-updated", {}).catch((error) => logger.warn({ err: error }, "Could not enqueue paper knowledge indexing"));
+  embeddingQueue.add("manual-embedding", {}, EMBEDDING_BACKLOG_JOB).catch(() => {});
+  paperAnalysisQueue.add("paper-corpus-updated", {}, PAPER_ANALYSIS_BACKLOG_JOB).catch((error) => logger.warn({ err: error }, "Could not enqueue paper knowledge indexing"));
   if (paperId) knowledgeService.requestIndex(paperId, false, userId).catch((error) => logger.warn({ err: error, paperId }, "Paper knowledge index request could not be scheduled"));
   // Keep local development convenient without making production API instances
   // perform worker CPU/network work or race the dedicated embedding worker.

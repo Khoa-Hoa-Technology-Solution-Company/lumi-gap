@@ -35,6 +35,20 @@ export function classifyGeminiKeyError(error: unknown): ApiKeyFailure | null {
 }
 
 /**
+ * A Gemini per-minute (or per-second) 429: the key is fine and recovers after the delay Gemini asks for. Returns how
+ * long it should rest, or null for any other error. Used only by API_KEY_POOL_STRATEGY=spread.
+ */
+export function geminiRateLimitMs(error: unknown): number | null {
+  const status = (error as { status?: unknown } | null)?.status;
+  if (status !== 429) return null;
+  const lower = text(error).toLowerCase();
+  if (/perday|daily|permonth|"quotavalue"\s*:\s*"0"/.test(lower)) return null;
+  const perMinute = /perminute|persecond|rate limit|too many requests/.test(lower);
+  if (!perMinute) return null;
+  return Math.min(Math.max(retryDelayMs(text(error)) ?? 60_000, 5_000), 120_000);
+}
+
+/**
  * OpenAlex: 401/403 means the api_key is wrong or revoked (INVALID). A 429 whose body mentions the daily budget means
  * the key is used up until the next UTC day (COOLDOWN). A 429 for requests that come too fast is not about the key.
  */

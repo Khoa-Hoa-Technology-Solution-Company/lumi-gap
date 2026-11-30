@@ -72,6 +72,9 @@ export class AiProviderHttpError extends AppError {
   }
 }
 
+/** How long a provider has to accept the TCP connection, separate from the time it may take to answer. */
+export const PROVIDER_CONNECT_TIMEOUT_MS = 10_000;
+
 export async function providerJson(urlValue: string, apiKey: string, provider: string, body?: unknown, timeoutMs: number = body ? env.AI_PROVIDER_TIMEOUT_MS : 20000): Promise<any> {
   const originalUrl = new URL(urlValue);
   const url = resolveAiEndpointUrl(urlValue);
@@ -130,10 +133,18 @@ export async function providerJson(urlValue: string, apiKey: string, provider: s
       });
     });
     let timedOut = false;
+    let connected = false;
     const timer = setTimeout(() => { timedOut = true; req.destroy(new Error("request timed out")); }, timeoutMs);
-    req.on("close", () => clearTimeout(timer));
+    // A host that is off (a laptop behind a VPN, a stopped gateway) often drops packets instead of refusing them; without
+    // its own limit the connection would wait for the whole answer timeout and look like a slow model.
+    const connectTimer = setTimeout(() => { if (!connected) req.destroy(new Error("connection timed out")); }, Math.min(PROVIDER_CONNECT_TIMEOUT_MS, timeoutMs));
+    req.on("socket", (socket) => {
+      if (!socket.connecting) { connected = true; return; }
+      socket.once("connect", () => { connected = true; });
+    });
+    req.on("close", () => { clearTimeout(timer); clearTimeout(connectTimer); });
     // A slow answer is not a connection problem: say which one happened.
-    req.on("error", () => reject(timedOut
+    req.on("error", () => reject(timedOut && connected
       ? AppError.serviceUnavailable(`The AI provider did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again, choose a faster model, or raise AI_PROVIDER_TIMEOUT_MS.`)
       : AppError.serviceUnavailable("Could not connect to the AI provider. Check the Base URL or try again later.")));
     req.end(payload);

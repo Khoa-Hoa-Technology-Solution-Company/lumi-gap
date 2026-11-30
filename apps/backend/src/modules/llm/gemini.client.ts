@@ -5,8 +5,8 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { aiModel, personalAiRuntime, resolveAiConnection } from "../user-ai/user-ai.runtime.js";
 import { refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
 import { personalGenerate, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
-import { withApiKey } from "../api-keys/api-key-pool.js";
-import { classifyGeminiKeyError } from "../api-keys/api-key-errors.js";
+import { apiKeyPoolSpreads, msUntilApiKeyReady, withApiKey, type ApiKeyPurpose } from "../api-keys/api-key-pool.js";
+import { classifyGeminiKeyError, geminiRateLimitMs } from "../api-keys/api-key-errors.js";
 
 /**
  * Thin singleton wrapper around the Google GenAI SDK.
@@ -32,8 +32,8 @@ function clientFor(apiKey: string): GoogleGenAI {
 }
 
 /** Runs a Gemini SDK call with the platform key pool, rotating to the next key when Gemini rejects one. */
-export function withGeminiKey<T>(call: (client: GoogleGenAI) => Promise<T>): Promise<T> {
-  return withApiKey("GEMINI", (key) => call(clientFor(key.secret)), classifyGeminiKeyError);
+export function withGeminiKey<T>(call: (client: GoogleGenAI) => Promise<T>, purpose: ApiKeyPurpose = "GENERATE"): Promise<T> {
+  return withApiKey("GEMINI", (key) => call(clientFor(key.secret)), classifyGeminiKeyError, geminiRateLimitMs, purpose);
 }
 
 type GeminiModels = GoogleGenAI["models"];
@@ -41,7 +41,7 @@ type GeminiModels = GoogleGenAI["models"];
 const client = {
   models: {
     generateContent: (params: Parameters<GeminiModels["generateContent"]>[0]) => withGeminiKey((c) => c.models.generateContent(params)),
-    embedContent: (params: Parameters<GeminiModels["embedContent"]>[0]) => withGeminiKey((c) => c.models.embedContent(params)),
+    embedContent: (params: Parameters<GeminiModels["embedContent"]>[0]) => withGeminiKey((c) => c.models.embedContent(params), "EMBED"),
   },
 };
 
@@ -116,6 +116,8 @@ function generationRetryDelay(error: unknown, attempt: number): number | undefin
       const retrySeconds = Number.parseFloat(details.find((detail) => detail.retryDelay)?.retryDelay ?? "");
       if (!Number.isFinite(retrySeconds)) return undefined;
       const delay = Math.ceil(retrySeconds * 1000) + 1000;
+      // A spread key pool already moved past every resting key: wait only until the first is ready again.
+      if (apiKeyPoolSpreads() && !personalAiRuntime()) return Math.max(1000, Math.min(delay, msUntilApiKeyReady("GEMINI", "GENERATE") + 500));
       return delay <= 60000 ? Math.max(backoff, delay) : undefined;
     }
   } catch { /* Older provider errors may contain only a message. */ }

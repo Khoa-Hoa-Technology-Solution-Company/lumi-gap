@@ -280,3 +280,85 @@ export interface TaxonomyStats {
   topDomains: Array<{ id: string; name: string; paperCount: number }>;
   topTopics: Array<{ id: string; name: string; paperCount: number }>;
 }
+
+/** Why one taxonomy node got no tag in POST /admin/tags/from-taxonomy. */
+export type TagFromTaxonomySkipReason = "NOT_FOUND" | "ALREADY_COVERED" | "SLUG_TAKEN";
+
+/** Body of POST /admin/tags/from-taxonomy: one tag per selected node, each with one include rule. */
+export interface TagFromTaxonomyResult {
+  created: Tag[];
+  skipped: Array<{ nodeId: string; name: string | null; reason: TagFromTaxonomySkipReason; tagId?: string }>;
+}
+
+export type TagSuggestionKind = "topic" | "subfield" | "keyword";
+export type TagSuggestionStatus = "pending" | "accepted" | "dismissed";
+
+/**
+ * A candidate tag found by the tagging worker: a taxonomy node or keyword with many local papers that no active tag
+ * covers. It changes nothing until an admin accepts it or merges it into an existing tag.
+ */
+export interface TagSuggestion {
+  id: string;
+  kind: TagSuggestionKind;
+  /** The taxonomy node (topic, subfield) or keyword the tag would include. */
+  targetId: string;
+  name: string;
+  status: TagSuggestionStatus;
+  /** Active in-scope papers under the target. */
+  paperCount: number;
+  /** Of those, papers that no active tag carries. */
+  uncoveredCount: number;
+  /** Papers published in the last two calendar years, and in the two years before. */
+  recentCount: number;
+  priorCount: number;
+  /** (recent - prior) / max(prior, 1); 1.8 means +180%. */
+  growthRate: number;
+  score: number;
+  /** Active tag that already holds the most of the target's papers, and the share it holds (0..1). */
+  overlapTag: { id: string; name: string } | null;
+  overlapShare: number | null;
+  createdTagId: string | null;
+  decidedAt: ISODateString | null;
+  updatedAt: ISODateString;
+}
+
+export interface TagSuggestionList {
+  suggestions: TagSuggestion[];
+  /** When the generator last wrote the queue; null before its first run. */
+  generatedAt: ISODateString | null;
+  /** The settings the generator ran with (TAG_SUGGEST_*). */
+  settings: { fieldIds: string[]; minPapers: number; max: number };
+}
+
+/** Why a tag cannot be deleted permanently right now. */
+export type TagDeleteBlocker = "NOT_ARCHIVED" | "LIVE_CAMPAIGN" | "LIVE_BACKFILL";
+
+/**
+ * What permanently deleting a tag would remove or change. GET /admin/tags/:id/delete-impact.
+ * Deleting is only allowed for an archived tag with no blockers; archiving stays the reversible option.
+ */
+export interface TagDeleteImpact {
+  tag: { id: string; name: string; slug: string; status: TagStatus };
+  /** Rows removed from paper_tags, by source (blocked rows included). */
+  papers: { rule: number; embedding: number; manual: number; blocked: number };
+  rules: number;
+  /** Ingest campaigns planned from this tag; finished ones only lose the link. */
+  campaigns: { live: number; total: number };
+  /** Daily topic watches following this tag; deleted with it. */
+  watches: { enabled: number; total: number };
+  /** On-demand OpenAlex imports for this tag; finished ones are deleted with it. */
+  backfillRuns: { live: number; total: number };
+  /** Accepted suggestions that created or were merged into this tag; they go back to pending. */
+  suggestions: number;
+  blockers: TagDeleteBlocker[];
+  canDelete: boolean;
+}
+
+export interface TagDeleteResult {
+  id: string;
+  name: string;
+  removedPaperTags: number;
+  removedWatches: number;
+  removedBackfillRuns: number;
+  reopenedSuggestions: number;
+}

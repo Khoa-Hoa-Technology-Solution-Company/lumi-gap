@@ -531,7 +531,18 @@ export interface PlatformEmbeddingSettings {
 }
 
 /** Provider whose platform API keys an admin manages in the key pool. */
-export type PlatformApiKeyProvider = "GEMINI" | "OPENALEX";
+/**
+ * GEMINI and OPENALEX keys back those providers. OPENAI_COMPATIBLE is an OpenAI-compatible endpoint (a model running
+ * locally, OpenRouter, ...) with its own base URL and model, used only for paper extraction; embeddings stay on Gemini.
+ */
+export type PlatformApiKeyProvider = "GEMINI" | "OPENALEX" | "OPENAI_COMPATIBLE";
+
+/**
+ * What a Gemini pool key serves. ALL: every call. GENERATE: LLM calls only (extraction, reports, chat).
+ * EMBED: embeddings only. A key reserved for one kind lets that work run beside the other on its own key.
+ * OpenAlex keys are always ALL.
+ */
+export type PlatformApiKeyPurpose = "ALL" | "GENERATE" | "EMBED";
 
 /**
  * ACTIVE: usable. COOLDOWN: the provider rejected it for quota or billing; retried after `cooldownUntil`.
@@ -547,6 +558,10 @@ export interface PlatformApiKey {
   keyHint: string;
   /** Lower is tried first. */
   priority: number;
+  purpose: PlatformApiKeyPurpose;
+  /** OPENAI_COMPATIBLE only: the endpoint and the model it serves; null for other providers. */
+  baseUrl: string | null;
+  model: string | null;
   isEnabled: boolean;
   status: PlatformApiKeyStatus;
   /** True for the key calls currently go to (the first usable key in priority order). */
@@ -578,4 +593,23 @@ export interface PlatformApiKeyTestResult {
   ok: boolean;
   message: string;
   key: PlatformApiKey;
+}
+
+/** POST /admin/api-keys/import result. Imported keys are untested until "Refresh status" or their first call. */
+export interface PlatformApiKeyImportResult {
+  created: number;
+  skipped: Array<{ label: string; reason: "ALREADY_IN_POOL" | "DUPLICATE_IN_FILE" | "POOL_FULL" }>;
+}
+
+/** POST /admin/api-keys/bulk-delete result. */
+export interface PlatformApiKeyBulkDeleteResult {
+  deleted: number;
+}
+
+/** POST /admin/api-keys/refresh result: every enabled key was re-tested and the pool status is current. */
+export interface PlatformApiKeyRefreshResult {
+  tested: number;
+  ok: number;
+  failed: number;
+  settings: PlatformApiKeySettings;
 }

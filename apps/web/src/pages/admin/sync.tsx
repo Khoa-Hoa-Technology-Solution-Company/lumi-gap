@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth";
 import { useAdminStats } from "@/features/admin";
 import { useSyncOptions, useSyncRuns, useTriggerSync, useEmbedStatus, useTriggerEmbedding } from "@/features/admin/hooks/use-admin-sync";
-import type { ApiSyncRun } from "@/features/admin/api/admin.api";
+import { backlogTriggerMessage, type ApiSyncRun } from "@/features/admin/api/admin.api";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { AxiosError } from "axios";
@@ -73,8 +73,8 @@ export function AdminSyncPage() {
 
   const handleTriggerEmbed = () => {
     triggerEmbedMutation.mutate(undefined, {
-      onSuccess: () => {
-        toast.success("Embedding job queued successfully!");
+      onSuccess: (result) => {
+        toast.success(backlogTriggerMessage(result, { vi: "Tác vụ embedding", en: "Embedding run" }, false));
         refetchEmbedStatus();
       },
       onError: (err: any) => {
@@ -353,6 +353,11 @@ export function AdminSyncPage() {
             {embedStatus?.isEmbeddingActive ? "Embedding Active..." : "Trigger Embedding"}
           </Button>
         </div>
+        {!embedStatus?.isEmbeddingActive && embedStatus?.nextRunAt ? (
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            Next automatic run at {new Date(embedStatus.nextRunAt).toLocaleTimeString()} (retrying after a rate limit or continuing the backlog). Trigger Embedding starts it now.
+          </p>
+        ) : null}
 
               {isEmbedStatusLoading ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -537,7 +542,7 @@ export function AdminSyncPage() {
                     id="maxPages"
                     type="number"
                     min={1}
-                    max={50}
+                    max={200}
                     value={maxPages}
                     onChange={(e) => setMaxPages(parseInt(e.target.value) || 1)}
                     required

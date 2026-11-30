@@ -18,6 +18,8 @@ export interface EmbeddingRunResult {
   totalEmbedded: number;
   totalFailed: number;
   batches: number;
+  /** "paper-budget": the run stopped at its paper limit, so more papers are probably waiting. Absent: none left. */
+  stoppedBy?: "paper-budget";
 }
 
 export interface EmbeddingProvenance {
@@ -161,5 +163,5 @@ export async function runEmbedding(job: RunEmbeddingJob = {}): Promise<Embedding
   });
   logger.info({ totalEmbedded, totalFailed, batches }, "embedding run completed");
 
-  return { totalEmbedded, totalFailed, batches };
+  return { totalEmbedded, totalFailed, batches, ...(totalEmbedded + totalFailed >= maxPapers ? { stoppedBy: "paper-budget" as const } : {}) };
 }

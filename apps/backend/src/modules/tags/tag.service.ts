@@ -1,5 +1,5 @@
 import type {
-  Tag, TagDetail, TagPreview, TagRule, TagRuleEffect, TagRuleKind, TagStatus, TaxonomyLevel,
+  Tag, TagDetail, TagFromTaxonomyResult, TagPreview, TagRule, TagRuleEffect, TagRuleKind, TagStatus, TaxonomyLevel,
 } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { Prisma } from "../../generated/prisma/client.js";
@@ -231,6 +231,72 @@ export const tagService = {
       if (isUniqueViolation(error)) throw AppError.conflict("A tag with this slug already exists", { slug });
       throw error;
     }
+  },
+
+  /**
+   * One tag per taxonomy node, named after the node, with a single include rule on it. A node that an active tag
+   * already includes, or whose name slug is taken, is skipped with the reason. Each created tag is applied by the
+   * tagging worker as usual. No LLM is involved.
+   */
+  async createFromTaxonomy(actorId: string | undefined, nodeIds: readonly string[]): Promise<TagFromTaxonomyResult> {
+    const prisma = getPrisma();
+    const ids = [...new Set(nodeIds)];
+    const [nodes, includeRules] = await Promise.all([
+      prisma.researchTopic.findMany({
+        where: { id: { in: ids } }, select: { id: true, topicName: true, level: true, description: true },
+      }),
+      prisma.tagRule.findMany({
+        where: { researchTopicId: { in: ids }, effect: "include" }, select: { tagId: true, researchTopicId: true },
+      }),
+    ]);
+    const activeTagIds = new Set((includeRules.length
+      ? await prisma.tag.findMany({
+        where: { id: { in: [...new Set(includeRules.map((r) => r.tagId))] }, status: "active" }, select: { id: true },
+      })
+      : []).map((t) => t.id));
+    const coveredBy = new Map<string, string>();
+    for (const rule of includeRules) {
+      if (rule.researchTopicId && activeTagIds.has(rule.tagId)) coveredBy.set(rule.researchTopicId, rule.tagId);
+    }
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+
+    const result: TagFromTaxonomyResult = { created: [], skipped: [] };
+    for (const nodeId of ids) {
+      const node = nodeById.get(nodeId);
+      if (!node) {
+        result.skipped.push({ nodeId, name: null, reason: "NOT_FOUND" });
+        continue;
+      }
+      const coveringTag = coveredBy.get(nodeId);
+      if (coveringTag) {
+        result.skipped.push({ nodeId, name: node.topicName, reason: "ALREADY_COVERED", tagId: coveringTag });
+        continue;
+      }
+      const slug = slugifyTag(node.topicName);
+      const taken = slug ? await prisma.tag.findUnique({ where: { slug }, select: { id: true } }) : null;
+      if (!slug || taken) {
+        result.skipped.push({ nodeId, name: node.topicName, reason: "SLUG_TAKEN", ...(taken ? { tagId: taken.id } : {}) });
+        continue;
+      }
+      try {
+        const created = await tagService.create(actorId, {
+          name: node.topicName.slice(0, 200),
+          slug,
+          description: node.description?.slice(0, 2000) ?? `Papers classified under the OpenAlex ${node.level} “${node.topicName}”.`,
+          rules: [{ ruleKind: "topic", researchTopicId: node.id, effect: "include" }],
+        });
+        const { rules: _rules, ...tag } = created;
+        result.created.push(tag);
+      } catch (error) {
+        // Another admin created the same slug in between.
+        if (error instanceof AppError && error.statusCode === 409) {
+          result.skipped.push({ nodeId, name: node.topicName, reason: "SLUG_TAKEN" });
+          continue;
+        }
+        throw error;
+      }
+    }
+    return result;
   },
 
   async get(id: string): Promise<TagDetail> {
