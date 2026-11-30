@@ -279,6 +279,10 @@ export const API_ROUTES = {
     tags: {
       root: "/admin/tags",
       applyAll: "/admin/tags/apply-all",
+      fromTaxonomy: "/admin/tags/from-taxonomy",
+      suggestions: "/admin/tags/suggestions",
+      suggestionsRefresh: "/admin/tags/suggestions/refresh",
+      suggestion: (id: string, action: "accept" | "merge" | "dismiss" | "restore") => `/admin/tags/suggestions/${id}/${action}`,
       tag: (id: string) => `/admin/tags/${id}`,
       rules: (id: string) => `/admin/tags/${id}/rules`,
       preview: (id: string) => `/admin/tags/${id}/preview`,

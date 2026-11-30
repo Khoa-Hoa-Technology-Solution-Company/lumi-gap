@@ -351,6 +351,14 @@ export const EnvSchema = z.object({
   TAG_EMBEDDING_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.82),
   TAG_EMBEDDING_MAX_PAPERS: z.coerce.number().int().min(1).default(300),
 
+  // Suggested tags (tagging worker, after each nightly run and on demand). Candidates are taxonomy topics, subfields and
+  // keywords inside the OpenAlex fields listed in TAG_SUGGEST_FIELD_IDS (comma-separated short ids; 17 = Computer
+  // Science) with at least TAG_SUGGEST_MIN_PAPERS active papers. At most TAG_SUGGEST_MAX stay pending at once.
+  TAG_SUGGEST_FIELD_IDS: z.string().trim().regex(/^\d+(\s*,\s*\d+)*$/, "Comma-separated OpenAlex field ids, e.g. 17").default("17")
+    .transform((value) => [...new Set(value.split(",").map((id) => id.trim()))]),
+  TAG_SUGGEST_MIN_PAPERS: z.coerce.number().int().min(1).default(30),
+  TAG_SUGGEST_MAX: z.coerce.number().int().min(1).max(200).default(20),
+
   // Daily topic watches (sync worker, on SYNC_CRON). One run imports at most TOPIC_WATCH_DAILY_MAX_PAPERS new papers
   // (never more than EMBED_MAX_PAPERS_PER_RUN, or the embedding backlog would only grow) and reads at most
   // SYNC_MAX_PAGES_PER_RUN pages, both shared across the enabled watches. A tracking window starts

@@ -1,7 +1,9 @@
 import type { Request, Response } from "express";
 import type {
-  AddTagPapersInput, CreateTagInput, ListTagPapersQuery, ListTagsQuery, ReplaceRulesInput, UpdateTagInput,
+  AcceptTagSuggestionInput, AddTagPapersInput, CreateTagInput, CreateTagsFromTaxonomyInput, ListTagPapersQuery,
+  ListTagSuggestionsQuery, ListTagsQuery, MergeTagSuggestionInput, ReplaceRulesInput, UpdateTagInput,
 } from "./dto/tag.schema.js";
+import { tagSuggestionService } from "./tag-suggestion.service.js";
 import { tagAssignmentService } from "./tag-assignment.service.js";
 import { tagService } from "./tag.service.js";
 
@@ -14,6 +16,35 @@ export const tagController = {
   async create(req: Request<unknown, unknown, CreateTagInput>, res: Response) {
     const data = await tagService.create(req.user?.sub, req.body);
     res.status(201).json({ success: true, data });
+  },
+
+  async createFromTaxonomy(req: Request<unknown, unknown, CreateTagsFromTaxonomyInput>, res: Response) {
+    const data = await tagService.createFromTaxonomy(req.user?.sub, req.body.nodeIds);
+    res.status(data.created.length ? 201 : 200).json({ success: true, data });
+  },
+
+  async listSuggestions(req: Request, res: Response) {
+    res.json({ success: true, data: await tagSuggestionService.list(req.query as unknown as ListTagSuggestionsQuery) });
+  },
+
+  async refreshSuggestions(_req: Request, res: Response) {
+    res.status(202).json({ success: true, data: await tagSuggestionService.enqueueGenerate() });
+  },
+
+  async acceptSuggestion(req: Request<{ id: string }, unknown, AcceptTagSuggestionInput>, res: Response) {
+    res.status(201).json({ success: true, data: await tagSuggestionService.accept(req.user?.sub, req.params.id, req.body) });
+  },
+
+  async mergeSuggestion(req: Request<{ id: string }, unknown, MergeTagSuggestionInput>, res: Response) {
+    res.json({ success: true, data: await tagSuggestionService.merge(req.user?.sub, req.params.id, req.body) });
+  },
+
+  async dismissSuggestion(req: Request<{ id: string }>, res: Response) {
+    res.json({ success: true, data: await tagSuggestionService.dismiss(req.user?.sub, req.params.id) });
+  },
+
+  async restoreSuggestion(req: Request<{ id: string }>, res: Response) {
+    res.json({ success: true, data: await tagSuggestionService.restore(req.params.id) });
   },
 
   async get(req: Request<{ id: string }>, res: Response) {

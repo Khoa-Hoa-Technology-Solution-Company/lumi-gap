@@ -28,6 +28,28 @@ export const CreateTagSchema = z.object({
 });
 export type CreateTagInput = z.infer<typeof CreateTagSchema>;
 
+/** Most taxonomy nodes one "Create tags" click may turn into tags. */
+export const MAX_TAGS_FROM_TAXONOMY = 50;
+
+export const CreateTagsFromTaxonomySchema = z.object({
+  nodeIds: z.array(catalogIdSchema).min(1).max(MAX_TAGS_FROM_TAXONOMY),
+}).strict();
+export type CreateTagsFromTaxonomyInput = z.infer<typeof CreateTagsFromTaxonomySchema>;
+
+export const ListTagSuggestionsQuerySchema = z.object({
+  status: z.enum(["pending", "accepted", "dismissed"]).default("pending"),
+});
+export type ListTagSuggestionsQuery = z.infer<typeof ListTagSuggestionsQuerySchema>;
+
+export const AcceptTagSuggestionSchema = z.object({
+  /** Overrides the suggested name. */
+  name: z.string().trim().min(1).max(200).optional(),
+}).strict().default({});
+export type AcceptTagSuggestionInput = z.infer<typeof AcceptTagSuggestionSchema>;
+
+export const MergeTagSuggestionSchema = z.object({ tagId: catalogIdSchema }).strict();
+export type MergeTagSuggestionInput = z.infer<typeof MergeTagSuggestionSchema>;
+
 export const UpdateTagSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().max(2000).nullable().optional(),

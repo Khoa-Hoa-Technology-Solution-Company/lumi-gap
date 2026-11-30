@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search, Tag as TagIcon, X } from "lucide-react";
 import type { TaxonomyLevel, TaxonomyNode, TaxonomyNodeStatus } from "@trend/shared-types";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import {
   TableMessageRow,
   TableSkeletonRows,
 } from "@/features/catalog/components/catalog-ui";
+import { CreateTagsFromNodesDialog, type SelectedNode } from "@/features/catalog/components/create-tags-from-nodes-dialog";
 import { NodeDetailSheet } from "@/features/catalog/components/node-detail-sheet";
 import { TaxonomySyncCard } from "@/features/catalog/components/taxonomy-sync-card";
 import { useTaxonomyNodes, useTaxonomyStats } from "@/features/catalog/hooks/use-taxonomy";
@@ -36,6 +37,8 @@ const LEVEL_TAB_LABELS: Record<TaxonomyLevel, string> = {
   topic: "Topics",
 };
 type Sort = "paperCount" | "worksCount" | "name";
+/** Same cap as the API (MAX_TAGS_FROM_TAXONOMY). */
+const MAX_SELECTED = 50;
 
 export function AdminTaxonomyPage() {
   const { t } = useI18n();
@@ -49,6 +52,18 @@ export function AdminTaxonomyPage() {
   const [sort, setSort] = useState<Sort>("paperCount");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string>();
+  // Nodes ticked for "Create tags"; kept across pages, levels and filters until cleared.
+  const [picked, setPicked] = useState<Map<string, SelectedNode>>(() => new Map());
+  const [createTagsOpen, setCreateTagsOpen] = useState(false);
+
+  function togglePicked(node: TaxonomyNode, on: boolean) {
+    setPicked((current) => {
+      const next = new Map(current);
+      if (on && next.size < MAX_SELECTED) next.set(node.id, { id: node.id, name: node.name, level: node.level, paperCount: node.paperCount });
+      if (!on) next.delete(node.id);
+      return next;
+    });
+  }
 
   useEffect(() => setPage(1), [level, parent?.id, q, status, sort]);
 
@@ -77,6 +92,19 @@ export function AdminTaxonomyPage() {
 
   const s = stats.data;
   const rows = nodes.data?.data;
+  const pageAllPicked = Boolean(rows?.length) && rows!.every((node) => picked.has(node.id));
+  const pageSomePicked = Boolean(rows?.some((node) => picked.has(node.id)));
+
+  function togglePage(on: boolean) {
+    setPicked((current) => {
+      const next = new Map(current);
+      for (const node of rows ?? []) {
+        if (on && next.size < MAX_SELECTED) next.set(node.id, { id: node.id, name: node.name, level: node.level, paperCount: node.paperCount });
+        if (!on) next.delete(node.id);
+      }
+      return next;
+    });
+  }
 
   return (
     <main className="space-y-6">
@@ -190,6 +218,22 @@ export function AdminTaxonomyPage() {
           </div>
         </div>
 
+        {picked.size ? (
+          <div className="flex flex-wrap items-center gap-2 border-b bg-blue-50/60 px-4 py-2 text-sm dark:bg-blue-950/30" role="region" aria-label={t("Selected nodes")}>
+            <span className="font-medium">{t("{{count}} selected", { count: picked.size })}</span>
+            {picked.size >= MAX_SELECTED ? (
+              <span className="text-xs text-muted-foreground">{t("At most {{count}} at a time", { count: MAX_SELECTED })}</span>
+            ) : null}
+            <div className="ml-auto flex gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setPicked(new Map())}>{t("Clear")}</Button>
+              <Button size="sm" onClick={() => setCreateTagsOpen(true)}>
+                <TagIcon className="h-4 w-4" />
+                {t("Create tags from selected")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {nodes.isError ? (
           <ErrorState onRetry={() => nodes.refetch()} />
         ) : (
@@ -197,6 +241,16 @@ export function AdminTaxonomyPage() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-blue-600"
+                      aria-label={t("Select all on this page")}
+                      checked={pageAllPicked}
+                      ref={(element) => { if (element) element.indeterminate = pageSomePicked && !pageAllPicked; }}
+                      onChange={(event) => togglePage(event.target.checked)}
+                    />
+                  </TableHead>
                   <TableHead>{t("Name")}</TableHead>
                   <TableHead>{t("Level")}</TableHead>
                   <TableHead className="text-right">{t("Local papers")}</TableHead>
@@ -207,7 +261,7 @@ export function AdminTaxonomyPage() {
               </TableHeader>
               <TableBody>
                 {nodes.isLoading ? (
-                  <TableSkeletonRows columns={6} />
+                  <TableSkeletonRows columns={7} />
                 ) : rows?.length ? (
                   rows.map((node) => (
                     <TableRow
@@ -217,6 +271,16 @@ export function AdminTaxonomyPage() {
                       onClick={() => setSelectedId(node.id)}
                       onKeyDown={(event) => { if (event.key === "Enter") setSelectedId(node.id); }}
                     >
+                      <TableCell onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-blue-600"
+                          aria-label={t("Select {{name}}", { name: node.name })}
+                          checked={picked.has(node.id)}
+                          disabled={!picked.has(node.id) && picked.size >= MAX_SELECTED}
+                          onChange={(event) => togglePicked(node, event.target.checked)}
+                        />
+                      </TableCell>
                       <TableCell className="max-w-[320px]">
                         <div className="font-medium">{node.name}</div>
                         {node.childCount > 0 ? (
@@ -231,7 +295,7 @@ export function AdminTaxonomyPage() {
                     </TableRow>
                   ))
                 ) : (
-                  <TableMessageRow columns={6}>
+                  <TableMessageRow columns={7}>
                     {t("No {{level}} match the current filters.", { level: t(LEVEL_TAB_LABELS[level]).toLowerCase() })}
                   </TableMessageRow>
                 )}
@@ -242,6 +306,13 @@ export function AdminTaxonomyPage() {
 
         <PaginationBar meta={nodes.data?.meta} page={page} onPage={setPage} isFetching={nodes.isFetching} noun="nodes" />
       </section>
+
+      <CreateTagsFromNodesDialog
+        open={createTagsOpen}
+        nodes={[...picked.values()]}
+        onOpenChange={setCreateTagsOpen}
+        onCreated={() => setPicked(new Map())}
+      />
 
       <NodeDetailSheet
         nodeId={selectedId}

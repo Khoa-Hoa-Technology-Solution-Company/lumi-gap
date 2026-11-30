@@ -202,6 +202,9 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `TAG_EMBEDDING_MIN_SEED` | `EnvSchema` / backend | Default 10; rule/manual papers with an embedding needed before a tag is expanded by embedding |
 | `TAG_EMBEDDING_MIN_SIMILARITY` | `EnvSchema` / backend | Default 0.82 (0-1); cosine similarity to the tag centroid |
 | `TAG_EMBEDDING_MAX_PAPERS` | `EnvSchema` / backend | Default 300; most papers one tag gains from embedding expansion per run |
+| `TAG_SUGGEST_FIELD_IDS` | `EnvSchema` / backend | Default `17` (Computer Science); comma-separated OpenAlex field ids that suggested tags are drawn from |
+| `TAG_SUGGEST_MIN_PAPERS` | `EnvSchema` / backend | Default 30; fewest active papers a suggested tag must cover |
+| `TAG_SUGGEST_MAX` | `EnvSchema` / backend | Default 20; most suggested tags pending review at once |
 | `TOPIC_BACKFILL_SEARCH_ENABLED` | `EnvSchema` / backend | Default `true`; `false` hides the search hint and rejects user requests (admins can still start a backfill) |
 | `TOPIC_BACKFILL_THIN_MAX_PAPERS` | `EnvSchema` / backend | Default 30; an entry with fewer local papers counts as thin |
 | `TOPIC_BACKFILL_DEFAULT_NEW_PAPERS` | `EnvSchema` / backend | Default 100; new papers a run imports unless an admin sets another budget |

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { TagRuleInput } from "@trend/shared-types";
+import type { TagRuleInput, TagSuggestionStatus } from "@trend/shared-types";
 import {
   tagsApi,
   type CreateTagInput,
@@ -15,6 +15,7 @@ export const tagKeys = {
   detail: (id?: string) => ["admin", "tags", "detail", id] as const,
   preview: (id?: string) => ["admin", "tags", "preview", id] as const,
   papers: (id: string | undefined, params: TagPapersParams) => ["admin", "tags", "papers", id, params] as const,
+  suggestions: (status: TagSuggestionStatus) => ["admin", "tags", "suggestions", status] as const,
 };
 
 export function useAdminTags(params: TagListParams) {
@@ -93,6 +94,52 @@ export function useApplyTag() {
 export function useApplyAllTags() {
   const invalidate = useInvalidateTags();
   return useMutation({ mutationFn: () => tagsApi.applyAll(), onSuccess: invalidate });
+}
+
+/** One tag per selected taxonomy node (step 1 of tag automation: no LLM, admin-picked). */
+export function useCreateTagsFromTaxonomy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeIds: string[]) => tagsApi.createFromTaxonomy(nodeIds),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: tagKeys.all });
+      void qc.invalidateQueries({ queryKey: ["admin", "taxonomy"] });
+    },
+  });
+}
+
+export function useTagSuggestions(status: TagSuggestionStatus = "pending") {
+  return useQuery({ queryKey: tagKeys.suggestions(status), queryFn: () => tagsApi.suggestions(status) });
+}
+
+export function useRefreshTagSuggestions() {
+  return useMutation({ mutationFn: () => tagsApi.refreshSuggestions() });
+}
+
+export function useAcceptTagSuggestion() {
+  const invalidate = useInvalidateTags();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name?: string }) => tagsApi.acceptSuggestion(id, name),
+    onSuccess: invalidate,
+  });
+}
+
+export function useMergeTagSuggestion() {
+  const invalidate = useInvalidateTags();
+  return useMutation({
+    mutationFn: ({ id, tagId }: { id: string; tagId: string }) => tagsApi.mergeSuggestion(id, tagId),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDismissTagSuggestion() {
+  const invalidate = useInvalidateTags();
+  return useMutation({ mutationFn: (id: string) => tagsApi.dismissSuggestion(id), onSuccess: invalidate });
+}
+
+export function useRestoreTagSuggestion() {
+  const invalidate = useInvalidateTags();
+  return useMutation({ mutationFn: (id: string) => tagsApi.restoreSuggestion(id), onSuccess: invalidate });
 }
 
 export function useAddTagPapers() {

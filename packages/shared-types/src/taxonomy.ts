@@ -280,3 +280,52 @@ export interface TaxonomyStats {
   topDomains: Array<{ id: string; name: string; paperCount: number }>;
   topTopics: Array<{ id: string; name: string; paperCount: number }>;
 }
+
+/** Why one taxonomy node got no tag in POST /admin/tags/from-taxonomy. */
+export type TagFromTaxonomySkipReason = "NOT_FOUND" | "ALREADY_COVERED" | "SLUG_TAKEN";
+
+/** Body of POST /admin/tags/from-taxonomy: one tag per selected node, each with one include rule. */
+export interface TagFromTaxonomyResult {
+  created: Tag[];
+  skipped: Array<{ nodeId: string; name: string | null; reason: TagFromTaxonomySkipReason; tagId?: string }>;
+}
+
+export type TagSuggestionKind = "topic" | "subfield" | "keyword";
+export type TagSuggestionStatus = "pending" | "accepted" | "dismissed";
+
+/**
+ * A candidate tag found by the tagging worker: a taxonomy node or keyword with many local papers that no active tag
+ * covers. It changes nothing until an admin accepts it or merges it into an existing tag.
+ */
+export interface TagSuggestion {
+  id: string;
+  kind: TagSuggestionKind;
+  /** The taxonomy node (topic, subfield) or keyword the tag would include. */
+  targetId: string;
+  name: string;
+  status: TagSuggestionStatus;
+  /** Active in-scope papers under the target. */
+  paperCount: number;
+  /** Of those, papers that no active tag carries. */
+  uncoveredCount: number;
+  /** Papers published in the last two calendar years, and in the two years before. */
+  recentCount: number;
+  priorCount: number;
+  /** (recent - prior) / max(prior, 1); 1.8 means +180%. */
+  growthRate: number;
+  score: number;
+  /** Active tag that already holds the most of the target's papers, and the share it holds (0..1). */
+  overlapTag: { id: string; name: string } | null;
+  overlapShare: number | null;
+  createdTagId: string | null;
+  decidedAt: ISODateString | null;
+  updatedAt: ISODateString;
+}
+
+export interface TagSuggestionList {
+  suggestions: TagSuggestion[];
+  /** When the generator last wrote the queue; null before its first run. */
+  generatedAt: ISODateString | null;
+  /** The settings the generator ran with (TAG_SUGGEST_*). */
+  settings: { fieldIds: string[]; minPapers: number; max: number };
+}

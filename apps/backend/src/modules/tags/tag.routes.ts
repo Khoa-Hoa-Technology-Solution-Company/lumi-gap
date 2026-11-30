@@ -3,8 +3,9 @@ import { requireAuth, requireSystemRole } from "../../common/middleware/auth.js"
 import { validate } from "../../common/middleware/validate.js";
 import { CatalogIdParamsSchema } from "../taxonomy/dto/taxonomy.schema.js";
 import {
-  AddTagPapersSchema, CreateTagSchema, ListTagPapersQuerySchema, ListTagsQuerySchema, ReplaceRulesSchema,
-  TagPaperParamsSchema, UpdateTagSchema,
+  AcceptTagSuggestionSchema, AddTagPapersSchema, CreateTagSchema, CreateTagsFromTaxonomySchema, ListTagPapersQuerySchema,
+  ListTagSuggestionsQuerySchema, ListTagsQuerySchema, MergeTagSuggestionSchema, ReplaceRulesSchema, TagPaperParamsSchema,
+  UpdateTagSchema,
 } from "./dto/tag.schema.js";
 import { tagController } from "./tag.controller.js";
 
@@ -17,6 +18,24 @@ tagRouter.get("/", validate(ListTagsQuerySchema, "query"), tagController.list);
 tagRouter.post("/", validate(CreateTagSchema), tagController.create);
 // Declared before the /:id routes so "apply-all" is never captured as an id.
 tagRouter.post("/apply-all", tagController.applyAll);
+tagRouter.post("/from-taxonomy", validate(CreateTagsFromTaxonomySchema), tagController.createFromTaxonomy);
+// Suggested tags: candidates from the tagging worker. Nothing changes until one is accepted or merged.
+tagRouter.get("/suggestions", validate(ListTagSuggestionsQuerySchema, "query"), tagController.listSuggestions);
+tagRouter.post("/suggestions/refresh", tagController.refreshSuggestions);
+tagRouter.post(
+  "/suggestions/:id/accept",
+  validate(CatalogIdParamsSchema, "params"),
+  validate(AcceptTagSuggestionSchema),
+  tagController.acceptSuggestion,
+);
+tagRouter.post(
+  "/suggestions/:id/merge",
+  validate(CatalogIdParamsSchema, "params"),
+  validate(MergeTagSuggestionSchema),
+  tagController.mergeSuggestion,
+);
+tagRouter.post("/suggestions/:id/dismiss", validate(CatalogIdParamsSchema, "params"), tagController.dismissSuggestion);
+tagRouter.post("/suggestions/:id/restore", validate(CatalogIdParamsSchema, "params"), tagController.restoreSuggestion);
 tagRouter.get("/:id", validate(CatalogIdParamsSchema, "params"), tagController.get);
 tagRouter.patch("/:id", validate(CatalogIdParamsSchema, "params"), validate(UpdateTagSchema), tagController.update);
 tagRouter.put(

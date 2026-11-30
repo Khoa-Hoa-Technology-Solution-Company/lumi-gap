@@ -135,6 +135,43 @@ model Tag {
   @@map("tags")
 }
 
+/// A candidate tag found by the tagging worker (`suggest-tags`): a taxonomy node or keyword with many local papers
+/// that no active tag covers. It changes nothing until an admin accepts it (creates a tag) or merges it into a tag.
+/// Foreign keys (topic, keyword, tags, user) are declared in the SQL migration only.
+model TagSuggestion {
+  id              String    @id @default(uuid()) @db.Uuid
+  /// "topic:<uuid>" | "subfield:<uuid>" | "keyword:<uuid>": one row per target, so a dismissal is remembered.
+  targetKey       String    @unique @map("target_key") @db.VarChar(80)
+  /// topic | subfield | keyword
+  kind            String    @db.VarChar(16)
+  researchTopicId String?   @map("research_topic_id") @db.Uuid
+  keywordId       String?   @map("keyword_id") @db.Uuid
+  name            String    @db.VarChar(200)
+  /// pending | accepted | dismissed
+  status          String    @default("pending") @db.VarChar(16)
+  /// Active in-scope papers under the target.
+  paperCount      Int       @default(0) @map("paper_count")
+  /// Of those, papers no active tag carries.
+  uncoveredCount  Int       @default(0) @map("uncovered_count")
+  /// Papers published in the last two years, and in the two years before.
+  recentCount     Int       @default(0) @map("recent_count")
+  priorCount      Int       @default(0) @map("prior_count")
+  /// (recent - prior) / max(prior, 1)
+  growthRate      Float     @default(0) @map("growth_rate")
+  score           Float     @default(0)
+  /// Active tag sharing the most papers with the target, and the share of the target's papers it holds.
+  overlapTagId    String?   @map("overlap_tag_id") @db.Uuid
+  overlapShare    Float?    @map("overlap_share")
+  createdTagId    String?   @map("created_tag_id") @db.Uuid
+  decidedById     String?   @map("decided_by_id") @db.Uuid
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, score(sort: Desc)])
+  @@map("tag_suggestions")
+}
+
 /// A tag is the union of its include rules minus its exclude rules; each rule names one taxonomy node or one keyword.
 model TagRule {
   id              String   @id @default(uuid()) @db.Uuid
