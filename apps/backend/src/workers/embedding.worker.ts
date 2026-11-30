@@ -2,12 +2,13 @@ import { Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
 import { env } from "../config/env.js";
 import { connectPostgres, disconnectPostgres } from "../infrastructure/database/prisma.js";
-import { embeddingQueue, makeConnection, QUEUE_NAMES } from "../infrastructure/queue.js";
+import { EMBEDDING_BACKLOG_JOB, embeddingQueue, makeConnection, QUEUE_NAMES } from "../infrastructure/queue.js";
 import { collapseBacklogJobs } from "../infrastructure/queue-maintenance.js";
 import { logger } from "../infrastructure/logger.js";
 import { startWorkerHeartbeat } from "../infrastructure/worker-heartbeat.js";
 import { COMMUNITY_EMBEDDING_JOB, enqueueCommunityEmbedding, runCommunityEmbedding } from "../modules/communities/community-embedding.service.js";
-import { runEmbedding, type RunEmbeddingJob } from "../modules/embeddings/embedding.service.js";
+import { runEmbedding, type EmbeddingRunResult, type RunEmbeddingJob } from "../modules/embeddings/embedding.service.js";
+import { embeddingRetryDelayMs, shouldContinueEmbedding } from "../modules/embeddings/embedding-backlog.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -35,8 +36,23 @@ async function main() {
     { connection: makeConnection(), concurrency: 1 }, // one run at a time → respect Gemini rate limit
   );
 
-  worker.on("completed", (job) => logger.info({ jobId: job.id }, "embedding job completed"));
-  worker.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "embedding job failed"));
+  // Next runs are queued only once the finished job has released the deduplication id, so they are deduplicated too.
+  const queueBacklogRun = (name: string, delay: number) => void embeddingQueue
+    .add(name, {} satisfies RunEmbeddingJob, { ...EMBEDDING_BACKLOG_JOB, delay })
+    .catch((err) => logger.warn({ err }, "could not queue the next embedding run"));
+
+  worker.on("completed", (job, result: { papers?: EmbeddingRunResult } | undefined) => {
+    logger.info({ jobId: job.id }, "embedding job completed");
+    if (shouldContinueEmbedding(result)) queueBacklogRun("continue-embedding", 5_000);
+  });
+  worker.on("failed", (job, err) => {
+    logger.error({ jobId: job?.id, err }, "embedding job failed");
+    const delay = job ? embeddingRetryDelayMs(job, COMMUNITY_EMBEDDING_JOB) : null;
+    if (delay !== null) {
+      logger.warn({ jobId: job?.id, retryInMinutes: delay / 60_000 }, "embedding run failed after its retries; trying again later");
+      queueBacklogRun("retry-embedding", delay);
+    }
+  });
 
   await collapseBacklogJobs(embeddingQueue, (job) => job.name !== COMMUNITY_EMBEDDING_JOB)
     .catch((err) => logger.warn({ err }, "could not collapse duplicate embedding jobs"));

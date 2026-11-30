@@ -212,6 +212,10 @@ export const EnvSchema = z.object({
   EMBED_CRON: z.string().default("0 3 * * *"),
   EMBED_BATCH_SIZE: z.coerce.number().int().positive().default(100),
   EMBED_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(3000),
+  // A run that used its whole paper budget queues the next one at once, and a run that failed for good is retried
+  // after EMBED_RETRY_MINUTES, so the backlog drains without waiting for the daily EMBED_CRON or a manual trigger.
+  EMBED_CONTINUOUS: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
+  EMBED_RETRY_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 
   // F2 — structured paper knowledge extraction. Runs offline in a worker so
   // user-facing search/chat/report requests never wait on one-call-per-paper LLM work.

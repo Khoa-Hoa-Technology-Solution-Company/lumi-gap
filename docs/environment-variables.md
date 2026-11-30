@@ -114,6 +114,8 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `EMBED_CRON` | `EnvSchema` / backend | Default / optional (see template) |
 | `EMBED_BATCH_SIZE` | `EnvSchema` / backend | Default / optional (see template) |
 | `EMBED_MAX_PAPERS_PER_RUN` | `EnvSchema` / backend | Default / optional (see template) |
+| `EMBED_CONTINUOUS` | `EnvSchema` / embedding worker | Default `true`; a run that used its whole `EMBED_MAX_PAPERS_PER_RUN` queues the next one at once instead of waiting for `EMBED_CRON` |
+| `EMBED_RETRY_MINUTES` | `EnvSchema` / embedding worker | Default 15; a backlog run that failed after its retries (rate limit, quota, outage) is tried again after this many minutes |
 | `API_KEY_POOL_STRATEGY` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_EMBED_CONCURRENCY` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_CRON` | `EnvSchema` / backend | Default / optional (see template) |
