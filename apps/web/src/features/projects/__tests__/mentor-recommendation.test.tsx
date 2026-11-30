@@ -194,59 +194,20 @@ function buildAiPreparationPlan(
   fallbackReason?: string,
 ): ValidatedMentorAiExplanation {
   return {
-    summary: "Tập trung trao đổi về cách đánh giá bài toán LLM dựa trên công trình ACL Findings và xác nhận thêm phần Research Gap.",
+    kind: "NEED_EVIDENCE_ASSESSMENT",
+    summary: "",
     needNotes: [
-      {
-        needId: "need-llm",
-        note: "Có thể đề nghị phản hồi quy trình phân tích tài liệu dựa trên hướng NLP trong bài báo ACL Findings.",
-        evidenceIds: ["ev-pub-p-1"],
-      },
+      { needId: "need-llm", note: "Với dự án tổng hợp tài liệu của nhóm, truy xuất là tìm đoạn nguồn để kiểm tra câu trả lời LLM thay vì chỉ đọc bản tóm tắt tự động.", evidenceIds: ["ev-pub-p-1"], uncertainty: "Chưa có xác nhận hỗ trợ nhiệm vụ này từ giảng viên." },
+      { needId: "need-gap", note: "Với mục tiêu xác định Research Gap, nhóm cần đối chiếu nhiều bài để phân biệt hạn chế đơn lẻ và câu hỏi chưa được giải quyết.", evidenceIds: [], uncertainty: "Chưa có căn cứ trực tiếp về nhu cầu này, cần làm rõ phạm vi." },
     ],
-    discussionQuestions: [
-      "Thầy/cô có thể nhận xét khung đánh giá tài liệu bằng LLM ở giai đoạn đầu không?",
-      "Với phần xác định Research Gap chưa có căn cứ trực tiếp, nhóm nên chuẩn bị bảng tổng hợp nào để trao đổi?",
+    evidenceNotes: [
+      { evidenceId: "ev-pub-p-1", note: "Đoạn tóm tắt về truy xuất và tổng hợp tài liệu liên quan đến việc giữ nguồn dẫn cho câu trả lời của hệ thống nhóm.", uncertainty: "Đoạn trích chưa cho biết cách đánh giá độ chính xác của hệ thống nhóm." },
     ],
-    uncertainties: ["Nhóm chưa xác định phương pháp nghiên cứu."],
-    collaborationApproach: {
-      text: "Nên mở đầu bằng việc trình bày mục tiêu phân tích tài liệu LLM và hỏi rõ phạm vi có thể hỗ trợ ở phần Research Gap.",
-      needIds: ["need-llm", "need-gap"],
-      evidenceIds: ["ev-pub-p-1"],
-    },
-    proposedSupportRequests: [
-      {
-        needId: "need-llm",
-        requestedSupport: "Đề nghị góp ý khung đánh giá tổng hợp tài liệu bằng LLM cho bộ bài báo của nhóm.",
-        evidenceIds: ["ev-pub-p-1"],
-        requiresConfirmation: true,
-      },
-    ],
-    preparationItems: [
-      {
-        artifact: "Tóm tắt đề tài 1 trang kèm câu hỏi nghiên cứu",
-        purpose: "Giúp giảng viên đánh giá nhanh mức độ phù hợp với hướng nghiên cứu hiện tại.",
-        relatedNeedIds: ["need-llm"],
-      },
-      {
-        artifact: "Danh sách 5-8 bài báo gốc và tiêu chí đánh giá sơ bộ",
-        purpose: "Làm căn cứ trao đổi cụ thể cho nhu cầu phân tích tài liệu bằng LLM.",
-        relatedNeedIds: ["need-llm"],
-      },
-    ],
-    criticalQuestions: [
-      {
-        question: "Thầy/cô có thể hỗ trợ phần xác định Research Gap hay chỉ nên tập trung vào phân tích tài liệu LLM?",
-        reason: "Cần làm rõ nhu cầu chưa có căn cứ trực tiếp trước khi gửi lời mời chính thức.",
-        relatedNeedIds: ["need-gap"],
-        relatedUncertaintyCodes: ["PROJECT_METHODOLOGY_UNSPECIFIED"],
-      },
-    ],
-    invitationBrief: {
-      text: "Kính gửi thầy/cô, nhóm đang nghiên cứu bài toán phân tích tài liệu khoa học bằng LLM và mong được trao đổi về khả năng góp ý phương pháp đánh giá cũng như xác định Research Gap. Nhóm đã chuẩn bị bản tóm tắt 1 trang để trao đổi trước nếu thầy/cô thuận tiện.",
-      requiresUserReview: true,
-    },
+    discussionQuestions: [],
+    uncertainties: [],
     validated: true,
     source,
-    promptVersion: "mentor-prep-v2.0",
+    promptVersion: "mentor-assessment-v3.0",
     fallbackReason,
     contextHash: "ctx-hash-1",
     generatedAt: "2026-11-28T00:02:00.000Z",
@@ -618,7 +579,7 @@ describe("Mentor Decision Workspace UI", () => {
     expect(capBtn?.disabled).toBe(true);
   });
 
-  it("renders practical non-AI assessment, six-section AI assistance, candidate-switch clearing, and explicit draft handoff", async () => {
+  it("renders descriptive evidence beside inline AI, clears candidate results and preserves explicit invitations", async () => {
     const mentorA = buildRichMentor("mentor-a", "TS. Synthetic Lecturer A (Demo)");
     const mentorB = buildRichMentor("mentor-b", "TS. Synthetic Lecturer B (Demo)");
     const onInvite = vi.fn();
@@ -646,8 +607,8 @@ describe("Mentor Decision Workspace UI", () => {
     });
     await flush();
 
-    // Zero accordions, zero percentages
-    expect(document.querySelector('[role="dialog"] details')).toBeNull();
+    // Only original-source detail disclosure; no nested AI reports or percentages
+    expect(document.querySelector('[role="dialog"] details > summary')?.textContent).toBe("Xem căn cứ gốc");
     expect(document.body.textContent).not.toMatch(/\b\d{1,3}%\b/);
     // Evidence provenance & deduplicated source line (no "Phạm vi hỗ trợ khai báo (Phạm vi hỗ trợ khai báo)")
     expect(document.body.textContent).toContain("TS. Synthetic Lecturer A (Demo)");
@@ -667,7 +628,7 @@ describe("Mentor Decision Workspace UI", () => {
 
     // Trigger on-demand AI Discussion Preparation
     const prepBtn = Array.from(document.body.querySelectorAll("button")).find(b =>
-      b.textContent?.includes("Chuẩn bị trao đổi với AI"),
+      b.textContent?.includes("Phân tích bằng AI"),
     );
     expect(prepBtn).toBeTruthy();
     await act(async () => {
@@ -676,29 +637,23 @@ describe("Mentor Decision Workspace UI", () => {
     await flush();
 
     expect(mocks.explainMentor).toHaveBeenCalledWith("proj-test", "mentor-a", "vi");
-    expect(document.body.textContent).toContain("1. Vì sao có thể liên hệ");
-    expect(document.body.textContent).toContain("2. Việc cụ thể có thể đề nghị");
-    expect(document.body.textContent).toContain("3. Yêu cầu chưa có căn cứ rõ");
-    expect(document.body.textContent).toContain("4. Nhóm cần làm rõ và chuẩn bị");
-    expect(document.body.textContent).toContain("5. Hỏi giảng viên trước khi mời");
-    expect(document.body.textContent).toContain("6. Phạm vi hướng dẫn đề xuất");
-    expect(document.body.textContent).toContain("Tóm tắt đề tài 1 trang kèm câu hỏi nghiên cứu");
-    // Deterministic evidence remains visible alongside AI preparation
-    expect(document.body.textContent).toContain("Grounded Retrieval-Augmented LLMs for Scientific Synthesis");
-    // Invitation has NOT been triggered automatically
+    const needRow = document.querySelector('[data-assessment-need="need-llm"]')!;
+    expect(needRow.querySelector('[data-ai-need]')?.textContent).toContain("tìm đoạn nguồn để kiểm tra câu trả lời LLM");
+    expect(JSON.parse(needRow.querySelector('[data-ai-need]')!.getAttribute("data-ai-cites")!)).toEqual(["ev-pub-p-1"]);
+    expect(needRow.querySelector('[data-evidence-id="ev-pub-p-1"] a')?.getAttribute("href")).toBe("https://doi.org/10.9999/demo.a1");
+    expect(document.querySelector('[data-assessment-need="need-gap"] [data-ai-need]')?.textContent).toContain("phân biệt hạn chế đơn lẻ");
+    const publicationRow = document.querySelector('.mentor-assessment-publications [data-evidence-id="ev-pub-p-1"]')!;
+    expect(publicationRow.querySelector('[data-ai-evidence="ev-pub-p-1"]')?.textContent).toContain("giữ nguồn dẫn");
+    expect(publicationRow.textContent).toContain("Grounded Retrieval-Augmented LLMs for Scientific Synthesis");
+    expect(publicationRow.textContent).toContain("Liên kết qua định danh học thuật");
+    expect(publicationRow.querySelector('.mentor-assessment-excerpt')?.textContent).toBe("Information Retrieval and Large Language Models improve evidence synthesis.");
+    expect(document.querySelector('.mentor-assessment-ai-output')).toBeNull();
+    expect(document.body.textContent).not.toContain("1. Vì sao có thể liên hệ");
     expect(onInvite).not.toHaveBeenCalled();
-
-    // Explicit user click hands draft into invitation composer
-    const useDraftBtn = Array.from(document.body.querySelectorAll("button")).find(b =>
-      b.textContent?.includes("Dùng làm nháp lời mời"),
-    );
-    expect(useDraftBtn).toBeTruthy();
-    act(() => useDraftBtn?.click());
+    const invite = [...document.querySelectorAll('button')].find(button => button.textContent === "Mời giảng viên hướng dẫn");
+    act(() => invite?.click());
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onInvite).toHaveBeenCalledWith(
-      mentorA,
-      expect.stringContaining("Kính gửi thầy/cô, nhóm đang nghiên cứu"),
-    );
+    expect(onInvite).toHaveBeenCalledWith(mentorA);
 
     // Switching candidate clears previous AI output so candidate A's plan never bleeds into candidate B
     act(() => {
@@ -719,7 +674,7 @@ describe("Mentor Decision Workspace UI", () => {
     await flush();
 
     expect(document.body.textContent).toContain("TS. Synthetic Lecturer B (Demo)");
-    expect(document.body.textContent).not.toContain("Tóm tắt đề tài 1 trang kèm câu hỏi nghiên cứu");
+    expect(document.querySelector("[data-ai-need]")).toBeNull();
     expect(document.body.textContent).toContain("Câu hỏi gợi ý trao đổi trước khi mời");
   });
 
@@ -751,27 +706,28 @@ describe("Mentor Decision Workspace UI", () => {
     await flush();
 
     const prepBtn = Array.from(document.body.querySelectorAll("button")).find(b =>
-      b.textContent?.includes("Chuẩn bị trao đổi với AI"),
+      b.textContent?.includes("Phân tích bằng AI"),
     );
     await act(async () => {
       prepBtn?.click();
     });
     await flush();
 
-    expect(document.body.textContent).toContain("Kế hoạch chuẩn bị từ dữ liệu hệ thống");
-    expect(document.body.textContent).toContain("Đầu ra AI không vượt qua kiểm định căn cứ");
+    expect(document.body.textContent).toContain("Chưa thể hiển thị diễn giải AI");
+    expect(document.querySelector('[data-ai-need]')).toBeNull();
+    expect(document.body.textContent).not.toContain("Kế hoạch chuẩn bị từ dữ liệu hệ thống");
 
     // Next click fails — shows non-blocking warning while keeping evidence intact
     mocks.explainMentor.mockRejectedValueOnce(new Error("AI timeout"));
     const refreshBtn = Array.from(document.body.querySelectorAll("button")).find(b =>
-      b.textContent?.includes("Cập nhật kế hoạch trao đổi với AI"),
+      b.textContent?.includes("Phân tích bằng AI"),
     );
     await act(async () => {
       refreshBtn?.click();
     });
     await flush();
 
-    expect(document.body.textContent).toContain("Không thể tạo kế hoạch chuẩn bị bằng AI lúc này");
+    expect(document.body.textContent).toContain("Chưa thể hiển thị diễn giải AI");
     expect(document.body.textContent).toContain("Grounded Retrieval-Augmented LLMs for Scientific Synthesis");
   });
 
@@ -837,7 +793,7 @@ describe("Mentor Decision Workspace UI", () => {
     const model = buildMentorAssessment(mentor, detail, true);
     expect(model.opportunities.map(row => row.need.needId)).toEqual(["need-llm"]);
     expect(model.unresolved.map(row => row.need.needId)).toEqual(["need-gap"]);
-    expect(model.headline).toContain("Một số nhu cầu thiết yếu vẫn cần làm rõ");
+    expect(model.headline).toContain("Một số nhu cầu thiết yếu vẫn chưa có căn cứ trực tiếp");
     expect(model.rows.flatMap(row => row.terms)).not.toContain("Quantum Computing");
     expect(model.rows.flatMap(row => row.tasks).some(task => task.stage === "Viết bản thảo")).toBe(false);
   });
@@ -876,6 +832,7 @@ describe("Mentor Decision Workspace UI", () => {
     const detail = buildRichEvidence(mentor);
     detail.evidenceItems = [{ id: "declared", source: "PROFILE_DECLARATION", label: term, detail: term, relatedNeedIds: ["need-llm"] }];
     detail.publications = [];
+    mentor.recommendation!.needs[0]!.evidenceIds = ["declared"];
     const row = buildMentorAssessment(mentor, detail, true).opportunities[0]!;
     expect(row.tasks.some(task => task.stage === stage && task.text.startsWith("Có thể đề nghị"))).toBe(true);
     expect(row.definitions.length).toBeGreaterThan(0);
@@ -890,12 +847,17 @@ describe("Mentor Decision Workspace UI", () => {
       { id: "shared", source: "PROFILE_DECLARATION", label: "Systematic Review", detail: "Systematic Review", relatedNeedIds: ["need-llm", "need-gap"] },
       { id: "shared-alias", source: "PROFILE_DECLARATION", label: "systematic literature review", detail: "systematic literature review", relatedNeedIds: ["need-llm"] },
     ];
+    if (detail.evidenceItems) for (const need of detail.recommendation?.needs ?? []) {
+      need.evidenceIds = detail.evidenceItems.filter(ev => ev.relatedNeedIds.includes(need.needId)).map(ev => ev.id);
+    }
     mocks.mentorEvidence.mockResolvedValue(detail);
     act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
     await flush();
-    expect(document.querySelectorAll('.mentor-assessment-sources > li')).toHaveLength(1);
+    const firstNeed = document.querySelector('[data-assessment-need="need-llm"]')!;
+    expect(firstNeed.querySelectorAll('.mentor-assessment-need-evidence > li')).toHaveLength(1);
+    expect(JSON.parse(firstNeed.querySelector('[data-evidence-ids]')!.getAttribute('data-evidence-ids')!)).toEqual(['shared', 'shared-alias']);
     expect(document.querySelector('[data-essential-relevance]')?.textContent).toBe("Systematic Review");
-    expect(document.querySelectorAll('.mentor-assessment-definitions li')).toHaveLength(1);
+    expect(firstNeed.querySelector('.mentor-assessment-request')?.textContent).toContain('Tổng quan tài liệu');
     expect(document.body.textContent).toContain("Thiếu dữ liệu công bố không phản ánh năng lực");
     expect(mocks.explainMentor).not.toHaveBeenCalled();
   });
@@ -908,6 +870,9 @@ describe("Mentor Decision Workspace UI", () => {
     detail.evidenceItems![0]!.scope = "TITLE";
     detail.evidenceItems![0]!.source = "PUBLICATION_TITLE";
     detail.evidenceItems![0]!.attribution = "UNCERTAIN_ATTRIBUTION";
+    if (detail.evidenceItems) for (const need of detail.recommendation?.needs ?? []) {
+      need.evidenceIds = detail.evidenceItems.filter(ev => ev.relatedNeedIds.includes(need.needId)).map(ev => ev.id);
+    }
     mocks.mentorEvidence.mockResolvedValue(detail);
     act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
     await flush();
@@ -923,10 +888,238 @@ describe("Mentor Decision Workspace UI", () => {
     act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} canInvite onInvite={vi.fn()} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
     // Query retry policy in this harness is disabled.
     await flush();
-    expect(document.querySelector('.mentor-assessment-intro')).toBeNull();
-    expect(document.querySelector('.mentor-assessment-ai')).toBeNull();
+    expect(document.querySelector('.mentor-assessment-grid')).toBeNull();
+    expect(document.querySelector('.mentor-assessment-side')).toBeNull();
     expect(document.body.textContent).not.toContain("Phân tích tài liệu khoa học bằng LLM");
     expect([...document.querySelectorAll('button')].some(button => button.textContent === "Mời giảng viên hướng dẫn")).toBe(false);
+  });
+
+  it("clears inline AI when project context, needs or evidence change and ignores a late response", async () => {
+    const mentor = buildRichMentor();
+    const detail = { ...buildRichEvidence(mentor), assessmentContextHash: "ctx-hash-1" };
+    mocks.mentorEvidence.mockResolvedValue(detail);
+    mocks.explainMentor.mockResolvedValueOnce(buildAiPreparationPlan());
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    const analyze = () => [...document.querySelectorAll('button')].find(button => button.textContent === "Phân tích bằng AI")!;
+    await act(async () => analyze().click()); await flush();
+    expect(document.querySelector('[data-ai-need]')).not.toBeNull();
+    const queryKey = ["academic-support", "user-1", "mentor-evidence", "proj-test", mentor._id, "vi"];
+    act(() => qc.setQueryData(queryKey, { ...detail, recommendation: { ...detail.recommendation!, generatedAt: "2026-11-29T12:00:00.000Z" } })); await flush();
+    expect(document.querySelector('[data-ai-need]')).not.toBeNull();
+    const changed = { ...detail, assessmentContextHash: "ctx-hash-2", assessmentContext: { title: "Changed project", stage: "DISCOVERY", researchContext: "Different objective", needs: [] } };
+    act(() => qc.setQueryData(queryKey, changed)); await flush();
+    expect(document.querySelector('[data-ai-need]')).toBeNull();
+    expect(mocks.explainMentor).toHaveBeenCalledTimes(1);
+    let resolve!: (value: ValidatedMentorAiExplanation) => void;
+    mocks.explainMentor.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    await act(async () => analyze().click());
+    act(() => qc.setQueryData(queryKey, { ...changed, assessmentContextHash: "ctx-hash-3" }));
+    await act(async () => resolve({ ...buildAiPreparationPlan(), contextHash: "ctx-hash-2" })); await flush();
+    expect(document.querySelector('[data-ai-need]')).toBeNull();
+    expect(mocks.explainMentor).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a server result for newer evidence until the user requests analysis again", async () => {
+    const mentor = buildRichMentor();
+    const detail = { ...buildRichEvidence(mentor), assessmentContextHash: "ctx-old" };
+    mocks.mentorEvidence.mockResolvedValue(detail);
+    mocks.explainMentor.mockResolvedValue({ ...buildAiPreparationPlan(), contextHash: "ctx-new" });
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    const analyze = [...document.querySelectorAll('button')].find(button => button.textContent === "Phân tích bằng AI")!;
+    await act(async () => analyze.click()); await flush();
+    expect(document.querySelector('[data-ai-need]')).toBeNull();
+    expect(document.body.textContent).toContain("Dữ liệu đã thay đổi");
+    expect(mocks.explainMentor).toHaveBeenCalledTimes(1);
+    expect(mocks.mentorEvidence).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps useful original assessment when AI is disabled and never sends an invitation from AI output", async () => {
+    const mentor = buildRichMentor(), invite = vi.fn();
+    mocks.mentorEvidence.mockResolvedValue({ ...buildRichEvidence(mentor), canGenerateAiExplanation: false, aiExplanationDisabledReason: "Chính sách AI của dự án đang tắt." });
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} canInvite={false} onInvite={invite} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    expect(document.body.textContent).toContain("Chính sách AI của dự án đang tắt");
+    expect(document.querySelector('.mentor-assessment-request')).not.toBeNull();
+    expect([...document.querySelectorAll('button')].find(button => button.textContent === "Phân tích bằng AI")).toBeUndefined();
+    expect(document.body.textContent).toContain("Grounded Retrieval-Augmented LLMs for Scientific Synthesis");
+    expect(mocks.explainMentor).not.toHaveBeenCalled();
+    expect(invite).not.toHaveBeenCalled();
+  });
+
+  it("uses descriptive evidence names and provenance, with one AI action alongside project alignment", async () => {
+    const mentor = buildRichMentor();
+    mocks.mentorEvidence.mockResolvedValue({ ...buildRichEvidence(mentor), assessmentContext: { title: "Đối chiếu nguồn cho tổng hợp tài liệu", stage: "DISCOVERY", researchContext: "Scientific synthesis", needs: [] } });
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    const heading = document.querySelector('#assessment-alignment-heading')!;
+    expect(heading.parentElement?.querySelector('button')?.textContent).toBe("Phân tích bằng AI");
+    expect([...document.querySelectorAll('button')].filter(button => button.textContent === "Phân tích bằng AI")).toHaveLength(1);
+    expect(document.querySelector('.mentor-assessment-project-name')?.textContent).toContain("Đối chiếu nguồn");
+    const need = document.querySelector('[data-assessment-need="need-llm"]')!;
+    const original = need.querySelector('[data-evidence-id="ev-pub-p-1"]')!;
+    expect(original.querySelector('a')?.textContent).toBe("Grounded Retrieval-Augmented LLMs for Scientific Synthesis");
+    expect(original.querySelector('a')?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(original.textContent).toContain('Tóm tắt công trình');
+    expect(original.textContent).toContain('OpenAlex · 2025 · ACL Findings');
+    expect(original.textContent).toContain('Liên kết qua định danh học thuật');
+    expect(original.getAttribute('title')).toBeNull();
+    expect(document.querySelector('a[href^="#assessment-source-"]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\[\d+\]/);
+    expect(document.querySelectorAll('[role="tablist"]')).toHaveLength(0);
+    expect(document.querySelectorAll('details')).toHaveLength(2);
+    const grid = document.querySelector('.mentor-assessment-grid')!;
+    expect(grid.firstElementChild?.classList.contains('mentor-assessment-main')).toBe(true);
+    expect(grid.lastElementChild?.classList.contains('mentor-assessment-side')).toBe(true);
+    expect(grid.querySelector('.mentor-assessment-side [data-evidence-id="ev-pub-p-1"]')?.textContent).toContain('ACL Findings');
+    expect(mocks.explainMentor).not.toHaveBeenCalled();
+  });
+
+  it("keeps different sources separate and displays recorded mentoring activity without inventing experience", async () => {
+    const mentor = buildRichMentor();
+    const detail = buildRichEvidence(mentor);
+    detail.publications = [];
+    detail.evidenceItems = [
+      { id: 'declared-method', source: 'PROFILE_DECLARATION', label: 'Systematic Review', detail: 'Systematic Review', relatedNeedIds: ['need-llm'] },
+      { id: 'confirmed-method', source: 'LECTURER_CONFIRMED_SCOPE', label: 'Systematic Review', detail: 'Chỉ hỗ trợ góp ý tiêu chí chọn bài.', relatedNeedIds: ['need-llm'] },
+      { id: 'recorded-activity', source: 'PLATFORM_RECORDED_ACTIVITY', label: 'Phản hồi quy trình tổng quan tài liệu', detail: 'LumiGap ghi nhận phản hồi được chia sẻ.', relatedNeedIds: ['need-llm'] },
+    ];
+    mentor.recommendation!.needs[0]!.relationship = 'LECTURER_CONFIRMED';
+    if (detail.evidenceItems) for (const need of detail.recommendation?.needs ?? []) {
+      need.evidenceIds = detail.evidenceItems.filter(ev => ev.relatedNeedIds.includes(need.needId)).map(ev => ev.id);
+    }
+    mocks.mentorEvidence.mockResolvedValue(detail);
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    const need = document.querySelector('[data-assessment-need="need-llm"]')!;
+    expect(need.getAttribute('data-status')).toBe('confirmed');
+    expect(need.querySelector('[data-evidence-id="declared-method"]')?.getAttribute('data-source')).toBe('PROFILE_DECLARATION');
+    expect(need.querySelector('[data-evidence-id="confirmed-method"]')?.textContent).toContain('Chỉ hỗ trợ góp ý tiêu chí chọn bài.');
+    expect(document.querySelector('.mentor-assessment-activity')?.textContent).toContain('LumiGap ghi nhận phản hồi được chia sẻ.');
+    expect(document.querySelector('[data-assessment-need="need-gap"]')?.getAttribute('data-status')).toBe('unresolved');
+    expect(document.body.textContent).not.toMatch(/kinh nghiệm (?:phong phú|dày dặn)|proven experience|\d+%/i);
+  });
+
+  it("makes missing publications, history, needs and working conditions explicit without negative competence claims", async () => {
+    const mentor = buildRichMentor();
+    const detail = buildRichEvidence(mentor);
+    detail.publications = []; detail.evidenceItems = [];
+    detail.recommendation = { ...mentor.recommendation!, needs: [] };
+    if (detail.evidenceItems) for (const need of detail.recommendation?.needs ?? []) {
+      need.evidenceIds = detail.evidenceItems.filter(ev => ev.relatedNeedIds.includes(need.needId)).map(ev => ev.id);
+    }
+    mocks.mentorEvidence.mockResolvedValue(detail);
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    expect(document.body.textContent).toContain('Chưa có nhu cầu nghiên cứu để đối chiếu.');
+    expect(document.body.textContent).toContain('Thiếu dữ liệu công bố không phản ánh năng lực');
+    expect(document.body.textContent).toContain('Chưa có lịch sử hướng dẫn được chia sẻ');
+    expect([...document.querySelectorAll('.mentor-assessment-conditions dd')].filter(el => el.textContent === 'Chưa chia sẻ')).toHaveLength(1);
+    expect(document.querySelector('[data-missing-schedule]')?.textContent).toBe('Lịch trao đổiChưa chia sẻ');
+    expect(document.querySelector('[data-ai-need]')).toBeNull();
+    expect(mocks.explainMentor).not.toHaveBeenCalled();
+  });
+
+  it.each(['ACCEPTING', 'CAPACITY_REACHED', 'NOT_ACCEPTING', 'PENDING_REQUEST', 'ACTIVE_MENTOR', 'COOLDOWN', 'UNVERIFIED'] as const)("preserves actual %s availability and invitation permissions in the redesigned layout", async state => {
+    const mentor = buildRichMentor();
+    mentor.recommendation!.eligibility.currentAvailability = state;
+    mentor.recommendation!.eligibility.canInvite = state === 'ACCEPTING';
+    mocks.mentorEvidence.mockResolvedValue(buildRichEvidence(mentor));
+    const invite = vi.fn();
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} canInvite onInvite={invite} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    expect(document.querySelector('.mentor-assessment-side .mentor-assessment-availability')?.getAttribute('data-state')).toBe(state);
+    expect([...document.querySelectorAll('button')].some(button => button.textContent === 'Mời giảng viên hướng dẫn')).toBe(state === 'ACCEPTING');
+    expect(invite).not.toHaveBeenCalled();
+  });
+
+  it("moves clarifications and questions after the research grid and lists only the missing schedule fields", async () => {
+    const mentor = { ...buildRichMentor(), expectedFrequency: 'WEEKLY' };
+    mocks.mentorEvidence.mockResolvedValue(buildRichEvidence(mentor));
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    expect(document.querySelector('.mentor-assessment-grid #assessment-clarify-heading')).toBeNull();
+    expect(document.querySelector('.mentor-assessment-grid #assessment-contact-heading')).toBeNull();
+    const followup = document.querySelector('.mentor-assessment-followup')!;
+    expect(followup.previousElementSibling?.classList.contains('mentor-assessment-grid')).toBe(true);
+    expect(followup.querySelector('#assessment-clarify-heading')).not.toBeNull();
+    expect(followup.querySelector('#assessment-contact-heading')).not.toBeNull();
+    expect(document.querySelector('[data-missing-schedule]')?.textContent).toBe('Chưa chia sẻThời gian đồng hành · Hình thức');
+    expect(document.querySelector('.mentor-assessment-conditions')?.textContent).toContain('Hàng tuần');
+    expect(document.querySelector('.mentor-assessment-side')?.getAttribute('data-sticky')).toBe('false');
+  });
+
+  it("highlights declared expertise once in its original evidence and removes redundant publication scope labels", async () => {
+    const mentor = buildRichMentor();
+    mocks.mentorEvidence.mockResolvedValue(buildRichEvidence(mentor));
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    const need = document.querySelector('[data-assessment-need="need-llm"]')!;
+    expect(need.querySelector('.mentor-assessment-expertise')?.textContent).not.toContain('Thiết kế thực nghiệm');
+    expect(need.querySelector('[data-evidence-id="ev-support-1"] mark')?.textContent).toBe('Thiết kế thực nghiệm');
+    expect(need.querySelector('[data-evidence-id="ev-pub-p-1"]')?.textContent).toContain('Tóm tắt công trình');
+    expect(need.querySelector('[data-evidence-id="ev-pub-p-1"]')?.textContent).not.toContain('Đối chiếu từ tóm tắt');
+    expect(need.querySelector('[data-evidence-id="ev-pub-p-1"]')?.getAttribute('data-scope')).toBe('ABSTRACT');
+  });
+
+  it("keeps the original broad declaration distinct from the research task and exposes its provenance progressively", async () => {
+    const mentor = buildRichMentor(), detail = buildRichEvidence(mentor);
+    mentor.expertiseAreas = ["Software Engineering"];
+    detail.recommendation!.needs = [{ ...detail.recommendation!.needs[0]!, needId: "question-se", needTitle: "Formulating research questions in Software Engineering", category: "RESEARCH_STAGE", relationship: "NEEDS_DISCUSSION", evidenceIds: ["source-se"], status: "SUGGESTED", source: "AI_SUGGESTED" }];
+    detail.evidenceItems = [{ id: "source-se", source: "PROFILE_DECLARATION", label: "Declared expertise in profile", detail: "Software Engineering", relatedNeedIds: ["question-se"], matches: [{ sourceValue: "Software Engineering", sourceField: "expertiseAreas", requirement: "Formulating research questions in Software Engineering", reason: "TERM_OVERLAP", specificity: "BROAD_DOMAIN" }] }];
+    detail.publications = [];
+    detail.assessmentContext = { title: "Software quality study", stage: "PLANNING", researchContext: "Draft a feasible question", needs: [{ id: "question-se", description: "Góp ý bản nháp câu hỏi và nguồn bằng chứng dự kiến.", status: "SUGGESTED", source: "AI_SUGGESTED", relatedTerms: ["Software Engineering"] }] };
+    mocks.mentorEvidence.mockResolvedValue(detail);
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    expect(document.querySelector('#assessment-alignment-heading')?.textContent).toBe("Phân tích sự phù hợp với dự án");
+    const row = document.querySelector('[data-assessment-need="question-se"]')!;
+    expect(row.getAttribute('data-status')).toBe('unresolved');
+    expect(row.textContent).toContain("Gợi ý chưa xác nhận");
+    expect(row.textContent).toContain("Có giao thoa lĩnh vực ở Software Engineering");
+    expect(row.querySelector('.mentor-assessment-request')?.textContent).toContain("Góp ý bản nháp câu hỏi");
+    expect(row.querySelector('.mentor-assessment-evidence-name')?.textContent).toBe("Software Engineering");
+    const disclosure = row.querySelector('details')!;
+    expect(disclosure.open).toBe(false);
+    act(() => (disclosure.querySelector('summary') as HTMLElement).click());
+    expect(disclosure.open).toBe(true);
+    expect(disclosure.querySelector('[data-original-field="expertiseAreas"] strong')?.textContent).toBe("Software Engineering");
+    expect(row.querySelector('[data-ai-need]')).toBeNull();
+    expect(mocks.explainMentor).not.toHaveBeenCalled();
+  });
+
+  it("integrates concise AI tasks, questions and provisional scope without nested AI explanation blocks", async () => {
+    const mentor = buildRichMentor(), detail = buildRichEvidence(mentor);
+    mocks.mentorEvidence.mockResolvedValue(detail);
+    const analysis = buildAiPreparationPlan();
+    analysis.summary = "Căn cứ truy xuất nguồn có thể giúp nhóm thảo luận cách kiểm tra bản tóm tắt; phạm vi hỗ trợ vẫn chưa xác nhận.";
+    analysis.needNotes[0]!.supportRequest = "Góp ý bảng đối chiếu câu trả lời và đoạn nguồn.";
+    analysis.discussionQuestions = ["Cách đối chiếu đoạn nguồn nào cần được nhóm chuẩn bị trước?", "Thầy/cô có thể góp ý cách ghi nhận câu trả lời thiếu nguồn không?"];
+    analysis.provisionalScope = "Trao đổi bảng đối chiếu nguồn, nếu giảng viên xác nhận phạm vi này.";
+    mocks.explainMentor.mockResolvedValue(analysis);
+    act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
+    await flush();
+    await act(async () => [...document.querySelectorAll('button')].find(button => button.textContent === "Phân tích bằng AI")!.click()); await flush();
+    expect(document.querySelector('.mentor-assessment-overview')?.textContent).toBe(analysis.summary);
+    expect(document.querySelector('[data-assessment-need="need-llm"] .mentor-assessment-request')?.textContent).toContain(analysis.needNotes[0]!.supportRequest);
+    expect(document.querySelector('#assessment-provisional-heading')?.parentElement?.textContent).toContain(analysis.provisionalScope);
+    expect(document.querySelector('.mentor-assessment-questions')?.textContent).toContain(analysis.discussionQuestions[0]);
+    expect(document.querySelectorAll('.mentor-assessment-ai-label')).toHaveLength(1);
+    expect(document.querySelector('[data-ai-need] [data-ai-evidence]')).toBeNull();
+    expect(document.querySelector('.mentor-assessment-need-evidence [data-ai-evidence]')).toBeNull();
+    expect(mocks.explainMentor).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a title-only match from inheriting another need's abstract label and excerpt", () => {
+    const mentor = buildRichMentor(), detail = buildRichEvidence(mentor);
+    const source = detail.evidenceItems![0]!;
+    source.needMatches = [{ needId: "need-llm", scope: "TITLE", matchedTerms: ["LLM"] }, { needId: "need-gap", scope: "ABSTRACT", matchedTerms: ["Research Gap"], excerpt: "Gap-specific abstract content" }];
+    const row = buildMentorAssessment(mentor, detail, true).rows[0]!;
+    expect(row.linked[0]?.source).toBe("PUBLICATION_TITLE");
+    expect(row.linked[0]?.scope).toBe("TITLE");
+    expect(row.linked[0]?.excerpt).toBeUndefined();
+    expect(row.terms).not.toContain("Research Gap");
   });
 
 });

@@ -566,7 +566,7 @@ export function InvitationDossierView({
             <span>F. Vai trò và quyền truy cập đề xuất</span>
           </div>
           <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-            {accessPreview.mentorRole === "UNASSIGNED" ? "Cố vấn (chưa phân vai)" : accessPreview.mentorRole === "SECONDARY" ? "Cố vấn phụ (Secondary)" : "Cố vấn chính (Primary)"}
+            {"Người hướng dẫn"}
           </span>
         </div>
 

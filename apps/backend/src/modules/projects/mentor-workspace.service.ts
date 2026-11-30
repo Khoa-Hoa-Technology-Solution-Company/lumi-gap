@@ -103,12 +103,34 @@ function workspaceSql(actorId: string) {
     WHERE d.category='MENTOR_QUESTION' AND d.target_kind='PLAN_REVISION'
       AND EXISTS (SELECT 1 FROM plan_shares share WHERE share.project_id=s.id AND share.relationship_id=s.relationship_id
         AND share.revision_id=d.target_id AND share.revoked_at IS NULL)
+    UNION ALL
+    SELECT 'GUIDANCE:'||f.id::text, f.id::text, 'MENTOR_QUESTION', event.details->'guidance'->>'title', f.body,
+      s.id::text, s.title, sender.full_name,
+      CASE WHEN f.status IN ('RESOLVED','REJECTED') THEN 'DONE'
+        WHEN COALESCE(reply.author_id,f.author_id)=${actorId}::uuid THEN 'WAITING' ELSE 'TODO' END,
+      'MEDIUM', 'DEFAULT'::text, NULL::timestamptz, GREATEST(f.created_at,COALESCE(reply.created_at,f.created_at),COALESCE(f.handled_at,f.created_at)),
+      (f.status NOT IN ('RESOLVED','REJECTED') AND COALESCE(reply.author_id,f.author_id)<>${actorId}::uuid AND s.status NOT IN ('ARCHIVED','COMPLETED')),
+      false, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text, NULL::text, true, NULL::text
+    FROM mentor_feedback f JOIN scope s ON s.access_id=f.access_id AND s.id=f.project_id
+    JOIN users sender ON sender.id=f.author_id
+    JOIN mentor_access_events event ON event.access_id=f.access_id AND event.project_id=s.id AND event.type='FEEDBACK_CREATED'
+      AND event.details->>'feedbackId'=f.id::text
+    LEFT JOIN LATERAL (SELECT child.author_id,child.created_at FROM mentor_feedback child
+      JOIN mentor_access_events child_event ON child_event.access_id=child.access_id AND child_event.project_id=child.project_id AND child_event.type='FEEDBACK_CREATED' AND child_event.details->>'feedbackId'=child.id::text
+      WHERE child.access_id=f.access_id AND child.project_id=s.id AND (child.reply_to_id=f.id OR child_event.details->>'guidanceRootId'=f.id::text)
+      ORDER BY child.created_at DESC,child.id DESC LIMIT 1) reply ON true
+    WHERE f.reply_to_id IS NULL AND 'MENTOR_CHAT'=ANY(s.permissions)
+      AND event.details->'guidance'->>'type' IN ('QUESTION','CHECK_IN','SUGGESTION')
+      AND (event.details->'guidance'->>'responseRequested'='true' OR event.details->'guidance'->>'type'='SUGGESTION')
+      AND (f.share_id IS NULL OR EXISTS (SELECT 1 FROM mentor_resource_shares shared WHERE shared.id=f.share_id AND shared.access_id=s.access_id AND shared.project_id=s.id AND shared.revoked_at IS NULL
+        AND (shared.kind='PAPER' AND (shared.access_mode='COMMENT' OR shared.access_mode IS NULL AND 'PAPERS_COMMENT'=ANY(s.permissions)) OR shared.kind<>'PAPER' AND CASE shared.kind WHEN 'PAPER' THEN 'PAPERS_VIEW' WHEN 'GAP' THEN 'GAPS_VIEW' WHEN 'TASK' THEN 'TASKS_VIEW' WHEN 'MILESTONE' THEN 'TASKS_VIEW' WHEN 'MANUSCRIPT' THEN 'MANUSCRIPTS_VIEW' WHEN 'SUBMISSION' THEN 'SUBMISSIONS_VIEW' WHEN 'CONTRIBUTION' THEN 'CONTRIBUTIONS_VIEW' WHEN 'OVERVIEW' THEN 'OVERVIEW_VIEW' END=ANY(s.permissions))))
   )`;
 }
 
-export function mentorWorkHref(row: Pick<WorkRow, "kind" | "sourceId" | "projectId" | "status" | "assignmentId"> & { resourceId?: string | null; accessIssue?: MentorWorkItem["accessIssue"] | null; canContactTeam?: boolean }) {
+export function mentorWorkHref(row: Pick<WorkRow, "kind" | "sourceId" | "projectId" | "status" | "assignmentId"> & { id?: string; resourceId?: string | null; accessIssue?: MentorWorkItem["accessIssue"] | null; canContactTeam?: boolean }) {
   if (row.accessIssue && row.canContactTeam) return `/projects/${row.projectId}?tab=chat&channel=mentors`;
   if (row.kind === "MANUSCRIPT_REVIEW" && row.resourceId) return `/reviews/mentor-entry/${row.resourceId}`;
+  if (row.kind === "MENTOR_QUESTION" && row.id?.startsWith("GUIDANCE:")) return `/projects/${row.projectId}?tab=chat&guidance=1&feedback=${row.sourceId}`;
   if (row.kind === "MENTOR_QUESTION") return `/projects/${row.projectId}?tab=tasks&discussion=${row.sourceId}`;
   if (row.kind !== "TASK") return row.assignmentId && row.status === "IN_PROGRESS"
     ? `/reviews/${row.assignmentId}` : `/review-requests/${row.sourceId}`;

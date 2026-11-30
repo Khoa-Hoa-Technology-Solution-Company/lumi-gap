@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SubmissionIntroductionView } from "@/features/submissions/components/submission-introduction-view";
 import { MentorManuscriptDialog } from "@/features/submissions/components/mentor-manuscript-dialog";
+import { MentorReviewScopeNote } from "@/features/submissions/components/mentor-review-scope";
 import { SubmissionDocumentViewer } from "@/features/submissions/components/submission-document-viewer";
 import {
   ReviewStatusBadge,
@@ -240,8 +241,9 @@ export function SubmissionDetailPage({
     !readOnly && !history.error && (visibleHistory?.canProvideFeedback ?? (data as { canProvideFeedback?: boolean }).canProvideFeedback ?? false);
 
   const effectiveProjectId = projectId ?? data.projectId;
-  const editManuscriptUrl = visibleHistory?.sourceManuscriptWritable && data.sourceManuscriptId && effectiveProjectId
-    ? `/projects/${encodeURIComponent(effectiveProjectId)}/manuscripts/${encodeURIComponent(data.sourceManuscriptId)}`
+  const sourceManuscriptId = visibleHistory?.sourceManuscriptId ?? data.sourceManuscriptId;
+  const editManuscriptUrl = visibleHistory?.sourceManuscriptWritable && sourceManuscriptId && effectiveProjectId
+    ? `/projects/${encodeURIComponent(effectiveProjectId)}/manuscripts/${encodeURIComponent(sourceManuscriptId)}`
     : undefined;
 
   const hasMentorFlow = Boolean(
@@ -394,7 +396,8 @@ export function SubmissionDetailPage({
           }}
           projectId={effectiveProjectId}
           submissionId={id}
-          manuscriptId={data.sourceManuscriptId ?? undefined}
+          manuscriptId={sourceManuscriptId ?? undefined}
+          initialReviewScope={visibleHistory?.versions?.find(version => version.id === visibleHistory.currentRevisionId)?.reviewScope}
           initialMentorId={mentorSendTargetId}
           onSentMeta={(meta) => {
             lastSentMetaRef.current = meta;
@@ -780,6 +783,8 @@ export function SubmissionDetailPage({
           </div>
         </div>
       )}
+
+      <MentorReviewScopeNote scope={currentVersion.reviewScope} />
 
       {/* Mobile & Narrow Tablet Tab Switcher (Bản thảo | Góp ý) */}
       <div

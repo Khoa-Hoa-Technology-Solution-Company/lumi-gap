@@ -10,9 +10,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { canLeaveWorkspace, WorkspaceHeading } from "./workspace-common";
-import { MentorAccessWorkspace } from "./mentor-access-workspace";
+import { canLeaveWorkspace, stageLabels, WorkspaceHeading } from "./workspace-common";
 import { ProjectDiscussionPanel } from "./project-discussion-panel";
+import { MentorAccessWorkspace } from "./mentor-access-workspace";
 import { ProjectSectionNav, type ProjectTab } from "./project-section-nav";
 import { ProjectHorizontalTabs } from "./project-horizontal-tabs";
 import { MentorProjectTasks } from "./mentor-project-tasks";
@@ -28,8 +28,11 @@ import "../workspace-coordination.css";
 import "@/pages/academics/mentor-project.css";
 
 const MENTOR_PROJECT_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
+  chat: "mentorGuidance.projectGuidance",
+  papers: "mentorGuidance.projectDocuments",
+  submissions: "mentorGuidance.projectReviews",
   tasks: "mentorWorkspace.myWork",
-  contributions: "mentorWorkspace.myContributions",
+  contributions: "mentorGuidance.projectContributions",
 };
 
 export function MentorProjectNav({
@@ -40,24 +43,16 @@ export function MentorProjectNav({
   horizontal?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
-  const active: ProjectTab =
-    params.get("tab") === "contributions"
-      ? "contributions"
-      : params.get("tab") === "chat"
-        ? "chat"
-        : params.get("tab") === "tasks"
-          ? "tasks"
-          : "overview";
-  const allowed: readonly ProjectTab[] = contributions
-    ? ["overview", "tasks", "chat", "contributions"]
-    : ["overview", "tasks", "chat"];
+  const active: ProjectTab = params.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["contributions", "chat", "papers", "submissions"].includes(params.get("tab") ?? "")
+    ? params.get("tab") as ProjectTab : "overview";
+  const allowed: readonly ProjectTab[] = contributions ? ["overview", "chat", "papers", "submissions", "contributions"] : ["overview", "chat", "papers", "submissions"];
 
   const handleChange = async (tab: ProjectTab) => {
     if (!(await canLeaveWorkspace())) return;
     const next = new URLSearchParams(params);
-    next.set("tab", tab);
+    next.set("tab", tab); next.delete("section"); if (next.get("view") === "resources") next.delete("view"); next.delete("feedback");
     if (tab === "contributions") next.delete("contributionTab");
-    if (tab === "chat") next.set("channel", "mentors");
+    if (tab === "chat") { next.set("channel", "mentors"); next.set("guidance", "1"); }
     else next.delete("channel");
     setParams(next);
   };
@@ -70,6 +65,8 @@ export function MentorProjectNav({
         memberCount={0}
         allowedTabs={allowed}
         labelOverrides={MENTOR_PROJECT_TAB_LABELS}
+        preserveTabOrder
+        showCounts={false}
         onChange={handleChange}
       />
     );
@@ -80,6 +77,8 @@ export function MentorProjectNav({
       paperCount={0}
       memberCount={0}
       allowedTabs={allowed}
+      labelOverrides={MENTOR_PROJECT_TAB_LABELS}
+      showCounts={false}
       onChange={handleChange}
     />
   );
@@ -117,24 +116,14 @@ export function MentorProjectWorkspace({
   const [selectedMember, setSelectedMember] = useState<MentorProjectTeamMember | null>(null);
 
   const href = (path: string) => (embedded ? mentorWorkspaceDestination(path) : path);
-  if (params.get("section") === "resources" || params.get("view") === "resources") {
-    return <MentorAccessWorkspace projectId={data.projectId} mentorView embedded />;
-  }
-
-  const activeTab: ProjectTab =
-    params.get("tab") === "contributions"
-      ? "contributions"
-      : params.get("tab") === "chat"
-        ? "chat"
-        : params.get("tab") === "tasks"
-          ? "tasks"
-          : "overview";
+  const activeTab: ProjectTab = params.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["contributions", "chat", "tasks", "papers", "submissions"].includes(params.get("tab") ?? "")
+    ? params.get("tab") as ProjectTab : "overview";
 
   const ownPolicy = data.policies.find(p => p.mentorId === data.viewerId && p.policy.effective);
   const contributionAccess = Boolean(ownPolicy?.policy.permissions.includes("CONTRIBUTIONS_VIEW"));
   const panelProps = (tab: ProjectTab) =>
     standalone && embedded
-      ? { role: "tabpanel" as const, id: `project-panel-${tab}`, "aria-labelledby": `project-content-tab-${tab}` }
+      ? { role: "tabpanel" as const, id: `project-panel-${tab}`, "aria-labelledby": `project-content-tab-${tab === "tasks" ? "overview" : tab}` }
       : {};
 
   const statuses: Record<string, { vi: string; en: string }> = {
@@ -157,7 +146,7 @@ export function MentorProjectWorkspace({
   const teamCount = data.basics?.team.length ?? 0;
 
   return (
-    <div className="project-workspace coord-mentor-page" data-no-i18n>
+    <div className="project-workspace coord-mentor-page" data-embedded={embedded ? "true" : undefined} data-no-i18n>
       <div className="project-page-width mentor-project-shell-inner">
         {/* Persistent Shared Project Header — compact, identical position & chrome across every tab */}
         <header className="mentor-project-context">
@@ -181,6 +170,7 @@ export function MentorProjectWorkspace({
                 teamCount > 0 ? (isVi ? `${teamCount} thành viên` : `${teamCount} members`) : null,
                 statusLabel,
                 data.basics?.researchField || null,
+                data.basics?.researchStage ? t(stageLabels[data.basics.researchStage as keyof typeof stageLabels] ?? data.basics.researchStage) : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -204,9 +194,16 @@ export function MentorProjectWorkspace({
           <MentorProjectNav contributions={contributionAccess} horizontal={embedded} />
         ) : null}
 
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline"><Link to={href(`/projects/${data.projectId}?tab=tasks`)}>{t("mentorWorkspace.myWork")}</Link></Button>
+          <Button asChild size="sm" variant="ghost"><Link to={href(`/projects/${data.projectId}?tab=papers&access=1`)}>{t("mentorGuidance.accessDetails")}</Link></Button>
+        </div>
+
         {/* Active Tab Content Region */}
         <div className="mentor-project-tab-body">
-          {activeTab === "contributions" ? (
+          {activeTab === "papers" ? <div {...panelProps("papers")}><MentorAccessWorkspace projectId={data.projectId} mentorView mode="documents" embedded hideMentorHeader /></div>
+          : activeTab === "submissions" ? <div {...panelProps("submissions")}><MentorAccessWorkspace projectId={data.projectId} mentorView mode="reviews" embedded hideMentorHeader /></div>
+          : activeTab === "contributions" ? (
             <div {...panelProps("contributions")} className="space-y-6">
               {params.get("contributionTab") === "declarations" && contributionAccess ? (
                 <>
@@ -261,11 +258,7 @@ export function MentorProjectWorkspace({
             </div>
           ) : activeTab === "chat" ? (
             <div {...panelProps("chat")} className="coord-discussions">
-              <WorkspaceHeading
-                title={isVi ? "Trò chuyện nhóm" : "Group chat"}
-                description={isVi ? "Trao đổi trực tiếp với nhóm nghiên cứu trong kênh cố vấn." : "Collaborate with the research team in the mentor channel."}
-              />
-              <ProjectDiscussionPanel projectId={data.projectId} paperCount={0} mentorView />
+              {params.has("channel") && !params.has("guidance") && !params.has("feedback") ? <><WorkspaceHeading title={isVi ? "Trò chuyện nhóm" : "Group chat"} /><ProjectDiscussionPanel projectId={data.projectId} paperCount={0} mentorView /></> : <MentorAccessWorkspace projectId={data.projectId} mentorView mode="guidance" embedded hideMentorHeader />}
             </div>
           ) : (
             <div className="space-y-6" {...panelProps("overview")}>
@@ -295,6 +288,8 @@ export function MentorProjectWorkspace({
                       </div>
                     ) : null}
                   </div>
+
+                  {Boolean(ownPolicy?.confirmedSupportNeeds?.length) && <p className="text-sm leading-6"><strong>{isVi ? "Phạm vi hỗ trợ đã được cố vấn xác nhận: " : "Lecturer-confirmed support scope: "}</strong>{ownPolicy!.confirmedSupportNeeds!.join("; ")}</p>}
 
                   {/* My Mentoring Relationship & Effective Permissions */}
                   {ownPolicy ? (
@@ -343,6 +338,8 @@ export function MentorProjectWorkspace({
                       ) : null}
                     </section>
                   ) : null}
+
+                  <MentorProjectTasks projectId={data.projectId} readOnly={data.readOnly} />
 
                   {/* Quick Collaboration Actions */}
                   <section className="mentor-project-collaboration" aria-label={isVi ? "Trao đổi với nhóm" : "Group collaboration"}>

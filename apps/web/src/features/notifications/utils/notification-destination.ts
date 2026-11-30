@@ -2,9 +2,13 @@ import type { NotificationItem } from "@trend/shared-types";
 import { getTopicTrendTarget } from "@/features/trends/trend-navigation";
 
 export function getNotificationDestination(
-  notification: Pick<NotificationItem, "type" | "targetKind" | "targetId"> & Partial<Pick<NotificationItem, "paperId" | "title" | "screeningRoundId" | "mentorshipRequestId" | "verificationRequestId" | "allocationRevisionId" | "workContributionId" | "contributionEvaluationId" | "manuscriptId" | "manuscriptSnapshotId" | "integrityRecordId" | "trendTopic" | "trendTopicId">>,
+  notification: Pick<NotificationItem, "type" | "targetKind" | "targetId"> & Partial<Pick<NotificationItem, "mentorAccessId" | "mentorFeedbackId" | "paperId" | "title" | "screeningRoundId" | "mentorshipRequestId" | "verificationRequestId" | "orcidRecoveryRequestId" | "allocationRevisionId" | "workContributionId" | "contributionEvaluationId" | "manuscriptId" | "manuscriptSnapshotId" | "integrityRecordId" | "trendTopic" | "trendTopicId">>,
   isAdmin: boolean,
 ): string | null {
+  if (notification.type.startsWith("ORCID_RECOVERY_")) {
+    if (notification.type === "ORCID_RECOVERY_REVIEW_REQUIRED" && isAdmin) return "/admin/orcid-recovery";
+    return `/profile?tab=academic${notification.orcidRecoveryRequestId ? `&orcidRecovery=${encodeURIComponent(notification.orcidRecoveryRequestId)}` : "&orcidRecovery=all"}`;
+  }
   if (notification.type.startsWith("MENTOR_ROLE_") && notification.targetKind === "project" && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=support`;
   if (notification.type.startsWith("MANUSCRIPT_ATTRIBUTION_") && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}/attribution/${encodeURIComponent(notification.manuscriptSnapshotId)}`;
   if (notification.type === "MANUSCRIPT_INTEGRITY_DECLARATION" && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId && notification.integrityRecordId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}/integrity?snapshot=${encodeURIComponent(notification.manuscriptSnapshotId)}&declaration=${encodeURIComponent(notification.integrityRecordId)}`;
@@ -27,6 +31,10 @@ export function getNotificationDestination(
   const verificationQuery = notification.verificationRequestId ? `?requestId=${encodeURIComponent(notification.verificationRequestId)}` : "";
   if (notification.type === "LECTURER_VERIFICATION_REVIEW_REQUESTED") return isAdmin ? `/admin/academic-verifications${verificationQuery}` : null;
   if (notification.type.startsWith("LECTURER_VERIFICATION_")) return `/settings/verification/lecturer${verificationQuery}`;
+  if (notification.type === "MENTOR_GUIDANCE_UPDATED" && notification.targetId && notification.mentorAccessId && notification.mentorFeedbackId) {
+    const query = new URLSearchParams({ tab: "chat", channel: "mentors", guidance: "1", mentorAccess: notification.mentorAccessId, feedback: notification.mentorFeedbackId });
+    return `/projects/${encodeURIComponent(notification.targetId)}?${query}`;
+  }
   if (notification.type === "MENTORSHIP_APPLICATION_UPDATE") return "/academic-support?view=outgoing";
   if (notification.type === "MENTORSHIP_APPLICANT_UPDATE" && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=support`;
   if (["MENTOR_RESOURCE_SHARED", "MENTOR_PAPER_REPLY"].includes(notification.type)) return `/mentor-workspace?view=resources${notification.targetId ? `&projectId=${encodeURIComponent(notification.targetId)}` : ""}${notification.paperId ? `&paper=${encodeURIComponent(notification.paperId)}` : ""}`;

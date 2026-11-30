@@ -20,13 +20,12 @@ import {
   FileText,
   Search,
   X,
-  Sparkles,
+  FileCheck2,
   ChevronRight,
   ChevronDown,
   FolderOpen,
   Info,
   GraduationCap,
-  FileCheck2,
   AtSign,
   User,
   Loader2,
@@ -663,7 +662,7 @@ type VerificationTab = "request" | "identity" | "decision";
 const TABS_CONFIG = [
   { id: "request" as const, label: "Yêu cầu & Minh chứng", enLabel: "Request & Evidence", icon: FileText, step: 1 },
   { id: "identity" as const, label: "Tài khoản & tư cách", enLabel: "Identity & credentials", icon: UserCheck, step: 2 },
-  { id: "decision" as const, label: "Quyết định & Lịch sử", enLabel: "Decision & History", icon: Sparkles, step: 3 },
+  { id: "decision" as const, label: "Quyết định & Lịch sử", enLabel: "Decision & History", icon: FileCheck2, step: 3 },
 ];
 
 function VerificationTabs({

@@ -1196,7 +1196,7 @@ export const authService = {
     const prisma = getPrisma();
     const user = await findUser(userId);
     if (!user) throw AppError.unauthorized();
-    if (!user.isActive || user.accountStatus !== "ACTIVE" || (!user.emailVerifiedAt && user.systemRole !== "ADMIN")) throw AppError.forbidden("Verify your email before completing onboarding");
+    if (!user.isActive || user.accountStatus !== "ACTIVE" || !user.emailVerifiedAt) throw AppError.forbidden("Verify your email before completing onboarding");
     const now = new Date();
     const researchInterests = cleanTags(input.researchInterests);
     const expertiseAreas = cleanTags(input.expertiseAreas ?? input.researchAreas);
@@ -1227,7 +1227,7 @@ export const authService = {
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
       const liveUser = await tx.user.findUnique({ where: { id: user.id } });
-      if (!liveUser?.isActive || liveUser.accountStatus !== "ACTIVE" || (!liveUser.emailVerifiedAt && liveUser.systemRole !== "ADMIN")) throw AppError.forbidden("An active account with verified email is required");
+      if (!liveUser?.isActive || liveUser.accountStatus !== "ACTIVE" || !liveUser.emailVerifiedAt) throw AppError.forbidden("An active account with verified email is required");
       let institution: { id: string; name: string; hostInstitution: boolean } | null = null;
       if (input.institutionId) {
         institution = await tx.institution.findFirst({ where: { id: input.institutionId, isActive: true, status: "ACTIVE" } });

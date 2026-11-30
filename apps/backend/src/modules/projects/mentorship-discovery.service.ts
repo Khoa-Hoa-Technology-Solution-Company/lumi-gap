@@ -28,7 +28,7 @@ function readSupportMeta(raw: unknown) {
   const types = readStringArray(obj.types) as ResearchSupportType[];
   const preferredTopics = readStringArray(obj.preferredTopics);
   const preferredTopicIds = readStringArray(obj.preferredTopicIds);
-  const preferredRoles = readStringArray(obj.preferredRoles).filter((r): r is "PRIMARY" | "SECONDARY" => r === "PRIMARY" || r === "SECONDARY");
+  const preferredRoles: ("PRIMARY" | "SECONDARY")[] = [];
   const expectedFrequency = typeof obj.expectedFrequency === "string" && obj.expectedFrequency.trim() ? obj.expectedFrequency.trim() : undefined;
   const expectedDuration = typeof obj.expectedDuration === "string" && obj.expectedDuration.trim() ? obj.expectedDuration.trim() : undefined;
   const communicationMode = typeof obj.communicationMode === "string" && obj.communicationMode.trim() ? obj.communicationMode.trim() : undefined;
@@ -342,7 +342,6 @@ export const mentorshipDiscoveryService = {
       Prisma.sql`p.deleted_at IS NULL AND p.mentorship_discovery='SEEKING_MENTOR' AND p.status NOT IN ('ARCHIVED','COMPLETED') AND p.owner_id<>${lecturer.id}::uuid`,
       Prisma.sql`(SELECT COUNT(*) FROM mentor_relationships m WHERE m.project_id=p.id AND m.status='ACTIVE')<${mentorshipPolicy.maxActiveMentors}`,
       Prisma.sql`NOT EXISTS(SELECT 1 FROM mentorship_applications app WHERE app.project_id=p.id AND app.lecturer_id=${lecturer.id}::uuid AND app.status IN ('APPLIED','SHORTLISTED','INVITED','ACCEPTED'))`,
-      Prisma.sql`NOT EXISTS(SELECT 1 FROM mentor_invitation_plans plan WHERE plan.project_id=p.id AND plan.status='ACTIVE' AND 'PRIMARY'=ANY(plan.closed_roles) AND 'SECONDARY'=ANY(plan.closed_roles))`,
       Prisma.sql`NOT EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=${lecturer.id}::uuid AND pm.status='ACTIVE')`,
       Prisma.sql`NOT EXISTS(SELECT 1 FROM mentor_relationships mr WHERE mr.project_id=p.id AND mr.mentor_user_id=${lecturer.id}::uuid AND mr.status='ACTIVE')`,
       Prisma.sql`EXISTS(SELECT 1 FROM users owner WHERE owner.id=p.owner_id AND owner.is_active AND owner.account_status='ACTIVE' AND owner.email_verified_at IS NOT NULL)`,
@@ -374,11 +373,9 @@ export const mentorshipDiscoveryService = {
     ], { isolationLevel: "RepeatableRead" });
     const idList = ids.map(r => r.id);
     if (!idList.length) return { items: [], meta: pageMeta(Number(count[0]?.total ?? 0), query) };
-    const [projects, activeRels, pendingReqs, activePlans] = await Promise.all([
+    const [projects, activeRels] = await Promise.all([
       db.project.findMany({ where: { id: { in: idList }, deletedAt: null, mentorshipDiscovery: "SEEKING_MENTOR", status: { notIn: ["ARCHIVED", "COMPLETED"] } } }),
       db.mentorRelationship.findMany({ where: { projectId: { in: idList }, status: "ACTIVE" }, select: { projectId: true, mentorRole: true } }),
-      db.mentorshipRequest.findMany({ where: { projectId: { in: idList }, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, select: { projectId: true, mentorRole: true } }),
-      db.mentorInvitationPlan.findMany({ where: { projectId: { in: idList }, status: "ACTIVE" }, select: { projectId: true, closedRoles: true } }),
     ]);
     const byId = new Map(projects.map(p => [p.id, p]));
     const teamCounts = await mentorshipTeamCounts(projects);
@@ -387,20 +384,7 @@ export const mentorshipDiscoveryService = {
       if (!p) return [];
       const profileData = parseMentorshipProfile(p.mentorshipProfile);
       const pActive = activeRels.filter(rel => rel.projectId === p.id);
-      const pPending = pendingReqs.filter(req => req.projectId === p.id);
-      const pClosed = new Set(activePlans.find(pl => pl.projectId === p.id)?.closedRoles ?? []);
-      const openNamed: MentorRole[] = [];
-      if (pActive.length < mentorshipPolicy.maxActiveMentors) {
-        const candidates: readonly ("PRIMARY" | "SECONDARY")[] =
-          profileData.recruitingRoles?.length ? profileData.recruitingRoles : ["PRIMARY", "SECONDARY"];
-        for (const role of candidates) {
-          const taken = pActive.some(rel => rel.mentorRole === role) || pPending.some(req => req.mentorRole === role) || pClosed.has(role);
-          if (!taken) openNamed.push(role);
-        }
-      }
-      const availableRoles: MentorRole[] = profileData.recruitingRoles?.length
-        ? openNamed
-        : (openNamed.length ? [...openNamed, "UNASSIGNED"] : (pActive.length < mentorshipPolicy.maxActiveMentors ? ["UNASSIGNED"] : []));
+      const availableRoles: MentorRole[] = pActive.length < mentorshipPolicy.maxActiveMentors ? ["UNASSIGNED"] : [];
       const hasProspectivePolicy = Boolean(
         profileData.prospectiveAccess && (!profileData.prospectiveAccess.expiresAt || new Date(profileData.prospectiveAccess.expiresAt) > new Date()),
       );
@@ -410,7 +394,6 @@ export const mentorshipDiscoveryService = {
         ...(hasProspectivePolicy ? { hasProspectiveAccessPolicy: true } : {}),
         ...(profileData.expectedDuration ? { expectedDuration: profileData.expectedDuration } : {}),
         ...(profileData.expectedFrequency ? { expectedFrequency: profileData.expectedFrequency } : {}),
-        ...(profileData.recruitingRoles?.length ? { recruitingRoles: profileData.recruitingRoles } : {}),
       }];
     });
     return { items, meta: pageMeta(Number(count[0]?.total ?? 0), query) };

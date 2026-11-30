@@ -52,7 +52,7 @@ function DiscussionChannels({ projectId, paperCount, ownerId, onAddPapers, mento
   ];
 
   return (
-    <div className="project-conversation">
+    <div className={`project-conversation${activeMode === "mentors" && params.get("guidance") === "1" ? " has-research-guidance" : ""}`}>
       <div className={`project-chat-channels${channels.length === 1 ? " sr-only" : ""}`} role="tablist" aria-label={t("Project discussion channels")}>
         {channels.map((channel, index) => {
           const Icon = channel.icon;

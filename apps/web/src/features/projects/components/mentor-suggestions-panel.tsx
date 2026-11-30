@@ -31,8 +31,7 @@ function formatViDate(value?: string) {
   return new Date(value).toLocaleDateString("vi-VN");
 }
 
-function roleLabel(role?: "UNASSIGNED" | "PRIMARY" | "SECONDARY") {
-  return role === "PRIMARY" ? "Cố vấn chính" : role === "SECONDARY" ? "Cố vấn phụ" : "Cố vấn";
+function roleLabel(_role?: "UNASSIGNED" | "PRIMARY" | "SECONDARY") { return "Mentor";
 }
 
 function toAvailableMentorStub(s: MentorSuggestion): AvailableMentor {

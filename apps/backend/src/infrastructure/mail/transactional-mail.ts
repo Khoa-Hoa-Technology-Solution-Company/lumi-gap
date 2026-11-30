@@ -20,7 +20,8 @@ export type MailEventCategory =
   | "project_invitation"
   | "mentorship"
   | "review"
-  | "contributions";
+  | "contributions"
+  | "orcid_recovery";
 
 export interface EmailAttachmentSpec {
   filename: string;

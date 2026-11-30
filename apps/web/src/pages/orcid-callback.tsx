@@ -1,8 +1,10 @@
+import { OrcidConflictResolution } from "@/features/academic-profile/components/orcid-conflict-resolution";
+import { orcidConflictFromError } from "@/features/academic-profile/orcid-recovery";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowRight, CheckCircle2, Download, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
-import type { AcademicIdentityLink } from "@trend/shared-types";
+import type { AcademicIdentityLink, OrcidOwnershipConflict } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/i18n";
@@ -19,6 +21,7 @@ export function OrcidCallbackPage() {
   const pending = useRef<{ state?: string; userId?: string; createdAt?: number } | null>();
   const request = useRef<{ userId: string; promise: ReturnType<typeof academicProfileApi.completeOrcid> }>();
   const [outcome, setOutcome] = useState<"pending" | "connected" | "cancelled" | "failed" | "duplicate">("pending");
+  const [conflict, setConflict] = useState<OrcidOwnershipConflict>();
   const [connectedIdentity, setConnectedIdentity] = useState<AcademicIdentityLink | null>(null);
 
   useEffect(() => {
@@ -72,7 +75,7 @@ export function OrcidCallbackPage() {
         }
       })
       .catch((err) => {
-        if (live) setOutcome(err?.response?.status === 409 ? "duplicate" : "failed");
+        if (live) { const found = orcidConflictFromError(err); setConflict(found); setOutcome(found ? "duplicate" : "failed"); }
       });
     return () => {
       live = false;
@@ -91,6 +94,8 @@ export function OrcidCallbackPage() {
   const orcidHref =
     connectedIdentity?.profileUrl ??
     (connectedIdentity?.identifier ? `https://orcid.org/${connectedIdentity.identifier}` : undefined);
+
+  if (outcome === "duplicate" && conflict) return <OrcidConflictResolution key={userId} conflict={conflict} />;
 
   return (
     <main className="mx-auto flex min-h-[65vh] max-w-lg flex-col justify-center px-4 py-8" data-no-i18n>

@@ -5,8 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useI18n } from "@/i18n";
 import { confirmationStore } from "@/services/confirmation";
 
-const titles = { leave: "Leave without saving?", delete: "Confirm deletion", approve: "Confirm approval", reject: "Confirm rejection", withdraw: "Withdraw submission?" };
-const actions = { leave: "Leave without saving", delete: "Delete", approve: "Approve", reject: "Reject", withdraw: "Withdraw submission" };
+const titles = { leave: "Leave without saving?", discard: "Discard unsaved changes?", hide: "Hide this column?", release: "Return paper to queue?", delete: "Confirm deletion", approve: "Confirm approval", reject: "Confirm rejection", withdraw: "Withdraw submission?" };
+const actions = { leave: "Leave without saving", discard: "Discard changes", hide: "Hide column", release: "Return to queue", delete: "Delete", approve: "Approve", reject: "Reject", withdraw: "Withdraw submission" };
 
 export function ConfirmationDialog() {
   const pending = useSyncExternalStore(confirmationStore.subscribe, confirmationStore.snapshot);
@@ -22,13 +22,13 @@ export function ConfirmationDialog() {
       onInteractOutside={event => event.preventDefault()}>
       {pending && <>
         <DialogHeader className="gap-3 text-left">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">{pending.kind === "leave" ? <FilePenLine size={20} /> : <AlertTriangle size={20} />}</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">{pending.kind === "leave" || pending.kind === "discard" ? <FilePenLine size={20} /> : <AlertTriangle size={20} />}</span>
           <DialogTitle className="text-xl leading-snug">{t(titles[pending.kind])}</DialogTitle>
           <DialogDescription className="text-sm leading-relaxed">{t(pending.description)}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:space-x-0">
-          <Button type="button" variant="outline" ref={cancelRef} onClick={() => confirmationStore.settle(false)}>{t(pending.kind === "leave" ? "Keep editing" : "Cancel")}</Button>
-          <Button type="button" variant={pending.kind === "delete" || pending.kind === "reject" ? "destructive" : "default"} onClick={() => confirmationStore.settle(true)}>{t(actions[pending.kind])}</Button>
+          <Button type="button" variant="outline" ref={cancelRef} onClick={() => confirmationStore.settle(false)}>{t(pending.kind === "leave" || pending.kind === "discard" ? "Keep editing" : "Cancel")}</Button>
+          <Button type="button" variant={pending.kind === "discard" || pending.kind === "delete" || pending.kind === "reject" ? "destructive" : "default"} onClick={() => confirmationStore.settle(true)}>{t(actions[pending.kind])}</Button>
         </DialogFooter>
       </>}
     </DialogContent>

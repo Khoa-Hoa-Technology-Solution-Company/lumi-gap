@@ -20,6 +20,7 @@ import {
   type PrimaryLiteratureTab,
 } from "../utils/literature-navigation";
 import "../project-research.css";
+import { ProjectMentorAction } from "./project-mentor-action";
 
 const PRIMARY_TABS: Array<{
   id: PrimaryLiteratureTab;
@@ -138,6 +139,7 @@ export function ResearchLiterature({
 
   return (
     <div className="research-workflow" data-no-i18n>
+      {!readOnly && <ProjectMentorAction projectId={projectId} />}
       {/* Unified 4-Tab Primary Navigation */}
       <div className="papers-workspace-nav-bar">
         <nav

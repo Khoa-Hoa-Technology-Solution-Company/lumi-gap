@@ -72,7 +72,7 @@ describe("mentorshipApplicationSchema (simplified support offer + legacy compati
     expect(() =>
       mentorshipApplicationSchema.parse({
         message: "A sufficiently long message describing mentoring support for the group.",
-        mentorRole: "UNASSIGNED",
+        mentorRole: "LEAD",
         idempotencyKey,
       }),
     ).toThrow();

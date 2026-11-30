@@ -436,6 +436,9 @@ export function webOrigin(): string {
 }
 
 export const authMailService = {
+  sendOrcidRecovery(email: string, subject: string, content: { text: string; html: string }) {
+    return sendTransactionalMail({ to: email, subject, ...content, event: "orcid_recovery", attachments: [LUMIGAP_LOGO_ATTACHMENT], maxAttempts: 1 });
+  },
   sendContributions(email: string, subject: string, content: { text: string; html: string }) {
     return sendTransactionalMail({
       to: email,

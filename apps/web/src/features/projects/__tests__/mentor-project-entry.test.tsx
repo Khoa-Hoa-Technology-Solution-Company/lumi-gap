@@ -24,6 +24,7 @@ async function tick() { await act(async () => { await new Promise(resolve => set
 async function mount(url = "/projects/project?tab=chat&channel=mentors") {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/projects" element={<ProjectsWorkspacePage />}><Route index element={<ProjectWorkspaceStart />} /><Route path=":id" element={<ProjectDetailPage />} /></Route></Routes></MemoryRouter></QueryClientProvider>));
   await tick(); await tick();
+  if (url.includes("tab=chat")) await vi.waitFor(() => expect(Boolean(host.querySelector(".mentor-access-workspace") || host.textContent?.includes("Project not found or you do not have access."))).toBe(true));
 }
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -47,8 +48,8 @@ it("opens the mentor conversation at the original project link despite member de
   await mount();
   expect(host.querySelector(".coord-heading h2")?.textContent).toBe("Trò chuyện nhóm");
   expect(host.textContent).toContain(data.title);
-  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("Research Conversations");
-  expect(host.querySelector('.project-conversation [role="tabpanel"] .mentor-message-chat')).not.toBeNull();
+  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("mentorGuidance.projectGuidance");
+  await vi.waitFor(() => expect(host.querySelector('.project-conversation [role="tabpanel"] .mentor-message-chat')).not.toBeNull());
   expect(host.querySelectorAll('.project-chat-channels [role="tab"]')).toHaveLength(1);
   expect(host.querySelector(".mentor-conversation-workspace ul")).toBeNull();
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("3 người tham gia"))!.click());
@@ -80,8 +81,8 @@ it("opens the mentor's own tasks at tab=tasks using the shared project navigatio
   await mount("/projects/project?tab=tasks&taskAssignee=another-user&taskMine=0");
   for (let attempt = 0; attempt < 10 && !host.textContent?.includes("Read my assigned manuscript"); attempt++) await tick();
   expect(host.querySelector("aside .coord-workspace-nav")).not.toBeNull();
-  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("Team tasks");
-  expect(host.querySelectorAll('aside [role="tab"]')).toHaveLength(3);
+  expect(host.querySelector('aside [aria-current="page"]')?.textContent).toContain("Overview");
+  expect(host.querySelectorAll('aside [role="tab"]')).toHaveLength(4);
   expect(host.textContent).toContain("mentorWorkspace.projectWork");
   expect(host.textContent).toContain("Read my assigned manuscript");
   expect(mocks.work).toHaveBeenCalledWith(expect.objectContaining({ projectId: "project", status: "ACTIONABLE" }));
@@ -146,7 +147,7 @@ it("removes mentor content and the composer after access revocation", async () =
 it("does not allow a chat composer without the existing chat permission", async () => {
   data.policies[0]!.policy.permissions = [];
   await mount();
+  await vi.waitFor(() => expect(host.textContent).toContain("Nhóm chưa cấp quyền chat"));
   expect(host.querySelector("textarea")).toBeNull();
-  expect(host.textContent).toContain("Nhóm chưa cấp quyền chat");
   expect(mocks.comment).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { confirmDiscardChanges } from "@/services/confirmation";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   TECHNICAL_SKILLS,
@@ -29,7 +30,6 @@ import {
   Plus,
   Share2,
   ShieldCheck,
-  Sparkles,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -152,6 +152,8 @@ export function AcademicProfileView({
   const [positionDialogOpen, setPositionDialogOpen] = useState(false);
   const [showVerificationStatus, setShowVerificationStatus] = useState(false);
   const positionPanel = useRef<HTMLDivElement>(null);
+  const editorDirty = useRef(false);
+  const onEditorDirtyChange = useCallback((dirty: boolean) => { editorDirty.current = dirty; }, []);
 
   const avatar = useAcademicAvatar(profile.avatarUrl);
   const cover = useAcademicCover(profile.coverUrl);
@@ -665,7 +667,7 @@ export function AcademicProfileView({
                 <ProfileSection
                   title={t("profileRedesign.expertiseTitle")}
                   subtitle={t("profileRedesign.expertiseSubtitle")}
-                  icon={Sparkles}
+                  icon={BookOpen}
                   action={owner ? <CompactEditLink label={t("Edit")} onClick={() => edit("research")} /> : undefined}
                 >
                   {hasResearch ? (
@@ -962,7 +964,7 @@ export function AcademicProfileView({
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <VerificationScopePill
                     label={t("profileRedesign.academic.scope.email")}
-                    status={profile.verificationStatuses?.email ?? "NOT_SUBMITTED"}
+                    status={profile.institutionalEmailVerification ? "VERIFIED" : "NOT_SUBMITTED"}
                     t={t}
                   />
                   <VerificationScopePill
@@ -979,7 +981,7 @@ export function AcademicProfileView({
                   ) : null}
                   <VerificationScopePill
                     label={t("profileRedesign.academic.scope.orcid")}
-                    status={profile.verificationStatuses?.orcid ?? "NOT_SUBMITTED"}
+                    status={identityPresentation.orcidStatus}
                     t={t}
                   />
                 </div>
@@ -1926,17 +1928,7 @@ export function AcademicProfileView({
                           <p className="truncate text-sm font-medium text-foreground">{proj.title}</p>
                           <p className="mt-0.5 text-muted-foreground">
                             {proj.researchField ? `${proj.researchField} · ` : ""}
-                            {proj.mentorRole === "PRIMARY"
-                              ? language === "vi"
-                                ? "Cố vấn chính"
-                                : "Primary mentor"
-                              : proj.mentorRole === "SECONDARY"
-                                ? language === "vi"
-                                  ? "Đồng hướng dẫn"
-                                  : "Co-mentor"
-                                : language === "vi"
-                                  ? "Cố vấn"
-                                  : "Mentor"}
+                            {language === "vi" ? "Người hướng dẫn" : "Mentor"}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1993,8 +1985,8 @@ export function AcademicProfileView({
         <>
           <Dialog
             open={Boolean(activeEdit)}
-            onOpenChange={open => {
-              if (!open) close();
+            onOpenChange={async open => {
+              if (!open && (!editorDirty.current || await confirmDiscardChanges())) close();
             }}
           >
             <DialogContent className="flex max-h-[88dvh] max-w-2xl flex-col overflow-hidden rounded-2xl">
@@ -2010,6 +2002,7 @@ export function AcademicProfileView({
                       section={activeEdit}
                       profile={editableProfile}
                       onClose={close}
+                      onDirtyChange={onEditorDirtyChange}
                       onOpenAvatar={() => setAvatarOpen(true)}
                     />
                   ) : null}
@@ -2150,7 +2143,7 @@ function VerificationScopePill({
   status: string;
   t: (key: string) => string;
 }) {
-  const verified = status === "VERIFIED";
+  const verified = status === "VERIFIED" || status === "ORCID_AUTHENTICATED";
   const pending = status === "PENDING";
   return (
     <div className="flex items-center justify-between gap-2 rounded-xl border border-border/75 bg-background px-3.5 py-2.5 text-xs">

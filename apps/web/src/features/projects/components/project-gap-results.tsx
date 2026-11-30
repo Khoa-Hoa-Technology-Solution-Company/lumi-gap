@@ -23,7 +23,7 @@ export function ProjectGapResults({
     <section className="gap-discovery-candidates" data-no-i18n aria-label={heading?.title ?? t("Research directions")}>
       <div className="gap-candidates-header">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-primary" />
+          <Compass className="h-5 w-5 text-primary" />
           <h3>{heading?.title ?? t("Research directions")}</h3>
         </div>
         <p className="research-help">
@@ -43,7 +43,7 @@ export function ProjectGapResults({
             <div className="gap-discovery-direction-meta">
               {gap.analysisMode === "DRAFT" && <span className="gap-origin-badge">Nháp · kết quả sơ bộ</span>}
               <span className="gap-origin-badge">
-                <Sparkles className="h-3 w-3 text-primary" />
+                {gap.origin === "AI_ASSISTED" ? <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" /> : null}
                 {gap.importedFrom ? (language === "vi" ? "Ý tưởng đã nhập · cần rà soát" : "Imported opportunity · needs review") : t(gap.origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate")}
               </span>
               <span className="gap-status-pill" data-status={gap.assessmentStatus ?? "PROPOSED"}>

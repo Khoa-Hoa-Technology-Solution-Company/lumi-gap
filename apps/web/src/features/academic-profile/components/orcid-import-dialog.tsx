@@ -13,7 +13,6 @@ import {
   GraduationCap,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -337,7 +336,7 @@ export function OrcidImportDialog({
                 <section className="space-y-2.5 rounded-xl border border-border/80 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="flex items-center gap-2 text-sm font-semibold">
-                      <Sparkles className="h-4 w-4 text-primary" />
+                      <BookOpen className="h-4 w-4 text-primary" />
                       <span>
                         {isVi
                           ? `Công trình khoa học (${selectedWorks.size}/${preview.works.length})`

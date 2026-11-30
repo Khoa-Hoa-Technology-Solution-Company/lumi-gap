@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  Sparkles,
+  Compass,
   XCircle,
   Filter,
   Search,
@@ -567,7 +567,7 @@ export function ResearchGapsPage() {
       {/* Empty State when no results match filter */}
       {processedGaps.length === 0 && !isLoading && !isError && (
         <div className="bg-slate-50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-800 p-12 rounded-2xl text-center space-y-3">
-          <Sparkles className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-2 opacity-50" />
+          <Compass className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-2 opacity-50" />
           <h3 className="text-slate-900 dark:text-white font-bold text-base">
             {showShortlistedOnly
               ? t("Your shortlist is empty")

@@ -1,3 +1,4 @@
+import { deliverOrcidRecoveryEmail } from "../modules/academic-profiles/orcid-recovery-delivery.js";
 import { maintainScreeningCases } from "../modules/projects/screening-case-maintenance.js";
 import { Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
@@ -57,7 +58,9 @@ async function sendPush(notificationId: string): Promise<void> {
   }
   if (notification.emailStatus === "PENDING") {
     const key = notification.eventKey ?? "";
-    if (key.startsWith("CONTRIBUTIONS:")) {
+    if (key.startsWith("ORCID_RECOVERY_")) {
+      await deliverOrcidRecoveryEmail(notification.id);
+    } else if (key.startsWith("CONTRIBUTIONS:")) {
       await deliverContributionsEmail(notification.id);
     } else if (key.startsWith("LECTURER_VERIFICATION_")) {
       await deliverLecturerVerificationEmail(notification.id);
@@ -189,7 +192,7 @@ async function main() {
       const recoveryStartedAt = new Date();
       let cursor: string | undefined;
       for (;;) {
-        const rows = await db.notification.findMany({ where: { createdAt: { lte: recoveryStartedAt }, userId: { not: null }, AND: [{ OR: [...reviewNotificationRecoveryConditions, { eventKey: { startsWith: "MENTORSHIP_" } }, { eventKey: { startsWith: "PROJECT_INVITATION_" } }, { eventKey: { startsWith: "LECTURER_VERIFICATION_" } }, { eventKey: { startsWith: "WORKSPACE:" } }, { eventKey: { startsWith: "CONTRIBUTIONS:" } }] }, { OR: [{ dispatchedAt: null }, { emailStatus: "PENDING" }, { pushSentAt: null }] }] }, take: 100, orderBy: [{ createdAt: "asc" }, { id: "asc" }], ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) });
+        const rows = await db.notification.findMany({ where: { createdAt: { lte: recoveryStartedAt }, userId: { not: null }, AND: [{ OR: [{ eventKey: { startsWith: "ORCID_RECOVERY_" } }, ...reviewNotificationRecoveryConditions, { eventKey: { startsWith: "MENTORSHIP_" } }, { eventKey: { startsWith: "PROJECT_INVITATION_" } }, { eventKey: { startsWith: "LECTURER_VERIFICATION_" } }, { eventKey: { startsWith: "WORKSPACE:" } }, { eventKey: { startsWith: "CONTRIBUTIONS:" } }] }, { OR: [{ dispatchedAt: null }, { emailStatus: "PENDING" }, { pushSentAt: null }] }] }, take: 100, orderBy: [{ createdAt: "asc" }, { id: "asc" }], ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) });
         for (const row of rows) {
           const job = await notificationQueue.getJob(publicDatabaseId(row));
           if (job && await job.isFailed()) await job.retry();

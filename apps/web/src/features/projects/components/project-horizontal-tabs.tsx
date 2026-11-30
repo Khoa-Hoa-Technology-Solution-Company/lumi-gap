@@ -12,6 +12,8 @@ export function ProjectHorizontalTabs({
   allowedTabs,
   labelOverrides,
   className,
+  preserveTabOrder = false,
+  showCounts = true,
 }: {
   activeTab: ProjectTab;
   onChange: (tab: ProjectTab) => void;
@@ -21,10 +23,12 @@ export function ProjectHorizontalTabs({
   allowedTabs?: readonly ProjectTab[];
   labelOverrides?: Partial<Record<ProjectTab, string>>;
   className?: string;
+  preserveTabOrder?: boolean;
+  showCounts?: boolean;
 }) {
   const { t } = useI18n();
   const navRef = useRef<HTMLDivElement>(null);
-  const sections = projectSections.filter(section => !allowedTabs || allowedTabs.includes(section.key));
+  const sections = preserveTabOrder && allowedTabs ? allowedTabs.flatMap(key => projectSections.filter(section => section.key === key)) : projectSections.filter(section => !allowedTabs || allowedTabs.includes(section.key));
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = sections.length - 1;
@@ -59,7 +63,7 @@ export function ProjectHorizontalTabs({
         {sections.map((section, idx) => {
           const Icon = section.icon;
           const isSelected = activeTab === section.key;
-          const count = section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
+          const count = !showCounts ? undefined : section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
           return (
             <button
               key={section.key}

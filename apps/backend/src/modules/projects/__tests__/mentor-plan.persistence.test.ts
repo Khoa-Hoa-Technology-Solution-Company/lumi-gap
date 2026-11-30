@@ -50,7 +50,7 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
   it("keeps zero-to-four distinct candidates private without invitations, files, notifications or access", async () => {
     expect((await plan.read(project, owner)).candidates).toEqual([]);
     await add(0); await add(1); await add(2, "SECONDARY"); const p = await add(3, "SECONDARY");
-    expect(p).toMatchObject({ status: "PLANNED", canSend: false });
+    expect(p).toMatchObject({ status: "READY", canSend: true });
     expect((await plan.read(project, owner)).candidates).toHaveLength(4);
     await expect(add(4)).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.mentorshipRequest.count({ where: { projectId: project } })).toBe(0);
@@ -70,12 +70,12 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
   });
   it("reorders/removes only unsent candidates and enforces the queue for explicitly planned invitations", async () => {
     const a = await add(0), b = await add(1);
-    await expect(send(1)).rejects.toMatchObject({ statusCode: 409 });
     await change({ action: "move", candidateId: b.id, offset: -1 });
     expect((await plan.read(project, owner)).candidates[0].id).toBe(b.id);
     await change({ action: "remove", candidateId: a.id });
     const invitation = await send(1);
-    await expect(change({ action: "remove", candidateId: b.id })).rejects.toMatchObject({ statusCode: 409 });
+    await change({ action: "remove", candidateId: b.id });
+    expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: invitation.id } })).status).toBe("PENDING");
     await expect(change({ action: "move", candidateId: b.id, offset: 1 })).rejects.toMatchObject({ statusCode: 409 });
     expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: invitation.id } })).candidateId).toBe(b.id);
   });
@@ -84,25 +84,23 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
     const a = await send(0), b = await send(1, "SECONDARY");
     expect(await db.mentorshipRequest.count({ where: { projectId: project, status: "PENDING" } })).toBe(2);
     await consent.accept(project, b.id, lecturers[1]);
-    expect(await db.mentorRelationship.findFirst({ where: { projectId: project, mentorUserId: lecturers[1] } })).toMatchObject({ mentorRole: "SECONDARY", status: "ACTIVE" });
+    expect(await db.mentorRelationship.findFirst({ where: { projectId: project, mentorUserId: lecturers[1] } })).toMatchObject({ mentorRole: "UNASSIGNED", status: "ACTIVE" });
     await consent.accept(project, a.id, lecturers[0]);
     await expect(send(2)).rejects.toMatchObject({ statusCode: 409 });
     await expect(send(3, "SECONDARY")).rejects.toMatchObject({ statusCode: 409 });
   });
-  it("accepts a valid secondary reservation even if parallel mode is subsequently disabled", async () => {
-    await change({ action: "configure", parallelInvitations: true });
-    const b = await send(1, "SECONDARY");
-    await change({ action: "configure", parallelInvitations: false });
+  it("retires recruitment configuration without changing existing invitations", async () => {
+    const b = await send(1);
+    for (const input of [{ action: "configure", parallelInvitations: true }, { action: "restart" }]) await expect(change(input as never)).rejects.toMatchObject({ statusCode: 409 });
     await consent.accept(project, b.id, lecturers[1]);
-    expect(await db.mentorRelationship.count({ where: { projectId: project, status: "ACTIVE", mentorRole: "SECONDARY" } })).toBe(1);
+    expect(await db.mentorRelationship.count({ where: { projectId: project, status: "ACTIVE" } })).toBe(1);
   });
-  it("serializes simultaneous sends for a role and idempotently retries the winner", async () => {
+  it("allows concurrent independent sends and idempotently retries each request", async () => {
     const key = crypto.randomUUID();
-    const results = await Promise.allSettled([send(0, "PRIMARY", { idempotencyKey: key }), send(1)]);
-    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    const pending = await db.mentorshipRequest.findFirstOrThrow({ where: { projectId: project, status: "PENDING" } });
-    if (pending.mentorUserId === lecturers[0]) expect((await send(0, "PRIMARY", { idempotencyKey: key })).id).toBe(pending.id);
-    expect(await db.mentorshipRequest.count({ where: { projectId: project } })).toBe(1);
+    const results = await Promise.all([send(0, "PRIMARY", { idempotencyKey: key }), send(1)]);
+    expect(results).toHaveLength(2);
+    expect((await send(0, "PRIMARY", { idempotencyKey: key })).id).toBe(results[0].id);
+    expect(await db.mentorshipRequest.count({ where: { projectId: project } })).toBe(2);
   });
   it("makes the same-role backup ready after decline, never auto-sends, and rechecks eligibility", async () => {
     await add(0); const backup = await add(1); await add(2, "SECONDARY");
@@ -137,7 +135,7 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
     const results = await Promise.all([consent.accept(project, a.id, lecturers[0]), consent.accept(project, a.id, lecturers[0])]);
     expect(results[0].relationshipId).toBe(results[1].relationshipId);
     expect(await db.mentorRelationship.count({ where: { projectId: project } })).toBe(1);
-    await expect(send(1)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await send(1)).status).toBe("PENDING");
   });
   it("denies revoked and cross-project invitations and stale approvals", async () => {
     const c = await add(0), version = (await plan.read(project, owner)).version;
@@ -170,27 +168,19 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
     expect(a.expiresAt).toBeUndefined();
     const b = await send(0, "PRIMARY", { idempotencyKey: key }); expect(b.expiresAt).toBe(a.expiresAt);
   });
-  it("stops planning for assigned or departed roles until the owner explicitly reopens recruitment", async () => {
+  it("keeps the shortlist optional and releases capacity immediately on departure", async () => {
     const a = await send(); const accepted = await consent.accept(project, a.id, lecturers[0]);
-    await expect(add(1)).rejects.toMatchObject({ statusCode: 409 });
+    await add(1);
+    const b = await send(1); await consent.accept(project, b.id, lecturers[1]);
+    expect((await plan.read(project, owner)).capacity).toEqual({ active: 2, maximum: 2, remaining: 0 });
+    await add(2);
+    expect((await plan.read(project, owner)).candidates.find(c => c.mentorUserId === lecturers[2])?.canSend).toBe(false);
     await consent.end(project, accepted.relationshipId!, owner);
-    await expect(add(1)).rejects.toMatchObject({ statusCode: 409 });
-    await change({ action: "restart" }); await add(1);
-    expect((await plan.read(project, owner)).candidates).toHaveLength(1);
-  });
-  it("revokes departed mentor access, keeps the other role, and requires a new campaign", async () => {
-    await change({ action: "configure", parallelInvitations: true });
-    await add(0); await add(1); await add(2, "SECONDARY");
-    const a = await send(), b = await send(2, "SECONDARY");
-    const accepted = await consent.accept(project, a.id, lecturers[0]); await consent.accept(project, b.id, lecturers[2]);
-    await consent.end(project, accepted.relationshipId!, owner, "Kết thúc hướng dẫn");
     expect(await canAccessProjectAsMentor(project, lecturers[0])).toBe(false);
-    expect(await canAccessProjectAsMentor(project, lecturers[2])).toBe(true);
-    await expect(send(1)).rejects.toMatchObject({ statusCode: 409 });
-    expect(await db.mentorshipRequest.count({ where: { projectId: project } })).toBe(2);
-    await change({ action: "restart" }); await add(1); await send(1);
-    expect(await db.mentorInvitationPlan.count({ where: { projectId: project } })).toBe(2);
-    expect(await db.mentorRelationship.count({ where: { projectId: project } })).toBe(2);
+    expect(await canAccessProjectAsMentor(project, lecturers[1])).toBe(true);
+    expect((await plan.read(project, owner)).capacity?.remaining).toBe(1);
+    expect((await send(2)).status).toBe("PENDING");
+    expect(await db.mentorInvitationPlan.count({ where: { projectId: project } })).toBe(1);
   });
   it("protects attachments and staged drafts from unsent backup candidates", async () => {
     await add(0); await add(1);
@@ -208,7 +198,7 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
     const p = await plan.read(project, owner);
     await expect(db.mentorCandidate.create({ data: { planId: p.id!, mentorUserId: lecturers[4], mentorRole: "PRIMARY", priority: 5 } })).rejects.toThrow();
     const a = await send();
-    await expect(db.mentorshipRequest.create({ data: { projectId: project, mentorUserId: lecturers[4], requestedBy: owner, message: "Bypass", mentorRole: "PRIMARY" } })).rejects.toThrow();
+    await expect(db.mentorshipRequest.create({ data: { projectId: project, mentorUserId: lecturers[4], requestedBy: owner, message: "Bypass", candidateId: p.candidates[0].id } })).rejects.toThrow();
     await consent.accept(project, a.id, lecturers[0]);
     await expect(db.mentorRelationship.create({ data: { projectId: project, mentorUserId: lecturers[4], sourceRequestId: a.id, mentorRole: "PRIMARY" } })).rejects.toThrow();
   });
@@ -237,6 +227,56 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
     await send(); await expect(change({ action: "restart" })).rejects.toMatchObject({ statusCode: 409 });
     expect(mentorPlanCommandSchema.safeParse({ action: "configure", expectedVersion: 1, parallelInvitations: true, autoSend: true }).success).toBe(false);
     expect(mentorPlanCommandSchema.safeParse({ action: "move", expectedVersion: 1, candidateId: crypto.randomUUID(), offset: 2 }).success).toBe(false);
+  });
+  it("accepts a lecturer-origin formal proposal without roles and binds consent to scope and policy", async () => {
+    const settings = await consent.settings(project, owner, {
+      discovery: "SEEKING_MENTOR", summary, expertise: ["Research methodology"],
+      mentorshipProfile: { prospectiveAccess: { preset: "ADVISOR", permissions: ["OVERVIEW_VIEW", "MENTOR_CHAT"], expiresAt: null } },
+    });
+    const dossier = await consent.opportunityDossier(project, lecturers[0]);
+    expect(dossier.needs.availableRoles).toEqual(["UNASSIGNED"]);
+    const input = {
+      supportAreas: ["RESEARCH_METHODOLOGY"], message: "I can discuss the study design and documented evaluation procedure with your research team.",
+      availability: { frequency: "BIWEEKLY" }, consentConfirmed: true,
+      expectedDiscoveryVersion: settings.version, expectedPolicyHash: settings.mentorshipProfile.prospectiveAccess!.policyHash!, idempotencyKey: crypto.randomUUID(),
+    };
+    const proposal = await consent.propose(project, lecturers[0], input);
+    expect(proposal.mentorRole).toBe("UNASSIGNED");
+    expect((await consent.propose(project, lecturers[0], input)).id).toBe(proposal.id);
+    await expect(consent.propose(project, lecturers[0], { ...input, availability: { frequency: "WEEKLY" } })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await canAccessProjectAsMentor(project, lecturers[0])).toBe(false);
+    await expect(consent.accept(project, proposal.id, lecturers[1])).rejects.toMatchObject({ statusCode: 403 });
+    await consent.accept(project, proposal.id, owner, undefined, proposal.accessPolicy?.version, proposal.previewToken);
+    expect(await canAccessProjectAsMentor(project, lecturers[0])).toBe(true);
+    expect((await consent.list(project, owner)).relationships[0].initialAgreement?.agreedSupportAreas).toEqual(["RESEARCH_METHODOLOGY"]);
+    const workspace = await access.workspace(project, lecturers[0]);
+    expect(workspace.policies[0]!.policy.permissions).toEqual(expect.arrayContaining(["OVERVIEW_VIEW", "MENTOR_CHAT"]));
+    expect(workspace.policies[0]!.policy.permissions).not.toContain("MANUSCRIPTS_VIEW");
+  });
+  it("counter-proposes scope without roles and requires acceptance of the exact revised version", async () => {
+    const original = await send();
+    const revision = await consent.counterPropose(project, original.id, lecturers[0], {
+      supportAreas: ["RESEARCH_METHODOLOGY"], message: "I can help with study design through fortnightly discussions.",
+      changeSummary: "Focus on methodology and fortnightly discussions", expectedProposalVersion: 1, idempotencyKey: crypto.randomUUID(),
+    });
+    expect(revision.mentorRole).toBe("UNASSIGNED");
+    expect(revision.proposalVersion).toBe(2);
+    await expect(consent.accept(project, original.id, lecturers[0])).rejects.toMatchObject({ statusCode: 409 });
+    expect(await canAccessProjectAsMentor(project, lecturers[0])).toBe(false);
+    await consent.accept(project, revision.id, owner, undefined, revision.accessPolicy?.version, revision.previewToken, 2);
+    expect(await canAccessProjectAsMentor(project, lecturers[0])).toBe(true);
+  });
+  it("accepts legacy named consent without rewriting snapshots and preserves existing named relationships", async () => {
+    const legacy = await db.mentorshipRequest.create({ data: { projectId: project, mentorUserId: lecturers[0], requestedBy: owner, mentorRole: "PRIMARY", message: "Historical consent", invitationSnapshot: { legacy: true } } });
+    const before = await db.mentorshipRequest.findUniqueOrThrow({ where: { id: legacy.id } });
+    const accepted = await consent.accept(project, legacy.id, lecturers[0]);
+    const after = await db.mentorshipRequest.findUniqueOrThrow({ where: { id: legacy.id } });
+    expect(after).toMatchObject({ mentorRole: "PRIMARY", invitationSnapshot: before.invitationSnapshot, createdAt: before.createdAt });
+    expect((await db.mentorRelationship.findUniqueOrThrow({ where: { id: accepted.relationshipId! } })).mentorRole).toBe("UNASSIGNED");
+    const oldRequest = await db.mentorshipRequest.create({ data: { projectId: project, mentorUserId: lecturers[1], requestedBy: owner, mentorRole: "SECONDARY", status: "ACCEPTED" } });
+    const oldRelationship = await db.mentorRelationship.create({ data: { projectId: project, mentorUserId: lecturers[1], mentorRole: "SECONDARY", sourceRequestId: oldRequest.id } });
+    await plan.read(project, owner);
+    expect(await db.mentorRelationship.findUniqueOrThrow({ where: { id: oldRelationship.id } })).toEqual(oldRelationship);
   });
   it("migrates legacy competing invitations and accepted roles without rewriting dates, status or content", async () => {
     const client = new Client({ connectionString: process.env.DATABASE_URL });

@@ -80,7 +80,7 @@ function directionLabel(direction: "PROJECT_TO_LECTURER" | "LECTURER_TO_PROJECT"
 function roleLabel(role: string | undefined, isVi: boolean, t: (k: string) => string): string {
   if (role === "PRIMARY") return isVi ? "Cố vấn chính" : "Primary mentor";
   if (role === "SECONDARY") return isVi ? "Cố vấn phụ" : "Secondary mentor";
-  if (!role || role === "UNASSIGNED") return isVi ? "Cố vấn chưa phân vai" : "Unassigned mentor";
+  if (!role || role === "UNASSIGNED") return isVi ? "Người hướng dẫn" : "Mentor";
   return t(mentorRoleLabelKeys[role as keyof typeof mentorRoleLabelKeys] ?? role);
 }
 

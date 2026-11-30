@@ -72,7 +72,6 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
   const [externalDraft, setExternalDraft] = useState<string | null>(null);
   const [supportDraft, setSupportDraft] = useState<ResearchSupportType[] | null>(null);
   const [topicsDraft, setTopicsDraft] = useState<string | null>(null);
-  const [rolesDraft, setRolesDraft] = useState<("PRIMARY" | "SECONDARY")[] | null>(null);
   const [frequencyDraft, setFrequencyDraft] = useState<string | null>(null);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [modeDraft, setModeDraft] = useState<string | null>(null);
@@ -84,7 +83,6 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
       setExternalDraft(null);
       setSupportDraft(null);
       setTopicsDraft(null);
-      setRolesDraft(null);
       setFrequencyDraft(null);
       setDurationDraft(null);
       setModeDraft(null);
@@ -97,7 +95,6 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
   const pref = preferences.data;
 
   const effectiveSupport = supportDraft ?? pref.supportTypes ?? [];
-  const effectiveRoles = rolesDraft ?? pref.preferredRoles ?? [];
   const effectiveTopics = topicsDraft ?? (pref.preferredTopics ?? []).join(", ");
   const effectiveFrequency = frequencyDraft ?? pref.expectedFrequency ?? "FLEXIBLE";
   const effectiveDuration = durationDraft ?? pref.expectedDuration ?? "FLEXIBLE";
@@ -106,7 +103,6 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
   const hasArrangementChanges =
     supportDraft !== null ||
     topicsDraft !== null ||
-    rolesDraft !== null ||
     frequencyDraft !== null ||
     durationDraft !== null ||
     modeDraft !== null ||
@@ -286,29 +282,6 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
               />
             </div>
 
-            <div className="space-y-1">
-              <p className="text-xs font-medium text-foreground">{isVi ? "Vai trò hướng dẫn mong muốn" : "Preferred mentor roles"}</p>
-              <div className="flex flex-wrap gap-2 text-xs">
-                {(["PRIMARY", "SECONDARY"] as const).map(role => {
-                  const checked = effectiveRoles.includes(role);
-                  return (
-                    <label key={role} className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-2.5 py-1">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setRolesDraft(
-                            checked ? effectiveRoles.filter(r => r !== role) : [...effectiveRoles, role],
-                          )
-                        }
-                      />
-                      <span>{role === "PRIMARY" ? (isVi ? "Cố vấn chính" : "Primary mentor") : (isVi ? "Cố vấn phụ" : "Secondary mentor")}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
             <div className="grid gap-2.5 sm:grid-cols-3 text-xs">
               <label className="space-y-1">
                 <span className="text-muted-foreground">{isVi ? "Tần suất trao đổi" : "Frequency"}</span>
@@ -368,7 +341,6 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
                     onClick={() => {
                       setSupportDraft(null);
                       setTopicsDraft(null);
-                      setRolesDraft(null);
                       setFrequencyDraft(null);
                       setDurationDraft(null);
                       setModeDraft(null);
@@ -386,7 +358,6 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
                       update.mutate({
                         supportTypes: effectiveSupport,
                         preferredTopics: effectiveTopics.split(",").map(s => s.trim()).filter(Boolean).slice(0, 12),
-                        preferredRoles: effectiveRoles,
                         expectedFrequency: effectiveFrequency,
                         expectedDuration: effectiveDuration,
                         communicationMode: effectiveMode,

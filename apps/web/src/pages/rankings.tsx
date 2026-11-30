@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Crown, Trophy, Medal, Award, Info, ShieldCheck, FileText, Upload, Star, Loader2, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Users } from 'lucide-react';
+import { Crown, Trophy, Medal, Award, Info, ShieldCheck, FileText, Upload, Star, Loader2, ChevronLeft, ChevronRight, TrendingUp, Users } from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { api } from '@/services/api-client';
 import { useAuthStore } from '@/stores/auth-store';
@@ -565,15 +565,6 @@ export function RankingsPage() {
                 <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-24 h-24 bg-purple-400/20 rounded-full translate-y-1/2 -translate-x-1/2 blur-2xl pointer-events-none" />
 
-                {/* Stars decoration */}
-                {[0, 1, 2].map((i) => (
-                  <Sparkles
-                    key={i}
-                    className={`absolute w-3 h-3 text-yellow-300/60 ranking-star-pop`}
-                    style={{ top: `${20 + i * 25}%`, right: `${15 + i * 10}%`, animationDelay: `${i * 0.5}s` }}
-                  />
-                ))}
-
                 <div className="relative z-10">
                   <div className="flex items-center gap-2 mb-5">
                     <ShieldCheck className="w-4 h-4 text-indigo-200" />
@@ -657,7 +648,7 @@ export function RankingsPage() {
             {/* ── Level Guide ── */}
             <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/[0.06] rounded-2xl p-5 shadow-sm">
               <h3 className="font-black text-slate-900 dark:text-white mb-4 flex items-center gap-2 text-sm">
-                <Sparkles className="w-4 h-4 text-purple-500" />
+                <Trophy className="w-4 h-4 text-purple-500" />
                 Level Tiers
               </h3>
               <div className="space-y-2">

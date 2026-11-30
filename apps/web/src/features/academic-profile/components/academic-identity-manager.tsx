@@ -1,3 +1,4 @@
+import { OrcidRecoveryRequests } from "./orcid-recovery-requests";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type {
@@ -351,6 +352,10 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
         </div>
         {editable && <Button type="button" size="sm" onClick={openCreate} className="shrink-0 gap-1.5"><Plus className="h-4 w-4" />{t("Add academic identity")}</Button>}
       </div>
+      {editable && <div className="space-y-3" data-no-i18n>
+        <Button size="sm" variant="link" className="h-auto px-0 text-xs" onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set("orcidRecovery", next.get("orcidRecovery") ? "" : "all"); return next; }, { replace: true })}>{isVi ? "Yêu cầu hỗ trợ liên kết ORCID" : "ORCID association support requests"}</Button>
+        {searchParams.get("orcidRecovery") && <OrcidRecoveryRequests requestId={searchParams.get("orcidRecovery")!} />}
+      </div>}
       {notice && <p role="status" className="text-xs font-medium text-[#0f6870] dark:text-teal-300">{notice}</p>}
       {editable && !connectedOrcidLink && (
         <section

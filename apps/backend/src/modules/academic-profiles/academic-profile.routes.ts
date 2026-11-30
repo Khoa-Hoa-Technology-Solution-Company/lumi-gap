@@ -1,3 +1,4 @@
+import { mountOrcidRecoveryRoutes } from "./orcid-recovery.routes.js";
 import { mountOrcidOauthRoutes } from "./orcid-oauth.routes.js";
 import { Router } from "express";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
@@ -126,6 +127,7 @@ academicProfileRouter.get("/:userId", optionalAuth, validate(PublicProfileParams
 
 export const academicProfileAdminRouter: Router = Router();
 academicProfileAdminRouter.use(requireAuth, requireSystemRole("ADMIN"));
+mountOrcidRecoveryRoutes(academicProfileRouter, academicProfileAdminRouter);
 academicProfileAdminRouter.get("/academic-verifications", validate(VerificationListQuerySchema, "query"), academicProfileController.listVerificationRequests);
 academicProfileAdminRouter.get(
   "/academic-verifications/:requestId",

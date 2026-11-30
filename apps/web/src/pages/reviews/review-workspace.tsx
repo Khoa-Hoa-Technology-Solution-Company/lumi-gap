@@ -1,3 +1,4 @@
+import { MentorReviewScopeNote } from "@/features/submissions/components/mentor-review-scope";
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AssignedRevisionReader } from "@/features/reviews/components/assigned-revision-reader";
@@ -191,6 +192,8 @@ export function ReviewWorkspacePage() {
   const [workspaceView, setWorkspaceView] = useState<"review" | "compare">("review");
   const [selectedBaselineId, setSelectedBaselineId] = useState<string>("");
   const [verifyingItemIds, setVerifyingItemIds] = useState<Record<string, boolean>>({});
+  const verificationLocks = useRef(new Set<string>());
+  const [verificationErrors, setVerificationErrors] = useState<Record<string, string>>({});
   const [jumpToPageRequest, setJumpToPageRequest] = useState<{ page: number; nonce: number } | null>(null);
   const [assignedPdfCache, setAssignedPdfCache] = useState<{ revisionId: string; blob: Blob } | null>(null);
   const assignedPdfViewRef = useRef<PdfViewState | null>(null);
@@ -232,6 +235,7 @@ export function ReviewWorkspacePage() {
     const initKey = `${assignmentId}:${query.data?.roundNumber}:${query.data?.artifactRevision?.id}:${query.data?.templateVersion?.id ?? ""}`;
     if (!query.data || initialized.current === initKey) return;
     initialized.current = initKey;
+    setVerificationErrors({});
 
     const isGuidance = query.data.request?.origin === "MENTOR_GUIDANCE";
     const templateMode = query.data.templateVersion?.reviewMode ?? "GUIDED_FEEDBACK";
@@ -571,8 +575,12 @@ export function ReviewWorkspacePage() {
     : undefined;
 
   const handleVerifyRevisionItem = async (itemId: string, status: "ACCEPTED" | "REOPENED") => {
-    if (!workspace.request || verifyingItemIds[itemId]) return;
+    const lockKey = `${assignmentId}:${workspace.artifactRevision?.id}:${itemId}`;
+    if (!workspace.request || verificationLocks.current.has(lockKey)) return;
+    verificationLocks.current.add(lockKey);
     setVerifyingItemIds(prev => ({ ...prev, [itemId]: true }));
+    setVerificationErrors(prev => ({ ...prev, [itemId]: "" }));
+    let saved = false;
     try {
       await reviewsApi.verifyRevision(
         workspace.request.id,
@@ -580,12 +588,17 @@ export function ReviewWorkspacePage() {
         status,
         workspace.artifactRevision?.id,
       );
-      await query.refetch();
+      saved = true;
+      await query.refetch({ throwOnError: true });
       await client.invalidateQueries({ queryKey: ["review-requests"] });
       await client.invalidateQueries({ queryKey: ["submissions"] });
+      await client.invalidateQueries({ queryKey: ["mentor-workspace"] });
     } catch {
-      toast.error(t("reviewWorkspace.verifyError"));
+      const message = t(saved ? "reviewWorkspace.revisionFirst.refreshError" : "reviewWorkspace.verifyError");
+      setVerificationErrors(prev => ({ ...prev, [itemId]: message }));
+      toast.error(message);
     } finally {
+      verificationLocks.current.delete(lockKey);
       setVerifyingItemIds(prev => ({ ...prev, [itemId]: false }));
     }
   };
@@ -1212,6 +1225,7 @@ export function ReviewWorkspacePage() {
                 </span>
               </div>
 
+              <MentorReviewScopeNote scope={workspace.artifactRevision?.reviewScope} />
               <AssignedRevisionReader
                 key={`review-assigned-${workspace.artifactRevision?.id ?? "none"}`}
                 compact
@@ -1355,6 +1369,7 @@ export function ReviewWorkspacePage() {
                     completed={completed}
                     canVerify={Boolean(workspace.request)}
                     verifyingItemIds={verifyingItemIds}
+                    verificationErrors={verificationErrors}
                     onVerifyItem={handleVerifyRevisionItem}
                     onOpenCompare={() => setWorkspaceView("compare")}
                     onJumpToPage={workspace.artifactRevision?.contentType === "PDF" ? handleJumpToPdfPage : undefined}

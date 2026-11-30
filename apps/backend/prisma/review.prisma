@@ -4,6 +4,8 @@ model Submission {
   projectId              String   @map("project_id") @db.Uuid
   sourceReportId         String?  @unique @map("source_report_id") @db.Uuid
   sourceManuscriptId     String?  @unique @map("source_manuscript_id") @db.Uuid
+  reviewSourceManuscriptId String? @map("review_source_manuscript_id") @db.Uuid
+  reviewScopeKey         String? @unique @map("review_scope_key") @db.Char(64)
   createdById            String   @map("created_by_id") @db.Uuid
   title                  String   @db.VarChar(300)
   abstractText           String?  @map("abstract_text")
@@ -65,6 +67,7 @@ model SubmissionRevision {
   contentSnapshot  String?  @map("content_snapshot")
   contentType      String   @default("PDF") @map("content_type") @db.VarChar(16)
   manuscriptSnapshotId String? @map("manuscript_snapshot_id") @db.Uuid
+  reviewScope      Json @default("{\"mode\":\"FULL\"}") @map("review_scope")
   attributionCheckId String? @map("attribution_check_id") @db.Uuid
   integrityReportId String? @map("integrity_report_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
-import { 
-  Sparkles, 
-  CheckCircle2, 
-  XCircle, 
-  Undo2, 
-  Loader2, 
-  Search, 
+import {
+  Lightbulb,
+  CheckCircle2,
+  XCircle,
+  Undo2,
+  Loader2,
+  Search,
   ArrowUpRight,
   FileText,
   Star,
@@ -241,7 +241,7 @@ export function GapCard({
       {/* 2. Gap Claim */}
       <div className="mb-4 space-y-2.5 flex-1 relative z-10">
         <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white leading-snug flex items-start gap-1.5 transition-colors">
-          <Sparkles className="size-4 text-cyan-500 shrink-0 mt-0.5" />
+          <Lightbulb className="size-4 text-cyan-500 shrink-0 mt-0.5" />
           <span
             onClick={() => onViewDetails?.(gap)}
             className="hover:underline hover:text-cyan-600 dark:hover:text-cyan-400 cursor-pointer"
@@ -249,7 +249,7 @@ export function GapCard({
             {gap.title}
           </span>
         </h3>
-        
+
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
           {gap.description}
         </p>
@@ -281,19 +281,19 @@ export function GapCard({
       <div className="space-y-3.5 mb-4 border-t border-slate-100 dark:border-slate-800/60 pt-3 relative z-10">
         <GapRefinementNote refinement={gap.refinement} papers={gap.possibleCounterPapers} />
         <GapNextStep step={gap.nextStep} compact />
-        <GapEvidenceSummary 
-          probe={gap.probe} 
+        <GapEvidenceSummary
+          probe={gap.probe}
           evidenceScopeSize={gap.evidenceScopeSize}
-          intersectionCount={gap.intersectionCount} 
-          parentCounts={gap.parentCounts} 
-          parentTrend={gap.parentTrend} 
+          intersectionCount={gap.intersectionCount}
+          parentCounts={gap.parentCounts}
+          parentTrend={gap.parentTrend}
           underExplored={gap.underExplored}
           globalEvidence={gap.globalEvidence}
         />
-        
-        <SupportingPaperList 
-          papers={gap.supportingPapers} 
-          totalPaperCount={gap.supportingPaperIds?.length} 
+
+        <SupportingPaperList
+          papers={gap.supportingPapers}
+          totalPaperCount={gap.supportingPaperIds?.length}
         />
       </div>
 

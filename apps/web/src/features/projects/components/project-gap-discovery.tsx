@@ -4,6 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
 import {
+  ListChecks,
+  Compass,
   AlertCircle,
   ArrowUpRight,
   BookCheck,
@@ -223,7 +225,7 @@ export function ProjectGapDiscovery({
     >
       <header className="gap-discovery-heading">
         <div className="flex items-center gap-2.5">
-          <Sparkles className="h-6 w-6 text-primary" />
+          <Compass className="h-6 w-6 text-primary" />
           <h2>{t("Research Gaps")}</h2>
         </div>
         <p>{t("Select papers, analyze and explore research gaps.")}</p>
@@ -532,7 +534,7 @@ export function ProjectGapDiscovery({
                   setSelection(next);
                 }}
               >
-                <Sparkles size={13} className="mr-1 text-primary" />
+                <ListChecks size={13} className="mr-1 text-primary" />
                 {t("Smart pick 3 papers")}
               </Button>
               <Button
@@ -765,7 +767,7 @@ export function ProjectGapDiscovery({
                   el?.scrollIntoView({ behavior: "smooth" });
                 }}
               >
-                <Sparkles size={14} className="mr-1.5" />
+                <BookCheck size={14} className="mr-1.5" />
                 <span>{t("Review evidence")}</span>
               </Button>
             )}

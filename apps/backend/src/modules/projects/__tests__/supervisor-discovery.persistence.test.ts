@@ -19,7 +19,7 @@ vi.mock("../../../infrastructure/queue.js", () => {
   return { QUEUE_NAMES: {}, notificationQueue: queue(), aiJobsQueue: queue(), apiSyncQueue: queue(), openAlexIngestQueue: queue(), corpusValidationQueue: queue(), embeddingQueue: queue(), paperAnalysisQueue: queue(), reportQueue: queue(), gapsQueue: queue(), taggingQueue: queue(), topicBackfillQueue: queue(), manuscriptCompileQueue: queue(), communitySummaryQueue: queue(), hasLiveJob: vi.fn().mockResolvedValue(false) };
 });
 const enabled = process.env.MENTOR_WORKSPACE_INTEGRATION === "1";
-if (enabled && !/^codex_mentor_workspace_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname.slice(1))) throw new Error("Isolated supervisor database required");
+if (enabled && new URL(process.env.DATABASE_URL!).pathname !== "/codex_mentorship_gap_import_test" && !/^codex_mentor_workspace_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname.slice(1))) throw new Error("Isolated supervisor database required");
 describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () => {
   const db = getPrisma(); afterAll(disconnectPostgres);
   async function user(lecturer = false, name?: string) {
@@ -120,39 +120,24 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     expect(await db.mentorshipRequest.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ status: "EXPIRED", mentorRole: "PRIMARY", message: old.message, createdAt: old.createdAt, expiresAt: old.expiresAt, invitationSnapshot: old.invitationSnapshot });
     const fresh = await service.request(f.p.id, f.owner.id, input(f.other.id)); expect(fresh.expiresAt).toBeUndefined();
   });
-  it("changes post-acceptance roles only after every affected mentor confirms, with history and idempotent responses", async () => {
+  it("retires new role operations and preserves pending legacy proposal history", async () => {
     const f = await fixture();
-    for (const m of [f.mentor, f.other]) { const r = await service.request(f.p.id, f.owner.id, input(m.id)); await service.accept(f.p.id, r.id, m.id); }
-    const active = await db.mentorRelationship.findMany({ where: { projectId: f.p.id }, orderBy: { startedAt: "asc" } });
-    const inputRoles = { clientKey: randomUUID(), assignments: active.map((r, i) => ({ relationshipId: r.id, role: i === 0 ? "PRIMARY" as const : "SECONDARY" as const })) };
-    const proposal = (await mentorRolesService.propose(f.p.id, f.owner.id, inputRoles)).proposals[0]!;
-    expect((await mentorRolesService.propose(f.p.id, f.owner.id, inputRoles)).proposals[0]!.id).toBe(proposal.id);
-    await expect(mentorRolesService.respond(f.p.id, f.owner.id, proposal.id, "ACCEPT")).rejects.toMatchObject({ statusCode: 403 });
-    await mentorRolesService.respond(f.p.id, active[0]!.mentorUserId, proposal.id, "ACCEPT");
-    expect(await db.mentorRelationship.count({ where: { projectId: f.p.id, mentorRole: "UNASSIGNED" } })).toBe(2);
-    await Promise.all([mentorRolesService.respond(f.p.id, active[1]!.mentorUserId, proposal.id, "ACCEPT"), mentorRolesService.respond(f.p.id, active[1]!.mentorUserId, proposal.id, "ACCEPT")]);
-    const result = await mentorRolesService.read(f.p.id, f.owner.id); expect(result.proposals[0]!.status).toBe("CONFIRMED");
-    expect(result.mentors.map(r => r.role).sort()).toEqual(["PRIMARY", "SECONDARY"]);
-    expect(await db.projectActivity.count({ where: { projectId: f.p.id, type: "MENTOR_ROLES_APPLIED" } })).toBe(1);
-    expect(await db.mentorshipRequest.count({ where: { projectId: f.p.id, mentorRole: "UNASSIGNED" } })).toBe(2);
-  });
-  it("denies foreign role changes and preserves roles after decline, cancellation or stale membership", async () => {
-    const f = await fixture();
-    for (const m of [f.mentor, f.other]) { const r = await service.request(f.p.id, f.owner.id, input(m.id)); await service.accept(f.p.id, r.id, m.id); }
-    const active = await db.mentorRelationship.findMany({ where: { projectId: f.p.id } });
-    const proposed = () => ({ clientKey: randomUUID(), assignments: [{ relationshipId: active[0]!.id, role: "PRIMARY" as const }] });
-    await expect(mentorRolesService.propose(f.p.id, f.member.id, proposed())).rejects.toMatchObject({ statusCode: 403 });
-    await expect(mentorRolesService.propose(f.p.id, f.owner.id, { ...proposed(), assignments: [{ relationshipId: randomUUID(), role: "PRIMARY" }] })).rejects.toMatchObject({ statusCode: 404 });
-    let p = (await mentorRolesService.propose(f.p.id, f.owner.id, proposed())).proposals[0]!;
-    await mentorRolesService.respond(f.p.id, active[0]!.mentorUserId, p.id, "DECLINE");
-    p = (await mentorRolesService.propose(f.p.id, f.owner.id, proposed())).proposals[0]!;
-    await mentorRolesService.respond(f.p.id, f.owner.id, p.id, "CANCEL");
-    p = (await mentorRolesService.propose(f.p.id, f.owner.id, proposed())).proposals[0]!;
-    await service.end(f.p.id, active[0]!.id, f.owner.id);
-    expect((await mentorRolesService.read(f.p.id, f.owner.id)).proposals[0]!.status).toBe("SUPERSEDED");
-    await expect(mentorRolesService.respond(f.p.id, active[0]!.mentorUserId, p.id, "ACCEPT")).rejects.toMatchObject({ statusCode: 403 });
+    const request = await service.request(f.p.id, f.owner.id, input(f.mentor.id));
+    await service.accept(f.p.id, request.id, f.mentor.id);
+    const relationship = await db.mentorRelationship.findFirstOrThrow({ where: { projectId: f.p.id } });
+    const assignments = [{ relationshipId: relationship.id, mentorId: f.mentor.id, fullName: f.mentor.fullName, from: "UNASSIGNED", to: "PRIMARY" }];
+    const proposal = await db.projectActivity.create({ data: { projectId: f.p.id, actorId: f.owner.id, type: "MENTOR_ROLES_PROPOSED", entityKind: "MENTOR_ROLES", metadata: { ownerId: f.owner.id, assignments } } });
+    const rolesInput = { clientKey: randomUUID(), assignments: [{ relationshipId: relationship.id, role: "PRIMARY" as const }] };
+    await expect(mentorRolesService.propose(f.p.id, f.owner.id, rolesInput)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(mentorRolesService.propose(f.p.id, f.member.id, rolesInput)).rejects.toMatchObject({ statusCode: 403 });
+    const workspace = await mentorRolesService.read(f.p.id, f.owner.id);
+    expect(workspace.canPropose).toBe(false);
+    expect(workspace.proposals[0]).toMatchObject({ id: proposal.id, status: "SUPERSEDED", canConfirm: false, canCancel: false });
+    await expect(mentorRolesService.respond(f.p.id, f.mentor.id, proposal.id, "ACCEPT")).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.projectActivity.count({ where: { projectId: f.p.id, type: "MENTOR_ROLES_APPLIED" } })).toBe(0);
+    expect((await db.mentorRelationship.findUniqueOrThrow({ where: { id: relationship.id } })).mentorRole).toBe("UNASSIGNED");
+    expect((await db.projectActivity.findUniqueOrThrow({ where: { id: proposal.id } })).metadata).toMatchObject({ assignments });
     const foreign = await fixture(); await expect(mentorRolesService.read(foreign.p.id, f.mentor.id)).rejects.toMatchObject({ statusCode: 403 });
-    expect(await db.mentorRelationship.count({ where: { projectId: f.p.id, mentorRole: { not: "UNASSIGNED" } } })).toBe(0);
   });
   async function briefInput(f: Awaited<ReturnType<typeof fixture>>) {
     const settings = await service.settings(f.p.id, f.owner.id);

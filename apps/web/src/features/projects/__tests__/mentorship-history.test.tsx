@@ -250,8 +250,8 @@ describe("MentorshipHistorySection & redesigned historical MentorshipInvitationV
 
     // Current relationship status in header + current vs initial mentor role
     expect(dialog.textContent).toContain("Đang hướng dẫn");
-    expect(dialog.textContent).toContain("Cố vấn phụ");
-    expect(dialog.textContent).toContain("Ban đầu: Cố vấn chính");
+    expect(dialog.textContent).toContain("Cố vấn");
+    expect(dialog.textContent).not.toContain("Ban đầu:");
     // Clean initials (must not produce "T(" from "TS. ... (Demo)")
     expect(dialog.querySelector(".miv-avatar")?.textContent).toBe("BN");
 

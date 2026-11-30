@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { MentorManuscriptContext, MentorManuscriptSendInput, MentorManuscriptSendResult, UserRole, ManuscriptManifest } from "@trend/shared-types";
+import type { MentorManuscriptContext, MentorManuscriptSendInput, MentorManuscriptSendResult, UserRole } from "@trend/shared-types";
 import type { Prisma, Project, User, Submission } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -14,6 +14,10 @@ import { reviewRequestService } from "../reviews/review-request.service.js";
 import { decodeFeedbackItem } from "../reviews/academic-review.rules.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { mentorManuscriptSendSchema } from "./dto/mentor-manuscript.schema.js";
+import { prepareMentorArtifact, mentorReviewScopeView } from "./mentor-review-artifact.js";
+import { parseMentorReviewPages, type MentorArtifactPreviewInput } from "@trend/shared-types";
+import type { z } from "zod";
+import type { mentorManuscriptContextSchema } from "./dto/mentor-manuscript.schema.js";
 import { validateMentorPdf } from "./mentor-pdf-validation.js";
 
 type Db = Prisma.TransactionClient;
@@ -26,8 +30,9 @@ export interface MentorSubmissionAccess {
 const hash = (value: string | Uint8Array) => crypto.createHash("sha256").update(value).digest("hex");
 const whereId = (id: string) => { const parsed = parseDatabaseId(id); if (!parsed) throw AppError.badRequest("Invalid submission ID"); return parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value }; };
 
-async function thread(db: Db, projectId: string, manuscriptId?: string, submissionId?: string) {
+async function thread(db: Db, projectId: string, manuscriptId?: string, submissionId?: string, scopeKey?: string) {
   if (submissionId) return db.submission.findFirst({ where: { ...whereId(submissionId), projectId } });
+  if (scopeKey) return db.submission.findFirst({ where: { reviewScopeKey: scopeKey, projectId } });
   if (!manuscriptId) return null;
   const canonical = await db.submission.findUnique({ where: { sourceManuscriptId: manuscriptId } });
   if (canonical) return canonical.projectId === projectId ? canonical : null;
@@ -46,7 +51,8 @@ async function contextFor(db: Db, submission: Submission | null): Promise<Mentor
   const assignments = await db.reviewerAssignment.findMany({ where: { reviewRequestId: { in: requests.map(item => item.id) } } });
   const reviews = await db.humanReview.findMany({ where: { assignmentId: { in: assignments.map(item => item.id) }, status: "SUBMITTED" }, select: { id: true, assignmentId: true } });
   const items = await db.reviewRevisionItem.findMany({ where: { reviewId: { in: reviews.map(item => item.id) }, status: { in: ["OPEN", "REOPENED"] } } });
-  return { submission: { id: submission.id, title: submission.title, currentRevisionNumber: submission.currentRevisionNumber, sourceManuscriptId: submission.sourceManuscriptId }, requests: requests.flatMap(request => {
+  const latest = submission.currentRevisionId ? await db.submissionRevision.findUnique({ where: { id: submission.currentRevisionId } }) : null;
+  return { submission: { id: submission.id, title: submission.title, currentRevisionNumber: submission.currentRevisionNumber, sourceManuscriptId: submission.sourceManuscriptId ?? submission.reviewSourceManuscriptId, reviewScope: mentorReviewScopeView(latest?.reviewScope) }, requests: requests.flatMap(request => {
     const assignment = assignments.find(item => item.reviewRequestId === request.id); if (!assignment) return [];
     const ids = new Set(reviews.filter(item => item.assignmentId === assignment.id).map(item => item.id));
     return [{ id: request.id, mentorId: assignment.reviewerId, status: request.status === "REQUESTED" && request.expiresAt && request.expiresAt <= new Date() ? "EXPIRED" : request.status, revisionId: request.artifactRevisionId,
@@ -65,13 +71,23 @@ async function contextFor(db: Db, submission: Submission | null): Promise<Mentor
 }
 
 export const mentorManuscriptService = {
-  async context(input: { projectId: string; manuscriptId?: string; submissionId?: string }, actorInput: string, role: UserRole, access: MentorSubmissionAccess) {
+  async context(input: z.infer<typeof mentorManuscriptContextSchema>, actorInput: string, role: UserRole, access: MentorSubmissionAccess) {
     const actor = await access.user(actorInput), project = await access.project(input.projectId, actor.id, role);
     const db = getPrisma();
     if (input.manuscriptId && !await db.draftWorkspace.findFirst({ where: { id: input.manuscriptId, projectId: project.id, writingMode: "LATEX", deletedAt: null } })) throw AppError.notFound("Manuscript not found");
-    const submission = await thread(db, project.id, input.manuscriptId, input.submissionId);
+    const artifact = input.scope === "EXCERPT" && input.snapshotId && input.compilationId && input.pages
+      ? await prepareMentorArtifact(db, project.id, { projectId: project.id, manuscriptSnapshotId: input.snapshotId, compilationId: input.compilationId, reviewScope: { mode: "EXCERPT", pages: parseMentorReviewPages(input.pages) } }, false) : undefined;
+    const submission = input.scope === "EXCERPT" && !input.submissionId && !artifact ? null : await thread(db, project.id, input.manuscriptId, input.submissionId, artifact?.scopeKey);
     if (input.submissionId && !submission) throw AppError.notFound("Submission not found");
     return contextFor(db, submission);
+  },
+
+  async preview(input: MentorArtifactPreviewInput, actorInput: string, role: UserRole, access: MentorSubmissionAccess) {
+    const actor = await access.user(actorInput), project = await access.project(input.projectId, actor.id, role);
+    const artifact = await prepareMentorArtifact(getPrisma(), project.id, input);
+    await access.user(actor.id);
+    await access.project(project.id, actor.id, role);
+    return artifact;
   },
 
   async send(raw: MentorManuscriptSendInput, file: Pdf | undefined, actorInput: string, role: UserRole, access: MentorSubmissionAccess): Promise<MentorManuscriptSendResult> {
@@ -83,19 +99,17 @@ export const mentorManuscriptService = {
     const db = getPrisma();
     let manuscriptId: string | undefined, title = input.title, sourceText: string | undefined, snapshotDigest: string | undefined;
     let pdf: Pdf;
+    let preparedArtifact: Awaited<ReturnType<typeof prepareMentorArtifact>> | undefined;
+    const scope = input.reviewScope ?? { mode: "FULL" as const };
+    const excerpt = scope.mode === "EXCERPT";
     const validateStart = performance.now();
     if (input.source === "SNAPSHOT") {
       if (file) throw AppError.badRequest("Choose one manuscript source only");
-      const snapshot = await db.manuscriptSnapshot.findFirst({ where: { id: input.manuscriptSnapshotId, projectId: project.id } });
-      if (!snapshot) throw AppError.notFound("Manuscript snapshot not found");
-      const manuscript = await db.draftWorkspace.findFirst({ where: { id: snapshot.workspaceId, projectId: project.id, writingMode: "LATEX", archivedAt: null, deletedAt: null } });
-      if (!manuscript) throw AppError.notFound("Manuscript not found");
-      const compilation = await db.manuscriptCompilation.findFirst({ where: { id: input.compilationId, snapshotId: snapshot.id, status: "SUCCESS" } });
-      if (!compilation?.pdfData || !compilation.checksum || hash(compilation.pdfData) !== compilation.checksum) throw AppError.conflict("Compile and preview the PDF for this exact snapshot before sending.");
-      const manifest = snapshot.manifest as unknown as ManuscriptManifest;
+      preparedArtifact = await prepareMentorArtifact(db, project.id, { ...input, manuscriptSnapshotId: input.manuscriptSnapshotId!, compilationId: input.compilationId! });
+      const { snapshot, manuscript, manifest, bytes } = preparedArtifact;
       title = manifest.title; manuscriptId = manuscript.id; snapshotDigest = snapshot.checksum;
-      sourceText = manifest.files.filter(item => typeof item.text === "string").map(item => `% File: ${item.path}\n${item.text}`).join("\n\n");
-      pdf = { buffer: Buffer.from(compilation.pdfData), size: compilation.pdfData.length, originalname: `${title.slice(0, 240)}.pdf` };
+      if (!excerpt) sourceText = manifest.files.filter(item => typeof item.text === "string").map(item => `% File: ${item.path}\n${item.text}`).join("\n\n");
+      pdf = { buffer: bytes, size: bytes.length, originalname: `${title.slice(0, 220)}${excerpt ? "-excerpt" : ""}.pdf` };
     } else {
       if (!file) throw AppError.badRequest("Attach a PDF manuscript");
       await validateMentorPdf(file.buffer);
@@ -105,7 +119,9 @@ export const mentorManuscriptService = {
       if (title.trim().length < 2) throw AppError.badRequest("Enter a manuscript title");
     }
     const validateMs = Math.round(performance.now() - validateStart);
-    const checksum = hash(pdf.buffer), fingerprint = hash(JSON.stringify({ input, checksum }));
+    const checksum = hash(pdf.buffer);
+    if (input.previewChecksum && input.previewChecksum !== checksum) throw AppError.conflict("The preview no longer matches this review artifact. Preview it again before sending.");
+    const fingerprint = hash(JSON.stringify({ input, checksum }));
     const receiptKey = `mentor-send:${actor.id}:${input.clientKey}`;
     // Fast-path idempotency check BEFORE writing to PDF storage so network retries never upload duplicate blobs.
     const existingReceipt = await db.projectActivity.findUnique({ where: { projectId_idempotencyKey: { projectId: project.id, idempotencyKey: receiptKey } } });
@@ -140,7 +156,7 @@ export const mentorManuscriptService = {
           if (saved.fingerprint !== fingerprint) throw AppError.conflict("This send request was already used for different content");
           return { result: { ...saved.result, reused: true }, resume: saved.resume, notification: null, retained: false };
         }
-        let submission = await thread(tx, project.id, manuscriptId, input.submissionId);
+        let submission = await thread(tx, project.id, manuscriptId, input.submissionId, preparedArtifact?.scopeKey);
         if (!submission && input.source === "PDF" && !input.submissionId) {
           const duplicate = await tx.$queryRaw<Array<{ id: string }>>`SELECT s.id FROM submissions s
             JOIN submission_revisions r ON r.submission_id=s.id
@@ -154,14 +170,22 @@ export const mentorManuscriptService = {
         if (input.submissionId && !submission) throw AppError.notFound("Submission not found in this project");
         if (submission && !await access.manage(submission, actor.id, role, tx)) throw AppError.forbidden("Only a manuscript author or project owner can send its next version");
         if (submission && ["accepted", "rejected", "withdrawn"].includes(submission.status)) throw AppError.conflict("This submission no longer accepts versions");
+        if (submission && Boolean(submission.reviewScopeKey) !== excerpt) throw AppError.badRequest("Full manuscripts and excerpts must keep separate review histories.");
+        if (submission?.reviewSourceManuscriptId && submission.reviewSourceManuscriptId !== manuscriptId) throw AppError.badRequest("Select a version of the original manuscript.");
+        if (preparedArtifact && !await tx.manuscriptCompilation.findFirst({ where: { id: input.compilationId, snapshotId: input.manuscriptSnapshotId, status: "SUCCESS", checksum: preparedArtifact.sourceChecksum, toolchain: preparedArtifact.metadata.compilerConfiguration as string | null }, select: { id: true } })) throw AppError.conflict("The source compilation changed. Preview again.");
         if (submission?.sourceReportId || submission?.sourceManuscriptId && manuscriptId && submission.sourceManuscriptId !== manuscriptId) throw AppError.badRequest("Select a version of the original manuscript");
-        const canonical = manuscriptId ? await tx.submission.findUnique({ where: { sourceManuscriptId: manuscriptId } }) : null;
+        const canonical = manuscriptId && !excerpt ? await tx.submission.findUnique({ where: { sourceManuscriptId: manuscriptId } }) : null;
         if (canonical && submission && canonical.id !== submission.id) throw AppError.conflict("This manuscript already has a different review history");
         const context = await contextFor(tx, submission);
         const request = context.requests.find(item => item.mentorId === mentor.id);
         const current = submission?.currentRevisionId ? await tx.submissionRevision.findUnique({ where: { id: submission.currentRevisionId } }) : null;
         const currentSnapshot = current?.manuscriptSnapshotId ? await tx.manuscriptSnapshot.findUnique({ where: { id: current.manuscriptSnapshotId }, select: { checksum: true } }) : null;
-        const same = current && (input.manuscriptSnapshotId ? current.manuscriptSnapshotId === input.manuscriptSnapshotId || currentSnapshot?.checksum === snapshotDigest : current.checksumSha256 === checksum);
+        const priorScope = mentorReviewScopeView(current?.reviewScope);
+        const onlyScope = (value: typeof priorScope) => JSON.stringify({ mode: value.mode, sections: value.sections ?? [], locator: value.locator ?? "", pages: value.pages ?? [] });
+        const priorMetadata = current?.reviewScope as Record<string, unknown> | undefined;
+        const same = current && current.checksumSha256 === checksum && onlyScope(priorScope) === onlyScope(preparedArtifact?.scope ?? scope)
+          && (!preparedArtifact || !priorMetadata?.compilerConfiguration || priorMetadata.compilerConfiguration === preparedArtifact.metadata.compilerConfiguration)
+          && (!input.manuscriptSnapshotId || excerpt || current.manuscriptSnapshotId === input.manuscriptSnapshotId || currentSnapshot?.checksum === snapshotDigest);
         let revision = same ? current : null;
         let resume: string | undefined;
         if (request && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status) && !same) throw AppError.conflict("This mentor is still reviewing the previous version. Open that request before sending another version.");
@@ -174,12 +198,12 @@ export const mentorManuscriptService = {
         if (!revision) {
           if (submission && input.expectedRevisionNumber !== submission.currentRevisionNumber) throw AppError.conflict("The manuscript history changed. Reload it before sending.");
           if (!submission) {
-            submission = await tx.submission.create({ data: { projectId: project.id, sourceManuscriptId: manuscriptId, createdById: actor.id, title: title!.slice(0, 300), submissionType: manuscriptId ? (await tx.draftWorkspace.findUniqueOrThrow({ where: { id: manuscriptId } })).documentType : "RESEARCH_PAPER", currentRevisionNumber: 1 } });
+            submission = await tx.submission.create({ data: { projectId: project.id, sourceManuscriptId: excerpt ? undefined : manuscriptId, reviewSourceManuscriptId: excerpt ? manuscriptId : undefined, reviewScopeKey: preparedArtifact?.scopeKey, createdById: actor.id, title: title!.slice(0, 300), submissionType: manuscriptId ? (await tx.draftWorkspace.findUniqueOrThrow({ where: { id: manuscriptId } })).documentType : "RESEARCH_PAPER", currentRevisionNumber: 1 } });
             await tx.submissionAuthor.create({ data: { submissionId: submission.id, userId: actor.id, position: 0 } });
           }
           const number = current ? submission.currentRevisionNumber + 1 : 1;
-          revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: number, sourceRevisionId: current?.id, uploadedById: actor.id, storageUri: stored.uri, checksumSha256: checksum, sizeBytes: pdf.size, originalFileName: pdf.originalname, manuscriptSnapshotId: input.manuscriptSnapshotId, contentType: input.source === "SNAPSHOT" ? "LATEX" : "PDF", contentSnapshot: sourceText, responseToReview: input.message } });
-          submission = await tx.submission.update({ where: { id: submission.id }, data: { sourceManuscriptId: manuscriptId ?? submission.sourceManuscriptId, currentRevisionId: revision.id, currentRevisionNumber: number } });
+          revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: number, sourceRevisionId: current?.id, uploadedById: actor.id, storageUri: stored.uri, checksumSha256: checksum, sizeBytes: pdf.size, originalFileName: pdf.originalname, manuscriptSnapshotId: excerpt ? null : input.manuscriptSnapshotId, reviewScope: preparedArtifact?.metadata ?? JSON.parse(JSON.stringify(scope)), contentType: input.source === "SNAPSHOT" && !excerpt ? "LATEX" : "PDF", contentSnapshot: sourceText, responseToReview: input.message } });
+          submission = await tx.submission.update({ where: { id: submission.id }, data: { sourceManuscriptId: excerpt ? null : manuscriptId ?? submission.sourceManuscriptId, currentRevisionId: revision.id, currentRevisionNumber: number } });
         }
         if (!submission) throw AppError.conflict("Manuscript history is unavailable");
         let requestId = request?.id, assignmentId: string | undefined;

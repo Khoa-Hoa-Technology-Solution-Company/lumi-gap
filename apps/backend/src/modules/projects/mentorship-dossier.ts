@@ -1,3 +1,4 @@
+import { visibleOrcidFeaturedWorks } from "../academic-profiles/orcid-featured-visibility.js";
 import {
   mentorDefaultPermissions,
   type DossierAccessSummary,
@@ -237,7 +238,7 @@ async function loadProfileBundles(db: WorkspaceDb, userIds: string[]): Promise<M
     linksMap.set(l.userId, bucket);
   }
   const worksMap = new Map<string, typeof works>();
-  for (const w of works) {
+  for (const w of await visibleOrcidFeaturedWorks(db, works, profiles)) {
     const bucket = worksMap.get(w.profileId) ?? [];
     bucket.push(w);
     worksMap.set(w.profileId, bucket);

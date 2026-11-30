@@ -278,7 +278,8 @@ export interface MentorshipProposalTerms {
 }
 
 export interface MentorshipProposalInput {
-  mentorRole: MentorRole;
+  /** @deprecated Historical metadata only. New proposals have no hierarchy. */
+  mentorRole?: MentorRole;
   supportAreas: import("./academic-profile.js").ResearchSupportType[];
   availability?: MentorshipProposalAvailability;
   message: string;
@@ -289,7 +290,7 @@ export interface MentorshipProposalInput {
 }
 
 export interface MentorshipCounterProposalInput {
-  mentorRole: MentorRole;
+  mentorRole?: MentorRole;
   supportAreas: import("./academic-profile.js").ResearchSupportType[];
   availability?: MentorshipProposalAvailability;
   message: string;
@@ -335,7 +336,7 @@ export interface MentorRolesWorkspace {
   proposals: MentorRoleProposal[];
 }
 export type MentorPlanCommand = { expectedVersion: number } & (
-  { action: "add"; mentorUserId: string; mentorRole: MentorRole } |
+  { action: "add"; mentorUserId: string; mentorRole?: MentorRole } |
   { action: "remove"; candidateId: string } |
   { action: "move"; candidateId: string; offset: -1 | 1 } |
   { action: "configure"; parallelInvitations: boolean } |
@@ -345,7 +346,9 @@ export interface MentorPlanCandidate {
   id: string; mentorUserId: string; fullName: string; mentorRole: MentorRole; priority: number;
   status: string; requestId?: string; canSend: boolean; unavailableReason?: string;
 }
+export interface MentorCapacity { active: number; maximum: number; remaining: number }
 export interface MentorRecruitmentPlan {
+  capacity?: MentorCapacity;
   id?: string; version: number; parallelInvitations: boolean; autoSend: false;
   closedRoles: MentorRole[]; candidates: MentorPlanCandidate[]; positions: MentorPositions; canManage: boolean;
   currentMentors: { mentorRole: MentorRole; fullName: string }[];
@@ -720,6 +723,7 @@ export interface MentorshipRequest {
   updatedAt: string;
 }
 export interface MentorRelationship {
+  initialAgreement?: MentorshipInitialAgreement;
   kind: "RELATIONSHIP";
   accessPolicy?: import("./mentor-access.js").MentorAccessPolicy;
   mentorRole?: MentorRole;
@@ -767,7 +771,7 @@ export interface MentorshipCollection {
   requests: MentorshipRequest[]; relationships: MentorRelationship[];
   counts: { pending: number; incoming: number; active: number };
   historyCounts?: { all: number; requests: number; relationships: number };
-  policy: { maxActiveMentors: number; maxPendingRequests: number | null; maxPendingPerRole?: number; expiryDays?: number | null };
+  policy: { maxActiveMentors: number; maxPendingRequests: number | null; maxPendingPerRole?: number | null; expiryDays?: number | null };
   positions?: MentorPositions;
   requestMeta: AcademicPageMeta; relationshipMeta: AcademicPageMeta;
 }
