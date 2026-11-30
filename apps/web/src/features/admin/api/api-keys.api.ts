@@ -30,8 +30,9 @@ export const apiKeysApi = {
   async test(id: string): Promise<PlatformApiKeyTestResult> {
     return (await api.post(API_ROUTES.admin.apiKeys.test(id))).data.data;
   },
-  async refreshAll(provider: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
-    return (await api.post(API_ROUTES.admin.apiKeys.refresh, { provider })).data.data;
+  /** Re-tests every enabled key of the provider (or all providers) and returns the updated pool. */
+  async refresh(provider?: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
+    return (await api.post(API_ROUTES.admin.apiKeys.refresh, provider ? { provider } : {})).data.data;
   },
   async remove(id: string): Promise<void> {
     await api.delete(API_ROUTES.admin.apiKeys.key(id));

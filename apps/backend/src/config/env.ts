@@ -190,7 +190,7 @@ export const EnvSchema = z.object({
   // OpenAlex Works list requests currently allow at most 100 results/page.
   // Keep this bound in configuration as well as the provider adapter.
   SYNC_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(100),
-  SYNC_MAX_PAGES_PER_RUN: z.coerce.number().int().positive().default(10),
+  SYNC_MAX_PAGES_PER_RUN: z.coerce.number().int().positive().default(30),
   // Store the full provider JSON (rawMetadata) on each source record. It is HEAVY
   // (50-300 KB/paper) and read by nothing — default OFF to protect Atlas M0 (512 MB).
   SYNC_STORE_RAW_METADATA: z
@@ -200,18 +200,23 @@ export const EnvSchema = z.object({
   // Million-scale campaign worker. These values are intentionally conservative;
   // a campaign must be explicitly planned and started by an admin.
   OPENALEX_INGEST_LEASE_SECONDS: z.coerce.number().int().min(30).max(3600).default(180),
-  OPENALEX_INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  OPENALEX_INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
 
   // Phase B — embedding worker.
   EMBED_CRON: z.string().default("0 3 * * *"),
   EMBED_BATCH_SIZE: z.coerce.number().int().positive().default(100),
-  EMBED_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(1000),
+  EMBED_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(3000),
 
   // F2 — structured paper knowledge extraction. Runs offline in a worker so
   // user-facing search/chat/report requests never wait on one-call-per-paper LLM work.
-  PAPER_ANALYSIS_CRON: z.string().default("0 4 * * *"),
+  // The cron is a safety net: with PAPER_ANALYSIS_CONTINUOUS a run that used its whole budget queues the next one,
+  // so the backlog drains until it is empty or the Gemini quota is used up. PAPER_ANALYSIS_CONCURRENCY papers are
+  // indexed at once (per-minute 429s are retried with the provider's delay).
+  PAPER_ANALYSIS_CRON: z.string().default("0 * * * *"),
   PAPER_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
-  PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(100),
+  PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(300),
+  PAPER_ANALYSIS_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+  PAPER_ANALYSIS_CONTINUOUS: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
   PAPER_ANALYSIS_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(1024),
   RAG_MAX_CHUNKS: z.coerce.number().int().min(1).max(400).default(300),
   RAG_CHUNK_CHARS: z.coerce.number().int().min(500).max(4000).default(2400),
@@ -339,7 +344,7 @@ export const EnvSchema = z.object({
   // (never more than EMBED_MAX_PAPERS_PER_RUN, or the embedding backlog would only grow) and reads at most
   // SYNC_MAX_PAGES_PER_RUN pages, both shared across the enabled watches. A tracking window starts
   // TOPIC_WATCH_OVERLAP_DAYS before the last completed one, because OpenAlex often lists a work days after its date.
-  TOPIC_WATCH_DAILY_MAX_PAPERS: z.coerce.number().int().min(1).default(500),
+  TOPIC_WATCH_DAILY_MAX_PAPERS: z.coerce.number().int().min(1).default(2000),
   TOPIC_WATCH_OVERLAP_DAYS: z.coerce.number().int().min(0).default(7),
   TOPIC_WATCH_DEFAULT_BACKLOG_PAPERS: z.coerce.number().int().min(0).default(1000),
 
@@ -362,7 +367,7 @@ export const EnvSchema = z.object({
   TOPIC_BACKFILL_COOLDOWN_HOURS: z.coerce.number().int().min(0).default(24),
   TOPIC_BACKFILL_DAILY_MAX_PAPERS: z.coerce.number().int().min(1).default(2000),
   // Largest random sample an admin may plan from one tag in a single campaign.
-  TAG_CAMPAIGN_MAX_WORKS: z.coerce.number().int().min(1).default(5000),
+  TAG_CAMPAIGN_MAX_WORKS: z.coerce.number().int().min(1).default(20000),
 
   // Quality & Feedback — per-user/hour cap on the on-demand LLM-judge (a generate call).
   QUALITY_EVAL_MAX_PER_HOUR: z.coerce.number().int().positive().default(20),

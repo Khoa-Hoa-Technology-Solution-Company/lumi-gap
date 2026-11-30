@@ -16,8 +16,8 @@ export const apiKeyController = {
   async test(req: Request<{ id: string }>, res: Response) {
     res.json({ success: true, data: await apiKeyService.test(req.user!.sub, req.params.id) });
   },
-  async refreshAll(req: Request<unknown, unknown, RefreshApiKeysInput>, res: Response) {
-    res.json({ success: true, data: await apiKeyService.refreshAll(req.user!.sub, req.body.provider) });
+  async refresh(req: Request<unknown, unknown, RefreshApiKeysInput>, res: Response) {
+    res.json({ success: true, data: await apiKeyService.refresh(req.user!.sub, req.body.provider) });
   },
   async remove(req: Request<{ id: string }>, res: Response) {
     await apiKeyService.remove(req.user!.sub, req.params.id);

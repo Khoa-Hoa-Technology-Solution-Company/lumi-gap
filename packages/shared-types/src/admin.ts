@@ -573,18 +573,17 @@ export interface PlatformApiKeySettings {
   }>;
 }
 
-/** POST /admin/api-keys/refresh result: keys that were cooling down, rejected or erroring, tested again. */
-export interface PlatformApiKeyRefreshResult {
-  provider: PlatformApiKeyProvider;
-  tested: number;
-  /** Keys the provider accepted; they are back in rotation. */
-  recovered: number;
-  failed: Array<{ id: string; label: string; message: string }>;
-}
-
 /** POST /admin/api-keys/:id/test result. */
 export interface PlatformApiKeyTestResult {
   ok: boolean;
   message: string;
   key: PlatformApiKey;
+}
+
+/** POST /admin/api-keys/refresh result: every enabled key was re-tested and the pool status is current. */
+export interface PlatformApiKeyRefreshResult {
+  tested: number;
+  ok: number;
+  failed: number;
+  settings: PlatformApiKeySettings;
 }

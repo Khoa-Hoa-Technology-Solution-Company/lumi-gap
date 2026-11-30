@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeyRefreshResult, PlatformApiKeySettings, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -10,9 +10,9 @@ import { classifyGeminiKeyError, classifyOpenAlexKeyResponse } from "./api-key-e
 import { apiKeyScope, invalidateApiKeys } from "./api-key-pool.js";
 import type { CreateApiKeyInput, UpdateApiKeyInput } from "./api-key.schema.js";
 
+const REFRESH_PARALLELISM = 4;
+
 const MAX_KEYS_PER_PROVIDER = 100;
-/** Provider test calls run at once by "Refresh all". */
-const REFRESH_CONCURRENCY = 5;
 const PROVIDERS: PlatformApiKeyProvider[] = ["GEMINI", "OPENALEX"];
 
 type Row = Awaited<ReturnType<ReturnType<typeof getPrisma>["platformApiKey"]["findMany"]>>[number];
@@ -197,32 +197,30 @@ export const apiKeyService = {
   },
 
   /**
-   * Re-tests every enabled key of the provider that is cooling down, rejected or carries an error, so keys whose
-   * quota has reset go back into rotation at once. Healthy keys are not called, to save quota. A few calls run at a
-   * time; every process picks up the result within the pool TTL.
+   * Re-tests every enabled key (of one provider, or all) so the pool status is current: keys that work again leave
+   * cooldown or the rejected state at once, keys that still fail record the provider's latest reason.
    */
-  async refreshAll(adminId: string, provider: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
-    const now = Date.now();
-    const rows = (await rowsFor(provider)).filter((row) => row.isEnabled && (statusOf(row, now) !== "ACTIVE" || row.lastError));
-    let recovered = 0;
-    const failed: PlatformApiKeyRefreshResult["failed"] = [];
-    for (let offset = 0; offset < rows.length; offset += REFRESH_CONCURRENCY) {
-      await Promise.all(rows.slice(offset, offset + REFRESH_CONCURRENCY).map(async (row) => {
+  async refresh(adminId: string, provider?: PlatformApiKeyProvider): Promise<PlatformApiKeyRefreshResult> {
+    const rows = (await rowsFor(provider)).filter((row) => row.isEnabled);
+    let ok = 0;
+    let failed = 0;
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(REFRESH_PARALLELISM, rows.length) }, async () => {
+      while (next < rows.length) {
+        const row = rows[next++]!;
         let result: Awaited<ReturnType<typeof probe>>;
         try {
-          result = await probe(provider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)));
+          result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)));
         } catch (error) {
-          failed.push({ id: row.id, label: row.label, message: error instanceof Error ? error.message.slice(0, 300) : "Could not test this key" });
-          return;
+          result = { failure: null, message: `Could not test the key: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300) };
         }
         await recordProbe(row.id, result);
-        if (result) failed.push({ id: row.id, label: row.label, message: result.message });
-        else recovered++;
-      }));
-    }
+        if (result) failed++; else ok++;
+      }
+    }));
     invalidateApiKeys();
-    await auditService.log("platform_api_key.refreshed", { userId: adminId, targetTableName: "platform_api_keys", details: { provider, tested: rows.length, recovered, failed: failed.length } });
-    return { provider, tested: rows.length, recovered, failed };
+    await auditService.log("platform_api_key.refreshed", { userId: adminId, targetTableName: "platform_api_keys", details: { provider: provider ?? "ALL", tested: rows.length, ok, failed } });
+    return { tested: rows.length, ok, failed, settings: await this.list() };
   },
 
   async remove(adminId: string, id: string): Promise<void> {

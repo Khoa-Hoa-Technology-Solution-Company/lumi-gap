@@ -31,7 +31,9 @@ async function main() {
       logger.info({ jobId: job.id, data: job.data }, "paper analysis job received");
       try {
         const input = job.data as RunPaperAnalysisJob;
-        return await (input.userId ? withUserAi(input.userId, () => runPaperAnalysis(input)) : runPaperAnalysis(input));
+        const result = await (input.userId ? withUserAi(input.userId, () => runPaperAnalysis(input)) : runPaperAnalysis(input));
+        await continueBacklog(input, result);
+        return result;
       } catch (err) {
         if (err instanceof Error && (err as { nonRetryable?: boolean }).nonRetryable) {
           throw new UnrecoverableError(err.message);
@@ -60,6 +62,21 @@ async function main() {
   };
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
+}
+
+/**
+ * Drains the backlog instead of waiting for the next cron tick: a backlog run that used its whole
+ * PAPER_ANALYSIS_MAX_PAPERS_PER_RUN budget queues the next run at once. It stops by itself when no candidates are
+ * left (the run ends under budget) or when every Gemini key's quota is used up (the run throws LlmQuotaError).
+ */
+async function continueBacklog(input: RunPaperAnalysisJob, result: Awaited<ReturnType<typeof runPaperAnalysis>>) {
+  if (!env.PAPER_ANALYSIS_CONTINUOUS || input.paperIds?.length || input.userId) return;
+  const processed = result.analyzed + result.failed + result.skipped;
+  if (processed < env.PAPER_ANALYSIS_MAX_PAPERS_PER_RUN || result.analyzed === 0) return;
+  const waiting = await paperAnalysisQueue.getWaitingCount();
+  if (waiting > 0) return;
+  await paperAnalysisQueue.add("continue-paper-analysis", {} satisfies RunPaperAnalysisJob, { delay: 5_000, attempts: 1 });
+  logger.info({ processed }, "paper analysis backlog remains; next run queued");
 }
 
 main().catch((err) => {

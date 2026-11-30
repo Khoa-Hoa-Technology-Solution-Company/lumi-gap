@@ -233,6 +233,7 @@ export const API_ROUTES = {
     userSessions: (id: string) => `/admin/users/${id}/revoke-sessions`,
     stats: "/admin/stats",
     pipelineStatus: "/admin/pipeline/status",
+    triggerPaperAnalysis: "/admin/pipeline/paper-analysis",
     openAlexIngestPreflight: "/admin/openalex-ingest/preflight",
     openAlexIngestCampaigns: "/admin/openalex-ingest/campaigns",
     openAlexIngestCampaign: (id: string) => `/admin/openalex-ingest/campaigns/${id}`,

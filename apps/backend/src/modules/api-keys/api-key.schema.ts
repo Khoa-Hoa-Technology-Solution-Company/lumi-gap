@@ -22,8 +22,9 @@ export const UpdateApiKeySchema = z.object({
 
 export const ApiKeyIdParamsSchema = z.object({ id: z.string().uuid() });
 
-export const RefreshApiKeysSchema = z.object({ provider: ApiKeyProviderSchema }).strict();
-export type RefreshApiKeysInput = z.infer<typeof RefreshApiKeysSchema>;
-
 export type CreateApiKeyInput = z.infer<typeof CreateApiKeySchema>;
 export type UpdateApiKeyInput = z.infer<typeof UpdateApiKeySchema>;
+
+/** Body for POST /admin/api-keys/refresh: re-test one provider's keys, or every key when provider is omitted. */
+export const RefreshApiKeysSchema = z.object({ provider: ApiKeyProviderSchema.optional() }).strict().default({});
+export type RefreshApiKeysInput = z.infer<typeof RefreshApiKeysSchema>;
