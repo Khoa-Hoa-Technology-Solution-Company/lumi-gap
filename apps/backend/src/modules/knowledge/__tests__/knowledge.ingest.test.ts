@@ -58,6 +58,28 @@ describe("paper ingestion lifecycle", () => {
     expect(mocks.db.paperDocument.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "ready", pageCount: 3, indexingToken: null }) }));
   });
 
+  it("indexes a paper when the final passage batch contains only references", async () => {
+    const citation = "[28] Gao et al. The Pile: An 800GB dataset for language modeling.";
+    const pages = Array.from({ length: 8 }, (_, i) => ({ pageNumber: i + 1, text: mocks.paper.abstractText }));
+    pages.push({ pageNumber: 9, text: `References\n${citation}` });
+    mocks.source.mockResolvedValue({ sourceKind: "uploaded_pdf", pageCount: pages.length, warnings: [], pages });
+    mocks.readyApiKeys.mockReturnValue([endpoint]);
+    mocks.embedBatch.mockImplementation(async (texts: string[]) => texts.map(() => [1, ...Array(767).fill(0)]));
+    mocks.llm.mockImplementation(async ({ keyParts, validate }) => {
+      if (keyParts.positions[0] === 0) return validate({ analysis: { summary: "Random Forest evaluation" }, relations: [] });
+      return validate({
+        analysis: { summary: null, methods: [], dataset: [], findings: [] },
+        relations: [{ kind: "USES_DATASET", name: "The Pile", quote: citation, chunkPosition: 8 }],
+      });
+    });
+
+    await expect(indexPaper(mocks.paper.id, true, withExtractionAi)).resolves.toMatchObject({ summary: "Random Forest evaluation" });
+    expect(mocks.llm.mock.calls.map(([args]) => args.model)).toEqual(["local-model", "local-model"]);
+    expect(mocks.db.$executeRaw).toHaveBeenCalledTimes(pages.length);
+    expect(mocks.db.knowledgeRelation.create).not.toHaveBeenCalled();
+    expect(mocks.db.paperDocument.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "ready" }) }));
+  });
+
   it("keeps the same indexing lease when an empty extraction falls back to the default provider", async () => {
     mocks.readyApiKeys.mockReturnValue([endpoint]);
     mocks.llm
