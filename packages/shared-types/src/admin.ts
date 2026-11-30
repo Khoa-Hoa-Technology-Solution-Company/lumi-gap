@@ -542,7 +542,7 @@ export type PlatformApiKeyProvider = "GEMINI" | "OPENALEX" | "OPENAI_COMPATIBLE"
  * EMBED: embeddings only. A key reserved for one kind lets that work run beside the other on its own key.
  * OpenAlex keys are always ALL.
  */
-export type PlatformApiKeyPurpose = "ALL" | "GENERATE" | "EMBED";
+export type PlatformApiKeyPurpose = "ALL" | "GENERATE" | "EMBED" | "KNOWLEDGE_EMBED";
 
 /**
  * ACTIVE: usable. COOLDOWN: the provider rejected it for quota or billing; retried after `cooldownUntil`.

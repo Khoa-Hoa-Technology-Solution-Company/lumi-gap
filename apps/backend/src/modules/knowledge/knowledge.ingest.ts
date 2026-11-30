@@ -60,7 +60,7 @@ export async function indexPaper(
     const source = await loadPaperSource(paper);
     const chunks = chunkPages(source.pages, env.RAG_CHUNK_CHARS, env.RAG_MAX_CHUNKS);
     const contentHash = digest(JSON.stringify(chunks.map((chunk) => [chunk.pageNumber, chunk.text])));
-    const provider = getEmbeddingProvider();
+    const provider = getEmbeddingProvider("KNOWLEDGE_EMBED");
     if (provider.dimensions !== 768) throw new Error("RAG requires a 768-dimensional embedding provider");
     const { analysis, relations } = await runExtraction(async () => {
       const analyses: PaperAnalysisContent[] = [];

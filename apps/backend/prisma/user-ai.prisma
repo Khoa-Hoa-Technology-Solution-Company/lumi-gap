@@ -83,7 +83,7 @@ model PlatformApiKey {
   encryptedKey  String    @map("encrypted_key")
   keyHint       String    @map("key_hint") @db.VarChar(8)
   priority      Int       @default(100)
-  /// ALL | GENERATE (LLM calls only) | EMBED (embeddings only)
+  /// ALL | GENERATE (LLM calls) | EMBED (shared embeddings) | KNOWLEDGE_EMBED (paper passage embeddings)
   purpose       String    @default("ALL") @db.VarChar(16)
   isEnabled     Boolean   @default(true) @map("is_enabled")
   cooldownUntil DateTime? @map("cooldown_until") @db.Timestamptz(6)
