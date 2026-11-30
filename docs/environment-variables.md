@@ -81,8 +81,8 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `CREDIT_PRICE_VND` | `EnvSchema` / backend | Default / optional (see template) |
 | `MIN_TOPUP_VND` | `EnvSchema` / backend | Default / optional (see template) |
 | `VITE_API_BASE` | Vite / Docker web build | Default / optional (see template) |
-| `API_BASE_URL` | Flutter launcher | Default / optional (see template) |
-| `WEB_ORIGIN` | Flutter launcher | Optional. Web origin the mobile app opens for links without a mobile screen; http(s), no query/fragment, trailing `/` removed. Default `https://lumigap.uk`. Emulator: `http://10.0.2.2:3000` |
+| `API_BASE_URL` | Flutter launcher | Optional. Backend API the mobile app calls; http(s), trailing `/` removed. Default `https://api.lumigap.io.vn/api/v1` (deployed). Local backend from the emulator: `http://10.0.2.2:4000/api/v1` |
+| `WEB_ORIGIN` | Flutter launcher | Optional. Web origin the mobile app opens for links without a mobile screen; http(s), no query/fragment, trailing `/` removed. Default `https://lumigap.io.vn`. Emulator: `http://10.0.2.2:3000` |
 | `MIGRATION_BATCH_SIZE` | `EnvSchema` / backend | Default 500 (10-5000); declared in the schema but not read anywhere else in `apps/` (unused; left from an earlier data-import tool) |
 | `CHAT_MAX_PER_HOUR` | `EnvSchema` / backend | Default / optional (see template) |
 | `TEAM_CHAT_MAX_PER_MINUTE` | `EnvSchema` / backend | Default / optional (see template) |
