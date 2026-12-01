@@ -81,8 +81,8 @@ more info or reject;
 and capabilities;
   |Lecturer|
   :Read decision;
-repeat while (More info requested?) is ([yes]) not ([no])
-if (Verified?) then ([approved])
+repeat while (More info requested? (BR-13)) is ([yes]) not ([no])
+if (Verified? (BR-13)) then ([approved])
   :Can accept reviews,
 mentor, validate gaps;
 else ([rejected])

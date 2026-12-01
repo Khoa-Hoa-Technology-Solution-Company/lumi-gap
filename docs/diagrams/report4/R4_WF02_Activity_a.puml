@@ -66,7 +66,7 @@ start
 |LumiGap platform|
 :Charge credits, queue analysis;
 :Retrieve evidence and ask\nthe AI model for gaps;
-if (Analysis succeeded?) then ([no])
+if (Analysis succeeded? (BR-07)) then ([no])
   :Mark failed and refund credits;
   |Researcher|
   :Retry as a new run\n(new analysis row);

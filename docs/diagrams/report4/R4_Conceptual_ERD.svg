@@ -212,7 +212,7 @@
 <polyline points="2848.2,1106.0 3649.1,1538.3" fill="none" stroke="#4D4D4D" stroke-width="1.5"/>
 <text x="1500.0" y="94.0" text-anchor="middle" font-family="Arial" font-size="40" font-weight="bold" font-style="normal" fill="#1A1A1A">CONCEPTUAL ENTITY RELATIONSHIP DIAGRAM</text>
 <text x="1500.0" y="165.5" text-anchor="middle" font-family="Arial" font-size="18" font-weight="normal" font-style="normal" fill="#1A1A1A">PROJECT: LumiGap - An Intelligent Research Gap Discovery and Academic Collaboration Platform</text>
-<text x="1500.0" y="187.1" text-anchor="middle" font-family="Arial" font-size="18" font-weight="normal" font-style="normal" fill="#1A1A1A">NOTATION: CHEN ERD     CONCEPTUAL VIEW OF ERD 1.2 (no attributes, keys or join tables)     SOURCE: Prisma schema + SQL migrations, main 019749f (39 strong + 2 weak entities, 8 domains)</text>
+<text x="1500.0" y="187.1" text-anchor="middle" font-family="Arial" font-size="18" font-weight="normal" font-style="normal" fill="#1A1A1A">NOTATION: CHEN ERD     CONCEPTUAL VIEW OF ERD 1.2 (no attributes, keys or join tables)     SOURCE: Prisma schema + SQL migrations, drawn at main 019749f, entity scope re-checked at main 15d04066 (39 strong + 2 weak entities, 8 domains)</text>
 <rect x="3430.0" y="57.0" width="120.0" height="38.0" fill="#DAE8FC" stroke="#6C8EBF" stroke-width="2"/>
 <text x="3490.0" y="80.9" text-anchor="middle" font-family="Arial" font-size="14" font-weight="bold" font-style="normal" fill="#1A1A1A">Entity</text>
 <text x="3490.0" y="116.5" text-anchor="middle" font-family="Arial" font-size="13" font-weight="normal" font-style="normal" fill="#1A1A1A">Rectangle = Entity</text>
