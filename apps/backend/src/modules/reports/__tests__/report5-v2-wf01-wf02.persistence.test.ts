@@ -1,0 +1,57 @@
+/**
+ * Report 5 (Test Cases workbook v2.1) - cases added on 30/11/2026: TC-F03-07 (WF-01) and TC-F06-07 (WF-02).
+ * Real PostgreSQL, Redis and services; the embedding and trend providers are stubbed. Run with REPORT5_INTEGRATION=1.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../embeddings/embedding.factory.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEmbeddingProvider: () => ({ embed: async () => { throw new Error("embedding disabled in Report 5 tests"); }, embedBatch: async () => { throw new Error("embedding disabled"); }, dimensions: 768 }),
+}));
+
+import { reportQueue } from "../../../infrastructure/queue.js";
+import { trendService } from "../../trends/trend.service.js";
+import { Report5Harness, report5Enabled, type TestUser } from "../../../test-utils/report5.js";
+import { markReportFailed } from "../rag.service.js";
+
+describe.skipIf(!report5Enabled).sequential("Report 5 v2 added WF-01 / WF-02 cases", () => {
+  const h = new Report5Harness();
+
+  beforeAll(async () => {
+    vi.spyOn(trendService, "topic").mockRejectedValue(new Error("trend provider disabled in Report 5 tests"));
+    await h.start();
+  });
+
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    await reportQueue.obliterate({ force: true }).catch(() => undefined);
+    await h.stop();
+  });
+
+  it("TC-F03-07 the failure handler does not touch a report that is already ready (no refund)", async () => {
+    const u = await h.user("f03-07", { credits: 1000 });
+    const created = await h.api(u, "/reports", "POST", { query: `codereview v2 ${h.marker}` });
+    expect([200, 201, 202]).toContain(created.status);
+    const id = created.data.id as string;
+    await h.db.report.update({ where: { id }, data: { status: "ready" } });
+    const ledgerBefore = await h.ledger(u.id);
+    const balanceBefore = await h.balance(u.id);
+    await markReportFailed(id, "Report 5 forced failure");
+    expect((await h.db.report.findUniqueOrThrow({ where: { id } })).status).toBe("ready");
+    const ledgerAfter = await h.ledger(u.id);
+    expect(ledgerAfter.filter(t => t.type === "refund")).toHaveLength(0);
+    expect(ledgerAfter).toHaveLength(ledgerBefore.length);
+    expect(await h.balance(u.id)).toBe(balanceBefore);
+  });
+
+  it("TC-F06-07 a verified user without the GAP_VALIDATION capability cannot vote (HTTP 403, no vote stored)", async () => {
+    const owner = await h.user("f06-07-owner", { academicRole: "STUDENT" });
+    const word = `gapv2${h.marker}`;
+    const gap = await h.db.researchGap.create({ data: { topic: `${word} gap`, normalizedTopic: `${word} gap`, title: "R5v2 gap candidate", description: "R5v2 gap description", rationale: "R5v2 rationale", source: "standalone", userId: owner.id, validationStatus: "UNDER_VALIDATION" } });
+    const noCapability = await h.user("f06-07-lecturer", { academicRole: "LECTURER", lecturerVerified: true });
+    const res = await h.api(noCapability, `/gaps/${gap.id}/validations`, "POST", { expectedVersion: gap.version, action: "VALIDATE", comment: "R5v2 VALIDATE decision text" });
+    expect(res.status, JSON.stringify(res.body).slice(0, 200)).toBe(403);
+    expect(res.error?.message).toBe("Verified academic identity and GAP_VALIDATION capability are required");
+    expect(await h.db.gapValidation.count({ where: { gapId: gap.id } })).toBe(0);
+  });
+});
