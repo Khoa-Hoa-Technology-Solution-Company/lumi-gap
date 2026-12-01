@@ -44,6 +44,11 @@ export class Report5Harness {
   }
 
   /** Creates an active, e-mail-verified, onboarded user with a live session and returns a signed access token. */
+  /** Mailbox ownership proof that main 471cffb1 requires for the standard lecturer path: a consumed e-mail verification token for the account e-mail. */
+  async proveMailbox(user: TestUser): Promise<void> {
+    await this.db.emailVerificationToken.create({ data: { userId: user.id, email: user.email, purpose: "PRIMARY_EMAIL_VERIFICATION", tokenHash: `r5-${crypto.randomUUID()}`, expiresAt: new Date(Date.now() + 3_600_000), consumedAt: new Date() } });
+  }
+
   async user(label: string, options: { credits?: number; systemRole?: "USER" | "ADMIN"; academicRole?: "STUDENT" | "RESEARCHER" | "LECTURER"; lecturerVerified?: boolean; emailDomain?: string } = {}): Promise<TestUser> {
     const email = `r5-${label}-${this.marker}-${crypto.randomUUID().slice(0, 6)}@${options.emailDomain ?? "report5.invalid"}`;
     const user = await this.db.user.create({

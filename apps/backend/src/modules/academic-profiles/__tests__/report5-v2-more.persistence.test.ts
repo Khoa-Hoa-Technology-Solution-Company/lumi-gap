@@ -45,6 +45,7 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 remaining added cases",
     await h.db.user.update({ where: { id: u.id }, data: { academicProfileType: "lecturer", institution: "R5 University" } });
     await h.db.academicProfile.update({ where: { userId: u.id }, data: { positionTitle: "Lecturer", positionCategory: "LECTURER", positionStatus: "NOT_SUBMITTED", roleVerificationStatus: "SELF_DECLARED", institutionalEmail: `staff-${label}-${marker}@${domain}` } });
     await h.db.affiliation.create({ data: { userId: u.id, institutionId, institutionName: "R5 University", isPrimary: true, isCurrent: true, positionTitle: "Lecturer", positionCategory: "LECTURER" } });
+    await h.proveMailbox(u);
     return u;
   }
   const requestInput = (type: "POSITION" | "AFFILIATION" = "POSITION") => VerificationRequestSchema.parse({ type, path: "STANDARD", institutionId, evidenceType: "INSTITUTIONAL_PROFILE", primarySourceType: "OFFICIAL_FACULTY_PROFILE", reference: `https://staff.${domain}/people/${randomUUID().slice(0, 8)}` });
@@ -55,6 +56,16 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 remaining added cases",
     note: "Report 5 review note", identityBindingMethod: "INSTITUTION_CONTACT" as const, identityBindingReference: "Report 5 independent institution contact",
     checklist: { identityMatches: true, institutionMatches: true, currentPositionConfirmed: true, institutionControlled: true, noConflicts: true, identityBound: true, independentEvidence: true },
     evidenceChecks: request.sources!.map(s => ({ id: s.id, status: "VALID" as const, note: "Report 5 source check" })),
+  });
+  // Since main 471cffb1 an approval needs the administrator's assessment (lecturer-approval.policy.ts).
+  const approval = (request: AcademicVerificationRequest) => ({
+    decision: "approve" as const, ...review(request), expectedRevision: request.revision ?? 1,
+    assessment: {
+      institutionSourceIds: request.sources!.filter(s => s.slot !== 0).map(s => s.id),
+      applicantLink: "VERIFIED_INSTITUTIONAL_MAILBOX" as const,
+      applicantLinked: true, currentLecturerClaimSupported: true, noMaterialContradiction: true,
+      rationale: "Report 5: the official staff page and the verified institutional mailbox establish the applicant and current Lecturer position.",
+    },
   });
   async function expert(label: string) {
     const e = await h.user(label, { academicRole: "LECTURER", lecturerVerified: true });
@@ -213,7 +224,7 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 remaining added cases",
     const l = await lecturer("f12-04");
     await profiles.requestVerification(l.id, requestInput());
     const request = await pending(l.id);
-    await profiles.decideVerification(request.id, { decision: "approve", ...review(request) }, admin.id);
+    await profiles.decideVerification(request.id, approval(request), admin.id);
     expect((await h.api(l, "/academic-profiles/me", "PATCH", { positionTitle: "Senior Lecturer" })).status).toBe(200);
     const row = await h.db.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } });
     expect(row.invalidatedAt).not.toBeNull();
@@ -223,7 +234,7 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 remaining added cases",
     const l = await lecturer("f12-06");
     await profiles.requestVerification(l.id, requestInput());
     const request = await pending(l.id);
-    await profiles.decideVerification(request.id, { decision: "approve", ...review(request) }, admin.id);
+    await profiles.decideVerification(request.id, approval(request), admin.id);
     expect((await h.db.academicProfile.findUniqueOrThrow({ where: { userId: l.id } })).positionStatus).toBe("VERIFIED");
     await profiles.updateMine(l.id, { affiliation: { institutionId: otherInstitutionId } } as never);
     const profile = await h.db.academicProfile.findUniqueOrThrow({ where: { userId: l.id } });
