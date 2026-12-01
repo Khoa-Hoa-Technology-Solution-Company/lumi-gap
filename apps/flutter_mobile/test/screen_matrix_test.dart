@@ -961,8 +961,8 @@ Future<void> _pump(
 void main() {
   test('the contrast check itself: the pairs the design forbids fail', () {
     const lumi = LumiColors.light;
-    // §11.1: muted on surfaceMuted is about 4.3:1.
-    expect(contrastRatio(lumi.muted, lumi.surfaceMuted), lessThan(4.5));
+    // A border colour used as text fails.
+    expect(contrastRatio(lumi.line, lumi.surface), lessThan(4.5));
     expect(
       contrastRatio(lumi.foreground, lumi.background),
       greaterThan(4.5),

@@ -14,6 +14,7 @@ import 'package:flutter_mobile/features/profile/presentation/profile_screen.dart
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'auth_test_support.dart';
 
@@ -149,10 +150,10 @@ void main() {
       expect(find.text(_sent), findsOneWidget);
       // Success (and only success) gets the check mark in the success colour.
       final check = tester.widget<Icon>(
-        find.byIcon(Icons.check_circle_outline),
+        find.byIcon(LucideIcons.circleCheck),
       );
       expect(check.color, LumiColors.light.success);
-      expect(find.byIcon(Icons.info_outline), findsNothing);
+      expect(find.byIcon(LucideIcons.info), findsNothing);
       expect(find.text('Gửi lại sau 60s'), findsOneWidget);
       expect(
         tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
@@ -288,9 +289,9 @@ void main() {
       expect(find.text('Email vẫn chưa được xác minh.'), findsOneWidget);
       expect(find.text(_title), findsOneWidget);
       // Neutral info icon: a green check would wrongly say "verified".
-      expect(find.byIcon(Icons.info_outline), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_outline), findsNothing);
-      final icon = tester.widget<Icon>(find.byIcon(Icons.info_outline));
+      expect(find.byIcon(LucideIcons.info), findsOneWidget);
+      expect(find.byIcon(LucideIcons.circleCheck), findsNothing);
+      final icon = tester.widget<Icon>(find.byIcon(LucideIcons.info));
       expect(icon.color, LumiColors.light.foregroundSecondary);
     });
 

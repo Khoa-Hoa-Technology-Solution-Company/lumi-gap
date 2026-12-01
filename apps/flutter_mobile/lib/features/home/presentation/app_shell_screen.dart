@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/theme/lumi_tints.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class AppShellDestination {
   const AppShellDestination(this.label, this.icon, this.selectedIcon);
@@ -13,11 +15,13 @@ class AppShellDestination {
 
 /// The five root tabs, in branch order (see `app_router.dart`).
 final appShellDestinations = <AppShellDestination>[
-  AppShellDestination(tk('Home'), Icons.home_outlined, Icons.home),
-  AppShellDestination(tk('Explore'), Icons.explore_outlined, Icons.explore),
-  AppShellDestination(tk('Projects'), Icons.folder_outlined, Icons.folder),
-  AppShellDestination(tk('Community'), Icons.forum_outlined, Icons.forum),
-  AppShellDestination(tk('Profile'), Icons.person_outline, Icons.person),
+  // Lucide, the web's icon set (B+). The open tab is told by the pill, so
+  // the same glyph serves both states.
+  AppShellDestination(tk('Home'), LucideIcons.house, LucideIcons.house),
+  AppShellDestination(tk('Explore'), LucideIcons.compass, LucideIcons.compass),
+  AppShellDestination(tk('Projects'), LucideIcons.folder, LucideIcons.folder),
+  AppShellDestination(tk('Community'), LucideIcons.messagesSquare, LucideIcons.messagesSquare),
+  AppShellDestination(tk('Profile'), LucideIcons.userRound, LucideIcons.userRound),
 ];
 
 class AppShellScreen extends StatelessWidget {
@@ -72,10 +76,10 @@ class AppShellScreen extends StatelessWidget {
           },
           child: navigationShell,
         ),
-        // A floating dark bar, inset from the edges: the mobile look of the
-        // app, not a web footer. The open tab is a blue pill with its name;
-        // the others are icons (long press shows the name; screen readers
-        // hear it on every tab).
+        // A floating glass bar, inset from the edges (B+, the web header's
+        // frosted glass). The open tab is a blue pill with its name; the
+        // others are icons (long press shows the name; screen readers hear
+        // it on every tab).
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
@@ -108,15 +112,7 @@ class LumiFloatingNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tints = context.tints;
     final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.lumi.surface,
-        border: Theme.of(context).brightness == Brightness.dark
-            ? Border.all(color: context.lumi.line)
-            : null,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: LumiElevation.floating,
-      ),
+    return LumiGlass(
       child: SizedBox(
         height: 68,
         child: Padding(
@@ -196,16 +192,17 @@ class _NavItem extends StatelessWidget {
         : Tooltip(
             message: label,
             child: Center(
-              child: Icon(icon, size: 24, color: context.lumi.foregroundSecondary),
+              child: Icon(icon, size: 22, color: context.lumi.foregroundSecondary),
             ),
           );
     return Center(
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 280),
+        curve: lumiEaseOut,
         height: 48,
         decoration: BoxDecoration(
-          color: selected ? tints.navSelected : context.lumi.surface,
+          // Unselected tabs are clear: the glass shows through.
+          color: selected ? tints.navSelected : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Material(

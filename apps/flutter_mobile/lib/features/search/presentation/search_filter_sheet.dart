@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/features/search/domain/search_filters.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// What the filter sheet hands back on "Apply". `clearedAll` also drops the
 /// scope and taxonomy filters carried over from Trends, as "Clear all" says.
@@ -176,6 +177,7 @@ class _SearchFilterSheetState extends State<_SearchFilterSheet> {
                 style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              icon: const Icon(LucideIcons.chevronDown, size: 20),
               key: ValueKey('sort-$_resets'),
               isExpanded: true,
               initialValue: _draft.sort,
@@ -191,6 +193,7 @@ class _SearchFilterSheetState extends State<_SearchFilterSheet> {
             Text(context.t('Paper kind'), style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             DropdownButtonFormField<String?>(
+              icon: const Icon(LucideIcons.chevronDown, size: 20),
               // A new key after "Clear all", so the field shows the reset.
               key: ValueKey('kind-$_resets'),
               isExpanded: true,

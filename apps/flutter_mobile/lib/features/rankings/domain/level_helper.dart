@@ -1,3 +1,5 @@
+import 'package:flutter_mobile/core/i18n/i18n.dart';
+
 class LevelHelper {
   static const List<int> levelThresholds = [
     0, 25, 75, 150, 300, 600, 1000, 1500, 2000, 3000
@@ -25,6 +27,23 @@ class LevelHelper {
     if (points >= next) return 1;
     return (points - current) / (next - current);
   }
+
+  /// Points where the next level starts, or null at the top level.
+  static int? nextLevelPoints(int level) =>
+      level >= 10 ? null : levelThresholds[level.clamp(1, 9)];
+
+  /// The web's level tiers (rankings.tsx): name and the level it starts at.
+  static final List<(String, int)> tiers = [
+    (tk('Legendary'), 10),
+    (tk('Expert'), 7),
+    (tk('Advanced'), 5),
+    (tk('Scholar'), 3),
+    (tk('Novice'), 1),
+  ];
+
+  /// The tier a level belongs to (the highest tier at or below it).
+  static String tierOf(int level) =>
+      tiers.firstWhere((t) => level >= t.$2, orElse: () => tiers.last).$1;
 
   static String getLevelAsset(int level) {
     final lvl = level.clamp(1, 10);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Report states from the API (`ReportStatus` in shared-types).
 enum ReportState {
@@ -39,11 +40,11 @@ enum ReportState {
       };
 
   IconData get icon => switch (this) {
-        ready => Icons.check_circle_outline,
-        failed => Icons.error_outline,
-        queued => Icons.schedule,
-        generating => Icons.sync,
-        unknown => Icons.help_outline,
+        ready => LucideIcons.circleCheck,
+        failed => LucideIcons.circleAlert,
+        queued => LucideIcons.clock,
+        generating => LucideIcons.refreshCw,
+        unknown => LucideIcons.circleHelp,
       };
 }
 

@@ -3,8 +3,8 @@ import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/widgets/app_error_state.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/admin/data/admin_api.dart';
@@ -12,6 +12,7 @@ import 'package:flutter_mobile/features/admin/presentation/admin_pipeline_tab.da
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class AdminSyncScreen extends ConsumerStatefulWidget {
   const AdminSyncScreen({super.key});
@@ -175,7 +176,7 @@ class _AdminSyncScreenState extends ConsumerState<AdminSyncScreen> {
                     onPressed: _syncing ? null : _sync,
                     icon: _syncing
                         ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: context.lumi.surface))
-                        : Icon(Icons.sync, color: context.lumi.surface),
+                        : Icon(LucideIcons.refreshCw, color: context.lumi.surface),
                     label: Text(context.t('Start OpenAlex sync'), style: TextStyle(color: context.lumi.onPrimary, fontWeight: FontWeight.w600)),
                   ),
                 ),
@@ -308,7 +309,7 @@ class _AdminSyncScreenState extends ConsumerState<AdminSyncScreen> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
                             onPressed: _embedding ? null : _triggerEmbedding,
-                            icon: Icon(Icons.memory_outlined, color: context.lumi.onPrimary),
+                            icon: Icon(LucideIcons.cpu, color: context.lumi.onPrimary),
                             label: Text(context.t('Trigger embedding job'), style: TextStyle(color: context.lumi.onPrimary, fontWeight: FontWeight.w600)),
                           ),
                         ),
@@ -330,7 +331,7 @@ class _AdminSyncScreenState extends ConsumerState<AdminSyncScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
     if (user?.role != UserRole.admin) {
-      return Scaffold(
+      return LumiPageScaffold(
         appBar: AppBar(title: Text(context.t('Admin sync'))),
         body: Center(child: Text(context.t('Access denied. Admin role required.'), style: TextStyle(color: context.lumi.error))),
       );
@@ -341,7 +342,7 @@ class _AdminSyncScreenState extends ConsumerState<AdminSyncScreen> {
 
     return DefaultTabController(
       length: 3,
-      child: Scaffold(
+      child: LumiPageScaffold(
         // The theme's app bar: a transparent one made Android draw light
         // status bar icons over the light page.
         appBar: AppBar(
@@ -350,10 +351,10 @@ class _AdminSyncScreenState extends ConsumerState<AdminSyncScreen> {
             // Scrolls instead of clipping labels on a narrow screen.
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            // On the blue app bar.
-            indicatorColor: context.tints.onHero,
-            labelColor: context.tints.onHero,
-            unselectedLabelColor: context.tints.onHeroSoft,
+            // On the light page header (B+).
+            indicatorColor: context.lumi.primary,
+            labelColor: context.lumi.primary,
+            unselectedLabelColor: context.lumi.foregroundSecondary,
             dividerHeight: 0,
             tabs: [
               Tab(text: context.t('Sync runs')),

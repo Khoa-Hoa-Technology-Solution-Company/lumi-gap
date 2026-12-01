@@ -12,6 +12,7 @@ import 'package:flutter_mobile/features/trends/components/trend_topic_sheet.dart
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Signals: the clearest rising topic first, then the emerging keywords,
 /// then every topic in trend order. A row opens the topic sheet, which holds
@@ -110,7 +111,7 @@ class TrendsSignalsTab extends StatelessWidget {
               ],
               if (topics.isEmpty)
                 LumiEmptyState(
-                  icon: Icons.show_chart,
+                  icon: LucideIcons.chartLine,
                   message: context.t(
                     'No signals found. Change scope to load topics.',
                   ),
@@ -259,7 +260,7 @@ class _KeywordChip extends StatelessWidget {
               children: [
                 if (significant) ...[
                   Icon(
-                    Icons.check_circle_outline,
+                    LucideIcons.circleCheck,
                     size: 16,
                     color: lumi.success,
                   ),
@@ -406,7 +407,7 @@ class _TopicRow extends StatelessWidget {
               ),
             ],
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 20, color: lumi.muted),
+            Icon(LucideIcons.chevronRight, size: 20, color: lumi.muted),
           ],
         ),
       ),

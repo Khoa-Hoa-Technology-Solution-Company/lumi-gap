@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/utils/haptics.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One search hit: title, authors, a line of facts and a save button. The
 /// row opens the paper, where adding to a project and citing are.
@@ -62,7 +63,7 @@ class SearchResultCard extends StatelessWidget {
           LumiSheetAction(
             value: 'open',
             label: context.t('Open'),
-            icon: Icons.open_in_new,
+            icon: LucideIcons.arrowUpRight,
           ),
           if (saved != null)
             LumiSheetAction(
@@ -71,8 +72,8 @@ class SearchResultCard extends StatelessWidget {
                   ? context.t('Remove bookmark')
                   : context.t('Bookmark'),
               icon: isSaved
-                  ? Icons.bookmark_remove_outlined
-                  : Icons.bookmark_border,
+                  ? LucideIcons.bookmarkMinus
+                  : LucideIcons.bookmark,
               enabled: !savingBookmark,
             ),
         ],
@@ -140,7 +141,7 @@ class SearchResultCard extends StatelessWidget {
                                     2,
                                   ),
                                   tone: LumiChipTone.primary,
-                                  icon: Icons.bar_chart,
+                                  icon: LucideIcons.chartColumn,
                                 ),
                               ),
                             ],
@@ -148,8 +149,8 @@ class SearchResultCard extends StatelessWidget {
                               isSelected: isSaved,
                               icon: Icon(
                                 isSaved
-                                    ? Icons.bookmark
-                                    : Icons.bookmark_outline,
+                                    ? LucideIcons.bookmarkCheck
+                                    : LucideIcons.bookmark,
                                 color: isSaved
                                     ? lumi.primary
                                     : lumi.foregroundSecondary,
@@ -188,7 +189,7 @@ class SearchResultCard extends StatelessWidget {
                               LumiChip(
                                 label: context.t('Open access'),
                                 tone: LumiChipTone.success,
-                                icon: Icons.lock_open,
+                                icon: LucideIcons.lockOpen,
                               ),
                           ],
                         ),

@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// What the comparison chart plots per year.
 enum CompareMetric { papers, citations, avgCitations }
@@ -100,6 +101,7 @@ class _TrendCompareResultsState extends State<TrendCompareResults> {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<CompareMetric>(
+          icon: const Icon(LucideIcons.chevronDown, size: 20),
           isExpanded: true,
           initialValue: _metric,
           items: [
@@ -324,12 +326,12 @@ class _TopicCard extends StatelessWidget {
             children: [
               TextButton.icon(
                 onPressed: onSearch,
-                icon: const Icon(Icons.search, size: 18),
+                icon: const Icon(LucideIcons.search, size: 18),
                 label: Text(context.t('Search papers')),
               ),
               TextButton.icon(
                 onPressed: onExplain,
-                icon: const Icon(Icons.summarize_outlined, size: 18),
+                icon: const Icon(LucideIcons.notepadText, size: 18),
                 label: Text(context.t('AI explain')),
               ),
             ],

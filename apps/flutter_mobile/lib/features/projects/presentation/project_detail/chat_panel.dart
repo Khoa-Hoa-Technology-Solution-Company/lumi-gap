@@ -9,6 +9,7 @@ import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/chat_messages.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/chat_mode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class ProjectChatPanel extends ConsumerWidget {
   const ProjectChatPanel({
@@ -85,8 +86,8 @@ class ProjectChatPanel extends ConsumerWidget {
               children: [
                 Icon(
                   mode == ProjectChatMode.privateAi
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                      ? LucideIcons.eyeOff
+                      : LucideIcons.eye,
                   size: 18,
                   color: context.lumi.foregroundSecondary,
                 ),

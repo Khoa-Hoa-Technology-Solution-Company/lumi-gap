@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'auth_test_support.dart';
 import 'i18n_support.dart';
@@ -354,7 +355,7 @@ void main() {
       final size = tester.getSize(find.byType(IconButton));
       expect(size.width, greaterThanOrEqualTo(48));
       expect(size.height, greaterThanOrEqualTo(48));
-      expect(find.byIcon(Icons.bookmark), findsOneWidget);
+      expect(find.byIcon(LucideIcons.bookmarkCheck), findsOneWidget);
       expect(find.byTooltip('Remove bookmark'), findsOneWidget);
       await tester.tap(find.byType(IconButton));
       expect(taps, 1);
@@ -738,7 +739,7 @@ void main() {
       // A section with a way to fill it explains itself; "To do" with
       // nothing to do takes no room.
       expect(find.byType(LumiEmptyState), findsWidgets);
-      expect(find.byIcon(Icons.task_alt), findsNothing);
+      expect(find.byIcon(LucideIcons.circleCheckBig), findsNothing);
       await tester.tap(find.text('Go to projects'));
       await tester.pumpAndSettle();
       expect(find.text('route:/projects'), findsOneWidget);

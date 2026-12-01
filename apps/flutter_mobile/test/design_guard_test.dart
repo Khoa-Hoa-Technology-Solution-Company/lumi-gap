@@ -28,6 +28,19 @@ const _aiLookingIcons = [
   'psychology',
 ];
 
+/// The same in Lucide: sparkles, wands, robots, brains and lightning.
+const _aiLookingLucide = [
+  'sparkle',
+  'sparkles',
+  'wandSparkles',
+  'wand',
+  'bot',
+  'botMessageSquare',
+  'brain',
+  'brainCircuit',
+  'zap',
+];
+
 class _Hit {
   const _Hit(this.path, this.line, this.text);
   final String path;
@@ -116,6 +129,17 @@ void main() {
     final names = _aiLookingIcons.join('|');
     expect(_find(RegExp('Icons\\.($names)(_outlined|_rounded|_sharp)?\\b')),
         isEmpty);
+    final lucide = _aiLookingLucide.join('|');
+    expect(_find(RegExp('LucideIcons\\.($lucide)\\b')), isEmpty);
+  });
+
+  test('icons are Lucide, as on the web (LumiIcons names the gaps)', () {
+    // One icon family per app. The few glyphs Lucide lacks (a filled
+    // rating star) live in lumi_icons.dart with their reason.
+    final hits = _find(RegExp(r'(?<![A-Za-z_])Icons\.\w'))
+        .where((h) => h.path != 'lib/core/widgets/lumi/lumi_icons.dart')
+        .toList();
+    expect(hits, isEmpty);
   });
 
   test('a spinner only for work in progress, a skeleton for loading data',

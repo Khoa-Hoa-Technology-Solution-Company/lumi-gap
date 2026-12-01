@@ -112,7 +112,9 @@ List<String> unreadableText(WidgetTester tester, {required Color page}) {
       final bold = (style.fontWeight?.value ?? 400) >= 700;
       final large = size >= 24 || (size >= 18.66 && bold);
       // An Icon is drawn as a glyph: WCAG 1.4.11 asks 3:1 of non-text.
-      final icon = (style.fontFamily ?? '').contains('MaterialIcons');
+      // Lucide (the app's icons) or the one Material glyph in LumiIcons.
+      final family = style.fontFamily ?? '';
+      final icon = family.contains('MaterialIcons') || family.contains('Lucide');
       final need = large || icon ? 3.0 : 4.5;
       final ratio = contrastRatio(composite(fg, bg), bg);
       if (ratio + 0.005 < need) {

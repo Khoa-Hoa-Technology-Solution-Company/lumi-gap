@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Where a paper the user requested or uploaded stands, from the backend's
 /// workflow (`papers/paper-workflow.ts`, `PAPER_REQUEST_STATUSES`).
@@ -52,12 +53,12 @@ enum PaperRequestState {
       };
 
   IconData get icon => switch (this) {
-        pendingReview => Icons.hourglass_top,
-        awaitingYourAcceptance => Icons.task_alt,
-        approvedAwaitingPdf || submittedNoPdf => Icons.upload_file,
-        completed => Icons.check_circle_outline,
-        rejected => Icons.cancel_outlined,
-        unknown => Icons.help_outline,
+        pendingReview => LucideIcons.hourglass,
+        awaitingYourAcceptance => LucideIcons.circleCheckBig,
+        approvedAwaitingPdf || submittedNoPdf => LucideIcons.fileUp,
+        completed => LucideIcons.circleCheck,
+        rejected => LucideIcons.circleX,
+        unknown => LucideIcons.circleHelp,
       };
 
   /// The user has something to do on this paper.

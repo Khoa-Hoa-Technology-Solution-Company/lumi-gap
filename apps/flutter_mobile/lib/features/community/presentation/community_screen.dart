@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_hero_app_bar.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_mobile/features/community/presentation/forum_feed.dart';
 import 'package:flutter_mobile/features/personalization/presentation/for_you_feed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum CommunityView { discussions, communities }
 
@@ -87,13 +89,13 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                 controller: _search,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(LucideIcons.search),
                   hintText: context.t('Search discussions'),
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
                           tooltip: context.t('Clear search'),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(LucideIcons.x),
                           onPressed: () {
                             _search.clear();
                             _setQuery(search: '');
@@ -146,13 +148,16 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: LumiHeroAppBar(title: context.t('Community')),
+    return LumiPageScaffold(
+      appBar: LumiHeroAppBar(
+        eyebrow: context.t('Ask, share and discuss'),
+        title: context.t('Community'),
+      ),
       floatingActionButton: _view == CommunityView.discussions
           ? FloatingActionButton.extended(
               heroTag: 'fab-community-new-discussion',
               onPressed: () => unawaited(_newDiscussion()),
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(LucideIcons.pencil),
               label: Text(context.t('New discussion')),
             )
           : null,

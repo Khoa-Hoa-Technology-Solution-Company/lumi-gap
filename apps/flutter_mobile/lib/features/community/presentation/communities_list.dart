@@ -10,6 +10,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/community/data/communities_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// The research community directory (web community-list.tsx): search, All /
 /// Joined, a sort, and one row per community.
@@ -69,13 +70,13 @@ class _CommunitiesListState extends ConsumerState<CommunitiesList> {
         controller: _search,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: const Icon(LucideIcons.search),
           hintText: context.t('Search by name, field, or research topic'),
           suffixIcon: _search.text.isEmpty
               ? null
               : IconButton(
                   tooltip: context.t('Clear search'),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(LucideIcons.x),
                   onPressed: () {
                     _search.clear();
                     _set(search: '');
@@ -97,7 +98,7 @@ class _CommunitiesListState extends ConsumerState<CommunitiesList> {
         alignment: AlignmentDirectional.centerEnd,
         child: TextButton.icon(
           onPressed: () => unawaited(_pickSort()),
-          icon: const Icon(Icons.sort, size: 20),
+          icon: const Icon(LucideIcons.arrowDownWideNarrow, size: 20),
           label: Text(
             '${context.t('Sort by')}: ${context.t(communitySortLabel(_query.sort))}',
             maxLines: 1,
@@ -110,7 +111,7 @@ class _CommunitiesListState extends ConsumerState<CommunitiesList> {
 
     final Widget content = switch (list) {
       AsyncValue(:final value?) when value.isEmpty => LumiEmptyState(
-          icon: Icons.groups_outlined,
+          icon: LucideIcons.users,
           message: _query.joinedOnly
               ? context.t('You have not joined a community yet.')
               : context.t('No communities match your search.'),
@@ -171,7 +172,7 @@ class CommunityRow extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(color: lumi.primarySoft, borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.groups_outlined, size: 22, color: lumi.primary),
+              child: Icon(LucideIcons.users, size: 22, color: lumi.primary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -209,7 +210,7 @@ class CommunityRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 20, color: lumi.muted),
+            Icon(LucideIcons.chevronRight, size: 20, color: lumi.muted),
           ],
         ),
       ),

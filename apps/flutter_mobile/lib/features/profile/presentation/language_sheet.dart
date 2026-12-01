@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/i18n/locale_provider.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Language names are shown in their own language so a user who cannot read
 /// the current one can still find theirs.
@@ -60,7 +61,7 @@ class LanguageSheet extends ConsumerWidget {
                       style: theme.textTheme.bodyLarge
                           ?.copyWith(color: context.lumi.foreground),
                     ),
-                    secondary: const Icon(Icons.language),
+                    secondary: const Icon(LucideIcons.globe),
                   ),
               ],
             ),

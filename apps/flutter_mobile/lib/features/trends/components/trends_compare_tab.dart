@@ -13,6 +13,7 @@ import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 final FutureProviderFamily<TrendCompareResponse, TrendCompareParams> compareTrendsProvider = FutureProvider.autoDispose.family<TrendCompareResponse, TrendCompareParams>((ref, params) {
   final api = ref.watch(trendsApiProvider);
@@ -229,7 +230,7 @@ class _TrendsCompareTabState extends ConsumerState<TrendsCompareTab> {
         TextField(
           decoration: InputDecoration(
             hintText: context.t('Search topics in current scope...'),
-            prefixIcon: const Icon(Icons.search, size: 16),
+            prefixIcon: const Icon(LucideIcons.search, size: 16),
           ),
           onChanged: (val) {
             setState(() {

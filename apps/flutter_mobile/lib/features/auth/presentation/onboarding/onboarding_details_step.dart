@@ -4,6 +4,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
 import 'package:flutter_mobile/features/auth/data/onboarding_api.dart';
 import 'package:flutter_mobile/features/auth/presentation/onboarding/onboarding_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Step 2: where the person studies or works, and their program or position.
 /// The form owns the state (it survives going back and forth between steps);
@@ -67,7 +68,7 @@ class OnboardingDetailsStep extends StatelessWidget {
           enabled: !saving,
           maxLength: onboardingInstitutionMaxLength,
           hintText: onboardingRoleText(context, role, 'search'),
-          prefixIcon: Icons.search,
+          prefixIcon: LucideIcons.search,
           textInputAction: TextInputAction.search,
           onChanged: onSearchChanged,
         ),
@@ -75,7 +76,7 @@ class OnboardingDetailsStep extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(Icons.check_circle, size: 18, color: lumi.success),
+              Icon(LucideIcons.circleCheck, size: 18, color: lumi.success),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -169,6 +170,7 @@ class OnboardingDetailsStep extends StatelessWidget {
     return [
       if (programs.isNotEmpty) ...[
         DropdownButtonFormField<String>(
+          icon: const Icon(LucideIcons.chevronDown, size: 20),
           initialValue: draft.programId,
           isExpanded: true,
           decoration: InputDecoration(
@@ -237,7 +239,7 @@ class OnboardingDetailsStep extends StatelessWidget {
           ),
         ),
         trailing: Icon(
-          showLecturerTitle ? Icons.expand_less : Icons.expand_more,
+          showLecturerTitle ? LucideIcons.chevronUp : LucideIcons.chevronDown,
         ),
         onTap: saving
             ? null
@@ -288,6 +290,7 @@ class OnboardingDetailsStep extends StatelessWidget {
         : onboardingRoleQuestion(role, 'position');
     return [
       DropdownButtonFormField<String>(
+        icon: const Icon(LucideIcons.chevronDown, size: 20),
         initialValue: selected,
         isExpanded: true,
         decoration: InputDecoration(

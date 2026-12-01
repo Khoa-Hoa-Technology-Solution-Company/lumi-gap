@@ -14,6 +14,7 @@ import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_status.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Step 4: the report being generated. What it says follows the state, so
 /// a failed report never reads "the worker is writing".
@@ -106,7 +107,7 @@ class ReportStatusStep extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: () =>
                         unawaited(context.push('/report/${r.id}')),
-                    icon: const Icon(Icons.visibility_outlined, size: 18),
+                    icon: const Icon(LucideIcons.eye, size: 18),
                     label: Text(context.t('View full report')),
                   ),
                 ),
@@ -175,12 +176,12 @@ class MyReportsList extends StatelessWidget {
         LumiSheetAction(
           value: 'open',
           label: context.t('Open'),
-          icon: Icons.open_in_new,
+          icon: LucideIcons.arrowUpRight,
         ),
         LumiSheetAction(
           value: 'delete',
           label: context.t('Delete report'),
-          icon: Icons.delete_outline,
+          icon: LucideIcons.trash2,
           destructive: true,
           enabled: !deleting.contains(report.id),
         ),
@@ -221,7 +222,7 @@ class MyReportsList extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      Icons.description_outlined,
+                      LucideIcons.fileText,
                       size: 20,
                       color: lumi.primary,
                     ),
@@ -256,7 +257,7 @@ class MyReportsList extends StatelessWidget {
                     tooltip: context.t('More report actions'),
                     onPressed: () => unawaited(_showActions(context, report)),
                     icon: Icon(
-                      Icons.more_vert,
+                      LucideIcons.ellipsisVertical,
                       color: lumi.foregroundSecondary,
                     ),
                   ),

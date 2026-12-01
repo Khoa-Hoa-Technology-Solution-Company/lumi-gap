@@ -12,6 +12,7 @@ import 'package:flutter_mobile/features/conferences/presentation/conference_card
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "Where should this research be submitted?" (web `ConferenceRecommendations`):
 /// advice for one active project or all of them (the 5 most recent), asked on
@@ -114,6 +115,7 @@ class _ConferenceRecommendationsViewState
                 ),
               ] else ...[
                 DropdownButtonFormField<String>(
+                  icon: const Icon(LucideIcons.chevronDown, size: 20),
                   initialValue: _projectId,
                   isExpanded: true,
                   decoration: InputDecoration(
@@ -163,7 +165,7 @@ class _ConferenceRecommendationsViewState
                               color: lumi.foregroundSecondary,
                             ),
                           )
-                        : const Icon(Icons.event_available_outlined),
+                        : const Icon(LucideIcons.calendarCheck),
                     label: Text(
                       _running
                           ? context.t('Analyzing...')
@@ -232,7 +234,7 @@ class _ProjectResult extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.folder_outlined,
+                          LucideIcons.folder,
                           size: 18,
                           color: lumi.primary,
                         ),
@@ -275,7 +277,7 @@ class _ProjectResult extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  Icons.info_outline,
+                  LucideIcons.info,
                   size: 16,
                   color: lumi.foregroundSecondary,
                 ),

@@ -8,6 +8,7 @@ import 'package:flutter_mobile/features/gaps/data/gaps_api.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gap_card.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gap_closure_widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Everything about one gap, and what to do next.
 ///
@@ -142,7 +143,7 @@ class _GapDetail extends StatelessWidget {
           for (final p in papers)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.article_outlined, color: lumi.primary),
+              leading: Icon(LucideIcons.newspaper, color: lumi.primary),
               title: Text(
                 p.title.trim().isEmpty
                     ? context.t('Supporting evidence paper')
@@ -167,7 +168,7 @@ class _GapDetail extends StatelessWidget {
           for (final id in bareIds)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.article_outlined, color: lumi.primary),
+              leading: Icon(LucideIcons.newspaper, color: lumi.primary),
               title: Text(context.t('Supporting evidence paper')),
               onTap: () => onOpenPaper(id),
             ),
@@ -178,7 +179,7 @@ class _GapDetail extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: onSearch,
-                icon: const Icon(Icons.search, size: 18),
+                icon: const Icon(LucideIcons.search, size: 18),
                 label: Text(context.t('Search solutions')),
               ),
             ),
@@ -186,7 +187,7 @@ class _GapDetail extends StatelessWidget {
             Expanded(
               child: FilledButton.icon(
                 onPressed: onDraftProposal,
-                icon: const Icon(Icons.edit_note, size: 18),
+                icon: const Icon(LucideIcons.notebookPen, size: 18),
                 label: Text(context.t('Draft proposal')),
               ),
             ),
@@ -199,7 +200,7 @@ class _GapDetail extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => onStatusChange('dismissed'),
-                  icon: const Icon(Icons.close, size: 18),
+                  icon: const Icon(LucideIcons.x, size: 18),
                   label: Text(context.t('Reject gap')),
                 ),
               ),
@@ -207,7 +208,7 @@ class _GapDetail extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => onStatusChange('resolved'),
-                  icon: const Icon(Icons.check, size: 18),
+                  icon: const Icon(LucideIcons.check, size: 18),
                   label: Text(context.t('Validate gap')),
                 ),
               ),

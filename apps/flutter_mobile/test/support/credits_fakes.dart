@@ -16,6 +16,32 @@ class FakeCreditsApi implements CreditsApi {
   @override
   Future<CreditSummary> summary() async => summaryValue;
 
+  /// Orders created here; [orderStatus] is what [orders] reports for them.
+  final List<int> createdTopUps = [];
+  String orderStatus = 'pending';
+
+  @override
+  Future<TopUpOrder> createTopUp(int amountVnd) async {
+    createdTopUps.add(amountVnd);
+    return TopUpOrder(
+      orderCode: 1000 + createdTopUps.length,
+      amountVnd: amountVnd,
+      credits: amountVnd ~/ creditPriceVnd,
+      checkoutUrl: 'https://pay.payos.vn/web/abc',
+    );
+  }
+
+  @override
+  Future<List<TopUpOrder>> orders() async => [
+    for (final (i, amount) in createdTopUps.indexed)
+      TopUpOrder(
+        orderCode: 1001 + i,
+        amountVnd: amount,
+        credits: amount ~/ creditPriceVnd,
+        status: orderStatus,
+      ),
+  ];
+
   @override
   Future<CreditPage> transactions(CreditFilter filter, int page) async {
     calls.add((filter, page));

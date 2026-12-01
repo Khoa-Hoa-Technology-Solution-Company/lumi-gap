@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/features/notifications/data/push_messaging.dart';
 import 'package:flutter_mobile/features/notifications/providers/push_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Offers push notifications where they make sense (on the Notifications
 /// screen), never at start-up. Hidden once granted, or after "Not now".
@@ -44,7 +45,7 @@ class _PushPermissionCardState extends ConsumerState<PushPermissionCard> {
           children: [
             Row(
               children: [
-                Icon(Icons.notifications_active_outlined, color: lumi.primary),
+                Icon(LucideIcons.bellRing, color: lumi.primary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(

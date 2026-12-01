@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
-import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/trends/components/trends_ai_tab.dart';
@@ -11,6 +11,7 @@ import 'package:flutter_mobile/features/trends/components/trends_scope_tab.dart'
 import 'package:flutter_mobile/features/trends/components/trends_signals_tab.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum _TrendsTab { signals, compare, emerging, explain }
 
@@ -99,14 +100,12 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     final query = ref.watch(trendsOverviewProvider(params));
     final active = trendScopeActiveCount(params);
 
-    return Scaffold(
-      backgroundColor: context.lumi.background,
+    return LumiPageScaffold(
       appBar: AppBar(
         title: Text(context.t('Trends')),
         actions: [
           LumiFilterButton(
             activeCount: active,
-            onHero: true,
             onPressed: () => _openScope(query.value),
           ),
           const SizedBox(width: 12),
@@ -215,7 +214,7 @@ class _ScopeSheetState extends State<_ScopeSheet> {
                 ),
                 IconButton(
                   tooltip: context.t('Close'),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(LucideIcons.x),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum AppAlertTone { error, warning, success }
 
@@ -19,9 +20,9 @@ class AppAlert extends StatelessWidget {
   Widget build(BuildContext context) {
     final lumi = context.lumi;
     final (color, icon) = switch (tone) {
-      AppAlertTone.error => (lumi.error, Icons.error_outline),
-      AppAlertTone.warning => (lumi.warning, Icons.warning_amber_outlined),
-      AppAlertTone.success => (lumi.success, Icons.check_circle_outline),
+      AppAlertTone.error => (lumi.error, LucideIcons.circleAlert),
+      AppAlertTone.warning => (lumi.warning, LucideIcons.triangleAlert),
+      AppAlertTone.success => (lumi.success, LucideIcons.circleCheck),
     };
     return Semantics(
       liveRegion: true,

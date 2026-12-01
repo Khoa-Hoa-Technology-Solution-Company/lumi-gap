@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/theme/app_theme.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/readable_text.dart';
@@ -52,17 +51,17 @@ class _Tokens {
 }
 
 const _light = _Tokens(
-  background: 0xF8FAFC, // slate-50
+  background: 0xF5F7FB, // B+ page, as the production web
   surface: 0xFFFFFF,
   surfaceMuted: 0xF1F5F9, // slate-100
   line: 0xE2E8F0, // slate-200
   foreground: 0x0F172A, // slate-900
   foregroundSecondary: 0x475569, // slate-600
-  muted: 0x64748B, // slate-500
+  muted: 0x5F6F85, // B+: 4.5:1 on the page and on surfaceMuted
   primary: 0x2563EB, // blue-600
   primaryPressed: 0x1D4ED8,
   onPrimary: 0xFFFFFF,
-  primarySoft: 0xEFF6FF, // blue-50
+  primarySoft: 0xEFF4FF, // B+ tint
   error: 0xDC2626, // red-600
   onError: 0xFFFFFF,
   success: 0x15803D, // green-700
@@ -169,18 +168,11 @@ void main() {
 
       test('the page background and component themes use the tokens', () {
         expect(theme.scaffoldBackgroundColor, hex(e.background));
-        // Every header is the brand band: blue, white title and icons,
-        // rounded at its lower edge.
-        final tints = theme.brightness == Brightness.dark
-            ? LumiTints.dark
-            : LumiTints.light;
-        expect(theme.appBarTheme.backgroundColor, tints.hero);
-        expect(theme.appBarTheme.foregroundColor, tints.onHero);
-        expect(theme.appBarTheme.titleTextStyle?.color, tints.onHero);
-        expect(
-          (theme.appBarTheme.shape! as RoundedRectangleBorder).borderRadius,
-          const BorderRadius.vertical(bottom: Radius.circular(24)),
-        );
+        // B+: headers sit on the page, ink title and icons, no band.
+        expect(theme.appBarTheme.backgroundColor, Colors.transparent);
+        expect(theme.appBarTheme.foregroundColor, hex(e.foreground));
+        expect(theme.appBarTheme.titleTextStyle?.color, hex(e.foreground));
+        expect(theme.appBarTheme.shape, isNull);
         expect(theme.navigationBarTheme.backgroundColor, hex(e.surface));
         expect(theme.navigationBarTheme.indicatorColor, hex(e.primarySoft));
         expect(theme.cardTheme.color, hex(e.surface));
@@ -232,11 +224,16 @@ void main() {
         }
       });
 
-      test('status bar icons contrast with the blue header', () {
-        // White icons over the brand band, in both themes.
+      test('status bar icons contrast with the page header', () {
+        // Dark icons on the light page, light icons on the dark one.
         final style = theme.appBarTheme.systemOverlayStyle;
         expect(style, isNotNull);
-        expect(style!.statusBarIconBrightness, Brightness.light);
+        expect(
+          style!.statusBarIconBrightness,
+          theme.brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark,
+        );
       });
 
       test('inner cards 16dp, sheets 12dp, nav bar 80dp, app bar 64dp', () {

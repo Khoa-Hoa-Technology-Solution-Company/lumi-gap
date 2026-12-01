@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/projects/presentation/add_to_project_sheet.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One section of the paper page: a card with an icon, a title and its
 /// content, so every section looks and aligns the same. Always open: a page
@@ -73,7 +74,7 @@ class _PaperAbstractSectionState extends State<PaperAbstractSection> {
     final lumi = context.lumi;
     if (text.isEmpty) {
       return PaperSection(
-        icon: Icons.subject,
+        icon: LucideIcons.alignLeft,
         title: context.t('Abstract & description'),
         child: Text(
           context.t('No abstract description available for this publication.'),
@@ -87,7 +88,7 @@ class _PaperAbstractSectionState extends State<PaperAbstractSection> {
     final style = theme.textTheme.bodyLarge
         ?.copyWith(height: 1.6, color: lumi.foreground);
     return PaperSection(
-      icon: Icons.subject,
+      icon: LucideIcons.alignLeft,
       title: context.t('Abstract & description'),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -185,7 +186,7 @@ class PaperPublicationDetails extends StatelessWidget {
           ];
 
     return PaperSection(
-      icon: Icons.info_outline,
+      icon: LucideIcons.info,
       title: context.t('Publication details'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,7 +259,7 @@ class PaperProjectCta extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return PaperSection(
-      icon: Icons.chat_bubble_outline,
+      icon: LucideIcons.messageCircle,
       title: context.t('Project chat'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,7 +276,7 @@ class PaperProjectCta extends StatelessWidget {
             onPressed: () => unawaited(
               showAddToProjectSheet(context, paperId: paperId),
             ),
-            icon: const Icon(Icons.add, size: 18),
+            icon: const Icon(LucideIcons.plus, size: 18),
             label: Text(context.t('Add to project workspace')),
           ),
         ],

@@ -7,6 +7,7 @@ import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/message_bubble.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class ProjectAiMessages extends ConsumerWidget {
   const ProjectAiMessages({
@@ -31,7 +32,7 @@ class ProjectAiMessages extends ConsumerWidget {
     final user = ref.watch(currentUserProvider);
     if (messages.isEmpty) {
       return ProjectEmptyChat(
-        icon: Icons.summarize_outlined,
+        icon: LucideIcons.notepadText,
         title: context.t('No AI messages yet'),
         message: paperCount == 0
             ? context.t('Add papers before asking AI.')
@@ -59,7 +60,7 @@ class ProjectAiMessages extends ConsumerWidget {
         final name = isMe ? context.t('You') : (item.requester?.displayName ?? context.t('Member'));
         return ProjectMessageBubble(
           mine: isUser && isMe,
-          icon: isUser ? null : Icons.summarize_outlined,
+          icon: isUser ? null : LucideIcons.notepadText,
           heading: isUser
               ? name
               : item.requester == null
@@ -75,18 +76,18 @@ class ProjectAiMessages extends ConsumerWidget {
                   children: [
                     if (item.creditCost != null)
                       ProjectBubbleActionPill(
-                        icon: Icons.toll_outlined,
+                        icon: LucideIcons.coins,
                         label: context.plural(item.creditCost!, one: '{{count}} credit', other: '{{count}} credits'),
                         subtle: true,
                       ),
                     if (item.isPinned)
                       ProjectBubbleActionPill(
-                        icon: Icons.push_pin,
+                        icon: LucideIcons.pin,
                         label: context.t('Pinned'),
                         active: true,
                       ),
                     ProjectBubbleActionPill(
-                      icon: Icons.copy_rounded,
+                      icon: LucideIcons.copy,
                       label: context.t('Copy'),
                       onTap: () {
                         unawaited(

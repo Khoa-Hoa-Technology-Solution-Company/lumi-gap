@@ -12,6 +12,7 @@ import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_status.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// What the project produced: its reports (each with its real state) and
 /// the research gaps found in it. A gap opens its own sheet, where its
@@ -56,7 +57,7 @@ class ProjectOutputsTab extends StatelessWidget {
       final items = reportsQuery.requireValue.reports;
       reports = items.isEmpty
           ? LumiEmptyState(
-              icon: Icons.description_outlined,
+              icon: LucideIcons.fileText,
               message: context.t('No analytical reports generated yet.'),
               compact: true,
             )
@@ -64,7 +65,7 @@ class ProjectOutputsTab extends StatelessWidget {
               children: [
                 for (final report in items)
                   LumiListRow(
-                    icon: Icons.description_outlined,
+                    icon: LucideIcons.fileText,
                     iconInTile: true,
                     title: report.topic ?? context.t('Dataset report'),
                     subtitle: report.query,
@@ -89,7 +90,7 @@ class ProjectOutputsTab extends StatelessWidget {
       final items = gapsQuery.requireValue.data;
       gaps = items.isEmpty
           ? LumiEmptyState(
-              icon: Icons.lightbulb_outline,
+              icon: LucideIcons.lightbulb,
               message: context.t('No research gaps found for this workspace.'),
               compact: true,
             )
@@ -97,7 +98,7 @@ class ProjectOutputsTab extends StatelessWidget {
               children: [
                 for (final gap in items)
                   LumiListRow(
-                    icon: Icons.lightbulb_outline,
+                    icon: LucideIcons.lightbulb,
                     iconInTile: true,
                     title: gap.title,
                     subtitle: context.t('Gap confidence: {{level}}', {
@@ -145,7 +146,7 @@ class ProjectOutputsTab extends StatelessWidget {
             onPressed: () => unawaited(
               context.push('/reports?create=true&projectId=$projectId'),
             ),
-            icon: const Icon(Icons.add),
+            icon: const Icon(LucideIcons.plus),
             label: Text(context.t('Generate report')),
           ),
           const SizedBox(height: 20),
