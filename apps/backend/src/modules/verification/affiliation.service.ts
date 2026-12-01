@@ -1,3 +1,4 @@
+import { provenMailboxEmails } from "../identity/email-ownership.service.js";
 import crypto from "node:crypto";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -81,7 +82,7 @@ export const affiliationService = {
     if (claimedEmail && claimedEmail.userId !== user.id) {
       throw AppError.conflict("Institutional email is already linked to another account");
     }
-    if (!claimedEmail?.verifiedAt) throw AppError.badRequest("Verify ownership of the institutional email first");
+    if (!claimedEmail?.verifiedAt || !(await provenMailboxEmails(user.id, prisma)).has(email)) throw AppError.badRequest("Verify ownership of the institutional email first");
     const now = new Date();
     let affiliationId: string | undefined;
     let alreadyVerified = false;
@@ -90,7 +91,7 @@ export const affiliationService = {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
       const liveUser = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
       const ownership = await tx.userEmail.findUnique({ where: { normalizedEmail: email } });
-      if (!liveUser.isActive || liveUser.accountStatus !== "ACTIVE" || ownership?.userId !== user.id || !ownership.verifiedAt) throw AppError.forbidden("Verified email ownership and an active account are required");
+      if (!liveUser.isActive || liveUser.accountStatus !== "ACTIVE" || ownership?.userId !== user.id || !ownership.verifiedAt || !(await provenMailboxEmails(user.id, tx)).has(email)) throw AppError.forbidden("Verified email ownership and an active account are required");
       if (options.requireCurrentProfileEmail) {
         const liveProfile = await tx.academicProfile.findUnique({ where: { userId: user.id } });
         if (liveProfile?.institutionalEmail?.toLowerCase() !== email || !liveProfile.institutionalEmailVerifiedAt) throw AppError.conflict("Institutional email changed; verify the current email first");

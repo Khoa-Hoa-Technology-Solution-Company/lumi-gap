@@ -1,3 +1,7 @@
+import { mailboxPolicyForUser, mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
+import { recordAdministrativeRevocationCase } from "../academic-safety/academic-safety-case-records.js";
+import { dispatchAcademicSafetyNotifications } from "../academic-safety/academic-safety.notifications.js";
+import { assertCurrentLecturerCredential, closeAcademicEngagements } from "./academic-credential-effects.js";
 import { visibleOrcidFeaturedWorks } from "./orcid-featured-visibility.js";
 import { readResearchClassification, resolveResearchClassification, validateSupervisionTopics } from "../taxonomy/research-classification.service.js";
 import { enqueueRecomputeForumTopics } from "../personalization/personalization-topics.service.js";
@@ -123,7 +127,7 @@ async function buildSafePortfolio(
     }),
     prisma.academicProfile.findUnique({
       where: { userId },
-      select: { academicRole: true, supportAvailability: true },
+      select: { academicRole: true, supportAvailability: true, allowCollaborationRequests: true },
     }),
   ]);
 
@@ -262,7 +266,7 @@ async function buildSafePortfolio(
     const capacityReached = maxActiveProjects !== null && activeProjectCount >= maxActiveProjects;
     const lecturerVerified = options?.verifiedLecturer ?? true;
     mentoringActivity = {
-      acceptingNew: lecturerVerified && support.enabled === true && !capacityReached,
+      acceptingNew: lecturerVerified && support.enabled === true && profileRow?.allowCollaborationRequests !== false && !capacityReached,
       capacityReached,
       activeProjectCount,
       maxActiveProjects,
@@ -327,14 +331,14 @@ function privacySettings(value: unknown): AcademicProfilePrivacy {
 function mapAffiliation(item: {
   id: string; institutionName: string; rorId: string | null; department: string | null; positionTitle: string | null;
   institutionId: string; programId: string | null; academicTitle: string | null; positionCategory: string; positionSource: string; positionStatus: string;
-  verificationStatus: string; isPrimary: boolean; isCurrent: boolean; validFrom: Date | null; validUntil: Date | null;
+  verificationStatus: string; isPrimary: boolean; isCurrent: boolean; startDate: Date | null; endDate: Date | null; validFrom: Date | null; validUntil: Date | null;
 }): AcademicAffiliation {
   return {
     id: item.id, institutionId: item.institutionId, programId: item.programId ?? undefined, institutionName: item.institutionName, rorId: item.rorId ?? undefined, department: item.department ?? undefined,
     position: item.positionTitle ?? item.academicTitle ?? undefined, positionTitle: item.positionTitle ?? item.academicTitle ?? undefined,
     positionCategory: item.positionCategory as AcademicAffiliation["positionCategory"], positionSource: item.positionSource as AcademicAffiliation["positionSource"],
     affiliationVerificationStatus: status(item.verificationStatus), positionVerificationStatus: status(item.positionStatus),
-    startDate: item.validFrom?.toISOString(), endDate: item.validUntil?.toISOString(), startYear: item.validFrom?.getUTCFullYear(),
+    startDate: item.startDate?.toISOString(), endDate: item.endDate?.toISOString(), startYear: item.startDate?.getUTCFullYear(),
     isCurrent: item.isCurrent, isPrimary: item.isPrimary,
   };
 }
@@ -353,18 +357,20 @@ function historySummary(action: string, details: unknown): string {
 
 async function buildPrivateProfile(userId: string, context: { viewerId?: string; reviewer?: boolean } = { viewerId: userId }): Promise<AcademicProfile> {
   const prisma = getPrisma();
-  const user = await resolveUser(userId);
+  const user = context.reviewer ? await prisma.user.findUnique({ where: idWhere(userId) }) : await resolveUser(userId);
+  if (!user) throw AppError.notFound("Academic profile not found");
   const profile = await prisma.academicProfile.upsert({ where: { userId: user.id }, create: { userId: user.id, verificationStatus: "SELF_DECLARED" }, update: {} });
-  const [identities, identityLinks, works, legacyEvidence, affiliations, requests, history, displayNamePolicy, emailInstitution] = await Promise.all([
+  const [identities, identityLinks, works, legacyEvidence, affiliations, requests, history, displayNamePolicy, emailInstitution, mailbox] = await Promise.all([
     prisma.academicExternalIdentity.findMany({ where: { profileId: profile.id }, orderBy: { position: "asc" } }),
     prisma.academicIdentityLink.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     prisma.academicFeaturedWork.findMany({ where: { profileId: profile.id }, orderBy: { position: "asc" } }),
-    prisma.academicVerificationEvidence.findMany({ where: { profileId: profile.id }, orderBy: { createdAt: "asc" } }),
-    prisma.affiliation.findMany({ where: { userId: user.id }, orderBy: [{ isPrimary: "desc" }, { validUntil: "desc" }, { createdAt: "desc" }] }),
+    prisma.academicVerificationEvidence.findMany({ where: { profileId: profile.id, NOT: { type: { startsWith: "MAILBOX_" } } }, orderBy: { createdAt: "asc" } }),
+    prisma.affiliation.findMany({ where: { userId: user.id }, orderBy: [{ isPrimary: "desc" }, { endDate: "desc" }, { createdAt: "desc" }] }),
     prisma.verificationEvidence.findMany({ where: { userId: user.id, verificationType: { in: ["POSITION", "AFFILIATION"] } }, include: { sources: { orderBy: { slot: "asc" } } }, orderBy: { submittedAt: "desc" } }),
     prisma.auditLog.findMany({ where: { userId: user.id, OR: [{ actionName: { startsWith: "academic_profile." } }, { actionName: { startsWith: "affiliation." } }] }, orderBy: { createdAt: "desc" }, take: 30 }),
     getDisplayNamePolicy(prisma, user.id),
     recognisedInstitutionForUser(user.id, prisma),
+    mailboxPolicyForUser(user.id, prisma),
   ]);
   const academicType = compatibilityType(profile.primaryPosition) ?? user.academicProfileType ?? legacyType(user.role) ?? "researcher";
   const support = record(profile.supportAvailability), review = record(profile.reviewAvailability);
@@ -387,6 +393,7 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
   };
   return {
     id: publicDatabaseId(profile), userId: publicUserId, points: Math.max(0, user.points), publicHandle: profile.publicHandle ?? undefined,
+    ...(profile.academicRestrictionCaseId && (context.reviewer || context.viewerId === user.id) ? { academicSafety: { restricted: true as const, caseId: profile.academicRestrictionCaseId } } : {}),
     institutionalEmailVerification: emailInstitution ? { institutionId: emailInstitution.id, institutionName: emailInstitution.name } : undefined,
     academicType: academicType as AcademicProfileType,
     academicRole: profile.academicRole as "STUDENT" | "RESEARCHER" | "LECTURER" | null ?? undefined,
@@ -434,10 +441,10 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
     portfolio: await buildSafePortfolio(
       user.id,
       Boolean(context.viewerId && (context.viewerId === user.id || context.viewerId === publicUserId)),
-      { verifiedLecturer: isVerifiedLecturer(user, profile) },
+      { verifiedLecturer: (isVerifiedLecturer(user, profile) && mailbox.primaryTrusted) },
     ),
     supportAvailability: {
-      enabled: support.enabled === true && (profile.academicRole !== "LECTURER" || isVerifiedLecturer(user, profile)),
+      enabled: support.enabled === true && (profile.academicRole !== "LECTURER" || (isVerifiedLecturer(user, profile) && mailbox.primaryTrusted)),
       types: normalizeSupportTypes(support.types),
       preferredTopics: stringArray(support.preferredTopics),
       preferredTopicIds: stringArray(support.preferredTopicIds),
@@ -451,14 +458,14 @@ async function buildPrivateProfile(userId: string, context: { viewerId?: string;
       externalGroupCount: typeof support.externalGroupCount === "number" && Number.isInteger(support.externalGroupCount) && support.externalGroupCount >= 0 ? support.externalGroupCount : null,
       updatedAt: iso(support.updatedAt),
     },
-    reviewAvailability: { enabled: review.enabled === true && (profile.academicRole !== "LECTURER" || isVerifiedLecturer(user, profile)), types: normalizeReviewTypes(review.types), preferredTopics: stringArray(review.preferredTopics), acceptedFields: stringArray(review.acceptedFields), maximumActiveReviews: typeof review.maximumActiveReviews === "number" ? review.maximumActiveReviews : 3, preferredReviewWorkload: stringValue(review.preferredReviewWorkload), note: stringValue(review.note), temporarilyUnavailableUntil: iso(review.temporarilyUnavailableUntil), autoRecommendationEnabled: review.autoRecommendationEnabled !== false, updatedAt: iso(review.updatedAt) },
+    reviewAvailability: { enabled: review.enabled === true && (profile.academicRole !== "LECTURER" || (isVerifiedLecturer(user, profile) && mailbox.primaryTrusted)), types: normalizeReviewTypes(review.types), preferredTopics: stringArray(review.preferredTopics), acceptedFields: stringArray(review.acceptedFields), maximumActiveReviews: typeof review.maximumActiveReviews === "number" ? review.maximumActiveReviews : 3, preferredReviewWorkload: stringValue(review.preferredReviewWorkload), note: stringValue(review.note), temporarilyUnavailableUntil: iso(review.temporarilyUnavailableUntil), autoRecommendationEnabled: review.autoRecommendationEnabled !== false, updatedAt: iso(review.updatedAt) },
     verificationStatus: compositeStatus,
     verificationStatuses: { identity: status(profile.identityStatus), email: status(profile.emailStatus), affiliation: status(profile.affiliationStatus), position: status(profile.positionStatus), orcid: status(profile.orcidStatus) },
     verification: { status: compositeStatus, requestedAt: profile.verificationRequestedAt?.toISOString(), verifiedAt: profile.verifiedAt?.toISOString(), verifiedBy: profile.verifiedById ?? undefined, rejectedAt: profile.rejectedAt?.toISOString(), rejectedBy: profile.rejectedById ?? undefined, rejectionReason: profile.rejectionReason ?? undefined, method: profile.verificationMethod ?? undefined, adminNote: context.reviewer ? profile.verificationNote ?? undefined : undefined },
     verificationEvidence: legacyEvidence.map((item) => ({ type: item.type as AcademicProfile["verificationEvidence"][number]["type"], value: item.value ?? undefined, status: item.status as AcademicProfile["verificationEvidence"][number]["status"], source: item.source as AcademicProfile["verificationEvidence"][number]["source"], createdAt: item.createdAt.toISOString(), validatedAt: item.validatedAt?.toISOString() })),
     verificationRequests: requests.map((item) => {
       const metadata = { ...record(item.metadata) };
-      if (!context.reviewer) { delete metadata.adminNote; delete metadata.reviewChecklist; delete metadata.identityBindingMethod; delete metadata.identityBindingReference; }
+      if (!context.reviewer) { delete metadata.adminNote; delete metadata.approvalAssessment; delete metadata.revocationNote; delete metadata.revokedById; delete metadata.reviewChecklist; delete metadata.identityBindingMethod; delete metadata.identityBindingReference; }
       return { previousRequestId: item.previousRequestId ?? undefined, revision: item.revision, invalidatedAt: item.invalidatedAt?.toISOString(), supersededAt: item.supersededAt?.toISOString(), id: item.id, type: item.verificationType as AcademicProfile["verificationRequests"][number]["type"], targetValue: stringValue(metadata.targetValue), evidenceType: item.sourceType as AcademicProfile["verificationRequests"][number]["evidenceType"], reference: item.sourceReference ?? undefined, status: status(item.status), submittedAt: item.submittedAt.toISOString(), reviewedAt: item.reviewedAt?.toISOString(), rejectionReason: item.rejectionReason ?? undefined, metadata, evidenceFileName: item.evidenceFileName ?? undefined, evidenceMimeType: item.evidenceMimeType ?? undefined, evidenceSizeBytes: item.evidenceSizeBytes ?? undefined,
         verificationMethod: item.verificationMethod as AcademicProfile["verificationRequests"][number]["verificationMethod"] ?? undefined,
         requiresIndependentIdentityBinding: metadata.identityBindingPolicy === 2 && item.verificationMethod === "MANUAL_INSTITUTIONAL_EVIDENCE",
@@ -475,7 +482,7 @@ function visibleTo(setting: AcademicProfilePrivacy[keyof AcademicProfilePrivacy]
   return setting === "PUBLIC" || setting === "REGISTERED_USERS" && Boolean(viewerId);
 }
 function toPublicProfile(profile: AcademicProfile, viewerId?: string): PublicAcademicProfile {
-  const { id: _id, institutionalEmail: _email, displayNamePolicy: _displayNamePolicy, verification: _verification, verificationEvidence: _evidence,
+  const { id: _id, academicSafety: _academicSafety, institutionalEmail: _email, displayNamePolicy: _displayNamePolicy, verification: _verification, verificationEvidence: _evidence,
     verificationRequests: _requests, profileHistory: _history, privacy, affiliationHistory: _affiliationHistory, orcidSync: _orcidSync,
     affiliation, supportAvailability, reviewAvailability, ...safe } = profile;
   const unavailable = reviewAvailability.temporarilyUnavailableUntil ? new Date(reviewAvailability.temporarilyUnavailableUntil).getTime() > Date.now() : false;
@@ -504,7 +511,7 @@ function toPublicProfile(profile: AcademicProfile, viewerId?: string): PublicAca
      academicIdentityLinks: visibleLinks,
     affiliation: { id: affiliation.id, institutionId: affiliation.institutionId, institutionSlug: affiliation.institutionSlug, hostInstitution: affiliation.hostInstitution, programId: affiliation.programId, programName: affiliation.programName, institutionName: affiliation.institutionName, rorId: affiliation.rorId, department: affiliation.department, position: affiliation.position, positionTitle: affiliation.positionTitle, positionCategory: affiliation.positionCategory, positionSource: affiliation.positionSource, affiliationVerificationStatus: affiliation.affiliationVerificationStatus, positionVerificationStatus: affiliation.positionVerificationStatus, startYear: affiliation.startYear, startDate: affiliation.startDate, endDate: affiliation.endDate, isCurrent: affiliation.isCurrent, isPrimary: affiliation.isPrimary },
     supportAvailability: {
-      enabled: supportAvailability.enabled && !capacityReached,
+      enabled: supportAvailability.enabled && safe.discoverability.allowCollaborationRequests && !capacityReached,
       types: supportAvailability.types,
       preferredTopics: supportAvailability.preferredTopics,
       preferredTopicIds: supportAvailability.preferredTopicIds,
@@ -709,7 +716,12 @@ export const academicProfileService = {
       else if (recognition && currentAffiliation && !institutionChanged) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: recognition.affiliationPatch });
       if (nextProgramId !== undefined && currentAffiliation && !institutionChanged) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { programId: nextProgramId } });
       if (institutionChanged && selectedInstitution) {
-        if (currentAffiliation) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { isPrimary: false, isCurrent: false, endDate: now, validUntil: now } });
+        // Mark the previous affiliation as no longer primary/current without fabricating an end date.
+        // The actual end date is unknown — the user did not provide one — so leave it null.
+        if (currentAffiliation) await tx.affiliation.update({ where: { id: currentAffiliation.id }, data: { isPrimary: false, isCurrent: false } });
+        // Start date: use the user-supplied year if available. Never fabricate January 1 — store null
+        // when no month is known so month-precision is not invented.
+        const suppliedStartYear = requested.startYear;
         await tx.affiliation.create({ data: {
           userId: user.id, institutionId: selectedInstitution.id, institutionName: selectedInstitution.name,
           department: requestedDepartment, rorId: requested.rorId,
@@ -717,8 +729,8 @@ export const academicProfileService = {
           ...(recognition?.affiliationPatch ?? {}),
           positionTitle: nextTitle, positionCategory: classification.category, positionSource: classification.source, positionStatus: "NOT_SUBMITTED",
           programId: nextProgramId, academicTitle: input.academicTitle,
-          startDate: requested.startYear ? new Date(Date.UTC(requested.startYear, 0, 1)) : now,
-          validFrom: requested.startYear ? new Date(Date.UTC(requested.startYear, 0, 1)) : now,
+          // startDate is null when no specific date is known — not defaulted to now or Jan 1.
+          startDate: suppliedStartYear ? new Date(Date.UTC(suppliedStartYear, 0, 1)) : null,
         } });
       }
       if (emailChanged) await tx.academicEmailVerificationChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: now } });
@@ -916,7 +928,7 @@ export const academicProfileService = {
     statusCounts.ALL = statusCountsRaw.reduce((sum, item) => sum + item._count.status, 0);
     const userIds = [...new Set(requests.map((r) => r.userId))];
     const accounts = userIds.length
-      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, emailVerifiedAt: true } })
+      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, emailVerifiedAt: true, isActive: true, accountStatus: true } })
       : [];
     const accountMap = new Map(accounts.map((a) => [a.id, a]));
     const data = await Promise.all(requests.map(async (request) => {
@@ -925,7 +937,7 @@ export const academicProfileService = {
       const currentRequest = history.find((item) => item.id === request.id);
       if (!currentRequest) throw AppError.notFound("Verification request not found");
       const account = accountMap.get(request.userId);
-      return { profile, request: currentRequest, history, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt) };
+      return { profile, request: currentRequest, history, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt), accountActive: account?.isActive === true && account.accountStatus === "ACTIVE" };
     }));
     return { data, meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), statusCounts } };
   },
@@ -938,8 +950,8 @@ export const academicProfileService = {
     const history = profile.verificationRequests.filter((item) => item.type === request.verificationType);
     const currentRequest = history.find((item) => item.id === request.id);
     if (!currentRequest) throw AppError.notFound("Verification request not found");
-    const account = await getPrisma().user.findUnique({ where: { id: request.userId }, select: { email: true, emailVerifiedAt: true } });
-    return { profile, request: currentRequest, history, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt) };
+    const account = await getPrisma().user.findUnique({ where: { id: request.userId }, select: { email: true, emailVerifiedAt: true, isActive: true, accountStatus: true } });
+    return { profile, request: currentRequest, history, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt), accountActive: account?.isActive === true && account.accountStatus === "ACTIVE" };
   },
   async verificationEvidenceFileLocation(requestId: string, adminId: string, sourceId?: string) {
     const admin = await resolveUser(adminId);
@@ -1097,7 +1109,9 @@ export const academicProfileService = {
       if (!liveAdmin?.isActive || liveAdmin.accountStatus !== "ACTIVE" || liveAdmin.systemRole !== "ADMIN") {
         throw AppError.forbidden("Administrator access required");
       }
-      const liveMeta = record(request.metadata);
+      const liveRequest = await tx.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } });
+      const currentProfile = await assertCurrentLecturerCredential(tx, liveRequest);
+      const liveMeta = record(liveRequest.metadata);
       const updated = await tx.verificationEvidence.updateMany({
         where: { id: request.id, status: "VERIFIED", invalidatedAt: null },
         data: {
@@ -1117,8 +1131,8 @@ export const academicProfileService = {
       });
       if (updated.count !== 1) throw AppError.conflict("This verification credential was already revoked or invalidated");
 
-      const currentSupport = record(profile.supportAvailability);
-      const currentReview = record(profile.reviewAvailability);
+      const currentSupport = record(currentProfile.supportAvailability);
+      const currentReview = record(currentProfile.reviewAvailability);
       await tx.academicProfile.update({
         where: { id: profile.id },
         data: {
@@ -1138,6 +1152,8 @@ export const academicProfileService = {
         data: { positionStatus: "INVALIDATED" },
       });
 
+      await closeAcademicEngagements(tx, request.userId, admin.id);
+      await recordAdministrativeRevocationCase(tx, liveRequest, admin.id, input);
       await tx.auditLog.create({
         data: {
           userId: admin.id,
@@ -1155,6 +1171,7 @@ export const academicProfileService = {
     });
 
     await capabilityService.evaluateWithRetry(request.userId);
+    await dispatchAcademicSafetyNotifications();
     return buildPrivateProfile(request.userId);
   },
   async listLecturers(query: LecturerListQueryInput) {
@@ -1170,12 +1187,13 @@ export const academicProfileService = {
       },
       select: { id: true },
     });
+    const mailboxes = requireVerified ? await mailboxPolicyForUsers(users.map(item => item.id)) : null;
     const where = {
-      userId: { in: users.map((item) => item.id) },
+      userId: { in: users.filter(item => !requireVerified || mailboxes?.get(item.id)?.primaryTrusted).map(item => item.id) },
       academicRole: "LECTURER",
       profileVisibility: "PUBLIC",
       showInResearcherSearch: true,
-      ...(requireVerified ? { positionStatus: "VERIFIED", roleVerificationStatus: "VERIFIED" } : {}),
+      ...(requireVerified ? { positionStatus: "VERIFIED", roleVerificationStatus: "VERIFIED", academicRestrictionCaseId: null } : {}),
       ...(query.expertise ? { expertiseAreas: { has: query.expertise } } : {}),
       ...(query.supportAvailable !== undefined ? { supportAvailability: { path: ["enabled"], equals: query.supportAvailable } } : {}),
       ...(query.reviewAvailable !== undefined ? { reviewAvailability: { path: ["enabled"], equals: query.reviewAvailable } } : {}),
@@ -1185,7 +1203,7 @@ export const academicProfileService = {
   },
   async isVerifiedLecturer(userId: string) {
     const user = await resolveUser(userId);
-    const profile = await getPrisma().academicProfile.findUnique({ where: { userId: user.id }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true } });
-    return Boolean(user.emailVerifiedAt) && profile?.academicRole === "LECTURER" && profile.roleVerificationStatus === "VERIFIED" && profile.positionStatus === "VERIFIED";
+    const profile = await getPrisma().academicProfile.findUnique({ where: { userId: user.id }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } });
+    return Boolean(user.emailVerifiedAt) && (await mailboxPolicyForUser(user.id)).primaryTrusted && !profile?.academicRestrictionCaseId && profile?.academicRole === "LECTURER" && profile.roleVerificationStatus === "VERIFIED" && profile.positionStatus === "VERIFIED";
   },
 };

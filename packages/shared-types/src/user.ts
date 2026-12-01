@@ -77,6 +77,7 @@ export interface User {
   admissionBasis?: AdmissionBasis;
   verifiedEmails?: Array<{ email: string; isPrimary: boolean; purpose: "ACCOUNT" | "INSTITUTIONAL" | "CONTACT"; verifiedAt: ISODateString }>;
   emailVerifiedAt?: ISODateString;
+  requiresEmailReverification?: boolean;
   hasApprovedInstitutionalEmail?: boolean;
   authProviders?: {
     password: boolean;

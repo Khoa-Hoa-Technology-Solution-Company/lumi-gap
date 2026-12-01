@@ -21,12 +21,18 @@ import {
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import type { MentorInvitationContext } from "@trend/shared-types";
-import { hasMeaningfulResearchText } from "@trend/shared-types";
+import { hasMeaningfulResearchText, MENTOR_SUPPORT_AREAS } from "@trend/shared-types";
 import { validateMentorPermissions } from "./mentor-access.service.js";
 import type { WorkspaceDb } from "./workspace-access.js";
 
 const trimmedString = (max: number) => z.string().trim().max(max);
 const stringArray = (maxItems: number, maxLen: number) => z.array(trimmedString(maxLen).min(1)).max(maxItems);
+const isStandardSupport = (value: string) => MENTOR_SUPPORT_AREAS.some(area => area.id === value);
+const invitationSupportAreasSchema = z.array(trimmedString(80).min(1).refine(value => isStandardSupport(value) || hasMeaningfulResearchText(value), "Describe the requested support"))
+  .max(9)
+  .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length, "Support areas must be distinct")
+  .refine(items => items.filter(item => !isStandardSupport(item)).length <= 1, "Add at most one other support area")
+  .default([]);
 
 export const dossierExpectationsSchema = z.object({
   supportAreas: stringArray(10, 80).default([]),
@@ -60,7 +66,7 @@ export const invitationDossierInputSchema = z.object({
 export const officialInvitationDossierSchema = invitationDossierInputSchema.extend({
   researchSummary: z.string().trim().max(2000).refine(hasMeaningfulResearchText, "Describe the research question or direction; avoid empty text and placeholders"),
   sharingConfirmed: z.literal(true),
-  expectations: dossierExpectationsSchema.extend({ supportAreas: z.array(z.enum(["RESEARCH_DIRECTION", "LITERATURE_REVIEW", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING", "RESEARCH_GAP_VALIDATION", "EXPERIMENT_DESIGN", "DATA_ANALYSIS", "SOFTWARE_TECHNICAL_GUIDANCE"])).max(8).refine(items => new Set(items).size === items.length).default([]) }).optional(),
+  expectations: dossierExpectationsSchema.extend({ supportAreas: invitationSupportAreasSchema }).optional(),
 }).strict().superRefine((input, context) => {
   if (input.presentation !== "BRIEF") return;
   const allowed = new Set(["presentation", "researchSummary", "sharingConfirmed", "expectations"]);

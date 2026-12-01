@@ -9,7 +9,7 @@ import {
   MANUSCRIPT_PDF_RECOMMENDED_BYTES,
   MANUSCRIPT_PDF_RECOMMENDED_MB,
 } from "@trend/shared-types";
-import { CheckCircle2, FileText, Loader2, Upload, X } from "lucide-react";
+import { BookOpen, Check, CheckCircle2, FileText, Loader2, Plus, Upload, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -62,9 +62,69 @@ function formatUploadError(error: unknown, fallback: string, t: (k: string) => s
   return fallback;
 }
 
+const KNOWN_PREVIEW_ERRORS = new Set([
+  "Selected pages are outside the compiled PDF.",
+  "Type3 fonts are not supported for safe excerpts. Send the full PDF instead.",
+  "Encoded images with embedded metadata are not supported for safe excerpts.",
+  "Unsupported PDF compression for safe excerpts. Send the full PDF instead.",
+  "This PDF uses an unsupported content operator. Send the full PDF instead.",
+  "PDF extraction timed out. Your manuscript is retained.",
+  "PDF extraction is busy. Try again shortly.",
+  "Compiled PDF exceeds the excerpt processing limit.",
+  "Extracted PDF exceeds its size limit",
+]);
+
+function extractOutOfRangePageCount(error: unknown): number | null {
+  const raw =
+    (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
+    ?? (error instanceof Error ? error.message : "");
+  const match = /^Selected pages are outside the compiled PDF \(1–(\d+)\)\.$/.exec(raw);
+  return match?.[1] ? Number(match[1]) : null;
+}
+
+function formatPreviewError(
+  error: unknown,
+  t: (k: string, params?: Record<string, string | number>) => string,
+): string {
+  const count = extractOutOfRangePageCount(error);
+  if (count !== null) {
+    return t("Selected pages are outside the compiled PDF (1–{{count}}).", { count });
+  }
+  const raw =
+    (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
+    ?? (error instanceof Error ? error.message : "");
+  if (raw && KNOWN_PREVIEW_ERRORS.has(raw)) return t(raw);
+  if (raw && !/^Request failed with status code |^Network Error$|^timeout of /i.test(raw) && raw.length <= 200) {
+    return t(raw);
+  }
+  return t("Could not prepare the exact PDF preview. Check the selected pages or retry.");
+}
+
 function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+const MAX_PAGE_CHIPS = 24;
+
+function formatPageRanges(pages: number[]): string {
+  if (!pages.length) return "";
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  const ranges: string[] = [];
+  let start = sorted[0]!;
+  let end = start;
+  for (let index = 1; index < sorted.length; index++) {
+    const current = sorted[index]!;
+    if (current === end + 1) {
+      end = current;
+    } else {
+      ranges.push(start === end ? `${start}` : `${start}-${end}`);
+      start = current;
+      end = current;
+    }
+  }
+  ranges.push(start === end ? `${start}` : `${start}-${end}`);
+  return ranges.join(", ");
 }
 
 export function MentorManuscriptDialog(props: Props) {
@@ -127,12 +187,29 @@ function MentorManuscriptForm(props: Props) {
   const [locator, setLocator] = useState(props.initialReviewScope?.locator ?? "");
   const [sectionKeys, setSectionKeys] = useState<string[]>(props.initialSection ? [`${props.initialSection.filePath}:${props.initialSection.fromLine}`] : props.initialReviewScope?.sections?.map(section => `${section.filePath}:${section.fromLine}`) ?? []);
   const [appliedScope, setAppliedScope] = useState("");
+  const [pageInputTouched, setPageInputTouched] = useState(false);
+  const [compiledPageCount, setCompiledPageCount] = useState<number | null>(null);
+  const [lastClickedPage, setLastClickedPage] = useState<number | null>(null);
+  const [fullPreviewCache, setFullPreviewCache] = useState<{ compilationId: string; blob: Blob } | null>(null);
+  const [referenceModeRequested, setReferenceModeRequested] = useState(false);
+  const [referencePage, setReferencePage] = useState(1);
   const [confirmedShare, setConfirmedShare] = useState(false);
   const sourceTouched = useRef(false), scopeInitialized = useRef(Boolean(props.initialReviewScope || props.initialSection));
   const savedSnapshot = useQuery({ queryKey: ["mentor-send-sections", userId, projectId, prepared?.manuscriptId, prepared?.snapshotId], queryFn: () => manuscriptsApi.viewSnapshot(projectId, prepared!.manuscriptId, prepared!.snapshotId), enabled: Boolean(prepared && mode === "FOCUSED" && source === "SNAPSHOT"), retry: false });
   const availableSections = savedSnapshot.data?.manifest ? manuscriptReviewSections(savedSnapshot.data.manifest) : [];
-  let pages: number[] = [], pageError = "";
-  if (mode === "EXCERPT") { try { pages = parseMentorReviewPages(pageInput); } catch (failure) { pageError = failure instanceof Error ? failure.message : "Choose valid PDF pages."; } }
+  let pages: number[] = [], pageError = "", pageErrorText = "";
+  if (mode === "EXCERPT") {
+    try {
+      pages = parseMentorReviewPages(pageInput);
+      if (compiledPageCount && pages.some((page) => page > compiledPageCount)) {
+        pageError = "Selected pages are outside the compiled PDF (1–{{count}}).";
+        pageErrorText = t("Selected pages are outside the compiled PDF (1–{{count}}).", { count: compiledPageCount });
+      }
+    } catch (failure) {
+      pageError = failure instanceof Error ? failure.message : "Choose valid PDF pages.";
+      pageErrorText = t(pageError);
+    }
+  }
   const reviewScope: MentorReviewScope = mode === "EXCERPT" ? { mode, pages } : mode === "FOCUSED" ? { mode, sections: source === "SNAPSHOT" ? availableSections.filter(section => sectionKeys.includes(`${section.filePath}:${section.fromLine}`)) : [], ...(locator.trim() ? { locator: locator.trim() } : {}) } : { mode };
   const scopeSignature = JSON.stringify(reviewScope);
   const [preparing, setPreparing] = useState(false);
@@ -189,6 +266,13 @@ function MentorManuscriptForm(props: Props) {
       !timedOut && (!query.state.data?.latest || ["QUEUED", "COMPILING"].includes(query.state.data.latest.status)) ? 1200 : false,
   });
   const successful = prepared && compilation.data?.successful?.id === prepared.compilationId ? compilation.data.successful : null;
+  const compilationFailed = Boolean(
+    prepared && (
+      (timedOut && !successful) ||
+      ["FAILED", "TIMED_OUT", "BLOCKED"].includes(compilation.data?.latest?.status ?? "")
+    ),
+  );
+  const isCompiling = Boolean(prepared && !successful && !compilationFailed);
   const syncLocations = useMutation({ mutationFn: async () => {
     const key = `${prepared?.compilationId}:${scopeSignature}`, sections = reviewScope.sections?.slice(0, 5) ?? [];
     const hints = await Promise.all(sections.map(async section => {
@@ -204,9 +288,38 @@ function MentorManuscriptForm(props: Props) {
     queryFn: () => submissionsApi.previewMentorArtifact({ projectId, manuscriptSnapshotId: prepared!.snapshotId, compilationId: prepared!.compilationId, reviewScope }),
     enabled: Boolean(successful && source === "SNAPSHOT" && validScope && (mode !== "EXCERPT" || appliedScope === scopeSignature)), retry: false, gcTime: 0,
   });
+  const hasCachedFullPreview = Boolean(prepared && fullPreviewCache?.compilationId === prepared.compilationId);
+  const referencePdf = useQuery({
+    queryKey: ["mentor-send-reference-pdf", userId, projectId, prepared?.manuscriptId, prepared?.compilationId],
+    queryFn: () => submissionsApi.previewMentorArtifact({ projectId, manuscriptSnapshotId: prepared!.snapshotId, compilationId: prepared!.compilationId, reviewScope: { mode: "FULL" } }),
+    enabled: Boolean(successful && source === "SNAPSHOT" && mode === "EXCERPT" && referenceModeRequested && !hasCachedFullPreview),
+    retry: false,
+    gcTime: 0,
+  });
+  useEffect(() => {
+    if (prepared && source === "SNAPSHOT" && mode !== "EXCERPT" && pdf.data?.blob) {
+      setFullPreviewCache({ compilationId: prepared.compilationId, blob: pdf.data.blob });
+    }
+  }, [prepared?.compilationId, source, mode, pdf.data?.blob]);
+  useEffect(() => {
+    if (prepared && referencePdf.data?.blob) {
+      setFullPreviewCache({ compilationId: prepared.compilationId, blob: referencePdf.data.blob });
+    }
+  }, [prepared?.compilationId, referencePdf.data?.blob]);
+  const referenceBlob = hasCachedFullPreview ? fullPreviewCache!.blob : referencePdf.data?.blob;
   const blob = source === "PDF" ? file : pdf.data?.blob;
   const pdfValid = Boolean(blob && validatedBlob === blob);
   const validatePreview = useCallback((valid: boolean) => setValidatedBlob(valid ? blob : undefined), [blob]);
+  const handlePreviewPageCount = useCallback((count: number) => {
+    if (source === "SNAPSHOT" && mode !== "EXCERPT") setCompiledPageCount(count);
+  }, [source, mode]);
+  const handleReferencePageCount = useCallback((count: number) => {
+    setCompiledPageCount(count);
+  }, []);
+  useEffect(() => {
+    const count = extractOutOfRangePageCount(pdf.error);
+    if (count !== null) setCompiledPageCount(count);
+  }, [pdf.error]);
   useEffect(() => { setConfirmedShare(false); }, [blob, mentorId, scopeSignature]);
 
   const request = context.data?.requests.find((item) => item.mentorId === mentorId);
@@ -266,6 +379,8 @@ function MentorManuscriptForm(props: Props) {
     setError("");
     setPrepared(undefined);
     setValidatedBlob(undefined);
+    setCompiledPageCount(null);
+    setFullPreviewCache(null);
     try {
       const detail = await manuscriptsApi.detail(projectId, manuscriptId);
       const snapshot =
@@ -278,12 +393,18 @@ function MentorManuscriptForm(props: Props) {
               reuseUnchanged: true,
             });
       if (current !== generation.current) return;
+      const availableVersions = detail.compiler?.versions ?? [];
+      const preferredRelease = detail.compilerSettings?.texLiveVersion;
+      const texLiveVersion =
+        preferredRelease && (!availableVersions.length || availableVersions.includes(preferredRelease))
+          ? preferredRelease
+          : availableVersions[0] ?? preferredRelease ?? "2022";
       const job = await manuscriptsApi.compile(
         projectId,
         manuscriptId,
         snapshot.id,
         detail.compilerSettings?.engine ?? "pdflatex",
-        detail.compilerSettings?.texLiveVersion ?? detail.compiler?.versions?.[0] ?? "2022",
+        texLiveVersion,
       );
       if (current === generation.current)
         setPrepared({ snapshotId: snapshot.id, compilationId: job.id, version: snapshot.sourceVersion, manuscriptId });
@@ -312,9 +433,68 @@ function MentorManuscriptForm(props: Props) {
     generation.current++;
     setPrepared(undefined);
     setValidatedBlob(undefined);
+    setAppliedScope("");
+    setCompiledPageCount(null);
+    setLastClickedPage(null);
+    setFullPreviewCache(null);
+    setReferenceModeRequested(false);
+    setReferencePage(1);
+    setPageInputTouched(false);
     setError("");
     setFileError("");
     setPreparing(false);
+  }
+
+  const selectedPageSet = new Set(pages);
+
+  function applyPageSelection(nextPages: number[]) {
+    setPageInputTouched(true);
+    const clamped = compiledPageCount
+      ? nextPages.filter((page) => page >= 1 && page <= compiledPageCount)
+      : nextPages.filter((page) => page >= 1);
+    const limited = [...new Set(clamped)].sort((a, b) => a - b).slice(0, 100);
+    setPageInput(formatPageRanges(limited));
+  }
+
+  function togglePage(pageNumber: number, shiftKey = false) {
+    const next = new Set(selectedPageSet);
+    if (shiftKey && lastClickedPage !== null) {
+      const from = Math.min(lastClickedPage, pageNumber);
+      const to = Math.max(lastClickedPage, pageNumber);
+      for (let page = from; page <= to; page++) next.add(page);
+    } else if (next.has(pageNumber)) {
+      next.delete(pageNumber);
+    } else {
+      next.add(pageNumber);
+    }
+    setLastClickedPage(pageNumber);
+    applyPageSelection([...next]);
+  }
+
+  function openReferencePdf() {
+    if (!manuscript || preparing || isCompiling) return;
+    setReferenceModeRequested(true);
+    setAppliedScope("");
+    if (!successful) {
+      void prepare();
+    } else if (referencePdf.isError) {
+      void referencePdf.refetch();
+    }
+  }
+
+  function previewSelectedPages() {
+    setPageInputTouched(true);
+    if (!manuscript || pageError || preparing || isCompiling || pdf.isFetching) return;
+    if (!successful) {
+      setAppliedScope(scopeSignature);
+      void prepare();
+      return;
+    }
+    if (appliedScope === scopeSignature) {
+      void pdf.refetch();
+    } else {
+      setAppliedScope(scopeSignature);
+    }
   }
 
   function handleSelectedFile(next: File | undefined) {
@@ -362,7 +542,7 @@ function MentorManuscriptForm(props: Props) {
     else if (validScope && !pdf.data) readinessReasons.push(t("Preview the exact PDF for this scope before sending."));
     else if (!pdfValid) readinessReasons.push(t("Bản PDF biên dịch chưa hoàn tất kiểm tra xem trước."));
   }
-  if (!validScope) readinessReasons.push(t(mode === "EXCERPT" ? pageError : "Choose a section or describe the feedback focus."));
+  if (!validScope) readinessReasons.push(mode === "EXCERPT" ? pageErrorText : t("Choose a section or describe the feedback focus."));
   if (!confirmedShare) readinessReasons.push(t("Confirm the PDF and sharing scope before sending."));
   if (!mentorId) readinessReasons.push(t("Chưa chọn giảng viên nhận bản thảo."));
   if (waiting) readinessReasons.push(t("Giảng viên đang đánh giá phiên bản hiện tại."));
@@ -590,10 +770,10 @@ function MentorManuscriptForm(props: Props) {
                   ) : null}
                 </div>
               ) : null}
-              {compilation.error || pdf.error ? (
+              {compilation.error ? (
                 <p role="alert">
                   {t("Could not load the prepared PDF. Try again.")}{" "}
-                  <button type="button" onClick={() => void (compilation.error ? compilation.refetch() : pdf.refetch())}>
+                  <button type="button" onClick={() => void compilation.refetch()}>
                     {t("Retry")}
                   </button>
                 </p>
@@ -700,7 +880,7 @@ function MentorManuscriptForm(props: Props) {
           )}
 
           <section className="mentor-send-review-scope" aria-label={t("Review scope")}>
-            <label><span>{t("Review scope")}</span><select value={mode} onChange={event => { scopeInitialized.current = true; setMode(event.target.value as MentorReviewScope["mode"]); setConfirmedShare(false); }}>
+            <label><span>{t("Review scope")}</span><select value={mode} onChange={event => { const nextMode = event.target.value as MentorReviewScope["mode"]; scopeInitialized.current = true; setMode(nextMode); setConfirmedShare(false); if (nextMode === "EXCERPT") setPageInputTouched(false); }}>
               <option value="FULL">{t("Entire manuscript")}</option><option value="FOCUSED">{t("Full manuscript, selected feedback focus")}</option>
               {source === "SNAPSHOT" && <option value="EXCERPT">{t("Share selected PDF pages only")}</option>}
             </select></label>
@@ -715,18 +895,244 @@ function MentorManuscriptForm(props: Props) {
               <label><span>{t("Additional section or page locator")}</span><input value={locator} maxLength={500} onChange={event => setLocator(event.target.value)} placeholder={t("For example: Methods, pages 4–6")} /></label>
               {savedSnapshot.isError && <p role="alert">{t("Could not load saved sections. Enter a manual locator or retry.")}</p>}
             </>}
-            {mode === "EXCERPT" && <><label><span>{t("Original PDF pages")}</span><input value={pageInput} maxLength={500} placeholder="1, 3-5" onChange={event => setPageInput(event.target.value)} /></label>
-              <p className="mentor-send-hint">{t("Only these PDF pages will be shared. A page may contain adjacent sections; check the exact preview. This does not certify the full manuscript.")}</p>
-              {pageError && <p role="status">{t(pageError)}</p>}
-              <Button type="button" variant="outline" disabled={!successful || Boolean(pageError) || pdf.isFetching} onClick={() => setAppliedScope(scopeSignature)}>{t("Preview selected pages")}</Button>
+            {mode === "EXCERPT" && <>
+              <div className="space-y-3 rounded-xl border border-border bg-muted/15 p-3.5">
+                <label>
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{t("Original PDF pages")}</span>
+                    <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
+                      {pages.length > 0 ? (
+                        <span className="font-medium text-foreground">
+                          {compiledPageCount
+                            ? t("Selected {{count}}/{{total}} pages", { count: pages.length, total: compiledPageCount })
+                            : t("Selected {{count}} pages", { count: pages.length })}
+                        </span>
+                      ) : compiledPageCount ? (
+                        <span>{t("Total {{count}} pages", { count: compiledPageCount })}</span>
+                      ) : null}
+                    </span>
+                  </span>
+                  <input
+                    value={pageInput}
+                    maxLength={500}
+                    placeholder="1, 3-5"
+                    aria-invalid={Boolean(pageError && (pageInputTouched || pageInput.trim().length > 0))}
+                    onChange={event => {
+                      setPageInputTouched(true);
+                      setPageInput(event.target.value);
+                    }}
+                    onBlur={() => {
+                      if (pageInput.trim().length > 0) setPageInputTouched(true);
+                    }}
+                    onKeyDown={event => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        previewSelectedPages();
+                      }
+                    }}
+                  />
+                </label>
+
+                {compiledPageCount && compiledPageCount <= MAX_PAGE_CHIPS ? (
+                  <div className="space-y-2" data-testid="excerpt-page-picker">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>{t("Click pages to toggle (Shift+click for a range)")}</span>
+                      <div className="flex items-center gap-2">
+                        {pages.length < compiledPageCount ? (
+                          <button
+                            type="button"
+                            className="font-medium text-primary hover:underline"
+                            onClick={() => applyPageSelection(Array.from({ length: compiledPageCount }, (_, index) => index + 1))}
+                          >
+                            {t("Select all")}
+                          </button>
+                        ) : null}
+                        {pages.length > 0 ? (
+                          <button
+                            type="button"
+                            className="font-medium text-muted-foreground hover:text-foreground hover:underline"
+                            onClick={() => {
+                              setLastClickedPage(null);
+                              applyPageSelection([]);
+                            }}
+                          >
+                            {t("Clear selection")}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Quick page selection")}>
+                      {Array.from({ length: compiledPageCount }, (_, index) => {
+                        const pageNumber = index + 1;
+                        const selected = selectedPageSet.has(pageNumber);
+                        return (
+                          <button
+                            key={pageNumber}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={event => togglePage(pageNumber, event.shiftKey)}
+                            className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-xs font-semibold tabular-nums transition-colors ${
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                                : "border-border bg-background text-foreground hover:border-primary/60 hover:bg-primary/5"
+                            }`}
+                          >
+                            {pageNumber}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : compiledPageCount && compiledPageCount > MAX_PAGE_CHIPS && pages.length > 0 ? (
+                  <div className="flex justify-end text-xs">
+                    <button
+                      type="button"
+                      className="font-medium text-muted-foreground hover:text-foreground hover:underline"
+                      onClick={() => {
+                        setLastClickedPage(null);
+                        applyPageSelection([]);
+                      }}
+                    >
+                      {t("Clear selection")}
+                    </button>
+                  </div>
+                ) : null}
+
+                <p className="mentor-send-hint">{t("Only these PDF pages will be shared. A page may contain adjacent sections; check the exact preview. This does not certify the full manuscript.")}</p>
+
+                {pageError && (pageInputTouched || pageInput.trim().length > 0) ? (
+                  <p role="status" className="text-xs font-medium text-destructive">{pageErrorText}</p>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!manuscript || Boolean(pageError) || preparing || isCompiling || pdf.isFetching}
+                    onClick={previewSelectedPages}
+                  >
+                    {preparing || isCompiling ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                        {t("Compiling manuscript…")}
+                      </>
+                    ) : pdf.isFetching ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                        {t("Preparing preview…")}
+                      </>
+                    ) : (
+                      t("Preview selected pages")
+                    )}
+                  </Button>
+                  {!referenceBlob && !blob ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={!manuscript || preparing || isCompiling || referencePdf.isFetching}
+                      onClick={openReferencePdf}
+                    >
+                      {referencePdf.isFetching ? (
+                        <>
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          {t("Loading original PDF…")}
+                        </>
+                      ) : (
+                        <>
+                          <BookOpen className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                          {t("Browse original PDF to pick pages")}
+                        </>
+                      )}
+                    </Button>
+                  ) : null}
+                  {blob && referenceBlob ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setAppliedScope("")}
+                    >
+                      <BookOpen className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      {t("Browse original PDF to adjust pages")}
+                    </Button>
+                  ) : null}
+                </div>
+                {!pageError && successful && appliedScope !== scopeSignature ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t('Click "Preview selected pages" to load the selected pages.')}
+                  </p>
+                ) : null}
+              </div>
             </>}
           </section>
-          {pdf.error && <p role="alert">{t("Could not prepare the exact PDF preview. Check the selected pages or retry.")} <button type="button" onClick={() => void pdf.refetch()}>{t("Retry")}</button></p>}
+          {referencePdf.error && mode === "EXCERPT" && !referenceBlob ? (
+            <p role="alert" className="text-destructive">
+              {formatPreviewError(referencePdf.error, t)}{" "}
+              <button type="button" className="underline" onClick={() => void referencePdf.refetch()}>
+                {t("Retry")}
+              </button>
+            </p>
+          ) : null}
+          {pdf.error ? (
+            <p role="alert" className="text-destructive">
+              {formatPreviewError(pdf.error, t)}{" "}
+              <button type="button" className="underline" onClick={() => void pdf.refetch()}>
+                {t("Retry")}
+              </button>
+            </p>
+          ) : null}
+          {mode === "EXCERPT" && !blob && referenceBlob ? (
+            <div className="space-y-2.5 rounded-xl border border-dashed border-border bg-muted/10 p-3" data-testid="excerpt-reference-preview">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">{t("Original PDF (for page picking only)")}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {t('Flip pages below to pick what to include, then click "Preview selected pages" to verify the exact file to be sent.')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={selectedPageSet.has(referencePage) ? "default" : "outline"}
+                  onClick={() => togglePage(referencePage)}
+                >
+                  {selectedPageSet.has(referencePage) ? (
+                    <>
+                      <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      {t("Page {{page}} selected", { page: referencePage })}
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      {t("Select page {{page}}", { page: referencePage })}
+                    </>
+                  )}
+                </Button>
+              </div>
+              <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}>
+                <PdfPreview
+                  blob={referenceBlob}
+                  compact
+                  zoomable
+                  onPageCount={handleReferencePageCount}
+                  onPageChange={setReferencePage}
+                />
+              </Suspense>
+            </div>
+          ) : null}
           {blob ? (
             <details className="mentor-send-preview" open>
-              <summary>{t("Preview PDF to be shared")}</summary>
+              <summary className="flex flex-wrap items-center gap-2">
+                <span>{t("Preview PDF to be shared")}</span>
+                {mode === "EXCERPT" && pages.length > 0 ? (
+                  <Badge variant="outline" className="border-emerald-300/80 bg-emerald-500/10 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
+                    {t("Pages {{pages}}", { pages: formatPageRanges(pages) })}
+                  </Badge>
+                ) : null}
+              </summary>
               <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}>
-                <PdfPreview blob={blob} compact zoomable onValidation={validatePreview} />
+                <PdfPreview blob={blob} compact zoomable onValidation={validatePreview} onPageCount={handlePreviewPageCount} />
               </Suspense>
             </details>
           ) : null}

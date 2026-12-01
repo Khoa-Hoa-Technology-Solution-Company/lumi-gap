@@ -1,4 +1,4 @@
-/** Bilingual source aliases used by mentorship, document scope and ORCID recovery. */
+/** Bilingual source aliases, including wording retained for historical records. */
 const entries = [
   ["· Sandbox", "· Sandbox"],
   ["(retrying after a rate limit or continuing the backlog). Trigger Embedding starts it now.", "(thử lại sau giới hạn tần suất hoặc tiếp tục xử lý tồn đọng). Chọn Kích hoạt Embedding để chạy ngay."],

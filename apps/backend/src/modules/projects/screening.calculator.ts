@@ -1,7 +1,8 @@
-import type { ScreeningChoice, ScreeningConsensusPolicy, ScreeningMetrics, ScreeningState, ScreeningSettings, ScreeningOutcome } from "@trend/shared-types";
+import type { ScreeningChoice, ScreeningConsensusPolicy, ScreeningMetrics, ScreeningState, ScreeningSettings, ScreeningOutcome, ScreeningTeamWorkflowGuidance } from "@trend/shared-types";
 
 /** Two-stage protocols always require Full-text after Title/Abstract; single-stage accepts in one round. */
 export function automaticFullTextStage(settings: Pick<ScreeningSettings, "workflowVersion" | "reviewMode" | "stages" | "screeningMode">) {
+  if (settings.reviewMode === "SIMPLE") return false;
   if (settings.screeningMode === "TWO_STAGE") return true;
   if ((settings.workflowVersion ?? 0) >= 12 && settings.reviewMode === "INDEPENDENT") return false;
   if (settings.screeningMode) return false;
@@ -12,6 +13,54 @@ export type EffectiveBallot = {
   reviewerId: string; roundId: string; decision: string; exclusionReason: string;
   revision?: number; scope?: string | null; fullTextReference?: string | null;
 };
+
+/** Single-reviewer (SIMPLE) evaluation: one valid ballot concludes the round without fabricating peer consensus. */
+export function evaluateSimpleScreening(
+  settings: Pick<ScreeningSettings, "reviewMode" | "requiredReviewers" | "screeningMode" | "workflowVersion" | "stages">,
+  phase: string,
+  ballots: readonly EffectiveBallot[],
+): ScreeningOutcome {
+  if (ballots.length === 0) return "WAITING_REVIEWS";
+  if (ballots.length !== 1) return "NEEDS_CLARIFICATION";
+  const ballot = ballots[0]!;
+  if (!["INCLUDE", "EXCLUDE", "UNSURE"].includes(ballot.decision) || (ballot.scope && ballot.scope !== phase)) {
+    return "NEEDS_CLARIFICATION";
+  }
+  if (ballot.decision === "UNSURE") return "NEEDS_CLARIFICATION";
+  if (ballot.decision === "EXCLUDE") {
+    if (ballot.exclusionReason.trim().length < 3 || (phase === "FULL_TEXT" && !ballot.fullTextReference?.trim())) {
+      return "NEEDS_CLARIFICATION";
+    }
+    return "EXCLUDED";
+  }
+  if (phase === "FULL_TEXT" && !ballot.fullTextReference?.trim()) return "NEEDS_CLARIFICATION";
+  if (automaticFullTextStage(settings) && phase === "TITLE_ABSTRACT") return "ADVANCE_TO_FULLTEXT";
+  return "FINAL_INCLUDED";
+}
+
+export function computeTeamWorkflowGuidance(
+  settings: Pick<ScreeningSettings, "reviewMode" | "requiredReviewers" | "screeningMode" | "workflowKind" | "version">,
+  eligibleReviewerCount: number,
+): ScreeningTeamWorkflowGuidance {
+  const isSystematic = settings.workflowKind === "SYSTEMATIC_REVIEW" || settings.screeningMode === "TWO_STAGE";
+  if (isSystematic) {
+    return {
+      eligibleReviewerCount,
+      recommendedReviewMode: "INDEPENDENT",
+      mismatchKind: eligibleReviewerCount < 2 ? "SYSTEMATIC_NEEDS_TWO_REVIEWERS" : null,
+    };
+  }
+  const recommendedReviewMode = eligibleReviewerCount <= 1 ? "SIMPLE" : "INDEPENDENT";
+  let mismatchKind: ScreeningTeamWorkflowGuidance["mismatchKind"] = null;
+  if (settings.version > 0) {
+    if (settings.reviewMode === "INDEPENDENT" && eligibleReviewerCount <= 1) {
+      mismatchKind = "SOLO_WITH_TWO_REVIEWER_SETTINGS";
+    } else if (settings.reviewMode === "SIMPLE" && eligibleReviewerCount >= 2) {
+      mismatchKind = "TEAM_WITH_SIMPLE_SETTINGS";
+    }
+  }
+  return { eligibleReviewerCount, recommendedReviewMode, mismatchKind };
+}
 /** Protocol v11. Caller supplies only submitted, effective assignment revisions. */
 export function evaluateScreeningPair(settings: Pick<ScreeningSettings, "screeningMode" | "workflowVersion" | "exclusionCriteria" | "workflowKind">, phase: string, ballots: readonly EffectiveBallot[], exclusionEvidenceAvailable = true): ScreeningOutcome {
   if (ballots.length === 0) return "WAITING_REVIEWS";

@@ -152,7 +152,29 @@ export function MentorshipDossierOverview({
         <p className="miv-subtle-status">{t("supervisor.accepted")}</p>
       ) : null}
 
-      {!isAccepted && item.responseNote ? (
+      {!isAccepted && (item.status === "CANCELED_BY_PROJECT" || item.status === "CANCELLED" || item.status === "EXPIRED") ? (
+        <div className="miv-callout miv-callout-neutral" role="status" data-testid="dossier-terminal-callout">
+          <p className="miv-callout-title">
+            {item.status === "EXPIRED"
+              ? (isVi ? "Lời mời đã hết hạn phản hồi" : "This invitation has expired")
+              : (isVi ? "Lời mời đã được thu hồi" : "This invitation has been withdrawn")}
+          </p>
+          <p className="miv-callout-body">
+            {item.status === "EXPIRED"
+              ? (isVi
+                  ? "Lời mời hướng dẫn này đã quá hạn phản hồi nên không còn hiệu lực. Bạn không cần thực hiện thêm thao tác nào."
+                  : "This mentorship invitation has passed its response deadline and can no longer be accepted.")
+              : (isVi
+                  ? "Chủ dự án đã thu hồi lời mời hướng dẫn này. Lời mời không còn hiệu lực và không thể chấp nhận; bản ghi vẫn được lưu để đối chiếu."
+                  : "This mentorship invitation was withdrawn and can no longer be accepted. The record is preserved for reference.")}
+          </p>
+          {item.responseNote ? (
+            <p className="miv-callout-body mt-1.5">
+              <span className="font-medium text-foreground">{t("dossier.recordedResponse")}:</span> {item.responseNote}
+            </p>
+          ) : null}
+        </div>
+      ) : !isAccepted && item.responseNote ? (
         <div className="miv-callout miv-callout-neutral">
           <p className="miv-callout-title">{t("dossier.recordedResponse")}</p>
           <p className="miv-callout-body">{item.responseNote}</p>

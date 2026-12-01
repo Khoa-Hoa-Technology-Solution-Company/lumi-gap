@@ -18,9 +18,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-destructive-foreground shadow-[0_8px_20px_-8px_hsl(var(--destructive)/0.7),inset_0_1px_0_rgb(255_255_255/0.25)] hover:brightness-110",
         outline:
-          "border border-[hsl(var(--glass-border))] bg-[hsl(var(--glass-bg-strong))] shadow-[0_2px_8px_-2px_rgb(15_23_42/0.12),inset_0_1px_0_hsl(var(--glass-highlight))] backdrop-blur-md hover:bg-accent hover:text-accent-foreground dark:border-white/10",
+          "border border-[hsl(var(--glass-border))] bg-background/90 shadow-[0_2px_8px_-2px_rgb(15_23_42/0.12),inset_0_1px_0_hsl(var(--glass-highlight))] hover:bg-accent hover:text-accent-foreground dark:border-white/10 dark:bg-card/85",
         secondary:
-          "bg-secondary/80 text-secondary-foreground backdrop-blur-md hover:bg-secondary",
+          "bg-secondary/90 text-secondary-foreground hover:bg-secondary",
         glass:
           "glass-strong text-foreground hover:brightness-[1.03]",
         ghost: "hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-white/[0.08]",
@@ -40,8 +40,8 @@ const buttonVariants = cva(
   }
 )
 
-/** Variants that get the liquid light (rim + specular) and the squash-on-press. */
-const LIQUID_VARIANTS = new Set(["default", "destructive", "outline", "glass", undefined, null]);
+/** Only explicit glass buttons use the heavy liquid rim/specular pseudo-elements. */
+const LIQUID_VARIANTS = new Set<string | null | undefined>(["glass"]);
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,

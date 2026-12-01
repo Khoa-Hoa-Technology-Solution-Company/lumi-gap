@@ -62,8 +62,20 @@ export interface ProjectPaperCachedTranslation {
   updatedAt: string;
 }
 
+export interface PaperAnalysisProvenance {
+  analysisSourceScope: "abstract" | "full_text" | "unknown";
+  indexedSourceKind: string | null;
+  knowledgeStatus: PaperKnowledge["status"];
+  pdfAvailable: boolean;
+  pdfIndexed: boolean;
+  bibliographicKind: string | null;
+  studyTypeClassified: boolean;
+  findingsOriginNote: "UNCLASSIFIED_SOURCE_STATEMENTS";
+}
+
 export interface ProjectPaperAnalysis {
   paperId: string; title: string; screeningStatus: ProjectScreeningStatus; analysis: PaperAiAnalysis | null; knowledge: PaperKnowledge;
+  analysisProvenance?: PaperAnalysisProvenance;
   authors?: string[]; publicationYear?: number | null; journalName?: string | null; doi?: string | null;
   abstractText?: string | null; paperLink?: string | null; fullTextAvailable?: boolean;
   fullTextStatus?: FullTextStatus;

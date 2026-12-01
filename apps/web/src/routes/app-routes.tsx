@@ -15,7 +15,6 @@ const AuthLayout = lazy(() => import("@/layouts/AuthLayout").then((m) => ({ defa
 const LoginPage = lazy(() => import("@/pages/login").then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import("@/pages/register").then((m) => ({ default: m.RegisterPage })));
 const OAuthCallbackPage = lazy(() => import("@/pages/oauth-callback").then((m) => ({ default: m.OAuthCallbackPage })));
-const AdminOrcidRecoveryPage = lazy(() => import("@/pages/admin/orcid-recovery").then(m => ({ default: m.AdminOrcidRecoveryPage })));
 const OrcidCallbackPage = lazy(() => import("@/pages/orcid-callback").then(m => ({ default: m.OrcidCallbackPage })));
 const GithubCallbackPage = lazy(() => import("@/pages/github-callback").then(m => ({ default: m.GithubCallbackPage })));
 const VerifyEmailPage = lazy(() => import("@/pages/verify-email").then((m) => ({ default: m.VerifyEmailPage })));
@@ -31,6 +30,7 @@ const BookmarksPage = lazy(() => import("@/pages/bookmarks").then((m) => ({ defa
 const NotificationsPage = lazy(() => import("@/pages/notifications").then((m) => ({ default: m.NotificationsPage })));
 const AccountSettingsPage = lazy(() => import("@/pages/profile").then((m) => ({ default: m.AccountSettingsPage })));
 const LecturerVerificationPage = lazy(() => import("@/features/academic-profile/components/lecturer-verification-status").then(m => ({ default: m.LecturerVerificationStatusPage })));
+const ProfileReportsPage = lazy(() => import("@/pages/profile-reports").then(m => ({ default: m.ProfileReportsPage })));
 const ProfilePage = lazy(() => import("@/pages/profile-overview").then((m) => ({ default: m.ProfilePage })));
 const PaperDetailPage = lazy(() => import("@/pages/papers/paper-detail").then((m) => ({ default: m.PaperDetailPage })));
 const PaperReviewPage = lazy(() => import("@/pages/papers/paper-review").then((m) => ({ default: m.PaperReviewPage })));
@@ -136,7 +136,7 @@ export function AppRoutes() {
             <Route path="users" element={<AdminUsersPage />} />
             <Route path="profiles" element={<Navigate to="/admin/users" replace />} />
             <Route path="academic-verifications" element={<AdminAcademicVerificationsPage />} />
-            <Route path="orcid-recovery" element={<AdminOrcidRecoveryPage />} />
+            <Route path="orcid-recovery" element={<Navigate to="/admin" replace />} />
             <Route path="papers" element={<AdminPapersPage />} />
             <Route path="papers/new" element={<SubmitPaperPage />} />
             <Route path="taxonomy" element={<AdminTaxonomyPage />} />
@@ -212,6 +212,7 @@ export function AppRoutes() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/profile-reports" element={<ProfileReportsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/papers/submit" element={<Navigate to="/settings/submit-paper" replace />} />
             <Route path="/papers/review" element={<PaperReviewPage />} />

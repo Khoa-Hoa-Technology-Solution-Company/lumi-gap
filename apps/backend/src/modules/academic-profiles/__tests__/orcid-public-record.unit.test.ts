@@ -51,6 +51,22 @@ describe("ORCID Public Record Mapper & Client", () => {
     expect(normalizeOrcidDoi("javascript:alert(1)")).toBeUndefined();
   });
 
+  it("maps all affiliation summaries, preserves dates and bounds results across groups", () => {
+    const education = (putCode: number) => ({ "education-summary": {
+      "put-code": putCode, organization: { name: `University ${putCode}` },
+      "start-date": { year: { value: "2020" }, month: { value: "09" } },
+      "end-date": { year: { value: "2024" }, month: { value: "06" } },
+    } });
+    const mapped = mapOrcidPublicRecord({ "activities-summary": { educations: { "affiliation-group": [
+      { summaries: [education(1), education(1), ...Array.from({ length: 60 }, (_, index) => education(index + 2))] },
+      { summaries: [education(100)] },
+    ] } } }, validOrcid);
+    expect(mapped.educations).toHaveLength(50);
+    expect(mapped.educations.slice(0, 2).map(item => item.putCode)).toEqual(["1", "2"]);
+    expect(mapped.educations[0]).toMatchObject({ startYear: 2020, startMonth: 9, endYear: 2024, endMonth: 6 });
+    expect(mapped.educations.some(item => item.putCode === "100")).toBe(false);
+  });
+
   it("maps ORCID v3.0 public record with provenance, preprint/published preference, and URL sanitization", () => {
     const raw = {
       person: {

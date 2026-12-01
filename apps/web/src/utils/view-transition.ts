@@ -10,7 +10,7 @@ import { prefersReducedMotion } from "@/utils/motion";
  * page receding and the new one arriving (`::view-transition-*(lumi-page)`).
  */
 const ACTIVE_ATTRIBUTE = "data-view-transition";
-const MAX_WAIT_MS = 450;
+const MAX_WAIT_MS = 120;
 
 type StartViewTransition = (update: () => Promise<void> | void) => { finished: Promise<void> };
 

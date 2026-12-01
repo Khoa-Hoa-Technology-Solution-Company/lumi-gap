@@ -39,7 +39,7 @@ function MentorAssessment({ projectId, mentor, canInvite = false, onInvite, onCl
     queryFn: () => academicSupportApi.mentorEvidence(projectId, mentor._id, locale),
   });
   const detailStatus = (evidence.error as { response?: { status?: number } } | null)?.response?.status;
-  const detailUnavailable = evidence.isError && [401, 403, 404].includes(detailStatus ?? 0);
+  const detailUnavailable = evidence.isError && [401, 403, 404, 409].includes(detailStatus ?? 0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const stickySidebar = useAssessmentSidebar(scrollRef, sidebarRef, !evidence.isLoading && !detailUnavailable);
@@ -107,7 +107,16 @@ function MentorAssessment({ projectId, mentor, canInvite = false, onInvite, onCl
       </DialogHeader>
       <div ref={scrollRef} className="mentor-assessment-body" tabIndex={0} role="region" aria-label={isVi ? "Đối chiếu nhu cầu và minh chứng cố vấn" : "Mentor needs and evidence assessment"}>
         {evidence.isLoading ? <div role="status" aria-label={t("Loading…")} className="mentor-assessment-loading"><Skeleton className="h-60 w-full" /><Skeleton className="h-60 w-full" /></div> : <>
-          {evidence.isError && <div role="alert" className="mentor-assessment-load-error"><p>{isVi ? "Chưa tải được căn cứ chi tiết. Hãy thử lại để kiểm tra thông tin mới nhất." : "Detailed evidence could not load. Retry to check the latest information."}</p><Button size="sm" variant="outline" onClick={() => void evidence.refetch()}>{t("Try again")}</Button></div>}
+          {evidence.isError && (
+            <div role="alert" className="mentor-assessment-load-error">
+              <p>
+                {detailStatus === 409 || detailStatus === 403
+                  ? (isVi ? "Giảng viên này hiện không còn mở tiếp nhận hướng dẫn hoặc không đủ điều kiện xác minh." : "This lecturer is no longer open to mentoring or no longer meets verification requirements.")
+                  : (isVi ? "Chưa tải được căn cứ chi tiết. Hãy thử lại để kiểm tra thông tin mới nhất." : "Detailed evidence could not load. Retry to check the latest information.")}
+              </p>
+              {!detailUnavailable && <Button size="sm" variant="outline" onClick={() => void evidence.refetch()}>{t("Try again")}</Button>}
+            </div>
+          )}
           {!detailUnavailable && <>
           <div className="mentor-assessment-grid">
             <div className="mentor-assessment-main">
@@ -201,7 +210,13 @@ function MentorAssessment({ projectId, mentor, canInvite = false, onInvite, onCl
           </>}
         </>}
       </div>
-      <footer className="mentor-assessment-footer"><Button variant="outline" size="sm" onClick={onClose}>{t("Close")}</Button>{canDirectlyInvite && <Button size="sm" onClick={() => { onClose(); onInvite?.(mentor); }}><Send size={15} aria-hidden="true" />{isVi ? "Mời giảng viên hướng dẫn" : t("supervisor.invite")}</Button>}</footer>
+      <footer className="mentor-assessment-footer">
+        {canInvite && !canDirectlyInvite && !detailUnavailable && availability !== "ACCEPTING" && (
+          <p className="mr-auto text-xs text-muted-foreground">{comparisonAvailabilityLabel(availability, isVi)}</p>
+        )}
+        <Button variant="outline" size="sm" onClick={onClose}>{t("Close")}</Button>
+        {canDirectlyInvite && <Button size="sm" onClick={() => { onClose(); onInvite?.(mentor); }}><Send size={15} aria-hidden="true" />{isVi ? "Mời giảng viên hướng dẫn" : t("supervisor.invite")}</Button>}
+      </footer>
     </DialogContent>
   </Dialog>;
 }

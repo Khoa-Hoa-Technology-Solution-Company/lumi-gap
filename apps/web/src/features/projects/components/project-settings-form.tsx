@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { IProject, ResearchApproach, ResearchClassificationInput, UpdateProjectRequest } from "@trend/shared-types";
+import { normalizeResearchTerm } from "@trend/shared-types";
 import { ArrowUpRight, Globe, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { authApi } from "@/features/auth/api/auth.api";
 import { ResearchClassificationFields } from "@/features/academic-profile/components/research-classification-fields";
+import { classificationInput } from "@/features/academic-profile/utils/research-classification";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,9 +26,9 @@ import { RESEARCH_APPROACHES } from "./project-research-fields";
 import { ResearchAreaSelect } from "./research-area-select";
 import { canLeaveWorkspace, projectSectionHref, useUnsavedWorkspace } from "./workspace-common";
 
-const toClassificationInput = (p: IProject): ResearchClassificationInput => ({
-  nodeIds: (p.researchClassification?.nodes ?? []).map(node => node.id),
-  keywordIds: (p.researchClassification?.keywords ?? []).map(keyword => keyword.id),
+const toClassificationInput = (p: IProject): ResearchClassificationInput => classificationInput({
+  nodeIds: p.researchClassification?.nodeIds ?? (p.researchClassification?.nodes ?? []).map(node => node.id),
+  keywordIds: p.researchClassification?.keywordIds ?? (p.researchClassification?.keywords ?? []).map(keyword => keyword.id),
   skillIds: p.researchClassification?.skillIds ?? [],
 });
 
@@ -75,6 +77,7 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
   const { draft, setDraft, baseline } = state;
   const [keywordsInput, setKeywordsInput] = useState("");
   const [error, setError] = useState("");
+  const [classificationOpen, setClassificationOpen] = useState(() => Boolean(draft.classification.nodeIds.length || draft.classification.keywordIds.length));
   const writable = project.accessRole === "OWNER" && project.status !== "ARCHIVED";
   const taxonomy = useQuery({
     queryKey: ["academic-profile", "research-taxonomy"],
@@ -95,9 +98,9 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
     const original = generalValue(baseline);
     if (
       JSON.stringify(draft.areas) !== JSON.stringify(original.areas) &&
-      (draft.areas.length > 3 || draft.areas.some(area => !area.trim() || area.length > 120))
+      (draft.areas.length < 1 || draft.areas.length > 3 || draft.areas.some(area => !area.trim() || area.length > 120) || new Set(draft.areas.map(normalizeResearchTerm)).size !== draft.areas.length)
     ) {
-      setError(t("Choose up to 3 research areas."));
+      setError(t("Select one primary research area and up to two distinct related areas."));
       return;
     }
     if (draft.description !== original.description && draft.description.trim().length > 5000) {
@@ -189,6 +192,7 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
             values={draft.areas}
             label="Research areas (up to 3)"
             showPrimaryBadge
+            required
             onChange={areas => setDraft({ ...draft, areas })}
             options={taxonomy.data?.researchAreas}
           />
@@ -218,19 +222,16 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
           </p>
         </div>
 
-        <details className="rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
+        <details className="rounded-xl border border-border/80 bg-muted/20 px-4 py-3" open={classificationOpen} onToggle={event => setClassificationOpen(event.currentTarget.open)}>
           <summary className="cursor-pointer text-sm font-medium text-foreground">
-            {t("Additional research classification")}
+            {t("Academic classification (optional)")}
           </summary>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("Optional taxonomy links from the shared research catalogue.")}
-          </p>
           <div className="pt-3">
-            <ResearchClassificationFields
+            {classificationOpen && <ResearchClassificationFields
               mode="project"
               value={draft.classification}
               onChange={classification => setDraft({ ...draft, classification })}
-            />
+            />}
           </div>
         </details>
       </fieldset>

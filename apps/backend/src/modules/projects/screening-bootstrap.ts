@@ -27,7 +27,7 @@ export async function initializePaperScreening(c: WorkspaceContext, paperId: str
   const row = await c.tx.screeningRound.create({ data: { projectId: c.project.id, paperId, number: 1, phase: settings.stages?.[0] ?? "TITLE_ABSTRACT", settings: jsonSnapshot(settings), createdById: c.actorId } });
   await c.tx.screeningAssignment.createMany({ data: selected.map(reviewerId => ({ projectId: c.project.id, roundId: row.id, reviewerId })) });
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: selected.length ? "AUTO_ASSIGNED" : "ROUND_INITIALIZED", details: { reviewerIds: selected, requiredReviewers: settings.requiredReviewers, unfilledSlots: Math.max(0, settings.requiredReviewers - selected.length), ruleVersion: settings.version, workflowVersion: settings.workflowVersion } } });
-  await c.tx.project.update({ where: { id: c.project.id }, data: { screeningMode: "INDEPENDENT", screeningBlinded: true } });
+  await c.tx.project.update({ where: { id: c.project.id }, data: { screeningMode: "INDEPENDENT", screeningBlinded: settings.reviewMode === "INDEPENDENT" ? true : settings.blindReview } });
   await projectScreeningStatus(c, row, "NOT_REVIEWED");
   for (const reviewerId of selected.filter(id => id !== c.actorId)) await notificationService.create({ userId: reviewerId, type: "SCREENING_REVIEW_ASSIGNED", paperId, title: "Bài báo đang chờ bạn đánh giá", message: "Bạn được phân công đánh giá độc lập trong thư viện dự án.", targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:ASSIGNED:${reviewerId}`, emailStatus: "SKIPPED" }, c.tx);
   return row;

@@ -1,5 +1,5 @@
 import { api } from "@/services/api-client";
-import type { MentorResourceInbox, MentorResourceInboxQuery, MentorPaperShareInput, MentorAssignedTask, MentorAccessWorkspace, MentorAccessPage, MentorSharedResource, MentorShareInput, MentorResourceKind, MentorPolicyInput, MentorFeedback, MentorAgreement } from "@trend/shared-types";
+import type { AcceptMentorTaskProposalInput, AcceptMentorTaskProposalResult, MentorResourceInbox, MentorResourceInboxQuery, MentorPaperShareInput, MentorAssignedTask, MentorAccessWorkspace, MentorAccessPage, MentorSharedResource, MentorShareInput, MentorResourceKind, MentorPolicyInput, MentorFeedback, MentorAgreement, ProgressMetricsPreview, ProgressPeriodPreset, ReportMentorTaskResultInput } from "@trend/shared-types";
 const base = (id: string) => `/projects/${encodeURIComponent(id)}/mentor-access`;
 const get = async <T>(id: string, suffix = "", params?: object): Promise<T> => (await api.get(`${base(id)}${suffix}`, { params })).data.data;
 const send = async (id: string, suffix: string, body: unknown, method = "post") => (await api.request({ url: `${base(id)}${suffix}`, method, data: body })).data.data;
@@ -8,6 +8,7 @@ export const mentorAccessApi = {
   sharePaper: (id: string, accessId: string, body: MentorPaperShareInput): Promise<MentorSharedResource> => send(id, `/${accessId}/shares`, body),
   paperShares: (id: string, paperId: string, page = 1) => get<MentorAccessPage<{ accessId: string; mentorName: string; resource: import("@trend/shared-types").MentorResourceSummary }>>(id, `/papers/${encodeURIComponent(paperId)}/shares`, { page }),
   tasks: (id: string, page = 1) => get<MentorAccessPage<MentorAssignedTask>>(id, "/tasks", { page }),
+  progressMetrics: (id: string, query: { preset?: ProgressPeriodPreset; from?: string; to?: string; accessId?: string } = {}) => get<ProgressMetricsPreview>(id, "/progress-metrics", query),
   workspace: (id: string, page = 1, activeOnly = false, accessId?: string) => get<MentorAccessWorkspace>(id, "", { page, ...(activeOnly ? { activeOnly: "true" } : {}), ...(accessId ? { accessId } : {}) }),
   catalog: (id: string, kind: MentorResourceKind, page: number, q: string, resourceId?: string) => get<MentorAccessPage<MentorShareInput>>(id, "/catalog", { kind, page, q, ...(resourceId ? { resourceId } : {}) }),
   configure: (id: string, accessId: string, body: MentorPolicyInput & { expectedVersion: number; reason: string }) => send(id, `/${accessId}`, body, "put"),
@@ -19,6 +20,8 @@ export const mentorAccessApi = {
   feedback: (id: string, accessId: string, page: number, shareId?: string, query: { guidanceOnly?: "true"; threadId?: string } = {}) => get<MentorAccessPage<MentorFeedback>>(id, `/${accessId}/feedback`, { page, ...(shareId ? { shareId } : {}), ...query }),
   comment: (id: string, accessId: string, body: object) => send(id, `/${accessId}/feedback`, body),
   handle: (id: string, accessId: string, feedbackId: string, body: object) => send(id, `/${accessId}/feedback/${feedbackId}`, body, "put"),
+  acceptTaskProposal: (id: string, accessId: string, feedbackId: string, body: AcceptMentorTaskProposalInput): Promise<AcceptMentorTaskProposalResult> => send(id, `/${accessId}/feedback/${feedbackId}/accept-task`, body),
+  reportTaskResult: (id: string, accessId: string, feedbackId: string, body: ReportMentorTaskResultInput): Promise<{ id: string }> => send(id, `/${accessId}/feedback/${feedbackId}/result`, body),
   history: (id: string, accessId: string, page: number) => get<MentorAccessPage<{ id: string; type: string; actorId: string; actorName: string; createdAt: string; details: Record<string, unknown> }>>(id, `/${accessId}/history`, { page }),
   agreements: (id: string, accessId: string, page: number) => get<MentorAccessPage<MentorAgreement>>(id, `/${accessId}/agreements`, { page }),
   propose: (id: string, accessId: string, body: object) => send(id, `/${accessId}/agreements`, body),

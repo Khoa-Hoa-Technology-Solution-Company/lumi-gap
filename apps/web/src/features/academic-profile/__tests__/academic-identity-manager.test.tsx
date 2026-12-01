@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -24,6 +25,7 @@ vi.mock("../hooks/use-academic-profile", () => ({
   useDeleteAcademicIdentity: () => ({ mutateAsync: mocks.remove, isPending: false }),
 }));
 
+let client: QueryClient;
 let root: Root;
 let container: HTMLDivElement;
 const identity: AcademicIdentityLink = {
@@ -41,18 +43,19 @@ async function choose(provider: string) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
-async function mount(editable = true) { await act(async () => root.render(<MemoryRouter><AcademicIdentityManager profile={profile} editable={editable} /></MemoryRouter>)); }
+async function mount(editable = true) { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><AcademicIdentityManager profile={profile} editable={editable} /></MemoryRouter></QueryClientProvider>)); }
 
 beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   vi.clearAllMocks(); mocks.links = []; mocks.configured = false; mocks.failed = false;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); vi.unstubAllGlobals(); });
 
 describe("Academic identity disclosure and ownership semantics", () => {
   it("keeps manual profiles usable when ORCID credentials are absent", async () => {
-    await mount(); await click("Add academic identity");
+    await mount(); await click("identity.links.add");
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Connect ORCID to link your scholarly identifier with LumiGap.");
     expect(button("Connect ORCID").disabled).toBe(true);
@@ -62,7 +65,7 @@ describe("Academic identity disclosure and ownership semantics", () => {
   });
 
   it("requires a service selection and reveals just that provider's fields", async () => {
-    await mount(); await click("Add academic identity"); await click("Add another academic profile");
+    await mount(); await click("identity.links.add"); await click("Add another academic profile");
     expect(document.querySelectorAll('[role="dialog"] input')).toHaveLength(0);
     expect(document.querySelector("#academic-identity-visibility")).toBeNull();
     expect(button("Add profile").disabled).toBe(true);
@@ -79,10 +82,10 @@ describe("Academic identity disclosure and ownership semantics", () => {
   it("does not label manually entered or system linked ORCID as connected", async () => {
     mocks.links = [{ ...identity, status: "LINKED", connectionMethod: "MANUAL", verificationStatus: "UNVERIFIED" }];
     await mount();
-    expect(container.textContent).toContain("Self-declared");
+    expect(container.textContent).toContain("identity.orcid.legacy");
     expect(container.textContent).not.toContain("Connected");
     expect(container.textContent).not.toContain("Verified Researcher");
-    await click("Add academic identity");
+    await click("identity.links.add");
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(identity.identifier);
     expect(button("Connect ORCID").disabled).toBe(true);
   });
@@ -106,9 +109,9 @@ describe("Academic identity disclosure and ownership semantics", () => {
   });
 
   it("shows no editing or disconnect controls to a public viewer", async () => {
-    await act(async () => root.render(<MemoryRouter><AcademicIdentityManager profile={{ ...profile, academicIdentityLinks: [identity] }} editable={false} /></MemoryRouter>));
+    await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><AcademicIdentityManager profile={{ ...profile, academicIdentityLinks: [identity] }} editable={false} /></MemoryRouter></QueryClientProvider>));
     expect(button("Disconnect")).toBeUndefined();
-    expect(button("Add academic identity")).toBeUndefined();
+    expect(button("identity.links.add")).toBeUndefined();
     expect(container.querySelector("select")).toBeNull();
   });
 });
@@ -116,11 +119,11 @@ describe("Academic identity disclosure and ownership semantics", () => {
 it("starts the authenticated provider redirect when configured, including upgrade of a manual claim", async () => {
   mocks.configured = true; mocks.links = [{ ...identity, connectionMethod: "MANUAL", verificationStatus: "UNVERIFIED" }];
   mocks.start.mockResolvedValue({ authorizationUrl: "https://sandbox.orcid.org/oauth/authorize", state: "test" });
-  await mount(); await click("Add academic identity"); expect(button("Connect ORCID").disabled).toBe(false); await click("Connect ORCID");
+  await mount(); await click("identity.links.add"); expect(button("Connect ORCID").disabled).toBe(false); await click("Connect ORCID");
   expect(mocks.redirect).toHaveBeenCalledWith({ authorizationUrl: "https://sandbox.orcid.org/oauth/authorize", state: "test" }, "viewer");
 });
 it("shows a start failure and leaves other profile functions available", async () => {
-  mocks.configured = true; mocks.start.mockRejectedValue(new Error("provider unavailable")); await mount(); await click("Add academic identity"); await click("Connect ORCID");
+  mocks.configured = true; mocks.start.mockRejectedValue(new Error("provider unavailable")); await mount(); await click("identity.links.add"); await click("Connect ORCID");
   expect(document.querySelector('[role="alert"]')?.textContent).toContain("could not start"); expect(button("Add another academic profile").disabled).toBe(false);
 });
 

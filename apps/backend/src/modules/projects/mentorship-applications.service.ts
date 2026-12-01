@@ -1,4 +1,5 @@
-import { assertMentorCapacity, mentorCapacity } from "./mentorship-positions.js";
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
+import { assertActiveMentorCapacity, mentorCapacity } from "./mentorship-positions.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { MentorshipApplicationView, MentorshipApplicationDetail, MentorshipApplicationStatus } from "@trend/shared-types";
 import type { MentorshipApplication, Project } from "../../generated/prisma/client.js";
@@ -51,7 +52,7 @@ async function present(db: ApplicationDb, row: MentorshipApplication, p: Project
   const request = await reconcileRequest(db, row, p.ownerId);
   const current = await db.mentorshipApplication.findUniqueOrThrow({ where: { id: row.id } });
   const [lecturer, profile] = await Promise.all([db.user.findUniqueOrThrow({ where: { id: row.lecturerId } }), db.academicProfile.findUnique({ where: { userId: row.lecturerId } })]);
-  const verifiedLecturer = isVerifiedLecturer(lecturer, profile), open = !["ARCHIVED", "COMPLETED"].includes(p.status), canManage = actorId === p.ownerId && open;
+  const verifiedLecturer = isVerifiedLecturer(lecturer, profile) && (await mailboxPolicyForUser(lecturer.id, db)).primaryTrusted, open = !["ARCHIVED", "COMPLETED"].includes(p.status), canManage = actorId === p.ownerId && open;
   const expiredInvitation = request?.status === "PENDING" && Boolean(request.expiresAt && request.expiresAt <= new Date());
   const snapshot = visibleProfileSnapshot(lecturer, profile);
   const capacity = await mentorCapacity(p.id, db);
@@ -85,7 +86,7 @@ export const mentorshipApplicationsService = {
       }
       if (live.mentorshipDiscovery !== "SEEKING_MENTOR" || (live.mentorshipSummary?.trim().length ?? 0) < 10) throw AppError.conflict("This project is not accepting applications");
       if (live.ownerId === actor.id || await tx.projectMember.count({ where: { projectId: p.id, userId: actor.id, status: "ACTIVE" } })) throw AppError.forbidden("Project members cannot apply as mentors");
-      await assertMentorCapacity(tx, p.id);
+      await assertActiveMentorCapacity(tx, p.id);
       const resolvedRole = "UNASSIGNED";
       if (await tx.mentorRelationship.count({ where: { projectId: p.id, mentorUserId: actor.id, status: "ACTIVE" } })) throw AppError.conflict("An active mentorship already exists");
       if (await tx.mentorshipRequest.count({ where: { projectId: p.id, mentorUserId: actor.id, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } })) throw AppError.conflict("Respond to the existing formal invitation first");

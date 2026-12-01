@@ -1,4 +1,3 @@
-import { OrcidRecoveryRequests } from "./orcid-recovery-requests";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type {
@@ -350,12 +349,8 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t("Scholarly profiles")}</h3>
           <p className="mt-1 text-xs text-muted-foreground">{t("Link your scholarly identity and work.")}</p>
         </div>
-        {editable && <Button type="button" size="sm" onClick={openCreate} className="shrink-0 gap-1.5"><Plus className="h-4 w-4" />{t("Add academic identity")}</Button>}
+        {editable && <Button type="button" size="sm" onClick={openCreate} className="shrink-0 gap-1.5"><Plus className="h-4 w-4" />{t("identity.links.add")}</Button>}
       </div>
-      {editable && <div className="space-y-3" data-no-i18n>
-        <Button size="sm" variant="link" className="h-auto px-0 text-xs" onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set("orcidRecovery", next.get("orcidRecovery") ? "" : "all"); return next; }, { replace: true })}>{isVi ? "Yêu cầu hỗ trợ liên kết ORCID" : "ORCID association support requests"}</Button>
-        {searchParams.get("orcidRecovery") && <OrcidRecoveryRequests requestId={searchParams.get("orcidRecovery")!} />}
-      </div>}
       {notice && <p role="status" className="text-xs font-medium text-[#0f6870] dark:text-teal-300">{notice}</p>}
       {editable && !connectedOrcidLink && (
         <section
@@ -420,7 +415,7 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 data-no-i18n className="text-sm font-semibold">{identity.label || providerLabels[identity.provider]}</h3>
-              <Badge variant="outline" className={connected ? "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-200" : "text-muted-foreground"}>{t(connected ? identity.profileUrl?.startsWith("https://sandbox.orcid.org/") ? "ORCID Sandbox connected" : "Connected" : "Self-declared")}</Badge>
+              <Badge variant="outline" className={connected ? "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-200" : "text-muted-foreground"}>{t(connected ? identity.profileUrl?.startsWith("https://sandbox.orcid.org/") ? "ORCID Sandbox connected" : "Connected" : identity.provider === "ORCID" ? "identity.orcid.legacy" : "Self-declared")}</Badge>
             </div>
             <div className="mt-1 break-all text-xs text-muted-foreground">{orcid ? <OrcidIdentityLink identity={orcid} owner={editable} /> : identity.identifier || identity.profileUrl}</div>
             {!connected && <p className="mt-1 text-[11px] text-muted-foreground">{visibilityLabel(identity.visibility, t)}</p>}
@@ -529,7 +524,7 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
             <section className="space-y-3 rounded-lg border border-border p-4" aria-label="ORCID">
               <div className="flex items-center gap-2"><OrcidIdIcon /><h4 className="text-sm font-semibold">ORCID</h4></div>
-              {links.filter(identity => identity.provider === "ORCID").map(identity => <div key={identity.id} className="space-y-1 text-sm"><p className="break-all text-muted-foreground">{identity.identifier || identity.profileUrl}</p><p>{t(isProviderConnected(identity) ? "ORCID connected" : "Self-declared")}</p></div>)}
+              {links.filter(identity => identity.provider === "ORCID").map(identity => <div key={identity.id} className="space-y-1 text-sm"><p className="break-all text-muted-foreground">{identity.identifier || identity.profileUrl}</p><p>{t(isProviderConnected(identity) ? "ORCID connected" : "identity.orcid.legacy")}</p></div>)}
               {!links.some(identity => identity.provider === "ORCID" && isProviderConnected(identity)) && <>
                 <p className="text-sm leading-6 text-muted-foreground">{t("Connect ORCID to link your scholarly identifier with LumiGap.")}</p>
                 <Button type="button" variant="outline" className="w-full" disabled={connecting || orcidUnavailable} onClick={() => void connectOrcid()}>{t(connecting ? "Connecting ORCID…" : "Connect ORCID")}</Button>
@@ -541,6 +536,7 @@ export function AcademicIdentityManager({ profile, editable }: { profile: Profil
             </section>
             <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />{t("Or")}<span className="h-px flex-1 bg-border" /></div>
             <Button type="button" variant="outline" className="w-full gap-2" onClick={() => setStep("other")}><Plus className="h-4 w-4" />{t("Add another academic profile")}</Button>
+            <Button type="button" variant="ghost" className="w-full" onClick={() => { setDraft({ ...emptyDraft(), provider: "OTHER", label: "GitHub" }); setStep("other"); }}>GitHub</Button>
           </div> : <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
             {!editing && <Button type="button" variant="ghost" size="sm" className="-ml-2 gap-1.5 text-muted-foreground" onClick={() => { setStep("choice"); setFormError(null); }}><ArrowLeft className="h-3.5 w-3.5" />{t("Back")}</Button>}
             {editing ? <p data-no-i18n className="text-sm font-semibold">{editing.label || providerLabels[editing.provider]}</p> : <div className="space-y-2">

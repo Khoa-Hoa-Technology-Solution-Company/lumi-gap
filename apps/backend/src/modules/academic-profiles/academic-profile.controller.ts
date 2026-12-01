@@ -10,7 +10,6 @@ import { VerificationStatusQuerySchema } from "./dto/academic-profile.schema.js"
 import { academicProfileCoverService } from "./academic-profile-cover.service.js";
 import { academicProfileAvatarService } from "./academic-profile-avatar.service.js";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { affiliationService } from "../verification/affiliation.service.js";
 import { academicIdentityService } from "./academic-identity.service.js";
 import { auditService } from "../audit/audit.service.js";
 
@@ -122,13 +121,15 @@ export const academicProfileController = {
   async institutionalEmailStatus(req: Request, res: Response) {
     res.json({ success: true, data: await institutionalEmailVerificationService.status(req.user!.sub) });
   },
+  async removeInstitutionalEmail(req: Request, res: Response) {
+    res.json({ success: true, data: await institutionalEmailVerificationService.remove(req.user!.sub) });
+  },
   async requestInstitutionalEmailChallenge(req: Request, res: Response) {
     res.status(202).json({ success: true, data: await institutionalEmailVerificationService.requestChallenge(req.user!.sub, req.body.email) });
   },
   async verifyInstitutionalEmail(req: Request, res: Response) {
     const email = await institutionalEmailVerificationService.verifyChallenge(req.user!.sub, req.body.code, req.body.email);
-    const affiliation = await affiliationService.verifyFromInstitutionalEmail(req.user!.sub);
-    res.json({ success: true, data: { ...email, affiliation } });
+    res.json({ success: true, data: email });
   },
   async listVerificationRequests(req: Request, res: Response) {
     const query = VerificationListQuerySchema.parse(req.query);

@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
+import { normalizeResearchTerm } from "@trend/shared-types";
 import { researchClassificationSchema } from "../taxonomy/research-classification.schema.js";
 import { databaseIdSchema } from "../../common/validation/database-id.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
@@ -10,8 +11,8 @@ const projectVisibilitySchema = z.enum(["PRIVATE", "PUBLIC", "INVITE_ONLY", "PUB
 const projectExportPolicySchema = z.enum(["ALL_MEMBERS", "OWNER_ONLY"]);
 const projectAiDataPolicySchema = z.enum(["ALLOW_PERSONAL_AI", "PLATFORM_AI_ONLY", "DISABLED"]);
 const projectExternalLookupPolicySchema = z.enum(["ALLOW_PUBLIC_INDEX", "LOCAL_CORPUS_ONLY"]);
-const researchAreasSchema = z.array(z.string().trim().min(1).max(120)).max(3)
-  .refine(areas => new Set(areas.map(area => area.toLocaleLowerCase())).size === areas.length, "Choose distinct research areas");
+const researchAreasSchema = z.array(z.string().trim().min(1).max(120)).min(1).max(3)
+  .refine(areas => new Set(areas.map(normalizeResearchTerm)).size === areas.length, "Choose distinct research areas");
 const approachSchema = z.enum(["EXPLORATORY", "LITERATURE_REVIEW", "EMPIRICAL", "UNDECIDED"]);
 
 export const createProjectSchema = z.object({
@@ -19,19 +20,22 @@ export const createProjectSchema = z.object({
   title: z.string().trim().min(1).max(100),
   keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
   description: z.string().trim().max(5000).optional(),
-  researchField: z.string().trim().max(200).optional(),
+  researchField: z.string().trim().min(1).max(120).optional(),
   status: projectStatusSchema.exclude(["ARCHIVED"]).optional(),
   visibility: projectVisibilitySchema.optional(),
   researchAreas: researchAreasSchema.optional(),
   researchApproach: approachSchema.optional(),
   idempotencyKey: z.string().uuid().optional(),
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  if (!value.researchField && !value.researchAreas?.length) ctx.addIssue({ code: "custom", path: ["researchAreas"], message: "Select a primary research area" });
+  if (new Set([value.researchField, ...(value.researchAreas ?? [])].filter(Boolean).map(area => normalizeResearchTerm(area!))).size > 3) ctx.addIssue({ code: "custom", path: ["researchAreas"], message: "Choose up to 3 research areas" });
+});
 
 export const updateProjectSchema = z.object({
   researchClassification: researchClassificationSchema.optional(),
   title: z.string().trim().min(1).max(100).optional(),
   description: z.string().trim().max(5000).optional(),
-  researchField: z.string().trim().max(200).nullable().optional(),
+  researchField: z.string().trim().min(1).max(120).optional(),
   status: projectStatusSchema.optional(),
   visibility: projectVisibilitySchema.optional(),
   publicSummary: z.string().trim().max(2000).optional(),
@@ -44,7 +48,8 @@ export const updateProjectSchema = z.object({
   exportPolicy: projectExportPolicySchema.optional(),
   aiDataPolicy: projectAiDataPolicySchema.optional(),
   externalLookupPolicy: projectExternalLookupPolicySchema.optional(),
-}).strict().refine((value) => Object.keys(value).some(key => key !== "expectedVersion"), "At least one field is required");
+}).strict().refine((value) => Object.keys(value).some(key => key !== "expectedVersion"), "At least one field is required")
+  .refine(value => new Set([value.researchField, ...(value.researchAreas ?? [])].filter(Boolean).map(area => normalizeResearchTerm(area!))).size <= 3, "Choose up to 3 research areas");
 
 /**
  * Legacy "add member" body, kept for older clients (Flutter sends an email as targetId and a
@@ -181,6 +186,7 @@ export class ProjectController {
   }
 
   async getInvitationByToken(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
     const invitation = await projectService.getInvitationByToken(req.params.token as string, req.user?.sub);
     res.json({ success: true, data: invitation });
   }

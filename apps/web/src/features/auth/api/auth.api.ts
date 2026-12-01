@@ -16,6 +16,10 @@ import { api, API_BASE_URL } from "@/services/api-client";
 import { API_ROUTES } from "@/constants";
 
 export const authApi = {
+  async linkGoogle(password: string): Promise<{ authorizationUrl: string }> {
+    const response = await api.post(API_ROUTES.auth.googleLink, { password, returnOrigin: window.location.origin });
+    return response.data.data;
+  },
   googleAuthorizationUrl(invitationToken?: string): string {
     const url = new URL(`${API_BASE_URL}/auth/google`, window.location.origin);
     url.searchParams.set("returnOrigin", window.location.origin);

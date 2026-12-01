@@ -31,6 +31,8 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 
+vi.mock("@/features/academic-profile/components/institutional-email-panel", () => ({ InstitutionalEmailPanel: () => <div>Optional institutional email</div> }));
+
 vi.mock("next-themes", () => ({
   useTheme: () => ({ theme: "light", setTheme: vi.fn() }),
 }));

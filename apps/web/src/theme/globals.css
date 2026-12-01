@@ -58,8 +58,8 @@
     --glass-border: 0 0% 100% / 0.72;
     --glass-edge: 222 47% 11% / 0.08;
     --glass-highlight: 0 0% 100% / 0.65;
-    --glass-blur: 24px;
-    --glass-saturate: 180%;
+    --glass-blur: 14px;
+    --glass-saturate: 150%;
     --content-bg: 0 0% 100% / 0.88;
     --shadow-glass: 0 10px 40px -12px rgb(15 23 42 / 0.22), 0 2px 6px rgb(15 23 42 / 0.05);
     --shadow-float: 0 24px 60px -20px rgb(15 23 42 / 0.32), 0 4px 12px rgb(15 23 42 / 0.06);
@@ -1515,6 +1515,7 @@
     z-index: -1;
     overflow: hidden;
     pointer-events: none;
+    contain: strict;
     background: hsl(var(--background));
   }
 
@@ -1522,8 +1523,6 @@
     position: absolute;
     border-radius: 9999px;
     opacity: var(--ambient-opacity);
-    will-change: transform;
-    animation: ambient-drift 24s ease-in-out infinite;
   }
 
   .lumi-ambient-orb--1 {
@@ -1540,7 +1539,6 @@
     width: 55vmax;
     height: 55vmax;
     background: radial-gradient(closest-side, hsl(var(--ambient-2) / 0.9), hsl(var(--ambient-2) / 0));
-    animation-delay: -8s;
   }
 
   .lumi-ambient-orb--3 {
@@ -1549,20 +1547,10 @@
     width: 50vmax;
     height: 50vmax;
     background: radial-gradient(closest-side, hsl(var(--ambient-3) / 0.9), hsl(var(--ambient-3) / 0));
-    animation-delay: -16s;
   }
 
   /* Transparent app shell so the ambient wallpaper shows through. */
   .lumi-glass-canvas { background: transparent; }
-
-  @keyframes ambient-drift {
-    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    50% { transform: translate3d(3%, -3%, 0) scale(1.06); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .lumi-ambient-orb { animation: none; }
-  }
 
   @media (prefers-reduced-transparency: reduce) {
     .lumi-ambient-orb { display: none; }
@@ -1687,23 +1675,21 @@ html[data-view-transition] .lumi-app-header { view-transition-name: lumi-header;
 ::view-transition-group(lumi-header) { animation: none; }
 ::view-transition-group(lumi-page) { animation: none; }
 ::view-transition-old(root),
-::view-transition-new(root) { animation-duration: 260ms; }
+::view-transition-new(root) { animation-duration: 140ms; }
 
 ::view-transition-old(lumi-page) {
-  transform-origin: 50% 0;
-  animation: lumi-vt-out 340ms var(--ease-out-soft) both;
+  animation: lumi-vt-out 130ms ease-out both;
 }
 ::view-transition-new(lumi-page) {
-  transform-origin: 50% 0;
-  animation: lumi-vt-in 640ms var(--ease-spring) both;
+  animation: lumi-vt-in 180ms var(--ease-out-soft) both;
 }
 
 @keyframes lumi-vt-out {
-  to { opacity: 0; transform: perspective(1400px) translate3d(0, -12px, -180px) rotateX(-7deg) scale(0.94); filter: blur(10px); }
+  to { opacity: 0; }
 }
 @keyframes lumi-vt-in {
-  from { opacity: 0; transform: perspective(1400px) translate3d(0, 46px, 120px) rotateX(9deg); filter: blur(10px); }
-  60% { filter: blur(0); }
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -219,6 +219,8 @@ describe.skipIf(!enabled).sequential("one shared academic profile and viewer-saf
       const account = await authService.register({ email: `student@${domain}`, password, fullName: "Verified email student" });
       const id = account.user.id; userIds.push(id);
       await db.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+      const { recordMailboxOwnership } = await import("../../identity/email-ownership.service.js");
+      await recordMailboxOwnership(db, id, `student@${domain}`, "EMAIL_LINK");
       await authService.updateAcademicProfile(id, { academicRole: "STUDENT", institutionId, programName: "Software Engineering", researchAreas: ["Software Engineering"], researchInterests: [] });
       const publicProfile = await academicProfileService.getPublic(id);
       expect(publicProfile.institutionalEmailVerification).toEqual({ institutionId, institutionName: `Shared university ${marker}` });

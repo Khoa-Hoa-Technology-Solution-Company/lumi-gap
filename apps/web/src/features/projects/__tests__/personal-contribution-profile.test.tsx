@@ -451,7 +451,9 @@ describe("PersonalContributionProfile", () => {
       btn.textContent?.includes("Bổ sung đóng góp từ hoạt động này"),
     )!;
     await act(async () => supplementBtn.click());
-    expect(document.body.textContent).toContain("Bổ sung đóng góp từ hoạt động đã ghi nhận");
+    expect(document.body.textContent).toContain("Based on an existing research activity.");
+    expect(document.querySelectorAll('.contribution-role-chips li')).toHaveLength(0);
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
   });
 
   it("displays structured academic review details and exact review link without fabricating confirmation", async () => {

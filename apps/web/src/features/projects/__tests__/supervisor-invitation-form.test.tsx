@@ -127,7 +127,7 @@ it("recovers the former reason and additional message into one invitation withou
 it("shares only explicitly selected support areas for lecturer confirmation and recovers them with the draft", async () => {
   await mount();
   const options = [...document.querySelectorAll<HTMLInputElement>('.supervisor-scope-option input')];
-  expect(options).toHaveLength(8);
+  expect(options).toHaveLength(9);
   expect(options.every(option => !option.checked)).toBe(true);
   const label = [...document.querySelectorAll<HTMLLabelElement>('.supervisor-scope-option')].find(option => option.textContent === "Experiment design")!;
   await act(async () => label.querySelector('input')!.click());
@@ -137,4 +137,32 @@ it("shares only explicitly selected support areas for lecturer confirmation and 
   expect(document.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(1);
   await submit();
   expect(mocks.request.mock.calls[0]![4].dossier.expectations.supportAreas).toEqual(["EXPERIMENT_DESIGN"]);
+});
+
+async function toggleOther() {
+  const label = [...document.querySelectorAll<HTMLLabelElement>('.supervisor-scope-option')].find(option => option.textContent === "Other")!;
+  await act(async () => label.querySelector('input')!.click());
+}
+
+it("requires custom support only when Other is selected and restores it with the draft", async () => {
+  await mount(); await valid(); await toggleOther();
+  expect(document.getElementById("invite-customSupport")).not.toBeNull();
+  await fill(2, "   "); await submit();
+  expect(mocks.request).not.toHaveBeenCalled();
+  expect(document.activeElement?.id).toBe("invite-customSupport");
+  expect(document.getElementById("invite-customSupport-error")).not.toBeNull();
+  await fill(2, "  Góp ý hồ sơ đạo đức nghiên cứu  ");
+  await act(async () => root.unmount()); root = createRoot(host); await mount();
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-customSupport")!.value).toContain("đạo đức nghiên cứu");
+  await submit();
+  expect(mocks.request.mock.calls[0]![4].dossier.expectations.supportAreas).toEqual(["Góp ý hồ sơ đạo đức nghiên cứu"]);
+});
+
+it("excludes unchecked custom support while keeping its text for reselection", async () => {
+  await mount(); await valid(); await toggleOther();
+  await fill(2, "Góp ý hồ sơ đạo đức nghiên cứu");
+  await toggleOther(); expect(document.getElementById("invite-customSupport")).toBeNull();
+  await toggleOther(); expect(document.querySelector<HTMLTextAreaElement>("#invite-customSupport")!.value).toBe("Góp ý hồ sơ đạo đức nghiên cứu");
+  await toggleOther(); await submit();
+  expect(mocks.request.mock.calls[0]![4].dossier.expectations.supportAreas).toEqual([]);
 });

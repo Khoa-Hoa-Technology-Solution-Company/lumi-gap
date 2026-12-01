@@ -16,8 +16,10 @@ const mocks = vi.hoisted(() => ({
   toastWarning: vi.fn(),
   close: vi.fn(),
   busy: vi.fn(),
+  catalog: vi.fn(),
 }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string) => key }) }));
+vi.mock("@/services/api-client", () => ({ api: { get: (...args: unknown[]) => mocks.catalog(...args) } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string; email: string } }) => unknown) => select({ user: { id: "creator", email: "owner@example.com" } }) }));
 vi.mock("../hooks/use-projects", () => ({ useCreateProject: () => ({ mutateAsync: mocks.create, isPending: false }) }));
 vi.mock("../api/projects.api", () => ({ projectsApi: { inviteMember: mocks.inviteMember } }));
@@ -62,10 +64,36 @@ const submit = () => document.querySelector("form")!.dispatchEvent(new Event("su
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.resetAllMocks(); sessionStorage.clear();
   mocks.searchMentors.mockResolvedValue({ items: [], meta: { page: 1, pageSize: 5, total: 0, totalPages: 1 } });
+  mocks.catalog.mockResolvedValue({ data: { data: [] } });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); vi.unstubAllGlobals(); });
+
+async function createWithTeammate() {
+  mocks.create.mockResolvedValue({ _id: "invitation-project" });
+  await render(); await fillStep1();
+  await act(async () => { submit(); });
+  await act(async () => document.querySelector<HTMLInputElement>('input[name="teamMode"][value="TEAM"]')!.click());
+  await fill("#project-wizard-invite-email", "teammate@example.com");
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Add teammate"))!.click());
+  await act(async () => { submit(); });
+}
+
+it("acknowledges an existing pending invitation on creation retry without a false delivery warning", async () => {
+  mocks.inviteMember.mockRejectedValue({ response: { status: 409, data: { error: { code: "PROJECT_INVITATION_ALREADY_PENDING" } } } });
+  await createWithTeammate();
+  expect(mocks.toastWarning).not.toHaveBeenCalled();
+  expect(mocks.toastSuccess).toHaveBeenCalled();
+  expect(mocks.inviteMember).toHaveBeenCalledTimes(1);
+});
+
+it("keeps other conflicts actionable and identifies which recipient failed", async () => {
+  mocks.inviteMember.mockRejectedValue({ response: { status: 409, data: { error: { code: "CONFLICT", message: "The selected account is unavailable" } } } });
+  await createWithTeammate();
+  expect(mocks.toastWarning).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ description: "teammate@example.com: The selected account is unavailable" }));
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+});
 
 it("validates step 1 fields without defaulting to Artificial Intelligence, keeps keywords separate from researchAreas, and creates project", async () => {
   mocks.create.mockResolvedValue({ _id: "created" }); await render();
@@ -77,8 +105,8 @@ it("validates step 1 fields without defaulting to Artificial Intelligence, keeps
   expect(mocks.create).not.toHaveBeenCalled();
   expect(document.querySelector("#project-title-error")?.textContent).toBe("Enter a project title.");
   expect(document.querySelector("#project-field-error")?.textContent).toBe("Select a primary research area.");
-  expect(document.querySelector("#project-description-error")?.textContent).toBe("Enter a topic or research problem.");
-  expect(document.querySelector("#project-keywords-error")?.textContent).toBe("Enter at least one research keyword.");
+  expect(document.querySelector("#project-description-error")?.textContent).toBe("Enter your initial research idea.");
+  expect(document.querySelector("#project-keywords-error")?.textContent).toBeUndefined();
 
   await fillStep1();
   await act(async () => { submit(); });
@@ -264,4 +292,28 @@ it("reuses the creation wizard for an idea without overwriting the ordinary proj
   expect(onCreated).toHaveBeenCalledWith({ _id: "created" });
   expect(mocks.inviteMember).not.toHaveBeenCalled(); expect(mocks.requestMentor).not.toHaveBeenCalled();
   expect(sessionStorage.getItem(draftKey)).toContain("Existing ordinary draft");
+});
+
+it("restores canonical IDs from a draft without merging them into research areas or free-text keywords", async () => {
+  await render(); await fillStep1();
+  const saved = JSON.parse(sessionStorage.getItem(draftKey)!);
+  const classification = { nodeIds: ["00000000-0000-4000-8000-000000000001"], keywordIds: ["00000000-0000-4000-8000-000000000002"], skillIds: [] };
+  await act(async () => root.unmount()); root = createRoot(container);
+  sessionStorage.setItem(draftKey, JSON.stringify({ ...saved, researchClassification: classification }));
+  mocks.create.mockResolvedValue({ _id: "restored-classification" });
+  await render(); await act(async () => { submit(); }); await act(async () => { submit(); });
+  expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ researchAreas: ["Software Engineering"], keywords: ["LLM", "Vulnerability Detection", "Security"], researchClassification: classification }));
+});
+
+it("keeps excess legacy draft areas until the user explicitly removes them", async () => {
+  sessionStorage.setItem(draftKey, JSON.stringify({ title: "Legacy draft", description: "Existing research idea", researchAreas: ["Education", "Medicine", "Biology", "Economics"], idempotencyKey: crypto.randomUUID() }));
+  await render(); await act(async () => { submit(); });
+  expect(document.querySelector<HTMLInputElement>("#project-create-title")?.value).toBe("Legacy draft");
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(document.querySelector('[aria-label="Remove Economics"]')).not.toBeNull();
+  expect(document.body.textContent).toContain("Select one primary research area");
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Remove Economics"]')!.click());
+  mocks.create.mockResolvedValue({ _id: "reduced-draft" });
+  await act(async () => { submit(); }); await act(async () => { submit(); });
+  expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ researchAreas: ["Education", "Medicine", "Biology"] }));
 });

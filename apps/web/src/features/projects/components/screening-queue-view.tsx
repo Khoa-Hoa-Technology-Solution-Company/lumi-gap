@@ -41,6 +41,19 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
   }, [board, page, boardQuery.isFetching]);
   const items = (board?.items ?? []).filter(p => p.round && p.round.active && !p.round.finalDecision && !p.round.legacyNeedsAudit && !p.round.reviewerIntakeClosed &&
     !p.round.myAssignmentId && p.round.canClaim !== false && ["NOT_REVIEWED", "IN_REVIEW"].includes(p.round.status) && p.round.assigned < p.round.settings.requiredReviewers);
+  const sequenceKey = items.map(item => `${item.paperId}:${item.round?.id ?? ""}`).join("|");
+  const sequenceRef = useRef(onSequenceChange);
+  sequenceRef.current = onSequenceChange;
+  useEffect(() => {
+    if (!sequenceKey) return;
+    sequenceRef.current?.(
+      items.map(item => ({
+        paperId: item.paperId,
+        roundId: item.round?.id,
+        section: item.round?.canSoloAutoClaim ? "review" : "source",
+      })),
+    );
+  }, [sequenceKey]);
   const claim = async (roundId?: string) => {
     if (busy.current || readOnly) return;
     busy.current = true; setClaimingId(roundId ?? "next"); setNotice(null);
@@ -67,9 +80,14 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
     } finally { busy.current = false; setClaimingId(null); }
   };
   const clearFilters = () => { setSearch(""); setQ(""); setSlotFilter("ALL"); setPage(1); };
-  const filters = [{ value: "ALL", label: "All available", count: board?.queueSummary?.available },
-  { value: "UNCLAIMED", label: "No reviewers (0/2)", count: board?.queueSummary?.unclaimed },
-  { value: "LAST_SLOT", label: "Last slot (1/2)", count: board?.queueSummary?.lastSlot }] as const;
+  const isSoloSimple = board?.settings.reviewMode === "SIMPLE" && board.settings.requiredReviewers === 1;
+  const filters = isSoloSimple
+    ? ([{ value: "ALL", label: "All available", count: board?.queueSummary?.available }] as const)
+    : ([
+        { value: "ALL", label: "All available", count: board?.queueSummary?.available },
+        { value: "UNCLAIMED", label: "No reviewers (0/2)", count: board?.queueSummary?.unclaimed },
+        { value: "LAST_SLOT", label: "Last slot (1/2)", count: board?.queueSummary?.lastSlot },
+      ] as const);
   return <section className="screening-queue-container" aria-label={t("Review queue")}>
     <header className="screening-queue-header">
       <div><div className="queue-heading"><h2>{t("Review queue")}</h2>{board && <span className="queue-count-badge">{t("{{count}} papers available", { count: available })}</span>}</div>
@@ -87,9 +105,16 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
           {filtered && <p className="queue-results" role="status">{t("{{count}} matching papers", { count: board?.total ?? 0 })}</p>}
           <div className="queue-paper-grid">{items.map(p => <ScreeningQueueCard key={p.paperId} paper={p} disabled={command.isPending || claimingId !== null} claiming={claimingId === p.round!.id} readOnly={readOnly}
             onPreview={() => {
-              onSequenceChange?.(items.map(item => ({ paperId: item.paperId, roundId: item.round?.id, section: "source" })));
-              onOpenPaper(p.paperId, { roundId: p.round!.id, section: "source" });
-            }} onClaim={() => void claim(p.round!.id)} />)}</div>
+              onSequenceChange?.(items.map(item => ({ paperId: item.paperId, roundId: item.round?.id, section: item.round?.canSoloAutoClaim ? "review" : "source" })));
+              onOpenPaper(p.paperId, { roundId: p.round!.id, section: p.round?.canSoloAutoClaim ? "review" : "source" });
+            }} onClaim={() => {
+              if (p.round?.canSoloAutoClaim) {
+                onSequenceChange?.(items.map(item => ({ paperId: item.paperId, roundId: item.round?.id, section: "review" })));
+                onOpenPaper(p.paperId, { roundId: p.round!.id, section: "review" });
+                return;
+              }
+              void claim(p.round!.id);
+            }} />)}</div>
           {board && (page > 1 || board.hasNext) && <ScreeningPager page={page} total={board.total} hasNext={board.hasNext} onPage={setPage} />}
         </div> : <div className="queue-empty-state"><BookOpen size={28} aria-hidden="true" /><h3 className="queue-empty-title">{t(filtered ? "No papers match these filters" : "No review slots available")}</h3><p className="queue-empty-desc">{t(filtered ? "Try another keyword or clear the filters." : "Your claimed papers and submitted reviews are in My Work.")}</p>
           {filtered ? <Button type="button" variant="outline" onClick={clearFilters}>{t("Clear filters")}</Button> : onAddPaper && !readOnly && <Button type="button" size="sm" variant="outline" onClick={onAddPaper}>{t("Propose a paper")}</Button>}</div>}

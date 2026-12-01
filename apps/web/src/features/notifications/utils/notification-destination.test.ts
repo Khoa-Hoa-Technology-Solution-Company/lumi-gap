@@ -141,9 +141,9 @@ it("opens a new screening message in the exact round's discussion", () => {
   expect(getNotificationDestination({ type: "SCREENING_DISCUSSION_MESSAGE", targetKind: "project", targetId: "p", paperId: "paper", screeningRoundId: "round" }, false)).toBe("/projects/p?tab=papers&view=my-work&paper=paper&round=round&section=discussion");
 });
 
-it("routes ORCID recovery notices to private request details and admin review without leaking account identities", () => {
+it("does not reopen retired ORCID recovery from historical notifications", () => {
   const notice = { type: "ORCID_RECOVERY_REQUESTED", targetKind: null, targetId: null, orcidRecoveryRequestId: "case/1?other=value" };
-  expect(getNotificationDestination(notice, false)).toBe("/profile?tab=academic&orcidRecovery=case%2F1%3Fother%3Dvalue");
-  expect(getNotificationDestination({ ...notice, type: "ORCID_RECOVERY_REVIEW_REQUIRED" }, true)).toBe("/admin/orcid-recovery");
-  expect(getNotificationDestination({ type: "ORCID_RECOVERY_COMPLETED", targetKind: null, targetId: null }, false)).toBe("/profile?tab=academic&orcidRecovery=all");
+  expect(getNotificationDestination(notice, false)).toBeNull();
+  expect(getNotificationDestination({ ...notice, type: "ORCID_RECOVERY_REVIEW_REQUIRED" }, true)).toBeNull();
+  expect(getNotificationDestination({ type: "ORCID_RECOVERY_COMPLETED", targetKind: null, targetId: null }, false)).toBeNull();
 });

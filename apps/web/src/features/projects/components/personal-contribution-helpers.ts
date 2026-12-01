@@ -128,6 +128,7 @@ export function sourceKindLabel(source: PersonalContributionRecord["sourceKind"]
 }
 
 export function isConfirmedRecord(record: PersonalContributionRecord): boolean {
+  if (record.recordKind === "ADVISOR_AGREEMENT" || record.recordKind === "MANUSCRIPT_ATTRIBUTION") return false;
   if (
     record.confirmationScope === "INDEPENDENT_PEER" ||
     record.confirmationScope === "AGREEMENT_CONSENT" ||
@@ -142,6 +143,7 @@ export function isConfirmedRecord(record: PersonalContributionRecord): boolean {
 }
 
 export function isWaitingConfirmationRecord(record: PersonalContributionRecord): boolean {
+  if (record.rawStatus === "DRAFT" || record.rawStatus === "SELF_RECORDED") return false;
   if (record.needsMyAction) return false;
   if (record.waitingOnOthers) return true;
   if (record.recordKind === "WORK_CONTRIBUTION" && record.reconciliationState === "SELF_DECLARED") {

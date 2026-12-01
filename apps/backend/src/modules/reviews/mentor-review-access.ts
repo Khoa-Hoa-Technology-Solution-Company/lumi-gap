@@ -20,7 +20,7 @@ export async function visibleMentorReviewAssignments(tx: Prisma.TransactionClien
     JOIN submissions submission ON submission.id=assignment.submission_id
     JOIN projects project ON project.id=submission.project_id AND project.deleted_at IS NULL
     JOIN users reviewer ON reviewer.id=assignment.reviewer_id AND reviewer.is_active AND reviewer.account_status='ACTIVE' AND reviewer.email_verified_at IS NOT NULL
-    JOIN academic_profiles profile ON profile.user_id=reviewer.id AND profile.academic_role='LECTURER' AND profile.role_verification_status='VERIFIED' AND profile.position_status='VERIFIED'
+    JOIN academic_profiles profile ON profile.user_id=reviewer.id AND profile.academic_restriction_case_id IS NULL AND profile.academic_role='LECTURER' AND profile.role_verification_status='VERIFIED' AND profile.position_status='VERIFIED'
     JOIN mentor_access access ON access.project_id=project.id AND access.mentor_user_id=reviewer.id AND access.revoked_at IS NULL AND (access.expires_at IS NULL OR access.expires_at>NOW())
     JOIN mentor_relationships relationship ON relationship.id=access.relationship_id AND relationship.project_id=project.id AND relationship.mentor_user_id=reviewer.id AND relationship.status='ACTIVE'
     JOIN mentorship_requests invitation ON invitation.id=access.request_id AND invitation.id=relationship.source_request_id AND invitation.status='ACCEPTED' AND invitation.project_id=project.id AND invitation.mentor_user_id=reviewer.id

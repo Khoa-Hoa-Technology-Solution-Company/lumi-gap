@@ -13,6 +13,7 @@ import { orcidOauthService as oauth } from "../orcid-oauth.service.js";
 import { academicIdentityService as identities } from "../academic-identity.service.js";
 import { orcidLatestKey, orcidStateKey } from "../orcid-oauth-state.js";
 import { mountOrcidOauthRoutes } from "../orcid-oauth.routes.js";
+import { academicProfileRouter, academicProfileAdminRouter } from "../academic-profile.routes.js";
 import { errorHandler } from "../../../common/middleware/error-handler.js";
 import { tokenService } from "../../auth/token.service.js";
 const enabled = process.env.ORCID_INTEGRATION === "1";
@@ -103,6 +104,10 @@ describe.skipIf(!enabled).sequential("ORCID ownership linking with PostgreSQL an
     const results = await Promise.allSettled([complete(a.state), complete(b.state, other, otherSession)]);
     expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
     expect(results.filter(result => result.status === "rejected")).toHaveLength(1);
+    const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected")!;
+    expect(failed.reason).toMatchObject({ statusCode: 409, details: { reason: "ORCID_ALREADY_LINKED", orcid } });
+    expect(failed.reason.details).not.toHaveProperty("proofToken");
+    expect(failed.reason.details).not.toHaveProperty("sourceUserId");
     expect(await db.academicIdentityLink.count({ where: { identifier: orcid, verificationStatus: "PROVIDER_CONNECTED" } })).toBe(1);
   });
   it("disconnects, audits and releases the ORCID for another authenticated owner", async () => {
@@ -111,6 +116,22 @@ describe.skipIf(!enabled).sequential("ORCID ownership linking with PostgreSQL an
     await identities.remove(user, result.identity.id);
     expect(await db.auditLog.count({ where: { userId: user, actionName: "academic_profile.orcid.disconnected" } })).toBe(1);
     await expect(complete((await start(other, otherSession)).state, other, otherSession)).resolves.toMatchObject({ cancelled: false });
+  });
+  it("does not expose any retired user or admin recovery endpoints, including stale completion requests", async () => {
+    const app = express(); app.use(express.json()); app.use(academicProfileRouter); app.use("/admin", academicProfileAdminRouter); app.use(errorHandler);
+    await db.user.update({ where: { id: other }, data: { systemRole: "ADMIN" } });
+    server = app.listen(0, "127.0.0.1"); await new Promise<void>(resolve => server!.once("listening", () => resolve()));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const authorization = `Bearer ${tokenService.signAccessToken({ sub: other, systemRole: "ADMIN", sessionId: otherSession }).token}`;
+    for (const [method, path] of [
+      ["GET", "/me/orcid/recovery"], ["POST", "/me/orcid/recovery"],
+      ["GET", `/me/orcid/recovery/${randomUUID()}`], ["POST", `/me/orcid/recovery/${randomUUID()}/respond`],
+      ["POST", `/me/orcid/recovery/${randomUUID()}/complete`], ["GET", "/admin/orcid-recovery"],
+      ["POST", `/admin/orcid-recovery/${randomUUID()}/review`],
+    ]) {
+      expect((await nativeFetch(`${base}${path}`, { method, headers: { authorization, "Content-Type": "application/json" }, ...(method === "POST" ? { body: JSON.stringify({ proofToken: "retired-proof", confirmed: true }) } : {}) })).status).toBe(404);
+    }
+    expect(await db.academicIdentityLink.count({ where: { userId: { in: [user, other] }, verificationStatus: "PROVIDER_CONNECTED" } })).toBe(0);
   });
   it("does not resurrect a removed identity when the provider reply arrives late", async () => {
     let release!: (response: Response) => void; fetcher.mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; }));

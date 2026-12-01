@@ -99,7 +99,9 @@ function mapImportedRecordRow(
     roleTitle: string | null;
     publicationYear: number | null;
     startYear: number | null;
+    startMonth: number | null;
     endYear: number | null;
+    endMonth: number | null;
     workType: string | null;
     isPreprint: boolean;
     journalTitle: string | null;
@@ -136,7 +138,9 @@ function mapImportedRecordRow(
     roleTitle: row.roleTitle ?? undefined,
     publicationYear: row.publicationYear ?? undefined,
     startYear: row.startYear ?? undefined,
+    startMonth: row.startMonth ?? undefined,
     endYear: row.endYear ?? undefined,
+    endMonth: row.endMonth ?? undefined,
     workType: row.workType ?? undefined,
     isPreprint: row.isPreprint,
     journalTitle: row.journalTitle ?? undefined,
@@ -618,7 +622,9 @@ export const orcidImportService = {
         departmentName: e.departmentName,
         roleTitle: e.roleTitle,
         startYear: e.startYear,
+        startMonth: e.startMonth,
         endYear: e.endYear,
+        endMonth: e.endMonth,
         sourceName: e.sourceName,
         assertionOrigin: e.assertionOrigin,
         alreadyImported: Boolean(existing && !existing.removedByUserAt),
@@ -636,7 +642,9 @@ export const orcidImportService = {
         departmentName: e.departmentName,
         roleTitle: e.roleTitle,
         startYear: e.startYear,
+        startMonth: e.startMonth,
         endYear: e.endYear,
+        endMonth: e.endMonth,
         sourceName: e.sourceName,
         assertionOrigin: e.assertionOrigin,
         alreadyImported: Boolean(existing && !existing.removedByUserAt),
@@ -917,7 +925,9 @@ export const orcidImportService = {
             departmentName: edu.departmentName ?? null,
             roleTitle: edu.roleTitle ?? null,
             startYear: edu.startYear ?? null,
+            startMonth: edu.startMonth ?? null,
             endYear: edu.endYear ?? null,
+            endMonth: edu.endMonth ?? null,
             sourceName: edu.sourceName ?? null,
             sourceClientId: edu.sourceClientId ?? null,
             assertionOrigin: edu.assertionOrigin,
@@ -932,7 +942,9 @@ export const orcidImportService = {
             departmentName: edu.departmentName ?? null,
             roleTitle: edu.roleTitle ?? null,
             startYear: edu.startYear ?? null,
+            startMonth: edu.startMonth ?? null,
             endYear: edu.endYear ?? null,
+            endMonth: edu.endMonth ?? null,
             sourceName: edu.sourceName ?? null,
             sourceClientId: edu.sourceClientId ?? null,
             assertionOrigin: edu.assertionOrigin,
@@ -967,7 +979,9 @@ export const orcidImportService = {
             departmentName: emp.departmentName ?? null,
             roleTitle: emp.roleTitle ?? null,
             startYear: emp.startYear ?? null,
+            startMonth: emp.startMonth ?? null,
             endYear: emp.endYear ?? null,
+            endMonth: emp.endMonth ?? null,
             sourceName: emp.sourceName ?? null,
             sourceClientId: emp.sourceClientId ?? null,
             assertionOrigin: emp.assertionOrigin,
@@ -982,7 +996,9 @@ export const orcidImportService = {
             departmentName: emp.departmentName ?? null,
             roleTitle: emp.roleTitle ?? null,
             startYear: emp.startYear ?? null,
+            startMonth: emp.startMonth ?? null,
             endYear: emp.endYear ?? null,
+            endMonth: emp.endMonth ?? null,
             sourceName: emp.sourceName ?? null,
             sourceClientId: emp.sourceClientId ?? null,
             assertionOrigin: emp.assertionOrigin,

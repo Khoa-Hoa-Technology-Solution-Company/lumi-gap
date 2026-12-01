@@ -16,7 +16,7 @@ import { formatSupportType } from "./mentor-recommendation-helpers";
 import "../supervisor-invitation.css";
 
 type Lecturer = Pick<AvailableMentor, "_id" | "fullName"> & Partial<AvailableMentor>;
-type Draft = { summary: string; message: string; supportAreas?: ResearchSupportType[]; signature?: string; key?: string };
+type Draft = { summary: string; message: string; supportAreas?: ResearchSupportType[]; customSupportEnabled?: boolean; customSupport?: string; signature?: string; key?: string };
 type Props = { project: MentorPreview; mentor: Lecturer; initialMessage?: string; onClose: () => void; onSent?: () => void; planned?: { candidate: MentorPlanCandidate; version: number }; application?: { id: string; version: number } };
 
 function recoverDraft(storageKey: string): Draft | undefined {
@@ -25,7 +25,7 @@ function recoverDraft(storageKey: string): Draft | undefined {
     if (!value || typeof value.summary !== "string" || !(typeof value.message === "string" || typeof value.reason === "string")) return;
     const recoveredAreas: unknown[] = Array.isArray(value.supportAreas) ? value.supportAreas : [];
     const supportAreas = [...new Set(recoveredAreas.filter((area): area is ResearchSupportType => MENTOR_SUPPORT_AREAS.some(option => option.id === area)))];
-    return { summary: value.summary, message: value.message ?? [value.reason, value.additional].filter(v => typeof v === "string" && v.trim()).join("\n\n"), supportAreas, signature: typeof value.signature === "string" ? value.signature : undefined, key: typeof value.key === "string" ? value.key : undefined };
+    return { summary: value.summary, message: value.message ?? [value.reason, value.additional].filter(v => typeof v === "string" && v.trim()).join("\n\n"), supportAreas, customSupportEnabled: value.customSupportEnabled === true, customSupport: typeof value.customSupport === "string" ? value.customSupport.slice(0, 80) : "", signature: typeof value.signature === "string" ? value.signature : undefined, key: typeof value.key === "string" ? value.key : undefined };
   } catch { return; }
 }
 export function SupervisorInvitationForm(props: Props) {
@@ -40,7 +40,7 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
   const [draft, setDraft] = useState<Draft>(() => {
     const cleanedOverride = initialMessage?.trim();
     if (cleanedOverride) {
-      return { summary: initial?.summary ?? "", message: cleanedOverride, supportAreas: initial?.supportAreas };
+      return { summary: initial?.summary ?? "", message: cleanedOverride, supportAreas: initial?.supportAreas, customSupportEnabled: initial?.customSupportEnabled, customSupport: initial?.customSupport };
     }
     return initial ?? { summary: "", message: "" };
   });
@@ -70,15 +70,16 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
     }));
   }, [settings.data, mentor.recommendation]);
   useEffect(() => { if (!saved) { try { sessionStorage.setItem(storageKey, JSON.stringify({ ...draft, ...receipt.current })); } catch { /* In-memory recovery remains available. */ } } }, [draft, saved, storageKey]);
-  useUnsavedWorkspace(!saved && Boolean(draft.message.trim() || draft.summary !== settings.data?.invitationDefaults?.summary));
+  useUnsavedWorkspace(!saved && Boolean(draft.message.trim() || draft.summary !== settings.data?.invitationDefaults?.summary || draft.supportAreas?.length || draft.customSupportEnabled));
   const update = <K extends keyof Draft>(field: K, value: Draft[K]) => { setDraft(current => ({ ...current, [field]: value })); };
   const onlyNumbersAndSymbols = (value: string) => /\p{N}/u.test(value) && !/\p{L}/u.test(value);
   const errors = {
     summary: onlyNumbersAndSymbols(draft.summary) ? t("supervisor.summaryNumbersError") : !hasMeaningfulResearchText(draft.summary) ? t("supervisor.summaryError") : "",
     message: onlyNumbersAndSymbols(draft.message) ? t("supervisor.reasonNumbersError") : !hasMeaningfulResearchText(draft.message) ? t("supervisor.reasonError") : "",
+    customSupport: draft.customSupportEnabled && (!hasMeaningfulResearchText(draft.customSupport ?? "") || (draft.customSupport?.trim().length ?? 0) > 80 || MENTOR_SUPPORT_AREAS.some(area => area.id === draft.customSupport?.trim().toUpperCase())) ? t("supervisor.customSupportError") : "",
   };
   const context = settings.data?.invitationContext;
-  const dossier: InvitationDossierInput = { presentation: "BRIEF", researchSummary: draft.summary.trim(), sharingConfirmed: true, expectations: { supportAreas: draft.supportAreas ?? [] } };
+  const dossier: InvitationDossierInput = { presentation: "BRIEF", researchSummary: draft.summary.trim(), sharingConfirmed: true, expectations: { supportAreas: [...(draft.supportAreas ?? []), ...(draft.customSupportEnabled && draft.customSupport?.trim() ? [draft.customSupport.trim()] : [])] } };
   const payload = { ...(application ? { applicationId: application.id, expectedApplicationVersion: application.version } : {}), mentorRole: "UNASSIGNED" as const, attachmentIds: [], dossier, access: defaultMentorPolicy(), expectedPreviewToken: context?.token, ...(planned ? { candidateId: planned.candidate.id, expectedPlanVersion: planned.version } : {}) };
   const signature = JSON.stringify({ payload, message: draft.message.trim() });
   const send = useMutation({ mutationFn: async () => {
@@ -90,6 +91,11 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
     setSaved(true); try { sessionStorage.removeItem(storageKey); } catch { /* Optional storage. */ }
     await Promise.all([cache.invalidateQueries({ queryKey: ["academic-support"] }), cache.invalidateQueries({ queryKey: ["mentor-workspace"] }), cache.invalidateQueries({ queryKey: ["projects"] })]);
     toast.success(t("supervisor.sent")); onSent?.(); onClose();
+  }, onError: error => {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+    if (status === 403 || status === 404 || status === 409) {
+      void cache.invalidateQueries({ queryKey: ["academic-support"] });
+    }
   } });
   const close = async () => { if (!send.isPending && !busy.current && await canLeaveWorkspace()) onClose(); };
   const errorFor = (field: keyof typeof errors) => attempted && errors[field] ? <p id={`invite-${field}-error`} className="supervisor-field-error" role="alert">{errors[field]}</p> : null;
@@ -100,7 +106,7 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
     <form noValidate onSubmit={async e => {
       e.preventDefault(); setAttempted(true);
       if (busy.current || blocked) return;
-      if (Object.values(errors).some(Boolean)) { document.getElementById(errors.summary ? "invite-summary" : "invite-message")?.focus(); return; }
+      if (Object.values(errors).some(Boolean)) { document.getElementById(errors.summary ? "invite-summary" : errors.message ? "invite-message" : "invite-customSupport")?.focus(); return; }
       busy.current = true; try { await send.mutateAsync(); } catch { /* Preserve every field for retry. */ } finally { busy.current = false; }
     }}>
       <div className="supervisor-invitation-body">
@@ -117,7 +123,8 @@ function SupervisorInvitationFormInner({ project, mentor, initialMessage, onClos
           <div role="group" aria-labelledby="invite-scope-heading" className="supervisor-scope-options" data-no-i18n>
             <h3 id="invite-scope-heading">{isVi ? "Nội dung muốn giảng viên xác nhận (tùy chọn)" : "Areas to confirm with the lecturer (optional)"}</h3>
             <p>{isVi ? "Chọn nội dung nhóm muốn xin góp ý. Giảng viên có thể xác nhận từng mục, cần trao đổi thêm hoặc ngoài phạm vi; đây chưa phải cam kết hướng dẫn." : "Choose areas where your team wants advice. The lecturer can mark each as supportable, needing discussion or outside scope; these are not mentoring commitments."}</p>
-            <div>{MENTOR_SUPPORT_AREAS.map(area => <label key={area.id} className="supervisor-scope-option"><input type="checkbox" checked={draft.supportAreas?.includes(area.id) ?? false} onChange={event => update("supportAreas", event.target.checked ? [...(draft.supportAreas ?? []), area.id] : (draft.supportAreas ?? []).filter(id => id !== area.id))} />{formatSupportType(area.id, isVi)}</label>)}</div>
+            <div>{MENTOR_SUPPORT_AREAS.map(area => <label key={area.id} className="supervisor-scope-option"><input type="checkbox" checked={draft.supportAreas?.includes(area.id) ?? false} onChange={event => update("supportAreas", event.target.checked ? [...(draft.supportAreas ?? []), area.id] : (draft.supportAreas ?? []).filter(id => id !== area.id))} />{formatSupportType(area.id, isVi)}</label>)}<label className="supervisor-scope-option"><input type="checkbox" checked={draft.customSupportEnabled ?? false} aria-controls="invite-customSupport" onChange={event => update("customSupportEnabled", event.target.checked)} />{t("supervisor.customSupportOption")}</label></div>
+            {draft.customSupportEnabled && <label htmlFor="invite-customSupport">{t("supervisor.customSupportLabel")}<textarea id="invite-customSupport" rows={2} maxLength={80} value={draft.customSupport ?? ""} placeholder={t("supervisor.customSupportPlaceholder")} onChange={event => update("customSupport", event.target.value)} aria-invalid={attempted && !!errors.customSupport} aria-describedby={attempted && errors.customSupport ? "invite-customSupport-error" : "invite-customSupport-hint"} /><small id="invite-customSupport-hint">{t("supervisor.customSupportHint")} · {(draft.customSupport ?? "").length}/80</small>{errorFor("customSupport")}</label>}
           </div>
         </fieldset>
         {send.isError && <p className="supervisor-field-error" role="alert">{t(mentorshipError(send.error))}</p>}

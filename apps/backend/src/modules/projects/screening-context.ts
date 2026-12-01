@@ -3,12 +3,12 @@ import { beginConsensus, settleConsensus, consensusView, usesTwoReviewerConsensu
 import { screeningFullTextAvailable, screeningExclusionEvidence } from "./screening-fulltext.js";
 import { createHash } from "node:crypto";
 import { screeningEventHub } from "./screening.events.js";
-import type { ScreeningRoundView, ScreeningReview, ScreeningSettings as Settings } from "@trend/shared-types";
+import { hasMeaningfulResearchText, type ScreeningRoundView, type ScreeningReview, type ScreeningSettings as Settings } from "@trend/shared-types";
 import type { ScreeningRound } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { jsonSnapshot, withWorkspace, workspaceEvent, workspaceRevision, type WorkspaceContext, type WorkspaceDb } from "./workspace-access.js";
 import { invalidateSourceAssessments } from "./gap-revision.js";
-import { screeningConsensus, independentWorkflow, differingExclusionReasons, automaticFullTextStage, evaluateScreeningPair, outcomeState } from "./screening.calculator.js";
+import { screeningConsensus, independentWorkflow, differingExclusionReasons, automaticFullTextStage, evaluateScreeningPair, evaluateSimpleScreening, outcomeState } from "./screening.calculator.js";
 import { screeningAdjudicators, screeningDiscussionReady, adjudicationTeamRequirement } from "./screening-adjudication-context.js";
 import { screeningAgreement } from "./screening-agreement-context.js";
 import { projectQuestionOptions } from "./screening-review-context.js";
@@ -28,7 +28,7 @@ export function roundSettings(value: unknown): Settings {
     ...settings,
     workflowKind: settings.workflowKind ?? (settings.screeningMode === "TWO_STAGE" ? "SYSTEMATIC_REVIEW" : settings.screeningMode === "SINGLE_STAGE" ? "TEAM_SCREENING" : undefined),
     reviewMode: settings.reviewMode ?? "INDEPENDENT",
-    blindReview: independentWorkflow(settings) ? true : settings.blindReview ?? true,
+    blindReview: settings.reviewMode === "INDEPENDENT" ? true : settings.blindReview ?? false,
     resolutionPolicy: settings.resolutionPolicy ?? (settings.workflowKind === "TEAM_SCREENING" ? "CONSENSUS" : "ADJUDICATION"),
     claimDurationHours: settings.claimDurationHours ?? 24,
     discussionWindowHours: settings.discussionWindowHours ?? 48,
@@ -36,14 +36,33 @@ export function roundSettings(value: unknown): Settings {
     maxExtensions: settings.maxExtensions ?? 1,
   };
 }
+const SCREENING_PLACEHOLDER_RE = /^(?:nhập|thêm|mô tả ngắn|viết mô tả|ví dụ:|enter your|add your|describe your|placeholder|tbd\b|todo\b|chưa nhập)/i;
+function isMeaningfulPlanText(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed || SCREENING_PLACEHOLDER_RE.test(trimmed)) return false;
+  return hasMeaningfulResearchText(trimmed);
+}
+
 export async function screeningSettings(c: WorkspaceContext): Promise<Settings> {
-  const questionOptions = await projectQuestionOptions(c);
-  const row = await c.tx.screeningSettings.findUnique({ where: { projectId: c.project.id } });
-  if (row) return { workflowKind: row.screeningMode === "TWO_STAGE" ? "SYSTEMATIC_REVIEW" : "TEAM_SCREENING", consensusWindowHours: row.consensusWindowHours, ...(row.screeningMode ? { screeningMode: row.screeningMode as Settings["screeningMode"] } : {}), preferredAdjudicatorId: row.preferredAdjudicatorId, adjudicationCoordinatorIds: row.adjudicationCoordinatorIds, statementWindowHours: row.statementWindowHours, adjudicationReminderHours: row.adjudicationReminderHours, adjudicationReassignHours: row.adjudicationReassignHours, authorizedAdjudicatorIds: row.authorizedAdjudicatorIds, allowConservativeFullText: row.allowConservativeFullText, workflowVersion: 13, reviewMode: row.reviewMode as Settings["reviewMode"], blindReview: row.reviewMode === "INDEPENDENT" || row.blindReview, resolutionPolicy: row.reviewMode === "INDEPENDENT" ? "CONSENSUS" : row.resolutionPolicy as Settings["resolutionPolicy"], version: row.version, requiredReviewers: row.requiredReviewers, consensusPolicy: row.consensusPolicy as Settings["consensusPolicy"], aiAssisted: row.aiAssisted, inclusionCriteria: row.inclusionCriteria, exclusionCriteria: row.exclusionCriteria, researchQuestions: row.researchQuestions, stages: row.stages as Settings["stages"], questionOptions, discoveryGoalEnabled: row.discoveryGoalEnabled, discoveryGoalTarget: row.discoveryGoalTarget, discoveryGoalPeriod: (row.discoveryGoalPeriod as Settings["discoveryGoalPeriod"]) || "WEEK", discoveryGoalPaused: row.discoveryGoalPaused };
-  const plan = await c.tx.researchPlan.findUnique({ where: { projectId: c.project.id }, select: { questions: true } });
-  const questions = Array.isArray(plan?.questions) ? plan.questions.flatMap(q => q && typeof q === "object" && !Array.isArray(q) && typeof q.text === "string" ? [q.text] : []) : [];
-  const single = false; // A one-reviewer exception must be explicitly configured.
-  return { workflowKind: "TEAM_SCREENING", preferredAdjudicatorId: null, adjudicationCoordinatorIds: [], statementWindowHours: 48, adjudicationReminderHours: 72, adjudicationReassignHours: 168, authorizedAdjudicatorIds: [], allowConservativeFullText: false, workflowVersion: 13, consensusWindowHours: 48, screeningMode: "SINGLE_STAGE", reviewMode: single ? "SIMPLE" : "INDEPENDENT", blindReview: true, resolutionPolicy: "CONSENSUS", version: 0, requiredReviewers: single ? 1 : 2, consensusPolicy: "UNANIMOUS", aiAssisted: false, inclusionCriteria: c.project.inclusionCriteria, exclusionCriteria: c.project.exclusionCriteria, researchQuestions: questions, stages: ["TITLE_ABSTRACT"], questionOptions, discoveryGoalEnabled: false, discoveryGoalTarget: 2, discoveryGoalPeriod: "WEEK", discoveryGoalPaused: false };
+  const [questionOptions, row, plan] = await Promise.all([
+    projectQuestionOptions(c),
+    c.tx.screeningSettings.findUnique({ where: { projectId: c.project.id } }),
+    c.tx.researchPlan.findUnique({ where: { projectId: c.project.id }, select: { questions: true, objectives: true, problem: true } }),
+  ]);
+  const rawObjectives = Array.isArray(plan?.objectives)
+    ? plan.objectives.filter(isMeaningfulPlanText).map(o => o.trim())
+    : [];
+  const objectives = rawObjectives.length
+    ? rawObjectives
+    : isMeaningfulPlanText(plan?.problem)
+      ? [plan.problem.trim()]
+      : [];
+  if (row) return { workflowKind: row.screeningMode === "TWO_STAGE" ? "SYSTEMATIC_REVIEW" : "TEAM_SCREENING", consensusWindowHours: row.consensusWindowHours, ...(row.screeningMode ? { screeningMode: row.screeningMode as Settings["screeningMode"] } : {}), preferredAdjudicatorId: row.preferredAdjudicatorId, adjudicationCoordinatorIds: row.adjudicationCoordinatorIds, statementWindowHours: row.statementWindowHours, adjudicationReminderHours: row.adjudicationReminderHours, adjudicationReassignHours: row.adjudicationReassignHours, authorizedAdjudicatorIds: row.authorizedAdjudicatorIds, allowConservativeFullText: row.allowConservativeFullText, workflowVersion: 13, reviewMode: row.reviewMode as Settings["reviewMode"], blindReview: row.reviewMode === "INDEPENDENT" ? true : row.blindReview, resolutionPolicy: row.reviewMode === "INDEPENDENT" ? "CONSENSUS" : row.resolutionPolicy as Settings["resolutionPolicy"], version: row.version, requiredReviewers: row.requiredReviewers, consensusPolicy: row.consensusPolicy as Settings["consensusPolicy"], aiAssisted: row.aiAssisted, inclusionCriteria: row.inclusionCriteria, exclusionCriteria: row.exclusionCriteria, researchQuestions: row.researchQuestions, researchObjectives: objectives, stages: row.stages as Settings["stages"], questionOptions, discoveryGoalEnabled: row.discoveryGoalEnabled, discoveryGoalTarget: row.discoveryGoalTarget, discoveryGoalPeriod: (row.discoveryGoalPeriod as Settings["discoveryGoalPeriod"]) || "WEEK", discoveryGoalPaused: row.discoveryGoalPaused };
+  const questions = Array.isArray(plan?.questions) ? plan.questions.flatMap(q => q && typeof q === "object" && !Array.isArray(q) && isMeaningfulPlanText(q.text) ? [q.text.trim()] : []) : [];
+  const people = await screeningPeople(c);
+  const single = people.length <= 1;
+  return { workflowKind: "TEAM_SCREENING", preferredAdjudicatorId: null, adjudicationCoordinatorIds: [], statementWindowHours: 48, adjudicationReminderHours: 72, adjudicationReassignHours: 168, authorizedAdjudicatorIds: [], allowConservativeFullText: false, workflowVersion: 13, consensusWindowHours: 48, screeningMode: "SINGLE_STAGE", reviewMode: single ? "SIMPLE" : "INDEPENDENT", blindReview: !single, resolutionPolicy: "CONSENSUS", version: 0, requiredReviewers: single ? 1 : 2, consensusPolicy: "UNANIMOUS", aiAssisted: false, inclusionCriteria: c.project.inclusionCriteria, exclusionCriteria: c.project.exclusionCriteria, researchQuestions: questions, researchObjectives: objectives, stages: ["TITLE_ABSTRACT"], questionOptions, discoveryGoalEnabled: false, discoveryGoalTarget: 2, discoveryGoalPeriod: "WEEK", discoveryGoalPaused: false };
 }
 export async function screeningRound(c: WorkspaceContext, id: string) {
   const row = await c.tx.screeningRound.findFirst({ where: { id, projectId: c.project.id } });
@@ -53,14 +72,16 @@ export async function screeningRound(c: WorkspaceContext, id: string) {
 export async function settingsForNewScreening(c: WorkspaceContext): Promise<Settings> {
   const settings = await screeningSettings(c);
   if (settings.version > 0) return settings;
-  const row = await c.tx.screeningSettings.create({ data: {
-    projectId: c.project.id, consensusWindowHours: settings.consensusWindowHours, screeningMode: settings.screeningMode, preferredAdjudicatorId: settings.preferredAdjudicatorId, adjudicationCoordinatorIds: settings.adjudicationCoordinatorIds, statementWindowHours: settings.statementWindowHours, adjudicationReminderHours: settings.adjudicationReminderHours, adjudicationReassignHours: settings.adjudicationReassignHours, reviewMode: settings.reviewMode, blindReview: settings.blindReview,
-    resolutionPolicy: settings.resolutionPolicy, requiredReviewers: settings.requiredReviewers,
-    consensusPolicy: settings.consensusPolicy, aiAssisted: settings.aiAssisted,
-    inclusionCriteria: settings.inclusionCriteria, exclusionCriteria: settings.exclusionCriteria,
-    researchQuestions: settings.researchQuestions, stages: settings.stages ?? [],
-    authorizedAdjudicatorIds: settings.authorizedAdjudicatorIds ?? [], allowConservativeFullText: settings.allowConservativeFullText ?? false, discoveryGoalEnabled: settings.discoveryGoalEnabled ?? false, discoveryGoalTarget: settings.discoveryGoalTarget ?? 2, discoveryGoalPeriod: settings.discoveryGoalPeriod ?? "WEEK", discoveryGoalPaused: settings.discoveryGoalPaused ?? false,
-  } });
+  const row = await c.tx.screeningSettings.create({
+    data: {
+      projectId: c.project.id, consensusWindowHours: settings.consensusWindowHours, screeningMode: settings.screeningMode, preferredAdjudicatorId: settings.preferredAdjudicatorId, adjudicationCoordinatorIds: settings.adjudicationCoordinatorIds, statementWindowHours: settings.statementWindowHours, adjudicationReminderHours: settings.adjudicationReminderHours, adjudicationReassignHours: settings.adjudicationReassignHours, reviewMode: settings.reviewMode, blindReview: settings.blindReview,
+      resolutionPolicy: settings.resolutionPolicy, requiredReviewers: settings.requiredReviewers,
+      consensusPolicy: settings.consensusPolicy, aiAssisted: settings.aiAssisted,
+      inclusionCriteria: settings.inclusionCriteria, exclusionCriteria: settings.exclusionCriteria,
+      researchQuestions: settings.researchQuestions, stages: settings.stages ?? [],
+      authorizedAdjudicatorIds: settings.authorizedAdjudicatorIds ?? [], allowConservativeFullText: settings.allowConservativeFullText ?? false, discoveryGoalEnabled: settings.discoveryGoalEnabled ?? false, discoveryGoalTarget: settings.discoveryGoalTarget ?? 2, discoveryGoalPeriod: settings.discoveryGoalPeriod ?? "WEEK", discoveryGoalPaused: settings.discoveryGoalPaused ?? false,
+    }
+  });
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, actorId: c.actorId, type: "DEFAULT_RULES_SAVED", details: jsonSnapshot({ ...settings, version: row.version }) } });
   return { ...settings, version: row.version };
 }
@@ -133,7 +154,7 @@ export async function getClosureDetails(c: WorkspaceContext, row: ScreeningRound
 }
 
 /** Legacy deadlines also remain informational; historical closure events are preserved. */
-export async function reconcileExpiredDiscussions(_c: WorkspaceContext) {}
+export async function reconcileExpiredDiscussions(_c: WorkspaceContext) { }
 
 export async function roundView(c: WorkspaceContext, row: ScreeningRound, publishedOverride?: ScreeningRound | null): Promise<ScreeningRoundView> {
   row = await settleConsensus(c, row);
@@ -172,16 +193,106 @@ export async function roundView(c: WorkspaceContext, row: ScreeningRound, publis
   const livePeople = await screeningPeople(c);
   const liveIds = new Set(livePeople.map(p => p.id));
   const canClaim = writable && protocol && !row.unblindedAt && !row.legacyNeedsAudit && !own && assignments.length < settings.requiredReviewers && !invalidScreeningMetadata(paperMetadata) && proposerEligibility.eligible && liveIds.has(c.actorId);
+  const canSoloAutoClaim = Boolean(canClaim && settings.reviewMode === "SIMPLE" && settings.requiredReviewers === 1 && assignments.length === 0);
+  const projectSettings = await screeningSettings(c);
+  let roundRecovery: ScreeningRoundView["roundRecovery"] = null;
+  if (writable && row.active && !["INCLUDED", "EXCLUDED", "BACKGROUND", "WAITING_FULLTEXT", "CLOSED_UNRESOLVED"].includes(row.status) && settings.reviewMode !== "COLLABORATIVE") {
+    const submittedIds = new Set(submitted.map(a => a.reviewerId));
+    const departedSubmitted = submitted.filter(a => !liveIds.has(a.reviewerId)).map(a => a.reviewerId);
+    const freshEligible = livePeople.filter(p => !submittedIds.has(p.id)).length;
+    const remainingSlots = Math.max(0, settings.requiredReviewers - submitted.length);
+    const settingsChanged = projectSettings.reviewMode !== settings.reviewMode || projectSettings.requiredReviewers !== settings.requiredReviewers || (projectSettings.screeningMode ?? "SINGLE_STAGE") !== (settings.screeningMode ?? "SINGLE_STAGE");
+    const isConflictState = ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(row.status);
+    if (submitted.length === 0 && (settings.requiredReviewers > livePeople.length || (projectSettings.version > 0 && settingsChanged))) {
+      const requiresConfigConfirmation = projectSettings.requiredReviewers > livePeople.length;
+      const isSystematicProtocol =
+        settings.workflowKind === "SYSTEMATIC_REVIEW" ||
+        settings.screeningMode === "TWO_STAGE" ||
+        projectSettings.workflowKind === "SYSTEMATIC_REVIEW" ||
+        projectSettings.screeningMode === "TWO_STAGE";
+      const canAdoptSoloWorkflow =
+        c.role === "OWNER" &&
+        livePeople.length === 1 &&
+        settings.requiredReviewers > 1 &&
+        !isSystematicProtocol;
+      let unsubmittedMismatchCount: number | undefined;
+      if (canAdoptSoloWorkflow) {
+        const activeRounds = await c.tx.screeningRound.findMany({
+          where: {
+            projectId: c.project.id,
+            active: true,
+            status: { in: ["NOT_REVIEWED", "IN_REVIEW"] },
+          },
+          select: { id: true, settings: true },
+        });
+        const candidateIds = activeRounds
+          .filter(r => roundSettings(r.settings).requiredReviewers > 1)
+          .map(r => r.id);
+        if (candidateIds.length > 0) {
+          const submittedRounds = await c.tx.screeningAssignment.findMany({
+            where: { projectId: c.project.id, roundId: { in: candidateIds }, active: true, submittedAt: { not: null } },
+            select: { roundId: true },
+          });
+          const submittedSet = new Set(submittedRounds.map(a => a.roundId));
+          unsubmittedMismatchCount = candidateIds.filter(id => !submittedSet.has(id)).length;
+        } else {
+          unsubmittedMismatchCount = 1;
+        }
+      }
+      roundRecovery = {
+        kind: "UNSUBMITTED_MISMATCH",
+        canReplaceUnsubmitted: c.role === "OWNER" && !requiresConfigConfirmation,
+        canOpenRecoveryRound: false,
+        canAdoptSoloWorkflow,
+        ...(unsubmittedMismatchCount !== undefined ? { unsubmittedMismatchCount } : {}),
+        requiresConfigConfirmation,
+        eligibleReviewerCount: livePeople.length,
+        requiredReviewers: settings.requiredReviewers,
+      };
+    } else if (submitted.length > 0 && submitted.length < settings.requiredReviewers && freshEligible < remainingSlots) {
+      const requiresConfigConfirmation = projectSettings.requiredReviewers > livePeople.length;
+      roundRecovery = {
+        kind: "SUBMITTED_UNDERSTAFFED",
+        canReplaceUnsubmitted: false,
+        canOpenRecoveryRound: c.role === "OWNER" && !requiresConfigConfirmation,
+        requiresConfigConfirmation,
+        eligibleReviewerCount: livePeople.length,
+        requiredReviewers: settings.requiredReviewers,
+        ...(departedSubmitted.length ? { departedReviewerIds: departedSubmitted } : {}),
+      };
+    } else if (isConflictState && departedSubmitted.length > 0) {
+      const requiresConfigConfirmation = projectSettings.requiredReviewers > livePeople.length;
+      roundRecovery = {
+        kind: "CONFLICT_MISSING_REVIEWER",
+        canReplaceUnsubmitted: false,
+        canOpenRecoveryRound: c.role === "OWNER" && !requiresConfigConfirmation,
+        requiresConfigConfirmation,
+        eligibleReviewerCount: livePeople.length,
+        requiredReviewers: settings.requiredReviewers,
+        departedReviewerIds: departedSubmitted,
+      };
+    }
+  }
   const resolutionType = final?.resolutionType as ScreeningRoundView["resolutionType"] ?? null;
   const adjudicationCase: ScreeningRoundView["adjudicationCase"] = dispute ? { id: dispute.id, status: (dispute.status === "ACCEPTED" && caseReady ? "IN_PROGRESS" : dispute.status) as NonNullable<ScreeningRoundView["adjudicationCase"]>["status"], requestedByIds: dispute.requestedByIds, disputePoints: [], assignedAdjudicator: invitation ? { id: invitation.userId, name: adjudicator?.fullName || "Người phân xử", mentor: invitation.role.includes("MENTOR"), role: invitation.role } : null, ready: caseReady, deadline: dispute.deadline.toISOString(), createdAt: dispute.createdAt.toISOString() } : null;
   const invalidated = !row.active && Boolean(await c.tx.screeningAudit.findFirst({ where: { projectId: c.project.id, roundId: row.id, type: "DEPENDENCY_INVALIDATED" }, select: { id: true } }));
-  const outcome = row.status === "CLOSED_UNRESOLVED" ? "CLOSED_UNRESOLVED" as const : row.status === "WAITING_FULLTEXT" ? "WAITING_FULLTEXT" as const : settings.screeningMode && visible ? final ? final.decision === "INCLUDED" ? automaticFullTextStage(settings) && row.phase === "TITLE_ABSTRACT" ? "ADVANCE_TO_FULLTEXT" as const : "FINAL_INCLUDED" as const : final.decision === "EXCLUDED" ? "EXCLUDED" as const : undefined : evaluateScreeningPair(settings, row.phase, shown.map(r => ({ ...r, roundId: row.id })), !shown.every(r => r.decision === "EXCLUDE") || await screeningExclusionEvidence(c, row.paperId, row.phase)) : settings.screeningMode && !visible ? submitted.length ? "WAITING_SECOND_REVIEW" as const : "WAITING_REVIEWS" as const : undefined;
+  const outcome = row.status === "CLOSED_UNRESOLVED" ? "CLOSED_UNRESOLVED" as const
+    : row.status === "WAITING_FULLTEXT" ? "WAITING_FULLTEXT" as const
+      : settings.reviewMode === "SIMPLE" && visible
+        ? final ? (final.decision === "INCLUDED" ? "FINAL_INCLUDED" as const : final.decision === "EXCLUDED" ? "EXCLUDED" as const : undefined)
+          : evaluateSimpleScreening(settings, row.phase, shown.map(r => ({ ...r, roundId: row.id })))
+        : settings.screeningMode && visible
+          ? final ? final.decision === "INCLUDED" ? automaticFullTextStage(settings) && row.phase === "TITLE_ABSTRACT" ? "ADVANCE_TO_FULLTEXT" as const : "FINAL_INCLUDED" as const : final.decision === "EXCLUDED" ? "EXCLUDED" as const : undefined
+            : evaluateScreeningPair(settings, row.phase, shown.map(r => ({ ...r, roundId: row.id })), !shown.every(r => r.decision === "EXCLUDE") || await screeningExclusionEvidence(c, row.paperId, row.phase))
+          : settings.screeningMode && !visible
+            ? submitted.length ? "WAITING_SECOND_REVIEW" as const : "WAITING_REVIEWS" as const
+            : undefined;
   const link = row.status === "WAITING_FULLTEXT" ? await c.tx.projectPaper.findUnique({ where: { projectId_paperId: { projectId: c.project.id, paperId: row.paperId } }, select: { addedById: true } }) : null;
   const canResumeFullText = writable && row.status === "WAITING_FULLTEXT" && Boolean(c.role === "OWNER" || link?.addedById === c.actorId);
   const published = publishedOverride === undefined ? (await publishedScreeningRounds(c.tx, c.project.id, [row.paperId])).get(row.paperId) : publishedOverride;
   const reopenableStatus = ["INCLUDED", "EXCLUDED", "CLOSED_UNRESOLVED", "WAITING_FULLTEXT"].includes(row.status);
   const canRescreenActor = c.role === "OWNER" || (liveIds.has(c.actorId) && Boolean(own));
-  const canReopenUnresolved = writable && row.active && reopenableStatus && canRescreenActor;
+  const canReopenUnresolved = writable && row.active && ((reopenableStatus && canRescreenActor) || Boolean(roundRecovery?.canOpenRecoveryRound));
   const hasEarlierTitleAbstract = canReopenUnresolved && row.phase === "FULL_TEXT"
     ? Boolean(await c.tx.screeningRound.findFirst({ where: { projectId: c.project.id, paperId: row.paperId, phase: "TITLE_ABSTRACT", number: { lt: row.number } }, select: { id: true } }))
     : false;
@@ -197,29 +308,30 @@ export async function roundView(c: WorkspaceContext, row: ScreeningRound, publis
   const rescreenDetails = (rescreenAudit?.details ?? null) as Record<string, unknown> | null;
   const rescreenContext: ScreeningRoundView["rescreenContext"] = rescreenAudit && rescreenDetails
     ? {
-        previousRoundId: String(rescreenDetails.previousRoundId ?? ""),
-        previousRoundNumber: Number(rescreenDetails.previousRoundNumber ?? Math.max(1, row.number - 1)),
-        previousStatus: String(rescreenDetails.previousStatus ?? "INCLUDED") as ScreeningRoundView["status"],
-        previousPhase: typeof rescreenDetails.previousPhase === "string" ? rescreenDetails.previousPhase as ScreeningRoundView["phase"] : undefined,
-        reasonCategory: typeof rescreenDetails.reasonCategory === "string" ? rescreenDetails.reasonCategory as NonNullable<ScreeningRoundView["rescreenContext"]>["reasonCategory"] : undefined,
-        reason: String(rescreenDetails.reason ?? ""),
-        openedById: rescreenAudit.actorId,
-        openedByName: rescreenActor?.fullName || "Thành viên",
-        openedAt: rescreenAudit.createdAt.toISOString(),
-        criteriaVersion: typeof rescreenDetails.criteriaVersion === "number" ? rescreenDetails.criteriaVersion : undefined,
-        invalidatedRoundIds: Array.isArray(rescreenDetails.invalidatedRoundIds) ? rescreenDetails.invalidatedRoundIds.map(String) : undefined,
-        removedReviewerIds: Array.isArray(rescreenDetails.removedReviewerIds) ? rescreenDetails.removedReviewerIds.map(String) : undefined,
-      }
+      previousRoundId: String(rescreenDetails.previousRoundId ?? ""),
+      previousRoundNumber: Number(rescreenDetails.previousRoundNumber ?? Math.max(1, row.number - 1)),
+      previousStatus: String(rescreenDetails.previousStatus ?? "INCLUDED") as ScreeningRoundView["status"],
+      previousPhase: typeof rescreenDetails.previousPhase === "string" ? rescreenDetails.previousPhase as ScreeningRoundView["phase"] : undefined,
+      reasonCategory: typeof rescreenDetails.reasonCategory === "string" ? rescreenDetails.reasonCategory as NonNullable<ScreeningRoundView["rescreenContext"]>["reasonCategory"] : undefined,
+      reason: String(rescreenDetails.reason ?? ""),
+      openedById: rescreenAudit.actorId,
+      openedByName: rescreenActor?.fullName || "Thành viên",
+      openedAt: rescreenAudit.createdAt.toISOString(),
+      criteriaVersion: typeof rescreenDetails.criteriaVersion === "number" ? rescreenDetails.criteriaVersion : undefined,
+      invalidatedRoundIds: Array.isArray(rescreenDetails.invalidatedRoundIds) ? rescreenDetails.invalidatedRoundIds.map(String) : undefined,
+      removedReviewerIds: Array.isArray(rescreenDetails.removedReviewerIds) ? rescreenDetails.removedReviewerIds.map(String) : undefined,
+    }
     : null;
+  const deadlockedUnsubmitted = Boolean(roundRecovery?.kind === "UNSUBMITTED_MISMATCH" && roundRecovery.eligibleReviewerCount < roundRecovery.requiredReviewers);
   const canAssignReviewers = writable && c.role === "OWNER" && !row.unblindedAt && ["NOT_REVIEWED", "IN_REVIEW"].includes(row.status) && assignments.length < settings.requiredReviewers;
-  return { rescreening: row.active && Boolean(published && published.id !== row.id), publishedResult: published && published.id !== row.id ? { roundId: published.id, number: published.number, status: published.status as ScreeningRoundView["status"], phase: published.phase as ScreeningRoundView["phase"] } : null, rescreenContext, canRescreenStages, canAssignReviewers, createdAt: row.createdAt.toISOString(), closureDetails: await getClosureDetails(c, row), canReopenUnresolved, consensus: visible ? await consensusView(c, row) : null, adjudicationBlockedReason, invalidated, outcome, canResumeFullText, reviewHistory, canClaim, isProposer: proposerEligibility.isProposer, proposerExcluded: proposerEligibility.proposerExcluded, proposerExceptionGranted: proposerEligibility.hasException, classification, resolutionType, legacyNeedsAudit: row.legacyNeedsAudit, adjudicationCase, canReassess: row.status !== "CLOSED_UNRESOLVED" && (usesTwoReviewerConsensus(row.settings) ? Boolean(writable && row.active && liveIds.has(c.actorId) && own?.submittedAt && ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"].includes(row.status) && row.consensusDeadline) : (settings.screeningMode ? writable && !final : openDisagreement) && !(dispute?.active && caseReady) && !pendingResolution && Boolean(own?.submittedAt)), provisionalAdvance, canAdvanceConservatively: !dispute?.active && !pendingResolution && (settings.workflowVersion ?? 0) < 8 && writable && visible && !row.finalizerId && needsAdjudication && discussionReady && row.phase === "TITLE_ABSTRACT" && settings.allowConservativeFullText === true && Boolean(settings.stages?.includes("FULL_TEXT")) && Boolean(own?.submittedAt) && adjudicators.length === 0, resolution: pendingResolution ? { decision: "NEEDS_MORE_INFO" as const, reason: pendingResolution.reason, createdAt: pendingResolution.createdAt.toISOString() } : null, canRequestAdjudication: !usesTwoReviewerConsensus(row.settings) && !adjudicationBlockedReason && openDisagreement && !pendingResolution && !dispute?.active && settings.resolutionPolicy === "ADJUDICATION" && Boolean(own?.submittedAt), reviewerIntakeClosed: protocol && Boolean(row.unblindedAt), canProposeAgreement: !usesTwoReviewerConsensus(row.settings) && !dispute?.active && (settings.workflowVersion ?? 0) < 8 && writable && protocol && (row.status === "NEEDS_RESOLUTION" || (settings.workflowVersion ?? 0) >= 5 && row.status === "NEEDS_MORE_INFO") && !row.finalizerId && Boolean(own?.submittedAt), agreement: protocol && visible ? await screeningAgreement(c, row) : null, finalizerAssigned: Boolean(row.finalizerId), ...(protocol ? { discussionReady, canReopenOwn: !usesTwoReviewerConsensus(row.settings) && writable && !(dispute?.active && caseReady) && !pendingResolution && !final && Boolean(own?.submittedAt), ...(c.role === "OWNER" ? { adjudicators } : {}) } : {}), id: row.id, paperId: row.paperId, number: row.number, phase: row.phase as ScreeningRoundView["phase"], version: row.version, active: row.active, status: row.status as ScreeningRoundView["status"], settings: { ...settings, questionOptions: await projectQuestionOptions(c) }, extractionReady: row.active && row.status === "INCLUDED" && !(row.phase !== "FULL_TEXT" && automaticFullTextStage(settings)),
+  return { rescreening: row.active && Boolean(published && published.id !== row.id), publishedResult: published && published.id !== row.id ? { roundId: published.id, number: published.number, status: published.status as ScreeningRoundView["status"], phase: published.phase as ScreeningRoundView["phase"] } : null, rescreenContext, canRescreenStages, canAssignReviewers, createdAt: row.createdAt.toISOString(), closureDetails: await getClosureDetails(c, row), canReopenUnresolved, consensus: visible ? await consensusView(c, row) : null, adjudicationBlockedReason, invalidated, outcome, canResumeFullText, reviewHistory, canClaim: deadlockedUnsubmitted ? false : canClaim, canSoloAutoClaim: deadlockedUnsubmitted ? false : canSoloAutoClaim, roundRecovery, isProposer: proposerEligibility.isProposer, proposerExcluded: proposerEligibility.proposerExcluded, proposerExceptionGranted: proposerEligibility.hasException, classification, resolutionType, legacyNeedsAudit: row.legacyNeedsAudit, adjudicationCase, canReassess: row.status !== "CLOSED_UNRESOLVED" && (usesTwoReviewerConsensus(row.settings) ? Boolean(writable && row.active && liveIds.has(c.actorId) && own?.submittedAt && ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"].includes(row.status) && row.consensusDeadline) : (settings.screeningMode ? writable && !final : openDisagreement) && !(dispute?.active && caseReady) && !pendingResolution && Boolean(own?.submittedAt)), provisionalAdvance, canAdvanceConservatively: !dispute?.active && !pendingResolution && (settings.workflowVersion ?? 0) < 8 && writable && visible && !row.finalizerId && needsAdjudication && discussionReady && row.phase === "TITLE_ABSTRACT" && settings.allowConservativeFullText === true && Boolean(settings.stages?.includes("FULL_TEXT")) && Boolean(own?.submittedAt) && adjudicators.length === 0, resolution: pendingResolution ? { decision: "NEEDS_MORE_INFO" as const, reason: pendingResolution.reason, createdAt: pendingResolution.createdAt.toISOString() } : null, canRequestAdjudication: !usesTwoReviewerConsensus(row.settings) && !adjudicationBlockedReason && openDisagreement && !pendingResolution && !dispute?.active && settings.resolutionPolicy === "ADJUDICATION" && Boolean(own?.submittedAt), reviewerIntakeClosed: protocol && Boolean(row.unblindedAt), canProposeAgreement: !usesTwoReviewerConsensus(row.settings) && !dispute?.active && (settings.workflowVersion ?? 0) < 8 && writable && protocol && (row.status === "NEEDS_RESOLUTION" || (settings.workflowVersion ?? 0) >= 5 && row.status === "NEEDS_MORE_INFO") && !row.finalizerId && Boolean(own?.submittedAt), agreement: protocol && visible ? await screeningAgreement(c, row) : null, finalizerAssigned: Boolean(row.finalizerId), ...(protocol ? { discussionReady, canReopenOwn: !usesTwoReviewerConsensus(row.settings) && writable && !(dispute?.active && caseReady) && !pendingResolution && !final && Boolean(own?.submittedAt), ...(c.role === "OWNER" ? { adjudicators } : {}) } : {}), id: row.id, paperId: row.paperId, number: row.number, phase: row.phase as ScreeningRoundView["phase"], version: row.version, active: row.active, status: row.status as ScreeningRoundView["status"], settings: { ...settings, researchObjectives: settings.researchObjectives?.length ? settings.researchObjectives : projectSettings.researchObjectives, questionOptions: projectSettings.questionOptions }, extractionReady: row.active && row.status === "INCLUDED" && !(row.phase !== "FULL_TEXT" && automaticFullTextStage(settings)),
     unblindedAt: row.unblindedAt?.toISOString() ?? null, independenceCompromised: row.independenceCompromised, assigned: assignments.length, completed: submitted.length,
     assignments: assignments.map(a => ({ id: a.id, reviewerId: a.reviewerId, name: names.find(n => n.id === a.reviewerId)?.fullName || "Thành viên", revision: a.revision, completed: Boolean(a.submittedAt), active: a.active, dueAt: a.submittedAt ? null : a.dueAt?.toISOString() ?? null, overdue: !a.submittedAt && Boolean(a.dueAt && a.dueAt < new Date()) })),
     canDefer: writable && settings.reviewMode === "COLLABORATIVE" && (c.actorId === finalizerId || c.role === "OWNER"),
     finalizer: { id: finalizerId, name: finalizer?.fullName || (protocol ? "Chưa chỉ định" : "Người chốt") }, canFinalize: writable && c.actorId === finalizerId && ["AWAITING_FINALIZATION", "NEEDS_RESOLUTION", "NEEDS_MORE_INFO", "ADJUDICATING"].includes(row.status),
     myAssignmentId: own?.id ?? null, reviews: shown, myReview: shown.find(r => r.reviewerId === c.actorId) ?? null, hiddenReviews: !visible,
-    finalDecision: final ? { id: final.id, version: final.roundVersion, decision: final.decision as NonNullable<ScreeningRoundView["finalDecision"]>["decision"], source: final.source as "CONSENSUS" | "MANUAL", reason: final.reason, resolverId: final.resolverId, createdAt: final.createdAt.toISOString() } : null,
-    canReview: Boolean(writable && row.active && liveIds.has(c.actorId) && ((settings.reviewMode === "COLLABORATIVE") || (own && !own.submittedAt)) && !["INCLUDED", "EXCLUDED", "BACKGROUND", "CLOSED_UNRESOLVED"].includes(row.status)), canManage: (!usesTwoReviewerConsensus(row.settings) || row.legacyNeedsAudit) && !invalidated && !["ARCHIVED", "COMPLETED"].includes(c.project.status) && c.role === "OWNER", aiVisible: Boolean(row.unblindedAt || settings.aiAssisted) };
+    finalDecision: final ? { id: final.id, version: final.roundVersion, decision: final.decision as NonNullable<ScreeningRoundView["finalDecision"]>["decision"], source: final.source as "CONSENSUS" | "MANUAL", reason: final.reason, ...(final.exclusionReason ? { exclusionReason: final.exclusionReason } : {}), ...(final.sourceMaterial ? { sourceMaterial: final.sourceMaterial } : {}), resolverId: final.resolverId, createdAt: final.createdAt.toISOString() } : null,
+    canReview: Boolean(!deadlockedUnsubmitted && writable && row.active && liveIds.has(c.actorId) && ((settings.reviewMode === "COLLABORATIVE") || (own && !own.submittedAt) || canSoloAutoClaim) && !["INCLUDED", "EXCLUDED", "BACKGROUND", "CLOSED_UNRESOLVED"].includes(row.status)), canManage: (!usesTwoReviewerConsensus(row.settings) || row.legacyNeedsAudit || Boolean(roundRecovery?.canReplaceUnsubmitted || roundRecovery?.canOpenRecoveryRound || roundRecovery?.canAdoptSoloWorkflow)) && !invalidated && !["ARCHIVED", "COMPLETED"].includes(c.project.status) && c.role === "OWNER", aiVisible: Boolean(row.unblindedAt || settings.aiAssisted) };
 }
 export function screeningReviewsVisible(row: Pick<ScreeningRound, "unblindedAt">, settings: Settings, assignments: Array<{ submittedAt: Date | null }>) {
   if (independentWorkflow(settings)) return Boolean(row.unblindedAt) && assignments.length >= settings.requiredReviewers && assignments.every(a => a.submittedAt);
@@ -229,7 +341,7 @@ export async function projectScreeningStatus(c: WorkspaceContext, row: Screening
   const link = await c.tx.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: c.project.id, paperId: row.paperId } } });
   const settings = roundSettings(row.settings);
   if ((!["INCLUDED", "EXCLUDED", "CLOSED_UNRESOLVED", "BACKGROUND"].includes(status) || status === "INCLUDED" && row.phase === "TITLE_ABSTRACT" && automaticFullTextStage(settings)) &&
-      await c.tx.screeningAudit.findFirst({ where: { projectId: c.project.id, roundId: row.id, type: "RESCREENING_STARTED" } })) return;
+    await c.tx.screeningAudit.findFirst({ where: { projectId: c.project.id, roundId: row.id, type: "RESCREENING_STARTED" } })) return;
   const awaitingFullText = status === "INCLUDED" && row.phase !== "FULL_TEXT" && automaticFullTextStage(settings);
   const legacyStatus = status === "NOT_REVIEWED" ? "UNDECIDED" : !awaitingFullText && ["INCLUDED", "EXCLUDED"].includes(status) ? status : "MAYBE";
   if (link.screeningStatus !== legacyStatus) await invalidateSourceAssessments(c.tx, c.project.id, c.actorId, { paperId: row.paperId });
@@ -241,21 +353,31 @@ export async function projectScreeningStatus(c: WorkspaceContext, row: Screening
       await workspaceEvent(c, "EVIDENCE_SOURCE_CHANGED", "EXTRACTION", next.id, { version: next.version, roundId: row.id });
     }
   }
-  await c.tx.projectPaper.update({ where: { id: link.id }, data: { screeningStatus: legacyStatus, screenedById: resolverId, screenedAt: ["INCLUDED", "EXCLUDED"].includes(status) ? new Date() : null,
-    inclusionReason: status === "INCLUDED" ? reason : null, exclusionReason: status === "EXCLUDED" ? "OTHER" : null, exclusionNote: status === "EXCLUDED" ? reason : null,
-    updatedAt: new Date(Math.max(Date.now(), link.updatedAt.getTime()+1)) } });
+  await c.tx.projectPaper.update({
+    where: { id: link.id }, data: {
+      screeningStatus: legacyStatus, screenedById: resolverId, screenedAt: ["INCLUDED", "EXCLUDED"].includes(status) ? new Date() : null,
+      inclusionReason: status === "INCLUDED" ? reason : null, exclusionReason: status === "EXCLUDED" ? "OTHER" : null, exclusionNote: status === "EXCLUDED" ? reason : null,
+      updatedAt: new Date(Math.max(Date.now(), link.updatedAt.getTime() + 1))
+    }
+  });
 }
 export async function recomputeScreening(c: WorkspaceContext, row: ScreeningRound) {
   const assignments = await effectiveAssignments(c, row.id), settings = roundSettings(row.settings);
   const reviews = await c.tx.screeningReview.findMany({ where: { projectId: c.project.id, OR: assignments.filter(a => a.submittedAt).map(a => ({ assignmentId: a.id, revision: a.revision })) } });
   const protocol = independentWorkflow(settings);
+  const isSimpleSingle = settings.reviewMode === "SIMPLE" && settings.requiredReviewers === 1;
   const pairWorkflow = usesTwoReviewerConsensus(settings);
   const legacyResult = screeningConsensus(reviews.map(r => r.decision as "INCLUDE" | "EXCLUDE" | "UNSURE"), assignments.length, settings.requiredReviewers, "UNANIMOUS");
   const complete = assignments.length === settings.requiredReviewers && assignments.every(a => a.submittedAt) && reviews.length === settings.requiredReviewers;
-  const exclusionEvidence = !settings.screeningMode || !reviews.every(r => r.decision === "EXCLUDE") || await screeningExclusionEvidence(c, row.paperId, row.phase);
-  const outcome = !pairWorkflow && settings.screeningMode ? evaluateScreeningPair(settings, row.phase, reviews.map(r => ({ ...r, roundId: row.id, reviewerId: assignments.find(a => a.id === r.assignmentId)!.reviewerId })), exclusionEvidence) : null;
+  const mappedBallots = reviews.map(r => ({ ...r, roundId: row.id, reviewerId: assignments.find(a => a.id === r.assignmentId)!.reviewerId }));
+  const exclusionEvidence = isSimpleSingle || !settings.screeningMode || !reviews.every(r => r.decision === "EXCLUDE") || await screeningExclusionEvidence(c, row.paperId, row.phase);
+  const outcome = isSimpleSingle
+    ? evaluateSimpleScreening(settings, row.phase, mappedBallots)
+    : !pairWorkflow && settings.screeningMode
+      ? evaluateScreeningPair(settings, row.phase, mappedBallots, exclusionEvidence)
+      : null;
   const result = outcome ? outcomeState(outcome) : legacyResult;
-  const reasonMismatch = !pairWorkflow && protocol && complete && row.phase === "FULL_TEXT" && (settings.workflowVersion ?? 0) >= 6 && differingExclusionReasons(reviews);
+  const reasonMismatch = !isSimpleSingle && !pairWorkflow && protocol && complete && row.phase === "FULL_TEXT" && (settings.workflowVersion ?? 0) >= 6 && differingExclusionReasons(reviews);
   if (pairWorkflow && complete && !["INCLUDED", "EXCLUDED"].includes(result)) {
     const next = await beginConsensus(c, row);
     await c.tx.screeningAssignment.updateMany({ where: { roundId: row.id, active: true }, data: { dueAt: null } });
@@ -264,14 +386,14 @@ export async function recomputeScreening(c: WorkspaceContext, row: ScreeningRoun
   const automatic = protocol && complete && !reasonMismatch && ["INCLUDED", "EXCLUDED"].includes(result);
   const status = outcome ? result : reasonMismatch ? "NEEDS_RESOLUTION" : protocol && complete && reviews.some(r => r.decision === "UNSURE") ? "NEEDS_MORE_INFO"
     : automatic ? result : result === "NEEDS_RESOLUTION" && protocol && row.finalizerId ? "ADJUDICATING"
-    : ["INCLUDED", "EXCLUDED"].includes(result) ? "AWAITING_FINALIZATION" : result;
+      : ["INCLUDED", "EXCLUDED"].includes(result) ? "AWAITING_FINALIZATION" : result;
   const updated = await c.tx.screeningRound.update({ where: { id: row.id }, data: { status, unblindedAt: row.unblindedAt ?? (complete ? new Date() : null), version: { increment: 1 } } });
   if (complete) {
     await c.tx.screeningAssignment.updateMany({ where: { roundId: row.id, active: true, submittedAt: { not: null } }, data: { dueAt: null } });
-    if (!row.unblindedAt) await notifyScreeningParticipants(c, row, "DISCLOSURE", "Hai phiếu đã hoàn tất, xem kết quả đối chiếu", updated.version);
+    if (!row.unblindedAt && !isSimpleSingle) await notifyScreeningParticipants(c, row, "DISCLOSURE", "Hai phiếu đã hoàn tất, xem kết quả đối chiếu", updated.version);
   }
-  if (complete) await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: "REVIEWS_COMPLETED", details: { status, reviewMode: settings.reviewMode, resolutionPolicy: settings.resolutionPolicy, completionRule: "ALL_ASSIGNED", ruleVersion: settings.version, reviewIds: reviews.map(r => r.id) } } });
-  if (complete && ["NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(status)) {
+  if (complete) await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: "REVIEWS_COMPLETED", details: { status, reviewMode: settings.reviewMode, resolutionPolicy: settings.resolutionPolicy, completionRule: "ALL_ASSIGNED", singleReviewer: isSimpleSingle, ruleVersion: settings.version, reviewIds: reviews.map(r => r.id) } } });
+  if (complete && ["NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(status) && !isSimpleSingle) {
     const existingStarted = await c.tx.screeningAudit.findFirst({
       where: { projectId: c.project.id, roundId: row.id, type: "DISCUSSION_STARTED" }
     });
@@ -297,12 +419,61 @@ export async function recomputeScreening(c: WorkspaceContext, row: ScreeningRoun
   }
   if (automatic) {
     const advancesToFullText = outcome === "ADVANCE_TO_FULLTEXT" || (result === "INCLUDED" && row.phase === "TITLE_ABSTRACT" && automaticFullTextStage(settings));
-    const reason = advancesToFullText ? "Đủ điều kiện chuyển đọc toàn văn theo quy tắc vòng đầu. Bài chưa được chấp nhận cuối." : result === "INCLUDED" ? "Tất cả reviewer xác nhận phù hợp theo tiêu chí của vòng" : reviews.map(r => r.exclusionReason).filter(Boolean).join("; ");
-    await c.tx.screeningFinalDecision.create({ data: { projectId: c.project.id, roundId: row.id, roundVersion: updated.version, decision: result, source: "CONSENSUS", sourceMaterial: reviews.map(r => r.fullTextReference || r.comment || r.exclusionReason).filter(Boolean).join("; "), resolutionType: reviews.some(r => r.revision > 1) ? "CONSENSUS_AFTER_DISCUSSION" : "AGREEMENT_FROM_REVIEWS", reason, resolverId: null, reviewIds: reviews.map(r => r.id) } });
-    await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: "CONSENSUS", details: { decision: result, ruleVersion: settings.version, workflowVersion: settings.workflowVersion ?? 3, reviewIds: reviews.map(r => r.id), automated: true } } });
-    await projectScreeningStatus(c, row, status, reason);
+    const exclusionReasonsJoined = [...new Set(reviews.map(r => r.exclusionReason.trim()).filter(Boolean))].join("; ");
+    const reason = isSimpleSingle
+      ? result === "INCLUDED"
+        ? (reviews[0]?.comment?.trim() || "Đánh giá đơn lẻ (1 reviewer): Phù hợp theo tiêu chí của vòng")
+        : (exclusionReasonsJoined || "Đánh giá đơn lẻ (1 reviewer): Không phù hợp theo tiêu chí của vòng")
+      : advancesToFullText
+        ? "Đủ điều kiện chuyển đọc toàn văn theo quy tắc vòng đầu. Bài chưa được chấp nhận cuối."
+        : result === "INCLUDED"
+          ? "Tất cả reviewer xác nhận phù hợp theo tiêu chí của vòng"
+          : (exclusionReasonsJoined || "Loại theo tiêu chí của vòng");
+    await c.tx.screeningFinalDecision.create({
+      data: {
+        projectId: c.project.id,
+        roundId: row.id,
+        roundVersion: updated.version,
+        decision: result,
+        source: isSimpleSingle ? "MANUAL" : "CONSENSUS",
+        exclusionReason: result === "EXCLUDED" && exclusionReasonsJoined ? exclusionReasonsJoined.slice(0, 500) : null,
+        sourceMaterial: reviews.map(r => r.fullTextReference || r.comment || r.exclusionReason).filter(Boolean).join("; "),
+        resolutionType: isSimpleSingle ? null : reviews.some(r => r.revision > 1) ? "CONSENSUS_AFTER_DISCUSSION" : "AGREEMENT_FROM_REVIEWS",
+        reason,
+        resolverId: isSimpleSingle ? (assignments[0]?.reviewerId ?? c.actorId) : null,
+        reviewIds: reviews.map(r => r.id),
+      },
+    });
+    await c.tx.screeningAudit.create({
+      data: {
+        projectId: c.project.id,
+        roundId: row.id,
+        actorId: c.actorId,
+        type: isSimpleSingle ? "SIMPLE_DECISION_RECORDED" : "CONSENSUS",
+        details: {
+          decision: result,
+          reviewMode: settings.reviewMode,
+          requiredReviewers: settings.requiredReviewers,
+          singleReviewer: isSimpleSingle,
+          ruleVersion: settings.version,
+          workflowVersion: settings.workflowVersion ?? 13,
+          reviewIds: reviews.map(r => r.id),
+          automated: !isSimpleSingle,
+        },
+      },
+    });
+    await projectScreeningStatus(c, row, status, reason, isSimpleSingle ? (assignments[0]?.reviewerId ?? c.actorId) : null);
     await closeCase(c, row.id, "CANCELLED_AS_RESOLVED");
-    await notifyScreeningParticipants(c, updated, "FINAL", result === "INCLUDED" ? "Bài báo đã được chấp nhận" : "Bài báo đã được loại theo hai phiếu đánh giá", updated.version, [c.project.ownerId]);
+    await notifyScreeningParticipants(
+      c,
+      updated,
+      "FINAL",
+      isSimpleSingle
+        ? (result === "INCLUDED" ? "Bài báo đã được chọn (đánh giá đơn lẻ 1 reviewer)" : "Bài báo đã được loại (đánh giá đơn lẻ 1 reviewer)")
+        : (result === "INCLUDED" ? "Bài báo đã được chấp nhận" : "Bài báo đã được loại theo hai phiếu đánh giá"),
+      updated.version,
+      [c.project.ownerId],
+    );
     if (result === "INCLUDED" && automaticFullTextStage(settings)) await advanceScreeningStage(c, updated, assignments);
     return screeningRound(c, row.id);
   }
@@ -326,8 +497,12 @@ export async function advanceScreeningStage(c: WorkspaceContext, row: ScreeningR
   if ((settings.workflowVersion ?? 0) < 5) await c.tx.screeningAssignment.createMany({ data: assignments.filter(a => activePeople.has(a.reviewerId)).map(a => ({ projectId: c.project.id, roundId: next.id, reviewerId: a.reviewerId })) });
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: next.id, actorId: c.actorId, type: "STAGE_ADVANCED", details: { previousRoundId: row.id, phase: "FULL_TEXT", workflowVersion: settings.workflowVersion ?? 3, automated: !provisional, provisional } } });
   const parentAttempt = await c.tx.screeningAudit.findFirst({ where: { projectId: c.project.id, roundId: row.id, type: "RESCREENING_STARTED" } });
-  if (parentAttempt) await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: next.id, actorId: c.actorId,
-    type: "RESCREENING_STARTED", details: jsonSnapshot({ ...(parentAttempt.details as Record<string, unknown>), previousStageRoundId: row.id, newRoundId: next.id }) } });
+  if (parentAttempt) await c.tx.screeningAudit.create({
+    data: {
+      projectId: c.project.id, roundId: next.id, actorId: c.actorId,
+      type: "RESCREENING_STARTED", details: jsonSnapshot({ ...(parentAttempt.details as Record<string, unknown>), previousStageRoundId: row.id, newRoundId: next.id })
+    }
+  });
   await projectScreeningStatus(c, next, "NOT_REVIEWED");
 }
 export async function screeningCommand<T extends { clientKey: string }>(projectId: string, actorId: string, type: string, input: T, options: { owner?: boolean; accounts?: string[]; mentor?: boolean; mentorScope?: "SHARED_RESOURCES" }, run: (c: WorkspaceContext) => Promise<{ result: { expired?: boolean; roundId?: string | null; version?: number; roundIds?: string[]; id?: string; updatedAt?: string }; details?: unknown; roundId?: string; roundAudits?: { roundId: string; details: unknown }[] }>) {

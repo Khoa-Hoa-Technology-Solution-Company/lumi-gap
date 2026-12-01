@@ -226,7 +226,7 @@ export function MentorProjectWorkspace({
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {isVi ? "Đóng góp của tôi" : "My contributions"}
                     </Link>
                   </Button>
-                  <ResearchContributionsPanel projectId={data.projectId} />
+                  <ResearchContributionsPanel projectId={data.projectId} readOnly={data.readOnly} />
                 </>
               ) : (
                 <>

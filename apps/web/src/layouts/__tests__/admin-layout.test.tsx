@@ -88,6 +88,8 @@ describe("AdminLayout sidebar brand & logout", () => {
 
     const aside = container.querySelector("aside");
     expect(aside).not.toBeNull();
+    expect(aside?.querySelector('a[href="/admin/orcid-recovery"]')).toBeNull();
+    expect(aside?.textContent).not.toContain("ORCID");
 
     const logoImg = aside?.querySelector('img[alt="LumiGap Admin"]');
     const brandLink = logoImg?.closest("a");

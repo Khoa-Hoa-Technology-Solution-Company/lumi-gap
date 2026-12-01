@@ -1,3 +1,4 @@
+import { academicSafetyRouter, academicSafetyAdminRouter } from "../modules/academic-safety/academic-safety.routes.js";
 import { Router } from "express";
 import { authRouter } from "../modules/auth/auth.routes.js";
 import { paperRouter } from "../modules/papers/paper.routes.js";
@@ -102,3 +103,6 @@ apiRouter.use("/admin/ai-connections", platformAiRouter); // platform-wide AI co
 apiRouter.use("/admin/api-keys", apiKeyRouter); // platform Gemini/OpenAlex key pool with rotation (admins)
 apiRouter.use("/admin", adminRouter); // /admin/users, /admin/stats — user management
 apiRouter.use("/admin", academicProfileAdminRouter);
+
+apiRouter.use("/profile-reports", academicSafetyRouter);
+apiRouter.use("/admin/profile-reports", academicSafetyAdminRouter);

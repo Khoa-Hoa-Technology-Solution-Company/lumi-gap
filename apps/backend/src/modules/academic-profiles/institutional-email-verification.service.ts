@@ -7,11 +7,14 @@ import { normalizeEmail } from "../identity/identity-foundation.rules.js";
 import { approvedInstitutionDomains, trustedInstitutionForEmail } from "../identity/institution-domain.service.js";
 import { verifiedInstitutionalIdentity } from "./institutional-identity.service.js";
 import { academicEmailDelivery, academicEmailOtpMatches, generateAcademicEmailOtp, hashAcademicEmailOtp } from "./academic-email.service.js";
+import { recordMailboxOwnership } from "../identity/email-ownership.service.js";
+import { affiliationService } from "../verification/affiliation.service.js";
+import { capabilityService } from "../authorization/capability.service.js";
 import { env } from "../../config/env.js";
 
 const OTP_TTL_MINUTES = env.ACADEMIC_EMAIL_OTP_TTL_MINUTES;
 const OTP_MAX_ATTEMPTS = env.ACADEMIC_EMAIL_OTP_MAX_ATTEMPTS;
-const unavailableEmail = () => new AppError(409, "INSTITUTIONAL_EMAIL_UNAVAILABLE", "This email cannot be linked. Use another institutional email or manual verification.");
+const unavailableEmail = () => new AppError(409, "INSTITUTIONAL_EMAIL_UNAVAILABLE", "This email cannot be linked. Use another institutional email.");
 const emailDomain = (email: string) => email.slice(email.lastIndexOf("@") + 1).toLowerCase();
 
 function maskEmail(email: string) {
@@ -46,15 +49,25 @@ export const institutionalEmailVerificationService = {
       db.affiliation.findFirst({ where: { userId: id, isPrimary: true, isCurrent: true } }),
       db.user.findUniqueOrThrow({ where: { id } }),
     ]);
-    const identity = affiliation ? await verifiedInstitutionalIdentity(id, affiliation.institutionId) : null;
+    const savedEmail = profile?.institutionalEmail ? normalizeEmail(profile.institutionalEmail) : undefined;
+    const trusted = savedEmail ? await trustedInstitutionForEmail(savedEmail) : await trustedInstitutionForEmail(user.email);
+    const proof = trusted ? await verifiedInstitutionalIdentity(id, trusted.institution.id, db, savedEmail) : null;
+    const identity = proof && (!savedEmail || proof.email === savedEmail) ? proof : null;
+    const linkedEmail = identity ? await db.userEmail.findUnique({ where: { normalizedEmail: identity.email } }) : null;
+    const challenge = savedEmail ? await db.academicEmailVerificationChallenge.findUnique({ where: { userId_email: { userId: id, email: savedEmail } } }) : null;
     const websiteDomains = affiliation ? await approvedInstitutionDomains(affiliation.institutionId, "WEBSITE") : [];
     const emailDomains = affiliation ? await approvedInstitutionDomains(affiliation.institutionId, "EMAIL") : [];
-    const trusted = profile?.institutionalEmail ? await trustedInstitutionForEmail(profile.institutionalEmail) : null;
     return {
       email: identity?.email ?? profile?.institutionalEmail ?? undefined,
       verified: Boolean(identity), verifiedAt: identity?.verifiedAt.toISOString(),
-      trustedInstitution: Boolean(identity || trusted && affiliation && trusted.institution.id === affiliation.institutionId),
-      institutionName: affiliation?.institutionName, institutionId: affiliation?.institutionId,
+      pending: Boolean(trusted && !identity && challenge && challenge.expiresAt > new Date()),
+      expiresAt: challenge && !identity ? challenge.expiresAt.toISOString() : undefined,
+      resendAt: challenge ? new Date(challenge.sentAt.getTime() + env.ACADEMIC_EMAIL_RESEND_COOLDOWN_SECONDS * 1000).toISOString() : undefined,
+      trustedInstitution: Boolean(trusted),
+      institutionName: trusted?.institution.name ?? affiliation?.institutionName, institutionId: trusted?.institution.id ?? affiliation?.institutionId,
+      selectedInstitutionId: affiliation?.institutionId,
+      matchesSelectedInstitution: Boolean(identity && affiliation?.institutionId === identity.institutionId),
+      canRemove: Boolean(savedEmail && (!identity || linkedEmail?.purpose === "INSTITUTIONAL" && !linkedEmail.isPrimary) && !["VERIFIED", "PENDING", "NEEDS_MORE_INFORMATION"].includes(profile?.positionStatus ?? "")),
       source: identity?.source, accountEmailVerified: Boolean(user.emailVerifiedAt),
       officialDomains: websiteDomains.map(item => item.domain),
       // Email ownership requires an exact approved domain; website subdomain policy is separate.
@@ -72,13 +85,10 @@ export const institutionalEmailVerificationService = {
     const profile = await db.academicProfile.findUnique({ where: { userId: id } });
     const email = normalizeEmail(emailInput ?? profile?.institutionalEmail ?? "");
     const institution = (await trustedInstitutionForEmail(email))?.institution;
-    if (institution && institution.id !== status.institutionId) {
-      throw new AppError(400, "INSTITUTIONAL_EMAIL_INSTITUTION_MISMATCH", "This email does not belong to the selected institution.");
-    }
     if (!institution) {
       const unavailable = status.approvedEmailDomains?.length === 0;
       throw new AppError(400, unavailable ? "INSTITUTIONAL_EMAIL_VERIFICATION_UNAVAILABLE" : "INSTITUTIONAL_EMAIL_DOMAIN_UNAPPROVED",
-        unavailable ? "Email verification is not configured for this institution. Use manual verification or contact support." : "Use an approved institutional email for your selected institution");
+        unavailable ? "This email domain is not supported. You can skip institutional email or contact support." : "Use an email from a supported institutional domain.");
     }
     if (!status.accountEmailVerified) throw AppError.forbidden("Verify your account email first");
     if (!profile) throw AppError.badRequest("Complete your academic profile first");
@@ -89,15 +99,18 @@ export const institutionalEmailVerificationService = {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${id}::uuid FOR UPDATE`;
       const live = await tx.academicProfile.findUnique({ where: { id: profile.id } });
       const account = await tx.user.findUniqueOrThrow({ where: { id } });
-      const affiliation = await tx.affiliation.findFirst({ where: { userId: id, isPrimary: true, isCurrent: true } });
       const trusted = await trustedInstitutionForEmail(email, tx);
-      if (!live || !account.isActive || account.accountStatus !== "ACTIVE" || !account.emailVerifiedAt || !affiliation || !trusted || affiliation.institutionId !== trusted.institution.id) throw AppError.conflict("Account or institution changed; refresh before requesting a code");
-      const identity = await verifiedInstitutionalIdentity(id, affiliation.institutionId, tx);
-      if (identity?.email === email) return "REUSED";
+      if (!live || !account.isActive || account.accountStatus !== "ACTIVE" || !account.emailVerifiedAt || !trusted) throw AppError.conflict("Account or institution changed; refresh before requesting a code");
+      const identity = await verifiedInstitutionalIdentity(id, trusted.institution.id, tx, email);
+      if (identity?.email === email) {
+        await tx.academicProfile.update({ where: { id: profile.id }, data: { institutionalEmail: email, institutionalEmailVerifiedAt: identity.verifiedAt } });
+        return "REUSED";
+      }
       const [existing, loginOwner] = await Promise.all([tx.userEmail.findUnique({ where: { normalizedEmail: email } }), tx.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } })]);
       const recent = await tx.academicEmailVerificationChallenge.findFirst({ where: { userId: id, sentAt: { gt: new Date(Date.now() - env.ACADEMIC_EMAIL_RESEND_COOLDOWN_SECONDS * 1000) } } });
       if (recent) throw new AppError(429, "INSTITUTIONAL_EMAIL_COOLDOWN", "Please wait before requesting another verification code.");
       await tx.academicEmailVerificationChallenge.updateMany({ where: { userId: id, consumedAt: null }, data: { consumedAt: new Date() } });
+      await tx.academicProfile.update({ where: { id: profile.id }, data: { institutionalEmail: email, institutionalEmailVerifiedAt: null } });
       if (existing && existing.userId !== id || loginOwner && loginOwner.id !== id) {
         // Identical acknowledgement; no email, link or ownership disclosure for unrelated accounts.
         await tx.academicEmailVerificationChallenge.upsert({ where: { userId_email: { userId: id, email } },
@@ -105,7 +118,6 @@ export const institutionalEmailVerificationService = {
           update: { codeHash, expiresAt, consumedAt: new Date(), sentAt: new Date() } });
         return "UNAVAILABLE";
       }
-      await tx.academicProfile.update({ where: { id: profile.id }, data: { institutionalEmail: email, institutionalEmailVerifiedAt: null } });
       await tx.academicEmailVerificationChallenge.upsert({
       where: { userId_email: { userId: id, email } },
       create: { userId: id, email, codeHash, attempts: 0, maxAttempts: OTP_MAX_ATTEMPTS, expiresAt, sentAt: new Date() },
@@ -168,10 +180,9 @@ export const institutionalEmailVerificationService = {
       const current = await tx.academicProfile.findUnique({ where: { id: profile.id }, select: { institutionalEmail: true } });
       if (current?.institutionalEmail?.toLowerCase() !== email) throw AppError.conflict("Institutional email changed; request a new code");
       const account = await tx.user.findUniqueOrThrow({ where: { id } });
-      const affiliation = await tx.affiliation.findFirst({ where: { userId: id, isPrimary: true, isCurrent: true } });
       const trusted = await trustedInstitutionForEmail(email, tx);
       const loginOwner = await tx.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
-      if (!account.isActive || account.accountStatus !== "ACTIVE" || !account.emailVerifiedAt || !trusted || affiliation?.institutionId !== trusted.institution.id) throw AppError.conflict("Account or institution changed before email verification");
+      if (!account.isActive || account.accountStatus !== "ACTIVE" || !account.emailVerifiedAt || !trusted) throw AppError.conflict("Account or institution changed before email verification");
       if (loginOwner && loginOwner.id !== id) throw unavailableEmail();
       const verifiedEmail = await tx.userEmail.upsert({
         where: { normalizedEmail: email },
@@ -181,6 +192,7 @@ export const institutionalEmailVerificationService = {
       if (verifiedEmail.userId !== id) {
         throw unavailableEmail();
       }
+      await recordMailboxOwnership(tx, id, email, "EMAIL_OTP", consumedAt);
       await tx.academicProfile.update({ where: { id: profile.id }, data: { institutionalEmailVerifiedAt: consumedAt } });
       await tx.academicVerificationEvidence.deleteMany({
         where: { profileId: profile.id, type: { in: ["INSTITUTIONAL_EMAIL", "TRUSTED_INSTITUTION"] } },
@@ -193,6 +205,33 @@ export const institutionalEmailVerificationService = {
     await auditService.log("INSTITUTIONAL_EMAIL_VERIFIED", {
       userId: value, targetTableName: "user_emails", details: { purpose: "INSTITUTIONAL", institutionId: institution.id },
     });
+    await affiliationService.verifyFromEmail(id, email, { preserveSelectedInstitution: true });
+    await capabilityService.evaluateWithRetry(id);
+    return this.status(value);
+  },
+
+  async remove(value: string) {
+    const id = await userId(value), db = getPrisma();
+    await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${id}::uuid FOR UPDATE`;
+      const profile = await tx.academicProfile.findUnique({ where: { userId: id } });
+      if (!profile?.institutionalEmail) return;
+      if (["VERIFIED", "PENDING", "NEEDS_MORE_INFORMATION"].includes(profile.positionStatus)) throw new AppError(409, "INSTITUTIONAL_EMAIL_IN_USE", "This email supports an active Lecturer verification. Use the existing verification correction workflow.");
+      const email = normalizeEmail(profile.institutionalEmail);
+      const record = await tx.userEmail.findUnique({ where: { normalizedEmail: email } });
+      if (record?.userId === id && (record.isPrimary || record.purpose !== "INSTITUTIONAL")) throw new AppError(409, "ACCOUNT_EMAIL_IN_USE", "Manage this login email through account security.");
+      if (record?.userId === id) await tx.userEmail.delete({ where: { id: record.id } });
+      await tx.academicEmailVerificationChallenge.updateMany({ where: { userId: id, consumedAt: null }, data: { consumedAt: new Date() } });
+      await tx.academicProfile.update({ where: { id: profile.id }, data: { institutionalEmail: null, institutionalEmailVerifiedAt: null } });
+      const affiliation = await tx.affiliation.findFirst({ where: { userId: id, isPrimary: true, isCurrent: true } });
+      if (affiliation?.verificationMethod === "INSTITUTIONAL_EMAIL" && !await verifiedInstitutionalIdentity(id, affiliation.institutionId, tx)) {
+        await tx.affiliation.update({ where: { id: affiliation.id }, data: { verificationStatus: "NOT_SUBMITTED", verifiedAt: null } });
+        await tx.academicProfile.update({ where: { id: profile.id }, data: { affiliationStatus: "NOT_SUBMITTED" } });
+        await tx.verificationEvidence.updateMany({ where: { userId: id, verificationType: "AFFILIATION", sourceType: "INSTITUTIONAL_EMAIL", status: "VERIFIED" }, data: { status: "INVALIDATED", invalidatedAt: new Date() } });
+      }
+    });
+    await auditService.log("INSTITUTIONAL_EMAIL_REMOVED", { userId: id, targetTableName: "user_emails" });
+    await capabilityService.evaluateWithRetry(id);
     return this.status(value);
   },
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { authIdentityEn } from "@/i18n/locales/auth-identity";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,30 +12,96 @@ import type { MentorshipItem } from "@/features/projects/api/academic-support.ap
 const mocks = vi.hoisted(() => ({ verified: false, id: "lecturer", mutate: vi.fn(), identity: { verified: false, accountEmailVerified: true, institutionId: "institution", source: "ACCOUNT", email: "staff@university.edu", officialDomains: ["university.edu"], approvedEmailDomains: [{ domain: "university.edu", allowSubdomains: false }] } }));
 const uploads = vi.hoisted(() => ({ stage: vi.fn() }));
 const delivery = vi.hoisted(() => ({ enqueue: vi.fn() }));
+const confirmation = vi.hoisted(() => ({ discard: vi.fn() }));
+vi.mock("@/services/confirmation", () => ({ confirmDiscardChanges: confirmation.discard }));
 vi.mock("../services/lecturer-delivery", () => ({ enqueueLecturerDelivery: delivery.enqueue }));
 vi.mock("../hooks/use-lecturer-delivery", () => ({ useLecturerDelivery: () => undefined }));
 const notifications = vi.hoisted(() => ({ success: vi.fn() }));
 vi.mock("sonner", () => ({ toast: notifications }));
 vi.mock("../api/academic-profile.api", () => ({ academicProfileApi: { stageLecturerEvidence: uploads.stage } }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string, values?: Record<string, string>) => key.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values?.[name] ?? name) }) }));
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string, values?: Record<string, string>) => (authIdentityEn[key as keyof typeof authIdentityEn] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => values?.[name] ?? name) }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (s: unknown) => unknown) => selector({ user: { id: mocks.id } }) }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isPending: false, isLoading: false, isError: false }), useQueryClient: () => ({ invalidateQueries: vi.fn() }), useMutation: () => ({ mutate: mocks.mutate, isPending: false }) }));
-vi.mock("../hooks/use-academic-profile", () => ({ useAcademicProfile: () => ({ data: { academicRole: "LECTURER", academicRoleVerificationStatus: mocks.verified ? "VERIFIED" : "SELF_DECLARED", verificationStatuses: { position: mocks.verified ? "VERIFIED" : "NOT_SUBMITTED" } } }), useLecturers: vi.fn(), useRequestAcademicVerification: () => ({ mutateAsync: mocks.mutate }), useSubmitLecturerVerification: () => ({ mutateAsync: mocks.mutate }), useInstitutionalEmailStatus: () => ({ data: mocks.identity }), useRequestInstitutionalEmailChallenge: () => ({ mutateAsync: mocks.mutate }), useVerifyInstitutionalEmail: () => ({ mutateAsync: mocks.mutate }) }));
+vi.mock("../hooks/use-academic-profile", () => ({ useAcademicProfile: () => ({ data: { academicRole: "LECTURER", academicRoleVerificationStatus: mocks.verified ? "VERIFIED" : "SELF_DECLARED", verificationStatuses: { position: mocks.verified ? "VERIFIED" : "NOT_SUBMITTED" } } }), useLecturers: vi.fn(), useRequestAcademicVerification: () => ({ mutateAsync: mocks.mutate }), useSubmitLecturerVerification: () => ({ mutateAsync: mocks.mutate }), useRemoveInstitutionalEmail: () => ({ mutateAsync: vi.fn(), isPending: false }), useInstitutionalEmailStatus: () => ({ data: mocks.identity }), useRequestInstitutionalEmailChallenge: () => ({ mutateAsync: mocks.mutate }), useVerifyInstitutionalEmail: () => ({ mutateAsync: mocks.mutate }) }));
 let container: HTMLDivElement, root: Root;
+beforeEach(() => { confirmation.discard.mockReset().mockResolvedValue(false); });
 const profile = (status: string) => ({ academicRole: "LECTURER", academicRoleVerificationStatus: status === "VERIFIED" ? "VERIFIED" : "SELF_DECLARED", affiliation: { institutionName: "University X", institutionId: "institution" }, positionTitle: "Lecturer", verificationStatuses: { position: status }, verificationRequests: [{ type: "POSITION", submittedAt: "2026-10-01", rejectionReason: "Provide a current staff record" }] }) as AcademicProfile;
 function RouteProbe() { const location = useLocation(); return <output data-testid="route">{location.pathname}{location.search}</output>; }
 async function render(node: ReactNode, path = "/") { await act(async () => root.render(<MemoryRouter initialEntries={[path]}>{node}<RouteProbe /></MemoryRouter>)); }
 beforeEach(() => { delivery.enqueue.mockReset().mockResolvedValue(undefined); mocks.mutate.mockReset(); mocks.verified = false; mocks.identity.verified = false; mocks.identity.accountEmailVerified = true; mocks.identity.approvedEmailDomains = [{ domain: "university.edu", allowSubdomains: false }]; mocks.id = "lecturer"; container = document.createElement("div"); document.body.append(container); root = createRoot(container); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); });
 async function input(selector: string, value: string) {
-  const element = document.querySelector(selector) as HTMLInputElement;
+  const element = document.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(element, value);
+    const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 const dialogButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === label)!;
 describe("Lecturer verification and consent controls", () => {
+  it("keeps a complete manual document draft open while typing and submits only on the explicit button", async () => {
+    const close = vi.fn();
+    await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open onOpenChange={close} />);
+    await act(async () => dialogButton("I don't have an institutional email").click());
+    const type = document.querySelector<HTMLSelectElement>('#lecturer-primary-evidence-type')!;
+    await act(async () => { type.value = "OTHER_INSTITUTION_SOURCE"; type.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector<HTMLInputElement>('input[value="DOCUMENT"]')!.click(); });
+    const file = new File(["%PDF-1.4\n%%EOF"], "appointment.pdf", { type: "application/pdf" });
+    const upload = document.querySelector<HTMLInputElement>('#lecturer-primary-evidence')!;
+    await act(async () => { Object.defineProperty(upload, "files", { value: [file] }); upload.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(dialogButton("Submit for manual review").disabled).toBe(true);
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Enter a name or description for your evidence.");
+    await input('#lecturer-primary-evidence-name', "Appointment confirmation");
+    expect(dialogButton("Submit for manual review").disabled).toBe(false);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => document.querySelector('#lecturer-primary-evidence-name')!.dispatchEvent(enter));
+    expect(enter.defaultPrevented).toBe(true);
+    expect(delivery.enqueue).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();
+    await input('#lecturer-primary-evidence-explanation', "Department appointment");
+    await render(<PositionVerificationPanel trackingMode profile={{ ...profile("NOT_SUBMITTED") }} editable open onOpenChange={close} />);
+    expect(document.querySelector<HTMLInputElement>('#lecturer-primary-evidence-name')!.value).toBe("Appointment confirmation");
+    expect(dialogButton("Submit for manual review").disabled).toBe(false);
+    await act(async () => dialogButton("Submit for manual review").click());
+    expect(delivery.enqueue).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ path: "MANUAL" }), sources: [expect.objectContaining({ file, customEvidenceName: "Appointment confirmation", additionalExplanation: "Department appointment" })] }));
+    expect(close).toHaveBeenCalledWith(false);
+  });
+
+  it("requires confirmation before discarding typed evidence and preserves it when cancellation is rejected", async () => {
+    const close = vi.fn();
+    await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open onOpenChange={close} />);
+    await act(async () => dialogButton("I don't have an institutional email").click());
+    await input('#lecturer-primary-evidence', "https://university.edu/person");
+    await act(async () => dialogButton("Cancel").click());
+    expect(confirmation.discard).toHaveBeenCalledTimes(1); expect(close).not.toHaveBeenCalled();
+    expect(document.querySelector<HTMLInputElement>('#lecturer-primary-evidence')!.value).toBe("https://university.edu/person");
+    confirmation.discard.mockResolvedValueOnce(true);
+    await act(async () => dialogButton("Cancel").click());
+    expect(close).toHaveBeenCalledWith(false);
+  });
+
+  it("explains each unfinished evidence item instead of leaving the submit button silently disabled", async () => {
+    await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open />);
+    await act(async () => dialogButton("I don't have an institutional email").click());
+    await input('#lecturer-primary-evidence', "https://university.edu/person");
+    await act(async () => dialogButton("Add evidence").click());
+    expect(dialogButton("Submit for manual review").disabled).toBe(true);
+    expect(document.querySelector('[role="dialog"] ul[aria-live="polite"]')!.textContent).toContain("Evidence 2: Enter a public HTTPS institution source URL.");
+    const extra = document.querySelector('#lecturer-evidence-source-2')!.closest('fieldset')!;
+    await act(async () => [...extra.querySelectorAll('button')].find(button => button.textContent === "Remove evidence")!.click());
+    expect(dialogButton("Submit for manual review").disabled).toBe(false);
+  });
+
+  it("keeps optional explanation expanded when its text is cleared", async () => {
+    await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open />);
+    await act(async () => dialogButton("I don't have an institutional email").click());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#lecturer-primary-evidence-explanation')!;
+    const details = textarea.closest("details")!;
+    await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); });
+    await input('#lecturer-primary-evidence-explanation', "Current appointment");
+    await input('#lecturer-primary-evidence-explanation', "");
+    expect(details.open).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
   it.each([["NOT_SUBMITTED", "Not verified"], ["PENDING", "Verification pending"], ["NEEDS_MORE_INFORMATION", "More information required"], ["VERIFIED", "Verified"], ["REJECTED", "Could not verify"]])("shows %s as a separate Lecturer status", async (status, label) => {
     await render(<PositionVerificationPanel trackingMode profile={profile(status)} editable />);
     expect(container.textContent).toContain(label);
@@ -145,16 +212,16 @@ describe("Lecturer verification and consent controls", () => {
     mocks.identity.approvedEmailDomains = [{ domain: "vlu.edu.vn", allowSubdomains: false }];
     await render(<PositionVerificationPanel trackingMode profile={lecturer} editable open />);
     await act(async () => dialogButton("Verify institutional email").click());
-    await input('#lecturer-work-email', "not-an-email");
+    await input('[role="dialog"] input[type="email"]', "not-an-email");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Enter a valid institutional email address.");
     expect(dialogButton("Send verification code").disabled).toBe(true);
     expect(dialogButton("Submit verification").disabled).toBe(true);
-    await input('#lecturer-work-email', "thanhndse182854@fpt.edu.vn");
+    await input('[role="dialog"] input[type="email"]', "thanhndse182854@fpt.edu.vn");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("This email is not approved for Van Lang University");
     expect(dialogButton("Send verification code").disabled).toBe(true);
     await act(async () => dialogButton("Send verification code").click());
     expect(mocks.mutate).not.toHaveBeenCalled();
-    await input('#lecturer-work-email', "lecturer@vlu.edu.vn");
+    await input('[role="dialog"] input[type="email"]', "lecturer@vlu.edu.vn");
     expect(dialogButton("Send verification code").disabled).toBe(false);
     expect(dialogButton("Submit verification").disabled).toBe(true);
   });
@@ -163,7 +230,7 @@ describe("Lecturer verification and consent controls", () => {
     await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open />);
     await act(async () => dialogButton("Verify institutional email").click());
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Email verification is not configured for this institution");
-    await input('#lecturer-work-email', "lecturer@university.edu");
+    await input('[role="dialog"] input[type="email"]', "lecturer@university.edu");
     expect(dialogButton("Send verification code").disabled).toBe(true);
     await act(async () => dialogButton("I don't have an institutional email").click());
     expect(document.querySelector('#lecturer-primary-evidence')).not.toBeNull();
@@ -205,11 +272,11 @@ describe("Lecturer verification and consent controls", () => {
     mocks.mutate.mockRejectedValueOnce({ response: { data: { error: { code: "VALIDATION_ERROR", message: "Invalid request payload" } } } });
     await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open />);
     await act(async () => dialogButton("Verify institutional email").click());
-    await input('#lecturer-work-email', "staff@university.edu");
+    await input('[role="dialog"] input[type="email"]', "staff@university.edu");
     await act(async () => dialogButton("Send verification code").click());
     expect(document.querySelector('[role="alert"]')!.textContent).toBe("Enter a valid institutional email address.");
     expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain("Invalid request payload");
-    await input('#lecturer-work-email', "other@university.edu");
+    await input('[role="dialog"] input[type="email"]', "other@university.edu");
     expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
   });
   it("saves a custom document for background upload and does not wait on a network request", async () => {
@@ -252,10 +319,10 @@ describe("Lecturer verification and consent controls", () => {
     mocks.mutate.mockResolvedValueOnce({ expiresAt: new Date(Date.now() + 600000).toISOString(), resendAt: new Date(Date.now() + 60000).toISOString() });
     await render(<PositionVerificationPanel trackingMode profile={profile("NOT_SUBMITTED")} editable open />);
     await act(async () => dialogButton("Verify institutional email").click());
-    await input('#lecturer-work-email', "first@university.edu");
+    await input('[role="dialog"] input[type="email"]', "first@university.edu");
     await act(async () => dialogButton("Send verification code").click());
-    await input('#lecturer-work-email', "second@university.edu");
-    expect(dialogButton("Send verification code").disabled).toBe(true);
+    await input('[role="dialog"] input[type="email"]', "second@university.edu");
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent?.startsWith("Resend in"))?.disabled).toBe(true);
     await act(async () => vi.advanceTimersByTime(61000));
     expect(dialogButton("Send verification code").disabled).toBe(false);
   });

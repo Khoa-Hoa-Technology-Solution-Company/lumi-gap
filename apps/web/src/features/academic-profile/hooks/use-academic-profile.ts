@@ -1,3 +1,4 @@
+import { invalidateAcademicAccess } from "../utils/invalidate-academic-access";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UpdateAcademicProfileDetailsRequest, AcademicVerificationDecision } from "@trend/shared-types";
@@ -234,25 +235,51 @@ export function useAcademicVerificationEvidenceFile() {
 }
 
 export function useInstitutionalEmailStatus(enabled = true) {
+  const actorId = useAuthStore(state => state.user?.id);
   return useQuery({
-    queryKey: ["academic-profile", "institutional-email"],
+    queryKey: ["academic-profile", "institutional-email", actorId],
     queryFn: academicProfileApi.institutionalEmailStatus,
     enabled,
   });
 }
 
 export function useRequestInstitutionalEmailChallenge() {
-  return useMutation({ mutationFn: academicProfileApi.requestInstitutionalEmailChallenge });
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: academicProfileApi.requestInstitutionalEmailChallenge,
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["academic-profile", "institutional-email"] }); },
+  });
+}
+
+export function useRemoveInstitutionalEmail() {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: academicProfileApi.removeInstitutionalEmail, onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: ["academic-profile"] });
+    queryClient.invalidateQueries({ queryKey: ["current-user"] });
+    queryClient.invalidateQueries({ queryKey: ["academic-support"] });
+    queryClient.invalidateQueries({ queryKey: ["academic-profiles", "lecturers"] });
+    queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
+    queryClient.invalidateQueries({ queryKey: ["mentor-discovery"] });
+    queryClient.invalidateQueries({ queryKey: ["project-invitations"] });
+    queryClient.invalidateQueries({ queryKey: ["review-availability"] });
+  } });
 }
 
 export function useVerifyInstitutionalEmail() {
   const queryClient = useQueryClient();
+  const actorId = useAuthStore(state => state.user?.id);
   return useMutation({
     mutationFn: (input: string | { code: string; email: string }) => typeof input === "string" ? academicProfileApi.verifyInstitutionalEmail(input) : academicProfileApi.verifyInstitutionalEmail(input.code, input.email),
     onSuccess: (status) => {
-      queryClient.setQueryData(["academic-profile", "institutional-email"], status);
+      queryClient.setQueryData(["academic-profile", "institutional-email", actorId], status);
       queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
       queryClient.invalidateQueries({ queryKey: ["current-user"] });
+      queryClient.invalidateQueries({ queryKey: ["academic-profile", "public"] });
+      queryClient.invalidateQueries({ queryKey: ["academic-support"] });
+      queryClient.invalidateQueries({ queryKey: ["academic-profiles", "lecturers"] });
+      queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
+      queryClient.invalidateQueries({ queryKey: ["mentor-discovery"] });
+      queryClient.invalidateQueries({ queryKey: ["project-invitations"] });
+      queryClient.invalidateQueries({ queryKey: ["review-availability"] });
     },
   });
 }
@@ -382,12 +409,11 @@ export function useDecideAcademicVerification() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ requestId, input }: { requestId: string; input: AcademicVerificationDecision }) => academicProfileApi.decide(requestId, input),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verifications"] });
-      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verification"] });
-      queryClient.invalidateQueries({ queryKey: ["current-user"] });
-      queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
-    },
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verifications"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verification"] }),
+      invalidateAcademicAccess(queryClient),
+    ]),
     onError: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "academic-verifications"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "academic-verification"] });
@@ -400,12 +426,11 @@ export function useRevokeAcademicVerification() {
   return useMutation({
     mutationFn: ({ requestId, input }: { requestId: string; input: { reason: string; note?: string } }) =>
       academicProfileApi.revoke(requestId, input),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verifications"] });
-      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verification"] });
-      queryClient.invalidateQueries({ queryKey: ["current-user"] });
-      queryClient.invalidateQueries({ queryKey: ["academic-profile", "me"] });
-    },
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verifications"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "academic-verification"] }),
+      invalidateAcademicAccess(queryClient),
+    ]),
     onError: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "academic-verifications"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "academic-verification"] });

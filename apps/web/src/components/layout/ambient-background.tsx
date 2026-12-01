@@ -1,8 +1,7 @@
 /**
  * Fixed, decorative wallpaper that gives the glass chrome something to blur.
- * Rendered once at the app root; pages that paint their own opaque background
- * simply cover it. Pure CSS (radial gradients, transform-only animation), so it
- * costs no JavaScript per frame and honours prefers-reduced-motion.
+ * Kept static (no continuous per-frame animation) so the browser compositor
+ * can cache backdrop-filter layers instead of re-blurring at 60 FPS.
  */
 export function AmbientBackground() {
   return (
@@ -10,7 +9,6 @@ export function AmbientBackground() {
       <span className="lumi-ambient-orb lumi-ambient-orb--1" />
       <span className="lumi-ambient-orb lumi-ambient-orb--2" />
       <span className="lumi-ambient-orb lumi-ambient-orb--3" />
-      <span className="lumi-ambient-spot" />
     </div>
   );
 }

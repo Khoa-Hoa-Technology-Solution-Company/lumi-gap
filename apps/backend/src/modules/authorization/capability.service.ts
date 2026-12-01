@@ -5,6 +5,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { isEligibleVerifiedLecturer, policyCapabilities } from "../identity/identity-foundation.rules.js";
 import { participantScopeForUser } from "../identity/participant-scope.service.js";
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { logger } from "../../infrastructure/logger.js";
 
 const POLICY_SOURCE = "SYSTEM_POLICY_V1";
@@ -46,17 +47,18 @@ export const capabilityService = {
   async list(userId: string): Promise<Capability[]> {
     const id = await userUuid(userId);
     const now = new Date();
-    const [rows, scope, user, profile] = await Promise.all([getPrisma().userCapability.findMany({
+    const [rows, scope, user, profile, mailbox] = await Promise.all([getPrisma().userCapability.findMany({
       where: { userId: id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
       select: { capability: true },
     }), participantScopeForUser(id), getPrisma().user.findUnique({ where: { id }, select: { systemRole: true, accountStatus: true, isActive: true, emailVerifiedAt: true } }),
-    getPrisma().academicProfile.findUnique({ where: { userId: id }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true } })]);
+    getPrisma().academicProfile.findUnique({ where: { userId: id }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } }), mailboxPolicyForUser(id)]);
     if (user?.accountStatus !== "ACTIVE" || !user.isActive || (user.systemRole !== "ADMIN" && !user.emailVerifiedAt)) return [];
     const lecturer = isEligibleVerifiedLecturer({
       accountActive: user.accountStatus === "ACTIVE" && user.isActive,
-      emailVerified: Boolean(user.emailVerifiedAt),
+      emailVerified: Boolean(user.emailVerifiedAt) && mailbox.primaryTrusted,
       academicRole: profile?.academicRole as "STUDENT" | "RESEARCHER" | "LECTURER" | undefined,
       academicRoleVerificationStatus: profile?.roleVerificationStatus as never,
+      academicRestricted: Boolean(profile?.academicRestrictionCaseId),
       positionVerified: profile?.positionStatus === "VERIFIED",
     });
     const hostApproval = lecturer && scope === "INTERNAL" && rows.some(row => row.capability === "APPROVE_ACADEMIC_CONTRIBUTION")
@@ -93,11 +95,12 @@ export const capabilityService = {
   async evaluate(userId: string): Promise<Capability[]> {
     const id = await userUuid(userId);
     const prisma = getPrisma();
-    const [user, profile, current, participantScope] = await Promise.all([
+    const [user, profile, current, participantScope, mailbox] = await Promise.all([
       prisma.user.findUnique({ where: { id }, select: { accountStatus: true, systemRole: true, isActive: true, emailVerifiedAt: true } }),
-      prisma.academicProfile.findUnique({ where: { userId: id }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true } }),
+      prisma.academicProfile.findUnique({ where: { userId: id }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } }),
       prisma.userCapability.findMany({ where: { userId: id } }),
       participantScopeForUser(id),
+      mailboxPolicyForUser(id),
     ]);
     if (!user) throw AppError.unauthorized();
     const currentHostPosition = participantScope === "INTERNAL" ? await hasCurrentVerifiedHostPosition(id) : false;
@@ -106,7 +109,8 @@ export const capabilityService = {
       systemRole: user.systemRole === "ADMIN" ? "ADMIN" : "USER",
       accountActive: user.accountStatus === "ACTIVE" && user.isActive,
       emailVerified: Boolean(user.emailVerifiedAt),
-      positionVerified: profile?.positionStatus === "VERIFIED",
+      academicRestricted: Boolean(profile?.academicRestrictionCaseId),
+      positionVerified: profile?.positionStatus === "VERIFIED" && mailbox.primaryTrusted,
       academicRole: profile?.academicRole as "STUDENT" | "RESEARCHER" | "LECTURER" | undefined,
       academicRoleVerificationStatus: profile?.roleVerificationStatus as never,
       participantScope,

@@ -11,12 +11,16 @@ describe("Google hosted-domain rule for automatic institution recognition", () =
     expect(googleIdentityMayRecogniseInstitution({ ...base, hostedDomain: "evil.example" })).toBe(false);
     expect(googleIdentityMayRecogniseInstitution({ ...base, hostedDomain: "edu.vn" })).toBe(false);
   });
-  it("relies on email_verified when Google sends no hd (registry lookup still decides the institution)", () => {
-    expect(googleIdentityMayRecogniseInstitution(base)).toBe(true);
+  it("requires direct mailbox verification for third-party Google accounts without hd", () => {
+    expect(googleIdentityMayRecogniseInstitution(base)).toBe(false);
   });
   it("treats an empty or malformed hd as a mismatch", () => {
     expect(googleIdentityMayRecogniseInstitution({ ...base, hostedDomain: "" })).toBe(false);
     expect(googleIdentityMayRecogniseInstitution({ ...base, hostedDomain: "not a domain" })).toBe(false);
+  });
+  it("accepts verified Gmail independently of institutional affiliation", () => {
+    expect(googleIdentityMayRecogniseInstitution({ email: "student@gmail.com", emailVerified: true })).toBe(true);
+    expect(googleIdentityMayRecogniseInstitution({ email: "student@gmail.com", emailVerified: true, hostedDomain: "university.edu" })).toBe(false);
   });
   it("never recognises unverified emails", () => {
     expect(googleIdentityMayRecogniseInstitution({ ...base, emailVerified: false, hostedDomain: "fpt.edu.vn" })).toBe(false);

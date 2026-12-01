@@ -1,3 +1,4 @@
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import {
   mentorResourceCategories,
   type MentorPaperMetadata,
@@ -455,10 +456,10 @@ export async function loadMentorSharedResourcesInbox(
   const profile = person
     ? await db.academicProfile.findUnique({
         where: { userId: person.id },
-        select: { academicRole: true, roleVerificationStatus: true, positionStatus: true },
+        select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true },
       })
     : null;
-  if (!person || !isVerifiedLecturer(person, profile)) {
+  if (!person || !isVerifiedLecturer(person, profile) || !(await mailboxPolicyForUser(person.id, db)).primaryTrusted) {
     throw AppError.forbidden("Cần tài khoản giảng viên đã xác minh");
   }
 

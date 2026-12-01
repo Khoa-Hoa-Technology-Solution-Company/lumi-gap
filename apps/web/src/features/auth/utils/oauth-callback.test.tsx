@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { User } from "@trend/shared-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OAuthCallbackPage } from "@/pages/oauth-callback";
 import { storeAuthReturnTo } from "./auth-return";
 import { storePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
+
+vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "en" }) }));
 
 const mocks = vi.hoisted(() => ({ exchange: vi.fn(), setAuth: vi.fn(), toastError: vi.fn() }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (state: unknown) => unknown) => selector({ setAuth: mocks.setAuth }) }));
@@ -41,13 +43,16 @@ afterEach(async () => {
   await act(async () => root.unmount());
   client.clear(); container.remove(); sessionStorage.clear(); vi.unstubAllGlobals();
 });
-async function renderCallback() {
+function VerificationDestination() { return <p>{JSON.stringify(useLocation().state)}</p>; }
+async function renderCallback(entry = "/auth/oauth-callback?code=exchange-code") {
   await act(async () => root.render(
     <StrictMode><QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/auth/oauth-callback?code=exchange-code"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={[entry]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           <Route path="/auth/oauth-callback" element={<OAuthCallbackPage />} />
           <Route path="/home" element={<p>Member home</p>} />
+          <Route path="/verify-email" element={<VerificationDestination />} />
+          <Route path="/login" element={<p>Sign in</p>} />
           <Route path="/mentor-workspace" element={<p>Mentor workspace</p>} />
           <Route path="/invitations/example" element={<p>Project invitation</p>} />
           <Route path="/admin" element={<p>Admin workspace</p>} />
@@ -59,6 +64,21 @@ async function renderCallback() {
 }
 
 describe("Google OAuth callback after an account reset", () => {
+  it("preserves restricted-session verification delivery and the original invitation", async () => {
+    storeAuthReturnTo("/invitations/example");
+    const { emailVerifiedAt: _verified, ...unverified } = member;
+    mocks.exchange.mockResolvedValue({ user: unverified, tokens, verificationEmailDelivery: "FAILED" });
+    await renderCallback();
+    expect(container.textContent).toContain('"verificationEmailDelivery":"FAILED"');
+    expect(container.textContent).toContain('"from":"/invitations/example"');
+    expect(mocks.setAuth).toHaveBeenCalledWith({ user: unverified, tokens });
+  });
+  it.each(["GOOGLE_OAUTH_CANCELLED", "GOOGLE_OAUTH_EXPIRED", "GOOGLE_LINK_REQUIRED", "GOOGLE_ACCOUNT_CONFLICT"])("shows the safe localized %s outcome without exchanging a code", async outcome => {
+    await renderCallback(`/auth/oauth-callback?error=${outcome}`);
+    expect(mocks.exchange).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringMatching(/^identity\.google\./));
+    expect(container.textContent).toBe("Sign in");
+  });
   it("lands lecturers in their workspace instead of a previously signed-out project", async () => {
     const lecturer = { ...member, academicRole: "LECTURER" as const, academicRoleVerificationStatus: "VERIFIED" as const, positionVerificationStatus: "VERIFIED" as const };
     storePostLogoutProjectPath(lecturer.id, "/projects/previous?tab=tasks");

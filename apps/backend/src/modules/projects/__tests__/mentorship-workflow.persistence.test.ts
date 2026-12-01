@@ -278,11 +278,11 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     expect(await db.mentorRelationship.count({ where: { projectId: project, status: "ACTIVE" } })).toBe(1);
     expect(await db.mentorshipRequest.count({ where: { projectId: project, status: "CLOSED_CAPACITY_REACHED" } })).toBe(0);
   });
-  it("allows multiple pending invitations while enforcing message schemas", async () => {
-    for (let i = 0; i < mentorshipPolicy.maxPendingPerRole; i++) {
-      const id = i === 0 ? mentor : await user("LECTURER", true); await service.preferences(id, { acceptingMentorships: true }); await invite(id);
-    }
+  it("enforces unified 2-slot capacity (active + pending outgoing) and message schemas", async () => {
+    const third = await user("LECTURER", true); await service.preferences(third, { acceptingMentorships: true });
+    expect((await invite(mentor)).status).toBe("PENDING");
     expect((await invite(second)).status).toBe("PENDING");
+    await expect(invite(third)).rejects.toMatchObject({ statusCode: 409 });
     expect(requestMentorshipSchema.safeParse({ mentorUserId: mentor, message: " " }).success).toBe(false);
     expect(requestMentorshipSchema.safeParse({ mentorUserId: mentor, message: "Help", status: "ACCEPTED" }).success).toBe(false);
   });
@@ -310,12 +310,14 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     await service.accept(project, secondary.id, second);
     expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: secondary.id } })).status).toBe("ACCEPTED");
   });
-  it("keeps competing pending invitations when capacity is reached and allows a later response", async () => {
+  it("blocks new invitation beyond 1 active + 1 pending while preserving legacy competing invitations safely", async () => {
     const first = await invite(); await service.accept(project, first.id, mentor);
     const third = await user("LECTURER", true); await service.preferences(third, { acceptingMentorships: true });
     const a = await service.request(project, owner, { mentorUserId: second, mentorRole: "SECONDARY", message: "Methods" });
-    const b = await service.request(project, owner, { mentorUserId: third, mentorRole: "SECONDARY", message: "Methods" });
-    const outcomes = await Promise.allSettled([service.accept(project, a.id, second), service.accept(project, b.id, third)]);
+    await expect(service.request(project, owner, { mentorUserId: third, mentorRole: "SECONDARY", message: "Methods" })).rejects.toMatchObject({ statusCode: 409 });
+    // Legacy competing pending invitation already stored before the unified capacity policy remains preserved.
+    const legacyB = await db.mentorshipRequest.create({ data: { projectId: project, mentorUserId: third, requestedBy: owner, direction: "PROJECT_TO_LECTURER", mentorRole: "UNASSIGNED", message: "Legacy invite", status: "PENDING", expiresAt: null } });
+    const outcomes = await Promise.allSettled([service.accept(project, a.id, second), service.accept(project, legacyB.id, third)]);
     expect(outcomes.filter(result => result.status === "fulfilled")).toHaveLength(1);
     expect(await db.mentorRelationship.count({ where: { projectId: project, status: "ACTIVE" } })).toBe(2);
     const pending = await db.mentorshipRequest.findFirstOrThrow({ where: { projectId: project, status: "PENDING" } });
@@ -331,9 +333,11 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     await expect(db.mentorRelationship.create({ data: { projectId: project, mentorUserId: mentor, sourceRequestId: duplicate.id, mentorRole: "UNASSIGNED" } })).rejects.toThrow();
     expect(await db.mentorRelationship.count({ where: { projectId: project, status: "ACTIVE" } })).toBe(1);
   });
-  it("leaves new invitations without an expiry and preserves cancellation and explicit historical expiry", async () => {
+  it("sets a 7-day deadline on new invitations and supports cancellation and expiry", async () => {
     const request = await invite();
-    expect(request.expiresAt).toBeUndefined();
+    expect(request.expiresAt).toBeDefined();
+    const diffDays = (new Date(request.expiresAt!).getTime() - new Date(request.createdAt).getTime()) / 86_400_000;
+    expect(diffDays).toBeCloseTo(mentorshipPolicy.expiryDays, 2);
     const cancelled = await service.cancel(project, request.id, owner);
     expect(cancelled.status).toBe("CANCELED_BY_PROJECT");
     const other = await invite(second);

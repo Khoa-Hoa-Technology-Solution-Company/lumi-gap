@@ -1,45 +1,55 @@
-import { AnalysisSetDiscovery } from "@/features/projects/components/analysis-set-discovery";
 import { lazy, Suspense, useState, useEffect } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Archive, Loader2, ShieldCheck } from "lucide-react";
+import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageLoading } from "@/components/page-loading";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import { useGaps } from "@/features/gaps";
-import { GapDetailDrawer } from "@/features/gaps/components/gap-detail-drawer";
-import { ProjectGapDiscovery } from "@/features/projects/components/project-gap-discovery";
-import { ProjectResearchWorkspace } from "@/features/projects/components/project-research-workspace";
-import { ProjectGapResults } from "@/features/projects/components/project-gap-results";
-import { ProjectDiscussionPanel } from "@/features/projects/components/project-discussion-panel";
-import { Link } from "react-router-dom";
-import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
-import { ProjectLiteratureWorkspace } from "@/features/projects/components/project-literature-workspace";
-import { ResearchLiterature } from "@/features/projects/components/research-literature";
 import { resolveProjectTab, projectSections, type ProjectTab } from "@/features/projects/components/project-section-nav";
 import { WorkspaceOverviewPanel } from "@/features/projects/components/workspace-overview";
-import { WorkspacePlanPanel } from "@/features/projects/components/workspace-plan";
-import { WorkspaceTasksPanel } from "@/features/projects/components/workspace-tasks";
-import { WorkspaceDiscussionsPanel } from "@/features/projects/components/workspace-discussions";
 import { canLeaveWorkspace } from "@/features/projects/components/workspace-common";
 import { ProjectSectionContent } from "@/features/projects/components/project-section-content";
 import { WorkspaceBreadcrumb } from "@/components/layout/workspace-breadcrumb";
 import "@/features/projects/project-workspace.css";
-import { ProjectPaperPickerDialog, type PaperPickerSource } from "@/features/projects/components/project-paper-picker-dialog";
+import type { PaperPickerSource } from "@/features/projects/components/project-paper-picker-dialog";
 import { QuickChatTrigger, QuickChatPanel } from "@/features/projects/components/quick-chat-panel";
 import { useQuickChatStore } from "@/features/projects/stores/quick-chat-store";
-
-import { Archive, Loader2, ShieldCheck } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
-import { MentorProjectPanel } from "@/pages/academics/academic-support";
-import { ProjectTeamSettings } from "@/features/projects/components/project-team-settings";
 import { ProjectNextSteps } from "@/features/projects/components/project-next-steps";
-import { ProjectContributionsWorkspace } from "@/features/projects/components/project-contributions-workspace";
-import { ManuscriptsPanel, type ManuscriptCreationDraft } from "@/features/manuscripts/manuscripts-panel";
+import type { ManuscriptCreationDraft } from "@/features/manuscripts/manuscripts-panel";
 import { useI18n } from "@/i18n";
 import { projectAccessDenied, useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
 import { MentorProjectWorkspace } from "@/features/projects/components/mentor-project-workspace";
 
+// Code-split heavy project tab workspaces so opening one tab does not pull in every other tab.
+const AnalysisSetDiscovery = lazy(() => import("@/features/projects/components/analysis-set-discovery").then(m => ({ default: m.AnalysisSetDiscovery })));
+const GapDetailDrawer = lazy(() => import("@/features/gaps/components/gap-detail-drawer").then(m => ({ default: m.GapDetailDrawer })));
+const ProjectGapDiscovery = lazy(() => import("@/features/projects/components/project-gap-discovery").then(m => ({ default: m.ProjectGapDiscovery })));
+const ProjectResearchWorkspace = lazy(() => import("@/features/projects/components/project-research-workspace").then(m => ({ default: m.ProjectResearchWorkspace })));
+const ProjectGapResults = lazy(() => import("@/features/projects/components/project-gap-results").then(m => ({ default: m.ProjectGapResults })));
+const ProjectDiscussionPanel = lazy(() => import("@/features/projects/components/project-discussion-panel").then(m => ({ default: m.ProjectDiscussionPanel })));
+const ProjectLiteratureWorkspace = lazy(() => import("@/features/projects/components/project-literature-workspace").then(m => ({ default: m.ProjectLiteratureWorkspace })));
+const ResearchLiterature = lazy(() => import("@/features/projects/components/research-literature").then(m => ({ default: m.ResearchLiterature })));
+const WorkspacePlanPanel = lazy(() => import("@/features/projects/components/workspace-plan").then(m => ({ default: m.WorkspacePlanPanel })));
+const WorkspaceTasksPanel = lazy(() => import("@/features/projects/components/workspace-tasks").then(m => ({ default: m.WorkspaceTasksPanel })));
+const WorkspaceDiscussionsPanel = lazy(() => import("@/features/projects/components/workspace-discussions").then(m => ({ default: m.WorkspaceDiscussionsPanel })));
+const ProjectPaperPickerDialog = lazy(() => import("@/features/projects/components/project-paper-picker-dialog").then(m => ({ default: m.ProjectPaperPickerDialog })));
+const MentorProjectPanel = lazy(() => import("@/pages/academics/academic-support").then(m => ({ default: m.MentorProjectPanel })));
+const ProjectTeamSettings = lazy(() => import("@/features/projects/components/project-team-settings").then(m => ({ default: m.ProjectTeamSettings })));
+const ProjectContributionsWorkspace = lazy(() => import("@/features/projects/components/project-contributions-workspace").then(m => ({ default: m.ProjectContributionsWorkspace })));
+const ManuscriptsPanel = lazy(() => import("@/features/manuscripts/manuscripts-panel").then(m => ({ default: m.ManuscriptsPanel })));
 const ProjectSubmissionsPanel = lazy(() => import("@/features/projects/components/project-submissions-panel").then(m => ({ default: m.ProjectSubmissionsPanel })));
+
+function ProjectTabFallback() {
+  return (
+    <div className="space-y-3 py-2" role="status">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-44 w-full rounded-xl" />
+    </div>
+  );
+}
 
 export function ProjectDetailPage() {
   const currentUser = useAuthStore(s => s.user);
@@ -160,12 +170,13 @@ export function ProjectDetailPage() {
             <div className="project-workspace-layout">
               <div className="project-workspace-shell">
                 <ProjectSectionContent activeTab={activeTab}>
+                  <Suspense fallback={<ProjectTabFallback />}>
                   {activeTab === "overview" && <section id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview"><WorkspaceOverviewPanel project={project} /></section>}
                   {activeTab === "manuscripts" && <section id="project-panel-manuscripts" role="tabpanel" aria-labelledby="project-tab-manuscripts"><ManuscriptsPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} draft={manuscriptDraft} onDraftConsumed={() => setManuscriptDraft(undefined)} /></section>}
                   {activeTab === "plan" && <section id="project-panel-plan" role="tabpanel" aria-labelledby="project-tab-plan"><WorkspacePlanPanel projectId={project._id} /></section>}
                   {activeTab === "tasks" && <section id="project-panel-tasks" role="tabpanel" aria-labelledby="project-tab-tasks"><WorkspaceTasksPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} /></section>}
                   {activeTab === "submissions" && <section id="project-panel-submissions" role="tabpanel" aria-labelledby="project-tab-submissions">
-                    <Suspense fallback={<Skeleton className="h-48 w-full" />}><ProjectSubmissionsPanel projectId={project._id} projectTitle={project.title} readOnly={project.status === "ARCHIVED" || !project.accessRole} /></Suspense>
+                    <ProjectSubmissionsPanel projectId={project._id} projectTitle={project.title} readOnly={project.status === "ARCHIVED" || !project.accessRole} />
                   </section>}
                   {activeTab === "papers" && (
                     <section id="project-panel-papers" role="tabpanel" aria-labelledby="project-tab-papers">
@@ -234,20 +245,25 @@ export function ProjectDetailPage() {
                       />} />
                     </section>
                   )}
+                  </Suspense>
                 </ProjectSectionContent>
               </div>
               {canAccessChat && isQuickChatOpen && activeTab !== "chat" && (
                 <QuickChatPanel projectId={project._id} ownerId={project.ownerId} />
               )}
             </div>
-        <ProjectPaperPickerDialog
-          initialSource={paperPickerSource}
-          readOnly={project.status === "ARCHIVED" || !project.accessRole}
-          projectId={project._id}
-          papers={project.papers ?? []}
-          open={paperPickerOpen}
-          onOpenChange={setPaperPickerOpen}
-        />
+        {paperPickerOpen ? (
+          <Suspense fallback={null}>
+            <ProjectPaperPickerDialog
+              initialSource={paperPickerSource}
+              readOnly={project.status === "ARCHIVED" || !project.accessRole}
+              projectId={project._id}
+              papers={project.papers ?? []}
+              open={paperPickerOpen}
+              onOpenChange={setPaperPickerOpen}
+            />
+          </Suspense>
+        ) : null}
       </>)}
       </div>
     </div>

@@ -163,16 +163,16 @@ describe.skipIf(!enabled).sequential("controlled mentor recruitment (PostgreSQL)
     await expect(db.mentorshipRequest.update({ where: { id: a.id }, data: { message: "Silently changed" } })).rejects.toThrow();
     await expect(db.mentorshipRequest.update({ where: { id: a.id }, data: { mentorRole: "SECONDARY" } })).rejects.toThrow();
   });
-  it("keeps new invitations without a deadline on retries", async () => {
+  it("sets a 7-day deadline on new invitations and keeps it stable on idempotent retries", async () => {
     const key = crypto.randomUUID(), a = await send(0, "PRIMARY", { idempotencyKey: key });
-    expect(a.expiresAt).toBeUndefined();
+    expect(a.expiresAt).toBeDefined();
     const b = await send(0, "PRIMARY", { idempotencyKey: key }); expect(b.expiresAt).toBe(a.expiresAt);
   });
   it("keeps the shortlist optional and releases capacity immediately on departure", async () => {
     const a = await send(); const accepted = await consent.accept(project, a.id, lecturers[0]);
     await add(1);
     const b = await send(1); await consent.accept(project, b.id, lecturers[1]);
-    expect((await plan.read(project, owner)).capacity).toEqual({ active: 2, maximum: 2, remaining: 0 });
+    expect((await plan.read(project, owner)).capacity).toEqual({ active: 2, pendingOutgoing: 0, used: 2, maximum: 2, remaining: 0, overCapacity: false });
     await add(2);
     expect((await plan.read(project, owner)).candidates.find(c => c.mentorUserId === lecturers[2])?.canSend).toBe(false);
     await consent.end(project, accepted.relationshipId!, owner);

@@ -5,43 +5,49 @@ import { prefersReducedMotion } from "@/utils/motion";
 export const LIQUID_SELECTOR = ".glass, .glass-strong, .glass-content, .lumi-app-header, [data-liquid]";
 
 /**
- * One document-level, rAF-throttled pointer listener that drives the LumiGlass
- * "liquid" light:
- *  - `--cursor-x` / `--cursor-y` on <html> for the ambient spotlight;
- *  - `--lg-x` / `--lg-y` (px, local) and `data-lg-hover` on the glass surface
- *    under the pointer, consumed by the specular highlight and rim light CSS.
- * Mouse and pen only; skipped for reduced motion. Renders nothing.
+ * Lightweight, rAF-throttled pointer listener that drives the specular highlight
+ * on hovered glass chrome surfaces (`.glass`, `.glass-strong`, `.glass-content`,
+ * `.lumi-app-header`, `[data-liquid]`).
+ *
+ * Performance: never writes CSS variables on `<html>` (which would invalidate
+ * styles across the entire document on every mouse move) and caches element
+ * bounds on hover entry rather than forcing layout via `getBoundingClientRect()`
+ * on every pointer frame.
  */
 export function LiquidPointer() {
   useEffect(() => {
     if (typeof window === "undefined" || prefersReducedMotion()) return;
-    const root = document.documentElement;
     let frame = 0;
     let last: PointerEvent | null = null;
     let active: HTMLElement | null = null;
+    let activeRect: DOMRect | null = null;
 
     const release = () => {
       if (!active) return;
       active.removeAttribute("data-lg-hover");
       active = null;
+      activeRect = null;
+    };
+
+    const invalidateRect = () => {
+      activeRect = null;
     };
 
     const paint = () => {
       frame = 0;
       const event = last;
       if (!event) return;
-      root.style.setProperty("--cursor-x", `${event.clientX}px`);
-      root.style.setProperty("--cursor-y", `${event.clientY}px`);
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>(LIQUID_SELECTOR) : null;
       if (target !== active) {
         release();
         if (target) {
           target.setAttribute("data-lg-hover", "");
           active = target;
+          activeRect = target.getBoundingClientRect();
         }
       }
       if (active) {
-        const rect = active.getBoundingClientRect();
+        const rect = activeRect ?? (activeRect = active.getBoundingClientRect());
         active.style.setProperty("--lg-x", `${Math.round(event.clientX - rect.left)}px`);
         active.style.setProperty("--lg-y", `${Math.round(event.clientY - rect.top)}px`);
       }
@@ -54,15 +60,17 @@ export function LiquidPointer() {
     };
     const onLeave = () => {
       release();
-      root.style.removeProperty("--cursor-x");
-      root.style.removeProperty("--cursor-y");
     };
 
     document.addEventListener("pointermove", onMove, { passive: true });
     document.documentElement.addEventListener("pointerleave", onLeave);
+    window.addEventListener("scroll", invalidateRect, { passive: true, capture: true });
+    window.addEventListener("resize", invalidateRect, { passive: true });
     return () => {
       document.removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("scroll", invalidateRect, true);
+      window.removeEventListener("resize", invalidateRect);
       if (frame) cancelAnimationFrame(frame);
       release();
     };

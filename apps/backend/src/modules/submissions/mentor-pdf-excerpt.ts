@@ -9,7 +9,7 @@ const { inflateSync } = require('node:zlib');
 (async () => {
   const source = await PDFDocument.load(new Uint8Array(workerData.bytes), { ignoreEncryption:false, updateMetadata:false, throwOnInvalidObject:true });
   const pages = workerData.pages, count = source.getPageCount();
-  if (!pages.length || pages.length > 100 || pages.some(page => !Number.isInteger(page) || page < 1 || page > count)) throw Error('Selected pages are outside the compiled PDF.');
+  if (!pages.length || pages.length > 100 || pages.some(page => !Number.isInteger(page) || page < 1 || page > count)) throw Error('Selected pages are outside the compiled PDF (1–' + count + ').');
   const operators = new Set(('q Q cm w J j M d ri i gs m l c v y h re S s f F f* B B* b b* n W W* BT ET Tc Tw Tz TL Tf Tr Ts Td TD Tm T* Tj TJ '+"'"+' " d0 d1 CS cs SC SCN sc scn G g RG rg K k sh Do MP DP BMC BDC EMC BX EX').split(' '));
   const denied = new Set(['Metadata','PieceInfo','Annots','AA','A','JS','JavaScript','OpenAction','AdditionalActions','Names','Outlines','EmbeddedFiles','EF','AF','Filespec','StructTreeRoot','StructParent','StructParents','ActualText','Alt','Thumb','B','PresSteps','OC']);
   // Retain only supported rendering fields. Unknown application dictionaries can carry hidden text.

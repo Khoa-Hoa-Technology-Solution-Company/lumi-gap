@@ -48,6 +48,7 @@ type VerifyScreenState =
   | "ERROR_USED"
   | "ERROR_ACCOUNT_UNAVAILABLE"
   | "SESSION_MISMATCH"
+  | "ERROR_LOGIN_REQUIRED"
   | "ERROR_NETWORK";
 
 interface VerifyLocationState {
@@ -192,7 +193,7 @@ export function VerifyEmailPage() {
           }
         }
 
-        if (meResult.user.emailVerifiedAt) {
+        if (meResult.user.emailVerifiedAt && !meResult.user.requiresEmailReverification) {
           setScreenState("VERIFIED");
           if (options.autoRedirectOnVerified) {
             navigateAfterVerification(meResult.user);
@@ -259,6 +260,7 @@ export function VerifyEmailPage() {
       }
 
       setScreenState("VERIFIED");
+      for (const key of ["academic-profile", "academic-profiles", "academic-support", "mentor-workspace", "project-invitations", "reviews"]) void queryClient.invalidateQueries({ queryKey: [key] });
       if (useAuthStore.getState().tokens?.accessToken) {
         await syncServerVerificationState({ autoRedirectOnVerified: false });
       }
@@ -276,6 +278,8 @@ export function VerifyEmailPage() {
       } else if (code === "EMAIL_VERIFICATION_USED") {
         setCapturedToken("");
         setScreenState("ERROR_USED");
+      } else if (code === "EMAIL_VERIFICATION_LOGIN_REQUIRED") {
+        setScreenState("ERROR_LOGIN_REQUIRED");
       } else if (code === "ACCOUNT_UNAVAILABLE" || status === 403) {
         setCapturedToken("");
         setScreenState("ERROR_ACCOUNT_UNAVAILABLE");
@@ -386,7 +390,7 @@ export function VerifyEmailPage() {
 
   const handleContinueAfterVerify = () => {
     const liveUser = useAuthStore.getState().user;
-    if (useAuthStore.getState().tokens?.accessToken && liveUser?.emailVerifiedAt) {
+    if (useAuthStore.getState().tokens?.accessToken && liveUser?.emailVerifiedAt && !liveUser.requiresEmailReverification) {
       navigateAfterVerification(liveUser);
       return;
     }
@@ -508,6 +512,16 @@ export function VerifyEmailPage() {
             : "If you already verified your email earlier, check your verification status or sign in to LumiGap.",
           isAlert: false,
         };
+      case "ERROR_LOGIN_REQUIRED":
+        return {
+          tone: "warning" as const,
+          icon: <ShieldAlert className="h-6 w-6 text-amber-600" aria-hidden="true" />,
+          heading: isVi ? "Xác nhận tài khoản Google trước" : "Confirm your Google account first",
+          description: isVi
+            ? "Đăng nhập Google trên trình duyệt này, rồi mở lại liên kết xác minh trong email. Nếu bạn không khởi tạo tài khoản này, hãy đặt lại mật khẩu để khôi phục quyền kiểm soát."
+            : "Sign in with Google in this browser, then reopen the verification email link. If you did not start this registration, reset the password to recover control.",
+          isAlert: true,
+        };
       case "ERROR_ACCOUNT_UNAVAILABLE":
         return {
           tone: "danger" as const,
@@ -585,7 +599,7 @@ export function VerifyEmailPage() {
             : "bg-primary/10 border-primary/20";
 
   const showResendControls =
-    !["CONFIRM_TOKEN", "VERIFYING", "VERIFIED", "SESSION_MISMATCH", "ERROR_ACCOUNT_UNAVAILABLE"].includes(screenState);
+    !["CONFIRM_TOKEN", "VERIFYING", "VERIFIED", "SESSION_MISMATCH", "ERROR_ACCOUNT_UNAVAILABLE", "ERROR_LOGIN_REQUIRED"].includes(screenState);
 
   return (
     <main
@@ -821,6 +835,10 @@ export function VerifyEmailPage() {
           )}
 
           {/* Session Mismatch CTA */}
+          {screenState === "ERROR_LOGIN_REQUIRED" && <div className="flex flex-wrap gap-3">
+            <Button asChild><Link to="/login">{isVi ? "Đăng nhập Google" : "Sign in with Google"}</Link></Button>
+            <Button asChild variant="outline"><Link to="/forgot-password">{isVi ? "Đặt lại mật khẩu" : "Reset password"}</Link></Button>
+          </div>}
           {screenState === "SESSION_MISMATCH" && (
             <Button
               type="button"

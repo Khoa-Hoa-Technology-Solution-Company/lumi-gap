@@ -1,19 +1,18 @@
+import { InstitutionalEmailPanel } from "./institutional-email-panel";
 import { useEffect, useRef, useState, type FormEvent, type ComponentProps } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, Mail, ShieldCheck, UserCheck } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import type { AcademicProfile, PublicAcademicProfile, LecturerTrackingRequest, LecturerEvidenceType } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
-import { useInstitutionalEmailStatus, useRequestInstitutionalEmailChallenge, useVerifyInstitutionalEmail } from "../hooks/use-academic-profile";
+import { useInstitutionalEmailStatus } from "../hooks/use-academic-profile";
 import { enqueueLecturerDelivery } from "../services/lecturer-delivery";
 import { useLecturerDelivery } from "../hooks/use-lecturer-delivery";
 import { LegacyPositionVerificationPanel } from "./legacy-position-verification-panel";
 import { AcademicVerificationRow } from "./academic-verification-row";
-import { institutionalEmailIssue, lecturerVerificationError } from "../utils/lecturer-verification-form";
+import { confirmDiscardChanges } from "@/services/confirmation";
 import { LecturerEvidenceEntry, evidenceDraftIssue, newEvidenceDraft, type EvidenceDraft } from "./lecturer-evidence-entry";
 
 const EVIDENCE_GUIDANCE_ROWS = [
@@ -64,28 +63,26 @@ function LecturerForm({
   onDone,
   onQueued,
   onBusyChange,
+  onDirtyChange,
   onEditPosition,
   supplement,
 }: {
   profile: AcademicProfile | PublicAcademicProfile;
-  onDone: () => void;
+  onDone: () => Promise<boolean>;
   onQueued: () => void;
   onBusyChange: (busy: boolean) => void;
+  onDirtyChange: (dirty: boolean) => void;
   onEditPosition?: () => void;
   supplement?: LecturerTrackingRequest;
 }) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
   const identity = useInstitutionalEmailStatus();
-  const challenge = useRequestInstitutionalEmailChallenge();
-  const verify = useVerifyInstitutionalEmail();
 
   const [choice, setChoice] = useState<"EMAIL" | "MANUAL" | undefined>(() =>
     supplement?.verificationMethod === "MANUAL_INSTITUTIONAL_EVIDENCE" ? "MANUAL" : undefined,
   );
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
   const [sources, setSources] = useState<EvidenceDraft[]>(() =>
     supplement?.evidence.length
       ? supplement.evidence.map((source, index) => ({
@@ -105,19 +102,12 @@ function LecturerForm({
       : [newEvidenceDraft("source-1")],
   );
   const nextSource = useRef(sources.length + 1);
+  const initialSources = useRef(sources);
+  const dirty = sources.some(source => Boolean(source.file)) || JSON.stringify(sources) !== JSON.stringify(initialSources.current);
+  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   const sending = useRef(false);
   const userId = useAuthStore((state) => state.user?.id);
   const [submitting, setSubmitting] = useState(false);
-  const [resendAt, setResendAt] = useState(0);
-  const [expiresAt, setExpiresAt] = useState(0);
-  const [now, setNow] = useState(Date.now);
-
-  useEffect(() => {
-    if (!sent && !resendAt) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [sent, resendAt]);
-
   useEffect(() => {
     onBusyChange(submitting);
     return () => onBusyChange(false);
@@ -128,11 +118,9 @@ function LecturerForm({
   const recognized = status?.verified && status.institutionId === profile.affiliation.institutionId;
   const manual = choice === "MANUAL";
   const ready = recognized || manual;
-  const busy = challenge.isPending || verify.isPending || submitting;
+  const busy = emailBusy || submitting;
   const draftLocked = busy;
-  const emailIssue = institutionalEmailIssue(email, status);
   const institutionName = profile.affiliation.institutionName || t("your institution");
-  const localize = (key: string) => t(key, { institution: institutionName });
   const claimReady = Boolean(profile.affiliation.institutionId && profile.positionTitle);
   const evidenceComplete = sources.length > 0 && sources.every((source) => !evidenceDraftIssue(source));
   const canSubmit = !busy && ready && evidenceComplete && Boolean(status?.accountEmailVerified) && !identity.isLoading && !identity.isError && claimReady;
@@ -140,37 +128,6 @@ function LecturerForm({
   function chooseEmailPath() {
     setError("");
     setChoice("EMAIL");
-  }
-
-  async function sendCode() {
-    setError("");
-    if (draftLocked || identity.isLoading || identity.isError || !status?.accountEmailVerified) return;
-    if (emailIssue) return setError(localize(emailIssue));
-    try {
-      const result = await challenge.mutateAsync(email.trim());
-      if (result.alreadyVerified) {
-        await identity.refetch();
-      } else {
-        setSent(true);
-        setCode("");
-        setNow(Date.now());
-        setExpiresAt(Date.parse(result.expiresAt ?? ""));
-        setResendAt(Date.parse(result.resendAt ?? "") || Date.now() + 60000);
-      }
-    } catch (failure) {
-      setError(localize(lecturerVerificationError(failure, "Could not send verification code.", "email")));
-    }
-  }
-
-  async function confirmCode() {
-    setError("");
-    if (draftLocked || !sent || code.length !== 6 || (expiresAt && expiresAt <= now)) return;
-    try {
-      await verify.mutateAsync({ code, email: email.trim().toLowerCase() });
-      setCode("");
-    } catch (failure) {
-      setError(localize(lecturerVerificationError(failure, "Could not verify this code.", "code")));
-    }
   }
 
   async function submit(e: FormEvent) {
@@ -212,7 +169,11 @@ function LecturerForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4" onKeyDown={event => {
+      // Enter in a text field must not commit private evidence while the user is still editing.
+      if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement
+        && !["submit", "button", "checkbox", "radio"].includes(event.target.type)) event.preventDefault();
+    }}>
       {supplement && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
           <p className="font-medium">{t("Admin feedback")}</p>
@@ -237,9 +198,8 @@ function LecturerForm({
               variant="link"
               disabled={draftLocked}
               className="h-auto p-0 text-xs"
-              onClick={() => {
-                onDone();
-                onEditPosition();
+              onClick={async () => {
+                if (await onDone()) onEditPosition();
               }}
             >
               {t("Edit details")}
@@ -332,91 +292,7 @@ function LecturerForm({
                   </Button>
                 </div>
 
-                {choice === "EMAIL" && (
-                  <div className="space-y-2 rounded-md bg-muted/50 p-3">
-                    <Label htmlFor="lecturer-work-email">{t("Institutional email")}</Label>
-                    <Input
-                      id="lecturer-work-email"
-                      type="email"
-                      autoComplete="email"
-                      disabled={draftLocked}
-                      aria-invalid={Boolean(email.trim() && emailIssue)}
-                      aria-describedby="lecturer-email-help lecturer-email-issue"
-                      value={email}
-                      maxLength={320}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        setSent(false);
-                        setCode("");
-                        setError("");
-                      }}
-                    />
-                    <p id="lecturer-email-help" className="text-xs text-muted-foreground">
-                      {localize("Use an email issued by {{institution}}.")}
-                      {Boolean(status?.approvedEmailDomains?.length) &&
-                        ` (${status!.approvedEmailDomains!.map((item) => `@${item.domain}`).join(", ")})`}{" "}
-                      {t("Your LumiGap login email stays the same.")}
-                    </p>
-                    <p id="lecturer-email-issue" className="text-xs text-destructive" aria-live="polite">
-                      {email.trim() && emailIssue
-                        ? localize(emailIssue)
-                        : status?.approvedEmailDomains?.length === 0
-                          ? localize("Email verification is not configured for this institution. Use manual verification or contact support.")
-                          : null}
-                    </p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        Boolean(emailIssue) ||
-                        draftLocked ||
-                        now < resendAt ||
-                        !status?.accountEmailVerified ||
-                        identity.isLoading ||
-                        identity.isError
-                      }
-                      onClick={() => void sendCode()}
-                    >
-                      {t(challenge.isPending ? "Sending verification code…" : sent ? "Resend code" : "Send verification code")}
-                      {sent && now < resendAt ? ` (${t("{{seconds}}s", { seconds: Math.ceil((resendAt - now) / 1000) })})` : ""}
-                    </Button>
-                    {sent && Boolean(expiresAt) && (
-                      <p role="status" className="text-xs text-muted-foreground">
-                        {t(expiresAt <= now ? "This code has expired. Request a new code." : "Code expires in {{minutes}} minutes.", {
-                          minutes: Math.max(1, Math.ceil((expiresAt - now) / 60000)),
-                        })}
-                      </p>
-                    )}
-                    {sent && (
-                      <div className="flex items-end gap-2">
-                        <div className="flex-1 space-y-1">
-                          <Label htmlFor="lecturer-email-code">{t("Verification code")}</Label>
-                          <Input
-                            id="lecturer-email-code"
-                            disabled={draftLocked}
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            value={code}
-                            maxLength={6}
-                            onChange={(e) => {
-                              setCode(e.target.value.replace(/\D/g, ""));
-                              setError("");
-                            }}
-                          />
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={code.length !== 6 || draftLocked || Boolean(expiresAt && expiresAt <= now)}
-                          onClick={() => void confirmCode()}
-                        >
-                          {t("Verify email")}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                {choice === "EMAIL" && <InstitutionalEmailPanel requiredInstitutionId={profile.affiliation.institutionId} institutionName={profile.affiliation.institutionName} disabled={submitting} onBusyChange={setEmailBusy} />}
               </div>
             )}
 
@@ -512,8 +388,14 @@ function LecturerForm({
         </p>
       )}
 
+      {ready && !evidenceComplete && <ul className="space-y-1 text-xs leading-5 text-muted-foreground" aria-live="polite">
+        {sources.map((source, index) => {
+          const issue = evidenceDraftIssue(source);
+          return issue ? <li key={source.id}>{t("Evidence {{number}}", { number: index + 1 })}: {t(issue)}</li> : null;
+        })}
+      </ul>}
       <div className="flex items-center justify-end gap-2 border-t pt-3">
-        <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={onDone}>
+        <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={() => void onDone()}>
           {t("Cancel")}
         </Button>
         <Button type="submit" size="sm" disabled={!canSubmit}>
@@ -534,17 +416,22 @@ function LecturerPanel({ profile, editable, onEditPosition, open: controlledOpen
   const { t, language } = useI18n();
   const [localOpen, setLocalOpen] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
   const userId = useAuthStore((state) => state.user?.id);
   const delivery = useLecturerDelivery(userId);
   const open = controlledOpen ?? localOpen;
 
-  function setOpen(value: boolean) {
-    if (!value && formBusy) return;
+  async function setOpen(value: boolean) {
+    if (!value && formBusy) return false;
+    if (!value && formDirty && !await confirmDiscardChanges()) return false;
+    if (!value) setFormDirty(false);
     if (onOpenChange) onOpenChange(value);
     else setLocalOpen(value);
+    return true;
   }
   function queued() {
     setFormBusy(false);
+    setFormDirty(false);
     if (onOpenChange) onOpenChange(false);
     else setLocalOpen(false);
   }
@@ -602,8 +489,8 @@ function LecturerPanel({ profile, editable, onEditPosition, open: controlledOpen
         }
       />
 
-      <Dialog open={Boolean(open && editable && !verified && (raw !== "PENDING" || formBusy))} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl" data-no-i18n>
+      <Dialog open={Boolean(open && editable && !verified && (raw !== "PENDING" || formBusy))} onOpenChange={value => void setOpen(value)}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl" data-no-i18n onInteractOutside={event => event.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{t(supplement ? "Supplement evidence" : "Verify Lecturer Status")}</DialogTitle>
             <DialogDescription>
@@ -619,6 +506,7 @@ function LecturerPanel({ profile, editable, onEditPosition, open: controlledOpen
               onDone={() => setOpen(false)}
               onQueued={queued}
               onBusyChange={setFormBusy}
+              onDirtyChange={setFormDirty}
             />
           )}
         </DialogContent>

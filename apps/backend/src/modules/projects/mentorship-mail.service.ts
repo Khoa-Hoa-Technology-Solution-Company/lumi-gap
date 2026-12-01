@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { authMailService, buildBrandedMail, webOrigin } from "../auth/auth-mail.service.js";
-import type { MentorshipEmailPayload, MentorshipEvent } from "./mentorship-notifications.js";
+import { dispatchMentorshipNotifications, type MentorshipEmailPayload, type MentorshipEvent } from "./mentorship-notifications.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -32,7 +32,19 @@ const payloadSchema = z.object({
   projectTitle: z.string().max(100),
   actorName: z.string().max(200),
   requestId: z.string().uuid().optional(),
+  expiresAt: z.string().datetime().optional(),
 }).strict();
+
+function formatDeadline(iso: string, vi: boolean): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  if (vi) {
+    const dd = String(date.getDate()).padStart(2, "0");
+    const mm = String(date.getMonth() + 1).padStart(2, "0");
+    return `${dd}/${mm}/${date.getFullYear()}`;
+  }
+  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
 
 export function buildMentorshipMail(
   payload: MentorshipEmailPayload,
@@ -57,7 +69,7 @@ export function buildMentorshipMail(
     MENTORSHIP_OFFER_DECLINED: [`Update on your mentorship proposal for ${project}`, `Cập nhật đề nghị hướng dẫn ${project}`],
     MENTORSHIP_INFO_REQUESTED: [`${actor} requested clarification for ${project}`, `${actor} gửi yêu cầu làm rõ cho ${project}`],
     MENTORSHIP_TERMS_CHANGED: [`${actor} updated mentorship terms for ${project}`, `${actor} đề xuất điều chỉnh nội dung hướng dẫn ${project}`],
-    MENTORSHIP_CANCELLED: [`Mentorship invitation closed for ${project}`, `Lời mời hướng dẫn ${project} đã đóng`],
+    MENTORSHIP_CANCELLED: [`Mentorship invitation withdrawn for ${project}`, `Lời mời hướng dẫn ${project} đã được thu hồi`],
     MENTORSHIP_EXPIRED: [`Mentorship invitation expired for ${project}`, `Lời mời hướng dẫn ${project} đã hết hạn`],
     MENTORSHIP_ENDED: [`Research mentorship ended for ${project}`, `Đã kết thúc hướng dẫn nghiên cứu cho ${project}`],
   };
@@ -116,8 +128,8 @@ export function buildMentorshipMail(
       `${actor} đã đề xuất điều chỉnh nội dung hướng dẫn cho dự án “${project}”. Vui lòng xem phiên bản mới trước khi quyết định — quan hệ hướng dẫn chỉ được kích hoạt khi cả hai bên đồng thuận cùng một phiên bản.`,
     ],
     MENTORSHIP_CANCELLED: [
-      `The mentorship request for “${project}” is closed. Sign in to view the current status.`,
-      `Lời mời hướng dẫn cho dự án “${project}” đã đóng. Đăng nhập LumiGap để xem trạng thái hiện tại.`,
+      `${actor} withdrew the mentorship invitation for “${project}”. This invitation is no longer active and no response is needed.`,
+      `${actor} đã thu hồi lời mời hướng dẫn cho dự án “${project}”. Lời mời này không còn hiệu lực và bạn không cần phản hồi thêm.`,
     ],
     MENTORSHIP_EXPIRED: [
       `The pending mentorship request for “${project}” has expired.`,
@@ -139,6 +151,8 @@ export function buildMentorshipMail(
     url = emailUrls.projectSupport(payload.projectId, origin);
   } else if (payload.event.endsWith("_ACCEPTED")) {
     url = emailUrls.mentorshipActive(origin);
+  } else if (payload.event === "MENTORSHIP_CANCELLED") {
+    url = emailUrls.mentorshipHistory(origin, payload.projectId, payload.requestId);
   } else {
     url = emailUrls.mentorshipHistory(origin);
   }
@@ -151,7 +165,18 @@ export function buildMentorshipMail(
         ? (vi ? "Xem & phản hồi làm rõ" : "View & reply")
         : payload.event === "MENTORSHIP_TERMS_CHANGED"
           ? (vi ? "Xem nội dung cập nhật" : "Review updated details")
-          : (vi ? "Mở Hướng dẫn nghiên cứu" : "Open Research Mentoring");
+          : payload.event === "MENTORSHIP_CANCELLED"
+            ? (vi ? "Xem trạng thái lời mời" : "View invitation status")
+            : (vi ? "Mở Hướng dẫn nghiên cứu" : "Open Research Mentoring");
+
+  const deadlineText = payload.expiresAt && ["MENTORSHIP_REQUEST_RECEIVED", "MENTORSHIP_TERMS_CHANGED"].includes(payload.event)
+    ? formatDeadline(payload.expiresAt, vi)
+    : null;
+  const contextRows = [
+    { label: vi ? "Dự án" : "Project", value: project },
+    { label: vi ? "Người gửi" : "From", value: actor },
+    ...(deadlineText ? [{ label: vi ? "Hạn phản hồi" : "Response deadline", value: deadlineText }] : []),
+  ];
 
   return {
     subject,
@@ -162,10 +187,7 @@ export function buildMentorshipMail(
       subject,
       greeting: vi ? `Xin chào ${name},` : `Hi ${name},`,
       paragraphs: [messages[payload.event][index]],
-      contextRows: [
-        { label: vi ? "Dự án" : "Project", value: project },
-        { label: vi ? "Liên quan" : "From", value: actor },
-      ],
+      contextRows,
       cta,
       url,
       footer: vi
@@ -174,6 +196,12 @@ export function buildMentorshipMail(
     }),
   };
 }
+
+const INVITATION_EVENTS = new Set<MentorshipEvent>([
+  "MENTORSHIP_REQUEST_RECEIVED",
+  "MENTORSHIP_OFFER_RECEIVED",
+  "MENTORSHIP_TERMS_CHANGED",
+]);
 
 export async function deliverMentorshipEmail(notificationId: string) {
   const db = getPrisma();
@@ -186,12 +214,19 @@ export async function deliverMentorshipEmail(notificationId: string) {
   ]);
   const parsed = payloadSchema.safeParse(notification.emailPayload);
 
+  const isInvitationEvent = parsed.success && INVITATION_EVENTS.has(parsed.data.event);
   // An outbox retry must not send an invitation that was withdrawn, expired, or accepted meanwhile.
-  if (parsed.success && ["MENTORSHIP_REQUEST_RECEIVED", "MENTORSHIP_OFFER_RECEIVED", "MENTORSHIP_TERMS_CHANGED"].includes(parsed.data.event)) {
+  if (isInvitationEvent) {
     const invitation = parsed.data.requestId
       ? await db.mentorshipRequest.findFirst({ where: { id: parsed.data.requestId, projectId: parsed.data.projectId } })
       : null;
     if (!invitation || invitation.status !== "PENDING" || (invitation.expiresAt && invitation.expiresAt <= new Date())) {
+      await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SKIPPED" } });
+      return;
+    }
+  } else if (parsed.success && parsed.data.event === "MENTORSHIP_CANCELLED" && parsed.data.requestId) {
+    const cancelled = await db.mentorshipRequest.findFirst({ where: { id: parsed.data.requestId, projectId: parsed.data.projectId } });
+    if (!cancelled || !["CANCELLED", "CANCELED_BY_PROJECT"].includes(cancelled.status)) {
       await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SKIPPED" } });
       return;
     }
@@ -221,14 +256,37 @@ export async function deliverMentorshipEmail(notificationId: string) {
   });
   if (!claim.count) return;
 
+  // Pre-SMTP race guard: re-verify invitation state after claiming SENDING so a concurrent withdrawal aborts before SMTP.
+  if (isInvitationEvent && parsed.data.requestId) {
+    const liveBeforeSend = await db.mentorshipRequest.findFirst({
+      where: { id: parsed.data.requestId, projectId: parsed.data.projectId },
+    });
+    if (!liveBeforeSend || liveBeforeSend.status !== "PENDING" || (liveBeforeSend.expiresAt && liveBeforeSend.expiresAt <= new Date())) {
+      await db.notification.update({
+        where: { id: notificationId },
+        data: { emailStatus: "SKIPPED", emailSentAt: null },
+      });
+      if (liveBeforeSend && ["CANCELLED", "CANCELED_BY_PROJECT"].includes(liveBeforeSend.status)) {
+        await db.notification.updateMany({
+          where: { eventKey: `MENTORSHIP_CANCELLED:${parsed.data.requestId}:${notification.userId}`, emailStatus: "PENDING" },
+          data: { emailStatus: "SKIPPED" },
+        });
+      }
+      return;
+    }
+  }
+
+  let deliveredOrUncertain = false;
   try {
     const delivered = await authMailService.sendMentorship(user.email, content.subject, content);
+    deliveredOrUncertain = Boolean(delivered);
     await db.notification.update({
       where: { id: notificationId },
       data: { emailStatus: delivered ? "SENT" : "SKIPPED", emailSentAt: delivered ? new Date() : null },
     });
   } catch (error) {
     const classification = classifySmtpFailure(error);
+    if (classification.outboxStatus === "UNCERTAIN") deliveredOrUncertain = true;
     await db.notification.update({
       where: { id: notificationId },
       data: { emailStatus: classification.outboxStatus },
@@ -238,5 +296,25 @@ export async function deliverMentorshipEmail(notificationId: string) {
       "Mentorship email delivery failed",
     );
     if (classification.retryable) throw error;
+  }
+
+  // Post-SMTP race guard: if the invitation was withdrawn while SMTP was in-flight and delivery succeeded or is uncertain,
+  // promote any skipped withdrawal notification for this recipient to PENDING so they receive the short withdrawal email.
+  if (deliveredOrUncertain && isInvitationEvent && parsed.data.requestId) {
+    const liveAfterSend = await db.mentorshipRequest.findFirst({
+      where: { id: parsed.data.requestId, projectId: parsed.data.projectId },
+    });
+    if (liveAfterSend && ["CANCELLED", "CANCELED_BY_PROJECT"].includes(liveAfterSend.status)) {
+      const promoted = await db.notification.updateMany({
+        where: {
+          eventKey: `MENTORSHIP_CANCELLED:${parsed.data.requestId}:${notification.userId}`,
+          emailStatus: "SKIPPED",
+        },
+        data: { emailStatus: "PENDING", dispatchedAt: null },
+      });
+      if (promoted.count > 0) {
+        await dispatchMentorshipNotifications();
+      }
+    }
   }
 }

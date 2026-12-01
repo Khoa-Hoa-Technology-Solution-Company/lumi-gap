@@ -14,13 +14,14 @@ export const researchContributionsQuerySchema = z.object({
   scopeKey: manuscriptContributionKey.optional(),
 }).strict();
 export const contributionFieldsSchema = z.object({
+  sourceRecord: z.object({ kind: z.enum(["PROJECT_ACTIVITY", "HUMAN_REVIEW", "MENTOR_FEEDBACK", "SYNTHESIS"]), id: z.string().uuid() }).strict().optional(),
   outcome: z.string().trim().max(5000).optional(), milestoneId: z.string().uuid().nullable().optional(),
   externalEvidence: z.array(z.object({ kind: z.enum(["LINK", "REPOSITORY", "COMMIT", "DATASET", "EXPERIMENT_REPORT"]), url: z.string().url().max(2000).refine(value => ["https:", "http:"].includes(new URL(value).protocol), "Use an HTTP(S) evidence link"), label: z.string().trim().min(1).max(240), version: z.string().trim().max(160).optional() }).strict()).max(20).optional(),
   title: z.string().trim().min(3).max(240), description: z.string().trim().min(20).max(5000),
   category: z.enum(contributionCategories).optional(),
   source: z.enum(["MANUAL", "WORKSPACE"]), workDate: z.string().datetime({ offset: true }),
   participants: z.array(z.object({ userId: z.string().uuid(), roles: z.array(z.enum(creditRoles)).max(14).refine(unique, "Duplicate roles"), participation: z.record(z.enum(creditRoles), z.enum(["LEAD", "EQUAL", "SUPPORTING", "UNSPECIFIED"])).optional() }).strict().refine(p => Object.keys(p.participation ?? {}).every(role => p.roles.includes(role as typeof creditRoles[number])), "Participation needs its declared CRediT role")).min(1).max(100).refine(p => unique(p.map(v => v.userId)), "Duplicate participants"),
-  evidence: z.string().trim().max(5000), evidenceRefs: z.array(z.union([workspaceLinkSchema.unwrap(), z.object({ kind: z.enum(["TASK", "SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION"]), id: z.string().uuid() }).strict()])).max(20),
+  evidence: z.string().trim().max(5000), evidenceRefs: z.array(z.union([workspaceLinkSchema.unwrap(), z.object({ kind: z.enum(["TASK", "SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY"]), id: z.string().uuid() }).strict()])).max(20),
 }).strict();
 export const createWorkContributionSchema = contributionFieldsSchema.extend({ clientKey: z.string().uuid() }).strict();
 export const editWorkContributionSchema = contributionFieldsSchema.extend({ expectedVersion: z.number().int().positive(), correctionReason: z.string().trim().min(10).max(1000) }).strict();

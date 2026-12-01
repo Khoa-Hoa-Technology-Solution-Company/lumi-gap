@@ -15,6 +15,7 @@ vi.mock("../../../config/env.js", async (importOriginal) => {
 });
 const redis = vi.hoisted(() => ({ set: vi.fn(), getdel: vi.fn() }));
 vi.mock("../../../infrastructure/redis.js", () => ({ redis }));
+vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn() } }));
 const authService = vi.hoisted(() => ({ googleLogin: vi.fn() }));
 vi.mock("../auth.service.js", () => ({ authService }));
 vi.mock("../../../infrastructure/mail/transactional-mail.js", () => ({ resolveLocaleFromAcceptLanguage: () => "vi" }));
@@ -24,6 +25,7 @@ import { isMobileOAuthRedirectUri } from "../../../config/env.js";
 import { GoogleStartQuerySchema } from "../dto/auth.schema.js";
 import { googleOidcService } from "../google-oidc.service.js";
 import { authController, googleLoginErrorCode } from "../auth.controller.js";
+import { googleOAuthCookieName } from "../google-oauth-browser-binding.js";
 
 const challenge = "c".repeat(43);
 const mobile = { redirectUri: "lumigap://auth/callback", codeChallenge: challenge };
@@ -105,12 +107,12 @@ describe("googleLoginErrorCode", () => {
   });
 });
 
-function callbackRequest(query: Record<string, string>): Request {
-  return { query, get: () => undefined, ip: "127.0.0.1" } as unknown as Request;
+function callbackRequest(query: Record<string, string>, cookie?: string): Request {
+  return { query, get: (name: string) => name === "cookie" ? cookie : undefined, ip: "127.0.0.1" } as unknown as Request;
 }
 
 function captureRedirect() {
-  const res = { redirect: vi.fn() } as unknown as Response & { redirect: ReturnType<typeof vi.fn> };
+  const res = { redirect: vi.fn(), clearCookie: vi.fn() } as unknown as Response & { redirect: ReturnType<typeof vi.fn> };
   return res;
 }
 
@@ -166,17 +168,19 @@ describe("Google callback for a mobile sign-in", () => {
 
     await authController.googleCallback(callbackRequest({ code: "google-code", state: "s" }), res);
 
-    expect(res.redirect).toHaveBeenCalledWith("https://lumigap.io.vn/login?error=GoogleLoginFailed");
+    expect(res.redirect).toHaveBeenCalledWith("https://lumigap.io.vn/login?error=GOOGLE_OAUTH_FAILED");
   });
 
-  it("keeps the web callback unchanged", async () => {
+  it("keeps the web callback browser-bound without requiring a mobile verifier", async () => {
     vi.spyOn(googleOidcService, "consumeState").mockResolvedValue({ nonce: "n", codeVerifier: "v", returnOrigin: "https://lumigap.io.vn" });
     vi.spyOn(googleOidcService, "exchangeSaved").mockResolvedValue({ identity: {} as never, returnOrigin: "https://lumigap.io.vn" });
     authService.googleLogin.mockResolvedValue(authResult);
     redis.set.mockResolvedValue("OK");
     const res = captureRedirect();
 
-    await authController.googleCallback(callbackRequest({ code: "google-code", state: "s" }), res);
+    const webState = "s".repeat(43);
+    const cookie = `${googleOAuthCookieName(webState, false)}=${webState}`;
+    await authController.googleCallback(callbackRequest({ code: "google-code", state: webState }, cookie), res);
 
     const target = new URL(res.redirect.mock.calls[0]![0] as string);
     expect(target.origin + target.pathname).toBe("https://lumigap.io.vn/auth/oauth-callback");

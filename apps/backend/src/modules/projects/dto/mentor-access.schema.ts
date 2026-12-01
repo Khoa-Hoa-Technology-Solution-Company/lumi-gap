@@ -16,18 +16,88 @@ export const mentorResourceInboxSchema = z.object({
   category: z.enum(mentorResourceCategories).default("ALL"),
   sort: z.enum(mentorResourceSorts).default("newest"),
 }).strict();
+export const progressPeriodPresetSchema = z.enum(["SINCE_LAST", "7D", "14D", "30D", "CUSTOM"]);
+export const progressIncludedSectionsSchema = z.object({
+  metrics: z.boolean().default(true),
+  tasks: z.boolean().default(true),
+  milestones: z.boolean().default(true),
+  screening: z.boolean().default(true),
+  evidence: z.boolean().default(true),
+  gaps: z.boolean().default(true),
+  manuscripts: z.boolean().default(true),
+}).strict();
+export const progressEvidenceRefSchema = z.object({
+  kind: z.enum(["SHARE", "TASK", "MILESTONE", "GAP", "MANUSCRIPT", "PAPER"]),
+  id: z.string().trim().min(1).max(64),
+  label: z.string().trim().min(1).max(240),
+  shareId: z.string().uuid().optional(),
+}).strict();
+export const progressPeriodInputSchema = z.object({
+  preset: progressPeriodPresetSchema,
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+}).strict();
+export const progressMetricsQuerySchema = z.object({
+  preset: progressPeriodPresetSchema.default("SINCE_LAST"),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+  accessId: z.string().uuid().optional(),
+}).strict().superRefine((v, ctx) => {
+  if (v.preset === "CUSTOM" && (!v.from || !v.to)) ctx.addIssue({ code: "custom", message: "Custom period requires from and to timestamps." });
+  if (v.from && v.to && Date.parse(v.from) > Date.parse(v.to)) ctx.addIssue({ code: "custom", message: "Start timestamp must not be after end timestamp." });
+});
+export const mentorTaskProposalSchema = z.object({
+  title: z.string().trim().min(3).max(240),
+  expectedOutcome: z.string().trim().min(3).max(4000),
+  suggestedDueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  sourceFeedbackId: z.string().uuid().nullable().optional(),
+  evidenceSummary: z.string().trim().max(1000).optional(),
+}).strict();
 export const mentorGuidanceIntentSchema = z.object({
   type: z.enum(["QUESTION", "SUGGESTION", "CHECK_IN"]),
   title: z.string().trim().min(3).max(160),
   responseRequested: z.boolean(),
   recommendedPaperId: z.string().regex(/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24})$/i).optional(),
-  checkIn: z.object({ completed: z.string().trim().max(1000), difficulties: z.string().trim().max(1000), questions: z.string().trim().max(1000), nextSteps: z.string().trim().max(1000), agreedFrequency: z.string().trim().max(100).optional() }).strict().optional(),
+  checkIn: z.object({
+    completed: z.string().trim().max(1000),
+    difficulties: z.string().trim().max(1000),
+    questions: z.string().trim().max(1000),
+    nextSteps: z.string().trim().max(1000),
+    agreedFrequency: z.string().trim().max(100).optional(),
+    period: progressPeriodInputSchema.optional(),
+    includedSections: progressIncludedSectionsSchema.optional(),
+    evidenceRefs: z.array(progressEvidenceRefSchema).max(20).optional(),
+  }).strict().optional(),
+  taskProposal: mentorTaskProposalSchema.optional(),
 }).strict().superRefine((v, ctx) => {
   if (v.type === "CHECK_IN" && (!v.checkIn || ![v.checkIn.completed, v.checkIn.difficulties, v.checkIn.questions, v.checkIn.nextSteps].some(Boolean))) ctx.addIssue({ code: "custom", message: "Describe the progress update." });
   if (v.type !== "CHECK_IN" && v.checkIn) ctx.addIssue({ code: "custom", message: "Progress fields require a check-in." });
   if (v.type === "QUESTION" && !v.responseRequested) ctx.addIssue({ code: "custom", message: "A question must request a response." });
   if (v.recommendedPaperId && v.type !== "SUGGESTION") ctx.addIssue({ code: "custom", message: "Recommend a paper as a suggestion." });
+  if (v.taskProposal && v.type !== "SUGGESTION") ctx.addIssue({ code: "custom", message: "Task proposals apply only to suggestions." });
 });
+export const acceptTaskProposalSchema = z.object({
+  expectedVersion: z.number().int().positive(),
+  clientKey: z.string().uuid(),
+  mode: z.enum(["CREATE", "LINK"]).default("CREATE"),
+  title: z.string().trim().min(1).max(240).optional(),
+  description: z.string().trim().max(10000).default(""),
+  assigneeId: z.string().uuid().nullable().optional(),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).default("MEDIUM"),
+  milestoneId: z.string().uuid().nullable().optional(),
+  existingTaskId: z.string().uuid().optional(),
+  response: z.string().trim().min(3).max(2000),
+}).strict().superRefine((v, ctx) => {
+  if (v.mode === "CREATE" && (!v.title || !v.title.trim())) ctx.addIssue({ code: "custom", message: "Task title is required." });
+  if (v.mode === "LINK" && !v.existingTaskId) ctx.addIssue({ code: "custom", message: "Existing task ID is required." });
+});
+export const reportTaskResultSchema = z.object({
+  taskId: z.string().uuid(),
+  summary: z.string().trim().min(3).max(4000),
+  evidenceShareId: z.string().uuid().nullable().optional(),
+  clientKey: z.string().uuid(),
+}).strict();
 export const mentorFeedbackSchema = z.object({ shareId: z.string().uuid().nullable().default(null), replyToId: z.string().uuid().nullable().default(null), kind: z.enum(["MESSAGE", "COMMENT", "SUGGESTION", "REVIEW"]), body: z.string().trim().min(1).max(5000), creditRoles: uniqueCreditRoles.default([]), clientKey: z.string().uuid(), guidance: mentorGuidanceIntentSchema.optional() }).strict().superRefine((v, ctx) => { if (v.guidance && (v.replyToId || v.kind !== "MESSAGE" || v.creditRoles.length)) ctx.addIssue({ code: "custom", message: "Start guidance as an unattributed message thread." }); });
 export const mentorFeedbackStatusSchema = z.object({ expectedVersion: z.number().int().positive(), status: z.enum(["ACCEPTED", "REJECTED", "RESOLVED"]), response: z.string().trim().min(3).max(2000), resultingRevisionRef: z.string().trim().max(120).nullable().optional() }).strict();
 export const mentorAgreementSchema = z.object({ creditRoles: uniqueCreditRoles.refine(roles => roles.length > 0, "Chọn ít nhất một vai trò đóng góp"), acknowledgement: z.string().trim().min(3).max(3000), note: z.string().trim().max(2000).default(""), clientKey: z.string().uuid() }).strict();

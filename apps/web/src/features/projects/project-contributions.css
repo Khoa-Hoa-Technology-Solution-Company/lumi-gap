@@ -118,6 +118,74 @@
 }
 
 .contribution-editor > .contribution-editor-fields { display: grid; gap: 1rem; min-width: 0; border: 0; border-radius: 0; padding: 0; }
+/* One shared declaration workspace: a fixed header/footer and one main scroll area. */
+.contribution-editor-dialog { display: flex !important; flex-direction: column; width: min(800px, calc(100vw - 32px)) !important; max-width: 800px !important; max-height: calc(100dvh - 32px); padding: 0 !important; gap: 0; overflow: hidden !important; border-radius: 16px; }
+.contribution-editor-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex: none; padding: 20px 24px 16px; border-bottom: 1px solid hsl(var(--border)); }
+.contribution-editor-header [data-radix-dialog-description], .contribution-editor-header p { margin-top: 6px; line-height: 1.55; max-width: 65ch; }
+.contribution-editor-dialog .contribution-editor { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: 0; }
+.contribution-editor-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 24px; }
+.contribution-editor-dialog .contribution-editor-fields { display: grid; gap: 24px; border: 0; border-radius: 0; padding: 0; align-content: start; }
+.contribution-editor-section { display: grid; gap: 16px; min-width: 0; }
+.contribution-editor-section + .contribution-editor-section { padding-top: 20px; border-top: 1px solid hsl(var(--border)); }
+.contribution-editor .contribution-editor-section h3 { font-size: 1rem; line-height: 1.5; font-weight: 650; }
+.contribution-editor-section label { display: grid; gap: 6px; min-width: 0; font-size: .875rem; font-weight: 500; }
+.contribution-editor-section > label > input, .contribution-editor-section > label > textarea { width: 100%; }
+.contribution-field-hint { color: hsl(var(--muted-foreground)); font-size: .8125rem; line-height: 1.6; font-weight: 400; }
+.contribution-work-meta { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr); align-items: start; gap: 24px; }
+.contribution-work-meta p { margin-top: 4px; font-size: .875rem; }
+.contribution-text-action { color: hsl(var(--primary)); text-align: left; font-size: .8125rem; text-decoration: underline; text-underline-offset: 3px; margin-top: 6px; }
+.contribution-selected-people { display: grid; gap: 16px; }
+.contribution-selected-people > li { display: grid; gap: 8px; min-width: 0; }
+.contribution-person-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: .875rem; }
+.contribution-person-heading > button, .contribution-unified-evidence > li > button { width: 36px; height: 36px; flex-shrink: 0; border-radius: 6px; color: hsl(var(--muted-foreground)); font-size: 1.25rem; }
+.contribution-person-heading > button:hover, .contribution-unified-evidence > li > button:hover { background: hsl(var(--muted)); color: hsl(var(--foreground)); }
+.contribution-person-heading > button:disabled, .contribution-unified-evidence > li > button:disabled { opacity: .35; cursor: not-allowed; }
+.contribution-role-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.contribution-role-chips > li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; font-size: .8125rem; line-height: 1.5; background: hsl(var(--muted)); overflow-wrap: anywhere; }
+.contribution-role-chips button { min-width: 24px; min-height: 24px; border-radius: 4px; }
+.contribution-compact-roles > button { margin-top: 4px; }
+.contribution-role-menu { display: grid; gap: 12px; padding-top: 12px; }
+.contribution-role-menu > input { width: 100%; }
+.contribution-role-choices { max-height: 240px; overflow-y: auto; }
+.contribution-role-choices > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; }
+.contribution-role-choices label { display: flex; align-items: flex-start; gap: 10px; flex: 1; cursor: pointer; }
+.contribution-role-choices label input { margin-top: 4px; }
+.contribution-role-choices label small { display: block; font-weight: 400; color: hsl(var(--muted-foreground)); font-size: .75rem; }
+.contribution-role-choices > div > button { flex-shrink: 0; width: 32px; height: 32px; border: 1px solid hsl(var(--border)); border-radius: 50%; color: hsl(var(--muted-foreground)); }
+.contribution-role-help { display: grid; gap: 8px; padding: 12px 0; font-size: .8125rem; line-height: 1.6; }
+.contribution-role-help a, .contribution-unified-evidence a { color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; }
+.contribution-add-person, .contribution-add-evidence { justify-self: start; }
+.contribution-person-picker { display: grid; gap: 12px; }
+.contribution-person-picker > div { max-height: 200px; overflow-y: auto; display: grid; }
+.contribution-person-picker button { min-height: 44px; padding: 8px 12px; text-align: left; font-size: .875rem; border-radius: 6px; }
+.contribution-person-picker button:hover { background: hsl(var(--muted)); }
+.contribution-role-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: .8125rem; color: hsl(var(--muted-foreground)); }
+.contribution-optional { font-size: .8125rem; }
+.contribution-optional summary { padding: 4px 0; color: hsl(var(--muted-foreground)); cursor: pointer; }
+.contribution-optional[open] { display: grid; gap: 16px; }
+.contribution-optional > label { margin-top: 12px; }
+.contribution-editor .contribution-evidence-composer { display: grid; gap: 16px; border: 0; border-left: 2px solid hsl(var(--border)); border-radius: 0; padding: 4px 0 4px 16px; }
+.contribution-evidence-composer .coord-artifact-picker { border: 0; padding: 0; }
+.contribution-unified-evidence { display: grid; gap: 12px; }
+.contribution-unified-evidence > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; min-width: 0; padding: 8px 0; }
+.contribution-unified-evidence > li > div { display: grid; gap: 4px; min-width: 0; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.contribution-unified-evidence strong { font-weight: 550; }
+.contribution-unified-evidence small { color: hsl(var(--muted-foreground)); font-size: .75rem; }
+.contribution-editor-error { display: grid; gap: 12px; font-size: .875rem; line-height: 1.6; }
+.contribution-editor-footer { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 24px; border-top: 1px solid hsl(var(--border)); background: hsl(var(--background)); }
+.contribution-editor-footer > div { display: flex; gap: 12px; }
+@media (max-width: 640px) {
+  .contribution-editor-dialog { width: calc(100vw - 16px) !important; max-height: calc(100dvh - 16px); border-radius: 12px; }
+  .contribution-editor-header { padding: 16px; }
+  .contribution-editor-scroll { padding: 16px; }
+  .contribution-editor-dialog .contribution-editor-fields { padding: 0; gap: 20px; }
+  .contribution-work-meta { grid-template-columns: 1fr; gap: 16px; }
+  .contribution-editor-footer { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
+  .contribution-editor-footer > div { display: contents; }
+  .contribution-editor-footer button { min-height: 44px; white-space: normal; height: auto; }
+  .contribution-editor-footer button[value=send] { grid-column: 1 / -1; }
+  .contribution-role-choices > div > button, .contribution-role-chips button, .contribution-person-heading > button, .contribution-unified-evidence > li > button { min-width: 40px; min-height: 40px; }
+}
 .contribution-editor .coord-form-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
 .contribution-editor .coord-form-pair > label, .contribution-external-evidence > label { display: grid; gap: .4rem; min-width: 0; font-size: .9375rem; }
 .contribution-external-evidence summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
@@ -170,3 +238,7 @@
 .research-contribution-statement a { display:block; margin-top:12px; }
 .research-contribution-panel :is(button,a):focus-visible, .research-contribution-secondary button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:3px; }
 @media(max-width:700px) { .research-contribution-profiles { grid-template-columns:minmax(0,1fr); gap:20px; } .research-contribution-record footer a { min-height:44px; display:inline-flex; align-items:center; } }
+.contribution-overview-links { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+.contribution-overview-links a { color: hsl(var(--foreground)); font-size: .875rem; text-decoration: underline; text-underline-offset: .25rem; }
+.contribution-overview-links strong { color: hsl(var(--primary)); margin-right: .25rem; }
+.research-contribution-statement pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }

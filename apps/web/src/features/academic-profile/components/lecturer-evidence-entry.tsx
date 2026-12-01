@@ -37,6 +37,7 @@ export function LecturerEvidenceEntry({ value, index, disabled, removable, onCha
 }) {
   const { t } = useI18n(), custom = value.type === "OTHER_INSTITUTION_SOURCE";
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [explanationOpen, setExplanationOpen] = useState(Boolean(value.additionalExplanation));
   const id = index === 0 ? "lecturer-primary-evidence" : `lecturer-evidence-${value.id}`;
   const label = index === 0 ? "Official institution source" : "Additional institution evidence";
   const fileIssue = value.file && evidenceDraftIssue({ ...value, customEvidenceName: custom ? "valid" : "" });
@@ -61,7 +62,7 @@ export function LecturerEvidenceEntry({ value, index, disabled, removable, onCha
       <p className="text-xs leading-5 text-muted-foreground">{t("PDF, JPEG or PNG, up to 10 MB. Visible only to you and authorized administrators.")}</p>
       {fileIssue && <p role="alert" className="text-xs text-destructive">{t(fileIssue)}</p>}
     </div>}
-    <details open={Boolean(value.additionalExplanation)}><summary className="cursor-pointer text-xs text-muted-foreground">{t("Additional explanation (optional)")}</summary><textarea id={`${id}-explanation`} aria-label={t("Additional explanation (optional)")} className="mt-2 min-h-16 w-full rounded-md border bg-background p-2 text-sm" maxLength={1000} value={value.additionalExplanation} placeholder={t("Who issued it, its institution, and how it confirms your current position.")} onChange={e => onChange({ ...value, additionalExplanation: e.target.value })} /></details>
+    <details open={explanationOpen} onToggle={event => setExplanationOpen(event.currentTarget.open)}><summary className="cursor-pointer text-xs text-muted-foreground">{t("Additional explanation (optional)")}</summary><textarea id={`${id}-explanation`} aria-label={t("Additional explanation (optional)")} className="mt-2 min-h-16 w-full rounded-md border bg-background p-2 text-sm" maxLength={1000} value={value.additionalExplanation} placeholder={t("Who issued it, its institution, and how it confirms your current position.")} onChange={e => onChange({ ...value, additionalExplanation: e.target.value })} /></details>
     <Dialog open={previewOpen} onOpenChange={setPreviewOpen}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl" data-no-i18n><DialogHeader><DialogTitle className="break-all">{value.file?.name ?? value.retainedFileName}</DialogTitle><DialogDescription>{t("Review this evidence before submitting.")}</DialogDescription></DialogHeader>{value.file ? <EvidenceBlobPreview blob={value.file} name={value.file.name} /> : requestId && <SavedEvidencePreview requestId={requestId} sourceId={value.retainedSourceId} name={value.retainedFileName} />}</DialogContent></Dialog>
   </fieldset>;
 }

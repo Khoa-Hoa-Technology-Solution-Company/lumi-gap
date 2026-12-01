@@ -67,6 +67,18 @@ describe("notification targets after academic workflow merge", () => {
   });
 });
 
+describe("mentor guidance notification destinations", () => {
+  it("retains guidance references without exposing private email payloads", async () => {
+    mocks.db.notification.findMany.mockResolvedValue([{
+      id: notificationId, legacyMongoId: null, type: "MENTOR_GUIDANCE_UPDATED", role: null,
+      emailPayload: { accessId: requestId, feedbackId: profileId, privateNote: "Private guidance text" },
+    }]);
+    const rows = await notificationService.list(userId, "user");
+    expect(rows[0]).toMatchObject({ mentorAccessId: requestId, mentorFeedbackId: profileId });
+    expect(JSON.stringify(rows)).not.toMatch(/emailPayload|Private guidance text/);
+  });
+});
+
 describe("unregisterDeviceToken", () => {
   it("disables only the caller's active token", async () => {
     mocks.db.deviceToken.updateMany.mockResolvedValue({ count: 1 });

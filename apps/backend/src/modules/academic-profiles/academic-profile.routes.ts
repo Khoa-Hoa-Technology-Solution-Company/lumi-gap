@@ -1,4 +1,5 @@
-import { mountOrcidRecoveryRoutes } from "./orcid-recovery.routes.js";
+import { assessLecturerApproval } from "./lecturer-approval.policy.js";
+import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { mountOrcidOauthRoutes } from "./orcid-oauth.routes.js";
 import { Router } from "express";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
@@ -102,6 +103,7 @@ academicProfileRouter.get("/me/verification-status", requireVerifiedAuth, valida
 academicProfileRouter.get("/me/verification-requests/:requestId/evidence", requireVerifiedAuth, validate(VerificationDecisionParamsSchema, "params"), academicProfileController.ownVerificationEvidenceFile);
 academicProfileRouter.post("/me/verification-evidence", requireVerifiedAuth, evidenceUploadLimiter, uploadStagedVerificationEvidence, validate(EvidenceUploadSchema), academicProfileController.stageVerificationEvidence);
 academicProfileRouter.get("/me/institutional-email/status", requireVerifiedAuth, academicProfileController.institutionalEmailStatus);
+academicProfileRouter.delete("/me/institutional-email", requireVerifiedAuth, emailVerifyLimiter, academicProfileController.removeInstitutionalEmail);
 academicProfileRouter.post(
   "/me/institutional-email/challenge",
   requireVerifiedAuth,
@@ -127,7 +129,6 @@ academicProfileRouter.get("/:userId", optionalAuth, validate(PublicProfileParams
 
 export const academicProfileAdminRouter: Router = Router();
 academicProfileAdminRouter.use(requireAuth, requireSystemRole("ADMIN"));
-mountOrcidRecoveryRoutes(academicProfileRouter, academicProfileAdminRouter);
 academicProfileAdminRouter.get("/academic-verifications", validate(VerificationListQuerySchema, "query"), academicProfileController.listVerificationRequests);
 academicProfileAdminRouter.get(
   "/academic-verifications/:requestId",
@@ -151,3 +152,8 @@ academicProfileAdminRouter.post(
   validate(RevokeVerificationSchema),
   academicProfileController.revokeVerification,
 );
+
+academicProfileAdminRouter.post("/academic-verifications/:requestId/assessment", validate(VerificationDecisionParamsSchema, "params"), validate(VerificationDecisionSchema), async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ success: true, data: await assessLecturerApproval(getPrisma(), req.params.requestId as string, req.body, req.user!.sub) });
+});

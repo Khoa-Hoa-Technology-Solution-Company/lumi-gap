@@ -50,6 +50,11 @@ import { MentorComparisonDialog } from "@/features/projects/components/mentor-co
 import { ResearchNeedsPanel } from "@/features/projects/components/research-needs-panel";
 import { MentorDiscoveryToolbar } from "@/features/projects/components/mentor-discovery-toolbar";
 import { MentorCandidateCard } from "@/features/projects/components/mentor-candidate-card";
+import {
+  MentorCapacityOverviewCard,
+  PendingInvitationCard,
+  WithdrawInvitationDialog,
+} from "@/features/projects/components/mentor-invitation-lifecycle";
 import "@/features/projects/mentor-discovery.css";
 import "./academic-support.css";
 import { legacyAcademicSupportDestination, mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
@@ -295,70 +300,70 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
         );
       })}
     </nav><div className="academic-support-links"><Link to="/reviews">{t("Academic Reviews")}<ArrowUpRight size={14} aria-hidden="true" /></Link><Link to="/projects">{t("Your projects")}<ArrowUpRight size={14} aria-hidden="true" /></Link></div></aside>}
-    <div className="academic-support-content">
-    {invitationProjectId && requestId && <section className="space-y-3" aria-label={t("Research mentorship invitation")}>
-      <h2 className="text-base font-semibold">{t("Research mentorship invitation")}</h2>
-      {linkedInvitation.isLoading ? <p role="status">{t("Loading…")}</p> : linkedInvitation.isError ? <div role="alert" className="space-y-2"><p>{t(mentorshipError(linkedInvitation.error))}</p><Button variant="outline" size="sm" onClick={() => void linkedInvitation.refetch()}>{t("Try again")}</Button></div> : linkedInvitation.data && <MentorshipList items={[linkedInvitation.data]} onOpen={openProject} />}
-    </section>}
-    {view === "discover" ? <section className="space-y-4" aria-label={t("Find teams to mentor")}><div className="academic-section-heading flex flex-wrap items-start justify-between gap-3"><div><h2>{language === "vi" ? "Khám phá nhóm" : t("Find teams to mentor")}</h2><p>{language === "vi" ? "Các nhóm được ưu tiên hiển thị dựa trên lĩnh vực nghiên cứu, mối quan tâm và thông tin chuyên môn trong hồ sơ học thuật của bạn." : "Research teams are prioritized using the research fields, interests, and expertise in your Academic Profile."}</p></div>{embedded && lecturer && <Button asChild size="sm" variant="outline" className="gap-1.5"><Link to="/mentor-workspace?view=outgoing"><Send size={14} aria-hidden="true" /><span>{language === "vi" ? "Đề nghị đã gửi" : t(tabLabels.outgoing)}</span>{pendingOfferCount > 0 && <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 text-[11px] font-semibold tabular-nums text-primary">{pendingOfferCount}</span>}</Link></Button>}</div>
-      {pref.data?.acceptingMentorships && !(pref.data.supportTypes?.length) ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.04] px-3.5 py-2.5 text-xs">
-          <p className="text-foreground/90">
-            {language === "vi"
-              ? "Bổ sung phạm vi hướng dẫn để các nhóm nghiên cứu hiểu rõ những nội dung thầy/cô có thể hỗ trợ."
-              : "Add your preferred mentoring support scope so research teams clearly understand how you can guide them."}
-          </p>
-          <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 text-xs" onClick={() => setSettingsOpen(true)}>
-            {language === "vi" ? "Cập nhật phạm vi hướng dẫn" : "Update mentoring scope"}
-          </Button>
-        </div>
-      ) : null}
-      {pref.isLoading ? <p role="status">{t("Loading…")}</p> : pref.isError ? <div role="alert" className="space-y-2"><p>{t("Unable to load mentoring preferences.")}</p><Button variant="outline" onClick={() => void pref.refetch()}>{t("Try again")}</Button></div> : !pref.data?.acceptingMentorships ? <div className="space-y-3 rounded-xl border bg-muted/30 p-5"><p className="text-sm">{t(pref.data?.canEnable ? "Enable mentoring availability below to discover teams and receive invitations." : "Lecturer verification is required before accepting official mentorships.")}</p><Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setSettingsOpen(true)}><Settings2 size={14} aria-hidden="true" /><span>{t("Mentoring availability")}</span></Button></div> : <>
-      <div className="mentor-search-controls"><div className="mentor-search-input"><Search size={18} aria-hidden="true" /><Input aria-label={t("Search mentor opportunities")} placeholder={t("Search by project or topic")} value={search} maxLength={160} onChange={e => { setSearch(e.target.value); setOpportunityPage(1); }} />{search && <Button size="icon" variant="ghost" aria-label={t("Clear search")} onClick={() => { setSearch(""); setOpportunityPage(1); }}><X size={16} aria-hidden="true" /></Button>}</div><Button variant="outline" aria-expanded={showArea} aria-controls="team-area-filter" onClick={() => setShowArea(value => !value)}><SlidersHorizontal size={16} aria-hidden="true" />{t("Research Area")}{area && <span className="mentor-filter-count">1</span>}</Button></div>
-      <div id="team-area-filter" hidden={!showArea} className="team-area-filter"><label htmlFor="team-area-input">{t("Filter by research area")}</label><Input id="team-area-input" placeholder={t("For example: Artificial Intelligence")} value={area} maxLength={120} onChange={e => { setArea(e.target.value); setOpportunityPage(1); }} /></div>
-      <div className="team-results-summary" role="status" aria-live="polite"><span>{opportunities.isFetching ? t("Finding teams…") : opportunities.isSuccess ? `${opportunities.data.meta.total} ${language === "vi" ? "nhóm đang tìm người hướng dẫn" : t("teams seeking guidance")}` : ""}</span>{(search || area) ? <Button variant="ghost" size="sm" onClick={clearFilters}><X size={14} aria-hidden="true" />{t("Clear filters")}</Button> : null}</div>
-      {opportunities.isLoading && <div aria-label={t("Loading…")} className="space-y-3"><Skeleton className="h-48 w-full rounded-xl" /><Skeleton className="h-48 w-full rounded-xl" /></div>}{opportunities.isError && <div role="alert" className="academic-empty"><p>{t(mentorshipError(opportunities.error))}</p><Button variant="outline" size="sm" onClick={() => void opportunities.refetch()}>{t("Try again")}</Button></div>}
-      {opportunities.isSuccess && !opportunities.isFetching && !opportunities.data.items.length && <div className="academic-empty"><Search size={24} aria-hidden="true" /><p>{t(q || deferredArea ? "No teams match these filters. Try another topic or clear the filters." : "No projects are seeking mentors right now.")}</p>{(search || area) && <Button variant="outline" size="sm" onClick={clearFilters}>{t("Clear filters")}</Button>}</div>}
-      <div className="team-opportunities" aria-busy={opportunities.isFetching}>{!opportunities.isError && opportunities.data?.items.map(p => <Opportunity key={p.id} preview={p} alreadyOffered={pendingOfferProjectIds.has(p.id)} onViewDossier={() => setDossierProjectId(p.id)} onOffer={() => { if (p.hasProspectiveAccessPolicy) setProposalState({ project: p }); else setOfferProject(p); }} />)}</div><Pager meta={opportunities.data?.meta} onPage={setOpportunityPage} />
-    </> }</section> : view === "history" ? <MentorshipHistorySection lecturer={lecturer} /> : <section className="space-y-4" aria-label={t(tabLabels[view])}><div className="academic-section-heading"><div>{lecturer && !embedded && view === "incoming" && <p className="mb-1 text-xs font-medium text-muted-foreground">Lecturer Dashboard / Supervision Requests</p>}<h2>{lecturer && view === "incoming" ? (language === "vi" ? "Yêu cầu hướng dẫn mới" : t("Incoming Requests")) : t(tabLabels[view])}</h2>
-      {lecturer && <p>{t(view === "incoming" ? "Review the team's request before accepting a mentoring role." : view === "active" ? "Open a team to review its research and provide guidance." : view === "outgoing" ? "Follow the offers you have sent. Teams decide whether to accept." : "Review previous requests and completed mentorships.")}</p>}</div></div>
-      {lecturer && view === "outgoing" && <MyMentorshipApplications />}
-      {mine.isLoading ? (
-        <div role="status" aria-label={t("Loading…")} className="space-y-3">
-          <Skeleton className="h-32 w-full rounded-xl" />
-          <Skeleton className="h-32 w-full rounded-xl" />
-        </div>
-      ) : mine.isError ? <div role="alert" className="space-y-2"><p>{t("Unable to load mentorship requests.")}</p><Button variant="outline" size="sm" onClick={() => void mine.refetch()}>{t("Try again")}</Button></div> : <>
-        {mine.data && !mine.data.requests.length && !mine.data.relationships.length && !linkedInvitation.data && !(lecturer && view === "outgoing") ? (
-          <div className="academic-empty-card">
-            <span className="academic-empty-icon" aria-hidden="true">
-              <Inbox size={22} />
-            </span>
-            <h3 className="text-sm font-semibold text-foreground">
-              {view === "incoming"
-                ? (language === "vi" ? "Chưa có lời mời hướng dẫn mới" : "No incoming mentorship invitations")
-                : t(tabLabels[view])}
-            </h3>
-            <p className="max-w-md text-xs leading-5 text-muted-foreground">
-              {t(view === "incoming" ? "No incoming mentorship invitations. Teams can invite you from your profile when you are accepting new teams." : view === "outgoing" ? "No outgoing mentorship requests yet." : "No active mentorships yet. Accepted invitations and offers will appear here.")}
-            </p>
-            {lecturer && view === "incoming" ? (
-              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                {embedded ? (
-                  <Button asChild size="sm" className="gap-1.5">
-                    <Link to="/mentor-workspace?view=discover">
-                      <span>{t("mentorWorkspace.discovery")}</span>
-                      <ArrowUpRight size={14} aria-hidden="true" />
-                    </Link>
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        <MentoringItems items={listedItems} onOpen={openProject} directHistory={false} />
-            <Pager meta={mine.data && (mine.data.requestMeta.totalPages >= mine.data.relationshipMeta.totalPages ? mine.data.requestMeta : mine.data.relationshipMeta)} onPage={setPage} /></>}
+      <div className="academic-support-content">
+        {invitationProjectId && requestId && <section className="space-y-3" aria-label={t("Research mentorship invitation")}>
+          <h2 className="text-base font-semibold">{t("Research mentorship invitation")}</h2>
+          {linkedInvitation.isLoading ? <p role="status">{t("Loading…")}</p> : linkedInvitation.isError ? <div role="alert" className="space-y-2"><p>{t(mentorshipError(linkedInvitation.error))}</p><Button variant="outline" size="sm" onClick={() => void linkedInvitation.refetch()}>{t("Try again")}</Button></div> : linkedInvitation.data && <MentorshipList items={[linkedInvitation.data]} onOpen={openProject} />}
         </section>}
+        {view === "discover" ? <section className="space-y-4" aria-label={t("Find teams to mentor")}><div className="academic-section-heading flex flex-wrap items-start justify-between gap-3"><div><h2>{language === "vi" ? "Khám phá nhóm" : t("Find teams to mentor")}</h2><p>{language === "vi" ? "Các nhóm được ưu tiên hiển thị dựa trên lĩnh vực nghiên cứu, mối quan tâm và thông tin chuyên môn trong hồ sơ học thuật của bạn." : "Research teams are prioritized using the research fields, interests, and expertise in your Academic Profile."}</p></div>{embedded && lecturer && <Button asChild size="sm" variant="outline" className="gap-1.5"><Link to="/mentor-workspace?view=outgoing"><Send size={14} aria-hidden="true" /><span>{language === "vi" ? "Đề nghị đã gửi" : t(tabLabels.outgoing)}</span>{pendingOfferCount > 0 && <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 text-[11px] font-semibold tabular-nums text-primary">{pendingOfferCount}</span>}</Link></Button>}</div>
+          {pref.data?.acceptingMentorships && !(pref.data.supportTypes?.length) ? (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.04] px-3.5 py-2.5 text-xs">
+              <p className="text-foreground/90">
+                {language === "vi"
+                  ? "Bổ sung phạm vi hướng dẫn để các nhóm nghiên cứu hiểu rõ những nội dung thầy/cô có thể hỗ trợ."
+                  : "Add your preferred mentoring support scope so research teams clearly understand how you can guide them."}
+              </p>
+              <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 text-xs" onClick={() => setSettingsOpen(true)}>
+                {language === "vi" ? "Cập nhật phạm vi hướng dẫn" : "Update mentoring scope"}
+              </Button>
+            </div>
+          ) : null}
+          {pref.isLoading ? <p role="status">{t("Loading…")}</p> : pref.isError ? <div role="alert" className="space-y-2"><p>{t("Unable to load mentoring preferences.")}</p><Button variant="outline" onClick={() => void pref.refetch()}>{t("Try again")}</Button></div> : !pref.data?.acceptingMentorships ? <div className="space-y-3 rounded-xl border bg-muted/30 p-5"><p className="text-sm">{t(pref.data?.canEnable ? "Enable mentoring availability below to discover teams and receive invitations." : "Lecturer verification is required before accepting official mentorships.")}</p><Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setSettingsOpen(true)}><Settings2 size={14} aria-hidden="true" /><span>{t("Mentoring availability")}</span></Button></div> : <>
+            <div className="mentor-search-controls"><div className="mentor-search-input"><Search size={18} aria-hidden="true" /><Input aria-label={t("Search mentor opportunities")} placeholder={t("Search by project or topic")} value={search} maxLength={160} onChange={e => { setSearch(e.target.value); setOpportunityPage(1); }} />{search && <Button size="icon" variant="ghost" aria-label={t("Clear search")} onClick={() => { setSearch(""); setOpportunityPage(1); }}><X size={16} aria-hidden="true" /></Button>}</div><Button variant="outline" aria-expanded={showArea} aria-controls="team-area-filter" onClick={() => setShowArea(value => !value)}><SlidersHorizontal size={16} aria-hidden="true" />{t("Research Area")}{area && <span className="mentor-filter-count">1</span>}</Button></div>
+            <div id="team-area-filter" hidden={!showArea} className="team-area-filter"><label htmlFor="team-area-input">{t("Filter by research area")}</label><Input id="team-area-input" placeholder={t("For example: Artificial Intelligence")} value={area} maxLength={120} onChange={e => { setArea(e.target.value); setOpportunityPage(1); }} /></div>
+            <div className="team-results-summary" role="status" aria-live="polite"><span>{opportunities.isFetching ? t("Finding teams…") : opportunities.isSuccess ? `${opportunities.data.meta.total} ${language === "vi" ? "nhóm đang tìm người hướng dẫn" : t("teams seeking guidance")}` : ""}</span>{(search || area) ? <Button variant="ghost" size="sm" onClick={clearFilters}><X size={14} aria-hidden="true" />{t("Clear filters")}</Button> : null}</div>
+            {opportunities.isLoading && <div aria-label={t("Loading…")} className="space-y-3"><Skeleton className="h-48 w-full rounded-xl" /><Skeleton className="h-48 w-full rounded-xl" /></div>}{opportunities.isError && <div role="alert" className="academic-empty"><p>{t(mentorshipError(opportunities.error))}</p><Button variant="outline" size="sm" onClick={() => void opportunities.refetch()}>{t("Try again")}</Button></div>}
+            {opportunities.isSuccess && !opportunities.isFetching && !opportunities.data.items.length && <div className="academic-empty"><Search size={24} aria-hidden="true" /><p>{t(q || deferredArea ? "No teams match these filters. Try another topic or clear the filters." : "No projects are seeking mentors right now.")}</p>{(search || area) && <Button variant="outline" size="sm" onClick={clearFilters}>{t("Clear filters")}</Button>}</div>}
+            <div className="team-opportunities" aria-busy={opportunities.isFetching}>{!opportunities.isError && opportunities.data?.items.map(p => <Opportunity key={p.id} preview={p} alreadyOffered={pendingOfferProjectIds.has(p.id)} onViewDossier={() => setDossierProjectId(p.id)} onOffer={() => { if (p.hasProspectiveAccessPolicy) setProposalState({ project: p }); else setOfferProject(p); }} />)}</div><Pager meta={opportunities.data?.meta} onPage={setOpportunityPage} />
+          </>}</section> : view === "history" ? <MentorshipHistorySection lecturer={lecturer} /> : <section className="space-y-4" aria-label={t(tabLabels[view])}><div className="academic-section-heading"><div>{lecturer && !embedded && view === "incoming" && <p className="mb-1 text-xs font-medium text-muted-foreground">Lecturer Dashboard / Supervision Requests</p>}<h2>{lecturer && view === "incoming" ? (language === "vi" ? "Yêu cầu hướng dẫn mới" : t("Incoming Requests")) : t(tabLabels[view])}</h2>
+            {lecturer && <p>{t(view === "incoming" ? "Review the team's request before accepting a mentoring role." : view === "active" ? "Open a team to review its research and provide guidance." : view === "outgoing" ? "Follow the offers you have sent. Teams decide whether to accept." : "Review previous requests and completed mentorships.")}</p>}</div></div>
+            {lecturer && view === "outgoing" && <MyMentorshipApplications />}
+            {mine.isLoading ? (
+              <div role="status" aria-label={t("Loading…")} className="space-y-3">
+                <Skeleton className="h-32 w-full rounded-xl" />
+                <Skeleton className="h-32 w-full rounded-xl" />
+              </div>
+            ) : mine.isError ? <div role="alert" className="space-y-2"><p>{t("Unable to load mentorship requests.")}</p><Button variant="outline" size="sm" onClick={() => void mine.refetch()}>{t("Try again")}</Button></div> : <>
+              {mine.data && !mine.data.requests.length && !mine.data.relationships.length && !linkedInvitation.data && !(lecturer && view === "outgoing") ? (
+                <div className="academic-empty-card">
+                  <span className="academic-empty-icon" aria-hidden="true">
+                    <Inbox size={22} />
+                  </span>
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {view === "incoming"
+                      ? (language === "vi" ? "Chưa có lời mời hướng dẫn mới" : "No incoming mentorship invitations")
+                      : t(tabLabels[view])}
+                  </h3>
+                  <p className="max-w-md text-xs leading-5 text-muted-foreground">
+                    {t(view === "incoming" ? "No incoming mentorship invitations. Teams can invite you from your profile when you are accepting new teams." : view === "outgoing" ? "No outgoing mentorship requests yet." : "No active mentorships yet. Accepted invitations and offers will appear here.")}
+                  </p>
+                  {lecturer && view === "incoming" ? (
+                    <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                      {embedded ? (
+                        <Button asChild size="sm" className="gap-1.5">
+                          <Link to="/mentor-workspace?view=discover">
+                            <span>{t("mentorWorkspace.discovery")}</span>
+                            <ArrowUpRight size={14} aria-hidden="true" />
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              <MentoringItems items={listedItems} onOpen={openProject} directHistory={false} />
+              <Pager meta={mine.data && (mine.data.requestMeta.totalPages >= mine.data.relationshipMeta.totalPages ? mine.data.requestMeta : mine.data.relationshipMeta)} onPage={setPage} /></>}
+          </section>}
         {!lecturer && <ProjectMentorFinder onSelect={id => setParams(id ? { projectId: id } : {})} selected={projectId ?? ""} />}
         {projectId && <MentorProjectPanel key={projectId} projectId={projectId} />}
       </div></div>
@@ -461,7 +466,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
   const userId = useAuthStore(s => s.user?.id);
   const invitation = Boolean(mentor && !suggestion), direction = mentor ? "PROJECT_TO_LECTURER" : "LECTURER_TO_PROJECT";
   const positions = useQuery({ queryKey: ["academic-support", userId, "composer-positions", project.id], queryFn: () => academicSupportApi.list(project.id), enabled: invitation });
-  const allowedRoles: MentorRole[] = invitation && (positions.data?.counts.active ?? 0) >= 2 ? [] : ["UNASSIGNED"];
+  const allowedRoles: MentorRole[] = invitation && (positions.data?.capacity?.remaining ?? Math.max(0, 2 - (positions.data?.counts.active ?? 0))) <= 0 ? [] : ["UNASSIGNED"];
   const content = useInvitationContent(project.id, direction, !suggestion, allowedRoles, mentor?._id);
   const [editingBrief, setEditingBrief] = useState(false), [closing, setClosing] = useState(false);
   const [step, setStep] = useState<"compose" | "preview">("compose");
@@ -864,6 +869,7 @@ export function MentorshipList({
   const isVi = language === "vi";
   const userId = useAuthStore(s => s.user?.id);
   const [action, setAction] = useState<{ item: MentorshipItem; kind: "accept" | "decline" | "cancel" | "end" | "request-info"; open: boolean }>(), [note, setNote] = useState(""), [preview, setPreview] = useState<MentorshipItem>();
+  const [withdrawItem, setWithdrawItem] = useState<import("@trend/shared-types").MentorshipRequest | null>(null);
   const responseLock = useRef(false);
 
   const acceptRequest = action?.kind === "accept" && action.item.kind === "REQUEST" ? action.item : undefined;
@@ -958,6 +964,18 @@ export function MentorshipList({
         );
       }
 
+      if (variant === "pending" && item.kind === "REQUEST" && item.direction === "PROJECT_TO_LECTURER") {
+        return (
+          <li key={`${item.kind}-${item.id}`}>
+            <PendingInvitationCard
+              item={item}
+              onView={req => setPreview(req)}
+              onWithdraw={req => setWithdrawItem(req)}
+            />
+          </li>
+        );
+      }
+
       const isActiveCard = item.kind === "RELATIONSHIP" && item.status === "ACTIVE";
       const avatarStyle = isActiveCard
         ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/25 dark:text-emerald-300"
@@ -1025,13 +1043,12 @@ export function MentorshipList({
                     <Badge
                       key={conf.needId}
                       variant="outline"
-                      className={`h-5 px-2 text-[10.5px] font-normal ${
-                        conf.status === "CAN_SUPPORT"
+                      className={`h-5 px-2 text-[10.5px] font-normal ${conf.status === "CAN_SUPPORT"
                           ? "border-emerald-500/30 bg-emerald-500/8 text-emerald-700 dark:text-emerald-300"
                           : conf.status === "NEEDS_DISCUSSION"
                             ? "border-amber-500/30 bg-amber-500/8 text-amber-800 dark:text-amber-300"
                             : "border-border text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       {conf.title} · {conf.status === "CAN_SUPPORT" ? (isVi ? "Có thể hỗ trợ" : "Can support") : conf.status === "NEEDS_DISCUSSION" ? (isVi ? "Cần trao đổi" : "Discuss") : (isVi ? "Ngoài phạm vi" : "Outside scope")}
                     </Badge>
@@ -1476,9 +1493,16 @@ export function MentorshipList({
       <label className="space-y-1.5 text-sm"><span>{action?.kind === "request-info" ? "Nội dung cần sinh viên làm rõ (ít nhất 5 ký tự) *" : t("Optional note")}</span><textarea aria-label={t("Note")} className="min-h-20 w-full rounded-md border bg-background p-3 text-sm" value={note} maxLength={1000} disabled={response.isPending} placeholder={action?.kind === "request-info" ? "Ví dụ: Nhờ nhóm làm rõ thêm Research Abstract, cỡ mẫu hoặc phương pháp đánh giá..." : undefined} onChange={e => setNote(e.target.value)} /></label>{response.error && <p role="alert" className="text-sm text-destructive">{t(mentorshipError(response.error))}</p>}<Button disabled={response.isPending || !canConfirm} onClick={confirm}>{t("Confirm")}</Button>
     </DialogContent></Dialog>
     {preview?.kind === "REQUEST" && <MentorshipInvitationViewer projectId={preview.projectId} requestId={preview.id} currentProjectId={currentProjectId} onClose={() => setPreview(undefined)} />}
+    <WithdrawInvitationDialog
+      item={withdrawItem}
+      open={Boolean(withdrawItem)}
+      onOpenChange={open => { if (!open) setWithdrawItem(null); }}
+    />
 
   </>;
 }
+const DEFAULT_MENTOR_FILTERS: AcademicSearch = { availability: "accepting" };
+
 function MentorSearch({
   project,
   disabled,
@@ -1496,7 +1520,7 @@ function MentorSearch({
   onOpenSettings?: () => void;
   onOpenDossier?: () => void;
 }) {
-  const { t, language } = useI18n(), isVi = language === "vi", [filters, setFilters] = useState<AcademicSearch>({}), deferred = useDebouncedValue(filters, 300), [page, setPage] = useState(1), [selected, setSelected] = useState<AvailableMentor>();
+  const { t, language } = useI18n(), isVi = language === "vi", [filters, setFilters] = useState<AcademicSearch>(DEFAULT_MENTOR_FILTERS), deferred = useDebouncedValue(filters, 300), [page, setPage] = useState(1), [selected, setSelected] = useState<AvailableMentor>();
   const [inviteDraftMessage, setInviteDraftMessage] = useState<string | undefined>();
   const [pageSize, setPageSize] = useState(6);
   const [evidenceMentor, setEvidenceMentor] = useState<AvailableMentor>();
@@ -1524,7 +1548,9 @@ function MentorSearch({
   const change = (field: keyof AcademicSearch, value: string) => {
     setFilters(current => {
       const next = { ...current };
-      if (!value || (field === "availability" && value === "all")) {
+      if (field === "availability") {
+        next.availability = value === "all" ? "all" : "accepting";
+      } else if (!value) {
         delete next[field];
       } else {
         (next as Record<string, unknown>)[field] = value;
@@ -1533,17 +1559,18 @@ function MentorSearch({
     });
     setPage(1);
   };
-  const filterCount = [
+  const showingAllEligible = filters.availability === "all";
+  const secondaryFilterCount = [
     filters.area,
-    filters.availability === "accepting" ? filters.availability : undefined,
     filters.specialization,
     filters.interest,
     filters.technology,
     filters.institution,
     filters.position,
   ].filter(Boolean).length;
-  const filtered = Boolean(filters.q?.trim() || filterCount);
-  const clear = () => { setFilters({}); setPage(1); };
+  const hasSearchOrSecondaryFilters = Boolean(filters.q?.trim() || secondaryFilterCount);
+  const filtered = Boolean(hasSearchOrSecondaryFilters || showingAllEligible);
+  const clear = () => { setFilters(DEFAULT_MENTOR_FILTERS); setPage(1); };
 
   // Accumulate seen lecturer facets across searches so selecting a filter does not shrink available options.
   const [knownFacets, setKnownFacets] = useState<{
@@ -1641,11 +1668,13 @@ function MentorSearch({
           <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <div className="flex items-center gap-2 min-w-0">
               <h3 className="mentor-section-heading">
-                {filtered
+                {hasSearchOrSecondaryFilters
                   ? t("Search results")
-                  : search.data?.items.some(m => m.recommendation?.tier === "RECOMMENDED")
-                    ? (isVi ? "Giảng viên được đề xuất" : "Recommended Lecturers")
-                    : t("Lecturers for your project")}
+                  : showingAllEligible
+                    ? (isVi ? "Tất cả cố vấn đủ điều kiện" : "All eligible lecturers")
+                    : search.data?.items.some(m => m.recommendation?.tier === "RECOMMENDED")
+                      ? (isVi ? "Giảng viên được đề xuất" : "Recommended Lecturers")
+                      : t("Lecturers for your project")}
               </h3>
               {search.data && (
                 <span className="mentor-results-count tabular-nums">{search.data.meta.total}</span>
@@ -1730,9 +1759,30 @@ function MentorSearch({
           {search.data && !search.isError && !correctingPage && !search.data.items.length && (
             <div className="mentor-empty-state">
               <span className="mentor-empty-state-icon" aria-hidden="true"><Search size={20} /></span>
-              <h4 className="text-base font-semibold text-foreground">{t(filtered ? "No available Mentors match these filters." : "No lecturers are available right now.")}</h4>
-              <p className="max-w-md text-sm leading-6 text-muted-foreground">{t(filtered ? "Try a broader search or remove a filter." : "Lecturers appear here when they are verified and accepting new teams.")}</p>
-              {filtered && <Button variant="outline" size="sm" onClick={clear}>{t("Clear filters")}</Button>}
+              <h4 className="text-base font-semibold text-foreground">
+                {hasSearchOrSecondaryFilters
+                  ? t("No available Mentors match these filters.")
+                  : !showingAllEligible
+                    ? (isVi ? "Hiện chưa có giảng viên nào đang nhận lời mời mới." : "No lecturers are accepting new invitations right now.")
+                    : t("No lecturers are available right now.")}
+              </h4>
+              <p className="max-w-md text-sm leading-6 text-muted-foreground">
+                {hasSearchOrSecondaryFilters
+                  ? t("Try a broader search or remove a filter.")
+                  : !showingAllEligible
+                    ? (isVi
+                      ? "Bạn có thể xem tất cả giảng viên đủ điều kiện công khai để tham khảo, bao gồm cả người đã đủ chỉ tiêu."
+                      : "You can switch to all publicly eligible lecturers for reference, including those who have reached capacity.")
+                    : t("Lecturers appear here when they are verified and accepting new teams.")}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {!showingAllEligible && (
+                  <Button type="button" variant={hasSearchOrSecondaryFilters ? "outline" : "default"} size="sm" onClick={() => change("availability", "all")}>
+                    {isVi ? "Xem tất cả cố vấn đủ điều kiện" : "Show all eligible lecturers"}
+                  </Button>
+                )}
+                {filtered && <Button type="button" variant="outline" size="sm" onClick={clear}>{t("Clear filters")}</Button>}
+              </div>
             </div>
           )}
         </div>
@@ -1886,6 +1936,16 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
   const outgoingPendingCount = outgoingInvitations.length;
   const requestsTabCount = incomingActionCount + outgoingPendingCount + (data.canManage ? pendingSuggestionsCount : 0);
   const activeMentorsCount = list.data?.counts.active ?? activeRelationships.length;
+  const maxMentors = list.data?.policy?.maxActiveMentors ?? 2;
+  const capacity = list.data?.capacity ?? {
+    active: activeMentorsCount,
+    pendingOutgoing: outgoingPendingCount,
+    used: activeMentorsCount + outgoingPendingCount,
+    maximum: maxMentors,
+    remaining: Math.max(0, maxMentors - (activeMentorsCount + outgoingPendingCount)),
+    overCapacity: activeMentorsCount + outgoingPendingCount > maxMentors,
+  };
+  const capacityFull = capacity.remaining <= 0;
 
   const rawHistoryRequests = (historyList.data?.requests ?? list.data?.requests ?? []).filter(item => item.status !== "PENDING");
   const filteredHistoryRequests = rawHistoryRequests.filter(item => {
@@ -2022,11 +2082,29 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
 
     {initialMentorId && openInitialInvite && initialMentor.isError && <p role="alert">{t("supervisor.loadError")}</p>}
     {initialMentorId && openInitialInvite && data.canManage && initialMentor.data && (
-      <SupervisorInvitationForm
-        project={data.project}
-        mentor={{ _id: initialMentorId, fullName: initialMentor.data.displayName, avatarUrl: initialMentor.data.avatarUrl, institutionName: initialMentor.data.affiliation.institutionName, expertiseAreas: initialMentor.data.expertiseAreas }}
-        onClose={() => { setOpenInitialInvite(false); setParams(current => { const next = new URLSearchParams(current); next.delete("inviteMentor"); return next; }, { replace: true }); }}
-      />
+      initialMentor.data.supportAvailability.enabled &&
+        initialMentor.data.discoverability.allowCollaborationRequests &&
+        !initialMentor.data.portfolio?.mentoringActivity?.capacityReached &&
+        !capacityFull ? (
+        <SupervisorInvitationForm
+          project={data.project}
+          mentor={{ _id: initialMentorId, fullName: initialMentor.data.displayName, avatarUrl: initialMentor.data.avatarUrl, institutionName: initialMentor.data.affiliation.institutionName, expertiseAreas: initialMentor.data.expertiseAreas }}
+          onClose={() => { setOpenInitialInvite(false); setParams(current => { const next = new URLSearchParams(current); next.delete("inviteMentor"); return next; }, { replace: true }); }}
+        />
+      ) : (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-900 dark:text-amber-200">
+          <span>
+            {capacityFull
+              ? (isVi ? "Dự án đã dùng hết 2 suất hướng dẫn (đang hướng dẫn và lời mời đang chờ)." : "This project has used all 2 mentorship slots (active and pending).")
+              : initialMentor.data.portfolio?.mentoringActivity?.capacityReached
+                ? (isVi ? `${initialMentor.data.displayName} hiện đã đủ chỉ tiêu nhận hướng dẫn.` : `${initialMentor.data.displayName} has reached their mentoring capacity.`)
+                : (isVi ? `${initialMentor.data.displayName} hiện không mở tiếp nhận lời mời hướng dẫn mới.` : `${initialMentor.data.displayName} is not currently accepting new mentorship invitations.`)}
+          </span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => { setOpenInitialInvite(false); setParams(current => { const next = new URLSearchParams(current); next.delete("inviteMentor"); return next; }, { replace: true }); }}>
+            {t("Close")}
+          </Button>
+        </div>
+      )
     )}
     {suggestedMentor && <SupervisorInvitationForm project={data.project} mentor={suggestedMentor} onClose={() => setSuggestedMentor(undefined)} />}
     {planned && <ConsentComposer project={data.project} mentor={{ _id: planned.candidate.mentorUserId, fullName: planned.candidate.fullName }} planned={planned} onClose={() => setPlanned(undefined)} />}
@@ -2072,7 +2150,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
           key={projectId}
           project={data.project}
           canInvite={data.canManage}
-          disabled={unavailable}
+          disabled={unavailable || capacityFull}
           pendingSuggestedMentorIds={pendingSuggestedMentorIds}
           onSuggestionSubmitted={name => setRecentSuggestionNotice(name)}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -2083,6 +2161,13 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
 
     {/* TAB 2: Lời mời & đề nghị (Invitations & Proposals) */}
     <div role="tabpanel" id={`mentor-requests-panel-${projectId}`} aria-labelledby={`mentor-requests-tab-${projectId}`} hidden={activeTab !== "requests"} className="mentor-requests-panel space-y-4">
+      {activeTab === "requests" && !list.isLoading && !list.isError && data.accessRole === "TEAM" && (
+        <MentorCapacityOverviewCard
+          capacity={capacity}
+          canInvite={data.canManage && canFind}
+          onInviteClick={() => void changeTab("find")}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label={t("Invitations & Proposals")} className="mentor-subtabs">
           <button
@@ -2176,7 +2261,19 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
       {!list.isLoading && !list.isError && requestSubTab === "outgoing" && (
         <div className="space-y-3">
           {outgoingInvitations.length > 0 ? (
-            <MentorshipList items={outgoingInvitations} currentProjectId={projectId} variant="pending" showEmpty={false} />
+            <section className="space-y-3" aria-label={isVi ? "Lời mời đang chờ" : "Pending invitations"}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[15px] font-semibold text-foreground">
+                  {isVi ? "Lời mời đang chờ" : "Pending invitations"}
+                </h3>
+                <span className="text-[13px] tabular-nums text-muted-foreground">
+                  {isVi
+                    ? `${outgoingInvitations.length} giảng viên`
+                    : `${outgoingInvitations.length} ${outgoingInvitations.length === 1 ? "lecturer" : "lecturers"}`}
+                </span>
+              </div>
+              <MentorshipList items={outgoingInvitations} currentProjectId={projectId} variant="pending" showEmpty={false} />
+            </section>
           ) : (
             <div className="mentor-empty-state">
               <span className="mentor-empty-state-icon" aria-hidden="true"><Send size={20} /></span>
@@ -2189,7 +2286,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
                   : "Official invitations sent by your project owner that are awaiting a lecturer response appear here."}
               </p>
               {canFind && (
-                <Button type="button" size="sm" variant="outline" onClick={() => void changeTab("find")}>
+                <Button type="button" size="sm" variant="outline" disabled={capacityFull} onClick={() => void changeTab("find")}>
                   {t("Discover Lecturers")}
                 </Button>
               )}
@@ -2204,7 +2301,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
             pendingSuggestionsCount > 0 || (pendingSuggestionsQuery.data?.counts?.total ?? 0) > 0 ? (
               <OwnerMentorSuggestionsInbox
                 projectId={projectId}
-                disabled={unavailable}
+                disabled={unavailable || capacityFull}
                 onOpenPlan={() => setShowPlan(true)}
                 onInvite={setSuggestedMentor}
               />
@@ -2292,7 +2389,31 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
 
       {!list.isLoading && !list.isError && (
         <>
-          {activeRelationships.length === 0 ? (
+          {activeTab === "mentors" && (
+            <MentorCapacityOverviewCard
+              capacity={capacity}
+              canInvite={data.canManage && canFind}
+              onInviteClick={() => void changeTab("find")}
+            >
+              {outgoingInvitations.length > 0 ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[15px] font-semibold text-foreground">
+                      {isVi ? "Lời mời đang chờ" : "Pending invitations"}
+                    </h4>
+                    <span className="text-[13px] tabular-nums text-muted-foreground">
+                      {isVi
+                        ? `${outgoingInvitations.length} giảng viên`
+                        : `${outgoingInvitations.length} ${outgoingInvitations.length === 1 ? "lecturer" : "lecturers"}`}
+                    </span>
+                  </div>
+                  <MentorshipList items={outgoingInvitations} currentProjectId={projectId} variant="pending" showEmpty={false} />
+                </div>
+              ) : null}
+            </MentorCapacityOverviewCard>
+          )}
+
+          {activeRelationships.length === 0 && outgoingInvitations.length === 0 ? (
             <div className="mentor-empty-state">
               <span className="mentor-empty-state-icon" aria-hidden="true"><GraduationCap size={22} /></span>
               <h3 className="text-sm font-semibold text-foreground">
@@ -2305,7 +2426,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               </p>
               <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                 {canFind && (
-                  <Button type="button" size="sm" onClick={() => void changeTab("find")}>
+                  <Button type="button" size="sm" disabled={capacityFull} onClick={() => void changeTab("find")}>
                     {t("Discover Lecturers")}
                   </Button>
                 )}
@@ -2316,7 +2437,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
                 )}
               </div>
             </div>
-          ) : (
+          ) : activeRelationships.length > 0 ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -2338,7 +2459,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
                 } : undefined}
               />
             </div>
-          )}
+          ) : null}
 
           {activeRelationships.length > 0 && <MentorAccessWorkspace projectId={projectId} mode="guidance" embedded />}
 
