@@ -21,7 +21,9 @@ class RoutingEmbeddingProvider implements EmbeddingProvider {
   private async target(): Promise<EmbeddingProvider> {
     if (this.knowledgeGemini && await hasKnowledgeEmbeddingKeys()) return this.knowledgeGemini;
     const active = await refreshPlatformEmbedding();
-    if (!active) return this.gemini;
+    // Passage embeddings on Gemini go through their own routing (dedicated keys first, then shared keys apart from
+    // the corpus embedding key), even when no dedicated key exists.
+    if (!active) return this.knowledgeGemini ?? this.gemini;
     const key = `${active.id}:${active.version}`;
     if (this.connection?.key !== key) this.connection = { key, provider: new OpenAiEmbeddingProvider(active) };
     return this.connection.provider;

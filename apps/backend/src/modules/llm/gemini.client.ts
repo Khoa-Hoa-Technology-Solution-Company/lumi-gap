@@ -33,12 +33,7 @@ function clientFor(apiKey: string): GoogleGenAI {
 
 /** Runs a Gemini SDK call with the platform key pool, rotating to the next key when Gemini rejects one. */
 export function withGeminiKey<T>(call: (client: GoogleGenAI) => Promise<T>, purpose: ApiKeyPurpose = "GENERATE"): Promise<T> {
-  return withApiKey("GEMINI", (key) => {
-    if (purpose === "KNOWLEDGE_EMBED" && !key.id) {
-      throw new LlmQuotaError("No Knowledge embeddings key is available. Check Admin → API Keys.");
-    }
-    return call(clientFor(key.secret));
-  }, classifyGeminiKeyError, geminiRateLimitMs, purpose);
+  return withApiKey("GEMINI", (key) => call(clientFor(key.secret)), classifyGeminiKeyError, geminiRateLimitMs, purpose);
 }
 
 type GeminiModels = GoogleGenAI["models"];
@@ -77,6 +72,17 @@ export class LlmQuotaError extends AppError {
   constructor(message: string) {
     super(429, "LLM_QUOTA_EXHAUSTED", message);
     this.name = "LlmQuotaError";
+  }
+}
+
+/**
+ * Every Gemini key (pool and env) was rejected as expired or invalid: a server configuration problem that fails every
+ * call the same way until an admin fixes the keys. Batch workers stop on it instead of failing item after item.
+ */
+export class LlmKeysUnavailableError extends AppError {
+  constructor(message = "AI service is unavailable (every Gemini API key is expired or invalid). Check Admin → API Keys or GEMINI_API_KEY.") {
+    super(503, "SERVICE_UNAVAILABLE", message);
+    this.name = "LlmKeysUnavailableError";
   }
 }
 

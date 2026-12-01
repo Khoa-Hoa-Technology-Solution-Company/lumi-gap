@@ -40,8 +40,11 @@ function inUseIds(rows: Row[], now: number): Set<string> {
     const half = (parity: number) => shared.filter((_, index) => index % 2 === parity).find((row) => ready.includes(row));
     return (ready.find((row) => row.purpose === purpose) ?? half(mine) ?? half(1 - mine))?.id;
   };
+  // Passage embeddings: a dedicated key, else a shared key apart from the ones generation and corpus embeddings use.
+  const knowledgeFor = (generate?: string, embed?: string) => ready.find((row) => row.purpose === "KNOWLEDGE_EMBED")?.id
+    ?? shared.find((row) => ready.includes(row) && row.id !== generate && row.id !== embed)?.id ?? generate ?? embed;
   const ids = rows[0]?.provider === "GEMINI"
-    ? [firstFor("GENERATE"), firstFor("EMBED"), ready.find((row) => row.purpose === "KNOWLEDGE_EMBED")?.id]
+    ? [firstFor("GENERATE"), firstFor("EMBED"), knowledgeFor(firstFor("GENERATE"), firstFor("EMBED"))]
     : [ready[0]?.id];
   return new Set(ids.filter((id): id is string => Boolean(id)));
 }

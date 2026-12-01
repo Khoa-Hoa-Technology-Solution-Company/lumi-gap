@@ -1,5 +1,5 @@
 import { env } from "../../config/env.js";
-import { geminiClient, LlmQuotaError } from "../llm/gemini.client.js";
+import { geminiClient, LlmKeysUnavailableError, LlmQuotaError } from "../llm/gemini.client.js";
 import { logger } from "../../infrastructure/logger.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { apiKeyPoolSpreads, msUntilApiKeyReady, type EmbeddingKeyPurpose } from "../api-keys/api-key-pool.js";
@@ -89,7 +89,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
       if (status === 429 && isQuotaExhausted(err) && !(waitOutMinuteLimit && isPerMinuteLimit(err))) {
         logger.warn({ status, purpose: this.purpose }, "gemini embed quota exhausted; failing fast");
         if (this.purpose === "KNOWLEDGE_EMBED") {
-          throw new LlmQuotaError("Knowledge embeddings quota exhausted. Check the dedicated keys in Admin → API Keys.");
+          throw new LlmQuotaError("Knowledge embeddings quota exhausted on every available key (dedicated and shared). Check Admin → API Keys.");
         }
         throw AppError.serviceUnavailable("AI embedding quota exhausted. Retry later or use fallback retrieval.");
       }
@@ -106,9 +106,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
       // surface an actionable 503 (raw error stays in the log, never the client).
       if (isApiKeyError(err)) {
         logger.error({ err }, "gemini API key appears expired/invalid");
-        throw AppError.serviceUnavailable(
-          "AI service is unavailable (every Gemini API key is expired or invalid). Check Admin → API Keys or GEMINI_API_KEY.",
-        );
+        throw new LlmKeysUnavailableError();
       }
       throw err;
     }

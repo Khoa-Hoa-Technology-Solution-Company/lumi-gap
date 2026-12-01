@@ -30,7 +30,7 @@ vi.mock("../../knowledge/knowledge.ingest.js", () => ({
 vi.mock("../../api-keys/extraction-ai.js", () => ({ withExtractionAi: (operation: () => Promise<unknown>) => operation() }));
 vi.mock("../../knowledge/knowledge.text.js", () => ({ RAG_INDEX_VERSION: "test" }));
 
-import { LlmQuotaError } from "../../llm/gemini.client.js";
+import { LlmKeysUnavailableError, LlmQuotaError } from "../../llm/gemini.client.js";
 import { withExtractionAi } from "../../api-keys/extraction-ai.js";
 import { AiProviderHttpError } from "../../user-ai/provider-http.js";
 import { PaperIndexBusyError } from "../../knowledge/knowledge.ingest.js";
@@ -92,6 +92,7 @@ describe("runPaperAnalysis", () => {
 describe("isProviderWideError", () => {
   it("treats quota and key/endpoint rejections as provider-wide, other failures as per paper", () => {
     expect(isProviderWideError(new LlmQuotaError("quota"))).toBe(true);
+    expect(isProviderWideError(new LlmKeysUnavailableError())).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(401))).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(404))).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(429))).toBe(true);

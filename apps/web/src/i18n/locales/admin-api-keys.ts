@@ -55,7 +55,7 @@ export const adminApiKeysVi = {
   "Extraction & LLM only": "Chỉ trích xuất & LLM",
   "Embeddings only": "Chỉ embedding",
   "Knowledge embeddings": "Embedding đoạn văn bài báo",
-  "Paper passage embeddings use the Knowledge embeddings keys when enabled. Keep at least one key available for paper indexing.": "Khi bật nhóm key Embedding đoạn văn bài báo, hãy giữ ít nhất một key khả dụng để lập chỉ mục bài báo.",
+  "Paper passage embeddings try the Knowledge embeddings keys first, then borrow shared keys other than the one corpus embeddings are using, so a dead dedicated key never stops extraction.": "Embedding đoạn văn bài báo dùng trước các key nhãn Embedding đoạn văn bài báo, sau đó mượn key chung khác với key worker embedding đang dùng, nên key riêng hỏng cũng không làm dừng trích xuất.",
   "Shared keys (All calls) are split automatically: extraction uses every other key and embeddings the rest, so both run at once on different keys and borrow the other half only when theirs are resting. Used for reserves a key for one kind.": "Key dùng chung (Mọi lệnh gọi) được tự động chia: trích xuất dùng một nửa, embedding dùng nửa còn lại, nên hai việc chạy song song trên các key khác nhau và chỉ mượn nửa kia khi key của mình đang nghỉ. “Dùng cho” để dành riêng một key cho một việc.",
   "Could not read {{file}}.": "Không đọc được {{file}}.",
   "Import JSON": "Nhập từ JSON",

@@ -6,7 +6,7 @@ import { logger } from "../../infrastructure/logger.js";
 import { indexPaper, PAPER_INDEX_LEASE_MS, PaperIndexBusyError } from "../knowledge/knowledge.ingest.js";
 import { withExtractionAi } from "../api-keys/extraction-ai.js";
 import { RAG_INDEX_VERSION } from "../knowledge/knowledge.text.js";
-import { LlmQuotaError } from "../llm/gemini.client.js";
+import { LlmKeysUnavailableError, LlmQuotaError } from "../llm/gemini.client.js";
 import { AiProviderHttpError } from "../user-ai/provider-http.js";
 
 const FAILED_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -34,7 +34,7 @@ export interface RunPaperAnalysisResult {
  * key, endpoint or model. Going on would only mark hundreds of papers failed, so the run stops instead.
  */
 export function isProviderWideError(error: unknown): boolean {
-  if (error instanceof LlmQuotaError) return true;
+  if (error instanceof LlmQuotaError || error instanceof LlmKeysUnavailableError) return true;
   if (error instanceof AiProviderHttpError) return error.nonRetryable || [401, 403, 404].includes(error.status);
   // A Gemini SDK error (generation or embeddings) that still says 401/403 after the key pool tried every key: no key
   // can serve the call (billing, region, revoked key). Our own AppErrors carry `statusCode`, not `status`.

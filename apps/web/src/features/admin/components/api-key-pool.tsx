@@ -332,7 +332,7 @@ export function ApiKeyPool() {
         <li>{t("When the provider rejects a key (invalid, billing, daily quota), the call is repeated with the next key at once and the rejected key rests: 1 hour for Gemini, until the next UTC day for an OpenAlex daily budget.")}</li>
         <li>{t("A rejected key stays out until you test it again or replace it. Keys are stored encrypted and never shown again.")}</li>
         <li>{t("Shared keys (All calls) are split automatically: extraction uses every other key and embeddings the rest, so both run at once on different keys and borrow the other half only when theirs are resting. Used for reserves a key for one kind.")}</li>
-        <li>{t("Paper passage embeddings use the Knowledge embeddings keys when enabled. Keep at least one key available for paper indexing.")}</li>
+        <li>{t("Paper passage embeddings try the Knowledge embeddings keys first, then borrow shared keys other than the one corpus embeddings are using, so a dead dedicated key never stops extraction.")}</li>
         <li>{t("Use extra keys as backups for outages, not to multiply free quota: spreading one workload over many free projects can break the provider's terms.")}</li>
       </ul>
     </section>
