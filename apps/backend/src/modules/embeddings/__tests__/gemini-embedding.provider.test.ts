@@ -65,7 +65,7 @@ describe("GeminiEmbeddingProvider rate limits", () => {
     expect(embedContent).toHaveBeenCalledTimes(1);
   });
 
-  it("routes only paper passages to the dedicated group when an admin enables it", async () => {
+  it("sends paper passages through their own key routing, with or without dedicated keys, and corpus embeddings through theirs", async () => {
     embedContent.mockResolvedValue(vector());
     const knowledge = getEmbeddingProvider("KNOWLEDGE_EMBED");
 
@@ -75,14 +75,14 @@ describe("GeminiEmbeddingProvider rate limits", () => {
     await getEmbeddingProvider().embedBatch(["corpus abstract"]);
 
     expect(embedContent.mock.calls.map(([params, purpose]) => [params.contents, purpose])).toEqual([
-      ["shared before setup", "EMBED"],
+      ["shared before setup", "KNOWLEDGE_EMBED"],
       ["paper passage", "KNOWLEDGE_EMBED"],
       ["corpus abstract", "EMBED"],
     ]);
     expect(refreshPlatformEmbedding).toHaveBeenCalledTimes(2);
   });
 
-  it("does not switch a passage batch to shared embeddings when the dedicated quota is exhausted", async () => {
+  it("fails fast when the quota of every key passages may use is exhausted", async () => {
     hasKnowledgeEmbeddingKeys.mockResolvedValue(true);
     embedContent.mockRejectedValueOnce(rateError(DAY));
 

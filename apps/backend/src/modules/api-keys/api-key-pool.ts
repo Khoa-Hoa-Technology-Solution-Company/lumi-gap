@@ -88,7 +88,7 @@ export function apiKeyPoolSpreads(): boolean {
 const ENV_ID = (provider: ApiKeyProvider) => `env:${provider}`;
 
 function envKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): string {
-  if (provider === "OPENAI_COMPATIBLE" || purpose === "KNOWLEDGE_EMBED") return "";
+  if (provider === "OPENAI_COMPATIBLE") return "";
   const value = provider === "GEMINI" ? env.GEMINI_API_KEY : env.OPENALEX_API_KEY;
   return value && value !== "mock-gemini-key" ? value : "";
 }
@@ -191,7 +191,9 @@ export function poolFor(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): Pool
   const entries = snapshot?.entries[provider] ?? [];
   if (!purpose) return [entries.filter((entry) => entry.purpose !== "KNOWLEDGE_EMBED")];
   const reserved = entries.filter((entry) => entry.purpose === purpose);
-  if (purpose === "KNOWLEDGE_EMBED") return [reserved];
+  // Passage embeddings prefer their own keys, then borrow shared keys (ordered in `candidates` so the keys generation
+  // and corpus embeddings are on now come last), so a dead dedicated key never stops extraction.
+  if (purpose === "KNOWLEDGE_EMBED") return [reserved, entries.filter((entry) => entry.purpose === "ALL")];
   const shared = entries.filter((entry) => entry.purpose === "ALL");
   const mine = purpose === "GENERATE" ? 0 : 1;
   return [
@@ -210,11 +212,17 @@ export async function hasKnowledgeEmbeddingKeys(): Promise<boolean> {
 const cursorKey = (provider: ApiKeyProvider, purpose: ApiKeyPurpose | undefined, group: number) => `${provider}:${purpose ?? "ANY"}:${group}`;
 
 /** Pool keys in the order calls try them: usable keys by priority (the purpose's own keys first), then the env key. */
-function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Date.now()): SelectedApiKey[] {
+function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Date.now(), rotate = true): SelectedApiKey[] {
   const out: SelectedApiKey[] = [];
+  // Shared keys borrowed by passage embeddings: the ones neither corpus embeddings nor generation would pick now go
+  // first, then generation's, then corpus embeddings' key, so the two embedding workers stay on different keys.
+  const busy = purpose === "KNOWLEDGE_EMBED"
+    ? new Map([[candidates(provider, "GENERATE", now, false)[0]?.id, 1], [candidates(provider, "EMBED", now, false)[0]?.id, 2]].filter(([id]) => id) as Array<[string, number]>)
+    : null;
   poolFor(provider, purpose).forEach((group, index) => {
     let ready = group.filter((entry) => usable(entry, now));
-    if (apiKeyPoolSpreads() && ready.length > 1) {
+    if (busy && index > 0) ready = ready.map((entry, order) => ({ entry, order })).sort((a, b) => (busy.get(a.entry.id) ?? 0) - (busy.get(b.entry.id) ?? 0) || a.order - b.order).map(({ entry }) => entry);
+    if (rotate && apiKeyPoolSpreads() && ready.length > 1 && !(busy && index > 0)) {
       const key = cursorKey(provider, purpose, index);
       const position = cursor.get(key) ?? 0;
       cursor.set(key, position + 1);

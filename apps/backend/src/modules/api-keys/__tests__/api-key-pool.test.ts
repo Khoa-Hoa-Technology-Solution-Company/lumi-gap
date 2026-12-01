@@ -221,7 +221,7 @@ describe("key purpose", () => {
     expect(seen).toEqual(["env-gemini"]);
   });
 
-  it("isolates passage embeddings from generation, shared embeddings and the env fallback", async () => {
+  it("prefers dedicated passage keys, then borrows shared keys and finally the env key when they are rejected", async () => {
     mocks.findMany.mockResolvedValue([
       withPurpose("passages-first", 1, "KNOWLEDGE_EMBED"),
       withPurpose("passages-backup", 2, "KNOWLEDGE_EMBED"),
@@ -231,19 +231,33 @@ describe("key purpose", () => {
       withPurpose("corpus", 5, "EMBED"),
     ]);
     expect(await hasKnowledgeEmbeddingKeys()).toBe(true);
-    expect(currentApiKey("GEMINI")?.id).toBe("shared");
     expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("llm");
     expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("corpus");
+    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")?.id).toBe("passages-first");
 
     const rejected = geminiError(401, "invalid API key");
-    const call = vi.fn(async () => { throw rejected; });
-    await expect(withApiKey("GEMINI", call, keyRejected, undefined, "KNOWLEDGE_EMBED")).rejects.toBe(rejected);
-    expect(call.mock.calls).toEqual([
-      [expect.objectContaining({ id: "passages-first" })],
-      [expect.objectContaining({ id: "passages-backup" })],
-    ]);
-    expect(await hasKnowledgeEmbeddingKeys()).toBe(true);
-    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")).toBeNull();
+    const seen: string[] = [];
+    const result = await withApiKey("GEMINI", async (key) => {
+      seen.push(key.id ?? "env");
+      if (key.id !== null) throw rejected;
+      return "ok";
+    }, keyRejected, undefined, "KNOWLEDGE_EMBED");
+    expect(result).toBe("ok");
+    // Never a key reserved for generation or corpus embeddings.
+    expect(seen).toEqual(["passages-first", "passages-backup", "shared", "env"]);
+  });
+
+  it("borrows the shared key corpus embeddings are not using, and theirs only as a last resort", async () => {
+    mocks.findMany.mockResolvedValue([row("k1", "GEMINI", 1), row("k2", "GEMINI", 2), row("k3", "GEMINI", 3)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("k1");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("k2");
+    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")?.id).toBe("k3");
+
+    mocks.findMany.mockResolvedValue([row("k1", "GEMINI", 1), row("k2", "GEMINI", 2)]);
+    await refreshApiKeys(true);
+    // Only two keys: generation's key before the corpus embedding key.
+    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")?.id).toBe("k1");
   });
 });
 
