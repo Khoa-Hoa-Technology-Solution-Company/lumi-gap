@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/widgets/app_alert.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_brand_logo.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/features/auth/data/auth_failure.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// Layout shared by the sign-in and register screens, the same order as the
 /// web pages: logo, heading, one card with the form, a link to the other
@@ -17,12 +18,16 @@ class AuthScaffold extends StatelessWidget {
     required this.title,
     required this.form,
     required this.footer,
+    this.alternative,
     super.key,
   });
 
   final String title;
   final Widget form;
   final Widget footer;
+
+  /// Another way in, shown above the form card (Google sign-in), as on the web.
+  final Widget? alternative;
 
   static const double _verticalPadding = 24;
 
@@ -63,6 +68,10 @@ class AuthScaffold extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 24),
+                      if (alternative != null) ...[
+                        alternative!,
+                        const SizedBox(height: 16),
+                      ],
                       LumiCard(child: form),
                       const SizedBox(height: 16),
                       footer,
@@ -100,8 +109,8 @@ class AuthFooterLink extends StatelessWidget {
         Text(
           prompt,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: context.lumi.foregroundSecondary,
-              ),
+            color: context.lumi.foregroundSecondary,
+          ),
         ),
         TextButton(onPressed: onPressed, child: Text(actionLabel)),
       ],
@@ -125,7 +134,8 @@ class AuthFailureNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isWarning = failure == AuthFailure.invalidCredentials ||
+    final isWarning =
+        failure == AuthFailure.invalidCredentials ||
         failure == AuthFailure.rateLimited ||
         failure == AuthFailure.emailTaken;
     return AppAlert(
@@ -156,7 +166,9 @@ class AuthSubmitButton extends StatelessWidget {
   final String label;
   final String busyLabel;
   final bool busy;
-  final VoidCallback onPressed;
+
+  /// Null while another sign-in (Google) is running.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -187,12 +199,151 @@ class AuthSubmitButton extends StatelessWidget {
   }
 }
 
+/// "Continue with Google" and the "Or continue with email" divider, as on the
+/// web login/register pages. Outlined so the filled email button stays the
+/// primary action of the card; the official multicolour Google mark.
+class GoogleSignInSection extends StatelessWidget {
+  const GoogleSignInSection({
+    required this.busy,
+    required this.onPressed,
+    super.key,
+  });
+
+  /// The Google tab is open or its code is being exchanged.
+  final bool busy;
+
+  /// Null while another sign-in (email) is running.
+  final VoidCallback? onPressed;
+
+  static const String logoAsset = 'assets/branding/google-g.svg';
+
+  @override
+  Widget build(BuildContext context) {
+    final lumi = context.lumi;
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            onPressed: busy ? null : onPressed,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: lumi.surface,
+              foregroundColor: lumi.foreground,
+              side: BorderSide(color: lumi.line),
+              textStyle: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (busy)
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: lumi.foregroundSecondary,
+                    ),
+                  )
+                else
+                  // Decorative: the label already says Google.
+                  ExcludeSemantics(
+                    child: SvgPicture.asset(logoAsset, width: 18, height: 18),
+                  ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    busy
+                        ? context.t('Signing in with Google…')
+                        : context.t('Continue with Google'),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Equal lines on both sides; on a narrow phone with large text the
+        // label wraps (leaving at least 24dp of line each side) instead of
+        // overflowing.
+        LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              Expanded(child: Divider(color: lumi.line)),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (constraints.maxWidth - 48).clamp(0, double.infinity),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    context.t('Or continue with email'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: lumi.foregroundSecondary,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: Divider(color: lumi.line)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Route to an auth screen that carries the email already typed, so moving
-/// between sign in, register and forgot password never loses it.
-String authLocation(String path, String email) {
+/// between sign in, register and forgot password never loses it, nor the
+/// page the person was going to ([from]).
+String authLocation(String path, String email, {String? from}) {
   final trimmed = email.trim();
+  final safeFrom = safeReturnPath(from);
+  final query = <String, String>{
+    if (trimmed.isNotEmpty) 'email': trimmed,
+    'from': ?safeFrom,
+  };
   return Uri(
     path: path,
-    queryParameters: trimmed.isEmpty ? null : {'email': trimmed},
+    queryParameters: query.isEmpty ? null : query,
   ).toString();
+}
+
+const _authEntryPaths = {
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/splash',
+  '/onboarding',
+};
+
+/// [from] if it is a page of this app the person may return to after signing
+/// in: an absolute in-app path, never an auth screen or another host. Same
+/// idea as the web `isSafeInternalPath`.
+String? safeReturnPath(String? from) {
+  if (from == null || from.isEmpty) return null;
+  if (!from.startsWith('/') || from.startsWith('//') || from.contains(r'\')) {
+    return null;
+  }
+  final uri = Uri.tryParse(from);
+  if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
+  if (_authEntryPaths.contains(uri.path) || uri.path == '/') return null;
+  return from;
+}
+
+final _invitationPath = RegExp(r'^/invitations/([A-Za-z0-9_-]{32,256})$');
+
+/// The invitation token when [from] is an invitation link, so a new account
+/// (email or Google) is admitted through it. Same pattern as the web
+/// register page (`pages/register.tsx`) and the backend admission policy.
+String? invitationTokenFrom(String? from) {
+  final path = safeReturnPath(from);
+  return path == null ? null : _invitationPath.firstMatch(path)?.group(1);
 }

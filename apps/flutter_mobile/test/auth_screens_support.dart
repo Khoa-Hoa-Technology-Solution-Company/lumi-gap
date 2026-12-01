@@ -46,8 +46,9 @@ class RecordingAuthController extends AuthController {
   Future<AuthFailure?> register(
     String email,
     String password,
-    String fullName,
-  ) async {
+    String fullName, {
+    String? invitationToken,
+  }) async {
     registerCalls
         .add((email: email, password: password, fullName: fullName));
     await gate?.future;

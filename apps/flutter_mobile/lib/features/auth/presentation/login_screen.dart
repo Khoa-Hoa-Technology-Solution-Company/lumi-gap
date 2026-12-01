@@ -11,10 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key, this.initialEmail = ''});
+  const LoginScreen({super.key, this.initialEmail = '', this.from});
 
   /// Email typed on the register or forgot-password screen.
   final String initialEmail;
+
+  /// The page the person was going to before being asked to sign in.
+  final String? from;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -30,7 +33,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// user fixes them. Before that, nothing is flagged while they type.
   bool _submitted = false;
   bool _submitting = false;
+  bool _googleBusy = false;
   AuthFailure? _failure;
+
+  bool get _busy => _submitting || _googleBusy;
+
+  Future<void> _google() async {
+    if (_busy) return;
+    setState(() {
+      _googleBusy = true;
+      _failure = null;
+    });
+    final failure = await ref
+        .read(authControllerProvider.notifier)
+        .loginWithGoogle(invitationToken: invitationTokenFrom(widget.from));
+    if (!mounted) return;
+    // Signed in: the router replaces this screen; stay busy until it does.
+    if (failure == null && ref.read(currentUserProvider) != null) return;
+    setState(() {
+      _googleBusy = false;
+      _failure = failure;
+    });
+  }
 
   @override
   void initState() {
@@ -49,7 +73,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _submit() async {
     // Checked and set before any await, so a second tap in the same frame
     // cannot start a second request.
-    if (_submitting) return;
+    if (_busy) return;
     setState(() {
       _submitted = true;
       _failure = null;
@@ -83,6 +107,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return AuthScaffold(
       title: context.t('Welcome back!'),
+      alternative: GoogleSignInSection(
+        busy: _googleBusy,
+        onPressed: _submitting ? null : () => unawaited(_google()),
+      ),
       form: AutofillGroup(
         child: Form(
           key: _formKey,
@@ -94,7 +122,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 label: context.t('Email'),
                 isRequired: true,
                 controller: _email,
-                enabled: !_submitting,
+                enabled: !_busy,
                 hintText: 'example@gmail.com', // i18n-ignore: sample address
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -115,7 +143,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 isPassword: true,
                 controller: _password,
                 focusNode: _passwordFocus,
-                enabled: !_submitting,
+                enabled: !_busy,
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.password],
                 autovalidateMode: validateMode,
@@ -125,13 +153,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
-                  onPressed: _submitting
+                  onPressed: _busy
                       ? null
                       : () => unawaited(
-                            context.push(
-                              authLocation('/forgot-password', _email.text),
+                          context.push(
+                            authLocation(
+                              '/forgot-password',
+                              _email.text,
+                              from: widget.from,
                             ),
                           ),
+                        ),
                   child: Text(context.t('Forgot password?')),
                 ),
               ),
@@ -144,7 +176,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       : null,
                   onAction: () => unawaited(
                     context.push(
-                      authLocation('/forgot-password', _email.text),
+                      authLocation(
+                        '/forgot-password',
+                        _email.text,
+                        from: widget.from,
+                      ),
                     ),
                   ),
                 ),
@@ -154,7 +190,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 label: context.t('Sign in'),
                 busyLabel: context.t('Signing in…'),
                 busy: _submitting,
-                onPressed: () => unawaited(_submit()),
+                onPressed: _googleBusy ? null : () => unawaited(_submit()),
               ),
             ],
           ),
@@ -163,9 +199,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       footer: AuthFooterLink(
         prompt: context.t("Don't have an account?"),
         actionLabel: context.t('Create account'),
-        onPressed: _submitting
+        onPressed: _busy
             ? null
-            : () => context.go(authLocation('/register', _email.text)),
+            : () => context.go(
+                authLocation('/register', _email.text, from: widget.from),
+              ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/community/data/communities_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -82,7 +83,8 @@ class _CommunityMembersListState extends ConsumerState<CommunityMembersList> {
                 title: m.fullName,
                 subtitle: m.institution,
                 value: m.role == 'member' ? null : context.t(communityRoleLabel(m.role)),
-                showChevron: false,
+                onTap: m.id.isEmpty ? null : () => openAcademicProfile(context, m.id),
+                showChevron: m.id.isNotEmpty,
               ),
           ],
         ),

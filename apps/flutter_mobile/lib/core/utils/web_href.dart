@@ -56,8 +56,21 @@ String? mapWebHref(String href) {
       if (segments.length == 1) return '/reviews';
     case 'review-requests':
       if (segments.length == 2) return '/review-requests/${id(segments[1])}';
+    case 'submissions':
+      // A manuscript and its reviews are web pages; the list is in the app.
+      if (segments.length == 1) return '/submissions';
+    case 'conferences':
+      if (segments.length == 1) return '/conferences';
     case 'invitations':
       if (segments.length == 2) return '/invitations/${id(segments[1])}';
+    case 'academics':
+      // `/academics/:userId/summary` and `/activity` stay web pages.
+      if (segments.length == 2) return '/academics/${id(segments[1])}';
+    case 'u':
+      if (segments.length == 2) return '/u/${id(segments[1])}';
+    case 'settings':
+      // Other settings pages (interests, AI connections, …) are web only.
+      if (segments.length == 2 && segments[1] == 'credits') return '/credits';
   }
   return null;
 }
@@ -95,9 +108,8 @@ final urlOpenerProvider = Provider<UrlOpener>(
 
 /// Opens [href] in the browser even when the app has a screen for it: for
 /// "Continue on the web", where the work itself is web only.
-Future<void> openWebPage(BuildContext context, WidgetRef ref, String href) async {
-  await openWebPage(context, ref, href);
-}
+Future<void> openWebPage(BuildContext context, WidgetRef ref, String href) =>
+    _openInBrowser(context, ref, href);
 
 /// Opens a web [href]: the mobile screen when one exists, otherwise the web
 /// page in the browser. Shows a snackbar when neither is possible.
@@ -116,7 +128,14 @@ Future<void> openWebHref(
     }
     return;
   }
+  await _openInBrowser(context, ref, href);
+}
 
+Future<void> _openInBrowser(
+  BuildContext context,
+  WidgetRef ref,
+  String href,
+) async {
   final url = webUrlFor(href);
   var opened = false;
   if (url != null) {
@@ -131,4 +150,24 @@ Future<void> openWebHref(
       SnackBar(content: Text(context.t('Could not open the link.'))),
     );
   }
+}
+
+/// Route for a link that opened the app (`https://lumigap.io.vn/...`): web
+/// paths whose mobile route has another shape are rewritten (`/papers/:id` →
+/// `/paper/:id`, forum posts); anything else is left to the router. Null when
+/// [uri] is already an app route or not a web link.
+String? incomingWebLinkRoute(Uri uri) {
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segments.isEmpty) return null;
+  final first = segments.first;
+  // Same shape on web and mobile, or an app-only route.
+  final isAppForumRoute =
+      first == 'forum' &&
+      segments.length >= 2 &&
+      const {'post', 'new', 'edit'}.contains(segments[1]);
+  if (first != 'papers' && (first != 'forum' || isAppForumRoute)) return null;
+  // Only the path and query count: the link may arrive as a full https URL.
+  return mapWebHref(
+    Uri(path: uri.path, query: uri.hasQuery ? uri.query : null).toString(),
+  );
 }

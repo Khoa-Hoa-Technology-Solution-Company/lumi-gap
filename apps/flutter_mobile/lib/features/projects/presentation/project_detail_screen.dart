@@ -457,6 +457,7 @@ class _AddPaperFab extends StatelessWidget {
           return const SizedBox.shrink();
         }
         return FloatingActionButton.extended(
+          heroTag: 'fab-project-detail-add-paper',
           onPressed: () => unawaited(context.push('/search')),
           icon: const Icon(Icons.add),
           label: Text(context.t('Add paper')),

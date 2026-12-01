@@ -1371,4 +1371,688 @@ const Map<String, String> viTranslations = {
   'Open chat': 'Mở trò chuyện',
   'Yes (Open Access)': 'Có (truy cập mở)',
   'No': 'Không',
+  'Set up your account':
+      'Thiết lập tài khoản',
+  'Verify your email':
+      'Xác minh email',
+  'Open the link we sent to your email, then tap "I have verified". You can set up your academic profile after that.':
+      'Mở đường liên kết chúng tôi đã gửi tới email của bạn, rồi nhấn "Tôi đã xác minh". Sau đó bạn có thể thiết lập hồ sơ học thuật.',
+  'Choose your academic role to continue.':
+      'Chọn vai trò học thuật để tiếp tục.',
+  'Select an institution or enter its name.':
+      'Chọn một cơ sở hoặc nhập tên cơ sở.',
+  'Enter your program or major.':
+      'Nhập chương trình hoặc chuyên ngành của bạn.',
+  'Enter your current position.':
+      'Nhập vị trí hiện tại của bạn.',
+  'Choose between 1 and {{limit}} primary fields.':
+      'Chọn từ 1 đến {{limit}} lĩnh vực chính.',
+  'Keep at most {{limit}} selections in each optional section to continue.':
+      'Giữ tối đa {{limit}} lựa chọn trong mỗi phần tùy chọn để tiếp tục.',
+  'Complete your academic identity, details and research areas.':
+      'Hoàn tất vai trò học thuật, thông tin chi tiết và lĩnh vực nghiên cứu.',
+  'Verify your email before completing onboarding.':
+      'Hãy xác minh email trước khi hoàn tất thiết lập.',
+  'Could not connect. Check your internet connection and try again.':
+      'Không thể kết nối. Kiểm tra kết nối mạng rồi thử lại.',
+  'Could not save your profile. Your progress has been kept; please try again.':
+      'Không thể lưu hồ sơ. Những gì bạn đã nhập vẫn được giữ; vui lòng thử lại.',
+  'Choose your role':
+      'Chọn vai trò của bạn',
+  'Choose the role that best describes you today.':
+      'Chọn vai trò mô tả đúng nhất về bạn hiện nay.',
+  'Tell us where you study or work. You can update these details later.':
+      'Cho chúng tôi biết nơi bạn học tập hoặc làm việc. Bạn có thể cập nhật sau.',
+  'Start with your main fields, then add interests and skills if you wish.':
+      'Bắt đầu với các lĩnh vực chính, sau đó thêm mối quan tâm và kỹ năng nếu muốn.',
+  'Step {{step}} of {{count}}':
+      'Bước {{step}}/{{count}}',
+  'Onboarding progress':
+      'Tiến trình thiết lập',
+  'Enrolled in an educational program':
+      'Đang theo học một chương trình đào tạo',
+  'Teaching or academic staff':
+      'Giảng dạy hoặc cán bộ học thuật',
+  'Research is my professional position':
+      'Nghiên cứu là công việc chuyên môn của tôi',
+  'Recognised from your @{{domain}} email. You can change it if this is not right.':
+      'Đã nhận diện từ email @{{domain}}. Bạn có thể đổi nếu chưa đúng.',
+  'Other institution':
+      'Cơ sở khác',
+  'Program / Major / Field of Study':
+      'Chương trình / Chuyên ngành / Lĩnh vực học',
+  'Other program or major':
+      'Chương trình hoặc chuyên ngành khác',
+  'e.g. Software Engineering':
+      'VD: Kỹ thuật phần mềm',
+  'No student ID, documents or administrator approval are required.':
+      'Không cần mã số sinh viên, giấy tờ hoặc phê duyệt của quản trị viên.',
+  'Add an academic title (optional)':
+      'Thêm chức danh học thuật (không bắt buộc)',
+  'Your Lecturer role is already selected. Add a more specific title only if it applies.':
+      'Vai trò Giảng viên đã được chọn. Chỉ thêm chức danh cụ thể hơn nếu phù hợp.',
+  'These details are self-declared. Position verification is available after onboarding.':
+      'Các thông tin này do bạn tự khai. Có thể xác minh vị trí sau khi thiết lập.',
+  'Additional academic title':
+      'Chức danh học thuật bổ sung',
+  'Required':
+      'Bắt buộc',
+  'Search research areas':
+      'Tìm lĩnh vực nghiên cứu',
+  'fields selected':
+      'lĩnh vực đã chọn',
+  'You have reached the field limit. Remove a field to choose another.':
+      'Bạn đã chọn đủ số lĩnh vực. Bỏ một lĩnh vực để chọn lĩnh vực khác.',
+  'Loading research fields…':
+      'Đang tải lĩnh vực nghiên cứu…',
+  'Retry':
+      'Thử lại',
+  'No more matching fields. Try another search.':
+      'Không còn lĩnh vực phù hợp. Hãy thử từ khóa khác.',
+  'Optional. You can add these in your profile later.':
+      'Không bắt buộc. Bạn có thể thêm trong hồ sơ sau.',
+  'Research Interests':
+      'Mối quan tâm nghiên cứu',
+  'Choose up to 5 topics you want to explore.':
+      'Chọn tối đa 5 chủ đề bạn muốn tìm hiểu.',
+  'Search or add a topic':
+      'Tìm hoặc thêm chủ đề',
+  'Research skills':
+      'Kỹ năng nghiên cứu',
+  'Choose up to 5 skills you use.':
+      'Chọn tối đa 5 kỹ năng bạn sử dụng.',
+  'Search or add a skill':
+      'Tìm hoặc thêm kỹ năng',
+  'Your studies':
+      'Việc học của bạn',
+  'Where are you studying?':
+      'Bạn đang học ở đâu?',
+  'Search your school or university':
+      'Tìm trường của bạn',
+  'School or university name':
+      'Tên trường',
+  'Your learning interests':
+      'Mối quan tâm học tập',
+  'Fields you want to explore':
+      'Lĩnh vực bạn muốn tìm hiểu',
+  'Your teaching role':
+      'Vai trò giảng dạy',
+  'Where do you teach?':
+      'Bạn giảng dạy ở đâu?',
+  'Search your teaching institution':
+      'Tìm cơ sở bạn giảng dạy',
+  'Teaching institution name':
+      'Tên cơ sở giảng dạy',
+  'Teaching position or academic title':
+      'Vị trí giảng dạy hoặc chức danh học thuật',
+  'Your teaching and research':
+      'Giảng dạy và nghiên cứu',
+  'Teaching and research fields':
+      'Lĩnh vực giảng dạy và nghiên cứu',
+  'Your research role':
+      'Vai trò nghiên cứu',
+  'Which organization do you research with?':
+      'Bạn nghiên cứu tại tổ chức nào?',
+  'Search your research organization':
+      'Tìm tổ chức nghiên cứu của bạn',
+  'Research organization name':
+      'Tên tổ chức nghiên cứu',
+  'Research position':
+      'Vị trí nghiên cứu',
+  'Your research focus':
+      'Trọng tâm nghiên cứu',
+  'Research Areas':
+      'Lĩnh vực nghiên cứu',
+  'Academic details':
+      'Thông tin học thuật',
+  'Research focus':
+      'Trọng tâm nghiên cứu',
+  'Loading institution…':
+      'Đang tải danh sách cơ sở…',
+  'Institution not found. You can add it below.':
+      'Không tìm thấy cơ sở. Bạn có thể thêm ở bên dưới.',
+  'Research Assistant':
+      'Trợ lý nghiên cứu',
+  'Research Fellow':
+      'Nghiên cứu viên',
+  'Research Engineer':
+      'Kỹ sư nghiên cứu',
+  'Research Staff':
+      'Cán bộ nghiên cứu',
+  'Independent Researcher':
+      'Nhà nghiên cứu độc lập',
+  'Senior Lecturer':
+      'Giảng viên chính',
+  'Assistant Professor':
+      'Giáo sư trợ lý',
+  'Associate Professor':
+      'Phó giáo sư',
+  'Professor':
+      'Giáo sư',
+  'Signing in with Google…':
+      'Đang đăng nhập bằng Google…',
+  'Continue with Google':
+      'Tiếp tục với Google',
+  'Or continue with email':
+      'Hoặc tiếp tục bằng email',
+  'This Google account is linked to a different LumiGap account. Sign in with email and password instead.':
+      'Tài khoản Google này đã liên kết với một tài khoản LumiGap khác. Hãy đăng nhập bằng email và mật khẩu.',
+  'Google has not verified this email address. Verify it with Google, or sign in with email and password.':
+      'Google chưa xác minh địa chỉ email này. Hãy xác minh với Google, hoặc đăng nhập bằng email và mật khẩu.',
+  'Google sign-in is not available right now. Try again later or sign in with email.':
+      'Hiện chưa thể đăng nhập bằng Google. Hãy thử lại sau hoặc đăng nhập bằng email.',
+  'Google sign-in did not finish. Please try again.':
+      'Đăng nhập bằng Google chưa hoàn tất. Vui lòng thử lại.',
+  'No browser is available to sign in with Google.':
+      'Không có trình duyệt nào để đăng nhập bằng Google.',
+  'Complete onboarding':
+      'Hoàn tất thiết lập',
+  'Continue':
+      'Tiếp tục',
+  'No additional title':
+      'Không có chức danh bổ sung',
+  'Select current position':
+      'Chọn vị trí hiện tại',
+  'Get notified on this phone':
+      'Nhận thông báo trên điện thoại này',
+  'Notifications are turned off for LumiGap. You can turn them on in your phone settings.':
+      'Thông báo của LumiGap đang tắt. Bạn có thể bật trong phần cài đặt của điện thoại.',
+  'Replies, invitations and review requests reach you even when the app is closed.':
+      'Phản hồi, lời mời và yêu cầu đánh giá sẽ đến với bạn kể cả khi ứng dụng đang đóng.',
+  'Turn on notifications':
+      'Bật thông báo',
+  'Not now':
+      'Để sau',
+  'View':
+      'Xem',
+  'Open on the web':
+      'Mở trên web',
+  'This page is on the web':
+      'Trang này có trên web',
+  'The app does not have this page yet. You can open it in your browser.':
+      'Ứng dụng chưa có trang này. Bạn có thể mở trong trình duyệt.',
+  'Open in browser':
+      'Mở trong trình duyệt',
+  'Go to Home':
+      'Về Trang chủ',
+  'Full paper':
+      'Bài đầy đủ',
+  'Short paper':
+      'Bài ngắn',
+  'Poster':
+      'Poster',
+  'Demo':
+      'Demo',
+  'Doctoral consortium':
+      'Diễn đàn nghiên cứu sinh',
+  'Industry track':
+      'Nhánh công nghiệp',
+  'In person':
+      'Trực tiếp',
+  'Hybrid':
+      'Kết hợp',
+  'Virtual':
+      'Trực tuyến',
+  'Unranked':
+      'Chưa xếp hạng',
+  'On track':
+      'Kịp tiến độ',
+  'Tight timeline':
+      'Khá gấp',
+  'At risk':
+      'Có nguy cơ trễ',
+  'Abstract due in {{count}} days':
+      'Còn {{count}} ngày nộp tóm tắt',
+  '{{count}} days left':
+      'Còn {{count}} ngày',
+  'Ranking source: {{source}}':
+      'Nguồn xếp hạng: {{source}}',
+  'Conference':
+      'Diễn ra',
+  'Estimated dates. Check the official call for papers before planning your submission.':
+      'Ngày dự kiến. Hãy kiểm tra thông báo mời viết bài chính thức trước khi lên kế hoạch nộp.',
+  'Deadlines synced automatically from ccf-deadlines on {{date}}. Check the official call for papers.':
+      'Hạn nộp được đồng bộ tự động từ ccf-deadlines ngày {{date}}. Hãy đối chiếu thông báo chính thức.',
+  'Accepted topics':
+      'Chủ đề nhận bài',
+  '+{{count}} more':
+      '+{{count}} chủ đề',
+  'Paper types':
+      'Loại bài',
+  'Indexing and publisher':
+      'Chỉ mục và nhà xuất bản',
+  'Location to be announced':
+      'Địa điểm chưa công bố',
+  'Call for papers':
+      'Thông báo mời viết bài',
+  'Website':
+      'Trang web',
+  'Any deadline':
+      'Mọi thời hạn',
+  'Within 7 days':
+      'Trong 7 ngày',
+  'Within 30 days':
+      'Trong 30 ngày',
+  'Within 90 days':
+      'Trong 90 ngày',
+  'Within 6 months':
+      'Trong 6 tháng',
+  'Nearest deadline':
+      'Hạn gần nhất',
+  'Highest ranking':
+      'Xếp hạng cao nhất',
+  'Conference filters':
+      'Bộ lọc hội thảo',
+  'Research area':
+      'Khu vực nghiên cứu',
+  'All research areas':
+      'Tất cả lĩnh vực',
+  'Country':
+      'Quốc gia',
+  'All countries':
+      'Tất cả quốc gia',
+  'All paper types':
+      'Tất cả loại bài',
+  'Deadline window':
+      'Khoảng thời hạn',
+  'CORE rank':
+      'Hạng CORE',
+  'Scopus-indexed only':
+      'Chỉ hội thảo thuộc Scopus',
+  'Include closed calls':
+      'Hiện cả hội thảo đã đóng',
+  'Could not get recommendations. Please try again.':
+      'Không lấy được gợi ý. Vui lòng thử lại.',
+  'Where should this research be submitted?':
+      'Nên nộp nghiên cứu này vào hội thảo nào?',
+  "AI compares each active project's topic, keywords and research stage with the open calls for papers, then ranks the best fits by topic, ranking and deadline.":
+      'AI so sánh chủ đề, từ khóa và giai đoạn nghiên cứu của từng dự án đang hoạt động với các hội thảo còn hạn, rồi xếp hạng theo độ phù hợp chủ đề, xếp hạng hội thảo và thời hạn.',
+  'All active projects ({{count}})':
+      'Tất cả dự án đang hoạt động ({{count}})',
+  'Only the 5 most recently updated projects are analyzed at once.':
+      'Mỗi lần chỉ phân tích 5 dự án được cập nhật gần nhất.',
+  'Analyzing...':
+      'Đang phân tích...',
+  'Suggest conferences':
+      'Gợi ý hội thảo',
+  'No active project to analyze.':
+      'Không có dự án đang hoạt động để phân tích.',
+  'Rule-based match':
+      'Khớp theo quy tắc',
+  'No suitable open conference was found for this project.':
+      'Chưa tìm thấy hội thảo còn hạn phù hợp với dự án này.',
+  'Paper deadline {{date}}':
+      'Hạn nộp bài {{date}}',
+  'estimated':
+      'dự kiến',
+  'Fit score {{score}} out of 100':
+      'Độ phù hợp {{score}}/100',
+  'Suggested: {{type}}':
+      'Gợi ý: {{type}}',
+  'Conference Submissions':
+      'Hội thảo khoa học đang nhận bài',
+  'Open calls':
+      'Đang nhận bài',
+  'AI recommendations':
+      'AI đề xuất',
+  'Search conferences':
+      'Tìm hội thảo',
+  'Search by name, acronym or topic':
+      'Tìm theo tên, tên viết tắt hoặc chủ đề',
+  '{{count}} conferences':
+      '{{count}} hội thảo',
+  'No conference matches these filters.':
+      'Không có hội thảo nào khớp bộ lọc.',
+  'Workshop':
+      'Workshop',
+  'CORE A*':
+      'CORE A*',
+  'CORE A':
+      'CORE A',
+  'CORE B':
+      'CORE B',
+  'CORE C':
+      'CORE C',
+  'Closed':
+      'Đã đóng',
+  'Due today':
+      'Hết hạn hôm nay',
+  'CCF {{rank}}':
+      'CCF {{rank}}',
+  'Recently updated':
+      'Mới cập nhật',
+  'Too many requests. Please wait a few minutes and try again.':
+      'Quá nhiều yêu cầu. Vui lòng đợi vài phút rồi thử lại.',
+  'You have no active project yet.':
+      'Bạn chưa có dự án đang hoạt động.',
+  'AI analysis':
+      'Phân tích AI',
+  'Research tools':
+      'Công cụ nghiên cứu',
+  'Open calls for papers and where to submit':
+      'Hội thảo đang nhận bài và nên nộp vào đâu',
+  '{{count}} requested changes from {{mentor}}':
+      'Có {{count}} yêu cầu chỉnh sửa từ {{mentor}}',
+  '{{count}} requested changes from lecturer':
+      'Có {{count}} yêu cầu chỉnh sửa từ giảng viên',
+  'Revisions needed · {{count}} lecturer reviewing':
+      'Có yêu cầu chỉnh sửa cần xử lý · {{count}} giảng viên đang phản biện',
+  '{{mentor}} requested revisions for this manuscript':
+      '{{mentor}} đã đề nghị chỉnh sửa cho bản thảo này',
+  'Lecturer requested revisions for this manuscript':
+      'Giảng viên đã đề nghị chỉnh sửa cho bản thảo này',
+  'Revisions requested':
+      'Cần chỉnh sửa',
+  'View feedback':
+      'Xem góp ý',
+  'Revision submitted':
+      'Đã gửi bản chỉnh sửa',
+  'Track status':
+      'Theo dõi',
+  'Waiting for {{mentor}} to review v{{version}}':
+      'Đang chờ {{mentor}} rà soát bản v{{version}}',
+  'Waiting for lecturer to review v{{version}}':
+      'Đang chờ giảng viên rà soát bản v{{version}}',
+  'Under review':
+      'Đang phản biện',
+  'View manuscript':
+      'Xem bản thảo',
+  '{{mentor}} is reviewing v{{version}}':
+      '{{mentor}} đang xem và đánh giá bản v{{version}}',
+  'Lecturer is reviewing v{{version}}':
+      'Giảng viên đang xem và đánh giá bản v{{version}}',
+  'Waiting for lecturer':
+      'Chờ giảng viên',
+  'Sent to {{mentor}} · Waiting for acceptance':
+      'Đã gửi cho {{mentor}} · Chờ tiếp nhận và phản hồi',
+  'Sent · Waiting for lecturer feedback':
+      'Đã gửi bản thảo · Chờ giảng viên phản hồi',
+  'Internally approved':
+      'Chấp thuận nội bộ',
+  'View outcome':
+      'Xem kết quả',
+  'Internally approved in this review round by {{mentor}}':
+      'Đã chấp thuận trong vòng phản biện nội bộ bởi {{mentor}}',
+  'Internally approved in this review round':
+      'Đã chấp thuận trong vòng phản biện nội bộ',
+  'Review completed':
+      'Hoàn tất phản biện',
+  '{{mentor}} completed feedback for this version':
+      '{{mentor}} đã hoàn tất góp ý cho phiên bản này',
+  'Internal review is complete':
+      'Quá trình phản biện nội bộ đã hoàn tất',
+  'Feedback received':
+      'Đã nhận góp ý',
+  'View response':
+      'Xem phản hồi',
+  '{{mentor}} submitted comments for v{{version}}':
+      '{{mentor}} đã gửi nhận xét cho bản v{{version}}',
+  'Lecturer submitted comments':
+      'Giảng viên đã gửi nhận xét cho bản thảo',
+  'Lecturer declined':
+      'Giảng viên đã từ chối',
+  'Request cancelled':
+      'Yêu cầu đã hủy',
+  'Request expired':
+      'Yêu cầu đã hết hạn',
+  'Not sent':
+      'Chưa gửi',
+  'Send for feedback':
+      'Gửi để góp ý',
+  'The previous request is no longer active. Open the manuscript to send a new request.':
+      'Yêu cầu trước không còn hiệu lực. Bạn có thể mở bản thảo để gửi lại.',
+  'Saved · Not yet sent to a lecturer':
+      'Bản thảo đã được lưu · Chưa gửi yêu cầu góp ý cho giảng viên',
+  'Lecturer requested revisions':
+      'Giảng viên đã gửi yêu cầu chỉnh sửa',
+  'Waiting for lecturer feedback':
+      'Đang chờ phản hồi từ giảng viên',
+  'Lecturer feedback received':
+      'Đã có nhận xét từ giảng viên',
+  'Internal review complete':
+      'Đã hoàn tất phản biện nội bộ',
+  'Saved · Not yet sent for feedback':
+      'Bản thảo đã được lưu · Chưa gửi yêu cầu góp ý',
+  'No matching manuscripts found.':
+      'Không tìm thấy bản thảo phù hợp.',
+  'No manuscripts currently need revisions from your team.':
+      'Hiện không có bản thảo nào cần nhóm chỉnh sửa.',
+  'No manuscripts are currently waiting for lecturer feedback.':
+      'Hiện không có bản thảo nào đang chờ giảng viên phản hồi.',
+  'Saved manuscripts that have not been sent for feedback will appear here.':
+      'Các bản thảo chưa gửi góp ý sẽ xuất hiện tại đây.',
+  'No manuscripts have completed internal review yet.':
+      'Chưa có bản thảo nào hoàn tất phản biện.',
+  'Send your first manuscript to receive lecturer feedback and track improvements.':
+      'Gửi bản thảo đầu tiên để nhận góp ý và theo dõi quá trình hoàn thiện nghiên cứu.',
+  'Manuscripts & Feedback':
+      'Bản thảo & góp ý',
+  'Track lecturer feedback and refine your research manuscript across revisions.':
+      'Theo dõi phản hồi của giảng viên và hoàn thiện bản thảo nghiên cứu qua từng phiên bản.',
+  'Send manuscript for feedback':
+      'Gửi bản thảo để góp ý',
+  'Unable to load manuscripts. Please try again.':
+      'Chưa thể tải danh sách bản thảo. Vui lòng thử lại.',
+  'No manuscripts yet':
+      'Chưa có bản thảo nào',
+  'Search manuscripts...':
+      'Tìm bản thảo...',
+  'Sort manuscripts':
+      'Sắp xếp danh sách bản thảo',
+  'Action needed first':
+      'Ưu tiên cần xử lý',
+  'Show all manuscripts':
+      'Xem tất cả bản thảo',
+  'Updated':
+      'Cập nhật',
+  'Waiting for feedback':
+      'Chờ góp ý',
+  'Thesis chapter':
+      'Chương luận văn',
+  'Thesis draft':
+      'Bản thảo luận văn',
+  'Research software project':
+      'Dự án phần mềm nghiên cứu',
+  'Thesis':
+      'Khóa luận / Luận văn',
+  'Presentation':
+      'Bài trình chiếu',
+  'Research document':
+      'Tài liệu nghiên cứu',
+  'Research proposal':
+      'Đề cương nghiên cứu',
+  'Literature review':
+      'Tổng quan tài liệu',
+  'Research method':
+      'Phương pháp nghiên cứu',
+  'Research paper':
+      'Bài báo nghiên cứu',
+  'Research report':
+      'Báo cáo nghiên cứu',
+  'Manuscript':
+      'Bản thảo',
+  'Untitled manuscript':
+      'Bản thảo chưa đặt tên',
+  'Lecturer feedback on the manuscripts you sent':
+      'Góp ý của giảng viên cho các bản thảo bạn đã gửi',
+  'Abstract due in {{count}} day':
+      'Còn {{count}} ngày nộp tóm tắt',
+  '{{count}} day left':
+      'Còn {{count}} ngày',
+  'Academic profile':
+      'Hồ sơ học thuật',
+  'This profile may be private or no longer available.':
+      'Hồ sơ này có thể đang ở chế độ riêng tư hoặc không còn khả dụng.',
+  'Open for peer review':
+      'Sẵn sàng phản biện',
+  'Accepting mentoring teams':
+      'Đang nhận hướng dẫn',
+  'Research & expertise':
+      'Chuyên môn & hướng nghiên cứu',
+  'Research areas':
+      'Lĩnh vực nghiên cứu',
+  'Skills & expertise':
+      'Kỹ năng & chuyên môn',
+  'Research methods':
+      'Phương pháp nghiên cứu',
+  'Collaboration & mentoring preferences':
+      'Cộng tác & định hướng hỗ trợ',
+  'Scholarly publications':
+      'Công trình khoa học',
+  'No scholarly publications listed yet.':
+      'Chưa có công trình khoa học nào được liệt kê.',
+  'Research projects':
+      'Dự án nghiên cứu',
+  'No visible research projects yet.':
+      'Chưa có dự án nghiên cứu công khai nào.',
+  'Academic identity & scholarly links':
+      'Danh tính & liên kết học thuật',
+  'Verified':
+      'Đã xác minh',
+  'Institutional affiliation':
+      'Đơn vị công tác',
+  'Lecturer position':
+      'Vị trí giảng viên',
+  'Forum activity':
+      'Hoạt động diễn đàn',
+  'Open academic profile':
+      'Mở hồ sơ học thuật',
+  'Project owner':
+      'Chủ dự án',
+  'Research collaborator':
+      'Cộng tác viên',
+  'Mentor':
+      'Cố vấn',
+  'Preview public profile':
+      'Xem hồ sơ công khai',
+  'Previewing your profile as a public visitor. Private emails, documents, and private projects are hidden.':
+      'Đang xem trước hồ sơ dưới góc nhìn người truy cập công khai. Email riêng tư, tài liệu xác minh và dự án riêng tư đều được ẩn.',
+  "Your profile is currently Private — public visitors will see 'Profile unavailable'. Previewing does not change your privacy setting.":
+      'Hồ sơ của bạn hiện đang ở chế độ Riêng tư — người ngoài sẽ thấy thông báo không khả dụng. Xem trước không làm thay đổi cài đặt quyền riêng tư của bạn.',
+  'Your profile is visible to LumiGap members only — signed-out visitors cannot see it. Previewing does not change your privacy setting.':
+      'Hồ sơ chỉ hiển thị với thành viên LumiGap — người chưa đăng nhập sẽ không thấy. Xem trước không làm thay đổi cài đặt quyền riêng tư của bạn.',
+  'Academic verification':
+      'Xác minh học thuật',
+  'Only the academic information listed below has been verified.':
+      'Chỉ các thông tin học thuật được liệt kê dưới đây đã được xác minh.',
+  'This verification does not certify research, mentoring or review competence.':
+      'Xác minh này không chứng nhận năng lực nghiên cứu, hướng dẫn hay phản biện.',
+  'View verified academic information':
+      'Xem thông tin học thuật đã xác minh',
+  'Because {{topic}} is in your research interests':
+      'Vì “{{topic}}” nằm trong mối quan tâm nghiên cứu của bạn',
+  'Because you follow {{topic}}':
+      'Vì bạn theo dõi {{topic}}',
+  'Because you joined {{community}}':
+      'Vì bạn đã tham gia {{community}}',
+  'Because you often read about {{topic}}':
+      'Vì bạn thường đọc về {{topic}}',
+  'New in {{community}}':
+      'Mới trong {{community}}',
+  'Trending in {{community}} · {{readers}}, {{replies}} in the last 2 weeks':
+      'Đang được quan tâm trong {{community}} · {{readers}}, {{replies}} trong 2 tuần qua',
+  'Trending in {{community}} · {{readers}} in the last 2 weeks':
+      'Đang được quan tâm trong {{community}} · {{readers}} trong 2 tuần qua',
+  'Trending in {{community}} · {{replies}} in the last 2 weeks':
+      'Đang được quan tâm trong {{community}} · {{replies}} trong 2 tuần qua',
+  'Trending in {{community}}':
+      'Đang được quan tâm trong {{community}}',
+  "Based on posts you've read":
+      'Dựa trên các bài bạn đã đọc',
+  'Could not load discussions for you.':
+      'Không tải được các thảo luận dành cho bạn.',
+  'Unread discussions picked from your interests and the communities you joined.':
+      'Các thảo luận chưa đọc được chọn theo mối quan tâm của bạn và các cộng đồng bạn đã tham gia.',
+  'Manage interests':
+      'Quản lý mối quan tâm',
+  'No suggestions yet':
+      'Chưa có gợi ý nào',
+  'Follow a topic, read a few discussions or join a community, and unread discussions will be picked for you here.':
+      'Hãy theo dõi một chủ đề, đọc vài thảo luận hoặc tham gia một cộng đồng, các thảo luận chưa đọc sẽ được chọn cho bạn ở đây.',
+  'Explore communities':
+      'Khám phá cộng đồng',
+  'Discussions for you':
+      'Thảo luận dành cho bạn',
+  'Discussions to explore':
+      'Thảo luận để khám phá',
+  'Papers for you':
+      'Bài báo dành cho bạn',
+  'Papers on topics people are discussing':
+      'Bài báo về các chủ đề mọi người đang thảo luận',
+  'For you':
+      'Dành cho bạn',
+  '{{count}} reader':
+      '{{count}} người đọc',
+  '{{count}} readers':
+      '{{count}} người đọc',
+  'Research directions':
+      'Hướng nghiên cứu đề xuất',
+  'Credit top-up':
+      'Nạp tín dụng',
+  'All activity':
+      'Tất cả hoạt động',
+  'Spent':
+      'Đã sử dụng',
+  'Refunds':
+      'Hoàn tiền',
+  'Added':
+      'Đã cộng',
+  'Available balance':
+      'Số dư khả dụng',
+  'Credits spent':
+      'Tín dụng đã dùng',
+  'Purchased credits':
+      'Tín dụng đã mua',
+  'Rewards & refunds':
+      'Thưởng & hoàn trả',
+  'Top up credits':
+      'Nạp tín dụng',
+  'Credit history could not be loaded. Please try again.':
+      'Không thể tải lịch sử tín dụng. Vui lòng thử lại.',
+  'No credit transactions yet':
+      'Chưa có giao dịch tín dụng nào',
+  'Charges, refunds, top-ups, and rewards will appear here.':
+      'Các khoản sử dụng, hoàn trả, nạp và thưởng sẽ hiển thị tại đây.',
+  'Refunded':
+      'Đã hoàn tiền',
+  'credits':
+      'tín dụng',
+  'Balance:':
+      'Số dư:',
+  'Credit activity':
+      'Hoạt động tín dụng',
+  'Semantic search':
+      'Tìm kiếm ngữ nghĩa',
+  'Trend analysis':
+      'Phân tích xu hướng',
+  'AI search rerank':
+      'Xếp hạng lại kết quả tìm kiếm bằng AI',
+  'Fast report':
+      'Báo cáo nhanh',
+  'Standard report':
+      'Báo cáo tiêu chuẩn',
+  'Deep MCP report':
+      'Báo cáo chuyên sâu MCP',
+  'Research gap analysis':
+      'Phân tích khoảng trống nghiên cứu',
+  'Gap closure check':
+      'Kiểm tra khoảng trống đã được giải quyết',
+  'Project AI chat':
+      'Trò chuyện AI trong dự án',
+  'Paper request':
+      'Yêu cầu bài báo',
+  'Paper download':
+      'Tải bài báo',
+  'Paper upload reward':
+      'Thưởng đăng tải bài báo',
+  'AI Paper Review (System Key)':
+      'Phản biện bài báo bằng AI (khóa hệ thống)',
+  'AI Paper Review (Personal Key)':
+      'Phản biện bài báo bằng AI (khóa cá nhân)',
+  'Paper Format Check':
+      'Kiểm tra định dạng bài báo',
+  'Credits & Usage':
+      'Tín dụng & sử dụng',
+  'AI credits pay for platform AI operations and PDF downloads. They are separate from community reward points and verified academic contributions.':
+      'Tín dụng AI dùng cho các tính năng AI và tải PDF trên nền tảng — tách biệt hoàn toàn với điểm cộng đồng và đóng góp nghiên cứu học thuật.',
 };

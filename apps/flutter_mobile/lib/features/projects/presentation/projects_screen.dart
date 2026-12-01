@@ -175,6 +175,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       appBar: LumiHeroAppBar(title: context.t('Projects')),
       // The one create action of the screen, within thumb reach.
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab-projects-create',
         onPressed: () => unawaited(_openCreateSheet()),
         icon: const Icon(Icons.add),
         label: Text(context.t('Create project')),

@@ -20,6 +20,22 @@ enum AuthFailure {
   rateLimited,
   offline,
   other,
+
+  /// Google sign-in: the Google account or its email is already tied to
+  /// another LumiGap account (backend 409).
+  googleAccountConflict,
+
+  /// Google sign-in: Google says the email is not verified.
+  googleEmailUnverified,
+
+  /// Google sign-in is not configured on the server, or Redis is down (503).
+  googleUnavailable,
+
+  /// Google sign-in failed for another reason, or the one-time code expired.
+  googleFailed,
+
+  /// No browser could be opened for Google sign-in.
+  googleNoBrowser,
 }
 
 extension AuthFailureMessage on AuthFailure {
@@ -37,6 +53,18 @@ extension AuthFailureMessage on AuthFailure {
         AuthFailure.rateLimited => RecoveryFailure.rateLimited.message,
         AuthFailure.offline => RecoveryFailure.offline.message,
         AuthFailure.other => RecoveryFailure.other.message,
+        AuthFailure.googleAccountConflict => tk(
+            'This Google account is linked to a different LumiGap account. Sign in with email and password instead.',
+          ),
+        AuthFailure.googleEmailUnverified => tk(
+            'Google has not verified this email address. Verify it with Google, or sign in with email and password.',
+          ),
+        AuthFailure.googleUnavailable =>
+          tk('Google sign-in is not available right now. Try again later or sign in with email.'),
+        AuthFailure.googleFailed =>
+          tk('Google sign-in did not finish. Please try again.'),
+        AuthFailure.googleNoBrowser =>
+          tk('No browser is available to sign in with Google.'),
       };
 }
 

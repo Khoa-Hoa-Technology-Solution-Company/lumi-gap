@@ -2,15 +2,31 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/errors/api_exception.dart';
 import 'package:flutter_mobile/core/storage/secure_token_store.dart';
 import 'package:flutter_mobile/features/auth/data/auth_api.dart';
 import 'package:flutter_mobile/features/auth/data/auth_failure.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
+import 'package:flutter_mobile/features/auth/data/google_sign_in.dart';
+import 'package:flutter_mobile/features/notifications/data/push_registration.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 final authControllerProvider = NotifierProvider<AuthController, AsyncValue<User?>>(() {
   return AuthController();
+});
+
+/// Opens [url] in an in-app browser tab and returns the URL it was sent back
+/// to on [callbackScheme]. Throws `PlatformException(code: 'CANCELED')` when
+/// the person closes the tab. Overridden in tests.
+typedef OAuthBrowser = Future<String> Function(Uri url, String callbackScheme);
+
+final oauthBrowserProvider = Provider<OAuthBrowser>((ref) {
+  return (url, callbackScheme) => FlutterWebAuth2.authenticate(
+        url: url.toString(),
+        callbackUrlScheme: callbackScheme,
+      );
 });
 
 final currentUserProvider = Provider<User?>((ref) {
@@ -40,7 +56,7 @@ class AuthController extends Notifier<AsyncValue<User?>> {
       if (tokens != null) {
         final user = await _authApi.me().timeout(const Duration(seconds: 10));
         log('AuthController: fetched user: ${user.email}');
-        state = AsyncData(user);
+        _signedIn(user);
       } else {
         state = const AsyncData(null);
       }
@@ -62,6 +78,12 @@ class AuthController extends Notifier<AsyncValue<User?>> {
     log('AuthController: _initAuth completed, state is ${state.value}');
   }
 
+  /// Shows [user] as signed in and lets push register this phone for them.
+  void _signedIn(User user) {
+    state = AsyncData(user);
+    unawaited(ref.read(pushRegistrationProvider).signedIn(user.id));
+  }
+
   /// Tries the start-up session check again (after "could not connect").
   Future<void> retryStartup() async {
     if (state.isLoading) return;
@@ -79,7 +101,7 @@ class AuthController extends Notifier<AsyncValue<User?>> {
       final response = await _authApi.login(LoginRequest(email: email, password: password));
       // Tokens first: screens opened by the redirect call the API at once.
       await _tokenStore.save(response.tokens);
-      state = AsyncData(response.user);
+      _signedIn(response.user);
       return null;
     } on Object catch (e) {
       log('AuthController: login failed: ${e.runtimeType}');
@@ -91,21 +113,77 @@ class AuthController extends Notifier<AsyncValue<User?>> {
   /// Creates the account and signs it in, as the web app does: the register
   /// response already carries the session. There is no role choice here; the
   /// academic profile is filled in later from the profile.
-  Future<AuthFailure?> register(String email, String password, String fullName) async {
+  Future<AuthFailure?> register(
+    String email,
+    String password,
+    String fullName, {
+    String? invitationToken,
+  }) async {
     state = const AsyncLoading();
     try {
       final response = await _authApi.register(RegisterRequest(
         email: email,
         password: password,
         fullName: fullName,
+        invitationToken: invitationToken,
       ));
       await _tokenStore.save(response.tokens);
-      state = AsyncData(response.user);
+      _signedIn(response.user);
       return null;
     } on Object catch (e) {
       log('AuthController: register failed: ${e.runtimeType}');
       state = const AsyncData(null);
       return classifyAuthError(e);
+    }
+  }
+
+  bool _googleInFlight = false;
+
+  /// Signs in with Google in a browser tab. Returns null on success or when
+  /// the person cancelled (nothing to report), otherwise why it failed.
+  /// A second call while one is open is ignored. [invitationToken] lets a new
+  /// account join through the invitation it was opened from, as on the web.
+  Future<AuthFailure?> loginWithGoogle({String? invitationToken}) async {
+    if (_googleInFlight) return null;
+    _googleInFlight = true;
+    final pkce = PkcePair.generate();
+    try {
+      final String callback;
+      try {
+        callback = await ref.read(oauthBrowserProvider)(
+          googleAuthorizationUri(
+            codeChallenge: pkce.challenge,
+            invitationToken: invitationToken,
+          ),
+          googleCallbackScheme,
+        );
+      } on PlatformException catch (e) {
+        if (e.code == 'CANCELED') return null;
+        log('AuthController: Google browser failed: ${e.code}');
+        return AuthFailure.googleNoBrowser;
+      }
+      final result = parseGoogleCallback(callback);
+      if (result.cancelled) return null;
+      if (result.failure != null) return result.failure;
+
+      state = const AsyncLoading();
+      try {
+        final response =
+            await _authApi.exchangeOAuthCode(result.code!, pkce.verifier);
+        await _tokenStore.save(response.tokens);
+        _signedIn(response.user);
+        return null;
+      } on Object catch (e) {
+        log('AuthController: Google code exchange failed: ${e.runtimeType}');
+        state = const AsyncData(null);
+        final failure = classifyAuthError(e);
+        // A 401 here is an expired or already used code, not a wrong password.
+        return failure == AuthFailure.invalidCredentials
+            ? AuthFailure.googleFailed
+            : failure;
+      }
+    } finally {
+      _googleInFlight = false;
     }
   }
 
@@ -120,6 +198,13 @@ class AuthController extends Notifier<AsyncValue<User?>> {
     if (state.value?.id != current.id) return null;
     state = AsyncData(fresh);
     return fresh;
+  }
+
+  /// Shows a user the server just returned (onboarding saved) without a
+  /// loading state. Ignored if the session changed meanwhile.
+  void applyUser(User user) {
+    if (state.value?.id != user.id) return;
+    state = AsyncData(user);
   }
 
   /// Saves the profile and shows the saved user without a loading state.
@@ -139,6 +224,9 @@ class AuthController extends Notifier<AsyncValue<User?>> {
   }
 
   Future<void> logout() async {
+    // Stop pushes to this phone first, while the session can still sign the
+    // request (never blocks signing out).
+    await ref.read(pushRegistrationProvider).signingOut();
     state = const AsyncLoading();
     try {
       final tokens = await _tokenStore.read();

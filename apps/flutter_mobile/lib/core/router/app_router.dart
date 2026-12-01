@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobile/core/router/web_only_page_screen.dart';
+import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/public_profile_screen.dart';
 import 'package:flutter_mobile/features/admin/presentation/admin_sync_screen.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
+import 'package:flutter_mobile/features/auth/presentation/auth_scaffold.dart';
 import 'package:flutter_mobile/features/auth/presentation/auth_startup_screen.dart';
 import 'package:flutter_mobile/features/auth/presentation/forgot_password_screen.dart';
 import 'package:flutter_mobile/features/auth/presentation/login_screen.dart';
+import 'package:flutter_mobile/features/auth/presentation/onboarding_screen.dart';
 import 'package:flutter_mobile/features/auth/presentation/register_screen.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/bookmarks/presentation/bookmarks_screen.dart';
@@ -12,6 +17,8 @@ import 'package:flutter_mobile/features/community/presentation/community_detail_
 import 'package:flutter_mobile/features/community/presentation/community_screen.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_post_screen.dart';
 import 'package:flutter_mobile/features/community/presentation/new_post_screen.dart';
+import 'package:flutter_mobile/features/conferences/presentation/conferences_screen.dart';
+import 'package:flutter_mobile/features/credits/presentation/credits_screen.dart';
 import 'package:flutter_mobile/features/explore/presentation/explore_screen.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gaps_screen.dart';
 import 'package:flutter_mobile/features/home/presentation/app_shell_screen.dart';
@@ -31,6 +38,7 @@ import 'package:flutter_mobile/features/reports/presentation/reports_screen.dart
 import 'package:flutter_mobile/features/reviews/presentation/review_center_screen.dart';
 import 'package:flutter_mobile/features/reviews/presentation/review_request_screen.dart';
 import 'package:flutter_mobile/features/search/presentation/search_screen.dart';
+import 'package:flutter_mobile/features/submissions/presentation/submissions_screen.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_mobile/features/trends/presentation/trends_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,10 +47,18 @@ import 'package:go_router/go_router.dart';
 // Global navigator keys
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorHomeKey = GlobalKey<NavigatorState>(debugLabel: 'homeTab');
-final _shellNavigatorExploreKey = GlobalKey<NavigatorState>(debugLabel: 'exploreTab');
-final _shellNavigatorProjectsKey = GlobalKey<NavigatorState>(debugLabel: 'projectsTab');
-final _shellNavigatorCommunityKey = GlobalKey<NavigatorState>(debugLabel: 'communityTab');
-final _shellNavigatorProfileKey = GlobalKey<NavigatorState>(debugLabel: 'profileTab');
+final _shellNavigatorExploreKey = GlobalKey<NavigatorState>(
+  debugLabel: 'exploreTab',
+);
+final _shellNavigatorProjectsKey = GlobalKey<NavigatorState>(
+  debugLabel: 'projectsTab',
+);
+final _shellNavigatorCommunityKey = GlobalKey<NavigatorState>(
+  debugLabel: 'communityTab',
+);
+final _shellNavigatorProfileKey = GlobalKey<NavigatorState>(
+  debugLabel: 'profileTab',
+);
 
 class RouterNotifier extends ChangeNotifier {
   RouterNotifier(this._ref) {
@@ -54,6 +70,47 @@ class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
 }
 
+const _authScreens = {'/login', '/register', '/forgot-password'};
+
+/// Where to send someone opening [uri], given the session. Null: stay.
+/// Mirrors the web `resolvePostAuthPath`: signed out → sign in (keeping the
+/// page they wanted in `from`); signed in but not set up → `/onboarding`;
+/// set up → back to `from`, or Home.
+String? resolveAuthRedirect(AsyncValue<User?> auth, Uri uri) {
+  // A web link that opened the app (App Links): its app route first; the
+  // router runs this again for the new location (sign-in still applies).
+  final link = incomingWebLinkRoute(uri);
+  if (link != null) return link;
+  final path = uri.path;
+  final onAuthScreen = _authScreens.contains(path);
+  final from = uri.queryParameters['from'];
+  // The page to come back to: the one asked for, unless it is itself an
+  // auth/setup screen (then whatever it carried along).
+  final wanted = onAuthScreen || path == '/splash' || path == '/onboarding'
+      ? safeReturnPath(from)
+      : safeReturnPath(uri.toString());
+  String withFrom(String target) => wanted == null
+      ? target
+      : Uri(path: target, queryParameters: {'from': wanted}).toString();
+
+  // Checking the session, or the check could not reach the server (the
+  // session is kept): the start screen, which offers a retry.
+  if ((auth.isLoading || auth.hasError) && !onAuthScreen) {
+    return path == '/splash' ? null : withFrom('/splash');
+  }
+  final user = auth.value;
+  if (user == null) {
+    return onAuthScreen || auth.isLoading ? null : withFrom('/login');
+  }
+  if (requiresAccountSetup(user)) {
+    return path == '/onboarding' ? null : withFrom('/onboarding');
+  }
+  if (onAuthScreen || path == '/splash' || path == '/onboarding') {
+    return wanted ?? '/';
+  }
+  return null;
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = RouterNotifier(ref);
 
@@ -61,34 +118,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/',
     refreshListenable: notifier,
-    redirect: (context, state) {
-      final authState = ref.read(authControllerProvider);
-      final isLoading = authState.isLoading;
-      final user = authState.value;
-      
-      final isGoingToLogin = state.matchedLocation == '/login' ||
-          state.matchedLocation == '/register' ||
-          state.matchedLocation == '/forgot-password';
-      final isSplash = state.matchedLocation == '/splash';
-      
-      
-      // Checking the session, or the check could not reach the server (the
-      // session is kept): the start screen, which offers a retry.
-      if ((isLoading || authState.hasError) && !isGoingToLogin) {
-        return '/splash';
-      }
-      
-      if (!isLoading && user == null && !isGoingToLogin) {
-        return '/login';
-      }
-      
-      
-      if (user != null && (isGoingToLogin || isSplash)) {
-        return '/';
-      }
-      
-      return null;
-    },
+    // A link to a page the app does not have (a web-only tool).
+    errorBuilder: (context, state) =>
+        WebOnlyPageScreen(location: state.uri.toString()),
+    redirect: (context, state) => resolveAuthRedirect(
+      ref.read(authControllerProvider),
+      state.uri,
+    ),
     routes: [
       GoRoute(
         path: '/splash',
@@ -98,7 +134,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/login',
         builder: (context, state) => LoginScreen(
           initialEmail: state.uri.queryParameters['email'] ?? '',
+          from: state.uri.queryParameters['from'],
         ),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
       ),
       GoRoute(
         path: '/forgot-password',
@@ -110,6 +151,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/register',
         builder: (context, state) => RegisterScreen(
           initialEmail: state.uri.queryParameters['email'] ?? '',
+          from: state.uri.queryParameters['from'],
         ),
       ),
 
@@ -156,7 +198,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/community',
                 name: 'community',
                 builder: (context, state) => CommunityScreen(
-                  initialView: state.uri.queryParameters['view'] == 'communities'
+                  initialView:
+                      state.uri.queryParameters['view'] == 'communities'
                       ? CommunityView.communities
                       : CommunityView.discussions,
                 ),
@@ -187,6 +230,38 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/submissions',
+        name: 'submissions',
+        builder: (context, state) => const SubmissionsScreen(),
+      ),
+      GoRoute(
+        path: '/academics/:userId',
+        name: 'academic_profile',
+        builder: (context, state) =>
+PublicProfileScreen(
+          userId: state.pathParameters['userId'],
+          preview: state.uri.queryParameters['preview'] == 'public',
+        ),
+      ),
+      GoRoute(
+        path: '/u/:handle',
+        name: 'academic_profile_handle',
+        builder: (context, state) => PublicProfileScreen(
+          handle: state.pathParameters['handle'],
+          preview: state.uri.queryParameters['preview'] == 'public',
+        ),
+      ),
+      GoRoute(
+        path: '/credits',
+        name: 'credits',
+        builder: (context, state) => const CreditsScreen(),
+      ),
+      GoRoute(
+        path: '/conferences',
+        name: 'conferences',
+        builder: (context, state) => const ConferencesScreen(),
+      ),
+      GoRoute(
         path: '/trends',
         name: 'trends',
         builder: (context, state) => const TrendsScreen(),
@@ -205,7 +280,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             initialScopeFilters: TrendScopeFilters.fromQuery(params),
             // A link that asks for a report (or brings its subject) opens
             // the steps; the plain screen opens on the list.
-            startBuilding: params['create'] == 'true' ||
+            startBuilding:
+                params['create'] == 'true' ||
                 (params['topic'] ?? '').trim().isNotEmpty ||
                 (params['query'] ?? '').trim().isNotEmpty,
           );
@@ -214,12 +290,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/report/:id',
         name: 'report_detail',
-        builder: (context, state) => ReportDetailScreen(id: state.pathParameters['id'] ?? ''),
+        builder: (context, state) =>
+            ReportDetailScreen(id: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: '/submit-paper',
         name: 'submit_paper',
-        builder: (context, state) => SubmitPaperScreen(editId: state.uri.queryParameters['editId']),
+        builder: (context, state) =>
+            SubmitPaperScreen(editId: state.uri.queryParameters['editId']),
       ),
       GoRoute(
         path: '/account',
@@ -262,18 +340,22 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'forum_edit',
         // Opened from the discussion with the post as `extra`; a cold link
         // has nothing to edit and goes back to the forum.
-        redirect: (context, state) => state.extra is ForumPost ? null : '/community',
-        builder: (context, state) => NewPostScreen(editing: state.extra! as ForumPost),
+        redirect: (context, state) =>
+            state.extra is ForumPost ? null : '/community',
+        builder: (context, state) =>
+            NewPostScreen(editing: state.extra! as ForumPost),
       ),
       GoRoute(
         path: '/forum/post/:id',
         name: 'forum_post',
-        builder: (context, state) => ForumPostScreen(idOrSlug: state.pathParameters['id']!),
+        builder: (context, state) =>
+            ForumPostScreen(idOrSlug: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/communities/:slug',
         name: 'community_detail',
-        builder: (context, state) => CommunityDetailScreen(slug: state.pathParameters['slug']!),
+        builder: (context, state) =>
+            CommunityDetailScreen(slug: state.pathParameters['slug']!),
       ),
       GoRoute(
         path: '/reviews',
@@ -283,12 +365,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/review-requests/:id',
         name: 'review_request',
-        builder: (context, state) => ReviewRequestScreen(id: state.pathParameters['id']!),
+        builder: (context, state) =>
+            ReviewRequestScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/invitations/:token',
         name: 'invitation_link',
-        builder: (context, state) => InvitationLinkScreen(token: state.pathParameters['token']!),
+        builder: (context, state) =>
+            InvitationLinkScreen(token: state.pathParameters['token']!),
       ),
       GoRoute(
         path: '/notifications',
@@ -298,7 +382,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/project/:id',
         name: 'project_detail',
-        builder: (context, state) => ProjectDetailScreen(id: state.pathParameters['id'] ?? ''),
+        builder: (context, state) =>
+            ProjectDetailScreen(id: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: '/keyword/:keyword',

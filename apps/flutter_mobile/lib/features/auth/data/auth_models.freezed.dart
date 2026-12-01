@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$User {
 
- String get id; String get email; String get fullName; DateTime get createdAt; UserRole get role; AcademicProfileType? get academicProfileType; String? get institution; List<String>? get researchInterests; int get points; DateTime? get emailVerifiedAt;@JsonKey(readValue: readHasPasswordLogin) bool get hasPasswordLogin;
+ String get id; String get email; String get fullName; DateTime get createdAt; UserRole get role; AcademicProfileType? get academicProfileType; String? get institution; List<String>? get researchInterests; int get points; DateTime? get emailVerifiedAt;@JsonKey(readValue: readHasPasswordLogin) bool get hasPasswordLogin; String? get systemRole;@JsonKey(readValue: readOnboardingCompleted) bool? get onboardingCompleted;
 /// Create a copy of User
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +28,16 @@ $UserCopyWith<User> get copyWith => _$UserCopyWithImpl<User>(this as User, _$ide
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is User&&(identical(other.id, id) || other.id == id)&&(identical(other.email, email) || other.email == email)&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.role, role) || other.role == role)&&(identical(other.academicProfileType, academicProfileType) || other.academicProfileType == academicProfileType)&&(identical(other.institution, institution) || other.institution == institution)&&const DeepCollectionEquality().equals(other.researchInterests, researchInterests)&&(identical(other.points, points) || other.points == points)&&(identical(other.emailVerifiedAt, emailVerifiedAt) || other.emailVerifiedAt == emailVerifiedAt)&&(identical(other.hasPasswordLogin, hasPasswordLogin) || other.hasPasswordLogin == hasPasswordLogin));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is User&&(identical(other.id, id) || other.id == id)&&(identical(other.email, email) || other.email == email)&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.role, role) || other.role == role)&&(identical(other.academicProfileType, academicProfileType) || other.academicProfileType == academicProfileType)&&(identical(other.institution, institution) || other.institution == institution)&&const DeepCollectionEquality().equals(other.researchInterests, researchInterests)&&(identical(other.points, points) || other.points == points)&&(identical(other.emailVerifiedAt, emailVerifiedAt) || other.emailVerifiedAt == emailVerifiedAt)&&(identical(other.hasPasswordLogin, hasPasswordLogin) || other.hasPasswordLogin == hasPasswordLogin)&&(identical(other.systemRole, systemRole) || other.systemRole == systemRole)&&(identical(other.onboardingCompleted, onboardingCompleted) || other.onboardingCompleted == onboardingCompleted));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,email,fullName,createdAt,role,academicProfileType,institution,const DeepCollectionEquality().hash(researchInterests),points,emailVerifiedAt,hasPasswordLogin);
+int get hashCode => Object.hash(runtimeType,id,email,fullName,createdAt,role,academicProfileType,institution,const DeepCollectionEquality().hash(researchInterests),points,emailVerifiedAt,hasPasswordLogin,systemRole,onboardingCompleted);
 
 @override
 String toString() {
-  return 'User(id: $id, email: $email, fullName: $fullName, createdAt: $createdAt, role: $role, academicProfileType: $academicProfileType, institution: $institution, researchInterests: $researchInterests, points: $points, emailVerifiedAt: $emailVerifiedAt, hasPasswordLogin: $hasPasswordLogin)';
+  return 'User(id: $id, email: $email, fullName: $fullName, createdAt: $createdAt, role: $role, academicProfileType: $academicProfileType, institution: $institution, researchInterests: $researchInterests, points: $points, emailVerifiedAt: $emailVerifiedAt, hasPasswordLogin: $hasPasswordLogin, systemRole: $systemRole, onboardingCompleted: $onboardingCompleted)';
 }
 
 
@@ -48,7 +48,7 @@ abstract mixin class $UserCopyWith<$Res>  {
   factory $UserCopyWith(User value, $Res Function(User) _then) = _$UserCopyWithImpl;
 @useResult
 $Res call({
- String id, String email, String fullName, DateTime createdAt, UserRole role, AcademicProfileType? academicProfileType, String? institution, List<String>? researchInterests, int points, DateTime? emailVerifiedAt,@JsonKey(readValue: readHasPasswordLogin) bool hasPasswordLogin
+ String id, String email, String fullName, DateTime createdAt, UserRole role, AcademicProfileType? academicProfileType, String? institution, List<String>? researchInterests, int points, DateTime? emailVerifiedAt,@JsonKey(readValue: readHasPasswordLogin) bool hasPasswordLogin, String? systemRole,@JsonKey(readValue: readOnboardingCompleted) bool? onboardingCompleted
 });
 
 
@@ -65,7 +65,7 @@ class _$UserCopyWithImpl<$Res>
 
 /// Create a copy of User
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? email = null,Object? fullName = null,Object? createdAt = null,Object? role = null,Object? academicProfileType = freezed,Object? institution = freezed,Object? researchInterests = freezed,Object? points = null,Object? emailVerifiedAt = freezed,Object? hasPasswordLogin = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? email = null,Object? fullName = null,Object? createdAt = null,Object? role = null,Object? academicProfileType = freezed,Object? institution = freezed,Object? researchInterests = freezed,Object? points = null,Object? emailVerifiedAt = freezed,Object? hasPasswordLogin = null,Object? systemRole = freezed,Object? onboardingCompleted = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
@@ -78,7 +78,9 @@ as String?,researchInterests: freezed == researchInterests ? _self.researchInter
 as List<String>?,points: null == points ? _self.points : points // ignore: cast_nullable_to_non_nullable
 as int,emailVerifiedAt: freezed == emailVerifiedAt ? _self.emailVerifiedAt : emailVerifiedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,hasPasswordLogin: null == hasPasswordLogin ? _self.hasPasswordLogin : hasPasswordLogin // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,systemRole: freezed == systemRole ? _self.systemRole : systemRole // ignore: cast_nullable_to_non_nullable
+as String?,onboardingCompleted: freezed == onboardingCompleted ? _self.onboardingCompleted : onboardingCompleted // ignore: cast_nullable_to_non_nullable
+as bool?,
   ));
 }
 
@@ -163,10 +165,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String email,  String fullName,  DateTime createdAt,  UserRole role,  AcademicProfileType? academicProfileType,  String? institution,  List<String>? researchInterests,  int points,  DateTime? emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin)  bool hasPasswordLogin)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String email,  String fullName,  DateTime createdAt,  UserRole role,  AcademicProfileType? academicProfileType,  String? institution,  List<String>? researchInterests,  int points,  DateTime? emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin)  bool hasPasswordLogin,  String? systemRole, @JsonKey(readValue: readOnboardingCompleted)  bool? onboardingCompleted)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _User() when $default != null:
-return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_that.academicProfileType,_that.institution,_that.researchInterests,_that.points,_that.emailVerifiedAt,_that.hasPasswordLogin);case _:
+return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_that.academicProfileType,_that.institution,_that.researchInterests,_that.points,_that.emailVerifiedAt,_that.hasPasswordLogin,_that.systemRole,_that.onboardingCompleted);case _:
   return orElse();
 
 }
@@ -184,10 +186,10 @@ return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String email,  String fullName,  DateTime createdAt,  UserRole role,  AcademicProfileType? academicProfileType,  String? institution,  List<String>? researchInterests,  int points,  DateTime? emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin)  bool hasPasswordLogin)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String email,  String fullName,  DateTime createdAt,  UserRole role,  AcademicProfileType? academicProfileType,  String? institution,  List<String>? researchInterests,  int points,  DateTime? emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin)  bool hasPasswordLogin,  String? systemRole, @JsonKey(readValue: readOnboardingCompleted)  bool? onboardingCompleted)  $default,) {final _that = this;
 switch (_that) {
 case _User():
-return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_that.academicProfileType,_that.institution,_that.researchInterests,_that.points,_that.emailVerifiedAt,_that.hasPasswordLogin);case _:
+return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_that.academicProfileType,_that.institution,_that.researchInterests,_that.points,_that.emailVerifiedAt,_that.hasPasswordLogin,_that.systemRole,_that.onboardingCompleted);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -204,10 +206,10 @@ return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String email,  String fullName,  DateTime createdAt,  UserRole role,  AcademicProfileType? academicProfileType,  String? institution,  List<String>? researchInterests,  int points,  DateTime? emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin)  bool hasPasswordLogin)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String email,  String fullName,  DateTime createdAt,  UserRole role,  AcademicProfileType? academicProfileType,  String? institution,  List<String>? researchInterests,  int points,  DateTime? emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin)  bool hasPasswordLogin,  String? systemRole, @JsonKey(readValue: readOnboardingCompleted)  bool? onboardingCompleted)?  $default,) {final _that = this;
 switch (_that) {
 case _User() when $default != null:
-return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_that.academicProfileType,_that.institution,_that.researchInterests,_that.points,_that.emailVerifiedAt,_that.hasPasswordLogin);case _:
+return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_that.academicProfileType,_that.institution,_that.researchInterests,_that.points,_that.emailVerifiedAt,_that.hasPasswordLogin,_that.systemRole,_that.onboardingCompleted);case _:
   return null;
 
 }
@@ -219,7 +221,7 @@ return $default(_that.id,_that.email,_that.fullName,_that.createdAt,_that.role,_
 @JsonSerializable()
 
 class _User implements User {
-  const _User({required this.id, required this.email, required this.fullName, required this.createdAt, this.role = UserRole.user, this.academicProfileType, this.institution, final  List<String>? researchInterests, this.points = 0, this.emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin) this.hasPasswordLogin = true}): _researchInterests = researchInterests;
+  const _User({required this.id, required this.email, required this.fullName, required this.createdAt, this.role = UserRole.user, this.academicProfileType, this.institution, final  List<String>? researchInterests, this.points = 0, this.emailVerifiedAt, @JsonKey(readValue: readHasPasswordLogin) this.hasPasswordLogin = true, this.systemRole, @JsonKey(readValue: readOnboardingCompleted) this.onboardingCompleted}): _researchInterests = researchInterests;
   factory _User.fromJson(Map<String, dynamic> json) => _$UserFromJson(json);
 
 @override final  String id;
@@ -241,6 +243,8 @@ class _User implements User {
 @override@JsonKey() final  int points;
 @override final  DateTime? emailVerifiedAt;
 @override@JsonKey(readValue: readHasPasswordLogin) final  bool hasPasswordLogin;
+@override final  String? systemRole;
+@override@JsonKey(readValue: readOnboardingCompleted) final  bool? onboardingCompleted;
 
 /// Create a copy of User
 /// with the given fields replaced by the non-null parameter values.
@@ -255,16 +259,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _User&&(identical(other.id, id) || other.id == id)&&(identical(other.email, email) || other.email == email)&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.role, role) || other.role == role)&&(identical(other.academicProfileType, academicProfileType) || other.academicProfileType == academicProfileType)&&(identical(other.institution, institution) || other.institution == institution)&&const DeepCollectionEquality().equals(other._researchInterests, _researchInterests)&&(identical(other.points, points) || other.points == points)&&(identical(other.emailVerifiedAt, emailVerifiedAt) || other.emailVerifiedAt == emailVerifiedAt)&&(identical(other.hasPasswordLogin, hasPasswordLogin) || other.hasPasswordLogin == hasPasswordLogin));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _User&&(identical(other.id, id) || other.id == id)&&(identical(other.email, email) || other.email == email)&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.role, role) || other.role == role)&&(identical(other.academicProfileType, academicProfileType) || other.academicProfileType == academicProfileType)&&(identical(other.institution, institution) || other.institution == institution)&&const DeepCollectionEquality().equals(other._researchInterests, _researchInterests)&&(identical(other.points, points) || other.points == points)&&(identical(other.emailVerifiedAt, emailVerifiedAt) || other.emailVerifiedAt == emailVerifiedAt)&&(identical(other.hasPasswordLogin, hasPasswordLogin) || other.hasPasswordLogin == hasPasswordLogin)&&(identical(other.systemRole, systemRole) || other.systemRole == systemRole)&&(identical(other.onboardingCompleted, onboardingCompleted) || other.onboardingCompleted == onboardingCompleted));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,email,fullName,createdAt,role,academicProfileType,institution,const DeepCollectionEquality().hash(_researchInterests),points,emailVerifiedAt,hasPasswordLogin);
+int get hashCode => Object.hash(runtimeType,id,email,fullName,createdAt,role,academicProfileType,institution,const DeepCollectionEquality().hash(_researchInterests),points,emailVerifiedAt,hasPasswordLogin,systemRole,onboardingCompleted);
 
 @override
 String toString() {
-  return 'User(id: $id, email: $email, fullName: $fullName, createdAt: $createdAt, role: $role, academicProfileType: $academicProfileType, institution: $institution, researchInterests: $researchInterests, points: $points, emailVerifiedAt: $emailVerifiedAt, hasPasswordLogin: $hasPasswordLogin)';
+  return 'User(id: $id, email: $email, fullName: $fullName, createdAt: $createdAt, role: $role, academicProfileType: $academicProfileType, institution: $institution, researchInterests: $researchInterests, points: $points, emailVerifiedAt: $emailVerifiedAt, hasPasswordLogin: $hasPasswordLogin, systemRole: $systemRole, onboardingCompleted: $onboardingCompleted)';
 }
 
 
@@ -275,7 +279,7 @@ abstract mixin class _$UserCopyWith<$Res> implements $UserCopyWith<$Res> {
   factory _$UserCopyWith(_User value, $Res Function(_User) _then) = __$UserCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String email, String fullName, DateTime createdAt, UserRole role, AcademicProfileType? academicProfileType, String? institution, List<String>? researchInterests, int points, DateTime? emailVerifiedAt,@JsonKey(readValue: readHasPasswordLogin) bool hasPasswordLogin
+ String id, String email, String fullName, DateTime createdAt, UserRole role, AcademicProfileType? academicProfileType, String? institution, List<String>? researchInterests, int points, DateTime? emailVerifiedAt,@JsonKey(readValue: readHasPasswordLogin) bool hasPasswordLogin, String? systemRole,@JsonKey(readValue: readOnboardingCompleted) bool? onboardingCompleted
 });
 
 
@@ -292,7 +296,7 @@ class __$UserCopyWithImpl<$Res>
 
 /// Create a copy of User
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? email = null,Object? fullName = null,Object? createdAt = null,Object? role = null,Object? academicProfileType = freezed,Object? institution = freezed,Object? researchInterests = freezed,Object? points = null,Object? emailVerifiedAt = freezed,Object? hasPasswordLogin = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? email = null,Object? fullName = null,Object? createdAt = null,Object? role = null,Object? academicProfileType = freezed,Object? institution = freezed,Object? researchInterests = freezed,Object? points = null,Object? emailVerifiedAt = freezed,Object? hasPasswordLogin = null,Object? systemRole = freezed,Object? onboardingCompleted = freezed,}) {
   return _then(_User(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
@@ -305,7 +309,9 @@ as String?,researchInterests: freezed == researchInterests ? _self._researchInte
 as List<String>?,points: null == points ? _self.points : points // ignore: cast_nullable_to_non_nullable
 as int,emailVerifiedAt: freezed == emailVerifiedAt ? _self.emailVerifiedAt : emailVerifiedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,hasPasswordLogin: null == hasPasswordLogin ? _self.hasPasswordLogin : hasPasswordLogin // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,systemRole: freezed == systemRole ? _self.systemRole : systemRole // ignore: cast_nullable_to_non_nullable
+as String?,onboardingCompleted: freezed == onboardingCompleted ? _self.onboardingCompleted : onboardingCompleted // ignore: cast_nullable_to_non_nullable
+as bool?,
   ));
 }
 
@@ -1153,7 +1159,7 @@ as String,
 /// @nodoc
 mixin _$RegisterRequest {
 
- String get email; String get password; String get fullName;
+ String get email; String get password; String get fullName;@JsonKey(includeIfNull: false) String? get invitationToken;
 /// Create a copy of RegisterRequest
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1166,16 +1172,16 @@ $RegisterRequestCopyWith<RegisterRequest> get copyWith => _$RegisterRequestCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RegisterRequest&&(identical(other.email, email) || other.email == email)&&(identical(other.password, password) || other.password == password)&&(identical(other.fullName, fullName) || other.fullName == fullName));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RegisterRequest&&(identical(other.email, email) || other.email == email)&&(identical(other.password, password) || other.password == password)&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.invitationToken, invitationToken) || other.invitationToken == invitationToken));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,email,password,fullName);
+int get hashCode => Object.hash(runtimeType,email,password,fullName,invitationToken);
 
 @override
 String toString() {
-  return 'RegisterRequest(email: $email, password: $password, fullName: $fullName)';
+  return 'RegisterRequest(email: $email, password: $password, fullName: $fullName, invitationToken: $invitationToken)';
 }
 
 
@@ -1186,7 +1192,7 @@ abstract mixin class $RegisterRequestCopyWith<$Res>  {
   factory $RegisterRequestCopyWith(RegisterRequest value, $Res Function(RegisterRequest) _then) = _$RegisterRequestCopyWithImpl;
 @useResult
 $Res call({
- String email, String password, String fullName
+ String email, String password, String fullName,@JsonKey(includeIfNull: false) String? invitationToken
 });
 
 
@@ -1203,12 +1209,13 @@ class _$RegisterRequestCopyWithImpl<$Res>
 
 /// Create a copy of RegisterRequest
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? email = null,Object? password = null,Object? fullName = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? email = null,Object? password = null,Object? fullName = null,Object? invitationToken = freezed,}) {
   return _then(_self.copyWith(
 email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
 as String,password: null == password ? _self.password : password // ignore: cast_nullable_to_non_nullable
 as String,fullName: null == fullName ? _self.fullName : fullName // ignore: cast_nullable_to_non_nullable
-as String,
+as String,invitationToken: freezed == invitationToken ? _self.invitationToken : invitationToken // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -1293,10 +1300,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String email,  String password,  String fullName)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String email,  String password,  String fullName, @JsonKey(includeIfNull: false)  String? invitationToken)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RegisterRequest() when $default != null:
-return $default(_that.email,_that.password,_that.fullName);case _:
+return $default(_that.email,_that.password,_that.fullName,_that.invitationToken);case _:
   return orElse();
 
 }
@@ -1314,10 +1321,10 @@ return $default(_that.email,_that.password,_that.fullName);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String email,  String password,  String fullName)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String email,  String password,  String fullName, @JsonKey(includeIfNull: false)  String? invitationToken)  $default,) {final _that = this;
 switch (_that) {
 case _RegisterRequest():
-return $default(_that.email,_that.password,_that.fullName);case _:
+return $default(_that.email,_that.password,_that.fullName,_that.invitationToken);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1334,10 +1341,10 @@ return $default(_that.email,_that.password,_that.fullName);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String email,  String password,  String fullName)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String email,  String password,  String fullName, @JsonKey(includeIfNull: false)  String? invitationToken)?  $default,) {final _that = this;
 switch (_that) {
 case _RegisterRequest() when $default != null:
-return $default(_that.email,_that.password,_that.fullName);case _:
+return $default(_that.email,_that.password,_that.fullName,_that.invitationToken);case _:
   return null;
 
 }
@@ -1349,12 +1356,13 @@ return $default(_that.email,_that.password,_that.fullName);case _:
 @JsonSerializable()
 
 class _RegisterRequest implements RegisterRequest {
-  const _RegisterRequest({required this.email, required this.password, required this.fullName});
+  const _RegisterRequest({required this.email, required this.password, required this.fullName, @JsonKey(includeIfNull: false) this.invitationToken});
   factory _RegisterRequest.fromJson(Map<String, dynamic> json) => _$RegisterRequestFromJson(json);
 
 @override final  String email;
 @override final  String password;
 @override final  String fullName;
+@override@JsonKey(includeIfNull: false) final  String? invitationToken;
 
 /// Create a copy of RegisterRequest
 /// with the given fields replaced by the non-null parameter values.
@@ -1369,16 +1377,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RegisterRequest&&(identical(other.email, email) || other.email == email)&&(identical(other.password, password) || other.password == password)&&(identical(other.fullName, fullName) || other.fullName == fullName));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RegisterRequest&&(identical(other.email, email) || other.email == email)&&(identical(other.password, password) || other.password == password)&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.invitationToken, invitationToken) || other.invitationToken == invitationToken));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,email,password,fullName);
+int get hashCode => Object.hash(runtimeType,email,password,fullName,invitationToken);
 
 @override
 String toString() {
-  return 'RegisterRequest(email: $email, password: $password, fullName: $fullName)';
+  return 'RegisterRequest(email: $email, password: $password, fullName: $fullName, invitationToken: $invitationToken)';
 }
 
 
@@ -1389,7 +1397,7 @@ abstract mixin class _$RegisterRequestCopyWith<$Res> implements $RegisterRequest
   factory _$RegisterRequestCopyWith(_RegisterRequest value, $Res Function(_RegisterRequest) _then) = __$RegisterRequestCopyWithImpl;
 @override @useResult
 $Res call({
- String email, String password, String fullName
+ String email, String password, String fullName,@JsonKey(includeIfNull: false) String? invitationToken
 });
 
 
@@ -1406,12 +1414,13 @@ class __$RegisterRequestCopyWithImpl<$Res>
 
 /// Create a copy of RegisterRequest
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? email = null,Object? password = null,Object? fullName = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? email = null,Object? password = null,Object? fullName = null,Object? invitationToken = freezed,}) {
   return _then(_RegisterRequest(
 email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
 as String,password: null == password ? _self.password : password // ignore: cast_nullable_to_non_nullable
 as String,fullName: null == fullName ? _self.fullName : fullName // ignore: cast_nullable_to_non_nullable
-as String,
+as String,invitationToken: freezed == invitationToken ? _self.invitationToken : invitationToken // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
 
@@ -131,14 +132,28 @@ class ForumReplyCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  LumiAvatar(name: reply.author.fullName, size: 32),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      '${reply.author.fullName} · ${relativeTime(reply.createdAt, context.appLocale)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: secondary,
+                    child: Semantics(
+                      button: reply.author.id.isNotEmpty,
+                      hint: reply.author.id.isEmpty ? null : context.t('Open academic profile'),
+                      child: InkWell(
+                        onTap: reply.author.id.isEmpty ? null : () => openAcademicProfile(context, reply.author.id),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                          children: [
+                            LumiAvatar(name: reply.author.fullName, size: 32),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '${reply.author.fullName} · ${relativeTime(reply.createdAt, context.appLocale)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   IconButton(

@@ -147,6 +147,7 @@ class _ProjectMembersScreenState extends ConsumerState<ProjectMembersScreen> {
       appBar: AppBar(title: Text(context.t('Members'))),
       floatingActionButton: owner
           ? FloatingActionButton.extended(
+              heroTag: 'fab-project-members-invite',
               onPressed: _inviting ? null : () => unawaited(_invite()),
               icon: const Icon(Icons.person_add_alt_1_outlined),
               label: Text(context.t('Invite member')),

@@ -380,6 +380,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       // The empty list carries the same action in its message.
       floatingActionButton: reports.value?.reports.isNotEmpty ?? false
           ? FloatingActionButton.extended(
+              heroTag: 'fab-reports-new',
               onPressed: _newReport,
               icon: const Icon(Icons.add),
               label: Text(context.t('New report')),

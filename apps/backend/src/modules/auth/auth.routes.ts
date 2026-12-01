@@ -10,6 +10,7 @@ import {
   UpdateProfileSchema,
   ChangePasswordSchema,
   OAuthExchangeSchema,
+  GoogleStartQuerySchema,
   RankingsQuerySchema,
   UpdateAcademicProfileSchema,
   type RankingsQueryInput,
@@ -72,7 +73,7 @@ authRouter.patch(
 );
 authRouter.post("/change-password", requireVerifiedAuth, validate(ChangePasswordSchema), authController.changePassword);
 
-authRouter.get("/google", recoveryLimiter, authController.googleStart);
+authRouter.get("/google", recoveryLimiter, validate(GoogleStartQuerySchema, "query"), authController.googleStart);
 authRouter.get("/google/callback", authController.googleCallback);
 
 /**

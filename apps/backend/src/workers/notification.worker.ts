@@ -21,6 +21,7 @@ import { deliverReviewEmail } from "../modules/reviews/review-mail.service.js";
 import { trendFollowService } from "../modules/trends/trend-follow.service.js";
 import { trendService } from "../modules/trends/trend.service.js";
 import { env } from "../config/env.js";
+import { deliverPush } from "../modules/notifications/push-delivery.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -29,18 +30,6 @@ const TREND_WARM_JOB = "warm-trend-scope";
 
 interface NotificationJob {
   notificationId: string;
-}
-
-interface ExpoPushTicket {
-  status: "ok" | "error";
-  id?: string;
-  message?: string;
-  details?: { error?: string };
-}
-
-interface ExpoPushResponse {
-  data?: ExpoPushTicket | ExpoPushTicket[];
-  errors?: Array<{ message?: string }>;
 }
 
 async function sendPush(notificationId: string): Promise<void> {
@@ -80,60 +69,30 @@ async function sendPush(notificationId: string): Promise<void> {
     return;
   }
 
-  const messages = tokens.map((device) => ({
-    to: device.token,
-    sound: "default",
+  const outcome = await deliverPush(tokens, {
     title: notification.title,
     body: notification.message,
-    data: {
-      notificationId: publicDatabaseId(notification),
-      type: notification.type,
-      paperId: notification.paperId ?? undefined,
-      targetKind: notification.targetKind ?? (notification.paperId ? "paper" : undefined),
-      targetId: notification.targetLegacyMongoId ?? notification.targetUuid ?? notification.paperId ?? undefined,
-    },
-  }));
-
-  // TODO: Nit - Expo limits push requests to 100 messages per request. If a user has >100 registered
-  // active devices, we should chunk the `messages` array into slices of 100 before posting to Expo.
-  const response = await fetch("https://exp.host/--/api/v2/push/send", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Accept-Encoding": "gzip, deflate",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(messages),
+    // FCM data values must be strings; absent values are left out.
+    data: Object.fromEntries(
+      Object.entries({
+        notificationId: publicDatabaseId(notification),
+        type: notification.type,
+        paperId: notification.paperId ?? undefined,
+        targetKind: notification.targetKind ?? (notification.paperId ? "paper" : undefined),
+        targetId: notification.targetLegacyMongoId ?? notification.targetUuid ?? notification.paperId ?? undefined,
+      }).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0),
+    ),
   });
 
-  if (!response.ok) {
-    throw new Error(`Expo push request failed with HTTP ${response.status}`);
+  if (outcome.disable.length > 0) {
+    await prisma.deviceToken.updateMany({ where: { token: { in: outcome.disable }, disabledAt: null }, data: { disabledAt: new Date() } });
   }
-
-  const payload = (await response.json()) as ExpoPushResponse;
-  if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message ?? "Expo push error").join("; "));
-  }
-
-  // TODO: Technical Debt - Expo reports some dead/unregistered tokens asynchronously via receipts
-  // (using getPushNotificationReceiptsAsync or the /getReceipts endpoint) later.
-  // We currently only check the immediate ticket status for "DeviceNotRegistered". In the future,
-  // we should implement a background sync to check receipts and disable dead tokens.
-  const tickets = Array.isArray(payload.data) ? payload.data : payload.data ? [payload.data] : [];
-  const disabledTokens = tickets
-    .map((ticket, index) => ({ ticket, token: tokens[index]?.token }))
-    .filter(({ ticket, token }) => token && ticket.status === "error" && ticket.details?.error === "DeviceNotRegistered")
-    .map(({ token }) => token!);
-
-  if (disabledTokens.length > 0) {
-    await prisma.deviceToken.updateMany({ where: { token: { in: disabledTokens } }, data: { disabledAt: new Date() } });
-  }
+  // Nothing reached any device and a provider was briefly unavailable: let BullMQ retry.
+  // When at least one device got it, the push counts as sent so a retry never duplicates it.
+  if (outcome.retry) throw new Error("Push providers temporarily unavailable; will retry");
   await prisma.notification.update({ where: { id: notification.id }, data: { pushSentAt: new Date() } });
 
-  logger.info(
-    { notificationId, sent: tickets.filter((ticket) => ticket.status === "ok").length, disabled: disabledTokens.length },
-    "push notification sent",
-  );
+  logger.info({ notificationId, sent: outcome.sent, disabled: outcome.disable.length }, "push notification sent");
 }
 
 async function main() {

@@ -38,13 +38,15 @@ class AuthApi {
     );
   }
 
-  Future<User> updateAcademicProfile(AcademicProfileType academicProfileType) async {
-    final response = await _client.dio.patch<Map<String, dynamic>>(
-      ApiRoutes.authAcademicProfile,
-      data: {'academicProfileType': academicProfileType.name},
+  /// POST /auth/oauth/exchange: trades the one-time code from the Google
+  /// callback for the session. [codeVerifier] proves this app started it.
+  Future<AuthResponse> exchangeOAuthCode(String code, String codeVerifier) async {
+    final response = await _client.dio.post<Map<String, dynamic>>(
+      ApiRoutes.authOAuthExchange,
+      data: {'code': code, 'codeVerifier': codeVerifier},
     );
     final data = (response.data ?? {})['data'] as Map<String, dynamic>;
-    return User.fromJson(data['user'] as Map<String, dynamic>);
+    return AuthResponse.fromJson(data);
   }
 
   Future<User> me() async {

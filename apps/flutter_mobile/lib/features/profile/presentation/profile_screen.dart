@@ -315,10 +315,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       children: [
                         // Submitting a paper starts from My papers, where
                         // its status is followed.
+                        // Web Settings → "Preview public profile": what
+                        // other members see, never the private fields.
+                        if (user != null)
+                          LumiListRow(
+                            icon: Icons.badge_outlined,
+                            title: context.t('Preview public profile'),
+                            onTap: () => unawaited(
+                              context.push(
+                                '/academics/${Uri.encodeComponent(user.id)}?preview=public',
+                              ),
+                            ),
+                          ),
                         LumiListRow(
                           icon: Icons.description_outlined,
                           title: context.t('My papers'),
                           onTap: () => unawaited(context.push('/my-papers')),
+                        ),
+                        LumiListRow(
+                          icon: Icons.toll_outlined,
+                          title: context.t('Credits & Usage'),
+                          onTap: () => unawaited(context.push('/credits')),
                         ),
                         LumiListRow(
                           icon: Icons.bookmark_border,

@@ -41,6 +41,8 @@ class ProjectView {
     this.memberCountFromApi,
     this.paperCountFromApi,
     this.accessRole,
+    this.status,
+    this.archivedAt,
   });
 
   factory ProjectView.fromJson(Map<String, dynamic> json) {
@@ -58,6 +60,8 @@ class ProjectView {
           ? (json['paperCount'] as num).toInt()
           : null,
       accessRole: json['accessRole']?.toString(),
+      status: json['status']?.toString(),
+      archivedAt: json['archivedAt']?.toString(),
       members: (json['members'] as List<dynamic>? ?? [])
           .map(ProjectMemberRef.fromUnknown)
           .where((member) => member.id.isNotEmpty)
@@ -73,6 +77,15 @@ class ProjectView {
   final String title;
   final String? description;
   final String? ownerId;
+
+  /// PLANNING, ACTIVE, COMPLETED, … (null when the API does not say).
+  final String? status;
+
+  /// Set once the project is archived.
+  final String? archivedAt;
+
+  /// Still being worked on (web conference advice: PLANNING/ACTIVE, not archived).
+  bool get isActive => (status == 'PLANNING' || status == 'ACTIVE') && archivedAt == null;
   final List<ProjectMemberRef> members;
   final List<ProjectPaperRef> papers;
   final int? memberCountFromApi;

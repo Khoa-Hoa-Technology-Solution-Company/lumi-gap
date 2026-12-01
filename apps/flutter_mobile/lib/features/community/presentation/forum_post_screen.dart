@@ -11,6 +11,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_post_actions.dart';
@@ -412,8 +413,10 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
                 const SizedBox(height: 12),
                 SelectableText(post.title, style: theme.textTheme.headlineSmall),
                 const SizedBox(height: 8),
-                Text(
-                  [post.author.fullName, ?place, relativeTime(post.createdAt, context.appLocale)].join(' · '),
+                AuthorLine(
+                  userId: post.author.id,
+                  name: post.author.fullName,
+                  rest: [?place, relativeTime(post.createdAt, context.appLocale)].join(' · '),
                   style: secondary,
                 ),
                 const SizedBox(height: 16),

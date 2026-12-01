@@ -14,6 +14,20 @@ const optionalPostgresUri = z.preprocess(
   ).optional(),
 );
 
+/** A redirect target for the mobile app: a custom scheme or https, nothing that can smuggle data. */
+export function isMobileOAuthRedirectUri(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  const scheme = url.protocol.slice(0, -1);
+  if (scheme === "http" || scheme === "javascript" || scheme === "data" || scheme === "file") return false;
+  if (scheme !== "https" && !/^[a-z][a-z0-9+.-]*$/.test(scheme)) return false;
+  return !url.username && !url.password && !url.search && !url.hash;
+}
+
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -71,6 +85,16 @@ export const EnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CALLBACK_URL: z.string().default("http://localhost:4000/api/v1/auth/google/callback"),
+  // Firebase Cloud Messaging (push to the Flutter app): the service-account JSON key,
+  // base64-encoded. Unset → FCM pushes are skipped (in-app notifications still work).
+  FCM_SERVICE_ACCOUNT_JSON_BASE64: optionalEnvString,
+  // Where Google sign-in may hand a one-time code back to the mobile app (exact match).
+  // Custom-scheme (lumigap://...) or https URLs, no credentials, query or fragment.
+  MOBILE_OAUTH_REDIRECT_URIS: z
+    .string()
+    .default("lumigap://auth/callback")
+    .transform((value) => value.split(",").map((entry) => entry.trim()).filter(Boolean))
+    .pipe(z.array(z.string().refine(isMobileOAuthRedirectUri, "MOBILE_OAUTH_REDIRECT_URIS entries must be custom-scheme or https URLs without credentials, query or fragment")).min(1)),
 
   ORCID_CLIENT_ID: optionalEnvString,
   ORCID_CLIENT_SECRET: optionalEnvString,
