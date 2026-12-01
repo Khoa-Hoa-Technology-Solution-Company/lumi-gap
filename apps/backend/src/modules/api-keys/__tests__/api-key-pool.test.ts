@@ -247,6 +247,16 @@ describe("key purpose", () => {
     expect(seen).toEqual(["passages-first", "passages-backup", "shared", "env"]);
   });
 
+  it("stops preferring dedicated passage keys once none of them can serve a call", async () => {
+    mocks.findMany.mockResolvedValue([
+      { ...withPurpose("passages-dead", 1, "KNOWLEDGE_EMBED"), invalidAt: new Date() },
+      { ...withPurpose("passages-resting", 2, "KNOWLEDGE_EMBED"), cooldownUntil: new Date(Date.now() + 3600_000) },
+      withPurpose("shared", 3, "ALL"),
+    ]);
+    // The embedding factory then routes passages to the platform embedding connection when one is active.
+    expect(await hasKnowledgeEmbeddingKeys()).toBe(false);
+  });
+
   it("borrows the shared key corpus embeddings are not using, and theirs only as a last resort", async () => {
     mocks.findMany.mockResolvedValue([row("k1", "GEMINI", 1), row("k2", "GEMINI", 2), row("k3", "GEMINI", 3)]);
     await refreshApiKeys(true);
