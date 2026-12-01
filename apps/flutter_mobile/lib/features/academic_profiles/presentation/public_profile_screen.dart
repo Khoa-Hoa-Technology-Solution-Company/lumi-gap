@@ -108,78 +108,86 @@ class _ProfileBody extends ConsumerWidget {
           _PreviewBanner(notice: p.previewNotice),
           const SizedBox(height: 12),
         ],
-        LumiCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  LumiAvatar(name: p.displayName, size: 64),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text.rich(
-                          TextSpan(
-                            text: p.displayName,
-                            children: [
-                              if (p.verifiedScopes.isNotEmpty)
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: _VerifiedBadge(profile: p),
-                                ),
-                            ],
-                          ),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        Text(
-                          [context.t(p.roleKey), ?p.roleDetail].join(' · '),
-                          style: muted,
-                        ),
-                        if (p.titleKey case final title?)
-                          Text(context.t(title), style: muted),
-                        if (place.isNotEmpty) Text(place, style: muted),
-                        if (p.publicHandle != null)
-                          Text(
-                            '@${p.publicHandle}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (p.reviewOpen || p.mentoringOpen) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+        // B+: the person is the page's header, on the page itself (as the
+        // paper title on Paper detail); the about text is the first card.
+        Column(
+          children: [
+            LumiAvatar(name: p.displayName, size: 84),
+            const SizedBox(height: 12),
+            Semantics(
+              header: true,
+              child: Text.rich(
+                TextSpan(
+                  text: p.displayName,
                   children: [
-                    if (p.reviewOpen)
-                      LumiChip(
-                        label: context.t('Open for peer review'),
-                        tone: LumiChipTone.success,
-                      ),
-                    if (p.mentoringOpen)
-                      LumiChip(
-                        label: context.t('Accepting mentoring teams'),
-                        tone: LumiChipTone.primary,
+                    if (p.verifiedScopes.isNotEmpty)
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: _VerifiedBadge(profile: p),
                       ),
                   ],
                 ),
-              ],
-              if (p.headline != null) ...[
-                const SizedBox(height: 12),
-                Text(p.headline!, style: theme.textTheme.titleSmall),
-              ],
-              if (p.biography != null) ...[
-                const SizedBox(height: 8),
-                _Expandable(text: p.biography!),
-              ],
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [context.t(p.roleKey), ?p.roleDetail].join(' · '),
+              textAlign: TextAlign.center,
+              style: muted,
+            ),
+            if (p.titleKey case final title?)
+              Text(context.t(title), textAlign: TextAlign.center, style: muted),
+            if (place.isNotEmpty)
+              Text(place, textAlign: TextAlign.center, style: muted),
+            if (p.publicHandle != null)
+              Text(
+                '@${p.publicHandle}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: context.lumi.primary,
+                ),
+              ),
+            if (p.reviewOpen || p.mentoringOpen) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (p.reviewOpen)
+                    LumiChip(
+                      label: context.t('Open for peer review'),
+                      tone: LumiChipTone.success,
+                    ),
+                  if (p.mentoringOpen)
+                    LumiChip(
+                      label: context.t('Accepting mentoring teams'),
+                      tone: LumiChipTone.primary,
+                    ),
+                ],
+              ),
             ],
-          ),
+          ],
         ),
+        if (p.headline != null || p.biography != null) ...[
+          const SizedBox(height: 20),
+          LumiCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (p.headline != null)
+                  Text(p.headline!, style: theme.textTheme.titleSmall),
+                if (p.headline != null && p.biography != null)
+                  const SizedBox(height: 8),
+                if (p.biography != null) _Expandable(text: p.biography!),
+              ],
+            ),
+          ),
+        ],
         if (p.researchAreas.isNotEmpty ||
             p.skills.isNotEmpty ||
             p.methods.isNotEmpty) ...[

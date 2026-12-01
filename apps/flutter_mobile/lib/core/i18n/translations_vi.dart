@@ -1057,7 +1057,6 @@ const Map<String, String> viTranslations = {
       'Quá ít năm hoàn chỉnh hoặc quá ít bài để kết luận xu hướng.',
   'Too many attempts. Please try again later.':
       'Bạn đã thử quá nhiều lần, vui lòng thử lại sau.',
-  'Top 20': 'Top 20',
   'Top ranked': 'Xếp hạng cao nhất',
   'Topic': 'Chủ đề',
   'Topic and question': 'Chủ đề và câu hỏi',
@@ -1223,7 +1222,6 @@ const Map<String, String> viTranslations = {
       'là năm chưa trọn vẹn (đang diễn ra)',
   'machine learning, RAG, education': 'học máy, RAG, giáo dục',
   'per year': 'mỗi năm',
-  'points': 'điểm',
   'ratings': 'lượt đánh giá',
   'recently': 'gần đây',
   'requests': 'yêu cầu',
@@ -2093,4 +2091,36 @@ const Map<String, String> viTranslations = {
       'Nghiên cứu cùng nhóm',
   'Ask, share and discuss':
       'Hỏi, chia sẻ, thảo luận',
+  'Legendary':
+      'Huyền thoại',
+  'Expert':
+      'Chuyên gia',
+  'Advanced':
+      'Nâng cao',
+  'Scholar':
+      'Học giả',
+  'Novice':
+      'Người mới',
+  'How points are earned':
+      'Cách tính điểm',
+  'An approved PDF upload':
+      'Tải lên PDF được duyệt',
+  "Adds the paper's upload reward.":
+      'Cộng điểm thưởng tải lên của bài.',
+  'Rating a paper':
+      'Đánh giá một bài báo',
+  'Adds {{points}}, once per paper.':
+      'Cộng {{points}}, mỗi bài một lần.',
+  'Level tiers':
+      'Các bậc cấp độ',
+  'From {{points}}':
+      'Từ {{points}}',
+  'Level {{level}}':
+      'Cấp {{level}}',
+  'Top level reached':
+      'Đã đạt cấp cao nhất',
+  'Next level at {{points}}':
+      'Cấp tiếp theo ở mốc {{points}}',
+  'Rank #{{rank}} is empty':
+      'Hạng #{{rank}} còn trống',
 };

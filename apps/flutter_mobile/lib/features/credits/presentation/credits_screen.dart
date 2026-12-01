@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
@@ -325,25 +326,28 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final lumi = context.lumi;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: lumi.foregroundSecondary,
-    );
+    final tints = context.tints;
+    // The balance is the screen's one highlight: the brand card (B+).
+    final muted = theme.textTheme.bodySmall?.copyWith(color: tints.onHeroSoft);
     Widget metric(String label, int value) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            formatNumber(value),
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              formatNumber(value),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: tints.onHero,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-          Text(context.t(label), style: muted),
-        ],
+            Text(context.t(label), style: muted),
+          ],
+        ),
       ),
     );
-    return LumiCard(
+    return LumiFeatureCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -356,13 +360,14 @@ class _SummaryCard extends StatelessWidget {
                 TextSpan(
                   text: ' ${context.t('credits')}',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: lumi.foregroundSecondary,
+                    color: tints.onHeroSoft,
                   ),
                 ),
               ],
             ),
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+            style: theme.textTheme.displaySmall?.copyWith(
+              color: tints.onHero,
+              fontWeight: FontWeight.w800,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -377,15 +382,26 @@ class _SummaryCard extends StatelessWidget {
               metric(tk('Rewards & refunds'), summary.rewardsAndRefunds),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
+              // White on the brand card, the action in the brand colour.
+              style: FilledButton.styleFrom(
+                backgroundColor: tints.onHero,
+                foregroundColor: tints.hero,
+                disabledBackgroundColor: tints.onHeroSoft,
+                disabledForegroundColor: tints.hero,
+                shape: const StadiumBorder(),
+              ),
               onPressed: busy ? null : onTopUp,
               icon: busy
-                  ? const SizedBox.square(
+                  ? SizedBox.square(
                       dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tints.hero,
+                      ),
                     )
                   : const Icon(LucideIcons.plus, size: 18),
               label: Text(context.t('Top up credits')),

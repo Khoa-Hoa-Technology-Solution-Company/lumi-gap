@@ -1,17 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
-import 'package:flutter_mobile/core/theme/lumi_chart.dart';
-import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
-import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/rankings/data/rankings_api.dart';
+import 'package:flutter_mobile/features/rankings/domain/level_helper.dart';
+import 'package:flutter_mobile/features/rankings/presentation/points_info_sheet.dart';
+import 'package:flutter_mobile/features/rankings/presentation/ranking_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+/// The signed-in user's own row in [list]: by public id when both sides
+/// have ids, otherwise the row at [rank] with the user's [name].
+RankingUser? ownRankingRow({
+  required int rank,
+  required String? name,
+  required String? userId,
+  required List<RankingUser> list,
+}) {
+  final byId =
+      userId != null &&
+      userId.isNotEmpty &&
+      list.any((u) => (u.id ?? '').isNotEmpty);
+  if (byId) {
+    for (final u in list) {
+      if (u.id == userId) return u;
+    }
+    return null;
+  }
+  for (final u in list) {
+    if (u.rank == rank && u.name.trim() == (name ?? '').trim()) return u;
+  }
+  return null;
+}
 
 /// The points the rank is computed from (`users.points`), for the user at
 /// [rank]. `/auth/rankings/me` ranks by those points but sends a separately
@@ -23,12 +46,10 @@ int rankPoints({
   required String? name,
   required List<RankingUser> list,
   required int profilePoints,
-}) {
-  for (final u in list) {
-    if (u.rank == rank && u.name.trim() == (name ?? '').trim()) return u.points;
-  }
-  return profilePoints;
-}
+  String? userId,
+}) =>
+    ownRankingRow(rank: rank, name: name, userId: userId, list: list)?.points ??
+    profilePoints;
 
 class RankingsScreen extends ConsumerWidget {
   const RankingsScreen({super.key});
@@ -38,21 +59,29 @@ class RankingsScreen extends ConsumerWidget {
     final rankings = ref.watch(rankingsProvider);
     final me = ref.watch(myRankingProvider);
     final user = ref.watch(currentUserProvider);
+    final rows = rankings.value?.rankings ?? const <RankingUser>[];
+    final data = me.value;
+    final myRow = data == null
+        ? null
+        : ownRankingRow(
+            rank: data.rank,
+            name: user?.fullName,
+            userId: data.userId,
+            list: rows,
+          );
+    final myPoints = data == null ? null : myRow?.points ?? user?.points ?? 0;
 
     final Widget mine;
     if (me.hasValue) {
-      final data = me.requireValue;
       mine = data == null
           // Admins are not ranked.
           ? const SizedBox.shrink()
-          : _MyRank(
+          : RankingHero(
+              // The list's place when the user is in it: /rankings/me breaks
+              // ties differently, and the card must agree with the list.
+              rank: myRow?.rank ?? data.rank,
+              points: myPoints!,
               data: data,
-              points: rankPoints(
-                rank: data.rank,
-                name: user?.fullName,
-                list: rankings.value?.rankings ?? const [],
-                profilePoints: user?.points ?? 0,
-              ),
             );
     } else if (me.hasError) {
       mine = LumiErrorState(
@@ -62,35 +91,71 @@ class RankingsScreen extends ConsumerWidget {
         inline: true,
       );
     } else {
-      mine = const LumiSkeleton(height: 120);
+      mine = const LumiSkeleton(height: 200);
     }
 
-    final Widget list;
+    final List<Widget> list;
     if (rankings.hasValue) {
-      final rows = rankings.requireValue.rankings;
+      final podium = rows.where((u) => u.rank <= 3).toList();
+      final rest = rows.where((u) => u.rank > 3).toList();
       list = rows.isEmpty
-          ? LumiEmptyState(
-              icon: LucideIcons.trophy,
-              title: context.t('No rankings yet'),
-              message: context.t('Scores will appear after research activity.'),
-              compact: true,
-            )
-          : LumiRowGroup(
-              children: [for (final u in rows) _RankRow(user: u)],
-            );
+          ? [
+              LumiEmptyState(
+                icon: LucideIcons.trophy,
+                title: context.t('No rankings yet'),
+                message: context.t(
+                  'Scores will appear after research activity.',
+                ),
+                compact: true,
+              ),
+            ]
+          : [
+              if (podium.isNotEmpty) ...[
+                RankingPodium(top: podium, me: myRow),
+                const SizedBox(height: 16),
+              ],
+              if (rest.isNotEmpty)
+                LumiRowGroup(
+                  children: [
+                    for (final u in rest)
+                      RankingRow(
+                        user: u,
+                        subtitle: rankingSubtitle(context, u),
+                        isMe: myRow != null && identical(u, myRow),
+                      ),
+                  ],
+                ),
+            ];
     } else if (rankings.hasError) {
-      list = LumiErrorState(
-        message: context.t(failureMessageKey(rankings.error!)),
-        retrying: rankings.isLoading,
-        onRetry: () => ref.invalidate(rankingsProvider),
-        inline: true,
-      );
+      list = [
+        LumiErrorState(
+          message: context.t(failureMessageKey(rankings.error!)),
+          retrying: rankings.isLoading,
+          onRetry: () => ref.invalidate(rankingsProvider),
+          inline: true,
+        ),
+      ];
     } else {
-      list = const LumiSkeleton(rows: 5, height: 64);
+      list = const [LumiSkeleton(rows: 5, height: 64)];
     }
 
     return LumiPageScaffold(
-      appBar: AppBar(title: Text(context.t('Rankings'))),
+      appBar: AppBar(
+        title: Text(context.t('Rankings')),
+        actions: [
+          IconButton(
+            tooltip: context.t('How points are earned'),
+            icon: const Icon(LucideIcons.info),
+            onPressed: () => showPointsInfoSheet(
+              context,
+              currentLevel: myPoints == null
+                  ? null
+                  : LevelHelper.getLevel(myPoints),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () async {
           ref
@@ -99,151 +164,13 @@ class RankingsScreen extends ConsumerWidget {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
             mine,
-            const SizedBox(height: 24),
-            LumiSectionHeader(
-              title: context.t('Top ranked'),
-              caption: context.t('Top 20'),
-            ),
-            list,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MyRank extends StatelessWidget {
-  const _MyRank({required this.data, required this.points});
-
-  final MyRanking data;
-  final int points;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final lumi = context.lumi;
-
-    Widget figure(String value, String label) => Expanded(
-          child: MergeSemantics(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                Text(
-                  label,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: lumi.foregroundSecondary),
-                ),
-              ],
-            ),
-          ),
-        );
-
-    return LumiCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            context.t('Your rank'),
-            style: theme.textTheme.titleSmall
-                ?.copyWith(color: lumi.foregroundSecondary),
-          ),
-          Text(
-            '#${data.rank}',
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              figure(formatNumber(points), context.t('points')),
-              figure('${data.uploadedPdfs}', context.t('PDFs')),
-              figure('${data.requestedPapers}', context.t('requests')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RankRow extends StatelessWidget {
-  const _RankRow({required this.user});
-
-  final RankingUser user;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final lumi = context.lumi;
-    final subtitle = rankingSubtitle(context, user);
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: LumiMedal.forRank(user.rank) ?? lumi.surfaceMuted,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '#${user.rank}',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: LumiMedal.onRank(user.rank) ?? lumi.foregroundSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    // A profile without a name is never shown as a blank row.
-                    user.name.trim().isEmpty
-                        ? context.t('Unnamed researcher')
-                        : user.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: lumi.foregroundSecondary),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              context.plural(
-                user.points,
-                one: '{{count}} pt',
-                other: '{{count}} pts',
-                args: {'count': formatNumber(user.points)},
-              ),
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+            const SizedBox(height: 28),
+            LumiSectionHeader(title: context.t('Top ranked')),
+            const SizedBox(height: 4),
+            ...list,
           ],
         ),
       ),

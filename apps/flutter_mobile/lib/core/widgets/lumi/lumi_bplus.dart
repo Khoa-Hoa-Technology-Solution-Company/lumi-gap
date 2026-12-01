@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/theme/app_colors.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 
 /// B+ "Clarity, refined" building blocks (spec tori-80-bplus-redesign): the
 /// production web's soft glows, eyebrow line and glass, plus the motion
@@ -182,6 +183,55 @@ class LumiPageScaffold extends StatelessWidget {
       extendBody: extendBody,
     ),
   );
+}
+
+/// The one highlighted card of a screen (B+): solid brand blue, white text,
+/// a soft blue shadow. Use once per screen, for its main figure (your rank,
+/// your balance). Text inside uses `tints.onHero` / `tints.onHeroSoft`.
+class LumiFeatureCard extends StatelessWidget {
+  const LumiFeatureCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+    super.key,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  static const BorderRadius radius = BorderRadius.all(Radius.circular(24));
+
+  @override
+  Widget build(BuildContext context) {
+    final tints = context.tints;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: tints.hero.withValues(alpha: 0.32),
+                  blurRadius: 32,
+                  offset: const Offset(0, 14),
+                  spreadRadius: -12,
+                ),
+              ],
+      ),
+      child: Material(
+        color: tints.hero,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: IconTheme.merge(
+          data: IconThemeData(color: tints.onHero),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: tints.onHero),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// "—— A little curiosity." The short rule and small line above a heading,
