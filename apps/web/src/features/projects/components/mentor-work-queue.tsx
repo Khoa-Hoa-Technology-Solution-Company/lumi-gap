@@ -192,9 +192,15 @@ export function MentorWorkRows({
               // Build concise secondary metadata tokens (never dump irrelevant fields)
               const metaTokens: Array<{ key: string; node: React.ReactNode }> = [];
               if (!embeddedKind) {
+                const kindLabel =
+                  item.guidanceType === "CHECK_IN"
+                    ? t("mentorGuidance.progressReportLabel")
+                    : item.guidanceType === "SUGGESTION"
+                      ? t("mentorGuidance.taskProposalLabel")
+                      : t(`mentorWorkspace.${mentorKindKeys[item.kind]}`);
                 metaTokens.push({
                   key: "kind",
-                  node: <span className="mentor-meta-kind">{t(`mentorWorkspace.${mentorKindKeys[item.kind]}`)}</span>,
+                  node: <span className="mentor-meta-kind">{kindLabel}</span>,
                 });
               }
               if (isReviewKind(item.kind)) {

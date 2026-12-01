@@ -21,7 +21,7 @@ export type MailEventCategory =
   | "mentorship"
   | "review"
   | "contributions"
-  | "orcid_recovery";
+  | "academic_safety";
 
 export interface EmailAttachmentSpec {
   filename: string;
@@ -140,7 +140,6 @@ export interface TransactionalEmailTemplateInput {
   cta?: {
     label: string;
     url: string;
-    showFallbackLink?: boolean;
   };
   notice?: {
     text: string;
@@ -215,8 +214,8 @@ export function renderTransactionalEmail(
       .map(
         (row) => `
           <tr>
-            <td valign="top" style="padding:7px 12px 7px 0;color:#64748b;font-size:13px;font-weight:700;white-space:nowrap;width:140px;">${escapeHtml(row.label)}</td>
-            <td valign="top" style="padding:7px 0;color:#102a56;font-size:14px;line-height:1.5;overflow-wrap:anywhere;">${escapeHtml(row.value)}</td>
+            <td class="email-context-label" valign="top" style="padding:7px 12px 7px 0;color:#64748b;font-size:13px;font-weight:700;white-space:nowrap;width:140px;">${escapeHtml(row.label)}</td>
+            <td class="email-context-value" valign="top" style="padding:7px 0;color:#102a56;font-size:14px;line-height:1.5;overflow-wrap:anywhere;">${escapeHtml(row.value)}</td>
           </tr>`,
       )
       .join("");
@@ -275,16 +274,6 @@ export function renderTransactionalEmail(
     }
   }
 
-  if (input.cta && safeCtaUrl && input.cta.showFallbackLink !== false) {
-    const escapedUrl = escapeHtml(safeCtaUrl);
-    const fallbackHint = locale === "vi"
-      ? "Nếu nút phía trên không hoạt động, hãy sao chép và dán liên kết sau vào trình duyệt:"
-      : "If the button above does not work, copy and paste this link into your browser:";
-    bodyBlocks.push(`
-      <p style="margin:18px 0 6px;color:#64748b;font-size:13px;line-height:1.5;">${fallbackHint}</p>
-      <p style="margin:0 0 18px;overflow-wrap:anywhere;word-break:break-all;font-size:13px;line-height:1.55;"><a href="${escapedUrl}" style="color:#155eef;">${escapedUrl}</a></p>`);
-  }
-
   const signOffHtml = signOff
     .split("\n")
     .map((line) => escapeHtml(line))
@@ -303,6 +292,14 @@ export function renderTransactionalEmail(
     <meta name="color-scheme" content="light">
     <meta name="supported-color-schemes" content="light">
     <title>${escapeHtml(subject)}</title>
+    <style>
+      @media only screen and (max-width:480px) {
+        .email-content { padding-left:20px !important; padding-right:20px !important; }
+        .email-context-label, .email-context-value { display:block !important; width:auto !important; white-space:normal !important; }
+        .email-context-label { padding:12px 0 2px !important; }
+        .email-context-value { padding:0 0 8px !important; }
+      }
+    </style>
   </head>
   <body style="margin:0;padding:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172b4d;-webkit-text-size-adjust:100%;">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">${escapeHtml(preheader)}</div>
@@ -312,11 +309,11 @@ export function renderTransactionalEmail(
           <tr><td align="center" style="padding:26px 28px 22px;border-bottom:1px solid #edf1f6;">
             <img src="cid:${LUMIGAP_LOGO_CID}" width="184" alt="LumiGap" style="display:block;width:184px;max-width:100%;height:auto;border:0;font-size:22px;font-weight:700;color:#102a56;">
           </td></tr>
-          <tr><td style="padding:28px 32px 10px;">
+          <tr><td class="email-content" style="padding:28px 32px 10px;">
             ${eyebrowHtml}
             <h1 style="margin:0;color:#102a56;font-size:24px;font-weight:700;line-height:1.3;">${escapeHtml(heading)}</h1>
           </td></tr>
-          <tr><td style="padding:12px 32px 30px;color:#334155;font-size:15px;line-height:1.65;">
+          <tr><td class="email-content" style="padding:12px 32px 30px;color:#334155;font-size:15px;line-height:1.65;">
             ${bodyBlocks.join("\n")}
           </td></tr>
           <tr><td style="padding:18px 32px 22px;border-top:1px solid #edf1f6;background:#fafbfd;text-align:center;">

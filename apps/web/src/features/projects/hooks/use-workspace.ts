@@ -19,6 +19,9 @@ export function useWorkspaceCommand<T = void, R = unknown>(id: string, command: 
       client.invalidateQueries({ queryKey: ["project-research", userId, id] }),
       client.invalidateQueries({ queryKey: ["project", id] }),
       client.invalidateQueries({ queryKey: ["projects"] }),
+      client.invalidateQueries({ queryKey: ["my-global-contributions"] }),
+      client.invalidateQueries({ queryKey: ["my-contribution-history", id] }),
+      client.invalidateQueries({ queryKey: ["notifications"] }),
     ]);
   } });
 }

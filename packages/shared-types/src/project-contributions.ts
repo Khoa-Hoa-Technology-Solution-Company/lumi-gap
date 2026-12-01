@@ -34,7 +34,9 @@ export function inferContributionCategoryFromRoles(roles: readonly CreditRole[])
   return "EXECUTION_VALIDATION";
 }
 
-export type ContributionArtifactLink = WorkspaceLink | { kind: "TASK" | "SUBMISSION" | "SUBMISSION_REVISION" | "HUMAN_REVIEW" | "SYNTHESIS" | "RESEARCH_DECISION"; id: string };
+export type ContributionArtifactLink = WorkspaceLink | { kind: "TASK" | "SUBMISSION" | "SUBMISSION_REVISION" | "HUMAN_REVIEW" | "SYNTHESIS" | "RESEARCH_DECISION" | "PROJECT_ACTIVITY"; id: string };
+/** Exact original action, independently of supporting artifacts. Stored in existing declaration history. */
+export type ContributionSourceRecord = { kind: "PROJECT_ACTIVITY" | "HUMAN_REVIEW" | "MENTOR_FEEDBACK" | "SYNTHESIS"; id: string };
 export interface ResolvedContributionArtifactRef {
   kind: ContributionArtifactLink["kind"];
   id: string;
@@ -44,11 +46,13 @@ export interface ResolvedContributionArtifactRef {
 
 export type ContributionStatus = "DRAFT" | "SUBMITTED" | "ACCEPTED" | "NEEDS_CHANGES" | "DISPUTED" | "SELF_RECORDED";
 export interface ContributionInput {
+  sourceRecord?: ContributionSourceRecord;
   outcome?: string; milestoneId?: string | null; externalEvidence?: ContributionExternalEvidence[];
   title: string; description: string; category?: ContributionCategoryKey; source: "MANUAL" | "WORKSPACE"; workDate: string;
   participants: { userId: string; roles: CreditRole[]; participation?: Partial<Record<CreditRole, ContributionParticipation>> }[]; evidence: string; evidenceRefs: ContributionArtifactLink[];
 }
 export interface WorkContribution extends Omit<ContributionInput, "participants" | "category"> {
+  mentorScoped?: boolean;
   recognitionSource?: "SELF_DECLARED" | "MEMBER_DECLARED" | "IMPORTED";
   reconciliationStatus?: ContributionReconciliationStatus;
   confirmation?: { userId: string; name: string; version: number; confirmedAt: string; scope: "REPORTED_WORK_ONLY" } | null;
@@ -64,6 +68,12 @@ export interface WorkContribution extends Omit<ContributionInput, "participants"
   canManage: boolean;
 }
 export type ContributionPage = WorkspacePage<WorkContribution> & { currentActorId: string };
+export interface ContributionPeople {
+  items: WorkspacePerson[];
+  feedbackReferences?: Array<{ kind: "MENTOR_FEEDBACK"; id: string; label: string }>;
+  /** Derived from active project membership and the authenticated actor, never form selection. */
+  canSelfRecord: boolean;
+}
 export interface ContributionOverview {
   people: Array<{ userId: string; name: string; declaredRoles: CreditRole[]; independentlyAcknowledgedRoles: CreditRole[] }>;
   distinctArtifactCount: number;
@@ -84,6 +94,7 @@ export interface ActivityResult {
 }
 export type ContributionProvenance = "SYSTEM_RECORDED" | "USER_DECLARED" | "IMPORTED" | "INFERRED";
 export interface ResearchContributionRecord {
+  sourceRecord?: ContributionSourceRecord;
   activityCount?: number;
   id: string; projectId: string; actor: WorkspacePerson; participantKind: "MEMBER" | "MENTOR";
   type: string; category: ActivityCategory; description: string; createdAt: string;
@@ -108,6 +119,8 @@ export interface ResearchContributionResult extends WorkspacePage<ResearchContri
   currentActorId: string; mentorScoped: boolean;
 }
 export interface ContributionStatement {
+  assurances?: { id: string; version: number; level: "SELF_RECORDED" | "PARTICIPANT_ACKNOWLEDGED" | "INDEPENDENT_PEER" }[];
+  pendingReasons?: string[];
   generatedAt?: string; draftStatement?: string; consensusScope?: "DECLARED_CONTRIBUTIONS_ONLY";
   recordVersions?: { id: string; version: number | null; status: string }[];
   scopeKey: string; statement: string | null; ready: boolean; pendingCount: number;

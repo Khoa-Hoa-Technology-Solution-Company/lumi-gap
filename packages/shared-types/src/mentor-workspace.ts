@@ -50,6 +50,7 @@ export interface MentorWorkItem {
   roundNumber?: number;
   submittedAt?: string;
   reviewContext?: MentorReviewWorkContext;
+  guidanceType?: "QUESTION" | "CHECK_IN" | "SUGGESTION" | null;
 }
 export interface MentorProjectSummary {
   id: string; title: string; researchField: string | null; status: string;

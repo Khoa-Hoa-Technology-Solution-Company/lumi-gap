@@ -24,7 +24,7 @@ Code is the source of truth (`apps/**/src`, `apps/backend/prisma`, `docker-compo
 - [rag-implementation.md](rag-implementation.md) - full-text RAG and paper knowledge graph.
 - [forum-trust-safety-v1.md](forum-trust-safety-v1.md) - forum moderation and appeals.
 - [lecturer-verification-workflow.md](lecturer-verification-workflow.md) - lecturer verification states and notifications.
-- [student-affiliation-verification.md](student-affiliation-verification.md) - open academic onboarding and optional FPT verification.
+- [student-affiliation-verification.md](student-affiliation-verification.md) - open academic onboarding, optional institutional email and on-demand Lecturer verification.
 - [shared-academic-profile.md](shared-academic-profile.md) - shared academic profile and featured works.
 - [mentorship-demo-data.md](mentorship-demo-data.md) - local mentorship demo seed.
 - [manuscript-compilation.md](manuscript-compilation.md) - manuscript PDF compilation service.

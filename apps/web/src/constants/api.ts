@@ -9,6 +9,7 @@ export const API_ROUTES = {
     refresh: "/auth/refresh",
     logout: "/auth/logout",
     oauthExchange: "/auth/oauth/exchange",
+    googleLink: "/auth/google/link",
     me: "/auth/me",
     emails: "/auth/me/emails",
     academicOnboardingOptions: "/auth/academic-onboarding/options",

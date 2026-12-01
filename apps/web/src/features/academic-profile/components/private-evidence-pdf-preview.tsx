@@ -7,14 +7,17 @@ import { useI18n } from "@/i18n";
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** Render pixels only: no scripting, annotation links, forms, attachments or iframe document. */
-export default function PrivateEvidencePdfPreview({ blob, zoomable = false, compact = false, continuous = false, target, onPoint, onValidation, onError }: { blob: Blob; zoomable?: boolean; compact?: boolean; continuous?: boolean; target?: { page: number; x: number; y: number; key: number }; onPoint?: (page: number, x: number, y: number) => void; onValidation?: (valid: boolean) => void; onError?: () => void }) {
+export default function PrivateEvidencePdfPreview({ blob, zoomable = false, compact = false, continuous = false, target, onPoint, onValidation, onPageCount, onPageChange, onError }: { blob: Blob; zoomable?: boolean; compact?: boolean; continuous?: boolean; target?: { page: number; x: number; y: number; key: number }; onPoint?: (page: number, x: number, y: number) => void; onValidation?: (valid: boolean) => void; onPageCount?: (count: number) => void; onPageChange?: (page: number) => void; onError?: () => void }) {
   const { t } = useI18n();
   const [document, setDocument] = useState<PDFDocumentProxy>(), [page, setPage] = useState(1), [error, setError] = useState(false);
   const [zoom, setZoom] = useState(1), [fitWidth, setFitWidth] = useState(true), [fitScale, setFitScale] = useState(1);
   const scrollRoot = useRef<HTMLDivElement>(null);
   const readingAnchor = useRef<{ page: number; fraction: number }>();
   const validation = useRef(onValidation); validation.current = onValidation;
+  const pageCount = useRef(onPageCount); pageCount.current = onPageCount;
+  const pageChange = useRef(onPageChange); pageChange.current = onPageChange;
   const failure = useRef(onError); failure.current = onError;
+  useEffect(() => { if (document) pageChange.current?.(page); }, [document, page]);
   const rememberPosition = () => {
     const root = scrollRoot.current;
     if (!continuous || !root) return;
@@ -51,19 +54,29 @@ export default function PrivateEvidencePdfPreview({ blob, zoomable = false, comp
   const changeZoom = (step: number) => { rememberPosition(); setZoom(Math.max(0.25, Math.min(3, Math.round((currentScale + step) * 4) / 4))); setFitWidth(false); };
   const fitToWidth = () => { rememberPosition(); setFitWidth(true); };
   useEffect(() => {
-    let cancelled = false, task: ReturnType<typeof getDocument> | undefined;
+    let cancelled = false, task: ReturnType<typeof getDocument> | undefined, loadedPdf: PDFDocumentProxy | undefined;
     setDocument(undefined); setPage(1); setError(false);
     validation.current?.(false);
     void (async () => {
       try {
         const bytes = new Uint8Array(await blob.arrayBuffer());
         if (cancelled) return;
-        task = getDocument({ data: bytes, useWorkerFetch: false, useWasm: false, enableXfa: false, stopAtErrors: true, disableAutoFetch: true, disableRange: true, disableStream: true, maxImageSize: 20_000_000, canvasMaxAreaInBytes: 80_000_000 });
+        task = getDocument({ data: bytes, useWorkerFetch: false, useWasm: false, enableXfa: false, stopAtErrors: true, disableAutoFetch: true, disableRange: true, disableStream: true, maxImageSize: 16_000_000, canvasMaxAreaInBytes: 32_000_000 });
         const pdf = await task.promise;
-        if (!cancelled) { setDocument(pdf); const valid = pdf.numPages > 0 && pdf.numPages <= 1000; validation.current?.(valid); if (!valid) { setError(true); failure.current?.(); } }
+        if (cancelled) { void pdf.cleanup().catch(() => undefined); return; }
+        loadedPdf = pdf;
+        setDocument(pdf);
+        const valid = pdf.numPages > 0 && pdf.numPages <= 1000;
+        if (valid) pageCount.current?.(pdf.numPages);
+        validation.current?.(valid);
+        if (!valid) { setError(true); failure.current?.(); }
       } catch { if (!cancelled) { setError(true); validation.current?.(false); failure.current?.(); } }
     })();
-    return () => { cancelled = true; void task?.destroy().catch(() => undefined); };
+    return () => {
+      cancelled = true;
+      void loadedPdf?.cleanup().catch(() => undefined);
+      void task?.destroy().catch(() => undefined);
+    };
   }, [blob]);
   if (error) return <p role="alert" className="text-sm text-destructive">{t("Could not preview this PDF. Download the private document to inspect it.")}</p>;
   if (!document) return <p role="status" className="text-sm text-muted-foreground">{t("Loading private PDF…")}</p>;
@@ -118,8 +131,8 @@ function PdfPage({ document, page, zoom, fitWidth, onFitScale, scrollRoot, onPoi
         const scale = zoom === undefined ? Math.min(1.5, 680 / base.width, 1500 / base.height) : Math.min(fitWidth ? width / base.width : zoom, 5000 / base.width, 8000 / base.height);
         const viewport = pdfPage.getViewport({ scale: cssUnits * scale });
         if (zoom !== undefined && fitWidth) onFitScale?.(scale);
-        // Supersample even on standard-density displays, with a bounded bitmap budget.
-        const density = Math.min(Math.max(2, Math.min(window.devicePixelRatio || 1, 3)), Math.sqrt(16_000_000 / (viewport.width * viewport.height))), context = element.getContext("2d");
+        // Supersample even on standard-density displays, with a bounded bitmap budget (~24 MB max per canvas).
+        const density = Math.min(Math.max(1.5, Math.min(window.devicePixelRatio || 1, 2.25)), Math.sqrt(6_000_000 / (viewport.width * viewport.height))), context = element.getContext("2d");
         if (!context) throw new Error("Canvas is unavailable");
         element.width = Math.ceil(viewport.width * density); element.height = Math.ceil(viewport.height * density);
         element.style.width = `${viewport.width}px`;
@@ -128,7 +141,15 @@ function PdfPage({ document, page, zoom, fitWidth, onFitScale, scrollRoot, onPoi
         await render.promise;
       } catch { if (!cancelled) setError(true); }
     })();
-    return () => { cancelled = true; render?.cancel(); };
+    return () => {
+      cancelled = true;
+      render?.cancel();
+      // Release GPU canvas backing buffer immediately when unmounting or scrolling offscreen.
+      if (canvas.current && scrollRoot) {
+        canvas.current.width = 0;
+        canvas.current.height = 0;
+      }
+    };
   }, [document, page, width, zoom, fitWidth, onFitScale, scrollRoot, visible]);
   const locate = (element: HTMLCanvasElement, clientX: number, clientY: number) => {
     const rect = element.getBoundingClientRect();

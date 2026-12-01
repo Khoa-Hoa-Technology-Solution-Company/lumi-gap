@@ -306,7 +306,7 @@ describe.sequential("email verification security & account lifecycle (PostgreSQL
     vi.spyOn(authMailService, "sendWelcomeEmail").mockResolvedValue(true);
 
     const regA = await authService.register({ email: emailA, password: "StrongPassword123", fullName: "User A" });
-    const regB = await authService.register({ email: emailB, password: "StrongPassword123", fullName: "User B" });
+    await authService.register({ email: emailB, password: "StrongPassword123", fullName: "User B" });
 
     // Expire A's token in DB and confirm EMAIL_VERIFICATION_EXPIRED
     await prisma.emailVerificationToken.updateMany({
@@ -364,7 +364,7 @@ describe.sequential("email verification security & account lifecycle (PostgreSQL
     expect(ownerResend.delivery).toBe("FAILED");
   });
 
-  it("mitigates Google OAuth pre-hijacking by clearing untrusted password & sessions on unverified primary accounts and blocking unverified secondary email linking", async () => {
+  it("requires independent recovery before linking an unfamiliar Google identity and revokes the pre-hijacker sessions", async () => {
     const victimEmail = uniqueEmail("prehijack-victim");
     const secondaryEmail = uniqueEmail("unverified-secondary");
     const ownerEmail = uniqueEmail("secondary-owner");
@@ -384,24 +384,27 @@ describe.sequential("email verification security & account lifecycle (PostgreSQL
     });
     const attackerTokenHash = hashOpaqueToken(attackerReg.tokens.refreshToken);
 
-    // Real owner signs in with verified Google OAuth for victimEmail
+    // A Google email claim alone cannot attach an unfamiliar provider to this account.
     const googleSubject = `google-victim-${crypto.randomUUID()}`;
-    const googleSession = await authService.googleLogin({
-      subject: googleSubject,
-      email: victimEmail,
-      emailVerified: true,
-      name: "Real Owner",
-    });
+    const google = { subject: googleSubject, email: victimEmail, emailVerified: true, name: "Real Owner" };
+    await expect(authService.googleLogin(google)).rejects.toMatchObject({ code: "GOOGLE_LINK_REQUIRED" });
+    let recoveryToken = "";
+    vi.spyOn(authMailService, "sendPasswordReset").mockImplementation(async (_to, _name, token) => { recoveryToken = token; return true; });
+    await authService.forgotPassword(victimEmail);
+    await authService.resetPassword({ token: recoveryToken, newPassword: "RecoveredOwnerPassword123" });
+    const ownerSession = await authService.login({ email: victimEmail, password: "RecoveredOwnerPassword123" });
+    await authService.authorizeGoogleLink(ownerSession.user.id, "RecoveredOwnerPassword123");
+    const sessionId = (await import("../token.service.js")).tokenService.verifyAccessToken(ownerSession.tokens.accessToken).sessionId;
+    await authService.linkGoogleIdentity(ownerSession.user.id, sessionId, google);
+    const googleSession = await authService.googleLogin(google);
     expect(googleSession.user.id).toBe(attackerReg.user.id);
     expect(googleSession.user.emailVerifiedAt).toBeTruthy();
-
-    // Attacker's untrusted password MUST be cleared, attacker's refresh session revoked, and attacker's verification token invalidated
     const victimDb = await prisma.user.findUniqueOrThrow({ where: { id: attackerReg.user.id } });
-    expect(victimDb.passwordHash).toBeNull();
+    expect(victimDb.passwordHash).not.toBeNull();
     const attackerRefresh = await prisma.refreshToken.findFirstOrThrow({ where: { tokenHash: attackerTokenHash } });
     expect(attackerRefresh.revokedAt).not.toBeNull();
     const auditEvent = await prisma.auditLog.findFirst({
-      where: { userId: attackerReg.user.id, actionName: "UNTRUSTED_PRE_VERIFICATION_REVOKED" },
+      where: { userId: attackerReg.user.id, actionName: "auth.password_reset.completed" },
     });
     expect(auditEvent).not.toBeNull();
     await expect(

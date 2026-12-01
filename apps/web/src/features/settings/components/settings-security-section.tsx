@@ -13,6 +13,9 @@ import {
   useUpdateAcademicProfile as useUpdateAcademicProfileDetails,
 } from "@/features/academic-profile/hooks/use-academic-profile";
 import { useI18n } from "@/i18n";
+import { authApi } from "@/features/auth/api/auth.api";
+import { storeAuthReturnTo } from "@/features/auth/utils/auth-return";
+import { InstitutionalEmailPanel } from "@/features/academic-profile/components/institutional-email-panel";
 import {
   SettingsFormField,
   SettingsPageHeader,
@@ -33,6 +36,27 @@ export function SettingsSecuritySection({ user }: { user: User }) {
 
   const hasPasswordLogin = user.authProviders?.password ?? true;
   const hasGoogleLogin = user.authProviders?.google ?? false;
+  const [emailReverificationNotice, setEmailReverificationNotice] = useState("");
+  const [emailReverificationBusy, setEmailReverificationBusy] = useState(false);
+  const [googleLinkOpen, setGoogleLinkOpen] = useState(false);
+  const [googlePassword, setGooglePassword] = useState("");
+  const [googleLinkBusy, setGoogleLinkBusy] = useState(false);
+  const [googleLinkError, setGoogleLinkError] = useState("");
+  async function linkGoogle(event: FormEvent) {
+    event.preventDefault();
+    if (googleLinkBusy) return;
+    setGoogleLinkBusy(true); setGoogleLinkError("");
+    try {
+      const result = await authApi.linkGoogle(googlePassword);
+      const target = new URL(result.authorizationUrl);
+      if (target.origin !== "https://accounts.google.com") throw new Error("Invalid authorization origin");
+      setGooglePassword("");
+      storeAuthReturnTo("/settings/security");
+      window.location.assign(target.href);
+    } catch {
+      setGoogleLinkError(t("identity.google.failed")); setGoogleLinkBusy(false); setGooglePassword("");
+    }
+  }
 
   const [passwordFormOpen, setPasswordFormOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -155,6 +179,27 @@ export function SettingsSecuritySection({ user }: { user: User }) {
           }
         />
 
+        {user.requiresEmailReverification && <div className="space-y-3 py-4">
+          <p className="max-w-xl text-sm leading-6 text-muted-foreground">{t("identity.email.reverifyDescription")}</p>
+          <Button type="button" variant="outline" disabled={emailReverificationBusy} onClick={async () => {
+            setEmailReverificationBusy(true);
+            try { const result = await authApi.resendEmailVerification(user.email); setEmailReverificationNotice(t(result.delivery === "SENT" ? "identity.email.sent" : "identity.email.deliveryUnavailable")); }
+            catch { setEmailReverificationNotice(t("identity.email.failed")); }
+            finally { setEmailReverificationBusy(false); }
+          }}>{t("identity.email.reverify")}</Button>
+          {emailReverificationNotice && <p role="status" className="text-sm text-muted-foreground">{emailReverificationNotice}</p>}
+        </div>}
+
+        {!hasGoogleLogin && <div className="space-y-3 py-4">
+          <Button type="button" variant="outline" disabled={googleLinkBusy} onClick={() => { setGoogleLinkOpen(open => !open); setGoogleLinkError(""); setGooglePassword(""); }}>{t(googleLinkOpen ? "Cancel" : "identity.google.link")}</Button>
+          {googleLinkOpen && (hasPasswordLogin ? <form onSubmit={event => void linkGoogle(event)} className="max-w-lg space-y-3">
+            <p className="text-sm leading-6 text-muted-foreground">{t("identity.google.confirm")}</p>
+            <label className="block space-y-2"><span className="text-sm font-medium">{t("identity.google.password")}</span><Input type="password" autoComplete="current-password" maxLength={128} required value={googlePassword} disabled={googleLinkBusy} onChange={event => setGooglePassword(event.target.value)} /></label>
+            <Button type="submit" disabled={googleLinkBusy || !googlePassword}>{t("identity.google.continue")}</Button>
+            {googleLinkError && <p role="alert" className="text-sm text-destructive">{googleLinkError}</p>}
+          </form> : <p className="text-sm text-muted-foreground">{t("identity.google.setPassword")}</p>)}
+        </div>}
+
         <SettingsRow
           label={t("settings.security.passwordTitle")}
           description={t(
@@ -253,6 +298,7 @@ export function SettingsSecuritySection({ user }: { user: User }) {
           description={t("settings.security.twoFactorUnavailable")}
           badge={<Badge variant="outline" className="text-muted-foreground">{t("Unavailable")}</Badge>}
         />
+        {hasAcademicProfile && <div className="mt-5 border-t pt-5"><InstitutionalEmailPanel /></div>}
       </SettingsSection>
 
       {/* 2. Devices & Sessions */}

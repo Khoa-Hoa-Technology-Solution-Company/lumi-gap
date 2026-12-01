@@ -21,7 +21,7 @@ export function ScreeningQueueCard({ paper, disabled, claiming, readOnly, onPrev
     progressLabel={t("{{count}}/{{required}} reviews submitted", { count: submitted, required })}
     tone={awaitingSecond ? "attention" : "neutral"} onOpen={onPreview} actions={<>
       <Button type="button" size="sm" variant="outline" onClick={onPreview} title={t("Preview without claiming a slot")}><Eye size={14} aria-hidden="true" />{t("Preview")}</Button>
-      {!readOnly && <Button className="queue-claim-button" type="button" size="sm" disabled={disabled || remaining === 0 || round.canClaim === false} onClick={onClaim}>{t(claiming ? "Claiming…" : "Claim review")}<ArrowRight size={14} aria-hidden="true" /></Button>}
+      {!readOnly && <Button className="queue-claim-button" type="button" size="sm" disabled={disabled || remaining === 0 || round.canClaim === false} onClick={onClaim}>{round.canSoloAutoClaim ? t("Review now") : t(claiming ? "Claiming…" : "Claim review")}<ArrowRight size={14} aria-hidden="true" /></Button>}
     </>}>
     {paper.doi && <p className="queue-doi">DOI: {paper.doi}</p>}
     {paper.abstractText && <p className="queue-abstract-preview">{paper.abstractText}</p>}

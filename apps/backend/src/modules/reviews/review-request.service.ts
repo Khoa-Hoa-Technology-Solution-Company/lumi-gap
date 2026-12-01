@@ -1,3 +1,4 @@
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { createReviewNotification, dispatchReviewNotifications, reviewTeamRecipients } from "./review-notifications.js";
 import crypto from "node:crypto";
 import { assertAcademicRelationshipManager } from "../projects/academic-relationship-access.js";
@@ -183,13 +184,8 @@ async function assignmentForRequest(requestId: string) {
   return assignment;
 }
 
-async function verifiedEmailsForUser(userId: string): Promise<string[]> {
-  const user = await getPrisma().user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
-  const linked = await getPrisma().userEmail.findMany({ where: { userId, verifiedAt: { not: null } }, select: { normalizedEmail: true } });
-  return [
-    ...(user?.emailVerifiedAt ? [normalizeEmail(user.email)] : []),
-    ...linked.map((item) => normalizeEmail(item.normalizedEmail)),
-  ];
+async function verifiedEmailsForUser(userId: string, db: Prisma.TransactionClient = getPrisma()): Promise<string[]> {
+  return [...(await mailboxPolicyForUser(userId, db)).emails];
 }
 
 async function externalInvitationByToken(token: string) {
@@ -373,7 +369,7 @@ export const reviewRequestService = {
       for (const member of members) contributorIds.add(member.userId);
     }
     const capabilities = await getPrisma().academicProfile.findMany({
-      where: { academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED" },
+      where: { academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", academicRestrictionCaseId: null },
       select: { userId: true }, take: 100,
     });
     const users = await getPrisma().user.findMany({
@@ -503,7 +499,7 @@ export const reviewRequestService = {
     if (actor.id === assignment.reviewerId && request.origin === "MENTOR_GUIDANCE") await assertMentorReviewAccess(getPrisma(), request.projectId, actor.id, request.submissionId, assignment.id);
     const prisma = getPrisma();
     const reviewerProfile = actor.id === assignment.reviewerId ? await prisma.academicProfile.findUnique({ where: { userId: actor.id } }) : null;
-    const isVerifiedAssignedLecturer = actor.id === assignment.reviewerId && actor.accountStatus === "ACTIVE" && Boolean(actor.emailVerifiedAt) && reviewerProfile?.positionStatus === "VERIFIED" && eligiblePeerReviewer(reviewerProfile?.academicRole, reviewerProfile?.roleVerificationStatus);
+    const isVerifiedAssignedLecturer = actor.id === assignment.reviewerId && actor.accountStatus === "ACTIVE" && Boolean(actor.emailVerifiedAt) && !reviewerProfile?.academicRestrictionCaseId && reviewerProfile?.positionStatus === "VERIFIED" && eligiblePeerReviewer(reviewerProfile?.academicRole, reviewerProfile?.roleVerificationStatus);
     const canWork = ["accepted", "completed"].includes(assignment.status) && isVerifiedAssignedLecturer && !["cancelled", "declined"].includes(assignment.status);
     const [base, revision, templateVersion, reviews] = await Promise.all([
       summary(request, canWork ? actor.id : undefined), prisma.submissionRevision.findUniqueOrThrow({ where: { id: request.artifactRevisionId } }),

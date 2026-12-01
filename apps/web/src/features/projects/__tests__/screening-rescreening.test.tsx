@@ -283,7 +283,7 @@ describe("Re-screening & Decision Revision UI", () => {
     expect(document.body.textContent).toContain("Đang đánh giá lại · Vòng 2");
     expect(document.body.textContent).toContain("Kết quả trước đó (Vòng 1): Đã chọn");
     expect(document.body.textContent).toContain("Bổ sung bản PDF toàn văn mới từ tác giả");
-    expect([...document.querySelectorAll("button")].some(b => b.textContent?.trim() === "Gửi phiếu đánh giá")).toBe(true);
+    expect([...document.querySelectorAll("button")].some(b => b.textContent?.trim() === "Lưu đánh giá")).toBe(true);
     expect(document.body.textContent).toContain("Lịch sử đánh giá (2 vòng)");
     expect(document.body.textContent).toContain("Phiếu của vòng này đang được ẩn theo chế độ đánh giá độc lập");
   });

@@ -12,6 +12,7 @@ mentorAccessRouter.use((_r, res, next) => { res.set("Cache-Control", "private, n
 mentorAccessRouter.get("/", base, validate(s.mentorAccessPageSchema, "query"), c.workspace);
 mentorAccessRouter.get("/catalog", base, validate(s.mentorAccessPageSchema, "query"), c.catalog);
 mentorAccessRouter.get("/tasks", base, validate(s.mentorAccessPageSchema, "query"), c.tasks);
+mentorAccessRouter.get("/progress-metrics", base, validate(s.progressMetricsQuerySchema, "query"), c.progressMetrics);
 mentorAccessRouter.get("/papers/:paperId/shares", validate(workspaceParams.extend({ paperId: z.string().uuid() }), "params"), validate(s.mentorAccessPageSchema, "query"), c.paperShares);
 mentorAccessRouter.put("/:accessId", writes, access, validate(s.configureMentorAccessSchema), c.configure);
 mentorAccessRouter.post("/:accessId/revoke", writes, access, validate(s.mentorAccessActionSchema), c.revoke);
@@ -22,6 +23,8 @@ mentorAccessRouter.post("/:accessId/shares/:itemId/revoke", writes, item, valida
 mentorAccessRouter.get("/:accessId/feedback", access, validate(s.mentorFeedbackPageSchema, "query"), c.feedback);
 mentorAccessRouter.post("/:accessId/feedback", writes, access, validate(s.mentorFeedbackSchema), c.comment);
 mentorAccessRouter.put("/:accessId/feedback/:itemId", writes, item, validate(s.mentorFeedbackStatusSchema), c.handle);
+mentorAccessRouter.post("/:accessId/feedback/:itemId/accept-task", writes, item, validate(s.acceptTaskProposalSchema), c.acceptTaskProposal);
+mentorAccessRouter.post("/:accessId/feedback/:itemId/result", writes, item, validate(s.reportTaskResultSchema), c.reportTaskResult);
 mentorAccessRouter.get("/:accessId/history", access, validate(s.mentorAccessPageSchema, "query"), c.history);
 mentorAccessRouter.get("/:accessId/agreements", access, validate(s.mentorAccessPageSchema, "query"), c.agreements);
 mentorAccessRouter.post("/:accessId/agreements", writes, access, validate(s.mentorAgreementSchema), c.propose);

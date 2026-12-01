@@ -19,7 +19,7 @@ export const forumRefinementVi = {
   "New topics in the past week": "Chủ đề mới trong 7 ngày qua",
   "Could not refresh categories. Showing the last loaded list.": "Không thể cập nhật chuyên mục. Đang hiển thị danh sách đã tải gần nhất.",
   "Research Methodology": "Phương pháp nghiên cứu",
-  "Empirical methods, developer tools, and software engineering research.": "Phương pháp thực nghiệm, công cụ phát triển và nghiên cứu kỹ nghệ phần mềm.",
+  "Empirical methods, developer tools, and software engineering research.": "Phương pháp thực nghiệm, công cụ phát triển và nghiên cứu kỹ thuật phần mềm.",
   "Evidence, evaluation, and responsible practice in AI research.": "Bằng chứng, đánh giá và thực hành có trách nhiệm trong nghiên cứu trí tuệ nhân tạo.",
   "Data-centric methods, reproducibility, and applied analytics.": "Phương pháp dựa trên dữ liệu, khả năng tái lập và phân tích ứng dụng.",
   "Security measurement, privacy, and trustworthy systems.": "Đo lường an ninh, quyền riêng tư và các hệ thống đáng tin cậy.",

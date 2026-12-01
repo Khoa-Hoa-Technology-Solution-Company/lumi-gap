@@ -5,7 +5,6 @@ import {
   Check,
   Copy,
   ExternalLink,
-  FileSearch,
   FileText,
   Globe,
   Highlighter,
@@ -156,14 +155,6 @@ function isRepositoryVenue(venue?: string | null): boolean {
   return /\b(arxiv|biorxiv|medrxiv|ssrn|zenodo|osf|research square|preprints\.org|hal)\b/i.test(venue);
 }
 
-function firstText(value?: string | string[] | null): string | null {
-  if (Array.isArray(value)) {
-    const first = value.find(item => typeof item === "string" && item.trim().length > 0);
-    return first ? first.trim() : null;
-  }
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-}
-
 export function PaperReadingPanel({
   projectId,
   paper,
@@ -172,6 +163,7 @@ export function PaperReadingPanel({
   onUseReference,
   extraFooter,
   compactHeader = false,
+  hideByline = false,
 }: {
   projectId: string;
   paper: ScreeningPaperRow;
@@ -180,9 +172,11 @@ export function PaperReadingPanel({
   onUseReference?: (ref: AssessmentReferencePayload) => void;
   extraFooter?: React.ReactNode;
   compactHeader?: boolean;
+  hideByline?: boolean;
 }) {
   const tabId = useId();
-  const [activeTab, setActiveTab] = useState<ReadingTabId>("abstract");
+  const defaultTab: ReadingTabId = round?.phase === "FULL_TEXT" ? "fulltext" : "abstract";
+  const [activeTab, setActiveTab] = useState<ReadingTabId>(defaultTab);
   const [abstractSize, setAbstractSize] = useState<"sm" | "base" | "lg">("base");
   const [showFullAuthors, setShowFullAuthors] = useState(false);
   const [copiedAbstract, setCopiedAbstract] = useState(false);
@@ -202,11 +196,9 @@ export function PaperReadingPanel({
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfReloadNonce, setPdfReloadNonce] = useState(0);
   const [pdfTarget, setPdfTarget] = useState<{ page: number; x: number; y: number; key: number } | undefined>(undefined);
   const loadedFileIdRef = useRef<string | null>(null);
-
-  // Research Paper Snapshot toggle inside Understanding tab
-  const [showSnapshot, setShowSnapshot] = useState(true);
 
   const actorId = useAuthStore(state => state.user?.id);
   const hasPaperAnalysisApi = typeof researchApi?.paperAnalysis === "function";
@@ -228,8 +220,9 @@ export function PaperReadingPanel({
   });
   const command = useScreeningCommand(projectId);
 
-  // Reset per-paper reading state cleanly when paper changes
+  // Reset per-paper reading state cleanly when paper or round stage changes
   useEffect(() => {
+    setActiveTab(round?.phase === "FULL_TEXT" ? "fulltext" : "abstract");
     setShowTranslation(false);
     setTranslationData(null);
     setTranslationError(null);
@@ -240,7 +233,7 @@ export function PaperReadingPanel({
     setPdfError(null);
     setPdfTarget(undefined);
     loadedFileIdRef.current = null;
-  }, [paper.paperId]);
+  }, [paper.paperId, round?.id, round?.phase]);
 
   // Preload cached Vietnamese translation if available (zero cost)
   const cachedViTranslation = useMemo(
@@ -301,7 +294,7 @@ export function PaperReadingPanel({
       return;
     }
     const fileId = activeSource.fileId;
-    if (loadedFileIdRef.current === fileId && pdfBlob) return;
+    if (loadedFileIdRef.current === fileId && pdfBlob && pdfReloadNonce === 0) return;
     let cancelled = false;
     setPdfLoading(true);
     setPdfError(null);
@@ -312,9 +305,16 @@ export function PaperReadingPanel({
         loadedFileIdRef.current = fileId;
         setPdfBlob(blob);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return;
-        setPdfError("Không thể tải tệp PDF của dự án. Kiểm tra quyền truy cập hoặc thử tải lại.");
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) {
+          setPdfError("Liên kết hoặc quyền tải PDF đã hết hạn. Thử tải lại hoặc chọn nguồn thay thế.");
+        } else if (status === 404) {
+          setPdfError("Không tìm thấy tệp PDF trong lưu trữ dự án. Bạn có thể chọn nguồn khác hoặc tải lên bản PDF hợp pháp.");
+        } else {
+          setPdfError("Không thể tải tệp PDF lúc này. Thử tải lại hoặc mở nguồn thay thế.");
+        }
       })
       .finally(() => {
         if (!cancelled) setPdfLoading(false);
@@ -322,7 +322,7 @@ export function PaperReadingPanel({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, activeSource, projectId, pdfBlob]);
+  }, [activeTab, activeSource, projectId, pdfBlob, pdfReloadNonce]);
 
   const effectiveAbstract = detail?.abstractText ?? paper.abstractText ?? "";
   const effectiveAuthors = detail?.authors?.length ? detail.authors : paper.authors ?? [];
@@ -428,135 +428,169 @@ export function PaperReadingPanel({
 
   const analysis = detail?.analysis ?? null;
   const knowledge = detail?.knowledge ?? null;
-  const knowledgeStatus = knowledge?.status ?? (analysis ? "ready" : "not_indexed");
+  const provenance = detail?.analysisProvenance;
+  const knowledgeStatus = provenance?.knowledgeStatus ?? knowledge?.status ?? (analysis ? "ready" : "not_indexed");
   const isAnalysisBusy = command.isPending || ["queued", "processing"].includes(knowledgeStatus);
-  const aiSourceKind = knowledge?.sourceKind ?? (analysis as { sourceKind?: string } | null)?.sourceKind ?? "abstract";
-  const aiCoverageLabel =
-    knowledgeStatus === "outdated"
-      ? "Nguồn phân tích đã thay đổi — bản phân tích có thể đã cũ."
-      : knowledgeStatus === "failed"
-        ? "Không thể lập chỉ mục phân tích từ nguồn hiện có."
-        : !analysis && knowledgeStatus === "not_indexed"
-          ? "Chưa có dữ liệu phân tích hỗ trợ đọc hiểu."
-          : aiSourceKind === "uploaded_pdf" || aiSourceKind === "open_access_pdf" || aiSourceKind === "pdf"
-            ? `Phân tích từ văn bản trích xuất của PDF${knowledge?.pageCount ? ` (${knowledge.pageCount} trang)` : ""}.`
-            : "Phân tích từ tiêu đề và tóm tắt — chưa bao gồm toàn văn bài báo.";
+  const rawSourceKind = provenance?.indexedSourceKind ?? knowledge?.sourceKind ?? (analysis as { sourceKind?: string } | null)?.sourceKind ?? null;
+  const normalizedSourceKind = typeof rawSourceKind === "string" ? rawSourceKind.trim().toLowerCase() : "";
+  const analysisScope: "abstract" | "full_text" | "unknown" = provenance?.analysisSourceScope ?? (
+    ["uploaded_pdf", "open_access_pdf", "pdf"].includes(normalizedSourceKind)
+      ? "full_text"
+      : ["abstract", "title_abstract"].includes(normalizedSourceKind)
+        ? "abstract"
+        : "unknown"
+  );
+  const pdfIndexed = provenance?.pdfIndexed ?? (knowledgeStatus === "ready" && analysisScope === "full_text");
 
-  const tabs: Array<{ id: ReadingTabId; label: string; icon: typeof FileText; badge?: string }> = [
+  const tabs: Array<{ id: ReadingTabId; label: string; icon: typeof FileText; count?: string }> = [
     { id: "abstract", label: "Tóm tắt", icon: FileText },
+    { id: "understanding", label: "Đọc hiểu", icon: Sparkles },
     {
       id: "fulltext",
       label: "Toàn văn",
       icon: BookOpen,
-      badge: detail?.projectFiles?.length
-        ? `${detail.projectFiles.length} PDF`
-        : effectiveFtAvailable
-          ? "Mở"
-          : undefined,
+      count: detail?.projectFiles?.length ? `${detail.projectFiles.length}` : undefined,
     },
-    {
-      id: "understanding",
-      label: "Hỗ trợ đọc hiểu",
-      icon: Sparkles,
-      badge: analysis ? "Sẵn có" : undefined,
-    },
-    { id: "info", label: "Thông tin bài báo", icon: Info },
+    { id: "info", label: "Thông tin", icon: Info },
   ];
 
   const venueIsRepo = isRepositoryVenue(paper.journalName);
 
+  const normalizeItems = (items?: string[] | string | null): string[] =>
+    Array.isArray(items)
+      ? items.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      : typeof items === "string" && items.trim().length > 0
+        ? [items.trim()]
+        : [];
+
+  const understandingSummary = analysis?.summary?.trim() || "";
+  const understandingRqs = normalizeItems(analysis?.researchQuestions);
+  const understandingMethods = analysis?.methods?.trim() || "";
+  const understandingDataset = analysis?.dataset?.trim() || "";
+  const understandingFindings = normalizeItems(analysis?.findings);
+  const understandingContributions = normalizeItems(analysis?.contributions);
+  const understandingLimitations = normalizeItems(analysis?.limitations);
+  const understandingFutureWork = normalizeItems(analysis?.futureWork);
+  const understandingKeyTerms = normalizeItems(analysis?.keyTerms);
+
+  const missingUnderstandingFields: string[] = [];
+  if (analysis) {
+    if (!understandingSummary) missingUnderstandingFields.push("Mục tiêu & Tóm lược");
+    if (!understandingRqs.length) missingUnderstandingFields.push("Câu hỏi nghiên cứu");
+    if (!understandingMethods) missingUnderstandingFields.push("Phương pháp");
+    if (!understandingDataset) missingUnderstandingFields.push("Dữ liệu & Đối tượng");
+    if (!understandingFindings.length) missingUnderstandingFields.push("Phát hiện chính");
+    if (!understandingContributions.length) missingUnderstandingFields.push("Đóng góp");
+    if (!understandingLimitations.length) missingUnderstandingFields.push("Hạn chế được báo cáo");
+    if (!understandingFutureWork.length) missingUnderstandingFields.push("Hướng nghiên cứu tiếp theo");
+  }
+
+  const conciseSourceScopeLine =
+    knowledgeStatus === "outdated"
+      ? "Nguồn đọc hiểu có thể đã cũ do tài liệu thay đổi"
+      : knowledgeStatus === "failed"
+        ? "Không thể trích xuất hồ sơ đọc hiểu từ nguồn hiện có"
+        : !analysis && knowledgeStatus === "not_indexed"
+          ? "Chưa có hồ sơ đọc hiểu"
+          : analysisScope === "full_text"
+            ? `Phạm vi nguồn: Toàn văn PDF${knowledge?.pageCount ? ` (${knowledge.pageCount} trang)` : ""} · PDF đã lập chỉ mục`
+            : analysisScope === "abstract"
+              ? `Phạm vi nguồn: Chỉ tiêu đề & tóm tắt · ${pdfIndexed ? "PDF đã lập chỉ mục" : "PDF chưa lập chỉ mục"}`
+              : `Phạm vi nguồn: Chưa xác định · ${pdfIndexed ? "PDF đã lập chỉ mục" : "PDF chưa lập chỉ mục"}`;
+
+  const formatCompactSourceReference = (src: PaperReadingSource): string => {
+    if (src.kind === "PROJECT_PDF") {
+      return `PDF dự án (${src.label}, phiên bản #${src.documentVersion ?? src.fileId})`;
+    }
+    const parts = [src.label];
+    if (src.provider) parts.push(src.provider);
+    if (paper.doi) parts.push(`DOI: ${paper.doi}`);
+    return parts.join(" · ");
+  };
+
   return (
-    <div className="flex flex-col gap-3 min-w-0">
-      {/* Compact Bibliographic Byline (No duplicate H3 title — title lives in workspace header) */}
-      <div className="space-y-1.5 pb-2 border-b border-border/70">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          {paper.publicationYear ? (
-            <span className="font-semibold text-foreground tabular-nums">{paper.publicationYear}</span>
-          ) : null}
-          {paper.journalName ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="font-medium text-foreground/90" title={paper.journalName}>
-                {paper.journalName}
-              </span>
-              {venueIsRepo ? (
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal">
-                  Kho lưu trữ
-                </Badge>
-              ) : null}
-            </>
-          ) : null}
-          {paper.doi && /^10\.\d{4,9}\/\S+$/i.test(paper.doi) ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <a
-                href={`https://doi.org/${encodeURIComponent(paper.doi)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-[11px] text-primary hover:underline"
-              >
-                DOI: {paper.doi}
-              </a>
-            </>
-          ) : null}
-          {paper.paperKind ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-xs text-muted-foreground">{formatPaperKindLabel(paper.paperKind)}</span>
-            </>
-          ) : null}
-          {!compactHeader ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <a
-                href={`/papers/${encodeURIComponent(paper.paperId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
-              >
-                <ExternalLink size={12} />
-                <span>Hồ sơ bài báo</span>
-              </a>
-            </>
-          ) : null}
-          <Badge
-            variant="outline"
-            className={cn(
-              "ml-auto text-xs font-medium",
-              statusBadge.tone === "success" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-              statusBadge.tone === "info" && "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-              statusBadge.tone === "warning" && "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-            )}
-          >
-            {statusBadge.label}
-          </Badge>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>
-            {effectiveAuthors.length
-              ? showFullAuthors || effectiveAuthors.length <= 3
-                ? effectiveAuthors.join(", ")
-                : `${effectiveAuthors.slice(0, 3).join(", ")} và cộng sự`
-              : "Chưa rõ tác giả"}
-          </span>
-          {effectiveAuthors.length > 3 ? (
-            <button
-              type="button"
-              className="text-[11px] font-medium text-primary hover:underline"
-              onClick={() => setShowFullAuthors(v => !v)}
+    <div className="flex flex-col gap-4 min-w-0">
+      {/* Standalone Bibliographic Byline (hidden inside ReadingPaperModal where Header displays metadata once) */}
+      {!hideByline && (
+        <div className="space-y-1 pb-3 border-b border-border/70">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+            {paper.publicationYear ? (
+              <span className="font-semibold text-foreground tabular-nums">{paper.publicationYear}</span>
+            ) : null}
+            {paper.journalName ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-foreground/90" title={paper.journalName}>
+                  {paper.journalName}{venueIsRepo ? " (Kho lưu trữ)" : ""}
+                </span>
+              </>
+            ) : null}
+            {paper.doi && /^10\.\d{4,9}\/\S+$/i.test(paper.doi) ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={`https://doi.org/${encodeURIComponent(paper.doi)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-xs text-primary hover:underline"
+                >
+                  DOI: {paper.doi}
+                </a>
+              </>
+            ) : null}
+            {!compactHeader ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={`/papers/${encodeURIComponent(paper.paperId)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  <ExternalLink size={12} />
+                  <span>Hồ sơ bài báo</span>
+                </a>
+              </>
+            ) : null}
+            <span
+              className={cn(
+                "ml-auto inline-flex items-center rounded px-2 py-0.5 text-xs font-medium",
+                statusBadge.tone === "success" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                statusBadge.tone === "info" && "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+                statusBadge.tone === "warning" && "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+                statusBadge.tone === "neutral" && "bg-muted text-muted-foreground",
+              )}
             >
-              {showFullAuthors ? "(Thu gọn)" : `(+${effectiveAuthors.length - 3} tác giả)`}
-            </button>
-          ) : null}
-        </div>
-      </div>
+              {statusBadge.label}
+            </span>
+          </div>
 
-      {/* Accessible 4-Tab Reading Bar */}
+          <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
+            <span>
+              {effectiveAuthors.length
+                ? showFullAuthors || effectiveAuthors.length <= 3
+                  ? effectiveAuthors.join(", ")
+                  : `${effectiveAuthors.slice(0, 3).join(", ")} và cộng sự`
+                : "Chưa rõ tác giả"}
+            </span>
+            {effectiveAuthors.length > 3 ? (
+              <button
+                type="button"
+                className="text-xs font-medium text-primary hover:underline"
+                onClick={() => setShowFullAuthors(v => !v)}
+              >
+                {showFullAuthors ? "(Thu gọn)" : `(+${effectiveAuthors.length - 3} tác giả)`}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Flat Underline Tab Bar: Tóm tắt | Đọc hiểu | Toàn văn | Thông tin */}
       <div
         role="tablist"
         aria-label="Khu vực đọc hiểu tài liệu"
-        className="flex flex-wrap gap-1 rounded-xl border border-border/75 bg-muted/40 p-1"
+        className="flex items-center gap-1 border-b border-border overflow-x-auto"
       >
         {tabs.map((tab, index) => {
           const Icon = tab.icon;
@@ -589,18 +623,16 @@ export function PaperReadingPanel({
                 }
               }}
               className={cn(
-                "inline-flex flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                "inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 h-10 text-sm font-medium transition-colors -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                 active
-                  ? "bg-background text-foreground shadow-xs font-semibold"
-                  : "text-muted-foreground hover:text-foreground hover:bg-background/50",
+                  ? "border-primary text-foreground font-semibold"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              <Icon className={cn("h-3.5 w-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
-              <span className="truncate">{tab.label}</span>
-              {tab.badge ? (
-                <span className="rounded-full bg-primary/10 px-1.5 py-0.2 text-[10px] font-semibold text-primary">
-                  {tab.badge}
-                </span>
+              <Icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
+              <span>{tab.label}</span>
+              {tab.count ? (
+                <span className="text-xs font-medium tabular-nums text-muted-foreground">({tab.count})</span>
               ) : null}
             </button>
           );
@@ -608,290 +640,268 @@ export function PaperReadingPanel({
       </div>
 
       {/* ============================================================ */}
-      {/* TAB 1: TÓM TẮT (ORIGINAL ABSTRACT + TRANSLATION + TOOLS)     */}
+      {/* TAB 1: TÓM TẮT (CONTENT-FIRST FLAT READING SURFACE)          */}
       {/* ============================================================ */}
       <div
         id={`${tabId}-panel-abstract`}
         role="tabpanel"
         aria-labelledby={`${tabId}-tab-abstract`}
         hidden={activeTab !== "abstract"}
-        className="space-y-3"
+        className="space-y-4"
       >
-        <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
-          {/* Reading Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/25 px-4 py-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-              <FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>{showTranslation ? "Bản dịch tiếng Việt (Hỗ trợ đọc hiểu)" : "Tóm tắt nguyên văn"}</span>
-              {effectiveAbstract ? (
-                <span className="font-normal text-muted-foreground">
-                  · {effectiveAbstract.split(/\s+/).filter(Boolean).length} từ
-                </span>
-              ) : null}
+        {/* Flat Reading Toolbar */}
+        {effectiveAbstract ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border/60">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                {showTranslation ? "Bản dịch tiếng Việt" : "Tóm tắt nguyên văn"}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                {effectiveAbstract.split(/\s+/).filter(Boolean).length} từ
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {effectiveAbstract ? (
-                <>
-                  <Button
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant={showTranslation ? "secondary" : "ghost"}
+                disabled={translating}
+                onClick={() => void handleToggleTranslation()}
+                className="h-9 gap-1.5 px-2.5 text-xs"
+              >
+                {translating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{showTranslation ? "Xem nguyên văn" : "Dịch tiếng Việt"}</span>
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                variant={searchOpen ? "secondary" : "ghost"}
+                onClick={() => setSearchOpen(v => !v)}
+                className="h-9 gap-1.5 px-2.5 text-xs"
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Tìm kiếm</span>
+              </Button>
+
+              {criteriaTerms.length > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={highlightCriteria ? "secondary" : "ghost"}
+                  aria-pressed={highlightCriteria}
+                  onClick={() => setHighlightCriteria(v => !v)}
+                  className="h-9 gap-1.5 px-2.5 text-xs"
+                  title="Tô sáng từ khóa trùng tiêu chí vòng (chỉ hỗ trợ đọc)"
+                >
+                  <Highlighter className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Tô sáng</span>
+                </Button>
+              ) : null}
+
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void handleCopyAbstract()}
+                className="h-9 gap-1.5 px-2.5 text-xs"
+              >
+                {copiedAbstract ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">{copiedAbstract ? "Đã chép" : "Sao chép"}</span>
+              </Button>
+
+              <div className="inline-flex h-9 items-center rounded-md border border-border bg-background p-0.5" role="group" aria-label="Cỡ chữ tóm tắt">
+                {(["sm", "base", "lg"] as const).map(size => (
+                  <button
+                    key={size}
                     type="button"
-                    size="sm"
-                    variant={showTranslation ? "secondary" : "outline"}
-                    disabled={translating}
-                    onClick={() => void handleToggleTranslation()}
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    title={showTranslation ? "Chuyển về nguyên văn tóm tắt" : "Dịch tóm tắt sang tiếng Việt để hỗ trợ đọc hiểu"}
-                  >
-                    {translating ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+                    aria-pressed={abstractSize === size}
+                    onClick={() => setAbstractSize(size)}
+                    title={size === "sm" ? "Cỡ chữ nhỏ" : size === "base" ? "Cỡ chữ chuẩn" : "Cỡ chữ lớn"}
+                    className={cn(
+                      "rounded px-2 py-1 text-xs font-medium transition-colors",
+                      abstractSize === size
+                        ? "bg-muted text-foreground font-semibold"
+                        : "text-muted-foreground hover:text-foreground",
                     )}
-                    <span>{showTranslation ? "Xem nguyên văn" : "Dịch tiếng Việt"}</span>
-                  </Button>
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={searchOpen ? "secondary" : "ghost"}
-                    onClick={() => setSearchOpen(v => !v)}
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    title="Tìm từ khóa trong tóm tắt"
                   >
-                    <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Tìm kiếm</span>
-                  </Button>
+                    {size === "sm" ? "A-" : size === "base" ? "A" : "A+"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : null}
 
-                  {criteriaTerms.length > 0 ? (
+        {/* Inline Search Strip */}
+        {searchOpen && effectiveAbstract ? (
+          <div className="flex items-center gap-2 pb-2">
+            <Search className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+            <Input
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Tìm từ hoặc cụm từ trong tóm tắt…"
+              className="h-9 text-sm"
+            />
+            {searchQuery ? (
+              <Button type="button" size="sm" variant="ghost" className="h-9 w-9 p-0" onClick={() => setSearchQuery("")}>
+                <X className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">Xóa từ khóa tìm</span>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {translationError ? (
+          <p role="alert" className="text-xs text-destructive">{translationError}</p>
+        ) : null}
+
+        {showTranslation && displayedTranslatedAbstract ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground pb-1">
+            <span>Bản dịch hỗ trợ đọc hiểu ({translationProvider}) — đối chiếu nguyên văn khi trích dẫn.</span>
+            <button type="button" className="font-medium text-primary hover:underline" onClick={() => setShowTranslation(false)}>
+              Xem nguyên văn
+            </button>
+          </div>
+        ) : null}
+
+        {/* Reading Body (15-16px, line-height ~1.72) */}
+        <div onMouseUp={handleCaptureAbstractSelection}>
+          {effectiveAbstract ? (
+            <div className="space-y-4">
+              {showTranslation && displayedTranslatedAbstract ? (
+                <div className="space-y-4">
+                  {displayedTranslatedTitle ? (
+                    <p className="text-base font-semibold text-foreground leading-snug">
+                      {displayedTranslatedTitle}
+                    </p>
+                  ) : null}
+                  <div
+                    className={cn(
+                      "w-full space-y-3.5 text-foreground",
+                      abstractSize === "sm" && "text-[14.5px] leading-[1.68]",
+                      abstractSize === "base" && "text-[15.5px] leading-[1.72]",
+                      abstractSize === "lg" && "text-[17px] leading-[1.8]",
+                    )}
+                  >
+                    {displayedTranslatedAbstract.split(/\n{2,}/).map((para, idx) => (
+                      <p key={idx} className="whitespace-pre-line">{para}</p>
+                    ))}
+                  </div>
+                  <div className="pt-4 border-t border-border/60 space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Nguyên văn tóm tắt
+                    </h4>
+                    <div className="space-y-2.5 text-[14.5px] leading-[1.7] text-foreground/85">
+                      {effectiveAbstract.split(/\n{2,}/).map((para, idx) => (
+                        <p key={idx} className="whitespace-pre-line">
+                          {renderHighlightedText(para, searchQuery, criteriaTerms, highlightCriteria)}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className={cn(
+                    "w-full space-y-3.5 text-foreground",
+                    abstractSize === "sm" && "text-[14.5px] leading-[1.68]",
+                    abstractSize === "base" && "text-[15.5px] leading-[1.72]",
+                    abstractSize === "lg" && "text-[17px] leading-[1.8]",
+                  )}
+                >
+                  {effectiveAbstract.split(/\n{2,}/).map((para, idx) => (
+                    <p key={idx} className="whitespace-pre-line">
+                      {renderHighlightedText(para, searchQuery, criteriaTerms, highlightCriteria)}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {/* Passage Selection Helper */}
+              {onUseReference ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60">
+                  <span className="text-xs text-muted-foreground">
+                    {selectedPassageQuote
+                      ? `Đoạn đã chọn: “${selectedPassageQuote.slice(0, 80)}${selectedPassageQuote.length > 80 ? "…" : ""}”`
+                      : "Bôi đen một đoạn trong tóm tắt để gắn nhanh làm căn cứ."}
+                  </span>
+                  {selectedPassageQuote ? (
                     <Button
                       type="button"
                       size="sm"
-                      variant={highlightCriteria ? "secondary" : "ghost"}
-                      aria-pressed={highlightCriteria}
-                      onClick={() => setHighlightCriteria(v => !v)}
-                      className="h-8 gap-1.5 px-2.5 text-xs"
-                      title="Tô sáng từ khóa xuất hiện trong tiêu chí/câu hỏi của vòng (chỉ hỗ trợ đọc)"
+                      variant="outline"
+                      className="h-8 gap-1.5 text-xs"
+                      onClick={() => {
+                        onUseReference({
+                          kind: "abstract_quote",
+                          text: `Trích từ tóm tắt: "${selectedPassageQuote}"`,
+                          sourceLabel: "Tóm tắt nguyên văn",
+                        });
+                        setSelectedPassageQuote("");
+                      }}
                     >
-                      <Highlighter className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="hidden sm:inline">Tô sáng tiêu chí</span>
-                    </Button>
-                  ) : null}
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void handleCopyAbstract()}
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    title="Sao chép nội dung tóm tắt"
-                  >
-                    {copiedAbstract ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span className="hidden sm:inline">{copiedAbstract ? "Đã chép" : "Sao chép"}</span>
-                  </Button>
-
-                  <div className="inline-flex h-8 items-center rounded-md border border-border bg-background p-0.5" role="group" aria-label="Cỡ chữ tóm tắt">
-                    {(["sm", "base", "lg"] as const).map(size => (
-                      <button
-                        key={size}
-                        type="button"
-                        aria-pressed={abstractSize === size}
-                        onClick={() => setAbstractSize(size)}
-                        title={size === "sm" ? "Cỡ chữ nhỏ" : size === "base" ? "Cỡ chữ chuẩn" : "Cỡ chữ lớn"}
-                        className={cn(
-                          "rounded px-2 py-1 text-xs font-medium transition-colors",
-                          abstractSize === size
-                            ? "bg-primary/15 text-primary"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        {size === "sm" ? "A-" : size === "base" ? "A" : "A+"}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Inline Search Strip */}
-          {searchOpen && effectiveAbstract ? (
-            <div className="flex items-center gap-2 border-b border-border/60 bg-muted/15 px-4 py-2">
-              <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
-              <Input
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Tìm từ hoặc cụm từ trong tóm tắt…"
-                className="h-7 text-xs"
-              />
-              {searchQuery ? (
-                <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setSearchQuery("")}>
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="sr-only">Xóa từ khóa tìm</span>
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* Translation Notice / Error */}
-          {translationError ? (
-            <div role="alert" className="border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-xs text-destructive">
-              {translationError}
-            </div>
-          ) : null}
-
-          {showTranslation && displayedTranslatedAbstract ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-500/20 bg-blue-500/5 px-4 py-2 text-xs text-blue-900 dark:text-blue-200">
-              <span>
-                <strong>Bản dịch hỗ trợ đọc hiểu</strong> ({translationProvider}) — đối chiếu nguyên văn khi sử dụng làm minh chứng.
-              </span>
-              <button
-                type="button"
-                className="font-semibold underline hover:no-underline"
-                onClick={() => setShowTranslation(false)}
-              >
-                Xem nguyên văn
-              </button>
-            </div>
-          ) : null}
-
-          {/* Abstract Content */}
-          <div className="px-6 py-5" onMouseUp={handleCaptureAbstractSelection}>
-            {effectiveAbstract ? (
-              <div className="space-y-4">
-                {showTranslation && displayedTranslatedAbstract ? (
-                  <div className="space-y-4">
-                    {displayedTranslatedTitle ? (
-                      <p className="text-[15.5px] font-semibold text-foreground leading-snug">
-                        {displayedTranslatedTitle}
-                      </p>
-                    ) : null}
-                    <div
-                      className={cn(
-                        "w-full space-y-3 text-foreground",
-                        abstractSize === "sm" && "text-[14px] leading-[1.68]",
-                        abstractSize === "base" && "text-[15.5px] leading-[1.78]",
-                        abstractSize === "lg" && "text-[17px] leading-[1.85]",
-                      )}
-                    >
-                      {displayedTranslatedAbstract.split(/\n{2,}/).map((para, idx) => (
-                        <p key={idx} className="whitespace-pre-line">{para}</p>
-                      ))}
-                    </div>
-                    <details open className="rounded-lg border border-border/70 bg-muted/20 p-3.5">
-                      <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
-                        Nguyên văn tóm tắt (đối chiếu trích dẫn &amp; minh chứng)
-                      </summary>
-                      <div className="mt-2.5 space-y-2.5 text-[13.5px] leading-[1.7] text-foreground/85">
-                        {effectiveAbstract.split(/\n{2,}/).map((para, idx) => (
-                          <p key={idx} className="whitespace-pre-line">
-                            {renderHighlightedText(para, searchQuery, criteriaTerms, highlightCriteria)}
-                          </p>
-                        ))}
-                      </div>
-                    </details>
-                  </div>
-                ) : (
-                  <div
-                    className={cn(
-                      "w-full space-y-3 text-foreground",
-                      abstractSize === "sm" && "text-[14px] leading-[1.68]",
-                      abstractSize === "base" && "text-[15.5px] leading-[1.78]",
-                      abstractSize === "lg" && "text-[17px] leading-[1.85]",
-                    )}
-                  >
-                    {effectiveAbstract.split(/\n{2,}/).map((para, idx) => (
-                      <p key={idx} className="whitespace-pre-line">
-                        {renderHighlightedText(para, searchQuery, criteriaTerms, highlightCriteria)}
-                      </p>
-                    ))}
-                  </div>
-                )}
-
-                {highlightCriteria && criteriaTerms.length > 0 ? (
-                  <p className="text-[11px] text-muted-foreground">
-                    Lưu ý: Tô sáng chỉ đánh dấu từ khóa trùng lặp với tiêu chí vòng để quét nhanh, không tự động kết luận mức độ phù hợp khoa học.
-                  </p>
-                ) : null}
-
-                {/* Passage Reference Helper */}
-                {onUseReference ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
-                    <span className="text-[11px] text-muted-foreground">
-                      {selectedPassageQuote
-                        ? `Đoạn đang chọn: “${selectedPassageQuote.slice(0, 75)}${selectedPassageQuote.length > 75 ? "…" : ""}”`
-                        : "Bôi đen một đoạn trong tóm tắt nguyên văn để đưa nhanh vào căn cứ đánh giá."}
-                    </span>
-                    {selectedPassageQuote ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-7 gap-1.5 text-xs"
-                        onClick={() => {
-                          onUseReference({
-                            kind: "abstract_quote",
-                            text: `Trích từ tóm tắt: "${selectedPassageQuote}"`,
-                            sourceLabel: "Tóm tắt nguyên văn",
-                          });
-                          setSelectedPassageQuote("");
-                        }}
-                      >
-                        <Quote className="h-3 w-3" aria-hidden="true" />
-                        <span>Dùng đoạn này làm căn cứ</span>
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <div className="space-y-3 py-2">
-                <p className="text-sm font-medium text-foreground">
-                  Bài báo chưa có tóm tắt trong kho dữ liệu.
-                </p>
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Không tự động sinh tóm tắt giả định. Hãy kiểm tra nguồn toàn văn hoặc mở trang xuất bản gốc trước khi đánh giá.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => setActiveTab("fulltext")}>
-                    Kiểm tra nguồn toàn văn
-                  </Button>
-                  {paper.doi && /^10\.\d{4,9}\/\S+$/i.test(paper.doi) ? (
-                    <Button asChild size="sm" variant="outline" className="h-8 text-xs">
-                      <a href={`https://doi.org/${encodeURIComponent(paper.doi)}`} target="_blank" rel="noopener noreferrer">
-                        <Globe className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                        Mở nguồn DOI
-                      </a>
+                      <Quote className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Dùng đoạn này làm căn cứ</span>
                     </Button>
                   ) : null}
                 </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-3 py-4">
+              <p className="text-sm font-medium text-foreground">
+                Chưa có tóm tắt trong kho dữ liệu.
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Kiểm tra tab Toàn văn hoặc mở trang xuất bản gốc trước khi đánh giá.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" className="h-9 text-xs" onClick={() => setActiveTab("fulltext")}>
+                  Kiểm tra toàn văn
+                </Button>
+                {paper.doi && /^10\.\d{4,9}\/\S+$/i.test(paper.doi) ? (
+                  <Button asChild size="sm" variant="outline" className="h-9 text-xs">
+                    <a href={`https://doi.org/${encodeURIComponent(paper.doi)}`} target="_blank" rel="noopener noreferrer">
+                      <Globe className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      Mở nguồn DOI
+                    </a>
+                  </Button>
+                ) : null}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Keywords & Topics Quick Strip */}
+        {/* Topics & Keywords */}
         {(effectiveKeywords.length > 0 || effectiveTopics.length > 0 || (paper.tags?.length ?? 0) > 0) ? (
-          <div className="flex flex-wrap items-center gap-1.5 px-1">
-            {effectiveTopics.slice(0, 3).map((topic, idx) => {
+          <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-border/60">
+            {effectiveTopics.slice(0, 4).map((topic, idx) => {
               const label = typeof topic === "string" ? topic : topic.topicName;
               return (
-                <Badge key={`topic-${idx}-${label}`} variant="secondary" className="text-[11px] font-medium">
+                <Badge key={`topic-${idx}-${label}`} variant="secondary" className="text-xs font-normal">
                   {label}
                 </Badge>
               );
             })}
-            {effectiveKeywords.slice(0, 6).map(kw => (
-              <Badge key={kw} variant="outline" className="text-[11px] font-normal">
+            {effectiveKeywords.slice(0, 8).map(kw => (
+              <Badge key={kw} variant="outline" className="text-xs font-normal text-muted-foreground">
                 {kw}
               </Badge>
             ))}
             {paper.tags?.map(tag => (
-              <Badge key={tag} variant="outline" className="border-primary/30 bg-primary/5 text-[11px] text-primary">
-                <Tag className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+              <Badge key={tag} variant="outline" className="border-primary/30 text-xs font-normal text-primary">
+                <Tag className="mr-1 h-3 w-3" aria-hidden="true" />
                 {tag}
               </Badge>
             ))}
@@ -900,7 +910,7 @@ export function PaperReadingPanel({
       </div>
 
       {/* ============================================================ */}
-      {/* TAB 2: TOÀN VĂN (SOURCE SELECTOR + AUTHORIZED PDF VIEWER)    */}
+      {/* TAB 3: TOÀN VĂN (MAXIMIZED PDF READER + COMPACT SOURCE BAR)  */}
       {/* ============================================================ */}
       <div
         id={`${tabId}-panel-fulltext`}
@@ -909,19 +919,64 @@ export function PaperReadingPanel({
         hidden={activeTab !== "fulltext"}
         className="space-y-3"
       >
-        {/* Source Selector */}
-        <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-3 shadow-glass">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h4 className="text-xs font-semibold text-foreground">Nguồn tài liệu khả dụng</h4>
-              <p className="text-[11px] text-muted-foreground">
-                Phân biệt rõ PDF dự án, PDF trong kho LumiGap, liên kết PDF mở và trang nguồn bên ngoài.
-              </p>
-            </div>
+        {/* Compact Single-Row Source Selector & Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border/70">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {fullTextSources.length > 1 ? (
+              <select
+                aria-label="Chọn nguồn tài liệu"
+                value={activeSource?.id ?? ""}
+                onChange={e => setSelectedSourceId(e.target.value)}
+                className="h-9 max-w-[280px] rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
+              >
+                {fullTextSources.map(src => (
+                  <option key={src.id} value={src.id}>
+                    {src.label}{src.provider ? ` (${src.provider})` : ""}
+                  </option>
+                ))}
+              </select>
+            ) : activeSource ? (
+              <span className="text-xs font-medium text-foreground truncate">
+                {activeSource.label}
+                {activeSource.provider ? (
+                  <span className="font-normal text-muted-foreground"> · {activeSource.provider}</span>
+                ) : null}
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">Chưa có tệp PDF</span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {activeSource?.usableForFullTextScreening && onUseReference ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 text-xs"
+                onClick={() =>
+                  onUseReference({
+                    kind: "fulltext_source",
+                    text: formatCompactSourceReference(activeSource),
+                    sourceLabel: activeSource.label,
+                  })
+                }
+              >
+                Gắn làm nguồn toàn văn
+              </Button>
+            ) : null}
+            {activeSource?.url ? (
+              <Button asChild size="sm" variant="outline" className="h-9 gap-1.5 text-xs">
+                <a href={activeSource.url} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Mở nguồn ngoài</span>
+                </a>
+              </Button>
+            ) : null}
             {!readOnly ? (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted">
                 <Upload className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                <span>{command.isPending ? "Đang tải lên…" : "Bổ sung PDF dự án"}</span>
+                <span>{command.isPending ? "Đang tải lên…" : "Tải lên PDF"}</span>
                 <input
                   type="file"
                   accept="application/pdf"
@@ -936,168 +991,125 @@ export function PaperReadingPanel({
               </label>
             ) : null}
           </div>
-
-          {fullTextSources.length > 0 ? (
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Chọn nguồn tài liệu">
-              {fullTextSources.map(src => {
-                const selected = activeSource?.id === src.id;
-                return (
-                  <button
-                    key={src.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => setSelectedSourceId(src.id)}
-                    className={cn(
-                      "flex flex-col items-start rounded-lg border px-3 py-2 text-left text-xs transition-colors",
-                      selected
-                        ? "border-primary bg-primary/10 text-foreground"
-                        : "border-border bg-muted/20 text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                    )}
-                  >
-                    <span className="font-semibold text-foreground">{src.label}</span>
-                    <span className="mt-0.5 text-[11px] text-muted-foreground">
-                      {src.provider ? `${src.provider} · ` : ""}
-                      {src.usableForFullTextScreening ? "Đủ điều kiện đọc toàn văn" : "Chỉ trang nguồn / tham khảo"}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 p-4 text-xs text-muted-foreground space-y-1.5">
-              <p className="font-medium text-foreground">Chưa có tệp toàn văn hoặc liên kết nguồn hợp lệ.</p>
-              <p>
-                Thành viên dự án có thể bổ sung tệp PDF hợp pháp (tối đa 10 MiB) để đọc trực tiếp trong không gian này và phục vụ vòng sàng lọc toàn văn.
-              </p>
-            </div>
-          )}
         </div>
 
-        {/* Active Source Reader Area */}
+        {/* Maximized Reader Canvas (no nested card) */}
         {activeSource ? (
-          <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-3 shadow-glass">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-foreground">{activeSource.label}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {activeSource.provider ?? ""}
-                  {activeSource.documentVersion ? ` · Phiên bản #${activeSource.documentVersion}` : ""}
-                  {activeSource.byteSize ? ` · ${(activeSource.byteSize / 1024).toFixed(0)} KB` : ""}
-                  {activeSource.license ? ` · Giấy phép: ${activeSource.license}` : ""}
-                </p>
+          activeSource.kind === "PROJECT_PDF" ? (
+            pdfLoading ? (
+              <div role="status" className="flex items-center gap-2 py-12 justify-center text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+                <span>Đang tải tệp PDF…</span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {activeSource.usableForFullTextScreening && onUseReference ? (
+            ) : pdfError ? (
+              <div role="alert" className="rounded-md border border-amber-500/35 bg-amber-500/[0.06] p-4 space-y-2.5 text-xs">
+                <p className="font-medium text-foreground">{pdfError}</p>
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() =>
-                      onUseReference({
-                        kind: "fulltext_source",
-                        text:
-                          activeSource.kind === "PROJECT_PDF"
-                            ? `PDF dự án (${activeSource.label}, mã #${activeSource.documentVersion ?? activeSource.fileId})`
-                            : activeSource.url
-                              ? `${activeSource.label}: ${activeSource.url}`
-                              : activeSource.label,
-                        sourceLabel: activeSource.label,
-                      })
-                    }
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={() => {
+                      loadedFileIdRef.current = null;
+                      setPdfBlob(null);
+                      setPdfError(null);
+                      setPdfReloadNonce(n => n + 1);
+                    }}
                   >
-                    Dùng làm nguồn căn cứ toàn văn
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Thử tải lại</span>
                   </Button>
-                ) : null}
-                {activeSource.url ? (
-                  <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
-                    <a href={activeSource.url} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      <span>Mở ở tab mới</span>
-                    </a>
-                  </Button>
-                ) : null}
+                  {fullTextSources.find(s => s.id !== activeSource.id) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 text-xs"
+                      onClick={() => {
+                        const alt = fullTextSources.find(s => s.id !== activeSource.id);
+                        if (alt) setSelectedSourceId(alt.id);
+                      }}
+                    >
+                      Chuyển nguồn thay thế
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-            </div>
-
-            {activeSource.kind === "PROJECT_PDF" ? (
-              pdfLoading ? (
-                <div role="status" className="flex items-center gap-2 py-8 justify-center text-xs text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
-                  <span>Đang tải tệp PDF được cấp quyền của dự án…</span>
-                </div>
-              ) : pdfError ? (
-                <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
-                  {pdfError}
-                </div>
-              ) : pdfBlob ? (
+            ) : pdfBlob ? (
+              <div className="min-h-[540px]">
                 <Suspense
                   fallback={
-                    <p role="status" className="py-6 text-center text-xs text-muted-foreground">
+                    <p role="status" className="py-10 text-center text-xs text-muted-foreground">
                       Đang khởi tạo trình đọc PDF…
                     </p>
                   }
                 >
                   <PdfPreviewLazy blob={pdfBlob} zoomable continuous target={pdfTarget} />
                 </Suspense>
-              ) : null
-            ) : activeSource.kind === "CORPUS_PDF" ? (
-              <div className="space-y-2.5 text-xs text-muted-foreground">
-                <p className="text-foreground font-medium">
-                  Bài báo có tệp PDF đã đăng ký trong kho LumiGap.
-                </p>
-                <p>
-                  Để tuân thủ chính sách quyền truy cập và credit hiện hành, mở trang Hồ sơ bài báo để tải hoặc đọc tệp PDF được cấp phép.
-                </p>
-                <Button asChild size="sm" variant="outline" className="h-8 text-xs">
-                  <a href={`/papers/${encodeURIComponent(paper.paperId)}`} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    Mở Hồ sơ bài báo để đọc PDF
-                  </a>
-                </Button>
               </div>
-            ) : activeSource.kind === "EXTERNAL_FULLTEXT_PDF" ? (
-              <div className="space-y-2.5 text-xs text-muted-foreground">
-                <p className="text-foreground font-medium">
-                  Liên kết trỏ trực tiếp tới tệp PDF bên ngoài ({activeSource.provider ?? "Nguồn mở"}).
-                </p>
-                <p>
-                  Trạng thái kiểm tra: Liên kết khớp định dạng PDF nhưng chưa được lưu trữ cục bộ trong dự án. Nếu bạn đã tải về bản hợp pháp, hãy bổ sung vào PDF dự án để đọc ổn định và lưu dấu vết phiên bản.
-                </p>
+            ) : null
+          ) : activeSource.kind === "CORPUS_PDF" ? (
+            <div className="py-6 space-y-3 text-sm">
+              <p className="font-medium text-foreground">
+                Tệp PDF có sẵn trong kho LumiGap{activeSource.license ? ` (${activeSource.license})` : ""}.
+              </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Mở Hồ sơ bài báo để kiểm tra quyền truy cập và đọc PDF theo chính sách hiện hành, hoặc tải lên bản PDF hợp pháp của nhóm.
+              </p>
+              <Button asChild size="sm" variant="outline" className="h-9 text-xs">
+                <a href={`/papers/${encodeURIComponent(paper.paperId)}`} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  Mở Hồ sơ bài báo
+                </a>
+              </Button>
+            </div>
+          ) : activeSource.kind === "EXTERNAL_FULLTEXT_PDF" ? (
+            <div className="py-6 space-y-2.5 text-xs text-muted-foreground">
+              <p className="text-sm font-medium text-foreground">
+                Liên kết PDF bên ngoài ({activeSource.provider ?? "Nguồn mở"}) — chưa xác minh lưu trữ cục bộ.
+              </p>
+              <p className="leading-relaxed">
+                Mở liên kết ngoài không đồng nghĩa đã đọc toàn văn. Nếu cần đọc trực tiếp ổn định và lưu dấu vết phiên bản, tải lên bản PDF hợp pháp cho dự án.
+              </p>
+            </div>
+          ) : (
+            <div className="py-6 space-y-2.5 text-xs text-muted-foreground">
+              <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                <span>Trang nguồn bên ngoài — chưa xác nhận tệp toàn văn</span>
               </div>
-            ) : (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Trang nguồn bên ngoài — chưa xác nhận tệp toàn văn</span>
-                </div>
-                <p className="leading-5">
-                  Liên kết hiện tại dẫn tới trang thông tin tại nhà xuất bản hoặc kho lưu trữ (landing page / DOI), không phải minh chứng có toàn văn trực tiếp. Mở liên kết để kiểm tra quyền truy cập và tải lên PDF hợp pháp cho dự án khi cần đánh giá toàn văn.
-                </p>
-              </div>
-            )}
+              <p className="leading-relaxed">
+                Liên kết dẫn tới trang thông tin nhà xuất bản / DOI (landing page), không phải tệp toàn văn trực tiếp. Mở trang nguồn để kiểm tra quyền truy cập hoặc tải lên PDF hợp pháp cho dự án.
+              </p>
+            </div>
+          )
+        ) : (
+          <div className="py-8 space-y-2 text-xs text-muted-foreground">
+            <p className="text-sm font-medium text-foreground">Chưa có tệp toàn văn hoặc liên kết nguồn hợp lệ.</p>
+            <p className="leading-relaxed">
+              Bổ sung bản PDF hợp pháp (tối đa 10 MiB) để đọc trực tiếp trong không gian này.
+            </p>
           </div>
-        ) : null}
+        )}
       </div>
 
       {/* ============================================================ */}
-      {/* TAB 3: HỖ TRỢ ĐỌC HIỂU (AI UNDERSTANDING + SNAPSHOT)         */}
+      {/* TAB 2: ĐỌC HIỂU (UNIFIED HEADING HIERARCHY, NO INFOGRAPHIC)  */}
       {/* ============================================================ */}
       <div
         id={`${tabId}-panel-understanding`}
         role="tabpanel"
         aria-labelledby={`${tabId}-tab-understanding`}
         hidden={activeTab !== "understanding"}
-        className="space-y-3"
+        className="space-y-5"
       >
-        {/* Source Coverage & Neutrality Banner */}
-        <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5 space-y-2">
+        {/* ONE Source-Scope Line + ONE Neutral AI Notice */}
+        <div className="pb-3 border-b border-border/70 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-              <FileSearch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>Phạm vi nguồn phân tích</span>
-            </div>
+            <p className="text-[13px] font-medium text-foreground">
+              {conciseSourceScopeLine}
+            </p>
             {!readOnly && (knowledgeStatus === "not_indexed" || knowledgeStatus === "outdated" || knowledgeStatus === "failed") ? (
               <Button
                 type="button"
@@ -1105,299 +1117,271 @@ export function PaperReadingPanel({
                 variant="outline"
                 disabled={isAnalysisBusy}
                 onClick={() => void handleRequestAnalysis()}
-                className="h-7 gap-1.5 text-xs"
+                className="h-8 gap-1.5 text-xs"
               >
                 {isAnalysisBusy ? (
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                <span>{knowledgeStatus === "outdated" ? "Cập nhật phân tích" : "Phân tích hỗ trợ đọc"}</span>
+                <span>{knowledgeStatus === "outdated" ? "Cập nhật hồ sơ đọc" : "Phân tích hỗ trợ đọc"}</span>
               </Button>
             ) : null}
           </div>
-          <p className="text-xs leading-5 text-muted-foreground">{aiCoverageLabel}</p>
-          <p className="text-[11px] text-muted-foreground">
-            Công cụ trung lập chỉ hỗ trợ đọc hiểu cấu trúc bài báo — không đưa ra khuyến nghị Chọn / Loại và không thay thế quyết định độc lập của reviewer.
+          <p className="text-xs text-muted-foreground">
+            Hỗ trợ đọc hiểu trung lập từ nguồn hiện có — không chấm điểm liên quan và không đề xuất Chọn / Loại.
           </p>
           {knowledge?.warnings?.length ? (
-            <ul className="list-disc pl-4 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5">
-              {knowledge.warnings.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
+            <p className="text-xs text-amber-800 dark:text-amber-300">
+              {knowledge.warnings.join(" · ")}
+            </p>
           ) : null}
         </div>
 
         {detailQuery.isLoading ? (
-          <div role="status" className="flex items-center gap-2 py-6 justify-center text-xs text-muted-foreground">
+          <div role="status" className="flex items-center gap-2 py-8 justify-center text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
-            <span>Đang tải thông tin hỗ trợ đọc hiểu…</span>
+            <span>Đang tải hồ sơ đọc hiểu…</span>
           </div>
         ) : isAnalysisBusy ? (
-          <div role="status" className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 text-center space-y-2 shadow-glass">
+          <div role="status" className="py-8 text-center space-y-1.5">
             <Loader2 className="mx-auto h-5 w-5 animate-spin text-primary" aria-hidden="true" />
-            <p className="text-xs font-medium text-foreground">Đang xử lý lập chỉ mục và phân tích cấu trúc bài báo…</p>
-            <p className="text-[11px] text-muted-foreground">Bạn vẫn có thể đọc nguyên văn tóm tắt và đánh giá độc lập trong lúc chờ.</p>
+            <p className="text-sm font-medium text-foreground">Đang trích xuất hồ sơ đọc hiểu…</p>
+            <p className="text-xs text-muted-foreground">Bạn vẫn có thể đọc nguyên văn tóm tắt và đánh giá bình thường.</p>
           </div>
         ) : analysis ? (
-          <>
-            {/* Optional Structured Research Paper Snapshot (Tổng quan trực quan) */}
-            <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
-              <div className="flex items-center justify-between border-b border-border/70 bg-muted/20 px-4 py-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                  <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  <span>Tổng quan trực quan</span>
-                </div>
-                <button
-                  type="button"
-                  className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowSnapshot(v => !v)}
-                >
-                  {showSnapshot ? "Thu gọn" : "Hiển thị"}
-                </button>
-              </div>
-              {showSnapshot ? (
-                <div className="p-4 space-y-2">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {[
-                      { label: "Vấn đề & mục tiêu", value: firstText(analysis.summary) },
-                      { label: "Phương pháp", value: firstText(analysis.methods) },
-                      { label: "Dữ liệu / đối tượng", value: firstText(analysis.dataset) },
-                      { label: "Phát hiện chính", value: firstText(analysis.findings) },
-                      { label: "Đóng góp", value: firstText(analysis.contributions) },
-                      { label: "Hạn chế báo cáo", value: firstText(analysis.limitations) },
-                    ]
-                      .filter(step => Boolean(step.value))
-                      .map((step, index) => (
-                        <div
-                          key={step.label}
-                          className="rounded-lg border border-border/70 bg-muted/20 p-2.5 text-xs space-y-1"
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
-                              {index + 1}
-                            </span>
-                            <span className="font-semibold text-foreground">{step.label}</span>
-                          </div>
-                          <p className="text-[11px] leading-4.5 text-muted-foreground line-clamp-3">
-                            {step.value}
-                          </p>
-                        </div>
-                      ))}
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Sơ đồ tóm lược trực tiếp từ các trường có căn cứ trong nguồn ({aiSourceKind === "abstract" ? "Tiêu đề & Tóm tắt" : "Văn bản trích xuất PDF"}). Không thay thế việc đọc bản gốc.
-                  </p>
-                </div>
-              ) : null}
-            </div>
-
-            {/* Structured Understanding Details */}
-            <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] divide-y divide-border/70 shadow-glass">
-              <UnderstandingField title="Vấn đề & Tóm lược nghiên cứu" text={analysis.summary} />
-              <UnderstandingList
-                title="Câu hỏi nghiên cứu được nêu trong nguồn"
-                items={analysis.researchQuestions}
-                emptyText="Chưa đủ căn cứ từ nguồn hiện có (không tự suy diễn câu hỏi nghiên cứu)."
-              />
-              <UnderstandingField title="Phương pháp nghiên cứu" text={analysis.methods} />
-              <UnderstandingField title="Dữ liệu & đối tượng nghiên cứu" text={analysis.dataset} />
-              <UnderstandingList title="Phát hiện chính" items={analysis.findings} />
-              <UnderstandingList title="Đóng góp nghiên cứu" items={analysis.contributions} />
-              <UnderstandingList title="Hạn chế được báo cáo" items={analysis.limitations} />
-              <UnderstandingList title="Hướng phát triển tiếp theo" items={analysis.futureWork} />
-              {analysis.keyTerms?.length ? (
-                <div className="p-3.5 space-y-1.5">
-                  <h5 className="text-xs font-semibold text-foreground">Thuật ngữ quan trọng</h5>
-                  <div className="flex flex-wrap gap-1.5">
-                    {analysis.keyTerms.map(term => (
-                      <Badge key={term} variant="secondary" className="text-[11px] font-normal">
-                        {term}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
-            {/* Grounded Source Quotes from Knowledge Graph */}
-            {knowledge?.edges?.length ? (
-              <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-3.5 space-y-2 shadow-glass">
-                <h5 className="text-xs font-semibold text-foreground">Trích đoạn căn cứ từ nguồn đã lập chỉ mục</h5>
-                <ul className="space-y-2">
-                  {knowledge.edges.slice(0, 6).map(edge => (
-                    <li key={edge.id} className="rounded-lg border border-border/60 bg-muted/20 p-2.5 text-xs space-y-1">
-                      <p className="italic text-foreground/90">“{edge.quote}”</p>
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span>{edge.pageNumber ? `Trang ${edge.pageNumber}` : "Từ tóm tắt"}</span>
-                        <button
-                          type="button"
-                          className="font-medium text-primary hover:underline"
-                          onClick={() => handleJumpToEvidence(edge.quote, edge.pageNumber)}
-                        >
-                          Xem căn cứ
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+          <div className="space-y-5">
+            {understandingSummary ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Mục tiêu &amp; Tóm lược</h4>
+                <p className="text-[15px] leading-[1.7] text-foreground/90 whitespace-pre-line">{understandingSummary}</p>
+              </section>
             ) : null}
-          </>
+
+            {understandingRqs.length > 0 ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Câu hỏi nghiên cứu</h4>
+                <ul className="list-disc pl-5 space-y-1 text-[15px] leading-[1.7] text-foreground/90">
+                  {understandingRqs.map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+              </section>
+            ) : null}
+
+            {understandingMethods ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Phương pháp</h4>
+                <p className="text-[15px] leading-[1.7] text-foreground/90 whitespace-pre-line">{understandingMethods}</p>
+              </section>
+            ) : null}
+
+            {understandingDataset ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Dữ liệu &amp; Đối tượng</h4>
+                <p className="text-[15px] leading-[1.7] text-foreground/90 whitespace-pre-line">{understandingDataset}</p>
+              </section>
+            ) : null}
+
+            {understandingFindings.length > 0 ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Phát hiện chính</h4>
+                <ul className="list-disc pl-5 space-y-1 text-[15px] leading-[1.7] text-foreground/90">
+                  {understandingFindings.map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  Lưu ý: Có thể gồm cả kết quả gốc của nghiên cứu lẫn kết quả trích dẫn nền; đối chiếu đoạn nguồn để xác nhận.
+                </p>
+              </section>
+            ) : null}
+
+            {understandingContributions.length > 0 ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Đóng góp</h4>
+                <ul className="list-disc pl-5 space-y-1 text-[15px] leading-[1.7] text-foreground/90">
+                  {understandingContributions.map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+              </section>
+            ) : null}
+
+            {understandingLimitations.length > 0 ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Hạn chế được báo cáo</h4>
+                <ul className="list-disc pl-5 space-y-1 text-[15px] leading-[1.7] text-foreground/90">
+                  {understandingLimitations.map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  Phân biệt hạn chế thiết kế của chính công trình với thách thức chung của lĩnh vực khi đối chiếu toàn văn.
+                </p>
+              </section>
+            ) : null}
+
+            {understandingFutureWork.length > 0 ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Hướng nghiên cứu tiếp theo</h4>
+                <ul className="list-disc pl-5 space-y-1 text-[15px] leading-[1.7] text-foreground/90">
+                  {understandingFutureWork.map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+              </section>
+            ) : null}
+
+            {understandingKeyTerms.length > 0 ? (
+              <section className="space-y-1.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Thuật ngữ chính</h4>
+                <p className="text-sm leading-relaxed text-foreground/85">{understandingKeyTerms.join(" · ")}</p>
+              </section>
+            ) : null}
+
+            {/* Grounded Source Passages */}
+            {(knowledge?.edges?.length || knowledge?.passages?.length) ? (
+              <section className="pt-4 border-t border-border/60 space-y-2.5">
+                <h4 className="text-[15px] font-semibold text-foreground">Đoạn nguồn &amp; trích dẫn căn cứ</h4>
+                {knowledge.edges?.length ? (
+                  <ul className="space-y-2.5">
+                    {knowledge.edges.slice(0, 6).map(edge => (
+                      <li key={edge.id} className="border-l-2 border-primary/40 pl-3 py-0.5 space-y-1">
+                        <p className="text-sm italic leading-relaxed text-foreground/90">“{edge.quote}”</p>
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                          <span>{edge.pageNumber ? `Trang ${edge.pageNumber} (PDF đã lập chỉ mục)` : analysisScope === "abstract" ? "Từ tóm tắt" : "Từ nguồn đã lập chỉ mục"}</span>
+                          <button
+                            type="button"
+                            className="font-medium text-primary hover:underline"
+                            onClick={() => handleJumpToEvidence(edge.quote, edge.pageNumber)}
+                          >
+                            Xem căn cứ
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {knowledge.passages.slice(0, 4).map(passage => (
+                      <li key={passage.id} className="border-l-2 border-border pl-3 py-0.5 space-y-1">
+                        <p className="text-sm leading-relaxed text-foreground/85 line-clamp-4">{passage.text}</p>
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                          <span>{passage.pageNumber ? `Trang ${passage.pageNumber} (PDF đã lập chỉ mục)` : analysisScope === "abstract" ? "Từ tóm tắt" : "Từ nguồn đã lập chỉ mục"}</span>
+                          <button
+                            type="button"
+                            className="font-medium text-primary hover:underline"
+                            onClick={() => handleJumpToEvidence(passage.text, passage.pageNumber)}
+                          >
+                            Xem căn cứ
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ) : null}
+
+            {/* Grouped Missing Fields Section (Single Clean Section) */}
+            {missingUnderstandingFields.length > 0 ? (
+              <section className="pt-4 border-t border-border/60 space-y-1" data-reading-section="missing-fields">
+                <h4 className="text-sm font-semibold text-muted-foreground">Thông tin chưa xác định</h4>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Chưa đủ căn cứ từ nguồn hiện có cho: {missingUnderstandingFields.join(", ")}.
+                </p>
+              </section>
+            ) : null}
+          </div>
         ) : (
-          <div className="rounded-xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-5 text-center space-y-2 shadow-glass">
-            <p className="text-xs font-medium text-foreground">Bài báo chưa có bản phân tích hỗ trợ đọc hiểu.</p>
-            <p className="text-[11px] text-muted-foreground max-w-md mx-auto">
-              Bạn không cần phân tích AI để gửi phiếu đánh giá độc lập. Nếu muốn xem tóm lược cấu trúc từ nguồn hiện có, nhấn nút “Phân tích hỗ trợ đọc” ở phía trên.
+          <div className="py-8 space-y-2">
+            <p className="text-sm font-medium text-foreground">Chưa có hồ sơ đọc hiểu cho bài báo này.</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Bạn vẫn có thể đọc nguyên văn và đánh giá bình thường, hoặc nhấn “Phân tích hỗ trợ đọc” ở phía trên khi cần tóm lược cấu trúc.
             </p>
           </div>
         )}
       </div>
 
       {/* ============================================================ */}
-      {/* TAB 4: THÔNG TIN BÀI BÁO (PROVENANCE & BIBLIOGRAPHIC INFO)   */}
+      {/* TAB 4: THÔNG TIN (CLEAN KEY-VALUE BIBLIOGRAPHIC LAYOUT)      */}
       {/* ============================================================ */}
       <div
         id={`${tabId}-panel-info`}
         role="tabpanel"
         aria-labelledby={`${tabId}-tab-info`}
         hidden={activeTab !== "info"}
-        className="space-y-3"
+        className="space-y-4"
       >
-        <div className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 space-y-4 text-xs shadow-glass">
-          <dl className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <dt className="text-muted-foreground">{venueIsRepo ? "Kho lưu trữ (Repository)" : "Nơi công bố (Venue)"}</dt>
-              <dd className="mt-0.5 font-medium text-foreground">{paper.journalName || "Chưa có thông tin"}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Nhà cung cấp siêu dữ liệu</dt>
-              <dd className="mt-0.5 font-medium text-foreground">
-                {detail?.bibliographic?.primaryProvider
-                  ? detail.bibliographic.primaryProvider === "openalex"
-                    ? "OpenAlex (siêu dữ liệu)"
-                    : detail.bibliographic.primaryProvider
-                  : paper.importSource || "Chưa rõ nguồn"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Loại tài liệu thư mục</dt>
-              <dd className="mt-0.5 font-medium text-foreground">
-                {formatPaperKindLabel(detail?.bibliographic?.paperKind ?? paper.paperKind)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Ngôn ngữ & Năm xuất bản</dt>
-              <dd className="mt-0.5 font-medium text-foreground">
-                {(detail?.bibliographic?.language && detail.bibliographic.language !== "und"
-                  ? detail.bibliographic.language.toUpperCase()
-                  : "Chưa rõ ngôn ngữ")}{" "}
-                · {paper.publicationYear || "Chưa rõ năm"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Trạng thái truy cập mở & Giấy phép</dt>
-              <dd className="mt-0.5 font-medium text-foreground">
-                {detail?.bibliographic?.openAccessStatus && detail.bibliographic.openAccessStatus !== "unknown"
-                  ? `OA (${detail.bibliographic.openAccessStatus})`
-                  : paper.openAccessStatus && paper.openAccessStatus !== "unknown"
-                    ? `OA (${paper.openAccessStatus})`
-                    : "Chưa xác định"}
-                {" · "}
-                {detail?.bibliographic?.licenseName || "Chưa rõ giấy phép"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Định danh học thuật</dt>
-              <dd className="mt-0.5 space-y-0.5 font-mono text-[11px] text-foreground">
-                {paper.doi ? <div>DOI: {paper.doi}</div> : null}
-                {detail?.bibliographic?.openalexId ? <div>OpenAlex: {detail.bibliographic.openalexId}</div> : null}
-                {detail?.bibliographic?.arxivId ? <div>arXiv: {detail.bibliographic.arxivId}</div> : null}
-                {detail?.bibliographic?.pubmedId ? <div>PubMed: {detail.bibliographic.pubmedId}</div> : null}
-                {!paper.doi && !detail?.bibliographic?.openalexId && !detail?.bibliographic?.arxivId ? (
-                  <span className="font-sans text-muted-foreground">Chưa có định danh chuẩn</span>
-                ) : null}
-              </dd>
-            </div>
-          </dl>
-
-          <div className="border-t border-border/70 pt-3">
-            <dt className="text-muted-foreground">Tác giả ({effectiveAuthors.length})</dt>
-            <dd className="mt-1 text-foreground leading-5">
-              {effectiveAuthors.length ? effectiveAuthors.join(", ") : "Chưa có dữ liệu tác giả"}
+        <dl className="divide-y divide-border/60 text-sm">
+          <InfoRow label={venueIsRepo ? "Kho lưu trữ" : "Nơi công bố"} value={paper.journalName || "Chưa có thông tin"} />
+          <InfoRow
+            label="Nguồn siêu dữ liệu"
+            value={
+              detail?.bibliographic?.primaryProvider
+                ? detail.bibliographic.primaryProvider === "openalex"
+                  ? "OpenAlex"
+                  : detail.bibliographic.primaryProvider
+                : paper.importSource || "Chưa rõ"
+            }
+          />
+          <InfoRow label="Loại tài liệu thư mục" value={formatPaperKindLabel(detail?.bibliographic?.paperKind ?? paper.paperKind)} />
+          <InfoRow label="Loại nghiên cứu" value="Chưa phân loại tự động (đối chiếu mục Phương pháp)" muted />
+          <InfoRow
+            label="Ngôn ngữ & Năm"
+            value={`${
+              detail?.bibliographic?.language && detail.bibliographic.language !== "und"
+                ? detail.bibliographic.language.toUpperCase()
+                : "Chưa rõ"
+            } · ${paper.publicationYear || "Chưa rõ"}`}
+          />
+          <InfoRow
+            label="Truy cập mở & Giấy phép"
+            value={`${
+              detail?.bibliographic?.openAccessStatus && detail.bibliographic.openAccessStatus !== "unknown"
+                ? `OA (${detail.bibliographic.openAccessStatus})`
+                : paper.openAccessStatus && paper.openAccessStatus !== "unknown"
+                  ? `OA (${paper.openAccessStatus})`
+                  : "Chưa xác định"
+            } · ${detail?.bibliographic?.licenseName || "Chưa rõ giấy phép"}`}
+          />
+          <InfoRow label="Trạng thái tệp PDF" value={`${statusBadge.label} · ${pdfIndexed ? "PDF đã lập chỉ mục" : "PDF chưa lập chỉ mục"}`} />
+          <div className="grid grid-cols-1 sm:grid-cols-[170px_minmax(0,1fr)] gap-1 sm:gap-4 py-2.5">
+            <dt className="text-xs font-medium text-muted-foreground">Định danh học thuật</dt>
+            <dd className="flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-xs text-foreground">
+              {paper.doi ? <span>DOI: {paper.doi}</span> : null}
+              {detail?.bibliographic?.openalexId ? <span>OpenAlex: {detail.bibliographic.openalexId}</span> : null}
+              {detail?.bibliographic?.arxivId ? <span>arXiv: {detail.bibliographic.arxivId}</span> : null}
+              {detail?.bibliographic?.pubmedId ? <span>PubMed: {detail.bibliographic.pubmedId}</span> : null}
+              {!paper.doi && !detail?.bibliographic?.openalexId && !detail?.bibliographic?.arxivId ? (
+                <span className="font-sans text-muted-foreground">Chưa có định danh chuẩn</span>
+              ) : null}
             </dd>
           </div>
-
-          {/* Contextual Citation & Metadata Completeness (De-emphasized during blind screening) */}
-          <details open={!isBlindScreening} className="rounded-lg border border-border/70 bg-muted/20 p-3">
-            <summary className="cursor-pointer font-medium text-foreground">
-              Bối cảnh trích dẫn & Độ đầy đủ siêu dữ liệu
-              {isBlindScreening ? " (Thu gọn trong đánh giá mù)" : ""}
-            </summary>
-            <div className="mt-2.5 space-y-2 text-[11px] text-muted-foreground">
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground tabular-nums">
-                <span>Lượt trích dẫn: <strong>{detail?.bibliographic?.citationCount ?? paper.citationCount ?? 0}</strong></span>
-                {typeof detail?.bibliographic?.referencedWorksCount === "number" ? (
-                  <span>Tài liệu tham khảo: <strong>{detail.bibliographic.referencedWorksCount}</strong></span>
-                ) : null}
-                {typeof detail?.bibliographic?.dataQualityScore === "number" && detail.bibliographic.dataQualityScore > 0 ? (
-                  <span>Độ đầy đủ siêu dữ liệu: <strong>{Math.round(detail.bibliographic.dataQualityScore)}%</strong></span>
-                ) : null}
-              </div>
-              <p className="leading-4.5">
-                Lưu ý: Lượt trích dẫn và độ đầy đủ siêu dữ liệu chỉ là thông tin ngữ cảnh thư mục, không phải thước đo trực tiếp về giá trị khoa học hay mức độ phù hợp với dự án.
-              </p>
-            </div>
-          </details>
-        </div>
+          <InfoRow
+            label={`Tác giả (${effectiveAuthors.length})`}
+            value={effectiveAuthors.length ? effectiveAuthors.join(", ") : "Chưa có dữ liệu tác giả"}
+          />
+          {!isBlindScreening ? (
+            <InfoRow
+              label="Thống kê thư mục"
+              value={`Trích dẫn: ${detail?.bibliographic?.citationCount ?? paper.citationCount ?? 0}${
+                typeof detail?.bibliographic?.referencedWorksCount === "number"
+                  ? ` · Tài liệu tham khảo: ${detail.bibliographic.referencedWorksCount}`
+                  : ""
+              } (chỉ tham khảo ngữ cảnh, không phải tiêu chí chọn/loại)`}
+            />
+          ) : (
+            <InfoRow
+              label="Thống kê thư mục"
+              value="Ẩn trong vòng đánh giá mù để giảm thiên lệch"
+              muted
+            />
+          )}
+        </dl>
       </div>
 
-      {/* Preserved Project Context: Notes, Proposal Reason, Legacy & Round History */}
       {extraFooter}
     </div>
   );
 }
 
-function UnderstandingField({ title, text }: { title: string; text?: string | null }) {
+function InfoRow({ label, value, muted = false }: { label: string; value: string; muted?: boolean }) {
   return (
-    <div className="p-3.5 space-y-1">
-      <h5 className="text-xs font-semibold text-foreground">{title}</h5>
-      {text?.trim() ? (
-        <p className="text-xs leading-5 text-foreground/90 whitespace-pre-line">{text}</p>
-      ) : (
-        <p className="text-xs italic text-muted-foreground">Chưa đủ căn cứ từ nguồn hiện có.</p>
-      )}
-    </div>
-  );
-}
-
-function UnderstandingList({
-  title,
-  items,
-  emptyText = "Chưa đủ căn cứ từ nguồn hiện có.",
-}: {
-  title: string;
-  items?: string[] | string | null;
-  emptyText?: string;
-}) {
-  const normalized = Array.isArray(items)
-    ? items.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-    : typeof items === "string" && items.trim().length > 0
-      ? [items.trim()]
-      : [];
-  return (
-    <div className="p-3.5 space-y-1.5">
-      <h5 className="text-xs font-semibold text-foreground">{title}</h5>
-      {normalized.length > 0 ? (
-        <ul className="list-disc pl-4 space-y-1 text-xs leading-5 text-foreground/90">
-          {normalized.map((item, idx) => (
-            <li key={idx}>{item}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-xs italic text-muted-foreground">{emptyText}</p>
-      )}
+    <div className="grid grid-cols-1 sm:grid-cols-[170px_minmax(0,1fr)] gap-1 sm:gap-4 py-2.5">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className={cn("text-xs leading-relaxed", muted ? "text-muted-foreground" : "text-foreground")}>{value}</dd>
     </div>
   );
 }

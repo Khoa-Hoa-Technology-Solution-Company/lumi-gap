@@ -162,11 +162,31 @@ export interface LecturerReviewChecklist {
   identityBound?: boolean; independentEvidence?: boolean;
 }
 export interface AcademicVerificationDecision {
+  assessment?: LecturerApprovalAssessment;
+  expectedRevision?: number;
   identityBindingMethod?: "INSTITUTION_CONTACT" | "TRUSTED_INSTITUTION_RECORD";
   identityBindingReference?: string;
   decision: "approve" | "reject" | "more_info"; reason?: string; note?: string; method?: string;
   checklist?: LecturerReviewChecklist;
   evidenceChecks?: Array<{ id: string; status: AcademicVerificationSource["status"]; note?: string; institutionDomainConfirmed?: boolean }>;
+}
+
+/** Admin judgments about the exact submitted claim, not a general KYC checklist. */
+export interface LecturerApprovalAssessment {
+  institutionSourceIds: string[];
+  applicantLink: "VERIFIED_INSTITUTIONAL_MAILBOX" | "EXISTING_TRUSTED_EVIDENCE" | "TRUSTED_INSTITUTION_RECORD" | "INSTITUTION_CONTACT";
+  linkageSourceId?: string;
+  linkageReference?: string;
+  applicantLinked: boolean;
+  currentLecturerClaimSupported: boolean;
+  noMaterialContradiction: boolean;
+  rationale: string;
+}
+export interface LecturerApprovalPolicyResult {
+  eligible: boolean;
+  blockers: Array<{ code: string; sourceId?: string }>;
+  technicalChecks: Array<{ code: string; passed: boolean }>;
+  existingLinkageEvidence?: Array<{ id: string; type: string }>;
 }
 export interface AcademicVerificationRequest {
   previousRequestId?: string; revision?: number; invalidatedAt?: ISODateString; supersededAt?: ISODateString;
@@ -190,6 +210,7 @@ export interface AcademicVerificationRequest {
 }
 
 export interface AdminAcademicVerificationItem {
+  accountActive?: boolean;
   accountEmail?: string;
   accountEmailVerified?: boolean;
   profile: AcademicProfile;
@@ -521,6 +542,12 @@ export interface LecturerVerificationPolicyResult {
 }
 
 export interface InstitutionalEmailVerificationStatus {
+  pending?: boolean;
+  expiresAt?: ISODateString;
+  resendAt?: ISODateString;
+  selectedInstitutionId?: string;
+  matchesSelectedInstitution?: boolean;
+  canRemove?: boolean;
   email?: string;
   verified: boolean;
   verifiedAt?: ISODateString;
@@ -534,6 +561,8 @@ export interface InstitutionalEmailVerificationStatus {
 }
 
 export interface AcademicProfile {
+  /** Owner/Admin only. Never included in public profiles or discovery cards. */
+  academicSafety?: { restricted: true; caseId: string };
   institutionalEmailVerification?: InstitutionalEmailVerification;
   id: string;
   userId: string;
@@ -604,7 +633,7 @@ export interface AcademicProfile {
 
 export interface PublicAcademicProfile extends Omit<
   AcademicProfile,
-  "id" | "institutionalEmail" | "displayNamePolicy" | "verification" | "verificationEvidence" | "verificationRequests" | "profileHistory" | "privacy" | "affiliation" | "affiliationHistory" | "reviewAvailability"
+  "id" | "academicSafety" | "institutionalEmail" | "displayNamePolicy" | "verification" | "verificationEvidence" | "verificationRequests" | "profileHistory" | "privacy" | "affiliation" | "affiliationHistory" | "reviewAvailability"
 > {
   affiliation: PublicAcademicAffiliation;
   previewNotice?: "PRIVATE" | "MEMBERS_ONLY";
@@ -733,29 +762,6 @@ export interface OrcidOwnershipConflict {
   reason: "ORCID_ALREADY_LINKED";
   orcid: string;
   environment: "SANDBOX" | "PRODUCTION";
-  /** Short-lived application proof, never an ORCID access token. Keep in memory only. */
-  proofToken: string;
-  proofExpiresAt: string;
-}
-export type OrcidRecoveryStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
-export interface OrcidRecoveryView {
-  id: string; orcid: string; environment: "SANDBOX" | "PRODUCTION"; status: OrcidRecoveryStatus;
-  version: number; createdAt: string; expiresAt: string; completedAt?: string; disputed: boolean;
-  viewer: "SOURCE" | "DESTINATION" | "ADMIN";
-  reasonCode?: string;
-  history: Array<{ event: string; at: string }>;
-  canCancel: boolean; canConsent: boolean; canDispute: boolean; canComplete: boolean;
-  ownershipEvidence?: string;
-}
-export interface AdminOrcidRecoveryView extends OrcidRecoveryView {
-  destinationUserId: string; sourceUserId: string; verificationReference?: string; approvalBasis?: string;
-}
-export interface OrcidRecoveryReviewInput {
-  decision: "APPROVE" | "REJECT"; expectedVersion: number;
-  reasonCode: "OWNERSHIP_VERIFIED" | "INSUFFICIENT_EVIDENCE" | "CONFLICTING_CLAIM";
-  ownershipVerified: boolean;
-  verificationBasis?: "OLD_ACCOUNT_RECOVERY" | "VERIFIED_ACCOUNT_RECORDS";
-  verificationReference?: string;
 }
 
 export type OrcidRecordType = "WORK" | "EDUCATION" | "EMPLOYMENT" | "KEYWORD" | "URL" | "BIOGRAPHY";
@@ -796,7 +802,9 @@ export interface OrcidImportedRecordView {
   roleTitle?: string;
   publicationYear?: number;
   startYear?: number;
+  startMonth?: number;
   endYear?: number;
+  endMonth?: number;
   workType?: string;
   isPreprint: boolean;
   journalTitle?: string;
@@ -863,7 +871,9 @@ export interface OrcidPreviewAffiliationItem {
   departmentName?: string;
   roleTitle?: string;
   startYear?: number;
+  startMonth?: number;
   endYear?: number;
+  endMonth?: number;
   sourceName?: string;
   assertionOrigin: OrcidAssertionOrigin;
   alreadyImported: boolean;

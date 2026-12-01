@@ -1,3 +1,4 @@
+import { googleMailboxEvidenceTypes, mailboxPolicyForUser, recordMailboxOwnership } from "../identity/email-ownership.service.js";
 import { resolveResearchClassification, validateSupervisionTopics } from "../taxonomy/research-classification.service.js";
 import { enqueueRecomputeForumTopics } from "../personalization/personalization-topics.service.js";
 import crypto from "node:crypto";
@@ -16,13 +17,12 @@ import type { User as PrismaUser } from "../../generated/prisma/client.js";
 import { auditService } from "../audit/audit.service.js";
 import { capabilityService } from "../authorization/capability.service.js";
 import { admissionPolicyService } from "../identity/admission-policy.service.js";
-import { trustedInstitutionForEmail } from "../identity/institution-domain.service.js";
 import { isEligibleVerifiedLecturer, normalizeEmail } from "../identity/identity-foundation.rules.js";
 import { participantScopeForUser } from "../identity/participant-scope.service.js";
 import { applyDisplayNameChangeLimit } from "../academic-profiles/display-name-policy.service.js";
 import { affiliationService } from "../verification/affiliation.service.js";
 import { emailRecognisedAffiliation, recognisedInstitutionForUser } from "../academic-profiles/institutional-identity.service.js";
-import { googleIdentityMayRecogniseInstitution } from "../academic-profiles/academic-identity.policy.js";
+import { googleIdentityMayRecogniseInstitution, googleMailboxAuthority } from "../academic-profiles/academic-identity.policy.js";
 import { authMailService, PASSWORD_RESET_TOKEN_TTL_MINUTES, type MailLocale } from "./auth-mail.service.js";
 import {
   EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
@@ -234,7 +234,7 @@ async function sendWelcomeEmailOnce(
 async function createEmailVerification(
   user: PrismaUser,
   requestedEmail?: string,
-  options: { locale?: MailLocale; recordRateLimit?: boolean } = {},
+  options: { locale?: MailLocale; recordRateLimit?: boolean; forceProof?: boolean } = {},
 ): Promise<EmailVerificationDeliveryStatus> {
   const prisma = getPrisma();
   const email = normalizeEmail(requestedEmail ?? user.email);
@@ -245,7 +245,7 @@ async function createEmailVerification(
     });
   }
   if (userEmail.userId !== user.id) throw AppError.conflict("Email is already linked to another account");
-  if (userEmail.verifiedAt) return "SENT";
+  if (userEmail.verifiedAt && !options.forceProof) return "SENT";
 
   const purpose: EmailVerificationPurpose = userEmail.isPrimary
     ? "PRIMARY_EMAIL_VERIFICATION"
@@ -304,7 +304,7 @@ async function createEmailVerification(
   return delivery;
 }
 
-async function issueTokens(user: PrismaUser, context: SessionContext = {}, familyId = crypto.randomUUID()): Promise<AuthTokens> {
+async function issueTokens(user: PrismaUser, context: SessionContext = {}, familyId: string = crypto.randomUUID()): Promise<AuthTokens> {
   const refreshToken = createOpaqueToken();
   const sessionId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + durationMs(env.JWT_REFRESH_TTL));
@@ -341,7 +341,7 @@ async function toUserDto(user: PrismaUser): Promise<User> {
   const lecturerWorkspaceEligible =
     isEligibleVerifiedLecturer({
       accountActive: user.isActive && user.accountStatus === "ACTIVE",
-      emailVerified: Boolean(user.emailVerifiedAt),
+      emailVerified: Boolean(user.emailVerifiedAt) && !(await mailboxPolicyForUser(user.id)).requiresReverification,
       academicRole: profile?.academicRole as AcademicRole | undefined,
       academicRoleVerificationStatus: profile?.roleVerificationStatus as User["academicRoleVerificationStatus"],
       positionVerified: profile?.positionStatus === "VERIFIED",
@@ -369,7 +369,8 @@ async function toUserDto(user: PrismaUser): Promise<User> {
       verifiedAt: item.verifiedAt.toISOString(),
     }] : []),
     emailVerifiedAt: user.emailVerifiedAt?.toISOString(),
-    hasApprovedInstitutionalEmail: Boolean((await trustedInstitutionForEmail(user.email))?.institution.hostInstitution),
+    hasApprovedInstitutionalEmail: Boolean((await recognisedInstitutionForUser(user.id))?.hostInstitution),
+    requiresEmailReverification: (await mailboxPolicyForUser(user.id)).requiresReverification,
     authProviders: { password: Boolean(user.passwordHash), google: Boolean(user.googleId) },
     capabilities,
     canProposeCommunity: canProposeCommunity({ systemRole: user.systemRole, academicProfileType: user.academicProfileType ?? undefined }, profile?.roleVerificationStatus),
@@ -440,7 +441,7 @@ export const authService = {
     const prisma = getPrisma();
     const email = normalizeEmail(input.email);
     const linkedEmail = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
-    const user = linkedEmail?.verifiedAt
+    const user = linkedEmail?.verifiedAt && (linkedEmail.isPrimary || linkedEmail.purpose === "ACCOUNT")
       ? await prisma.user.findUnique({ where: { id: linkedEmail.userId } })
       : await prisma.user.findUnique({ where: { email } });
     if (!user?.passwordHash) throw AppError.unauthorized("Invalid credentials");
@@ -457,6 +458,40 @@ export const authService = {
     return { user: await toUserDto(updated), tokens: await issueTokens(updated, context) };
   },
 
+  async authorizeGoogleLink(userId: string, password: string): Promise<void> {
+    const where = userWhere(userId), user = where ? await getPrisma().user.findUnique({ where }) : null;
+    if (!user?.isActive || user.accountStatus !== "ACTIVE" || !user.passwordHash || !(await passwordService.verify(user.passwordHash, password)).valid) {
+      throw new AppError(403, "GOOGLE_LINK_REAUTH_REQUIRED", "Confirm your current LumiGap password before linking Google.");
+    }
+  },
+
+  /** Explicit authenticated OAuth callback. The initiating endpoint reauthenticates with a password. */
+  async linkGoogleIdentity(userId: string, sessionId: string, identity: GoogleIdentity, context: SessionContext = {}): Promise<AuthResponse> {
+    if (!identity.emailVerified || !sessionId) throw AppError.unauthorized("Restart authenticated Google linking");
+    const where = userWhere(userId), db = getPrisma(), owner = where ? await db.user.findUnique({ where }) : null;
+    if (!owner) throw AppError.unauthorized();
+    try {
+      await db.$transaction(async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`google-link:${identity.subject}`}))`;
+        await tx.$queryRaw`SELECT id FROM users WHERE id=${owner.id}::uuid FOR UPDATE`;
+        const live = await tx.user.findUniqueOrThrow({ where: { id: owner.id } });
+        const session = await tx.refreshToken.findFirst({ where: { userId: live.id, familyId: sessionId, revokedAt: null, expiresAt: { gt: new Date() } } });
+        if (!session || !live.isActive || live.accountStatus !== "ACTIVE") throw AppError.unauthorized("The authenticated linking session is no longer valid");
+        const existing = await tx.oAuthAccount.findUnique({ where: { provider_providerAccountId: { provider: "GOOGLE", providerAccountId: identity.subject } } });
+        const previous = await tx.oAuthAccount.findFirst({ where: { userId: live.id, provider: "GOOGLE" } });
+        if (existing && existing.userId !== live.id || previous && previous.providerAccountId !== identity.subject || live.googleId && live.googleId !== identity.subject) throw new AppError(409, "GOOGLE_ACCOUNT_CONFLICT", "This Google identity is already linked.");
+        if (!existing) await tx.oAuthAccount.create({ data: { userId: live.id, provider: "GOOGLE", providerAccountId: identity.subject, email: normalizeEmail(identity.email) } });
+        await tx.user.update({ where: { id: live.id }, data: { googleId: identity.subject } });
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") throw new AppError(409, "GOOGLE_ACCOUNT_CONFLICT", "This Google identity is already linked.");
+      throw error;
+    }
+    await safeAuditLog("IDENTITY_LINKED", { userId: owner.id, targetTableName: "oauth_accounts", details: { provider: "GOOGLE", explicit: true } });
+    const user = await db.user.findUniqueOrThrow({ where: { id: owner.id } });
+    return { user: await toUserDto(user), tokens: await issueTokens(user, context, sessionId) };
+  },
+
   async googleLogin(identity: GoogleIdentity, context: SessionContext = {}, invitationToken?: string): Promise<AuthResponse> {
     if (!identity.emailVerified) throw AppError.unauthorized("Google email is not verified");
     const prisma = getPrisma();
@@ -464,21 +499,13 @@ export const authService = {
     const providerIdentity = await prisma.oAuthAccount.findUnique({
       where: { provider_providerAccountId: { provider: "GOOGLE", providerAccountId: identity.subject } },
     });
-    let matchedUser: PrismaUser | null = providerIdentity
+    const matchedUser: PrismaUser | null = providerIdentity
       ? await prisma.user.findUnique({ where: { id: providerIdentity.userId } })
-      : null;
+      : await prisma.user.findUnique({ where: { googleId: identity.subject } });
     const matchedUserEmail = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
 
-    if (!matchedUser) {
-      if (matchedUserEmail) {
-        // Never silently merge or take over another account via an unverified secondary email.
-        if (!matchedUserEmail.isPrimary && !matchedUserEmail.verifiedAt) {
-          throw AppError.conflict("This email is pending verification on another account and cannot be linked automatically");
-        }
-        matchedUser = await prisma.user.findUnique({ where: { id: matchedUserEmail.userId } });
-      } else {
-        matchedUser = await prisma.user.findUnique({ where: { email } });
-      }
+    if (!matchedUser && (matchedUserEmail || await prisma.user.findUnique({ where: { email } }))) {
+      throw new AppError(409, "GOOGLE_LINK_REQUIRED", "Sign in to your existing LumiGap account and link Google explicitly.");
     }
 
     if (matchedUser) {
@@ -492,6 +519,7 @@ export const authService = {
 
     const admission = matchedUser ? null : await admissionPolicyService.evaluateRegistration(email, invitationToken);
     const linkedIdentity = !providerIdentity;
+    const mailboxAuthority = googleMailboxAuthority(identity);
     const now = new Date();
     let revokedUntrustedPreVerification = false;
     let isNewlyActivated = false;
@@ -503,16 +531,17 @@ export const authService = {
           data: {
             email, fullName: identity.name || "Google User", avatarUrl: identity.picture,
             googleId: identity.subject, role: "user", systemRole: "USER", accountStatus: "ACTIVE",
-            emailVerifiedAt: now, lastLoginAt: now, credits: env.INITIAL_USER_CREDITS,
+            emailVerifiedAt: mailboxAuthority ? now : null, lastLoginAt: now, credits: env.INITIAL_USER_CREDITS,
             admissionBasis: admission!.basis, admissionSourceId: admission!.sourceId,
           },
         });
-        await tx.academicProfile.create({ data: { userId: created.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" } });
+        await tx.academicProfile.create({ data: { userId: created.id, emailStatus: mailboxAuthority ? "VERIFIED" : "NOT_SUBMITTED" } });
         await tx.userCapability.create({ data: { userId: created.id, capability: "BASIC_RESEARCH", source: "SYSTEM_POLICY_V1" } });
         await tx.userEmail.create({
-          data: { userId: created.id, normalizedEmail: email, isPrimary: true, purpose: "ACCOUNT", verifiedAt: now },
+          data: { userId: created.id, normalizedEmail: email, isPrimary: true, purpose: "ACCOUNT", verifiedAt: mailboxAuthority ? now : null },
         });
         await tx.oAuthAccount.create({ data: { userId: created.id, provider: "GOOGLE", providerAccountId: identity.subject, email } });
+        if (mailboxAuthority) await recordMailboxOwnership(tx, created.id, email, mailboxAuthority, now, identity.subject);
         return created;
       }
 
@@ -528,16 +557,10 @@ export const authService = {
         throw AppError.conflict("This account is already linked to a different Google identity");
       }
 
-      const existingEmail = await tx.userEmail.findUnique({ where: { normalizedEmail: email } });
-      if (existingEmail && existingEmail.userId !== liveUser.id) {
-        throw AppError.conflict("Verified email is already linked to another account");
-      }
-      if (existingEmail && !existingEmail.isPrimary && !existingEmail.verifiedAt) {
-        throw AppError.conflict("This email is pending verification on another account and cannot be linked automatically");
-      }
-
       const isPrimaryMatch = normalizeEmail(liveUser.email) === email;
-      const wasUnverifiedPreHijackRisk = isPrimaryMatch && !liveUser.emailVerifiedAt;
+      const existingEmail = isPrimaryMatch ? await tx.userEmail.findUnique({ where: { normalizedEmail: email } }) : null;
+      if (existingEmail && existingEmail.userId !== liveUser.id) throw new AppError(409, "GOOGLE_ACCOUNT_CONFLICT", "This email belongs to another account");
+      const wasUnverifiedPreHijackRisk = Boolean(mailboxAuthority) && isPrimaryMatch && !liveUser.emailVerifiedAt;
 
       if (wasUnverifiedPreHijackRisk) {
         // Account pre-hijacking mitigation: the legitimate mailbox owner proved email ownership
@@ -564,21 +587,26 @@ export const authService = {
         data: {
           googleId: liveUser.googleId ?? identity.subject,
           avatarUrl: liveUser.avatarUrl ?? identity.picture,
-          emailVerifiedAt: isPrimaryMatch ? (liveUser.emailVerifiedAt ?? now) : liveUser.emailVerifiedAt,
+          emailVerifiedAt: isPrimaryMatch && mailboxAuthority ? (liveUser.emailVerifiedAt ?? now) : liveUser.emailVerifiedAt,
           ...(wasUnverifiedPreHijackRisk ? { passwordHash: null } : {}),
           lastLoginAt: now,
         },
       });
       await tx.academicProfile.upsert({
         where: { userId: liveUser.id },
-        create: { userId: liveUser.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
-        update: { emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+        create: { userId: liveUser.id, emailStatus: mailboxAuthority ? "VERIFIED" : "NOT_SUBMITTED" },
+        update: { emailStatus: mailboxAuthority ? "VERIFIED" : "NOT_SUBMITTED" },
       });
-      await tx.userEmail.upsert({
+      if (isPrimaryMatch) await tx.userEmail.upsert({
         where: { normalizedEmail: email },
-        create: { userId: liveUser.id, normalizedEmail: email, isPrimary: isPrimaryMatch, purpose: "ACCOUNT", verifiedAt: now },
-        update: { verifiedAt: existingEmail?.verifiedAt ?? now },
+        create: { userId: liveUser.id, normalizedEmail: email, isPrimary: isPrimaryMatch, purpose: "ACCOUNT", verifiedAt: mailboxAuthority ? now : null },
+        update: { verifiedAt: existingEmail?.verifiedAt ?? (mailboxAuthority ? now : null) },
       });
+      if (!mailboxAuthority || !isPrimaryMatch) {
+        const profile = await tx.academicProfile.findUnique({ where: { userId: liveUser.id }, select: { id: true } });
+        if (profile) await tx.academicVerificationEvidence.updateMany({ where: { profileId: profile.id, type: { in: googleMailboxEvidenceTypes(identity.subject) }, source: "SYSTEM", status: "VALIDATED" }, data: { status: "REJECTED" } });
+      }
+      if (mailboxAuthority && isPrimaryMatch) await recordMailboxOwnership(tx, liveUser.id, email, mailboxAuthority, now, identity.subject);
       if (!providerIdentity) {
         await tx.oAuthAccount.create({ data: { userId: liveUser.id, provider: "GOOGLE", providerAccountId: identity.subject, email } });
       }
@@ -597,13 +625,14 @@ export const authService = {
     }
     await runPostActivationHooks({
       userId: user.id,
-      email,
+      email: user.email,
       fullName: user.fullName,
       isPrimary: normalizeEmail(user.email) === email,
       sendWelcome: isNewlyActivated,
-      recogniseInstitution: googleIdentityMayRecogniseInstitution(identity),
+      recogniseInstitution: normalizeEmail(user.email) === email && googleIdentityMayRecogniseInstitution(identity),
     });
-    return { user: await toUserDto(user), tokens: await issueTokens(user, context) };
+    const verificationEmailDelivery = !user.emailVerifiedAt && isNewlyActivated ? await createEmailVerification(user, user.email) : undefined;
+    return { user: await toUserDto(user), tokens: await issueTokens(user, context), ...(verificationEmailDelivery ? { verificationEmailDelivery } : {}) };
   },
 
   async refresh(refreshToken: string, context: SessionContext = {}): Promise<AuthTokens> {
@@ -742,10 +771,11 @@ export const authService = {
       return { accepted: true };
     }
 
-    if (user && !linked?.verifiedAt && user.isActive && user.accountStatus === "ACTIVE") {
+    const forceProof = Boolean(isAuthenticatedOwner && user && (await mailboxPolicyForUser(user.id)).requiresReverification);
+    if (user && (!linked?.verifiedAt || forceProof) && user.isActive && user.accountStatus === "ACTIVE") {
       const delivery = await createEmailVerification(user, email, {
         locale: options.locale ?? "vi",
-        recordRateLimit: true,
+        recordRateLimit: true, forceProof,
       });
       if (isAuthenticatedOwner) {
         const updatedStatus = await emailVerificationRateLimitService.inspect(email, user.id);
@@ -791,6 +821,12 @@ export const authService = {
         throw new AppError(403, "ACCOUNT_UNAVAILABLE", "Account is unavailable and cannot be verified");
       }
 
+      const googleBound = user.googleId || await tx.oAuthAccount.findFirst({ where: { userId: user.id, provider: "GOOGLE" }, select: { id: true } });
+      if (googleBound && !user.emailVerifiedAt) {
+        const authenticatedWhere = authenticatedUserId ? userWhere(authenticatedUserId) : null;
+        const authenticated = authenticatedWhere ? await tx.user.findUnique({ where: authenticatedWhere, select: { id: true } }) : null;
+        if (authenticated?.id !== user.id) throw new AppError(403, "EMAIL_VERIFICATION_LOGIN_REQUIRED", "Sign in to the account that requested this mailbox confirmation, or use password recovery.");
+      }
       const linked = row.userEmailId ? await tx.userEmail.findUnique({ where: { id: row.userEmailId } }) : null;
       if (!linked || linked.userId !== row.userId) {
         throw new AppError(400, "EMAIL_VERIFICATION_INVALID", "Email verification token is invalid or expired");
@@ -813,6 +849,7 @@ export const authService = {
         throw new AppError(400, "EMAIL_VERIFICATION_USED", "Email verification token is invalid or expired");
       }
 
+      await recordMailboxOwnership(tx, user.id, linked.normalizedEmail, "EMAIL_LINK", now);
       const alreadyVerified = Boolean(linked.verifiedAt);
       const wasPrimaryUnverified = linked.isPrimary && !user.emailVerifiedAt;
       if (!linked.verifiedAt) {
@@ -1005,7 +1042,7 @@ export const authService = {
     const prisma = getPrisma();
     const email = normalizeEmail(emailInput);
     const linked = await prisma.userEmail.findUnique({ where: { normalizedEmail: email } });
-    const user = linked?.verifiedAt
+    const user = linked?.verifiedAt && (linked.isPrimary || linked.purpose === "ACCOUNT")
       ? await prisma.user.findUnique({ where: { id: linked.userId } })
       : await prisma.user.findUnique({ where: { email } });
     if (!user || user.accountStatus !== "ACTIVE") return;
@@ -1059,10 +1096,15 @@ export const authService = {
       if (claimed.count !== 1) throw AppError.badRequest("Password reset token is invalid or expired");
 
       const wasUnverified = !user.emailVerifiedAt;
+      const googleBinding = user.googleId || await tx.oAuthAccount.findFirst({ where: { userId: user.id, provider: "GOOGLE" }, select: { id: true } });
+      const reclaimUntrustedGoogle = Boolean(googleBinding) && !(await mailboxPolicyForUser(user.id, tx)).primaryTrusted;
+      if (reclaimUntrustedGoogle) await tx.oAuthAccount.deleteMany({ where: { userId: user.id, provider: "GOOGLE" } });
+      await recordMailboxOwnership(tx, user.id, user.email, "PASSWORD_RESET", now);
       await tx.user.update({
         where: { id: row.userId },
         data: {
           passwordHash,
+          ...(reclaimUntrustedGoogle ? { googleId: null } : {}),
           ...(wasUnverified ? { emailVerifiedAt: now } : {}),
         },
       });

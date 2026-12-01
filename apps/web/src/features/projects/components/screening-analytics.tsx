@@ -72,7 +72,7 @@ export function ScreeningAnalytics({ projectId }: { projectId: string }) {
               {percent(m.agreementRate)}
             </div>
             <p className="text-xs text-muted-foreground leading-snug">
-              {m.agreements}/{m.fullyReviewed} bài đủ phiếu độc lập
+              {m.agreements}/{m.fullyReviewed} bài đủ 2 phiếu độc lập (không gồm đánh giá đơn lẻ 1 reviewer)
             </p>
           </div>
 

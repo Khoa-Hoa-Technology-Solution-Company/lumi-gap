@@ -30,7 +30,7 @@ import {
 } from "../../../modules/auth/auth-mail.service.js";
 import { buildInstitutionalEmailOtpContent } from "../../../modules/academic-profiles/academic-email.service.js";
 import { buildLecturerVerificationMail } from "../../../modules/academic-profiles/lecturer-verification-delivery.service.js";
-import { buildProjectInvitationEmailContent } from "../../../modules/projects/project-invitation.mail.js";
+import { buildProjectInvitationEmailContent, sendProjectInvitationEmail } from "../../../modules/projects/project-invitation.mail.js";
 import { buildMentorshipMail } from "../../../modules/projects/mentorship-mail.service.js";
 import { buildReviewMail } from "../../../modules/reviews/review-mail.service.js";
 import { buildContributionMail } from "../../../modules/projects/contributions-mail.service.js";
@@ -49,6 +49,7 @@ describe("LumiGap transactional email system invariants", () => {
     SMTP_USER: env.SMTP_USER,
     SMTP_PASS: env.SMTP_PASS,
     SMTP_FROM: env.SMTP_FROM,
+    MAIL_FROM_NAME: env.MAIL_FROM_NAME,
   };
 
   afterEach(() => {
@@ -60,6 +61,7 @@ describe("LumiGap transactional email system invariants", () => {
     env.SMTP_USER = originalEnv.SMTP_USER;
     env.SMTP_PASS = originalEnv.SMTP_PASS;
     env.SMTP_FROM = originalEnv.SMTP_FROM;
+    env.MAIL_FROM_NAME = originalEnv.MAIL_FROM_NAME;
     resetMailTransporterForTests();
     vi.restoreAllMocks();
   });
@@ -72,6 +74,24 @@ describe("LumiGap transactional email system invariants", () => {
     expect(LUMIGAP_LOGO_ATTACHMENT.cid).toBe(LUMIGAP_LOGO_CID);
     expect(LUMIGAP_LOGO_ATTACHMENT.contentType).toBe("image/png");
     expect(LUMIGAP_LOGO_ATTACHMENT.contentDisposition).toBe("inline");
+  });
+
+  it("sends a branded project invitation with the configured sender, role, expiry and verification/consent instructions", async () => {
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "invitation-test", accepted: ["recipient@example.org"] });
+    vi.spyOn(nodemailer, "createTransport").mockReturnValue({ sendMail, close: vi.fn() } as never);
+    env.NODE_ENV = "development";
+    env.EMAIL_DELIVERY_MODE = "smtp";
+    env.SMTP_FROM = "lienhe@lumigap.io.vn";
+    env.MAIL_FROM_NAME = "LumiGap";
+    await expect(sendProjectInvitationEmail({ email: "recipient@example.org", projectTitle: "A project", inviterName: "Project owner", recipientName: "Recipient", expiresAt: new Date("2026-12-08T10:00:00Z"), token: "preview-only", locale: "vi", origin: ORIGIN })).resolves.toBe(true);
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ from: { name: "LumiGap", address: "lienhe@lumigap.io.vn" }, to: "recipient@example.org", subject: expect.stringContaining("A project") }));
+    const sent = sendMail.mock.calls[0]![0];
+    expect(sent.html).toContain(`cid:${LUMIGAP_LOGO_CID}`);
+    expect(sent.text).toContain("Vai trò trong dự án: Thành viên");
+    expect(sent.text).toContain("Hết hạn vào:");
+    expect(sent.text).toContain("xác minh địa chỉ email nhận thư này");
+    expect(sent.text).toContain(`${ORIGIN}/invitations/preview-only`);
+    expect(sent.attachments).toEqual(expect.arrayContaining([expect.objectContaining({ cid: LUMIGAP_LOGO_CID })]));
   });
 
   it("enforces strict canonical PUBLIC_WEB_ORIGIN validation in production and local dev", () => {

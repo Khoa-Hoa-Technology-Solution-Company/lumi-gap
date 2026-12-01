@@ -7,6 +7,7 @@ import swaggerUi from "swagger-ui-express";
 
 import { env } from "./config/env.js";
 import { logger } from "./infrastructure/logger.js";
+import { safeHttpLogRequest } from "./infrastructure/http-logging.js";
 import { errorHandler, notFoundHandler } from "./common/middleware/error-handler.js";
 import { apiRouter } from "./routes/index.js";
 import { openapiSpec } from "./openapi.js";
@@ -54,7 +55,9 @@ export function createApp(): Express {
   app.use("/api/v1/integrations/github/repository", express.json({ limit: "8mb" }));
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true }));
-  app.use(pinoHttp({ logger }));
+  // Keep callback codes, verification tokens and OAuth state out of access logs.
+  // The standard serializer still supplies the route, method and request ID.
+  app.use(pinoHttp({ logger, serializers: { req: safeHttpLogRequest } }));
   app.get("/health", (_req, res) => {
     res.json({ success: true, data: { status: "ok", ts: new Date().toISOString() } });
   });

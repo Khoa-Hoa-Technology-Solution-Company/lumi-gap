@@ -28,7 +28,9 @@ export function MentorRecruitmentPlan({ projectId, onSend }: { projectId: string
   if (!plan.data) return <div role="alert" className="space-y-2 text-sm"><p>{vi ? "Chưa tải được danh sách cân nhắc." : "Could not load shortlist."}</p><Button variant="outline" size="sm" onClick={() => void plan.refetch()}>{vi ? "Thử lại" : "Try again"}</Button></div>;
   const data = plan.data, writable = data.canManage && !update.isPending && !plan.isFetching;
   const active = data.capacity?.active ?? data.currentMentors.length;
-  const full = active >= (data.capacity?.maximum ?? 2);
+  const max = data.capacity?.maximum ?? 2;
+  const remaining = data.capacity?.remaining ?? Math.max(0, max - active);
+  const full = remaining <= 0;
   const unsent = data.candidates.filter(c => !c.requestId);
   const labels: Record<string, string> = vi
     ? { READY: "Có thể mời", PLANNED: "Đang cân nhắc", INELIGIBLE: "Hiện chưa thể nhận hướng dẫn", PENDING: "Đang chờ phản hồi", ACCEPTED: "Đã chấp nhận", DECLINED: "Đã từ chối", EXPIRED: "Hết hạn", CANCELLED: "Đã thu hồi", CANCELED_BY_PROJECT: "Đã thu hồi" }
@@ -38,8 +40,8 @@ export function MentorRecruitmentPlan({ projectId, onSend }: { projectId: string
       <h3 className="text-base font-semibold">{vi ? "Danh sách cân nhắc" : "Private shortlist"}</h3>
       <span className="text-xs text-muted-foreground">{data.candidates.length}/4 {vi ? "ứng viên" : "candidates"}</span>
     </header>
-    <p className="mt-1 text-sm text-muted-foreground">{vi ? "Danh sách riêng, không bắt buộc. Thứ tự chỉ để tham khảo; bạn có thể mời bất kỳ người nào hoặc mời trực tiếp từ hồ sơ." : "Optional and private. Priority is informational; invite anyone here or directly from their profile."}</p>
-    {full && <p role="status" className="mt-3 text-sm text-muted-foreground">{vi ? "Đã đủ 2 người hướng dẫn. Lời mời đang chờ được giữ để phản hồi khi còn chỗ." : "Two mentors are active. Pending requests remain available when capacity opens."}</p>}
+    <p className="mt-1 text-sm text-muted-foreground">{vi ? "Danh sách riêng, không giữ suất mời và không gửi thông báo cho ứng viên. Thứ tự chỉ để tham khảo." : "Private shortlist; does not reserve capacity or notify candidates. Order is informational."}</p>
+    {full && <p role="status" className="mt-3 text-sm text-muted-foreground">{active >= max ? (vi ? "Đã đủ 2 người hướng dẫn đang hoạt động. Hãy kết thúc một quan hệ hướng dẫn trước khi mời thêm." : "Two mentors are active. End an active mentorship before sending another invitation.") : (vi ? "Đã dùng hết 2 suất (đang hướng dẫn và lời mời đang chờ). Hãy thu hồi lời mời đang chờ trước khi mời ứng viên khác." : "All 2 slots are used (active mentors and pending invitations). Withdraw a pending invitation before inviting another candidate.")}</p>}
     {!data.candidates.length ? <p className="mt-4 text-sm text-muted-foreground">{vi ? "Thêm giảng viên từ phần khám phá để cân nhắc cùng nhóm." : "Add lecturers from discovery to consider with your team."}</p> : <ol className="mt-3 divide-y divide-border">
       {data.candidates.map((c, index) => <li key={c.id} className="flex min-w-0 flex-wrap items-start gap-3 py-3">
         <span className="pt-1 text-xs tabular-nums text-muted-foreground" aria-hidden="true">{index + 1}</span>

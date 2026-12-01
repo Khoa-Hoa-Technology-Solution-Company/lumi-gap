@@ -14,6 +14,12 @@ export const RegisterSchema = z.object({
 }).strict();
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 
+export const GoogleLinkSchema = z.object({
+  password: z.string().min(1).max(128),
+  returnOrigin: z.string().url().max(300).optional(),
+}).strict();
+export type GoogleLinkInput = z.infer<typeof GoogleLinkSchema>;
+
 export const UpdateAcademicProfileSchema = z.object({
   academicRole: z.enum(["STUDENT", "RESEARCHER", "LECTURER"]),
   primaryPosition: z.enum(["STUDENT", "LECTURER", "RESEARCH_STAFF", "INDUSTRY_PRACTITIONER", "OTHER"]).optional(),

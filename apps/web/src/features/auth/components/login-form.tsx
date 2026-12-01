@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/form";
 import { PasswordInput } from "./password-input";
 import { authApi, loginSchema, resolvePostAuthPath, useLogin, type LoginFormValues } from "@/features/auth";
+import { googleAuthOutcome } from "../utils/google-auth-outcome";
 import { storeAuthReturnTo } from "@/features/auth/utils/auth-return";
 import { consumePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
 import { useI18n } from "@/i18n";
@@ -35,6 +36,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
   const location = useLocation();
   const login = useLogin();
   const { t } = useI18n();
+  const googleOutcome = googleAuthOutcome(new URLSearchParams(location.search).get("error"));
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -110,6 +112,8 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
         <ArrowLeft className="h-4 w-4" />
         Back to LumiGap home
       </Link>
+
+      {googleOutcome && <p role="alert" className="mb-5 rounded-lg border border-border bg-muted/40 p-4 text-sm leading-6 text-foreground">{t(googleOutcome)}</p>}
 
       <div className="mb-6 space-y-2 text-center w-full">
         <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">Welcome back!</h1>

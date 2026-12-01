@@ -41,6 +41,7 @@ export function buildProjectInvitationEmailContent(
     const contextRows = [
       { label: "Project", value: projectTitle },
       { label: "Invited by", value: inviterName },
+      { label: "Project role", value: "Member" },
       ...(message ? [{ label: "Message", value: message }] : []),
       ...(expiryText ? [{ label: "Expires", value: expiryText }] : []),
     ];
@@ -59,10 +60,9 @@ export function buildProjectInvitationEmailContent(
       cta: {
         label: "View invitation",
         url: inviteUrl,
-        showFallbackLink: true,
       },
       notice: {
-        text: "Opening this link displays a preview of the invitation only — it does not automatically accept it. Sign in or create a LumiGap account with this email address to accept or decline.",
+        text: "Viewing this invitation does not join the project. To accept or decline, sign in or create a LumiGap account and verify this email address. You receive project access only after accepting.",
       },
       closingParagraphs: [
         "If you were not expecting this invitation, you can safely ignore this email.",
@@ -73,6 +73,7 @@ export function buildProjectInvitationEmailContent(
   const contextRows = [
     { label: "Dự án", value: projectTitle },
     { label: "Người mời", value: inviterName },
+    { label: "Vai trò trong dự án", value: "Thành viên" },
     ...(message ? [{ label: "Lời nhắn", value: message }] : []),
     ...(expiryText ? [{ label: "Hết hạn vào", value: expiryText }] : []),
   ];
@@ -92,10 +93,9 @@ export function buildProjectInvitationEmailContent(
     cta: {
       label: "Xem lời mời",
       url: inviteUrl,
-      showFallbackLink: true,
     },
     notice: {
-      text: "Mở liên kết này chỉ hiển thị thông tin xem trước và không tự động chấp nhận lời mời. Vui lòng đăng nhập hoặc tạo tài khoản LumiGap bằng địa chỉ email này để chấp nhận hoặc từ chối.",
+      text: "Xem lời mời không tự động tham gia dự án. Để chấp nhận hoặc từ chối, hãy đăng nhập hoặc tạo tài khoản LumiGap và xác minh địa chỉ email nhận thư này. Bạn chỉ có quyền truy cập dự án sau khi chấp nhận.",
     },
     closingParagraphs: [
       "Nếu bạn không mong đợi lời mời này, bạn có thể an toàn bỏ qua email.",

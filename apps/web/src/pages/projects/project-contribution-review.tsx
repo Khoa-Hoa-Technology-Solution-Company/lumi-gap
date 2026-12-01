@@ -1,7 +1,8 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useI18n } from "@/i18n";
+import { useState } from "react";
 import { useAuthStore } from "@/stores/auth-store";
-import { WorkDetail } from "@/features/projects/components/work-contributions";
+import { ContributionEditor, WorkDetail } from "@/features/projects/components/work-contributions";
 import { EvaluationReview } from "@/features/projects/components/contribution-evaluation";
 import { PersonalContributionEvidencePanel } from "@/features/projects/components/personal-contribution-evidence-panel";
 import { contributionsApi } from "@/features/projects/api/contributions.api";
@@ -18,6 +19,7 @@ export function ProjectContributionReviewPage() {
   const tab = params.get("tab");
   const { t } = useI18n();
   const userId = useAuthStore(s => s.user?.id ?? "");
+  const [editing, setEditing] = useState(false);
 
   const result = useWorkspaceResource(
     id,
@@ -56,7 +58,7 @@ export function ProjectContributionReviewPage() {
       ) : result.isError ? (
         <WorkspaceError error={result.error} retry={() => void result.refetch()} />
       ) : (
-        result.data && <WorkDetail projectId={id} item={result.data} currentUserId={userId} readOnly={result.data.readOnly} />
+        result.data && (editing ? <ContributionEditor projectId={id} currentUserId={result.data.viewerId || userId} existing={result.data} readOnly={result.data.readOnly} mentorView={result.data.mentorScoped} close={() => setEditing(false)} saved={() => { setEditing(false); void result.refetch(); }} /> : <WorkDetail projectId={id} item={result.data} currentUserId={userId} readOnly={result.data.readOnly} edit={() => setEditing(true)} />)
       )}
     </main>
   );

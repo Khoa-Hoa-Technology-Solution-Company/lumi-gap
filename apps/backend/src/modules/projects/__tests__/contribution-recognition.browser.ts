@@ -3,25 +3,26 @@ import { resolve } from "node:path";
 import { expect } from "vitest";
 
 type Session = { user: { id: string; systemRole: string; fullName: string }; tokens: { accessToken: string; refreshToken: string } };
-export async function contributionRecognitionBrowser(input: { base: string; projectId: string; owner: Session; member: Session; peer: Session }) {
+export async function contributionRecognitionBrowser(input: { base: string; projectId: string; owner: Session; member: Session; peer: Session; mentor: Session; mentorB: Session; outsider: Session }) {
   const { chromium } = await import("playwright");
-  const cache = resolve(process.cwd(), "../web/.cache"), output = resolve(process.cwd(), "../../docs/audits/2026-11-25-integrity-contributions");
+  const cache = resolve(process.cwd(), "../web/.cache"), output = resolve(process.cwd(), "../../docs/audits/2026-11-30-end-to-end-contributions");
   await mkdir(cache, { recursive: true }); await mkdir(output, { recursive: true });
   await writeFile(resolve(cache, "recognition-qa.html"), '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/.cache/recognition-qa.tsx"></script></body></html>');
-  await writeFile(resolve(cache, "recognition-qa.tsx"), `import React from 'react';import{createRoot}from'react-dom/client';import{QueryClient,QueryClientProvider}from'@tanstack/react-query';import{BrowserRouter}from'react-router-dom';import{I18nProvider}from'/src/i18n';import{useAuthStore}from'/src/stores/auth-store';import{ProjectContributionsWorkspace}from'/src/features/projects/components/project-contributions-workspace';import'/src/theme/globals.css';localStorage.setItem('lumigap.uiLanguage','vi');const f=(window as any).__RECOGNITION_QA__;useAuthStore.setState(f.session);createRoot(document.getElementById('root')!).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><BrowserRouter><I18nProvider><main className="mx-auto max-w-6xl bg-background p-5"><ProjectContributionsWorkspace projectId={f.projectId} currentUserId={f.session.user.id} isOwner={f.owner} readOnly={false}/></main></I18nProvider></BrowserRouter></QueryClientProvider>);`);
-  const browser = await chromium.launch({ headless: true });
+  await writeFile(resolve(cache, "recognition-qa.tsx"), `import React from 'react';import{createRoot}from'react-dom/client';import{QueryClient,QueryClientProvider}from'@tanstack/react-query';import{BrowserRouter,useSearchParams}from'react-router-dom';import{I18nProvider}from'/src/i18n';import{useAuthStore}from'/src/stores/auth-store';import{ConfirmationDialog}from'/src/components/confirmation-dialog';import{ProjectContributionsWorkspace}from'/src/features/projects/components/project-contributions-workspace';import{ResearchContributionsPanel}from'/src/features/projects/components/research-contributions-panel';import{WorkContributionsPanel}from'/src/features/projects/components/work-contributions';import'/src/theme/globals.css';import'/src/features/projects/workspace-coordination.css';localStorage.setItem('lumigap.uiLanguage','vi');const f=(window as any).__RECOGNITION_QA__;useAuthStore.setState(f.session);function Workspace(){const[p]=useSearchParams();return f.mentorView?(p.get('contributionTab')==='declarations'?<WorkContributionsPanel projectId={f.projectId} currentUserId={f.session.user.id} readOnly={false} mentorView/>:<ResearchContributionsPanel projectId={f.projectId}/>):<ProjectContributionsWorkspace projectId={f.projectId} currentUserId={f.session.user.id} isOwner={f.owner} readOnly={false}/>;}createRoot(document.getElementById('root')!).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><BrowserRouter><I18nProvider><ConfirmationDialog/><main className="mx-auto max-w-6xl bg-background p-5"><Workspace/></main></I18nProvider></BrowserRouter></QueryClientProvider>);`);
+  const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
   const errors: string[] = [], pages: import("playwright").Page[] = [];
   const url = "http://127.0.0.1:8091/.cache/recognition-qa.html";
   try {
-    const setup = async (role: "owner" | "member" | "peer") => {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } }), page = await context.newPage(); pages.push(page);
+    const setup = async (role: "owner" | "member" | "peer" | "mentor" | "mentorB" | "outsider") => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } }), page = await context.newPage(); pages.push(page); context.setDefaultTimeout(15_000);
       page.on("pageerror", e => errors.push(e.message));
-      await page.addInitScript(value => { (globalThis as unknown as { __RECOGNITION_QA__: unknown }).__RECOGNITION_QA__ = value; }, { projectId: input.projectId, session: input[role], owner: role === "owner" });
+      await page.addInitScript(value => { (globalThis as unknown as { __RECOGNITION_QA__: unknown }).__RECOGNITION_QA__ = value; }, { projectId: input.projectId, session: input[role], owner: role === "owner", mentorView: role === "mentor" || role === "mentorB" });
       await page.route("**/api/v1/**", async route => { const request = new URL(route.request().url()); const response = await route.fetch({ url: input.base + request.pathname.replace("/api/v1", "") + request.search }); await route.fulfill({ response }); });
       return page;
     };
     const owner = await setup("owner"), member = await setup("member"), peer = await setup("peer");
     await owner.goto(url, { waitUntil: "networkidle" });
+    await owner.getByRole("button", { name: "Đóng góp", exact: true }).click();
     await owner.getByRole("button", { name: "Khai báo đóng góp", exact: true }).click();
     const form = owner.locator("form.contribution-editor");
     await form.getByLabel("Tiêu đề", { exact: true }).fill("Thực nghiệm kiểm chứng phương pháp");
@@ -38,7 +39,7 @@ export async function contributionRecognitionBrowser(input: { base: string; proj
     await form.getByLabel("Đường dẫn minh chứng", { exact: true }).fill("https://example.org/research/protocol");
     await form.getByLabel("Commit hoặc phiên bản nguồn (không bắt buộc)").fill("protocol-v1");
     await form.getByRole("button", { name: "Thêm nguồn bên ngoài" }).click();
-    await owner.screenshot({ path: resolve(output, "declaration-desktop.png"), fullPage: true });
+    await owner.screenshot({ path: resolve(output, "declaration-desktop.png"), fullPage: true, animations: "disabled" });
     await form.getByRole("button", { name: "Lưu bản nháp khai báo" }).click();
     await owner.getByRole("button", { name: "Gửi để xác nhận", exact: true }).click();
     const inbox = await owner.request.get(input.base + `/projects/${input.projectId}/contributions/work`, { headers: { authorization: `Bearer ${input.owner.tokens.accessToken}` } });
@@ -48,23 +49,59 @@ export async function contributionRecognitionBrowser(input: { base: string; proj
     await peer.goto(detailUrl, { waitUntil: "networkidle" });
     await peer.getByRole("button", { name: "Không đủ thông tin", exact: true }).click();
     await peer.locator(".contribution-detail li").filter({ hasText: "Không đủ thông tin" }).waitFor();
-    await peer.screenshot({ path: resolve(output, "insufficient-information.png"), fullPage: true });
+    await peer.screenshot({ path: resolve(output, "insufficient-information.png"), fullPage: true, animations: "disabled" });
     await member.goto(detailUrl, { waitUntil: "networkidle" });
     await member.getByRole("button", { name: "Xác nhận vai trò của tôi", exact: true }).click();
     await peer.getByLabel("Ý kiến xác nhận", { exact: true }).fill("Tôi đã đối chiếu quy trình và xác nhận An thực hiện công việc trong phạm vi này.");
     await peer.getByRole("button", { name: "Xác nhận với tư cách đồng nghiệp độc lập", exact: true }).click();
     await peer.getByText("Đã xác nhận độc lập trong phạm vi đã ghi", { exact: false }).waitFor();
+    const mentor = await setup("mentor"), mentorB = await setup("mentorB"), outsider = await setup("outsider");
+    await mentor.goto(url, { waitUntil: "networkidle" });
+    await mentor.getByText("Explain the methodology and add a suitable comparison group.", { exact: true }).waitFor();
+    await mentor.getByRole("button", { name: "Bổ sung từ hoạt động đã ghi nhận", exact: true }).click();
+    await mentor.locator("form.contribution-editor").getByLabel("Tiêu đề", { exact: true }).fill("Góp ý đánh giá từ phản biện v1");
+    await mentor.getByRole("button", { name: "Lưu bản nháp khai báo", exact: true }).click();
+    await mentor.getByRole("button", { name: "Gửi để xác nhận", exact: true }).click();
+    const mentorRecords = await mentor.request.get(input.base + `/projects/${input.projectId}/contributions/work`, { headers: { authorization: `Bearer ${input.mentor.tokens.accessToken}` } });
+    const mentorRecord = (await mentorRecords.json()).data.items.find((item: {title:string}) => item.title === "Góp ý đánh giá từ phản biện v1");
+    expect(mentorRecord.sourceRecord.kind).toBe("HUMAN_REVIEW");
+    const mentorDetail = url + `?contributionTab=declarations&contributionId=${mentorRecord.id}`;
+    await owner.goto(mentorDetail, { waitUntil: "networkidle" });
+    await owner.getByLabel("Ý kiến xác nhận", { exact: true }).fill("Làm rõ phần góp ý thiết kế nhóm đối chứng trong phản biện.");
+    await owner.getByRole("button", { name: "Yêu cầu chỉnh sửa", exact: true }).click();
+    await mentor.goto(mentorDetail, { waitUntil: "networkidle" });
+    await mentor.getByRole("button", { name: "Tạo bản chỉnh sửa có lịch sử", exact: true }).click();
+    await mentor.locator("form.contribution-editor").getByLabel("Mô tả", { exact: true }).fill("Giải thích thiết kế nhóm đối chứng và cách đối chiếu tiêu chí đánh giá trong phản biện phiên bản 1.");
+    await mentor.getByLabel("Lý do chỉnh sửa", { exact: true }).fill("Làm rõ nội dung hướng dẫn kiểm chứng thực nghiệm.");
+    await mentor.getByRole("button", { name: "Lưu bản nháp khai báo", exact: true }).click();
+    await mentor.getByRole("button", { name: "Gửi để xác nhận", exact: true }).click();
+    await owner.goto(mentorDetail, { waitUntil: "networkidle" });
+    await owner.getByRole("button", { name: "Xác nhận vai trò của tôi", exact: true }).click();
+    await peer.goto(mentorDetail, { waitUntil: "networkidle" });
+    await peer.getByRole("button", { name: "Xác nhận với tư cách đồng nghiệp độc lập", exact: true }).click();
+    await mentor.reload({ waitUntil: "networkidle" });
+    await mentor.getByText("Đã xác nhận độc lập trong phạm vi đã ghi", { exact: false }).waitFor();
+    await mentor.screenshot({ path: resolve(output, "mentor-confirmed-desktop.png"), fullPage: true, animations: "disabled" });
+    await mentor.setViewportSize({ width: 390, height: 844 });
+    await mentor.screenshot({ path: resolve(output, "mentor-confirmed-mobile.png"), fullPage: true, animations: "disabled" });
+    await mentor.evaluate(() => { const view = globalThis as unknown as { document: { documentElement: { classList: { add: (value: string) => void } } } }; view.document.documentElement.classList.add("dark"); });
+    await mentor.screenshot({ path: resolve(output, "mentor-confirmed-dark-mobile.png"), fullPage: true, animations: "disabled" });
+    for (const restricted of [mentorB, outsider]) {
+      await restricted.goto(mentorDetail, { waitUntil: "networkidle" });
+      await restricted.getByRole("alert").first().waitFor();
+      expect(await restricted.locator("body").innerText()).not.toContain("Giải thích thiết kế nhóm đối chứng");
+    }
     await owner.reload({ waitUntil: "networkidle" });
-    await owner.screenshot({ path: resolve(output, "contributions-desktop.png"), fullPage: true });
-    await owner.getByRole("button", { name: "Ghi nhận công lao", exact: true }).click();
-    await owner.getByRole("table").waitFor(); await owner.screenshot({ path: resolve(output, "recognition-matrix.png"), fullPage: true });
-    await owner.getByRole("link", { name: "Đã được xác nhận độc lập", exact: true }).click();
+    await owner.screenshot({ path: resolve(output, "contributions-desktop.png"), fullPage: true, animations: "disabled" });
+    await owner.getByRole("button", { name: "CRediT", exact: true }).click();
+    await owner.getByRole("table").waitFor(); await owner.screenshot({ path: resolve(output, "recognition-matrix.png"), fullPage: true, animations: "disabled" });
+    await owner.getByRole("row").filter({ has: owner.getByRole("rowheader", { name: "Phương pháp nghiên cứu", exact: true }) }).getByRole("link", { name: "Đã xác nhận độc lập công việc", exact: true }).click();
     await owner.locator(".contribution-list").getByText("Thực nghiệm kiểm chứng phương pháp", { exact: true }).waitFor();
-    await owner.getByRole("button", { name: "Ghi nhận công lao", exact: true }).click();
+    await owner.getByRole("button", { name: "CRediT", exact: true }).click();
     await owner.getByRole("table").waitFor();
     await owner.getByRole("button", { name: "Liêm chính", exact: true }).click();
     await owner.getByText(/Đối soát danh mục trích dẫn/).first().waitFor();
-    await owner.screenshot({ path: resolve(output, "integrity-citations.png"), fullPage: true });
+    await owner.screenshot({ path: resolve(output, "integrity-citations.png"), fullPage: true, animations: "disabled" });
     await owner.getByRole("button", { name: /Minh bạch AI/ }).click();
     await owner.getByRole("button", { name: "Thêm khai báo AI", exact: true }).click();
     const aiDialog = owner.getByRole("dialog");
@@ -75,18 +112,20 @@ export async function contributionRecognitionBrowser(input: { base: string; proj
     await aiDialog.getByRole("button", { name: "Lưu khai báo", exact: true }).click();
     await aiDialog.waitFor({ state: "hidden" });
     await owner.getByText("Research assistant", { exact: true }).waitFor();
-    await owner.screenshot({ path: resolve(output, "integrity-ai.png"), fullPage: true });
-    await owner.getByRole("button", { name: "Ghi nhận công lao", exact: true }).click();
+    await owner.screenshot({ path: resolve(output, "integrity-ai.png"), fullPage: true, animations: "disabled" });
+    await owner.getByRole("button", { name: "CRediT", exact: true }).click();
     await owner.getByRole("table").waitFor();
     await owner.setViewportSize({ width: 390, height: 844 });
     expect(await owner.evaluate(() => { const view = globalThis as unknown as { document: { documentElement: { scrollWidth: number } }; innerWidth: number }; return view.document.documentElement.scrollWidth <= view.innerWidth; })).toBe(true);
-    await owner.screenshot({ path: resolve(output, "recognition-mobile.png"), fullPage: true });
+    await owner.screenshot({ path: resolve(output, "recognition-mobile.png"), fullPage: true, animations: "disabled" });
     await owner.evaluate(() => { const view = globalThis as unknown as { document: { documentElement: { classList: { add: (value: string) => void } } } }; view.document.documentElement.classList.add("dark"); });
-    await owner.screenshot({ path: resolve(output, "recognition-dark-mobile.png"), fullPage: true });
+    await owner.screenshot({ path: resolve(output, "recognition-dark-mobile.png"), fullPage: true, animations: "disabled" });
     expect(errors).toEqual([]);
-    await writeFile(resolve(output, "browser-results.json"), JSON.stringify({ source: "Real project router, PostgreSQL and three authenticated sessions; no API mock data", scope: "Product components in a Vite harness; full application shell and manual sign-in are not covered", steps: ["owner attributes work to another researcher", "external evidence and participation saved", "peer abstains without rejecting", "contributor acknowledges their role", "independent peer verifies", "matrix linked to evidence", "integrity citations panel opened", "AI disclosure saved with scope and human check off by default", "mobile overflow checked", "dark mode checked"], pageErrors: errors }, null, 2));
+    await writeFile(resolve(output, "browser-results.json"), JSON.stringify({ source: "Real project router, PostgreSQL and six isolated authenticated sessions; no API mock data", scope: "Product components in a Vite harness; full application shell and manual sign-in are not covered", steps: ["owner attributes work to another researcher", "external evidence and participation saved", "peer abstains without rejecting", "contributor acknowledges their role", "independent peer verifies", "mentor supplements the exact submitted review", "team requests correction", "mentor corrects and resubmits", "affected contributor acknowledges", "independent peer confirms the corrected mentor declaration", "Mentor B and outsider are denied the private declaration", "mentor desktop/mobile/dark rendering inspected", "CRediT linked to declaration evidence", "integrity citations panel opened", "AI disclosure saved with scope and human check off by default", "mobile overflow checked", "dark mode checked"], pageErrors: errors }, null, 2));
   } catch (error) {
-    for (const [index, page] of pages.entries()) { await page.screenshot({ path: resolve(output, `failure-${index}.png`), fullPage: true }); await writeFile(resolve(output, `failure-${index}.txt`), await page.locator("body").innerText()); }
+    await writeFile(resolve(output, "browser-errors.json"), JSON.stringify(errors, null, 2));
+    console.info("Browser page errors", errors);
+    for (const [index, page] of pages.entries()) { await page.screenshot({ path: resolve(output, `failure-${index}.png`), fullPage: true, animations: "disabled" }); await writeFile(resolve(output, `failure-${index}.txt`), await page.locator("body").innerText()); }
     throw error;
   } finally { await browser.close(); }
 }

@@ -9,7 +9,6 @@ export interface NotificationItem {
   targetKind: "paper" | "report" | "gap" | "project" | "forum_post" | "academic_profile" | "community" | "review_request" | null;
   targetId: string | null;
   verificationRequestId?: string;
-  orcidRecoveryRequestId?: string;
   mentorshipRequestId?: string;
   mentorAccessId?: string;
   mentorFeedbackId?: string;

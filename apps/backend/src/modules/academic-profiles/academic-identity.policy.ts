@@ -17,17 +17,19 @@ export function canRequestLecturerVerification(academicRole: string | null | und
 /**
  * Google ID-token rule for automatic institution recognition (the token signature, audience,
  * issuer and nonce are already validated in google-oidc.service.ts).
- * `email_verified` proves mailbox ownership, the same proof as an email-link verification.
- * When Google also sends a Workspace `hd` claim it must equal the email domain; a mismatching or
- * malformed `hd` disables recognition. The domain must still be in the trusted registry.
+ * Google is authoritative for Gmail, or a Workspace mailbox with a consistent hosted domain.
+ * An email_verified claim on a third-party Google Account alone is insufficient.
  */
-export function googleIdentityMayRecogniseInstitution(identity: { email: string; emailVerified: boolean; hostedDomain?: string }): boolean {
-  if (!identity.emailVerified) return false;
+export function googleMailboxAuthority(identity: { email: string; emailVerified: boolean; hostedDomain?: string }): "GOOGLE_GMAIL" | "GOOGLE_WORKSPACE" | null {
+  if (!identity.emailVerified) return null;
   const domain = normalizedInstitutionHost(normalizeEmail(identity.email).split("@")[1] ?? "");
-  if (!domain) return false;
-  if (identity.hostedDomain === undefined) return true;
-  const hosted = normalizedInstitutionHost(identity.hostedDomain);
-  return hosted === domain;
+  if (!domain) return null;
+  if (identity.hostedDomain !== undefined && normalizedInstitutionHost(identity.hostedDomain) !== domain) return null;
+  if (domain === "gmail.com" || domain === "googlemail.com") return "GOOGLE_GMAIL";
+  return identity.hostedDomain !== undefined ? "GOOGLE_WORKSPACE" : null;
+}
+export function googleIdentityMayRecogniseInstitution(identity: { email: string; emailVerified: boolean; hostedDomain?: string }): boolean {
+  return googleMailboxAuthority(identity) !== null;
 }
 
 /** Use the original Lecturer claim, including legacy position snapshots, for the review queue. */

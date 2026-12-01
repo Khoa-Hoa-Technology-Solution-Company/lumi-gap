@@ -2,8 +2,6 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   creditRoles,
-  inferContributionCategoryFromRoles,
-  type ContributionArtifactLink,
   type CreditRole,
   type GlobalPersonalContributionProjectSummary,
   type IntegrityCaseKind,
@@ -46,8 +44,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SectionErrorState } from "@/components/loading";
 import { useI18n } from "@/i18n";
 import { contributionsApi } from "../api/contributions.api";
-import { CreditRolePicker } from "./credit-role-picker";
-import { contributionDate } from "../utils/contribution-date";
+import { ContributionEditor, WorkContributionsPanel } from "./work-contributions";
+import { contributionSupplement } from "../utils/contribution-supplement";
+import { canLeaveWorkspace } from "./workspace-common";
 import { ContributionDetailDrawer } from "./contribution-detail-drawer";
 import {
   caseStatusLabel,
@@ -124,7 +123,7 @@ function normalizeProjectHistory(history: PersonalContributionHistoryExport) {
 }
 
 export function PersonalContributionProfile({ scope, projectId, embedded = false }: Props) {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const isVi = language === "vi";
   const queryClient = useQueryClient();
 
@@ -153,14 +152,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
 
   // Declare / Supplement contribution form state
   const [declareProjectId, setDeclareProjectId] = useState(projectId ?? "");
-  const [declareTitle, setDeclareTitle] = useState("");
-  const [declareDescription, setDeclareDescription] = useState("");
-  const [declareOutcome, setDeclareOutcome] = useState("");
-  const [declareRoles, setDeclareRoles] = useState<CreditRole[]>([]);
-  const [declareDate, setDeclareDate] = useState(contributionDate());
-  const [declareEvidence, setDeclareEvidence] = useState("");
-  const [declareEvidenceUrl, setDeclareEvidenceUrl] = useState("");
-  const [declareEvidenceRefs, setDeclareEvidenceRefs] = useState<ContributionArtifactLink[]>([]);
+  const [savedDeclarationId, setSavedDeclarationId] = useState<string | null>(null);
 
   // Review Request (Integrity Case) form state
   const [caseKind, setCaseKind] = useState<IntegrityCaseKind>("CONTRIBUTION_DISPUTE");
@@ -325,61 +317,6 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
     },
   });
 
-  const declareMutation = useMutation({
-    mutationFn: async () => {
-      const targetProjectId = scope === "project" ? projectId! : declareProjectId;
-      if (!targetProjectId) {
-        throw new Error(isVi ? "Vui lòng chọn dự án liên quan." : "Please select a project.");
-      }
-      if (!normalized?.userId) throw new Error("User unavailable");
-      const externalEvidence = declareEvidenceUrl.trim()
-        ? [
-            {
-              kind: "LINK" as const,
-              url: declareEvidenceUrl.trim(),
-              label: isVi ? "Minh chứng liên kết" : "Evidence link",
-            },
-          ]
-        : [];
-      return contributionsApi.save(targetProjectId, {
-        title: declareTitle.trim(),
-        description: declareDescription.trim(),
-        category: inferContributionCategoryFromRoles(declareRoles),
-        source: declareEvidenceRefs.length > 0 ? "WORKSPACE" : "MANUAL",
-        workDate: `${declareDate}T00:00:00+07:00`,
-        participants: [{ userId: normalized.userId, roles: declareRoles }],
-        evidence: declareEvidence.trim(),
-        outcome: declareOutcome.trim(),
-        evidenceRefs: declareEvidenceRefs,
-        externalEvidence,
-        clientKey: crypto.randomUUID(),
-      });
-    },
-    onSuccess: async () => {
-      toast.success(
-        isVi
-          ? "Đã lưu đóng góp dưới dạng tự khai báo để nhóm đối soát."
-          : "Contribution saved as self-declared for team confirmation.",
-      );
-      setDeclareOpen(false);
-      setSupplementSource(null);
-      setDeclareTitle("");
-      setDeclareDescription("");
-      setDeclareOutcome("");
-      setDeclareRoles([]);
-      setDeclareEvidence("");
-      setDeclareEvidenceUrl("");
-      setDeclareEvidenceRefs([]);
-      await invalidateAll();
-    },
-    onError: (err: Error) => {
-      toast.error(
-        err.message ||
-          (isVi ? "Không thể bổ sung đóng góp lúc này." : "Could not save contribution."),
-      );
-    },
-  });
-
   const createCaseMutation = useMutation({
     mutationFn: async () => {
       if (!reviewRequestRecord) throw new Error("No target record");
@@ -450,38 +387,16 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
 
   const handleOpenDeclare = () => {
     setSupplementSource(null);
+    setSavedDeclarationId(null);
     setDeclareProjectId(projectId ?? declarableProjects[0]?.projectId ?? "");
-    setDeclareTitle("");
-    setDeclareDescription("");
-    setDeclareOutcome("");
-    setDeclareRoles([]);
-    setDeclareDate(contributionDate());
-    setDeclareEvidence("");
-    setDeclareEvidenceUrl("");
-    setDeclareEvidenceRefs([]);
     setDeclareOpen(true);
   };
 
-  const handleSupplementRecord = (sourceRecord: PersonalContributionRecord) => {
+  const handleSupplementRecord = (record: PersonalContributionRecord) => {
     setSelectedRecord(null);
-    setSupplementSource(sourceRecord);
-    setDeclareProjectId(sourceRecord.projectId);
-    setDeclareTitle(sourceRecord.title);
-    setDeclareDescription("");
-    setDeclareOutcome(sourceRecord.outcome ?? "");
-    setDeclareRoles(sourceRecord.suggestedRoles ?? sourceRecord.roles ?? []);
-    setDeclareDate(contributionDate(sourceRecord.workDate));
-    setDeclareEvidence(
-      isVi
-        ? `Bổ sung từ bản ghi gốc (${sourceRecord.title}, ${formatShortDate(sourceRecord.workDate, true)}).`
-        : `Supplemented from original record (${sourceRecord.title}, ${formatShortDate(sourceRecord.workDate, false)}).`,
-    );
-    setDeclareEvidenceUrl("");
-    setDeclareEvidenceRefs(
-      sourceRecord.recordKind === "ADVISOR_FEEDBACK"
-        ? [{ kind: "MENTOR_FEEDBACK", id: sourceRecord.sourceRecordId }]
-        : [],
-    );
+    setSupplementSource(record);
+    setSavedDeclarationId(null);
+    setDeclareProjectId(record.projectId);
     setDeclareOpen(true);
   };
 
@@ -749,6 +664,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
         </div>
       ) : null}
 
+      {normalized.items.length > 0 && <>
       {/* B. Compact Single-Bar Summary Strip (no oversized dashboard cards) */}
       <div
         className="pcp-summary-strip"
@@ -768,11 +684,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
 
         <div
           className="pcp-summary-metric"
-          title={
-            isVi
-              ? "Các đóng góp đã có xác nhận độc lập, đồng thuận thỏa thuận hướng dẫn hoặc xác nhận ghi nhận bản thảo (không tính hoạt động chỉ đánh dấu đã xử lý)."
-              : "Contributions with independent peer confirmation, agreed mentoring terms, or verified attribution."
-          }
+          title={t("Independent confirmation covers reported work, not research quality or team consensus.")}
         >
           <span className="pcp-summary-label">
             {isVi ? "Đóng góp đã xác nhận" : "Confirmed contributions"}
@@ -978,6 +890,7 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
         ) : null}
       </div>
 
+      </>}
       {/* E. Contribution List (chronological or grouped by project) */}
       {visibleRecords.length > 0 ? (
         grouping === "project" && scope === "global" ? (
@@ -1199,202 +1112,19 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
         onSupplementRecord={handleSupplementRecord}
       />
 
-      {/* Dialog: Declare / Supplement Contribution */}
-      <Dialog
-        open={declareOpen}
-        onOpenChange={open => {
-          setDeclareOpen(open);
-          if (!open) setSupplementSource(null);
-        }}
-      >
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto" data-no-i18n>
+      <Dialog open={declareOpen && (!declareProjectId || Boolean(savedDeclarationId))} onOpenChange={async open => { if (open || await canLeaveWorkspace()) { setDeclareOpen(open); if (!open) { setSupplementSource(null); setSavedDeclarationId(null); } } }}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto" data-no-i18n>
           <DialogHeader>
-            <DialogTitle>
-              {supplementSource
-                ? isVi
-                  ? "Bổ sung đóng góp từ hoạt động đã ghi nhận"
-                  : "Supplement recorded activity"
-                : isVi
-                  ? "Bổ sung đóng góp"
-                  : "Add contribution"}
-            </DialogTitle>
-            <DialogDescription>
-              {supplementSource
-                ? isVi
-                  ? "Tạo bản khai báo rõ ràng kèm kết quả và vai trò CRediT. Bản ghi hoạt động gốc vẫn được giữ nguyên bất biến."
-                  : "Create a structured declaration with outcome and CRediT roles. The original recorded activity remains unmodified."
-                : isVi
-                  ? "Ghi nhận công việc nghiên cứu bạn đã thực hiện (kể cả công việc ngoài LumiGap). Bản ghi được lưu dưới dạng tự khai báo để nhóm đối soát."
-                  : "Document research work you completed (including offline work). Saved as self-declared for team confirmation."}
-            </DialogDescription>
+            <DialogTitle>{supplementSource ? isVi ? "Bổ sung đóng góp từ hoạt động đã ghi nhận" : "Supplement recorded activity" : isVi ? "Ghi nhận công việc bên ngoài" : "Record external work"}</DialogTitle>
+            <DialogDescription>{isVi ? "Khai báo hoặc gửi xác nhận trong một lần. Nguồn ghi nhận ban đầu được giữ nguyên." : "Save a draft or send for acknowledgement in one step. The original activity remains unchanged."}</DialogDescription>
           </DialogHeader>
-
-          <form
-            className="space-y-3.5"
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault();
-              declareMutation.mutate();
-            }}
-          >
-            {supplementSource ? (
-              <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
-                <p className="font-medium text-foreground">
-                  {isVi ? "Bản ghi nguồn tham chiếu: " : "Referenced source record: "}
-                  {supplementSource.title}
-                </p>
-                <p>
-                  {supplementSource.projectTitle} ·{" "}
-                  {formatShortDate(supplementSource.workDate, isVi)}
-                </p>
-              </div>
-            ) : null}
-
-            {scope === "global" && !supplementSource ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="pcp-declare-project">
-                  {isVi ? "Dự án liên quan" : "Project"}
-                </Label>
-                <select
-                  id="pcp-declare-project"
-                  required
-                  className="pcp-select w-full"
-                  value={declareProjectId}
-                  onChange={e => setDeclareProjectId(e.target.value)}
-                >
-                  <option value="">{isVi ? "Chọn dự án…" : "Select a project…"}</option>
-                  {declarableProjects.map(proj => (
-                    <option key={proj.projectId} value={proj.projectId}>
-                      {proj.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pcp-declare-title">
-                {isVi ? "Tiêu đề công việc" : "Work title"}
-              </Label>
-              <Input
-                id="pcp-declare-title"
-                required
-                minLength={3}
-                maxLength={240}
-                placeholder={
-                  isVi
-                    ? "VD: Thẩm định kịch bản thực nghiệm và tiêu chí đối chiếu"
-                    : "e.g., Validated experimental protocol and baseline metrics"
-                }
-                value={declareTitle}
-                onChange={e => setDeclareTitle(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pcp-declare-desc">
-                {isVi ? "Mô tả công việc đã thực hiện" : "Description of work performed"}
-              </Label>
-              <textarea
-                id="pcp-declare-desc"
-                required
-                minLength={20}
-                maxLength={5000}
-                rows={3}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                placeholder={
-                  isVi
-                    ? "Nêu rõ bạn đã làm gì và vì sao công việc đó liên quan đến nghiên cứu (tối thiểu 20 ký tự)…"
-                    : "Describe what you did and why it mattered to the study (at least 20 characters)…"
-                }
-                value={declareDescription}
-                onChange={e => setDeclareDescription(e.target.value)}
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="pcp-declare-outcome">
-                  {isVi ? "Kết quả đầu ra" : "Reported outcome"}
-                </Label>
-                <Input
-                  id="pcp-declare-outcome"
-                  maxLength={500}
-                  placeholder={
-                    isVi
-                      ? "VD: Chốt bộ 4 chỉ số đánh giá, hoàn thiện mục 3.2"
-                      : "e.g., Finalized evaluation criteria, revised section 3.2"
-                  }
-                  value={declareOutcome}
-                  onChange={e => setDeclareOutcome(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="pcp-declare-date">
-                  {isVi ? "Ngày thực hiện" : "Work date"}
-                </Label>
-                <Input
-                  id="pcp-declare-date"
-                  type="date"
-                  required
-                  max={contributionDate()}
-                  value={declareDate}
-                  onChange={e => setDeclareDate(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>{isVi ? "Vai trò CRediT đề xuất" : "Proposed CRediT roles"}</Label>
-              <CreditRolePicker value={declareRoles} onChange={setDeclareRoles} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pcp-declare-evidence">
-                {isVi ? "Ghi chú minh chứng" : "Evidence notes"}
-              </Label>
-              <Input
-                id="pcp-declare-evidence"
-                maxLength={1000}
-                placeholder={
-                  isVi
-                    ? "VD: Mục 3.2 bản thảo, biên bản họp tuần 6"
-                    : "e.g., Manuscript section 3.2, week 6 meeting notes"
-                }
-                value={declareEvidence}
-                onChange={e => setDeclareEvidence(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pcp-declare-url">
-                {isVi ? "Liên kết minh chứng ngoài (tùy chọn)" : "External evidence URL (optional)"}
-              </Label>
-              <Input
-                id="pcp-declare-url"
-                type="url"
-                placeholder="https://…"
-                value={declareEvidenceUrl}
-                onChange={e => setDeclareEvidenceUrl(e.target.value)}
-              />
-            </div>
-
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setDeclareOpen(false)}>
-                {isVi ? "Hủy" : "Cancel"}
-              </Button>
-              <Button type="submit" disabled={declareMutation.isPending}>
-                {declareMutation.isPending
-                  ? isVi
-                    ? "Đang lưu…"
-                    : "Saving…"
-                  : isVi
-                    ? "Lưu đóng góp"
-                    : "Save contribution"}
-              </Button>
-            </DialogFooter>
-          </form>
+          {scope === "global" && !supplementSource && !savedDeclarationId && <label>{isVi ? "Dự án liên quan" : "Project"}<select className="pcp-select w-full" value={declareProjectId} onChange={event => setDeclareProjectId(event.target.value)}><option value="">{isVi ? "Chọn dự án…" : "Select a project…"}</option>{declarableProjects.map(project => <option key={project.projectId} value={project.projectId}>{project.title}</option>)}</select></label>}
+          {supplementSource && <p className="text-sm text-muted-foreground">{supplementSource.title} · {formatShortDate(supplementSource.workDate, isVi)}</p>}
+          {declareProjectId && normalized && savedDeclarationId && <WorkContributionsPanel projectId={declareProjectId} currentUserId={normalized.userId} readOnly={false} mentorView={declarableProjects.find(project => project.projectId === declareProjectId)?.membershipStatus === "ADVISOR"} initialRecordId={savedDeclarationId} />}
         </DialogContent>
       </Dialog>
+
+      {declareOpen && declareProjectId && normalized && !savedDeclarationId && <ContributionEditor key={declareProjectId + (supplementSource?.id ?? "external")} projectId={declareProjectId} currentUserId={normalized.userId} readOnly={false} mentorView={declarableProjects.find(project => project.projectId === declareProjectId)?.membershipStatus === "ADVISOR"} suggestedRoles={supplementSource?.suggestedRoles ?? []} initialWork={supplementSource ? { ...contributionSupplement(supplementSource), participants: [{ userId: normalized.userId, roles: [] }] } : undefined} close={() => setDeclareOpen(false)} saved={record => { setSavedDeclarationId(record.id); void invalidateAll(); }} />}
 
       {/* Dialog: Review Request (Integrity Case) */}
       <Dialog

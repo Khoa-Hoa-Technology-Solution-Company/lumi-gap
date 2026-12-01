@@ -6,12 +6,14 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, type WorkspaceContext } from "./workspace-access.js";
 import { effectiveMentorAccess } from "./mentor-access.service.js";
 import type { researchContributionsQuerySchema } from "./dto/project-contributions.schema.js";
-import { activityCategory, meaningfulActivity, suggestedCreditRoles } from "./research-contribution.rules.js";
+import { activityCategory, contributionAcknowledgement, meaningfulActivity, suggestedCreditRoles } from "./research-contribution.rules.js";
+import { contributionEvidenceChanged } from "./contribution-evidence.js";
 import { visibleMentorReviewAssignments } from "../reviews/mentor-review-access.js";
 
 type Query = z.infer<typeof researchContributionsQuerySchema>;
 type ResearchContext = WorkspaceContext & { readableAssignmentIds?: string[] };
 export type ResearchProjectionRow = {
+  sourceRecord?: ResearchContributionRecord["sourceRecord"];
   activityCount?: bigint;
   id: string; actorId: string; name: string; participantKind: "MEMBER" | "MENTOR";
   type: string; sourceType: string; sourceId: string; description: string; createdAt: Date;
@@ -59,6 +61,7 @@ export function researchContributionSql(c: ResearchContext) {
     FROM project_activities a WHERE a.project_id=${c.project.id}::uuid AND a.actor_id IS NOT NULL AND ${!mentorOnly}
       AND a.type=ANY(${Object.values(meaningfulActivity).flat().filter(type => !["MENTOR_REVIEW_SUBMITTED", "MENTOR_FEEDBACK_RECORDED"].includes(type))}::text[])
       AND NOT (a.type='PAPER_IMPORTED' AND COALESCE(a.metadata->>'duplicate','false')='true')
+      AND NOT (a.type='GAP_CREATED' AND COALESCE(a.metadata->>'origin','') IN ('AI','AI_ASSISTED') AND COALESCE(a.metadata->>'status','CANDIDATE') IN ('CANDIDATE','DRAFT','QUEUED'))
       AND NOT (a.entity_kind='TASK' AND EXISTS (
         SELECT 1 FROM project_tasks t WHERE t.id::text=a.entity_id AND t.project_id=a.project_id
           AND lower(t.target_kind)='submission' AND t.title LIKE 'Cần góp ý bản thảo%'
@@ -90,7 +93,8 @@ export function researchContributionSql(c: ResearchContext) {
       f.body,f.created_at,ARRAY(SELECT scope.key FROM scopes scope JOIN mentor_resource_shares share ON share.id=f.share_id
         WHERE share.project_id=f.project_id AND (share.kind='MANUSCRIPT' AND scope.kind='DRAFT' OR share.kind='SUBMISSION' AND scope.kind='SUBMISSION') AND share.resource_id=scope.resource_id),
       NULL::text,f.version,NULL::text,NULL::text,'SYSTEM_RECORDED',f.status,f.credit_roles,''
-    FROM mentor_feedback f WHERE f.project_id=${c.project.id}::uuid AND f.kind IN ('COMMENT','SUGGESTION','REVIEW') AND length(trim(f.body))>=20
+    FROM mentor_feedback f WHERE f.project_id=${c.project.id}::uuid AND f.kind IN ('COMMENT','SUGGESTION','REVIEW','MESSAGE') AND length(trim(f.body))>=20
+      AND EXISTS (SELECT 1 FROM mentor_access access WHERE access.id=f.access_id AND access.mentor_user_id=f.author_id)
       AND (${!mentorOnly} OR f.author_id=${c.actorId}::uuid)
     UNION ALL
     SELECT 'DECLARED:'||p.id||':'||participant.user_id,participant.user_id,'CONTRIBUTION_DECLARED','CONTRIBUTION',p.id::text,
@@ -105,10 +109,20 @@ export function researchContributionSql(c: ResearchContext) {
             OR ref->>'kind'='SUBMISSION' AND ref->>'id'=submission.id::text
             OR ref->>'kind'='HUMAN_REVIEW' AND EXISTS (SELECT 1 FROM human_reviews review WHERE review.revision_id=revision.id AND review.id::text=ref->>'id'))
             AND (scope.kind='DRAFT' AND scope.resource_id=snap.workspace_id OR scope.kind='SUBMISSION' AND scope.resource_id=submission.id))
+        OR EXISTS (SELECT 1 FROM project_activities activity
+          WHERE ref->>'kind'='PROJECT_ACTIVITY' AND activity.id::text=ref->>'id' AND activity.project_id=p.project_id AND (
+            scope.kind='DRAFT' AND (activity.entity_kind='MANUSCRIPT' AND activity.entity_id=scope.resource_id::text
+              OR EXISTS (SELECT 1 FROM manuscript_snapshots snap WHERE snap.project_id=p.project_id AND snap.workspace_id=scope.resource_id AND (snap.id::text=activity.entity_id OR snap.id::text=activity.metadata->>'snapshotId')))
+            OR EXISTS (SELECT 1 FROM project_workspace_revisions revision WHERE revision.project_id=p.project_id AND revision.entity_kind='TASK' AND revision.entity_id::text=activity.entity_id AND revision.version=activity.artifact_version AND activity.entity_kind='TASK'
+              AND (scope.kind='DRAFT' AND revision.snapshot->>'targetKind'='MANUSCRIPT' AND revision.snapshot->>'targetId'=scope.resource_id::text
+                OR scope.kind='SUBMISSION' AND revision.snapshot->>'targetKind'='SUBMISSION' AND revision.snapshot->>'targetId'=scope.resource_id::text))))
+        OR EXISTS (SELECT 1 FROM mentor_feedback feedback JOIN mentor_resource_shares share ON share.id=feedback.share_id AND share.project_id=p.project_id
+          WHERE ref->>'kind'='MENTOR_FEEDBACK' AND feedback.id::text=ref->>'id' AND feedback.project_id=p.project_id AND share.resource_id=scope.resource_id
+            AND (scope.kind='DRAFT' AND share.kind='MANUSCRIPT' OR scope.kind='SUBMISSION' AND share.kind='SUBMISSION'))
       )),NULL::text,p.version,'CONTRIBUTION',p.id::text,
       CASE WHEN p.source='LEGACY' THEN 'IMPORTED' ELSE 'USER_DECLARED' END,p.status,participant.roles,COALESCE(p.evidence,'')
     FROM project_contribution_proposals p JOIN contribution_participants participant ON participant.proposal_id=p.id
-    WHERE p.project_id=${c.project.id}::uuid AND (p.status<>'DRAFT' OR p.proposed_by_id=${c.actorId}::uuid)
+    WHERE p.project_id=${c.project.id}::uuid AND (p.status<>'DRAFT' OR p.proposed_by_id=${c.actorId}::uuid OR EXISTS (SELECT 1 FROM project_contribution_history h WHERE h.proposal_id=p.id AND h.action='SUBMITTED'))
       AND (${!mentorOnly} OR participant.user_id=${c.actorId}::uuid AND p.proposed_by_id=${c.actorId}::uuid)
   ), records AS (
     SELECT r.*,u.full_name AS name,CASE WHEN EXISTS(SELECT 1 FROM mentor_relationships relation WHERE relation.project_id=${c.project.id}::uuid
@@ -121,17 +135,24 @@ export function presentResearchRecord(row: ResearchProjectionRow, projectId: str
   const allowed = ["TASK", "PAPER", "GAP", "EVIDENCE", "MANUSCRIPT", "MANUSCRIPT_SNAPSHOT", "PLAN_REVISION", "SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION"];
   const link = row.linkKind && row.linkId && /^[0-9a-f-]{36}$/i.test(row.linkId) && allowed.includes(row.linkKind)
     ? { kind: row.linkKind, id: row.linkId } as ResearchContributionRecord["link"] : null;
-  return { activityCount: row.activityCount ? Number(row.activityCount) : 1, id: row.id, projectId, actor: { id: row.actorId, name: row.name }, participantKind: row.participantKind,
+  const sourceRecord = row.type === "CONTRIBUTION_DECLARED" ? row.sourceRecord : row.id.startsWith("ACTIVITY:") ? { kind: "PROJECT_ACTIVITY" as const, id: row.id.slice(9) } : ["HUMAN_REVIEW", "SYNTHESIS", "MENTOR_FEEDBACK"].includes(row.sourceType) ? { kind: row.sourceType as "HUMAN_REVIEW" | "SYNTHESIS" | "MENTOR_FEEDBACK", id: row.sourceId } : undefined;
+  return { sourceRecord, activityCount: row.activityCount ? Number(row.activityCount) : 1, id: row.id, projectId, actor: { id: row.actorId, name: row.name }, participantKind: row.participantKind,
     type: row.type, category: activityCategory(row.type), description: row.description, createdAt: row.createdAt.toISOString(),
     provenance: row.provenance, sourceType: row.sourceType ?? "PROJECT_ACTIVITY", sourceId: row.sourceId ?? row.id,
     manuscriptKeys: row.scopeKeys, manuscriptVersionId: row.versionId, artifactVersion: row.version, link,
     suggestedRoles: row.type === "CONTRIBUTION_DECLARED" ? [] : suggestedCreditRoles(row.type), declaredRoles: row.roles.filter(role => (creditRoles as readonly string[]).includes(role)) as CreditRole[], status: row.status, evidence: row.evidence };
 }
-export const researchRecordSelect = Prisma.sql`id,actor_id AS "actorId",name,participant_kind AS "participantKind",type,source_type AS "sourceType",source_id AS "sourceId",description,created_at AS "createdAt",scope_keys AS "scopeKeys",version_id AS "versionId",version,link_kind AS "linkKind",link_id AS "linkId",provenance,status,roles,evidence`;
+export const researchRecordSelect = Prisma.sql`id,actor_id AS "actorId",name,participant_kind AS "participantKind",type,source_type AS "sourceType",source_id AS "sourceId",description,created_at AS "createdAt",scope_keys AS "scopeKeys",version_id AS "versionId",version,link_kind AS "linkKind",link_id AS "linkId",provenance,status,roles,evidence,(SELECT h.snapshot->'creationInput'->'sourceRecord' FROM project_contribution_history h WHERE source_type='CONTRIBUTION' AND h.proposal_id::text=source_id AND h.action='CREATED' LIMIT 1) AS "sourceRecord"`;
 
 export async function researchContributionArtifact(projectId: string, actorId: string, kind: string, id: string) {
   return withResearchContributions(projectId, actorId, async c => {
     const base = researchContributionSql(c);
+    if (kind === "PROJECT_ACTIVITY" || kind === "MENTOR_FEEDBACK") {
+      const rows = await c.tx.$queryRaw<ResearchProjectionRow[]>`${base} SELECT ${researchRecordSelect} FROM records WHERE id=${kind === "PROJECT_ACTIVITY" ? `ACTIVITY:${id}` : `FEEDBACK:${id}`} LIMIT 1`;
+      const row = rows[0];
+      if (!row) throw AppError.notFound("Research evidence unavailable");
+      return { title: row.type, content: [row.description, row.version ? `Version ${row.version}` : "", row.createdAt.toISOString()].filter(Boolean).join("\n") };
+    }
     if (kind === "SYNTHESIS" || kind === "RESEARCH_DECISION") {
       if (!c.role || !(await c.tx.$queryRaw<{id:string}[]>`${base} SELECT id FROM records WHERE link_kind=${kind} AND link_id=${id}`).length) throw AppError.notFound("Research evidence unavailable");
       if (kind === "SYNTHESIS") return { href: `/projects/${c.project.id}?tab=gaps&research=synthesis` };
@@ -234,6 +255,13 @@ export async function researchContributions(projectId: string, actorId: string, 
       SELECT *, CASE WHEN source_type='SYNTHESIS' THEN COALESCE((SELECT r.entity_id::text FROM project_workspace_revisions r WHERE r.id::text=source_id AND r.project_id=${c.project.id}::uuid),source_id)
         WHEN source_type='MANUSCRIPT_SNAPSHOT' THEN COALESCE((SELECT s.workspace_id::text FROM manuscript_snapshots s WHERE s.id::text=source_id AND s.project_id=${c.project.id}::uuid),source_id)
         ELSE source_id END AS artifact_group FROM records WHERE ${where}
+        AND (source_type='CONTRIBUTION' OR NOT EXISTS (
+          SELECT 1 FROM records declaration JOIN project_contribution_history h ON h.proposal_id::text=declaration.source_id AND h.action='CREATED'
+          WHERE declaration.source_type='CONTRIBUTION' AND declaration.actor_id=records.actor_id
+            AND h.snapshot->'creationInput'->'sourceRecord'=jsonb_build_object(
+              'kind',CASE WHEN records.id LIKE 'ACTIVITY:%' THEN 'PROJECT_ACTIVITY' ELSE records.source_type END,
+              'id',CASE WHEN records.id LIKE 'ACTIVITY:%' THEN substring(records.id from 10) ELSE records.source_id END)
+        ))
     ), product_records AS (
       SELECT DISTINCT ON(actor_id,source_type,artifact_group) *, count(*) OVER(PARTITION BY actor_id,source_type,artifact_group) AS "activityCount"
       FROM scoped_records ORDER BY actor_id,source_type,artifact_group,created_at DESC,id DESC
@@ -268,9 +296,46 @@ export async function manuscriptContributionStatement(projectId: string, actorId
     const base = researchContributionSql(c);
     if (!(await c.tx.$queryRaw<{ key: string }[]>`${base} SELECT key FROM scopes WHERE key=${scopeKey}`).length) throw AppError.notFound("Manuscript scope unavailable");
     const rows = await c.tx.$queryRaw<ResearchProjectionRow[]>`${base} SELECT ${researchRecordSelect} FROM records WHERE source_type='CONTRIBUTION' AND ${scopeKey}=ANY(scope_keys)`;
-    const pending = rows.filter(row => !["ACCEPTED", "REJECTED"].includes(row.status));
+    const ids = [...new Set(rows.map(row => row.sourceId))];
+    const [proposals, participants, reviews, history] = await Promise.all([
+      c.tx.projectContributionProposal.findMany({ where: { projectId: c.project.id, id: { in: ids } } }),
+      c.tx.contributionParticipant.findMany({ where: { proposalId: { in: ids } } }),
+      c.tx.contributionReview.findMany({ where: { proposalId: { in: ids } } }),
+      c.tx.projectContributionHistory.findMany({ where: { proposalId: { in: ids } } }),
+    ]);
+    const assurances: NonNullable<ContributionStatement["assurances"]> = [];
+    const pendingIds = new Set<string>();
+    const pendingReasons: string[] = [];
+    // A private correction cannot disappear from another team member's final export.
+    const [scopeKind, scopeId] = scopeKey.split(":");
+    const disputes = await c.tx.researchIntegrityCase.findMany({ where: {
+      projectId: c.project.id, kind: { in: ["CONTRIBUTION_DISPUTE", "ATTRIBUTION_DISPUTE"] }, status: { notIn: ["RESOLVED", "CLOSED"] },
+      OR: [{ targetKind: "WORK_CONTRIBUTION", targetId: { in: ids } }, ...(scopeKind === "DRAFT" ? [{ targetKind: "MANUSCRIPT", targetId: scopeId }] : []), { targetKind: "PROJECT" }],
+    }, select: { id: true } });
+    for (const dispute of disputes) pendingIds.add(`CASE:${dispute.id}`);
+    if (disputes.length) pendingReasons.push("UNRESOLVED_ATTRIBUTION_DISPUTE");
+    const correcting = await c.tx.$queryRaw<{ id: string }[]>`SELECT DISTINCT p.id FROM project_contribution_proposals p JOIN project_contribution_history h ON h.proposal_id=p.id
+      WHERE p.project_id=${c.project.id}::uuid AND p.status IN ('DRAFT','NEEDS_CHANGES','DISPUTED') AND h.action='SUBMITTED'
+        AND h.snapshot->'evidenceRefs' @> ${JSON.stringify([{ kind: scopeKind === "DRAFT" ? "MANUSCRIPT" : "SUBMISSION", id: scopeId }])}::jsonb`;
+    for (const row of correcting) pendingIds.add(row.id);
+    if (correcting.length) pendingReasons.push("CORRECTION_REQUIRED");
+    for (const proposal of proposals) {
+      if (proposal.status === "REJECTED") continue;
+      const ownHistory = history.filter(entry => entry.proposalId === proposal.id);
+      const acknowledgement = contributionAcknowledgement(proposal.proposedById, proposal.version, participants.filter(person => person.proposalId === proposal.id), reviews.filter(review => review.proposalId === proposal.id), ownHistory);
+      const submitted = ownHistory.some(entry => entry.version === proposal.version && entry.action === "SUBMITTED");
+      const consentBeyondCreator = proposal.status === "SELF_RECORDED" || acknowledgement.independent || participants.some(person => person.proposalId === proposal.id && person.userId !== proposal.proposedById && reviews.some(review => review.proposalId === proposal.id && review.version === proposal.version && review.userId === person.userId && review.decision === "ACKNOWLEDGE"));
+      const stale = submitted && await contributionEvidenceChanged(c.tx, c.project.id, proposal.id, proposal.version, proposal.evidenceRefs as unknown as import("@trend/shared-types").ContributionArtifactLink[]);
+      if (!["SUBMITTED", "SELF_RECORDED", "ACCEPTED"].includes(proposal.status) || !submitted || !acknowledgement.acknowledged || !consentBeyondCreator || stale) {
+        pendingIds.add(proposal.id);
+        pendingReasons.push(stale ? "EVIDENCE_CHANGED" : ["DISPUTED", "NEEDS_CHANGES"].includes(proposal.status) ? proposal.status : proposal.status === "DRAFT" ? "DRAFT" : "ACKNOWLEDGEMENT_REQUIRED");
+      } else {
+        const named = participants.filter(person => person.proposalId === proposal.id);
+        assurances.push({ id: proposal.id, version: proposal.version, level: acknowledgement.independent ? "INDEPENDENT_PEER" : named.length === 1 && named[0]?.userId === proposal.proposedById ? "SELF_RECORDED" : "PARTICIPANT_ACKNOWLEDGED" });
+      }
+    }
     const grouped = new Map<string, ContributionStatement["contributors"][number]>();
-    for (const row of rows.filter(row => ["ACCEPTED", "SELF_RECORDED"].includes(row.status))) {
+    for (const row of rows.filter(row => assurances.some(assurance => assurance.id === row.sourceId))) {
       const person = grouped.get(row.actorId) ?? { userId: row.actorId, name: row.name, roles: [] };
       person.roles = [...new Set([...person.roles, ...row.roles.filter(role => (creditRoles as readonly string[]).includes(role)) as CreditRole[]])];
       grouped.set(row.actorId, person);
@@ -281,11 +346,12 @@ export async function manuscriptContributionStatement(projectId: string, actorId
       ...person,
       ...(orcids.has(person.userId) ? { orcid: orcids.get(person.userId) } : {}),
     }));
-    const ready = pending.length === 0 && contributors.length > 0 && contributors.every(person => person.roles.length>0);
+    const ready = pendingIds.size === 0 && contributors.length > 0 && contributors.every(person => person.roles.length>0);
     const generatedAt = new Date().toISOString();
     const versions = [...new Map(rows.map(row => [row.sourceId, { id: row.sourceId, version: row.version, status: row.status }])).values()];
     const draftStatement = ["DRAFT — declared contributions; this is not a team authorship agreement.", `Generated: ${generatedAt}`, ...rows.filter(row => row.status !== "REJECTED").map(row => `${row.name}: ${row.roles.join(", ") || "No roles declared"} (${row.status}, v${row.version}).`), "Record versions:", ...versions.map(row => `${row.id} · v${row.version} · ${row.status}`)].join("\n");
-    return { scopeKey, ready, generatedAt, draftStatement, recordVersions: versions, consensusScope: "DECLARED_CONTRIBUTIONS_ONLY", pendingCount: new Set(pending.map(row => row.sourceId)).size, contributors,
-      statement: ready ? contributors.map(person => `${person.name}${person.orcid ? ` (ORCID: ${person.orcid.profileUrl})` : ""}: ${person.roles.join(", ")}.`).join("\n") : null, determinesAuthorship: false };
+    const assuranceText = assurances.map(item => `${item.id} (v${item.version}): ${item.level === "INDEPENDENT_PEER" ? "Independently confirmed reported work" : item.level === "SELF_RECORDED" ? "Self-recorded, no independent verification" : "Acknowledged by participants, no independent verification"}.`).join("\n");
+    return { scopeKey, ready, generatedAt, draftStatement, assurances, pendingReasons: [...new Set(pendingReasons)], recordVersions: versions, consensusScope: "DECLARED_CONTRIBUTIONS_ONLY", pendingCount: pendingIds.size, contributors,
+      statement: ready ? [contributors.map(person => `${person.name}${person.orcid ? ` (ORCID: ${person.orcid.profileUrl})` : ""}: ${person.roles.join(", ")}.`).join("\n"), "Assurance of declarations (does not determine authorship):", assuranceText].join("\n\n") : null, determinesAuthorship: false };
   });
 }

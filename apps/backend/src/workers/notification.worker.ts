@@ -1,4 +1,4 @@
-import { deliverOrcidRecoveryEmail } from "../modules/academic-profiles/orcid-recovery-delivery.js";
+import { deliverAcademicSafetyEmail } from "../modules/academic-safety/academic-safety.notifications.js";
 import { maintainScreeningCases } from "../modules/projects/screening-case-maintenance.js";
 import { Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
@@ -51,6 +51,11 @@ async function sendPush(notificationId: string): Promise<void> {
   const notification = await prisma.notification.findUnique({
     where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value },
   });
+  // Retired feature: do not deliver previously queued recovery emails or push links.
+  if (notification && (notification.type.startsWith("ORCID_RECOVERY_") || notification.eventKey?.startsWith("ORCID_RECOVERY_"))) {
+    await prisma.notification.updateMany({ where: { id: notification.id, emailStatus: "PENDING" }, data: { emailStatus: "SKIPPED" } });
+    return;
+  }
   if (notification?.eventKey?.startsWith("PROJECT_INVITATION_") && notification.emailStatus === "PENDING") await deliverProjectInvitationEmail(notification.id);
   if (!notification?.userId) {
     logger.info({ notificationId }, "notification has no user target; skipping push");
@@ -58,8 +63,8 @@ async function sendPush(notificationId: string): Promise<void> {
   }
   if (notification.emailStatus === "PENDING") {
     const key = notification.eventKey ?? "";
-    if (key.startsWith("ORCID_RECOVERY_")) {
-      await deliverOrcidRecoveryEmail(notification.id);
+    if (key.startsWith("ACADEMIC_SAFETY:")) {
+      await deliverAcademicSafetyEmail(notification.id);
     } else if (key.startsWith("CONTRIBUTIONS:")) {
       await deliverContributionsEmail(notification.id);
     } else if (key.startsWith("LECTURER_VERIFICATION_")) {
@@ -192,7 +197,7 @@ async function main() {
       const recoveryStartedAt = new Date();
       let cursor: string | undefined;
       for (;;) {
-        const rows = await db.notification.findMany({ where: { createdAt: { lte: recoveryStartedAt }, userId: { not: null }, AND: [{ OR: [{ eventKey: { startsWith: "ORCID_RECOVERY_" } }, ...reviewNotificationRecoveryConditions, { eventKey: { startsWith: "MENTORSHIP_" } }, { eventKey: { startsWith: "PROJECT_INVITATION_" } }, { eventKey: { startsWith: "LECTURER_VERIFICATION_" } }, { eventKey: { startsWith: "WORKSPACE:" } }, { eventKey: { startsWith: "CONTRIBUTIONS:" } }] }, { OR: [{ dispatchedAt: null }, { emailStatus: "PENDING" }, { pushSentAt: null }] }] }, take: 100, orderBy: [{ createdAt: "asc" }, { id: "asc" }], ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) });
+        const rows = await db.notification.findMany({ where: { createdAt: { lte: recoveryStartedAt }, userId: { not: null }, AND: [{ OR: [{ eventKey: { startsWith: "ACADEMIC_SAFETY:" } }, ...reviewNotificationRecoveryConditions, { eventKey: { startsWith: "MENTORSHIP_" } }, { eventKey: { startsWith: "PROJECT_INVITATION_" } }, { eventKey: { startsWith: "LECTURER_VERIFICATION_" } }, { eventKey: { startsWith: "WORKSPACE:" } }, { eventKey: { startsWith: "CONTRIBUTIONS:" } }] }, { OR: [{ dispatchedAt: null }, { emailStatus: "PENDING" }, { pushSentAt: null }] }] }, take: 100, orderBy: [{ createdAt: "asc" }, { id: "asc" }], ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) });
         for (const row of rows) {
           const job = await notificationQueue.getJob(publicDatabaseId(row));
           if (job && await job.isFailed()) await job.retry();

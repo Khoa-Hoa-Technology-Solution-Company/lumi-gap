@@ -10,9 +10,9 @@ export const researchCatalogService = {
     const rows = await db.researchTopic.findMany({ where: { status: "active", ...(ids?.length ? { id: { in: ids } } : { level: query.level, ...(query.parentId ? { parentTopicId: query.parentId } : {}), ...(q ? { OR: [{ topicName: { contains: query.q, mode: "insensitive" } }, { labelVi: { contains: query.q, mode: "insensitive" } }, { aliases: { has: q } }] } : {}) }) }, take: 20, orderBy: [{ paperCount: "desc" }, { topicName: "asc" }, { id: "asc" }] });
     const classification = await resolveResearchClassification({ nodeIds: rows.map(row => row.id), keywordIds: [], skillIds: [] });
     return rows.map(row => {
-      const path: string[] = [], visited = new Set([row.id]); let parent = row.parentTopicId;
-      while (parent && !visited.has(parent) && path.length < 3) { visited.add(parent); const node = classification.nodes.find(node => node.id === parent); if (!node) break; path.unshift(node.name); parent = node.parentId; }
-      return { id: row.id, name: row.topicName, labelVi: row.labelVi, context: path.join(" › "), level: row.level, source: row.openalexId ? "OPENALEX" : "LOCAL", externalId: row.openalexId, syncedAt: row.syncedAt?.toISOString(), aliases: row.aliases };
+      const path: string[] = [], pathVi: string[] = [], visited = new Set([row.id]); let parent = row.parentTopicId;
+      while (parent && !visited.has(parent) && path.length < 3) { visited.add(parent); const node = classification.nodes.find(node => node.id === parent); if (!node) break; path.unshift(node.name); pathVi.unshift(node.labelVi || node.name); parent = node.parentId; }
+      return { id: row.id, name: row.topicName, labelVi: row.labelVi, context: path.join(" › "), contextVi: pathVi.join(" › "), level: row.level, source: row.openalexId ? "OPENALEX" : "LOCAL", externalId: row.openalexId, syncedAt: row.syncedAt?.toISOString(), aliases: row.aliases };
     });
   },
 };

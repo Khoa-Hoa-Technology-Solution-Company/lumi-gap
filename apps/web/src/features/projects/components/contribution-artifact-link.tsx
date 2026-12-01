@@ -28,7 +28,7 @@ export function ContributionArtifactReference({
 }) {
   const { t } = useI18n();
   if (!link) return null;
-  if (["SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION"].includes(link.kind)) return <ResearchReviewReference projectId={projectId} link={link} />;
+  if (["SUBMISSION", "SUBMISSION_REVISION", "HUMAN_REVIEW", "SYNTHESIS", "RESEARCH_DECISION", "PROJECT_ACTIVITY", "MENTOR_FEEDBACK"].includes(link.kind)) return <ResearchReviewReference projectId={projectId} link={link} />;
   if (detail && !detail.available) {
     return (
       <span className="coord-chip coord-status-disputed" title={detail.label ?? t("Artifact unavailable or removed from project")}>
@@ -41,6 +41,6 @@ export function ContributionArtifactReference({
       {t("Related task")}
     </Link>
   ) : (
-    <WorkspaceArtifactLink projectId={projectId} link={link as Exclude<ContributionArtifactLink, { kind: "TASK" | "SUBMISSION" | "SUBMISSION_REVISION" | "HUMAN_REVIEW" | "SYNTHESIS" | "RESEARCH_DECISION" }>} />
+    <WorkspaceArtifactLink projectId={projectId} link={link as import("@trend/shared-types").WorkspaceLink} />
   );
 }

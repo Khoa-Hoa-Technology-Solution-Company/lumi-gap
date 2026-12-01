@@ -251,6 +251,7 @@ export interface PersonalContributionHistoryEvent {
 }
 
 export interface PersonalContributionRecord {
+  sourceRecord?: import("./project-contributions.js").ContributionSourceRecord;
   id: string;
   sourceRecordId: string;
   projectId: string;

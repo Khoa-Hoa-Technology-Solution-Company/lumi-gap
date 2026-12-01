@@ -1,5 +1,5 @@
 import { OrcidConflictResolution } from "@/features/academic-profile/components/orcid-conflict-resolution";
-import { orcidConflictFromError } from "@/features/academic-profile/orcid-recovery";
+import { orcidConflictFromError } from "@/features/academic-profile/orcid-conflict";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";

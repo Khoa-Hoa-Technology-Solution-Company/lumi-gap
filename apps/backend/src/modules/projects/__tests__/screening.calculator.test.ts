@@ -1,4 +1,4 @@
-import { classifyScreeningPair, automaticFullTextStage } from "../screening.calculator.js";
+import { classifyScreeningPair, automaticFullTextStage, evaluateSimpleScreening, computeTeamWorkflowGuidance } from "../screening.calculator.js";
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { balancedReviewers, cohenKappa, screeningConsensus } from "../screening.calculator.js";
@@ -63,18 +63,55 @@ describe("screening request boundaries", () => {
     for (const altered of [{ ...valid, exclusionReason: " " }, { ...valid, confirmed: false }, { ...valid, reviewerId: randomUUID() }, { ...valid, expectedRevision: 0 }]) expect(screeningSubmitSchema.safeParse(altered).success).toBe(false);
     expect(screeningActionSchema.safeParse({ expectedVersion: 1, reason: "short", confirmed: true, clientKey: randomUUID() }).success).toBe(false);
   });
-  it.each(["INCLUDE", "EXCLUDE", "UNSURE"] as const)("requires a nonblank rationale for %s, including edited submissions", decision => {
-    const field = decision === "EXCLUDE" ? "exclusionReason" : "comment";
-    const input = { ...valid, decision, expectedRevision: 2, exclusionReason: "", comment: "" };
+  it("allows INCLUDE without comment, requires exclusionReason for EXCLUDE, and requires comment for UNSURE", () => {
+    // INCLUDE: optional comment
+    expect(screeningSubmitSchema.safeParse({ ...valid, decision: "INCLUDE", exclusionReason: "", comment: "" }).success).toBe(true);
+    expect(screeningSubmitSchema.safeParse({ ...valid, decision: "INCLUDE", exclusionReason: "", comment: "  " }).success).toBe(true);
+    expect(screeningSubmitSchema.parse({ ...valid, decision: "INCLUDE", exclusionReason: "", comment: "  Matches RQ1  " }).comment).toBe("Matches RQ1");
+    // Solo auto-claim: assignmentId may be omitted in schema (enforced per reviewMode in service)
+    const { assignmentId: _omitted, ...withoutAssignment } = valid;
+    expect(screeningSubmitSchema.safeParse({ ...withoutAssignment, decision: "INCLUDE", exclusionReason: "", comment: "" }).success).toBe(true);
+
+    // EXCLUDE: exclusionReason required (>= 3 chars), comment optional
     for (const value of [undefined, "", "   ", " a "]) {
-      const result = screeningSubmitSchema.safeParse({ ...input, [field]: value });
+      const result = screeningSubmitSchema.safeParse({ ...valid, decision: "EXCLUDE", exclusionReason: value, comment: "" });
       expect(result.success).toBe(false);
-      if (!result.success) expect(result.error.issues.some(issue => issue.path[0] === field)).toBe(true);
+      if (!result.success) expect(result.error.issues.some(issue => issue.path[0] === "exclusionReason")).toBe(true);
     }
-    const parsed = screeningSubmitSchema.parse({ ...input, [field]: "  Có căn cứ từ tiêu chí nghiên cứu  " });
-    expect(parsed[field]).toBe("Có căn cứ từ tiêu chí nghiên cứu");
-    const wrongField = field === "comment" ? "exclusionReason" : "comment";
-    expect(screeningSubmitSchema.safeParse({ ...input, [wrongField]: "A rationale in the wrong field" }).success).toBe(false);
+    expect(screeningSubmitSchema.safeParse({ ...valid, decision: "EXCLUDE", exclusionReason: "Wrong population", comment: "" }).success).toBe(true);
+    expect(screeningSubmitSchema.safeParse({ ...valid, decision: "EXCLUDE", exclusionReason: "", comment: "Reason in wrong field" }).success).toBe(false);
+
+    // UNSURE: comment required (>= 3 chars)
+    for (const value of [undefined, "", "   ", " a "]) {
+      const result = screeningSubmitSchema.safeParse({ ...valid, decision: "UNSURE", exclusionReason: "", comment: value });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues.some(issue => issue.path[0] === "comment")).toBe(true);
+    }
+    expect(screeningSubmitSchema.parse({ ...valid, decision: "UNSURE", exclusionReason: "", comment: "  Need full-text check  " }).comment).toBe("Need full-text check");
+  });
+  it("supports SIMPLE + SINGLE_STAGE while keeping SYSTEMATIC_REVIEW / TWO_STAGE locked to 2 independent reviewers", () => {
+    const config = { expectedVersion: 0, requiredReviewers: 2, consensusPolicy: "UNANIMOUS", aiAssisted: false, inclusionCriteria: [], exclusionCriteria: [], researchQuestions: [], clientKey: randomUUID() };
+    expect(screeningConfigSchema.safeParse({ ...config, reviewMode: "SIMPLE", requiredReviewers: 1, screeningMode: "SINGLE_STAGE", workflowKind: "TEAM_SCREENING", blindReview: false }).success).toBe(true);
+    expect(screeningConfigSchema.safeParse({ ...config, reviewMode: "SIMPLE", requiredReviewers: 1, screeningMode: "TWO_STAGE" }).success).toBe(false);
+    expect(screeningConfigSchema.safeParse({ ...config, reviewMode: "SIMPLE", requiredReviewers: 1, workflowKind: "SYSTEMATIC_REVIEW" }).success).toBe(false);
+    expect(screeningConfigSchema.safeParse({ ...config, reviewMode: "INDEPENDENT", requiredReviewers: 2, screeningMode: "TWO_STAGE", workflowKind: "SYSTEMATIC_REVIEW" }).success).toBe(true);
+  });
+  it("evaluates SIMPLE single-reviewer rounds accurately and computes team workflow guidance", () => {
+    const simpleSettings = { reviewMode: "SIMPLE" as const, requiredReviewers: 1, screeningMode: "SINGLE_STAGE" as const, workflowVersion: 13, stages: ["TITLE_ABSTRACT" as const] };
+    expect(evaluateSimpleScreening(simpleSettings, "TITLE_ABSTRACT", [])).toBe("WAITING_REVIEWS");
+    expect(evaluateSimpleScreening(simpleSettings, "TITLE_ABSTRACT", [{ reviewerId: "u1", roundId: "r1", decision: "INCLUDE", exclusionReason: "" }])).toBe("FINAL_INCLUDED");
+    expect(evaluateSimpleScreening(simpleSettings, "TITLE_ABSTRACT", [{ reviewerId: "u1", roundId: "r1", decision: "EXCLUDE", exclusionReason: "Out of scope" }])).toBe("EXCLUDED");
+    expect(evaluateSimpleScreening(simpleSettings, "TITLE_ABSTRACT", [{ reviewerId: "u1", roundId: "r1", decision: "EXCLUDE", exclusionReason: "" }])).toBe("NEEDS_CLARIFICATION");
+    expect(evaluateSimpleScreening(simpleSettings, "FULL_TEXT", [{ reviewerId: "u1", roundId: "r1", decision: "INCLUDE", exclusionReason: "", fullTextReference: "" }])).toBe("NEEDS_CLARIFICATION");
+    expect(evaluateSimpleScreening(simpleSettings, "FULL_TEXT", [{ reviewerId: "u1", roundId: "r1", decision: "INCLUDE", exclusionReason: "", fullTextReference: "Project PDF #abc12345" }])).toBe("FINAL_INCLUDED");
+    expect(evaluateSimpleScreening(simpleSettings, "TITLE_ABSTRACT", [{ reviewerId: "u1", roundId: "r1", decision: "UNSURE", exclusionReason: "" }])).toBe("NEEDS_CLARIFICATION");
+
+    expect(computeTeamWorkflowGuidance({ reviewMode: "INDEPENDENT", requiredReviewers: 2, screeningMode: "SINGLE_STAGE", workflowKind: "TEAM_SCREENING", version: 1 }, 1))
+      .toEqual({ eligibleReviewerCount: 1, recommendedReviewMode: "SIMPLE", mismatchKind: "SOLO_WITH_TWO_REVIEWER_SETTINGS" });
+    expect(computeTeamWorkflowGuidance({ reviewMode: "SIMPLE", requiredReviewers: 1, screeningMode: "SINGLE_STAGE", workflowKind: "TEAM_SCREENING", version: 1 }, 2))
+      .toEqual({ eligibleReviewerCount: 2, recommendedReviewMode: "INDEPENDENT", mismatchKind: "TEAM_WITH_SIMPLE_SETTINGS" });
+    expect(computeTeamWorkflowGuidance({ reviewMode: "INDEPENDENT", requiredReviewers: 2, screeningMode: "TWO_STAGE", workflowKind: "SYSTEMATIC_REVIEW", version: 1 }, 1))
+      .toEqual({ eligibleReviewerCount: 1, recommendedReviewMode: "INDEPENDENT", mismatchKind: "SYSTEMATIC_NEEDS_TWO_REVIEWERS" });
   });
   it("rejects duplicate assignment ids and unsupported policies/counts", () => {
     const id = randomUUID();

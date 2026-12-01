@@ -111,12 +111,36 @@ export const projectPaperAnalysisService = {
       projectFiles: metadata.projectFiles,
     });
 
+    const rawAnalysis = paper.aiAnalysis as (PaperAiAnalysis & { sourceKind?: string }) | null;
+    const rawSourceKind = knowledge.sourceKind ?? rawAnalysis?.sourceKind ?? null;
+    const normalizedKind = typeof rawSourceKind === "string" ? rawSourceKind.trim().toLowerCase() : "";
+    const isPdfIndexed =
+      knowledge.status === "ready" &&
+      ["uploaded_pdf", "open_access_pdf", "pdf"].includes(normalizedKind);
+    const analysisSourceScope: "abstract" | "full_text" | "unknown" = isPdfIndexed
+      ? "full_text"
+      : ["abstract", "title_abstract"].includes(normalizedKind)
+        ? "abstract"
+        : ["uploaded_pdf", "open_access_pdf", "pdf"].includes(normalizedKind)
+          ? "full_text"
+          : "unknown";
+
     return {
       paperId: paper.id,
       title: paper.title,
       screeningStatus: link.screeningStatus as ProjectScreeningStatus,
       analysis: paper.aiAnalysis as unknown as PaperAiAnalysis | null,
       knowledge,
+      analysisProvenance: {
+        analysisSourceScope,
+        indexedSourceKind: rawSourceKind,
+        knowledgeStatus: knowledge.status,
+        pdfAvailable: ftState.fullTextAvailable,
+        pdfIndexed: isPdfIndexed,
+        bibliographicKind: paper.paperKind ?? null,
+        studyTypeClassified: false,
+        findingsOriginNote: "UNCLASSIFIED_SOURCE_STATEMENTS",
+      },
       authors: metadata.authors,
       publicationYear: paper.publicationYear || null,
       journalName: paper.journalName ?? null,

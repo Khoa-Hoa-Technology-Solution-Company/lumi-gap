@@ -8,7 +8,8 @@ import type { IProject } from "@trend/shared-types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProjectTeamSettings } from "../components/project-team-settings";
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), retry: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), retry: vi.fn(), catalog: vi.fn() }));
+vi.mock("@/services/api-client", () => ({ api: { get: (...args: unknown[]) => mocks.catalog(...args) } }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string) => key }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "owner" } }) }));
 vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOptions: async () => ({ researchAreas: ["Education", "Computer Science", "Biology", "Medicine"] }) } }));
@@ -39,8 +40,27 @@ const submit = async (selector = "form") => act(async () => container.querySelec
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.resetAllMocks();
   mocks.update.mockImplementation(async patch => ({ ...project, ...patch, version: 4 }));
+  mocks.catalog.mockResolvedValue({ data: { data: [] } });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+});
+
+it("keeps only explicit taxonomy selections when editing a classification with resolved parents", async () => {
+  const topic = "00000000-0000-4000-8000-000000000001", parent = "00000000-0000-4000-8000-000000000002", extra = "00000000-0000-4000-8000-000000000003";
+  mocks.catalog.mockResolvedValue({ data: { data: [{ id: extra, name: "Another field", context: "Domain", source: "OPENALEX" }] } });
+  const classification = { nodeIds: [topic], keywordIds: [], skillIds: [], vocabularyVersion: "test", nodes: [{ id: topic, name: "Topic", level: "topic", parentId: parent }, { id: parent, name: "Parent", level: "field", parentId: null }], keywords: [] } as unknown as NonNullable<IProject["researchClassification"]>;
+  await render({ ...project, researchClassification: classification });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  const option = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Another field"))!;
+  await act(async () => option.click()); await submit();
+  expect(mocks.update).toHaveBeenCalledWith({ expectedVersion: 3, researchClassification: { nodeIds: [topic, extra], keywordIds: [], skillIds: [] } });
+});
+
+it("requires a primary area when removing the last selection without clearing saved data", async () => {
+  await render({ ...project, researchAreas: ["Computer Science"] });
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Remove Computer Science"]')!.click());
+  await submit(); expect(mocks.update).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Select one primary research area");
 });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); vi.unstubAllGlobals(); });
 

@@ -256,7 +256,7 @@ describe("shared academic profile presentation and editing", () => {
     await click("Discard changes");
     expect(mocks.close).toHaveBeenCalledTimes(1);
   });
-  it("gives a student an email-scoped header tick and displays live ORCID authentication in the matrix", async () => {
+  it("gives a student an email-scoped header tick without a default verification matrix", async () => {
     const student = profile({
       institutionalEmailVerification: { institutionId: "fpt", institutionName: "FPT University" },
       academicIdentityLinks: [{ id: "orcid", provider: "ORCID", identifier: "0000-0002-1825-0097", profileUrl: "https://orcid.org/0000-0002-1825-0097", connectionMethod: "OAUTH", status: "CONNECTED", verificationStatus: "PROVIDER_CONNECTED", visibility: "PRIVATE", createdAt: "2026-01-01", updatedAt: "2026-01-01" }],
@@ -264,7 +264,9 @@ describe("shared academic profile presentation and editing", () => {
     await render(<AcademicProfileView profile={student} editableProfile={student} />, "/profile?tab=academic");
     const badge = container.querySelector<HTMLButtonElement>('header button[aria-label="academicIdentity.verification"]')!;
     expect(badge).not.toBeNull();
-    expect(container.textContent).toContain("profileRedesign.academic.status.ORCID_AUTHENTICATED");
+    expect(container.textContent).not.toContain("profileRedesign.academic.verificationMatrix");
+    expect(container.querySelector("details[open]")).toBeNull();
+    expect(container.textContent).toContain("identity.email.verified");
     await act(async () => badge.click());
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("academicIdentity.scope.email");
@@ -385,7 +387,7 @@ describe("shared academic profile presentation and editing", () => {
 
   it("preserves legacy deep links (?tab=affiliation, ?tab=identities) by mapping to Academic Profile tab", async () => {
     await render(<ProfilePage />, "/profile?tab=affiliation&from=directory");
-    expect(container.textContent).toContain("Optional affiliation verification");
+    expect(container.textContent).toContain("identity.profile.education");
     expect(container.textContent).toContain("ORCID");
     expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("profileRedesign.tab.academic");
   });
@@ -411,6 +413,15 @@ describe("shared academic profile presentation and editing", () => {
     expect(container.textContent).not.toContain("profileRedesign.collab.privacyCardTitle");
     expect(container.textContent).not.toContain("Verify your Lecturer status");
     expect(container.textContent).not.toContain("Open for assigned academic reviews");
+    expect(container.querySelector('header a[href="/settings/verification/lecturer"]')).toBeNull();
+  });
+
+  it("shows the mentor application entry on an unverified Demo Lecturer's overview", async () => {
+    const own = profile({ displayName: "TS. Phạm Bảo Ngọc (Demo)", academicRole: "LECTURER" });
+    await render(<AcademicProfileView profile={own} editableProfile={own} />);
+    const apply = container.querySelector('header a[href="/settings/verification/lecturer"]');
+    expect(apply?.textContent).toContain("identity.mentor.apply");
+    expect(container.querySelector('header a[href="/mentor-workspace"]')).toBeNull();
   });
 
   it.each([

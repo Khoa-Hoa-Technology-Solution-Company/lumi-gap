@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   institution: { findMany: vi.fn() },
   userCapability: { findMany: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() },
   transaction: vi.fn(),
-  audit: vi.fn(),
+  audit: vi.fn(), mailbox: vi.fn(),
 }));
 
 vi.mock("../../../infrastructure/database/prisma.js", () => ({
@@ -23,6 +23,8 @@ vi.mock("../../../infrastructure/database/prisma.js", () => ({
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: mocks.audit } }));
 vi.mock("../../identity/participant-scope.service.js", () => ({ participantScopeForUser: vi.fn().mockResolvedValue("PENDING") }));
 
+vi.mock("../../identity/email-ownership.service.js", () => ({ mailboxPolicyForUser: mocks.mailbox }));
+
 import { capabilityService } from "../capability.service.js";
 import { participantScopeForUser } from "../../identity/participant-scope.service.js";
 
@@ -33,6 +35,7 @@ describe("capabilityService open platform and stale authorization", () => {
   const activeUser = { id: USER_ID, isActive: true, emailVerifiedAt: new Date(), accountStatus: "ACTIVE", systemRole: "USER" };
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.mailbox.mockResolvedValue({ primaryTrusted: true });
     mocks.user.findUnique.mockResolvedValue(activeUser);
     mocks.academicProfile.findUnique.mockResolvedValue({ academicRole: "LECTURER", roleVerificationStatus: "SELF_DECLARED", positionStatus: "NOT_SUBMITTED" });
     mocks.affiliation.findFirst.mockResolvedValue(null);

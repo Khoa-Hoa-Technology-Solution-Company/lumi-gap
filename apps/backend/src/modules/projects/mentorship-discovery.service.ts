@@ -7,6 +7,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { env } from "../../config/env.js";
 import { mentorshipPolicy } from "./mentorship-positions.js";
+import { trustedPrimaryMailboxWhere } from "../identity/email-ownership.service.js";
 import { pageMeta, mentorshipPreview, mentorshipTeamCounts, type AcademicSearch } from "./project-mentorship.service.js";
 import { parseMentorshipProfile } from "./mentorship-two-way.js";
 import { analyzeResearchNeedsDeterministic, buildAuthorizedNeedsContext } from "./research-needs-analysis.service.js";
@@ -38,6 +39,8 @@ function readSupportMeta(raw: unknown) {
   return { types, preferredTopics, preferredTopicIds, preferredRoles, expectedFrequency, expectedDuration, communicationMode, maxActiveProjects };
 }
 
+export const HYBRID_RERANK_POOL_LIMIT = 120;
+
 export const mentorshipDiscoveryService = {
   async mentors(project: Project | null, owner: User, query: AcademicSearch) {
     const configured = project ? [...project.mentorshipResearchAreas, ...project.mentorshipExpertise, ...project.mentorshipMethodologies] : [];
@@ -62,6 +65,12 @@ export const mentorshipDiscoveryService = {
     const projectExclusions = project ? Prisma.sql`
         AND NOT EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=${project.id}::uuid AND pm.user_id=u.id AND pm.status='ACTIVE')
         AND NOT EXISTS(SELECT 1 FROM mentorship_requests r WHERE r.project_id=${project.id}::uuid AND r.mentor_user_id=u.id AND r.status IN ('DECLINED','CANCELLED','CANCELED_BY_PROJECT') AND r.responded_at>${cooldownSince})` : Prisma.sql``;
+    const hasProjectRelationExpr = project
+      ? Prisma.sql`(
+          EXISTS(SELECT 1 FROM mentor_relationships mr_cur WHERE mr_cur.project_id=${project.id}::uuid AND mr_cur.mentor_user_id=u.id AND mr_cur.status='ACTIVE')
+          OR EXISTS(SELECT 1 FROM mentorship_requests r_cur WHERE r_cur.project_id=${project.id}::uuid AND r_cur.mentor_user_id=u.id AND r_cur.status='PENDING' AND (r_cur.expires_at IS NULL OR r_cur.expires_at>NOW()))
+        )`
+      : Prisma.sql`FALSE`;
     const emailFilter = exactEmail ? Prisma.sql`AND (LOWER(u.email)=${exactEmail} OR EXISTS(SELECT 1 FROM user_emails ue WHERE ue.user_id=u.id AND ue.normalized_email=${exactEmail} AND ue.verified_at IS NOT NULL))` : Prisma.sql``;
     // Only visible fields participate in filtering/matching (plus exact verified email lookup without exposing emails in results).
     const candidates = Prisma.sql`SELECT u.id, COALESCE(u.legacy_mongo_id,u.id::text) AS public_id, u.full_name, u.avatar_url, u.institution,
@@ -73,15 +82,32 @@ export const mentorshipDiscoveryService = {
       CASE WHEN COALESCE(p.privacy_settings->>'expertise','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN p.skills ELSE ARRAY[]::text[] END AS skills,
       CASE WHEN COALESCE(p.privacy_settings->>'expertise','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(p.privacy_settings->'researchMethods')='array' THEN p.privacy_settings->'researchMethods' ELSE '[]'::jsonb END)) ELSE ARRAY[]::text[] END AS methods,
       CASE WHEN COALESCE(p.privacy_settings->>'expertise','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN p.research_keywords || ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(p.support_availability->'preferredTopics')='array' THEN p.support_availability->'preferredTopics' ELSE '[]'::jsonb END)) ELSE ARRAY[]::text[] END AS keywords,
-      CASE WHEN COALESCE(p.privacy_settings->>'researchInterests','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN u.research_interests ELSE ARRAY[]::text[] END AS interests
+      CASE WHEN COALESCE(p.privacy_settings->>'researchInterests','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN u.research_interests ELSE ARRAY[]::text[] END AS interests,
+      (
+        SELECT COUNT(DISTINCT mr_live.project_id)::int
+        FROM mentor_relationships mr_live
+        JOIN projects pr_live ON pr_live.id = mr_live.project_id AND pr_live.deleted_at IS NULL
+        WHERE mr_live.mentor_user_id = u.id AND mr_live.status = 'ACTIVE'
+      ) AS active_project_count,
+      CASE
+        WHEN jsonb_typeof(p.support_availability->'maxActiveProjects') = 'number'
+          AND (p.support_availability->>'maxActiveProjects') ~ '^[1-9][0-9]*$'
+        THEN (p.support_availability->>'maxActiveProjects')::int
+        ELSE NULL
+      END AS max_active_projects,
+      ${hasProjectRelationExpr} AS has_project_relation
       FROM users u JOIN academic_profiles p ON p.user_id=u.id
       WHERE u.is_active AND u.account_status='ACTIVE' AND u.email_verified_at IS NOT NULL
-        AND p.academic_role='LECTURER' AND p.role_verification_status='VERIFIED' AND p.position_status='VERIFIED'
+        AND p.academic_restriction_case_id IS NULL AND p.academic_role='LECTURER' AND p.role_verification_status='VERIFIED' AND p.position_status='VERIFIED'
+        AND ${trustedPrimaryMailboxWhere()}
         AND p.profile_visibility IN ('PUBLIC','MEMBERS_ONLY') AND p.show_in_researcher_search AND p.allow_collaboration_requests
         AND p.support_availability->>'enabled'='true' AND u.id<>${owner.id}::uuid
         ${emailFilter}
         ${projectExclusions}`;
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    if (query.availability === "accepting") {
+      conditions.push(Prisma.sql`(max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation`);
+    }
     if (query.q && !exactEmail) conditions.push(Prisma.sql`(full_name ILIKE ${pattern(query.q)} OR institution ILIKE ${pattern(query.q)} OR position_title ILIKE ${pattern(query.q)} OR EXISTS(SELECT 1 FROM unnest(areas||interests||specializations||skills||methods||keywords) t WHERE t ILIKE ${pattern(query.q)}) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'name' ILIKE ${pattern(query.q)}))`);
     if (query.institution) conditions.push(Prisma.sql`institution ILIKE ${pattern(query.institution)}`);
     if (query.position) conditions.push(Prisma.sql`position_title ILIKE ${pattern(query.position)}`);
@@ -90,42 +116,73 @@ export const mentorshipDiscoveryService = {
     if (query.technology) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(skills) t WHERE ${skillKey}=${normalizeTechnicalSkill(query.technology)}) OR COALESCE(classification->'skillIds','[]'::jsonb) ? ${normalizeTechnicalSkill(query.technology)})`);
     if (query.interest) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(interests) t WHERE LOWER(t)=LOWER(${query.interest})) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'=${"topic"} AND (LOWER(node->>'name')=LOWER(${query.interest}) OR node->>'id'=${query.interest})))`);
     const filtered = Prisma.sql`WITH visible AS (${candidates}) SELECT * FROM visible WHERE ${Prisma.join(conditions, " AND ")}`;
-    type Row = { id: string; public_id: string; full_name: string; avatar_url: string | null; institution: string | null; position_title: string | null; areas: string[]; interests: string[]; specializations: string[]; skills: string[]; methods: string[]; keywords: string[]; classification: unknown; support: unknown };
+    type Row = {
+      id: string;
+      public_id: string;
+      full_name: string;
+      avatar_url: string | null;
+      institution: string | null;
+      position_title: string | null;
+      areas: string[];
+      interests: string[];
+      specializations: string[];
+      skills: string[];
+      methods: string[];
+      keywords: string[];
+      classification: unknown;
+      support: unknown;
+      active_project_count: number;
+      max_active_projects: number | null;
+      has_project_relation: boolean;
+    };
 
-    const totalPoolLimit = project ? Math.min(120, Math.max(meta.page * meta.pageSize, 60)) : meta.pageSize;
-    const sqlOffset = project ? 0 : (meta.page - 1) * meta.pageSize;
+    const orderByClause = Prisma.sql`ORDER BY
+      CASE WHEN (max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation THEN 0 ELSE 1 END ASC,
+      LEAST(3, (SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='topic' AND node->>'id'=ANY(${termsArray(wantedNodeIds("topic"))}))) DESC,
+      LEAST(3, ((SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='subfield' AND node->>'id'=ANY(${termsArray(wantedNodeIds("subfield"))})) + (SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(specializations) t WHERE LOWER(t)=ANY(${termsArray(wanted)})))) DESC,
+      LEAST(3, ((SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='field' AND node->>'id'=ANY(${termsArray(wantedNodeIds("field"))})) + (SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(areas) t WHERE LOWER(t)=ANY(${termsArray(wanted)})))) DESC,
+      LEAST(3, (SELECT COUNT(DISTINCT LOWER(m)) FROM unnest(methods) m WHERE LOWER(m)=ANY(${termsArray(wantedMethods)}))) DESC,
+      LEAST(3, (SELECT COUNT(DISTINCT skill) FROM (SELECT ${skillKey} AS skill FROM unnest(skills) t UNION SELECT jsonb_array_elements_text(COALESCE(classification->'skillIds','[]'::jsonb))) matched WHERE skill=ANY(${termsArray(wantedSkills)}))) DESC,
+      LEAST(3, ((SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(interests||keywords) t WHERE LOWER(t)=ANY(${termsArray(wanted)})) + (SELECT COUNT(DISTINCT keyword_id) FROM jsonb_array_elements_text(COALESCE(classification->'keywordIds','[]'::jsonb)) keyword_id WHERE keyword_id=ANY(${termsArray(classification?.keywordIds ?? [])})))) DESC,
+      LEAST(3, (SELECT COUNT(DISTINCT supervised) FROM jsonb_array_elements_text(COALESCE(support->'preferredTopicIds','[]'::jsonb)) supervised WHERE supervised=ANY(${termsArray(wantedNodeIds("topic"))}))) DESC,
+      LEAST(3, (SELECT COUNT(DISTINCT LOWER(support_type)) FROM jsonb_array_elements_text(COALESCE(support->'types','[]'::jsonb)) support_type WHERE LOWER(support_type)=ANY(${termsArray((project?.mentorshipSupportTypes ?? []).map(type => type.toLowerCase()))}))) DESC,
+      LOWER(full_name) ASC, id ASC`;
 
-    // Bounded relevance retrieval before hybrid need-level reranking and pagination.
-    const [count, poolRows] = await db.$transaction([
-      db.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`SELECT COUNT(*) AS total FROM (${filtered}) result`),
-      db.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM (${filtered}) result ORDER BY
-        LEAST(3, (SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='topic' AND node->>'id'=ANY(${termsArray(wantedNodeIds("topic"))}))) DESC,
-        LEAST(3, ((SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='subfield' AND node->>'id'=ANY(${termsArray(wantedNodeIds("subfield"))})) + (SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(specializations) t WHERE LOWER(t)=ANY(${termsArray(wanted)})))) DESC,
-        LEAST(3, ((SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='field' AND node->>'id'=ANY(${termsArray(wantedNodeIds("field"))})) + (SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(areas) t WHERE LOWER(t)=ANY(${termsArray(wanted)})))) DESC,
-        LEAST(3, (SELECT COUNT(DISTINCT LOWER(m)) FROM unnest(methods) m WHERE LOWER(m)=ANY(${termsArray(wantedMethods)}))) DESC,
-        LEAST(3, (SELECT COUNT(DISTINCT skill) FROM (SELECT ${skillKey} AS skill FROM unnest(skills) t UNION SELECT jsonb_array_elements_text(COALESCE(classification->'skillIds','[]'::jsonb))) matched WHERE skill=ANY(${termsArray(wantedSkills)}))) DESC,
-        LEAST(3, ((SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(interests||keywords) t WHERE LOWER(t)=ANY(${termsArray(wanted)})) + (SELECT COUNT(DISTINCT keyword_id) FROM jsonb_array_elements_text(COALESCE(classification->'keywordIds','[]'::jsonb)) keyword_id WHERE keyword_id=ANY(${termsArray(classification?.keywordIds ?? [])})))) DESC,
-        LEAST(3, (SELECT COUNT(DISTINCT supervised) FROM jsonb_array_elements_text(COALESCE(support->'preferredTopicIds','[]'::jsonb)) supervised WHERE supervised=ANY(${termsArray(wantedNodeIds("topic"))}))) DESC,
-        LEAST(3, (SELECT COUNT(DISTINCT LOWER(support_type)) FROM jsonb_array_elements_text(COALESCE(support->'types','[]'::jsonb)) support_type WHERE LOWER(support_type)=ANY(${termsArray((project?.mentorshipSupportTypes ?? []).map(type => type.toLowerCase()))}))) DESC,
-        LOWER(full_name) ASC, id ASC LIMIT ${totalPoolLimit} OFFSET ${sqlOffset}`),
-    ], { isolationLevel: "RepeatableRead" });
+    const offset = (meta.page - 1) * meta.pageSize;
+    const pageEnd = offset + meta.pageSize;
+    const needHeadPool = Boolean(project && offset < HYBRID_RERANK_POOL_LIMIT);
+    const needTailSlice = !project || pageEnd > HYBRID_RERANK_POOL_LIMIT;
+    const tailOffset = project ? Math.max(offset, HYBRID_RERANK_POOL_LIMIT) : offset;
+    const tailLimit = project
+      ? (offset >= HYBRID_RERANK_POOL_LIMIT ? meta.pageSize : Math.max(0, pageEnd - HYBRID_RERANK_POOL_LIMIT))
+      : meta.pageSize;
 
-    const candidateIds = poolRows.map(r => r.id);
-    const [pending, active, liveActiveCountsRows, completedCountsRows, publicationsByLecturer] = candidateIds.length
+    // Fixed bounded top-120 rerank window + deterministic SQL tail pagination inside one RepeatableRead snapshot.
+    const { totalCount, headRows, tailRows } = await db.$transaction(async tx => {
+      const countRows = await tx.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`SELECT COUNT(*) AS total FROM (${filtered}) result`);
+      const total = Number(countRows[0]?.total ?? 0);
+      if (total === 0 || offset >= total) {
+        return { totalCount: total, headRows: [] as Row[], tailRows: [] as Row[] };
+      }
+      const fetchedHead = needHeadPool
+        ? await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM (${filtered}) result ${orderByClause} LIMIT ${HYBRID_RERANK_POOL_LIMIT} OFFSET 0`)
+        : [];
+      const fetchedTail = needTailSlice && tailLimit > 0 && tailOffset < total
+        ? await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM (${filtered}) result ${orderByClause} LIMIT ${tailLimit} OFFSET ${tailOffset}`)
+        : [];
+      return { totalCount: total, headRows: fetchedHead, tailRows: fetchedTail };
+    }, { isolationLevel: "RepeatableRead" });
+
+    const allRows = [...headRows, ...tailRows];
+    const candidateIds = allRows.map(r => r.id);
+    const [pending, active, completedCountsRows, publicationsByLecturer] = candidateIds.length
       ? await Promise.all([
           project
             ? db.mentorshipRequest.findMany({ where: { projectId: project.id, mentorUserId: { in: candidateIds }, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, select: { id: true, mentorUserId: true, direction: true } })
             : Promise.resolve([]),
           project
-            ? db.mentorRelationship.findMany({ where: { projectId: project.id, mentorUserId: { in: candidateIds }, status: "ACTIVE" }, select: { mentorUserId: true, sourceRequestId: true } })
+            ? db.mentorRelationship.findMany({ where: { projectId: project.id, status: "ACTIVE" }, select: { mentorUserId: true, sourceRequestId: true } })
             : Promise.resolve([]),
-          db.$queryRaw<Array<{ mentor_user_id: string; cnt: number }>>(Prisma.sql`
-            SELECT mr.mentor_user_id::text, COUNT(DISTINCT mr.project_id)::int AS cnt
-            FROM mentor_relationships mr
-            JOIN projects pr ON pr.id = mr.project_id AND pr.deleted_at IS NULL
-            WHERE mr.mentor_user_id = ANY(${candidateIds}::uuid[]) AND mr.status = 'ACTIVE'
-            GROUP BY mr.mentor_user_id
-          `),
           db.$queryRaw<Array<{ mentor_user_id: string; cnt: number }>>(Prisma.sql`
             SELECT mr.mentor_user_id::text, COUNT(*)::int AS cnt
             FROM mentor_relationships mr
@@ -136,9 +193,8 @@ export const mentorshipDiscoveryService = {
             ? batchLoadLecturerPublications(candidateIds, { includeEmbeddings: true, maxPapersPerLecturer: 10 })
             : Promise.resolve(new Map<string, CandidatePublicationInput[]>()),
         ])
-      : [[], [], [], [], new Map<string, CandidatePublicationInput[]>()];
+      : [[], [], [], new Map<string, CandidatePublicationInput[]>()];
 
-    const activeCountByLecturer = new Map(liveActiveCountsRows.map(r => [r.mentor_user_id, r.cnt]));
     const completedCountByLecturer = new Map(completedCountsRows.map(r => [r.mentor_user_id, r.cnt]));
 
     // Build project-level research needs & optional compatible semantic query embedding
@@ -147,7 +203,7 @@ export const mentorshipDiscoveryService = {
     let projectQueryEmbedding: number[] | null = null;
     let coveredNeedIdsByActiveMentors: string[] = [];
 
-    if (project) {
+    if (project && candidateIds.length > 0) {
       projectRecCtx = buildAuthorizedNeedsContext(project, plan, "vi");
       const savedNeeds = projectRecCtx.profile.researchSupportNeeds ?? [];
       projectNeeds = savedNeeds.length > 0 ? savedNeeds : analyzeResearchNeedsDeterministic(projectRecCtx, { locale: "vi" });
@@ -170,12 +226,12 @@ export const mentorshipDiscoveryService = {
       }
     }
 
-    const enriched = poolRows.map(r => {
+    const enrichRow = (r: Row) => {
       const supportMeta = readSupportMeta(r.support);
       const pendingMatch = pending.find(p => p.mentorUserId === r.id);
       const activeMatch = active.some(a => a.mentorUserId === r.id);
-      const activeProjectCount = activeCountByLecturer.get(r.id) ?? 0;
-      const maxActiveProjects = supportMeta.maxActiveProjects;
+      const activeProjectCount = Number(r.active_project_count ?? 0);
+      const maxActiveProjects = r.max_active_projects ?? supportMeta.maxActiveProjects;
       const remainingSlots = maxActiveProjects !== null ? Math.max(0, maxActiveProjects - activeProjectCount) : null;
       const capacityReached = maxActiveProjects !== null && activeProjectCount >= maxActiveProjects;
       const candidateClassification = readResearchClassification(r.classification);
@@ -279,11 +335,14 @@ export const mentorshipDiscoveryService = {
           sameInstitution: Boolean(owner.institution && r.institution?.toLowerCase() === owner.institution.toLowerCase()),
         },
       };
-    });
+    };
+
+    const headEnriched = headRows.map(enrichRow);
+    const tailEnriched = tailRows.map(enrichRow);
 
     const tierRank = (t?: string) => (t === "RECOMMENDED" ? 0 : t === "EXPLORE" ? 1 : 2);
-    if (project) {
-      enriched.sort((a, b) => {
+    if (project && headEnriched.length > 1) {
+      headEnriched.sort((a, b) => {
         const invA = a.scored?.recommendation.eligibility.canInvite ? 0 : 1;
         const invB = b.scored?.recommendation.eligibility.canInvite ? 0 : 1;
         if (invA !== invB) return invA - invB;
@@ -296,17 +355,10 @@ export const mentorshipDiscoveryService = {
       });
     }
 
-    const filteredEnriched = query.availability === "accepting"
-      ? enriched.filter(entry => !entry.dto.capacityReached && entry.scored?.recommendation.eligibility.canInvite !== false)
-      : enriched;
-
-    const sliced = project
-      ? filteredEnriched.slice((meta.page - 1) * meta.pageSize, meta.page * meta.pageSize)
-      : filteredEnriched;
-
-    const totalCount = query.availability === "accepting"
-      ? filteredEnriched.length
-      : Number(count[0]?.total ?? 0);
+    const headSlice = project && needHeadPool
+      ? headEnriched.slice(offset, Math.min(pageEnd, HYBRID_RERANK_POOL_LIMIT))
+      : [];
+    const sliced = project ? [...headSlice, ...tailEnriched] : tailEnriched;
 
     return {
       items: sliced.map(entry => entry.dto),

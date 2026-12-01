@@ -882,7 +882,7 @@ describe("Mentor Decision Workspace UI", () => {
     expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
   });
 
-  it.each([401, 403, 404])("does not expose cached assessment details after a %s evidence response", async status => {
+  it.each([401, 403, 404, 409])("does not expose cached assessment details after a %s evidence response", async status => {
     const mentor = buildRichMentor();
     mocks.mentorEvidence.mockRejectedValue({ response: { status } });
     act(() => root.render(<QueryClientProvider client={qc}><MemoryRouter><MentorMatchEvidenceDialog projectId="proj-test" mentor={mentor} canInvite onInvite={vi.fn()} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>));
@@ -892,6 +892,93 @@ describe("Mentor Decision Workspace UI", () => {
     expect(document.querySelector('.mentor-assessment-side')).toBeNull();
     expect(document.body.textContent).not.toContain("Phân tích tài liệu khoa học bằng LLM");
     expect([...document.querySelectorAll('button')].some(button => button.textContent === "Mời giảng viên hướng dẫn")).toBe(false);
+  });
+
+  it("treats availability='accepting' as clean default in MentorDiscoveryToolbar and toggles to/from 'all'", async () => {
+    const onChangeFilter = vi.fn();
+    act(() => {
+      root.render(
+        <MentorDiscoveryToolbar
+          projectId="proj-test"
+          filters={{ availability: "accepting" }}
+          showAdvanced={false}
+          onToggleAdvanced={vi.fn()}
+          onChangeFilter={onChangeFilter}
+          onClearFilters={vi.fn()}
+          projectAreas={[]}
+          otherAreas={[]}
+          knownFacets={{ interests: [], institutions: [], positions: [] }}
+        />,
+      );
+    });
+    await flush();
+    expect(container.querySelector(".mentor-toolbar-active")).toBeNull();
+    const toggleBtn = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Đang nhận nhóm"))!;
+    expect(toggleBtn.getAttribute("aria-pressed")).toBe("true");
+    act(() => toggleBtn.click());
+    expect(onChangeFilter).toHaveBeenCalledWith("availability", "all");
+
+    act(() => {
+      root.render(
+        <MentorDiscoveryToolbar
+          projectId="proj-test"
+          filters={{ availability: "all" }}
+          showAdvanced={false}
+          onToggleAdvanced={vi.fn()}
+          onChangeFilter={onChangeFilter}
+          onClearFilters={vi.fn()}
+          projectAreas={[]}
+          otherAreas={[]}
+          knownFacets={{ interests: [], institutions: [], positions: [] }}
+        />,
+      );
+    });
+    await flush();
+    expect(container.textContent).toContain("Tất cả đủ điều kiện");
+    const chipRemove = container.querySelector('button[aria-label="Remove filter: Tất cả cố vấn đủ điều kiện"]') as HTMLButtonElement | null;
+    expect(chipRemove).toBeTruthy();
+    act(() => chipRemove?.click());
+    expect(onChangeFilter).toHaveBeenCalledWith("availability", "accepting");
+  });
+
+  it("keeps MentorCandidateCard availability pill and disabled CTA consistent for pending, active, and not-accepting mentors", async () => {
+    for (const [state, expectedLabel] of [
+      ["PENDING_REQUEST", "Lời mời đang chờ phản hồi"],
+      ["ACTIVE_MENTOR", "Đang hướng dẫn nhóm"],
+      ["NOT_ACCEPTING", "Tạm ngưng nhận nhóm"],
+    ] as const) {
+      const mentor = buildRichMentor(`mentor-${state}`, `TS. ${state}`);
+      mentor.recommendation!.eligibility.currentAvailability = state;
+      mentor.recommendation!.eligibility.canInvite = false;
+      if (state === "PENDING_REQUEST") mentor.mentorshipStatus = "PENDING";
+      if (state === "ACTIVE_MENTOR") mentor.mentorshipStatus = "ACTIVE";
+
+      act(() => {
+        root.render(
+          <MemoryRouter>
+            <MentorCandidateCard
+              mentor={mentor}
+              canInvite
+              disabled={false}
+              editingPreferences={false}
+              isFetching={false}
+              isAlreadySuggested={false}
+              onViewEvidence={vi.fn()}
+              onInviteOrSuggest={vi.fn()}
+              onOpenExistingRequest={vi.fn()}
+            />
+          </MemoryRouter>,
+        );
+      });
+      await flush();
+
+      const pill = container.querySelector(".mentor-availability-pill");
+      expect(pill?.classList.contains("is-full")).toBe(true);
+      expect(pill?.textContent).toContain(expectedLabel);
+      const cta = container.querySelector<HTMLButtonElement>(".mentor-card-invite-btn")!;
+      expect(cta.disabled).toBe(true);
+      expect(cta.title).toBeTruthy();
+    }
   });
 
   it("clears inline AI when project context, needs or evidence change and ignores a late response", async () => {

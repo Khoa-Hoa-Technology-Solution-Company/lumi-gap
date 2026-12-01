@@ -11,7 +11,7 @@ import { isValidOrcid } from "./dto/academic-profile.schema.js";
 import { orcidCallbackSchema } from "./dto/orcid-oauth.schema.js";
 import { orcidCache, orcidLatestKey, orcidStateDigest, orcidStateKey } from "./orcid-oauth-state.js";
 import { orcidActor, lockOrcidSession, orcidConfigurationDigest } from "./orcid-oauth-state.js";
-import { issueOrcidConflict } from "./orcid-recovery-proof.js";
+import { orcidOwnershipConflict } from "./orcid-conflict.js";
 import { cancelPendingOrcid } from "./orcid-oauth-state.js";
 import { resolveOAuthReturnOrigin } from "../auth/google-oidc.service.js";
 import { orcidImportService } from "./orcid-import.service.js";
@@ -85,7 +85,7 @@ export const orcidOauthService = {
         if ((current?.id ?? null) !== (parsed.data.identity?.id ?? null) || current && current.updatedAt.toISOString() !== parsed.data.identity?.updatedAt) throw AppError.conflict("Your academic identity changed. Please connect ORCID again.");
         if (current?.verificationStatus === "PROVIDER_CONNECTED") throw AppError.conflict("ORCID is already connected.");
         const duplicate = await tx.academicIdentityLink.findFirst({ where: { provider: "ORCID", identifier, verificationStatus: "PROVIDER_CONNECTED", userId: { not: userId } } });
-        if (duplicate) throw await issueOrcidConflict(tx, { userId, sessionId, flowDigest: orcidStateDigest(command.state), identifier, targetIdentity: current });
+        if (duplicate) throw await orcidOwnershipConflict(tx, { userId, identifier });
         const data = { identifier, profileUrl: `${env.ORCID_BASE_URL}/${identifier}`, connectionMethod: "OAUTH", status: "CONNECTED", verificationStatus: "PROVIDER_CONNECTED" };
         const row = current ? await tx.academicIdentityLink.update({ where: { id: current.id, userId, updatedAt: current.updatedAt }, data }) : await tx.academicIdentityLink.create({ data: { ...data, userId, provider: "ORCID", visibility: "PRIVATE" } });
         // Disconnect/start use this same user lock; an in-flight response cannot resurrect an unlink.
@@ -101,8 +101,7 @@ export const orcidOauthService = {
           const conflict = await getPrisma().$transaction(async tx => {
             await lockOrcidSession(tx, userId, sessionId);
             if (await orcidCache(() => redis.get(orcidLatestKey(userId))) !== orcidStateDigest(command.state)) throw invalidState();
-            const current = await tx.academicIdentityLink.findFirst({ where: { userId, provider: "ORCID" } });
-            return issueOrcidConflict(tx, { userId, sessionId, flowDigest: orcidStateDigest(command.state), identifier: authenticatedIdentifier!, targetIdentity: current });
+            return orcidOwnershipConflict(tx, { userId, identifier: authenticatedIdentifier! });
           });
           throw conflict;
         }

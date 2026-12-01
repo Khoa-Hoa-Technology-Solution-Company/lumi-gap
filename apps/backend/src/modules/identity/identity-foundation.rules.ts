@@ -35,6 +35,7 @@ export interface CapabilityIdentity {
   participantScope: ParticipantScope;
   currentHostPositionVerified?: boolean;
   positionVerified?: boolean;
+  academicRestricted?: boolean;
 }
 
 /**
@@ -46,11 +47,12 @@ export interface CapabilityIdentity {
 export function isEligibleVerifiedLecturer(
   identity: Pick<
     CapabilityIdentity,
-    "accountActive" | "emailVerified" | "academicRole" | "academicRoleVerificationStatus" | "positionVerified"
+    "accountActive" | "emailVerified" | "academicRole" | "academicRoleVerificationStatus" | "positionVerified" | "academicRestricted"
   >,
 ): boolean {
   return Boolean(
     identity.accountActive
+    && !identity.academicRestricted
     && identity.emailVerified === true
     && identity.academicRole === "LECTURER"
     && identity.academicRoleVerificationStatus === "VERIFIED"

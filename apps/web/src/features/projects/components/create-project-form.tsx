@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CreateProjectRequest, IProject, ResearchApproach } from "@trend/shared-types";
+import { normalizeResearchTerm } from "@trend/shared-types";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Check, GraduationCap, LockKeyhole, Plus, Search, ShieldCheck, User, Users, X, ArrowRight } from "lucide-react";
@@ -18,6 +19,7 @@ import { projectsApi } from "../api/projects.api";
 import { useCreateProject } from "../hooks/use-projects";
 
 import { ResearchClassificationFields } from "@/features/academic-profile/components/research-classification-fields";
+import { classificationInput } from "@/features/academic-profile/utils/research-classification";
 import { ResearchAreaSelect } from "./research-area-select";
 import {
   DEFAULT_MAX_KEYWORD_LENGTH,
@@ -138,13 +140,13 @@ function readDraft(key: string): Draft {
     if (parsed && typeof parsed === "object") {
       const value = parsed as Record<string, unknown>;
       if (value.step === undefined && typeof value.title === "string" && value.title.length <= 100 && typeof value.description === "string" && value.description.length <= 5000 && typeof value.idempotencyKey === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.idempotencyKey) && Array.isArray(value.researchAreas) && value.researchAreas.every(area => typeof area === "string" && area.length <= 120)) {
-        const legacyAreas = (value.researchAreas as string[]).map(a => a.trim()).filter(Boolean);
+        const legacyAreas = [...new Map((value.researchAreas as string[]).map(a => a.trim()).filter(Boolean).map(a => [normalizeResearchTerm(a), a])).values()];
         return {
           ...defaultDraft(),
           title: value.title,
           description: value.description,
           researchField: legacyAreas[0] ?? "",
-          additionalAreas: legacyAreas.slice(1, 3),
+          additionalAreas: legacyAreas.slice(1),
           researchApproach: ["UNDECIDED","EXPLORATORY","LITERATURE_REVIEW","EMPIRICAL"].includes(String(value.researchApproach)) ? value.researchApproach as ResearchApproach : "UNDECIDED",
           idempotencyKey: value.idempotencyKey,
           visibility: "PRIVATE",
@@ -158,7 +160,7 @@ function readDraft(key: string): Draft {
         && typeof value.description === "string" && value.description.length <= 5000
         && typeof value.keywordsInput === "string" && value.keywordsInput.length <= 500
         && (value.keywords === undefined || (Array.isArray(value.keywords) && value.keywords.length <= 10 && value.keywords.every(k => typeof k === "string" && k.length <= 80)))
-        && (value.additionalAreas === undefined || (Array.isArray(value.additionalAreas) && value.additionalAreas.length <= 2 && value.additionalAreas.every(a => typeof a === "string" && a.length <= 120)))
+        && (value.additionalAreas === undefined || (Array.isArray(value.additionalAreas) && value.additionalAreas.length <= 20 && value.additionalAreas.every(a => typeof a === "string" && a.length <= 120)))
         && typeof value.idempotencyKey === "string"
         && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.idempotencyKey)
         && (value.visibility === "PRIVATE" || value.visibility === "PUBLIC")
@@ -176,13 +178,13 @@ function readDraft(key: string): Draft {
           title: value.title,
           researchField: value.researchField,
           customField: value.customField,
-          additionalAreas: Array.isArray(value.additionalAreas) ? (value.additionalAreas as string[]) : [],
+          additionalAreas: Array.isArray(value.additionalAreas) ? [...new Map((value.additionalAreas as string[]).map(area => [normalizeResearchTerm(area), area.trim()])).values()] : [],
           description: value.description,
           keywords: Array.isArray(value.keywords) ? (value.keywords as string[]) : [],
           keywordsInput: value.keywordsInput,
           researchApproach: value.researchApproach as ResearchApproach,
           visibility: "PRIVATE",
-          ...(value.researchClassification && typeof value.researchClassification === "object" ? { researchClassification: value.researchClassification as Draft["researchClassification"] } : {}),
+          ...(value.researchClassification && typeof value.researchClassification === "object" ? { researchClassification: classificationInput(value.researchClassification as Draft["researchClassification"]) } : {}),
           teamMode: value.teamMode,
           invitedMembers: value.invitedMembers,
           mentorMode: value.mentorMode,
@@ -209,6 +211,7 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
     return initialIdea && !saved.title ? { ...saved, title: initialIdea.title.slice(0, 100), description: initialIdea.description.slice(0, 5000) } : saved;
   });
   const draftRef = useRef(draft);
+  const [classificationOpen, setClassificationOpen] = useState(() => Boolean(draft.researchClassification?.nodeIds.length || draft.researchClassification?.keywordIds.length));
   draftRef.current = draft;
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ title?: string; researchField?: string; description?: string; keywords?: string }>({});
@@ -257,6 +260,7 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
   const mentorSearch = useQuery({
     queryKey: ["project-create", "available-mentors", draft.mentorMode, resolvedField, debouncedMentorQuery],
     queryFn: () => academicSupportApi.searchMentors({
+      availability: "accepting",
       ...(debouncedMentorQuery ? { q: debouncedMentorQuery } : {}),
       ...(draft.mentorMode === "FIND" && resolvedField ? { area: resolvedField } : {}),
       pageSize: 5,
@@ -276,12 +280,20 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
     const nextErrors: typeof fieldErrors = {};
     if (!draft.title.trim()) nextErrors.title = t("Enter a project title.");
     if (!resolvedField) nextErrors.researchField = t("Select a primary research area.");
-    if (!draft.description.trim()) nextErrors.description = t("Enter a topic or research problem.");
+    if (draft.additionalAreas.filter(area => normalizeResearchTerm(area) !== normalizeResearchTerm(resolvedField)).length > 2) nextErrors.researchField = t("Select one primary research area and up to two distinct related areas.");
+    const trimmedDesc = draft.description.trim();
+    if (!trimmedDesc) {
+      nextErrors.description = t("Enter your initial research idea.");
+    } else if (/^[\s\p{P}\p{S}\p{C}]+$/u.test(trimmedDesc)) {
+      nextErrors.description = t("Enter a meaningful research idea, not only symbols or special characters.");
+    // eslint-disable-next-line no-control-regex -- Reject non-printing control codes while preserving tabs and newlines.
+    } else if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(draft.description)) {
+      nextErrors.description = t("The text contains invalid characters. Please remove them and try again.");
+    }
     if (pendingKeywordResult.error) {
       nextErrors.keywords = pendingKeywordResult.error;
-    } else if (effectiveKeywords.length === 0) {
-      nextErrors.keywords = t("Enter at least one research keyword.");
     }
+    // Keywords are optional for private projects. No error when the list is empty.
     setFieldErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -289,12 +301,19 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
   const handleContinue = () => {
     if (disabledForm) return;
     if (!validateStep1()) return;
+    // Warm up destination workspace chunks while the user reviews Step 2 so
+    // creating the project transitions smoothly without a full-page loader flash.
+    if (import.meta.env.MODE !== "test") {
+      void import("@/pages/projects/project-detail").catch(() => undefined);
+      void import("./research-literature").catch(() => undefined);
+      void import("./project-literature-workspace").catch(() => undefined);
+    }
     // Commit any pending keyword draft cleanly before advancing to Step 2.
     change({
       step: 2,
       keywords: effectiveKeywords,
       keywordsInput: "",
-      additionalAreas: draft.additionalAreas.filter(a => a.trim().toLocaleLowerCase() !== resolvedField.toLocaleLowerCase()).slice(0, 2),
+      additionalAreas: draft.additionalAreas.filter(a => normalizeResearchTerm(a) !== normalizeResearchTerm(resolvedField)),
     });
   };
 
@@ -326,11 +345,10 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
     // Research areas contain ONLY explicitly selected disciplines — never keywords.
     const areas = [
       resolvedField,
-      ...draft.additionalAreas.filter(a => a.trim().toLocaleLowerCase() !== resolvedField.toLocaleLowerCase()),
+      ...draft.additionalAreas.filter(a => normalizeResearchTerm(a) !== normalizeResearchTerm(resolvedField)),
     ]
       .map(a => a.trim())
-      .filter(Boolean)
-      .slice(0, 3);
+      .filter(Boolean);
     return {
       title: draft.title.trim(),
       description: draft.description.trim(),
@@ -369,9 +387,16 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
             projectsApi.inviteMember(project._id, inv.userId ? { userId: inv.userId } : { email: inv.email }),
           ),
         );
-        const failed = results.filter(r => r.status === "rejected").length;
-        if (failed > 0) {
-          toast.warning(t("Project created, but {{count}} invitations could not be sent. You can resend them in Team & settings.", { count: failed }));
+        const failures = results.flatMap((result, index) => {
+          if (result.status !== "rejected") return [];
+          const error = (result.reason as { response?: { data?: { error?: { code?: string; message?: string } } } })?.response?.data?.error;
+          // A replay after project creation can encounter a durable pending invitation.
+          // Acknowledge only this specific conflict; other 409s still need attention.
+          if (error?.code === "PROJECT_INVITATION_ALREADY_PENDING") return [];
+          return [`${invitesToSend[index]!.email}: ${t(error?.message || "Could not send invitation. Please try again.")}`];
+        });
+        if (failures.length > 0) {
+          toast.warning(t("Project created, but {{count}} invitations could not be sent. You can resend them in Team & settings.", { count: failures.length }), { description: failures.join("\n"), duration: 12000 });
         }
       }
       if (draft.mentorMode !== "LATER" && draft.selectedMentor) {
@@ -475,10 +500,10 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
                   aria-describedby={fieldErrors.researchField ? "project-field-error" : undefined}
                   onChange={event => {
                     const nextField = event.target.value;
-                    const normalizedNext = nextField === CUSTOM_FIELD_VALUE ? draft.customField.trim().toLocaleLowerCase() : nextField.trim().toLocaleLowerCase();
+                    const normalizedNext = normalizeResearchTerm(nextField === CUSTOM_FIELD_VALUE ? draft.customField : nextField);
                     change({
                       researchField: nextField,
-                      additionalAreas: draft.additionalAreas.filter(area => area.trim().toLocaleLowerCase() !== normalizedNext),
+                      additionalAreas: draft.additionalAreas.filter(area => normalizeResearchTerm(area) !== normalizedNext),
                     });
                     if (fieldErrors.researchField) setFieldErrors(prev => ({ ...prev, researchField: undefined }));
                   }}
@@ -500,11 +525,11 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
                         key={suggestion}
                         type="button"
                         onClick={() => {
-                          const matched = fieldOptions.find(opt => opt.toLocaleLowerCase() === suggestion.toLocaleLowerCase());
+                          const matched = fieldOptions.find(opt => normalizeResearchTerm(opt) === normalizeResearchTerm(suggestion));
                           change({
                             researchField: matched ?? CUSTOM_FIELD_VALUE,
                             customField: matched ? "" : suggestion,
-                            additionalAreas: draft.additionalAreas.filter(area => area.trim().toLocaleLowerCase() !== suggestion.toLocaleLowerCase()),
+                            additionalAreas: draft.additionalAreas.filter(area => normalizeResearchTerm(area) !== normalizeResearchTerm(suggestion)),
                           });
                           if (fieldErrors.researchField) setFieldErrors(prev => ({ ...prev, researchField: undefined }));
                         }}
@@ -540,12 +565,13 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
                 <ResearchAreaSelect
                   values={draft.additionalAreas}
                   max={2}
+                  excludedValues={[resolvedField]}
                   label="Additional research areas"
-                  options={fieldOptions.filter(area => area.toLocaleLowerCase() !== resolvedField.toLocaleLowerCase())}
+                  options={fieldOptions.filter(area => normalizeResearchTerm(area) !== normalizeResearchTerm(resolvedField))}
                   onChange={additionalAreas =>
                     change({
                       additionalAreas: additionalAreas.filter(
-                        area => area.trim().toLocaleLowerCase() !== resolvedField.toLocaleLowerCase(),
+                        area => normalizeResearchTerm(area) !== normalizeResearchTerm(resolvedField),
                       ),
                     })
                   }
@@ -556,27 +582,32 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="project-create-description" className="text-sm font-medium text-foreground">
-                  {t("Topic or research problem")} <span className="text-destructive">*</span>
-                </Label>
+                <div className="flex items-baseline justify-between gap-2">
+                  <Label htmlFor="project-create-description" className="text-sm font-medium text-foreground">
+                    {t("Initial Research Idea")} <span className="text-destructive">*</span>
+                  </Label>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+                    {draft.description.length}/2000
+                  </span>
+                </div>
                 <textarea
                   id="project-create-description"
                   name="description"
                   rows={3}
-                  maxLength={5000}
+                  maxLength={2000}
                   required
                   value={draft.description}
                   aria-invalid={Boolean(fieldErrors.description)}
-                  aria-describedby={fieldErrors.description ? "project-description-error" : undefined}
+                  aria-describedby={fieldErrors.description ? "project-description-error" : "project-description-hint"}
                   onChange={event => {
                     change({ description: event.target.value });
                     if (fieldErrors.description) setFieldErrors(prev => ({ ...prev, description: undefined }));
                   }}
-                  placeholder={t("What problem do you want to research? Which solution direction are you currently interested in?")}
+                  placeholder={t("What topic are you interested in? What problem or question do you want to explore or solve?")}
                   className="w-full rounded-2xl border border-input bg-background px-4 py-3 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
                 />
-                <p className="text-xs text-muted-foreground">
-                  {t("You do not need a complete research gap, hypothesis, or methodology yet.")}
+                <p id="project-description-hint" className="text-xs text-muted-foreground">
+                  {t("Briefly describe your idea. You do not need to identify a research gap or methodology yet.")}
                 </p>
                 {fieldErrors.description ? (
                   <p id="project-description-error" role="alert" className="text-xs text-destructive">
@@ -588,7 +619,6 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
               <KeywordTagInput
                 id="project-create-keywords"
                 label={t("Research keywords")}
-                required
                 disabled={disabledForm}
                 values={draft.keywords}
                 draftInput={draft.keywordsInput}
@@ -602,18 +632,19 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
                 }}
                 error={fieldErrors.keywords}
                 errorId="project-keywords-error"
+                hint={t("Optional. Recommend 3–6 keywords to help discover relevant literature.")}
               />
 
-              <details className="project-form-optional rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
+              <details className="project-form-optional rounded-xl border border-border/80 bg-muted/20 px-4 py-3" open={classificationOpen} onToggle={event => setClassificationOpen(event.currentTarget.open)}>
                 <summary className="cursor-pointer text-sm font-medium text-foreground">
-                  {t("Additional research classification")}
+                  {t("Academic classification (optional)")}
                 </summary>
                 <div className="pt-4">
-                  <ResearchClassificationFields
+                  {classificationOpen && <ResearchClassificationFields
                     mode="project"
                     value={draft.researchClassification}
                     onChange={researchClassification => change({ researchClassification })}
-                  />
+                  />}
                 </div>
               </details>
 
@@ -865,6 +896,9 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
                         id="project-wizard-mentor-search"
                         value={mentorSearchInput}
                         onChange={event => setMentorSearchInput(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.key === "Enter") event.preventDefault();
+                        }}
                         placeholder={t(draft.mentorMode === "FIND" ? "Search by name, field, or keyword" : "Search by lecturer name or exact email")}
                         className="h-9 rounded-full pl-8 pr-3.5 text-sm"
                       />
@@ -899,6 +933,9 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
                         <Input
                           value={draft.mentorNote ?? ""}
                           onChange={event => change({ mentorNote: event.target.value.slice(0, 1000) })}
+                          onKeyDown={event => {
+                            if (event.key === "Enter") event.preventDefault();
+                          }}
                           placeholder={t("Optional message for supervisor invitation…")}
                           className="h-8 text-xs"
                         />

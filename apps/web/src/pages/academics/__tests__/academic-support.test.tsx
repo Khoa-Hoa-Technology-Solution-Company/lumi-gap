@@ -90,22 +90,40 @@ async function mountMentorFinder(total = 13) {
 it('paginates mentor results on the server and keeps search filters across pages',async()=>{
   await mountMentorFinder();
   expect(host.querySelectorAll('.mentor-result')).toHaveLength(6);
-  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{page:1,pageSize:6});
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',page:1,pageSize:6});
   const pager=()=>host.querySelector<HTMLElement>('[aria-label="Mentor pagination"]')!;
   const next=()=>[...pager().querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='Next')!;
   await act(async()=>next().click());await tick();
-  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{page:2,pageSize:6});
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',page:2,pageSize:6});
   expect(host.querySelector('.mentor-result')?.textContent).toContain('Lecturer 7');
   const input=host.querySelector<HTMLInputElement>('[aria-label="Search available mentors"]')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'learning');input.dispatchEvent(new Event('input',{bubbles:true}));});
   await act(async()=>{await new Promise(r=>setTimeout(r,340));});await tick();
-  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{q:'learning',page:1,pageSize:6});
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',q:'learning',page:1,pageSize:6});
   await act(async()=>next().click());await tick();
-  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{q:'learning',page:2,pageSize:6});
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',q:'learning',page:2,pageSize:6});
   const size=pager().querySelector('select')!;
   await act(async()=>{size.value='12';size.dispatchEvent(new Event('change',{bubbles:true}));});await tick();
-  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{q:'learning',page:1,pageSize:12});
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',q:'learning',page:1,pageSize:12});
   expect(host.querySelectorAll('.mentor-result')).toHaveLength(12);
+});
+it('defaults to accepting mentors, toggles to all eligible lecturers, syncs empty state and resets cleanly',async()=>{
+  await mountMentorFinder(0);
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',page:1,pageSize:6});
+  expect(host.textContent).toContain('No lecturers are accepting new invitations right now.');
+  const showAllBtn=[...host.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes('Show all eligible lecturers'))!;
+  expect(showAllBtn).toBeDefined();
+  mocks.mentors.mockResolvedValue({items:[{_id:'full-1',fullName:'Dr. Full Capacity',acceptingMentorships:true,capacityReached:true,activeProjectCount:2,maxActiveProjects:2,remainingSlots:0,matchedTerms:[],expertiseAreas:[],researchInterests:[]}],meta:{page:1,pageSize:6,total:1,totalPages:1}});
+  await act(async()=>showAllBtn.click());
+  await act(async()=>{await new Promise(r=>setTimeout(r,340));});await tick();
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'all',page:1,pageSize:6});
+  expect(host.textContent).toContain('All eligible lecturers');
+  expect(host.textContent).toContain('Dr. Full Capacity');
+  const clearBtn=[...host.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.includes('Clear filters'))!;
+  expect(clearBtn).toBeDefined();
+  await act(async()=>clearBtn.click());
+  await act(async()=>{await new Promise(r=>setTimeout(r,340));});await tick();
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',page:1,pageSize:6});
 });
 it('shows a disabled single-page pager rather than hiding pagination for short mentor lists',async()=>{
   await mountMentorFinder(2);
@@ -119,10 +137,10 @@ it('shows a disabled single-page pager rather than hiding pagination for short m
 it('returns to the last available mentor page when the directory shrinks after refetch',async()=>{
   await mountMentorFinder();
   await act(async()=>{[...host.querySelectorAll<HTMLButtonElement>('[aria-label="Mentor pagination"] button')].find(b=>b.textContent==='3')!.click();});await tick();
-  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{page:3,pageSize:6});
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',page:3,pageSize:6});
   mocks.mentors.mockImplementation(async(_id,input)=>({items:[],meta:{page:input.page,pageSize:input.pageSize,total:0,totalPages:0}}));
   await act(async()=>{await client.invalidateQueries({queryKey:['academic-support','mentor','mentor-search']});});await tick();await tick();
-  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{page:1,pageSize:6});
+  expect(mocks.mentors).toHaveBeenLastCalledWith('project',{availability:'accepting',page:1,pageSize:6});
   expect(host.querySelector('[aria-label="Mentor pagination"]')).toBeNull();
 });
 it('shows both lecturer flows prominently and hides the student mentor finder',async()=>{await mount();expect(button('Find teams to mentor')).toBeDefined();expect(button('Incoming Requests').textContent).toContain('1');expect(host.querySelector('#mentorship-project')).toBeNull();expect(host.querySelector('h3')?.textContent).toBe(project.title);expect(mocks.projects).not.toHaveBeenCalled();});

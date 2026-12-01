@@ -13,12 +13,22 @@ import type {
   ForgotPasswordInput,
   ResetPasswordInput,
   AddEmailInput,
+  GoogleLinkInput,
 } from "./dto/auth.schema.js";
 import { authService } from "./auth.service.js";
 import { env } from "../../config/env.js";
 import { resolveLocaleFromAcceptLanguage } from "../../infrastructure/mail/transactional-mail.js";
 import { oauthExchangeService } from "./oauth-exchange.service.js";
 import { googleOidcService } from "./google-oidc.service.js";
+import { AppError } from "../../common/exceptions/app-error.js";
+import { logger } from "../../infrastructure/logger.js";
+import { googleOAuthCookieName, hasGoogleOAuthBrowserBinding } from "./google-oauth-browser-binding.js";
+
+function bindGoogleStart(res: Response, authorizationUrl: string) {
+  const state = new URL(authorizationUrl).searchParams.get("state");
+  if (!state) throw AppError.internal("Google sign-in state is missing");
+  res.cookie(googleOAuthCookieName(state, env.NODE_ENV === "production"), state, { httpOnly: true, secure: env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 10 * 60_000 });
+}
 import { AcademicOnboardingOptionsSchema } from "./dto/auth.schema.js";
 
 function sessionContext(req: Pick<Request, "get" | "ip">) {
@@ -151,26 +161,49 @@ export const authController = {
   async googleStart(req: Request, res: Response) {
     const returnOrigin = typeof req.query.returnOrigin === "string" ? req.query.returnOrigin : undefined;
     const invitationToken = typeof req.query.invitationToken === "string" ? req.query.invitationToken : undefined;
-    res.redirect(await googleOidcService.authorizationUrl(returnOrigin, invitationToken));
+    const authorizationUrl = await googleOidcService.authorizationUrl(returnOrigin, invitationToken);
+    bindGoogleStart(res, authorizationUrl);
+    res.redirect(authorizationUrl);
+  },
+
+  async googleLink(req: Request<unknown, unknown, GoogleLinkInput>, res: Response) {
+    if (!req.user) throw AppError.unauthorized();
+    await authService.authorizeGoogleLink(req.user.sub, req.body.password);
+    const authorizationUrl = await googleOidcService.authorizationUrl(req.body.returnOrigin, undefined, { userId: req.user.sub, sessionId: req.user.sessionId });
+    bindGoogleStart(res, authorizationUrl);
+    res.json({ success: true, data: { authorizationUrl } });
   },
 
   async googleCallback(req: Request, res: Response) {
-    const primaryOrigin = env.PUBLIC_WEB_ORIGIN?.trim() || env.CORS_ORIGIN.split(",")[0]?.trim() || env.CORS_ORIGIN;
+    let returnOrigin = env.PUBLIC_WEB_ORIGIN?.trim() || env.CORS_ORIGIN.split(",")[0]?.trim() || env.CORS_ORIGIN;
 
     try {
       const code = typeof req.query.code === "string" ? req.query.code : "";
       const state = typeof req.query.state === "string" ? req.query.state : "";
-      if (!code || !state) throw new Error("Missing Google callback parameters");
+      if (!hasGoogleOAuthBrowserBinding(req.get("cookie"), state, env.NODE_ENV === "production")) throw new AppError(401, "GOOGLE_OAUTH_EXPIRED", "Restart Google sign-in in this browser.");
+      res.clearCookie(googleOAuthCookieName(state, env.NODE_ENV === "production"), { httpOnly: true, secure: env.NODE_ENV === "production", sameSite: "lax", path: "/" });
+      if (req.query.error === "access_denied") {
+        if (state) returnOrigin = await googleOidcService.cancel(state);
+        throw new AppError(400, "GOOGLE_OAUTH_CANCELLED", "Google sign-in was cancelled.");
+      }
+      if (!code || !state) throw new AppError(401, "GOOGLE_OAUTH_EXPIRED", "Start Google sign-in again.");
       const exchanged = await googleOidcService.exchange(code, state);
-      const result = await authService.googleLogin(exchanged.identity, sessionContext(req), exchanged.invitationToken);
+      returnOrigin = exchanged.returnOrigin;
+      const result = exchanged.link
+        ? await authService.linkGoogleIdentity(exchanged.link.userId, exchanged.link.sessionId, exchanged.identity, sessionContext(req))
+        : await authService.googleLogin(exchanged.identity, sessionContext(req), exchanged.invitationToken);
 
       const exchangeCode = await oauthExchangeService.create(result);
       const redirectUrl = new URL(`${exchanged.returnOrigin}/auth/oauth-callback`);
       redirectUrl.searchParams.set("code", exchangeCode);
       res.redirect(redirectUrl.toString());
     } catch (error) {
-      console.error("Google login error:", error);
-      res.redirect(`${primaryOrigin}/login?error=GoogleLoginFailed`);
+      const allowed = new Set(["GOOGLE_LINK_REQUIRED", "GOOGLE_ACCOUNT_CONFLICT", "GOOGLE_OAUTH_CANCELLED", "GOOGLE_OAUTH_EXPIRED"]);
+      const code = error instanceof AppError && allowed.has(error.code) ? error.code : "GOOGLE_OAUTH_FAILED";
+      logger.warn({ event: "auth.google.failed", code }, "Google sign-in did not complete");
+      const redirectUrl = new URL("/login", returnOrigin);
+      redirectUrl.searchParams.set("error", code);
+      res.redirect(redirectUrl.toString());
     }
   },
 };

@@ -49,7 +49,8 @@ interface I18nContextValue {
 const STORAGE_KEY = "lumigap.uiLanguage";
 const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 const ATTRIBUTES = ["placeholder", "aria-label", "title"] as const;
-const SKIP_SELECTOR = "script,style,noscript,canvas,code,pre,textarea,[contenteditable='true'],[data-no-i18n]";
+const ATTRIBUTE_SELECTOR = ATTRIBUTES.map((attr) => `[${attr}]`).join(",");
+const SKIP_SELECTOR = "script,style,noscript,svg,canvas,code,pre,textarea,[contenteditable='true'],[data-no-i18n]";
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<UiLanguageCode>(() => readStoredLanguage());
@@ -99,8 +100,48 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ language, setLanguage, languages: UI_LANGUAGES, t }), [language, setLanguage, t]);
 
-  const translateDom = useCallback(() => {
+  useEffect(() => {
     if (!document.body) return;
+    const pendingNodes = new Set<Node>();
+    let observer: MutationObserver;
+
+    const flushPending = () => {
+      scanTimer.current = undefined;
+      if (pendingNodes.size === 0) return;
+      const nodes = Array.from(pendingNodes);
+      pendingNodes.clear();
+      for (const node of nodes) {
+        if (!node.isConnected) continue;
+        translateSubtreeOrNode(
+          node,
+          activeDictionary,
+          textOriginals.current,
+          textTranslations.current,
+          attrOriginals.current,
+          attrTranslations.current,
+        );
+      }
+      // Discard mutations produced by our own DOM text/attribute updates.
+      observer.takeRecords();
+    };
+
+    observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "childList") {
+          for (const added of record.addedNodes) {
+            if (added.nodeType === Node.ELEMENT_NODE || added.nodeType === Node.TEXT_NODE) {
+              pendingNodes.add(added);
+            }
+          }
+        } else if (record.target.nodeType === Node.ELEMENT_NODE || record.target.nodeType === Node.TEXT_NODE) {
+          pendingNodes.add(record.target);
+        }
+      }
+      if (pendingNodes.size === 0) return;
+      window.clearTimeout(scanTimer.current);
+      scanTimer.current = window.setTimeout(flushPending, 60);
+    });
+
     translateRenderedDom(
       document.body,
       activeDictionary,
@@ -109,15 +150,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       attrOriginals.current,
       attrTranslations.current,
     );
-  }, [activeDictionary]);
-
-  useEffect(() => {
-    translateDom();
-
-    const observer = new MutationObserver(() => {
-      window.clearTimeout(scanTimer.current);
-      scanTimer.current = window.setTimeout(translateDom, 60);
-    });
 
     observer.observe(document.body, {
       childList: true,
@@ -129,9 +161,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
     return () => {
       observer.disconnect();
+      pendingNodes.clear();
       window.clearTimeout(scanTimer.current);
     };
-  }, [translateDom]);
+  }, [activeDictionary]);
 
   return (
     <I18nContext.Provider value={value}>
@@ -425,39 +458,34 @@ function interpolate(template: string, values?: Record<string, string | number>)
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(values[key] ?? ""));
 }
 
-function translateRenderedDom(
-  root: HTMLElement,
+function translateTextNode(
+  node: Text,
   dictionary: Record<string, string>,
   textOriginals: WeakMap<Text, string>,
   textTranslations: WeakMap<Text, string>,
+) {
+  const current = node.nodeValue ?? "";
+  if (!shouldTranslate(current)) return;
+  const previousSource = textOriginals.get(node);
+  const previousTranslation = textTranslations.get(node);
+  if (!previousSource || current !== previousTranslation) {
+    textOriginals.set(node, current);
+  }
+  const source = textOriginals.get(node) ?? current;
+  const translation = translateWithWhitespace(source, dictionary);
+  textTranslations.set(node, translation);
+  if (current !== translation) node.nodeValue = translation;
+}
+
+function translateElementAttributes(
+  element: Element,
+  dictionary: Record<string, string>,
   attrOriginals: WeakMap<Element, Map<string, string>>,
   attrTranslations: WeakMap<Element, Map<string, string>>,
 ) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement;
-      if (!parent || parent.closest(SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
-      return shouldTranslate(node.nodeValue ?? "") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-    },
-  });
-
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
-    const current = node.nodeValue ?? "";
-    const previousSource = textOriginals.get(node);
-    const previousTranslation = textTranslations.get(node);
-    if (!previousSource || current !== previousTranslation) {
-      textOriginals.set(node, current);
-    }
-    const source = textOriginals.get(node) ?? current;
-    const translation = translateWithWhitespace(source, dictionary);
-    textTranslations.set(node, translation);
-    if (current !== translation) node.nodeValue = translation;
-  }
-
-  const elements = root.querySelectorAll<HTMLElement>(ATTRIBUTES.map((attr) => `[${attr}]`).join(","));
-  for (const element of elements) {
-    if (element.closest(SKIP_SELECTOR)) continue;
+  for (const attr of ATTRIBUTES) {
+    const current = element.getAttribute(attr);
+    if (!current || !shouldTranslate(current)) continue;
     let originals = attrOriginals.get(element);
     if (!originals) {
       originals = new Map();
@@ -468,20 +496,68 @@ function translateRenderedDom(
       translations = new Map();
       attrTranslations.set(element, translations);
     }
-
-    for (const attr of ATTRIBUTES) {
-      const current = element.getAttribute(attr);
-      if (!current || !shouldTranslate(current)) continue;
-      const previousSource = originals.get(attr);
-      const previousTranslation = translations.get(attr);
-      if (!previousSource || current !== previousTranslation) {
-        originals.set(attr, current);
-      }
-      const source = originals.get(attr) ?? current;
-      const translation = translateWithWhitespace(source, dictionary);
-      translations.set(attr, translation);
-      if (current !== translation) element.setAttribute(attr, translation);
+    const previousSource = originals.get(attr);
+    const previousTranslation = translations.get(attr);
+    if (!previousSource || current !== previousTranslation) {
+      originals.set(attr, current);
     }
+    const source = originals.get(attr) ?? current;
+    const translation = translateWithWhitespace(source, dictionary);
+    translations.set(attr, translation);
+    if (current !== translation) element.setAttribute(attr, translation);
+  }
+}
+
+function translateSubtreeOrNode(
+  node: Node,
+  dictionary: Record<string, string>,
+  textOriginals: WeakMap<Text, string>,
+  textTranslations: WeakMap<Text, string>,
+  attrOriginals: WeakMap<Element, Map<string, string>>,
+  attrTranslations: WeakMap<Element, Map<string, string>>,
+) {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const parent = (node as Text).parentElement;
+    if (!parent || parent.closest(SKIP_SELECTOR)) return;
+    translateTextNode(node as Text, dictionary, textOriginals, textTranslations);
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return;
+  const element = node as Element;
+  if (element.closest(SKIP_SELECTOR)) return;
+  translateElementAttributes(element, dictionary, attrOriginals, attrTranslations);
+  translateRenderedDom(element, dictionary, textOriginals, textTranslations, attrOriginals, attrTranslations);
+}
+
+function translateRenderedDom(
+  root: Element,
+  dictionary: Record<string, string>,
+  textOriginals: WeakMap<Text, string>,
+  textTranslations: WeakMap<Text, string>,
+  attrOriginals: WeakMap<Element, Map<string, string>>,
+  attrTranslations: WeakMap<Element, Map<string, string>>,
+) {
+  // Walk elements + text together so FILTER_REJECT on any skipped element
+  // prunes its entire subtree in O(1) instead of calling parent.closest() on every text node.
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as Element;
+        if (el.matches(SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_SKIP;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+
+  while (walker.nextNode()) {
+    translateTextNode(walker.currentNode as Text, dictionary, textOriginals, textTranslations);
+  }
+
+  const elements = root.querySelectorAll<HTMLElement>(ATTRIBUTE_SELECTOR);
+  for (const element of elements) {
+    if (element.closest(SKIP_SELECTOR)) continue;
+    translateElementAttributes(element, dictionary, attrOriginals, attrTranslations);
   }
 }
 

@@ -19,6 +19,7 @@ import {
   ForgotPasswordSchema,
   ResetPasswordSchema,
   AddEmailSchema,
+  GoogleLinkSchema,
 } from "./dto/auth.schema.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -73,6 +74,7 @@ authRouter.patch(
 authRouter.post("/change-password", requireVerifiedAuth, validate(ChangePasswordSchema), authController.changePassword);
 
 authRouter.get("/google", recoveryLimiter, authController.googleStart);
+authRouter.post("/google/link", requireVerifiedAuth, credentialLimiter, validate(GoogleLinkSchema), authController.googleLink);
 authRouter.get("/google/callback", authController.googleCallback);
 
 /**

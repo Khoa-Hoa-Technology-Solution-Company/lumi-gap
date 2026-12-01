@@ -64,8 +64,10 @@ export async function settleConsensus(c: WorkspaceContext, row: ScreeningRound, 
   const decision = choices[0] === "INCLUDE" ? "INCLUDED" : "EXCLUDED";
   const reason = `Hai phiếu hiện hành thống nhất ${decision === "INCLUDED" ? "phù hợp" : "không phù hợp"} sau thảo luận.`;
   const next = await c.tx.screeningRound.update({ where: { id: row.id }, data: { status: decision, finalizerId: null, version: { increment: 1 } } });
+  const exclusionReasonsJoined = decision === "EXCLUDED" ? [...new Set(reviews.map(r => r.exclusionReason.trim()).filter(Boolean))].join("; ") : "";
   await c.tx.screeningFinalDecision.create({ data: { projectId: c.project.id, roundId: row.id,
     roundVersion: next.version, decision, source: "CONSENSUS", reason,
+    exclusionReason: exclusionReasonsJoined ? exclusionReasonsJoined.slice(0, 500) : null,
     resolutionType: "CONSENSUS_AFTER_DISCUSSION",
     reviewIds: reviews.map(r => r.id), sourceMaterial: reviews.map(r => r.comment || r.exclusionReason).filter(Boolean).join("\n") } });
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId,

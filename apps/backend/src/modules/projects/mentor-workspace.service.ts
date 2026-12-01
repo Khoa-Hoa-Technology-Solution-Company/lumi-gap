@@ -56,7 +56,8 @@ function workspaceSql(actorId: string) {
       CASE WHEN resource.can_open THEN t.target_id::text ELSE NULL END AS "resourceId",
       CASE WHEN access.requires_sharing THEN 'MANUSCRIPT_NOT_SHARED' ELSE NULL::text END AS "accessIssue",
       ('MENTOR_CHAT'=ANY(s.permissions)) AS "canContactTeam",
-      NULL::text AS "reviewRequestStatus"
+      NULL::text AS "reviewRequestStatus",
+      NULL::text AS "guidanceType"
     FROM project_tasks t JOIN scope s ON s.id=t.project_id JOIN users sender ON sender.id=t.created_by_id
     LEFT JOIN LATERAL (SELECT assignment.id,revision.revision_number FROM reviewer_assignments assignment
       JOIN submissions submission ON submission.id=assignment.submission_id AND submission.project_id=s.id
@@ -84,7 +85,8 @@ function workspaceSql(actorId: string) {
       'HIGH', 'DEFAULT'::text, r.due_at, r.updated_at,
       (r.status IN ('REQUESTED','ACCEPTED','IN_REVIEW','RESUBMITTED') AND s.status NOT IN ('ARCHIVED','COMPLETED')),
       false, NULL::text, r.revision_number, r.artifact_revision_id::text, r.assignment_id::text, NULL::text, NULL::text, false,
-      r.status::text
+      r.status::text,
+      NULL::text
     FROM reviews r JOIN scope s ON s.id=r.project_id JOIN users sender ON sender.id=r.requester_id
     UNION ALL
     SELECT 'QUESTION:'||d.id::text, d.id::text, 'MENTOR_QUESTION', d.title, d.body,
@@ -93,6 +95,7 @@ function workspaceSql(actorId: string) {
       'MEDIUM', 'DEFAULT'::text, NULL::timestamptz, d.updated_at,
       (d.status='OPEN' AND COALESCE(reply.sender_id,d.author_id)<>${actorId}::uuid AND s.status NOT IN ('ARCHIVED','COMPLETED')),
       false, NULL::text, revision.version, d.target_id::text, NULL::text, NULL::text, NULL::text, false,
+      NULL::text,
       NULL::text
     FROM project_discussions d JOIN scope s ON s.id=d.project_id AND s.relationship_id=d.mentor_relationship_id
     JOIN users sender ON sender.id=d.author_id
@@ -110,7 +113,8 @@ function workspaceSql(actorId: string) {
         WHEN COALESCE(reply.author_id,f.author_id)=${actorId}::uuid THEN 'WAITING' ELSE 'TODO' END,
       'MEDIUM', 'DEFAULT'::text, NULL::timestamptz, GREATEST(f.created_at,COALESCE(reply.created_at,f.created_at),COALESCE(f.handled_at,f.created_at)),
       (f.status NOT IN ('RESOLVED','REJECTED') AND COALESCE(reply.author_id,f.author_id)<>${actorId}::uuid AND s.status NOT IN ('ARCHIVED','COMPLETED')),
-      false, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text, NULL::text, true, NULL::text
+      false, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text, NULL::text, true, NULL::text,
+      event.details->'guidance'->>'type'
     FROM mentor_feedback f JOIN scope s ON s.access_id=f.access_id AND s.id=f.project_id
     JOIN users sender ON sender.id=f.author_id
     JOIN mentor_access_events event ON event.access_id=f.access_id AND event.project_id=s.id AND event.type='FEEDBACK_CREATED'
@@ -323,6 +327,7 @@ export const mentorWorkspaceService = {
               }
             : {}),
           ...(row.accessIssue ? { accessIssue: row.accessIssue, canContactTeam: row.canContactTeam } : {}),
+          ...(row.guidanceType ? { guidanceType: row.guidanceType } : {}),
           href: mentorWorkHref(row),
           action:
             row.accessIssue && row.canContactTeam

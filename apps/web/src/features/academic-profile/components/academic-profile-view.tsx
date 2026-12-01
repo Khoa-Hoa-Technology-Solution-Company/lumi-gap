@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { ProfileReportMenu } from "./profile-report-menu";
+import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirmDiscardChanges } from "@/services/confirmation";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -16,7 +17,6 @@ import {
   Building2,
   Camera,
   CheckCircle2,
-  Clock3,
   ExternalLink,
   FileText,
   FolderKanban,
@@ -58,8 +58,9 @@ import { AcademicIdentityManager } from "./academic-identity-manager";
 import { profileIdentity } from "./academic-identity-summary";
 import { ProfileAvatarDialog } from "./profile-avatar-dialog";
 import { MentorActivationPrompt } from "./mentor-activation-prompt";
+import { lecturerWorkspaceEntry } from "@/features/auth/utils/lecturer-workspace-entry";
+import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-eligibility";
 import { PositionVerificationPanel } from "./position-verification-panel";
-import { StudentAffiliationPanel } from "./student-affiliation-panel";
 import { InstitutionBrand } from "./institution-brand";
 import { combineAcademicBio } from "../utils/academic-bio";
 import { workKindLabels } from "./featured-works-editor";
@@ -150,7 +151,6 @@ export function AcademicProfileView({
   const [failedCover, setFailedCover] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [positionDialogOpen, setPositionDialogOpen] = useState(false);
-  const [showVerificationStatus, setShowVerificationStatus] = useState(false);
   const positionPanel = useRef<HTMLDivElement>(null);
   const editorDirty = useRef(false);
   const onEditorDirtyChange = useCallback((dirty: boolean) => { editorDirty.current = dirty; }, []);
@@ -164,7 +164,8 @@ export function AcademicProfileView({
   const owner = Boolean(editableProfile);
   const activeEdit = onEdit ? editingSection : localEdit;
   const identity = profileIdentity(profile);
-  const signedIn = useAuthStore(state => Boolean(state.user));
+  const currentUser = useAuthStore(state => state.user);
+  const signedIn = Boolean(currentUser);
   const identityPresentation = resolveAcademicIdentity(profile, { owner, authenticated: signedIn });
   const student = identity.academicRole === "STUDENT";
   const lecturer = identity.academicRole === "LECTURER";
@@ -267,6 +268,11 @@ export function AcademicProfileView({
   const [pendingSwitch, setPendingSwitch] = useState<"collab" | "mentoring" | "review" | null>(null);
 
   // Sync with exact same MentoringPreferences source of truth as Lecturer Workspace
+  const mentorEntry = lecturerWorkspaceEntry({
+    academicRole: identity.academicRole, positionVerificationStatus: positionStatus,
+    requiresEmailReverification: currentUser?.requiresEmailReverification,
+    eligible: currentUser ? isLecturerWorkspaceEligible(currentUser) : positionVerified
+  });
   const mentoringPrefQuery = useMentoringPreferences(owner && positionVerified);
   const saveMentoringPref = useSaveMentoringPreferences();
 
@@ -347,16 +353,6 @@ export function AcademicProfileView({
   const requestedTab = embedded ? localTab : search.get("tab");
   const activeTab = resolveProfileTab(requestedTab, owner);
   const tabId = useId();
-
-  useEffect(() => {
-    if (activeTab !== "academic" || !showVerificationStatus) return;
-    positionPanel.current?.scrollIntoView?.({
-      block: "center",
-      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-    positionPanel.current?.focus({ preventScroll: true });
-    setShowVerificationStatus(false);
-  }, [activeTab, showVerificationStatus]);
 
   function changeTab(tab: ProfileTab) {
     if (embedded) {
@@ -495,7 +491,7 @@ export function AcademicProfileView({
           ) : (
             <svg aria-hidden="true" className="ap-research-network absolute inset-0 h-full w-full" viewBox="0 0 1100 100" preserveAspectRatio="xMidYMid slice">
               <g fill="none" stroke="currentColor" strokeWidth="0.7"><path d="M430 88 545 28 640 74 766 18 882 68 1008 23 1100 61M545 28 582 100M640 74 713 100M766 18 813 100M882 68 943 100M1008 23 1050 100M545 28 522 0M882 68 862 0" /></g>
-              <g fill="currentColor">{[[430,88],[545,28],[640,74],[766,18],[882,68],[1008,23]].map(([cx,cy]) => <circle key={cx} cx={cx} cy={cy} r="2.6" />)}</g>
+              <g fill="currentColor">{[[430, 88], [545, 28], [640, 74], [766, 18], [882, 68], [1008, 23]].map(([cx, cy]) => <circle key={cx} cx={cx} cy={cy} r="2.6" />)}</g>
             </svg>
           )}
         </div>
@@ -529,6 +525,9 @@ export function AcademicProfileView({
 
             {owner ? (
               <div className="flex flex-wrap items-center gap-2 sm:pb-0.5">
+                {mentorEntry && <Button asChild size="sm" variant="outline" className="h-auto min-h-9 max-w-full gap-1.5 rounded-lg px-3 py-2 text-left text-xs font-semibold whitespace-normal">
+                  <Link to={mentorEntry.to}><HandHeart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>{t(mentorEntry.label)}</span></Link>
+                </Button>}
                 <Button
                   size="sm"
                   onClick={() => edit("basic")}
@@ -542,11 +541,12 @@ export function AcademicProfileView({
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem asChild><Link to={publicPreviewPath}><ExternalLink aria-hidden="true" />{t("Public view")}</Link></DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void copyPublicUrl()}><Share2 aria-hidden="true" />{t(copied ? "Copied!" : "Share profile")}</DropdownMenuItem>
+                    <DropdownMenuItem asChild><Link to="/profile-reports">{language === "vi" ? "Báo cáo & phản hồi hồ sơ" : "Profile reports & responses"}</Link></DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => edit("cover")}><Camera aria-hidden="true" />{t("academicIdentity.editCover")}</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-            ) : null}
+            ) : <ProfileReportMenu targetUserId={profile.userId} targetName={profile.displayName} />}
           </div>
 
           <div className="mt-3 space-y-2">
@@ -687,9 +687,6 @@ export function AcademicProfileView({
                         values={expertise.researchMethods}
                         tone="method"
                       />
-                      <p className="border-t border-border/70 pt-3 text-xs text-muted-foreground">
-                        {t("Expertise is self-declared. Lecturer verification does not certify these topics or skills.")}
-                      </p>
                     </div>
                   ) : (
                     <OwnerPrompt
@@ -916,14 +913,14 @@ export function AcademicProfileView({
         {activeTab === "academic" ? (
           <div className="space-y-6">
             <ProfileSection
-              title={t("profileRedesign.academic.title")}
-              subtitle={t("profileRedesign.academic.subtitle")}
+              title={t(student ? "identity.profile.education" : "identity.profile.affiliation")}
+              subtitle={t("identity.profile.description")}
               icon={student ? GraduationCap : Building2}
               action={owner ? <CompactEditLink label={t("Edit")} onClick={() => edit("academic")} /> : undefined}
             >
-              <dl className="grid gap-4 rounded-xl border border-border/75 bg-muted/20 p-5 sm:grid-cols-2 lg:grid-cols-3">
+              <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="min-w-0">
-                  <dt className="text-xs font-medium text-muted-foreground">{t("Current affiliation")}</dt>
+                  <dt className="text-xs font-medium text-muted-foreground">{t(student ? "Institution" : "Current affiliation")}</dt>
                   <dd className="mt-1.5 break-words text-base font-semibold text-foreground">
                     {identity.institutionName || t("Not provided")}
                   </dd>
@@ -949,69 +946,22 @@ export function AcademicProfileView({
                 <div className="min-w-0">
                   <dt className="text-xs font-medium text-muted-foreground">{t("Academic Role")}</dt>
                   <dd className="mt-1.5 text-base font-semibold text-foreground">{t(roleKey)}</dd>
-                  {owner && rawDetail && (student || !positionVerified) ? (
-                    <dd className="mt-0.5 text-xs text-muted-foreground">{t("Self-declared")}</dd>
-                  ) : null}
                 </div>
               </dl>
 
-              {/* Separated Verification Scopes Matrix (Phase 7) */}
-              {owner ? <div className="mt-6 space-y-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t("profileRedesign.academic.verificationMatrix")}
-                </h3>
-
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <VerificationScopePill
-                    label={t("profileRedesign.academic.scope.email")}
-                    status={profile.institutionalEmailVerification ? "VERIFIED" : "NOT_SUBMITTED"}
-                    t={t}
-                  />
-                  <VerificationScopePill
-                    label={t("profileRedesign.academic.scope.affiliation")}
-                    status={profile.affiliation.affiliationVerificationStatus ?? "NOT_SUBMITTED"}
-                    t={t}
-                  />
-                  {lecturer ? (
-                    <VerificationScopePill
-                      label={t("profileRedesign.academic.scope.position")}
-                      status={positionVerified ? "VERIFIED" : positionStatus}
-                      t={t}
-                    />
-                  ) : null}
-                  <VerificationScopePill
-                    label={t("profileRedesign.academic.scope.orcid")}
-                    status={identityPresentation.orcidStatus}
-                    t={t}
-                  />
+              {owner && editableProfile?.academicSafety?.restricted ? <p data-no-i18n role="status" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{language === "vi" ? "Quyền hướng dẫn và phản biện chính thức đang tạm hạn chế. " : "Formal mentoring and review capabilities are temporarily restricted. "}<Link className="underline" to={`/profile-reports?view=received&case=${editableProfile.academicSafety.caseId}`}>{language === "vi" ? "Xem lý do và phản hồi / khiếu nại" : "View the reason and respond or appeal"}</Link></p> : null}
+              {!positionVerified && <p className="mt-4 text-xs text-muted-foreground">{t(student ? "identity.profile.educationDeclared" : "identity.profile.declared")}</p>}
+              {owner && <details className="mt-6 border-t pt-4" open={positionDialogOpen || undefined}>
+                <summary className="cursor-pointer text-sm font-medium text-muted-foreground">{t("identity.profile.details")}</summary>
+                <div className="space-y-4 pt-4">
+                  <p className="text-sm text-muted-foreground">{t(profile.institutionalEmailVerification ? "identity.email.verified" : "identity.email.optional")}{profile.institutionalEmailVerification ? ` · ${profile.institutionalEmailVerification.institutionName}` : ""}</p>
+                  {profile.institutionalEmailVerification && <p className="text-xs leading-5 text-muted-foreground">{t("identity.email.scope")}</p>}
+                  <Link className="inline-flex text-sm text-primary underline underline-offset-4" to="/settings/security">{t("identity.profile.manage")}</Link>
+                  {lecturer && (positionDialogOpen || positionStatus !== "NOT_SUBMITTED") && <div ref={positionPanel} tabIndex={-1} className="scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <PositionVerificationPanel profile={editableProfile ?? profile} editable={owner} onEditPosition={() => edit("academic")} open={positionDialogOpen} onOpenChange={setPositionDialogOpen} />
+                  </div>}
                 </div>
-
-                {owner || profile.affiliation.hostInstitution || !student ? (
-                  <div className="space-y-3 pt-2">
-                    <StudentAffiliationPanel profile={editableProfile ?? profile} editable={owner} onEditInstitution={owner ? () => edit("academic") : undefined} />
-                    {lecturer && (positionDialogOpen || positionStatus !== "NOT_SUBMITTED") ? (
-                      <div
-                        ref={positionPanel}
-                        tabIndex={-1}
-                        className="scroll-mt-24 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <PositionVerificationPanel
-                          profile={editableProfile ?? profile}
-                          editable={owner}
-                          onEditPosition={owner ? () => edit("academic") : undefined}
-                          open={positionDialogOpen}
-                          onOpenChange={setPositionDialogOpen}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <p className="flex items-start gap-2 border-t border-border/75 pt-4 text-xs leading-5 text-muted-foreground">
-                  <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <span>{t("Email, institution membership and academic position are verified separately.")}</span>
-                </p>
-              </div> : null}
+              </details>}
             </ProfileSection>
 
             {/* Merged Scholarly Identity Hub */}
@@ -1035,7 +985,7 @@ export function AcademicProfileView({
                         <span>GitHub</span>
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
-                      <span className="text-xs text-muted-foreground">{t("Self-declared")}</span>
+
                     </div>
                   ))}
                 </div>
@@ -1081,7 +1031,7 @@ export function AcademicProfileView({
                           {[
                             item.roleTitle,
                             item.departmentName,
-                            item.startYear ? `${item.startYear}–${item.endYear ?? (language === "vi" ? "Nay" : "Present")}` : undefined,
+                            item.startYear ? `${item.startMonth ? String(item.startMonth).padStart(2, "0") + "/" : ""}${item.startYear}–${item.endYear ? `${item.endMonth ? String(item.endMonth).padStart(2, "0") + "/" : ""}${item.endYear}` : (language === "vi" ? "Nay" : "Present")}` : undefined,
                           ]
                             .filter(Boolean)
                             .join(" · ")}
@@ -1170,7 +1120,7 @@ export function AcademicProfileView({
                       <p className="text-xs text-muted-foreground">
                         {t(workKindLabels[work.kind ?? "PAPER"])}
                         {work.doi ? ` · DOI: ${work.doi}` : ""}
-                        {!work.canonical ? ` · ${t("Self-declared")}` : ""}
+
                       </p>
                     </li>
                   ))}
@@ -1579,11 +1529,9 @@ export function AcademicProfileView({
                           {externalGroupCount !== null ? (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="tabular-nums">
-                                {language === "vi"
-                                  ? `Nhóm bên ngoài (tự khai báo): ${externalGroupCount}`
-                                  : `External groups (self-declared): ${externalGroupCount}`}
-                              </span>
+                              <span>{language === "vi"
+                                ? `Nhóm bên ngoài: ${externalGroupCount}`
+                                : `External groups (self-declared): ${externalGroupCount}`}</span>
                             </>
                           ) : null}
                         </div>
@@ -1853,7 +1801,7 @@ export function AcademicProfileView({
                         </div>
                       ) : null}
 
-                      {mentoringActive ? (
+                      {mentoringActive && openToCollaborate ? (
                         <div className="pl-11 pt-1">
                           <InviteMentorFromProfile
                             mentor={{
@@ -2134,41 +2082,6 @@ function ExpertiseGroup({
   );
 }
 
-function VerificationScopePill({
-  label,
-  status,
-  t,
-}: {
-  label: string;
-  status: string;
-  t: (key: string) => string;
-}) {
-  const verified = status === "VERIFIED" || status === "ORCID_AUTHENTICATED";
-  const pending = status === "PENDING";
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/75 bg-background px-3.5 py-2.5 text-xs">
-      <span className="font-medium text-foreground">{label}</span>
-      <span
-        className={cn(
-          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
-          verified
-            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-            : pending
-              ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-              : "border-border bg-muted/50 text-muted-foreground",
-        )}
-      >
-        {verified ? (
-          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-        ) : pending ? (
-          <Clock3 className="h-3 w-3 shrink-0" aria-hidden="true" />
-        ) : null}
-        <span>{t(`profileRedesign.academic.status.${status}`)}</span>
-      </span>
-    </div>
-  );
-}
-
 function OwnerPrompt({ text, label, onClick }: { text: string; label: string; onClick: () => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted/15 px-4 py-3.5 text-xs text-muted-foreground">
@@ -2228,7 +2141,6 @@ function scholarlyUrl(identity: VisibleProfile["externalIdentities"][number]) {
 }
 
 function LegacyScholarlyLinks({ identities }: { identities: VisibleProfile["externalIdentities"] }) {
-  const { t } = useI18n();
   const labels: Record<string, string> = {
     ORCID: "ORCID",
     OPENALEX: "OpenAlex",
@@ -2247,7 +2159,7 @@ function LegacyScholarlyLinks({ identities }: { identities: VisibleProfile["exte
             <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
               {labels[identity.provider]}
             </a>
-            <span className="text-xs text-muted-foreground">{t("Self-declared")}</span>
+
           </li>
         );
       })}

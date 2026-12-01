@@ -1,3 +1,4 @@
+import { AcademicSafetyWorkspace } from "@/features/academic-profile/components/academic-safety-workspace";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,6 +39,13 @@ const humanize = (value: string) => { const words = value.replaceAll("_", " ").t
 const labelOf = (t: (key: string) => string, labels: Record<string, string>, value?: string | null) => value ? t(labels[value] ?? humanize(value)) : "";
 
 export function AdminTrustSafetyPage() {
+  const { language } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const academic = params.get("scope") === "academic";
+  return <div className="space-y-5"><nav className="flex flex-wrap gap-2" aria-label={language === "vi" ? "Phạm vi báo cáo" : "Report scope"}><Button variant={!academic ? "secondary" : "ghost"} onClick={() => setParams({ scope: "forum" })}>{language === "vi" ? "Nội dung diễn đàn" : "Forum content"}</Button><Button variant={academic ? "secondary" : "ghost"} onClick={() => setParams({ scope: "academic" })}>{language === "vi" ? "Hồ sơ học thuật" : "Academic profiles"}</Button></nav>{academic ? <AcademicSafetyWorkspace admin /> : <ForumTrustSafetyWorkspace />}</div>;
+}
+
+function ForumTrustSafetyWorkspace() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") ?? "reports";

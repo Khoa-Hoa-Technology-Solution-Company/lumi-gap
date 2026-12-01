@@ -60,7 +60,8 @@ export const academicSearchSchema = z.object({
 export const mentorshipOfferSchema = requestBody.omit({ mentorUserId: true, access: true, candidateId: true, expectedPlanVersion: true, dossier: true, applicationId: true, expectedApplicationVersion: true }).refine(hasContent, "Add a message or an attachment to your invitation");
 
 export const needScopeConfirmationSchema = z.object({
-  needId: z.string().trim().min(1).max(80),
+  // A shared custom title can have 80 characters, plus the support- prefix and Unicode lowercase expansion.
+  needId: z.string().trim().min(1).max(200),
   needTitle: z.string().trim().min(1).max(160),
   response: z.enum(["CAN_SUPPORT", "NEEDS_DISCUSSION", "OUTSIDE_SCOPE"]),
   note: z.string().trim().max(300).optional(),

@@ -29,7 +29,9 @@ export interface MappedOrcidAffiliation {
   departmentName?: string;
   roleTitle?: string;
   startYear?: number;
+  startMonth?: number;
   endYear?: number;
+  endMonth?: number;
   sourceName?: string;
   sourceClientId?: string;
   assertionOrigin: OrcidAssertionOrigin;
@@ -115,6 +117,18 @@ function parseYear(dateContainer: unknown): number | undefined {
   if (typeof raw === "string" && /^\d{4}$/.test(raw.trim())) {
     const num = Number(raw.trim());
     if (num >= 1800 && num <= 2150) return num;
+  }
+  return undefined;
+}
+
+function parseMonth(dateContainer: unknown): number | undefined {
+  const rec = asRecord(dateContainer);
+  const monthObj = asRecord(rec.month);
+  const raw = monthObj.value ?? rec.month;
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 12) return raw;
+  if (typeof raw === "string" && /^\d{1,2}$/.test(raw.trim())) {
+    const num = Number(raw.trim());
+    if (num >= 1 && num <= 12) return num;
   }
   return undefined;
 }
@@ -205,38 +219,44 @@ function parseAffiliations(
 
   for (const group of groups) {
     const summaries = asArray(asRecord(group).summaries);
-    const firstSummaryWrapper = summaries[0];
-    if (!firstSummaryWrapper) continue;
-    const summary = asRecord(asRecord(firstSummaryWrapper)[summaryKey]);
-    const organizationName = cleanString(asRecord(summary.organization).name, 240);
-    if (!organizationName) continue;
+    // Iterate ALL summaries per group — each may have a distinct put-code, source or date range.
+    for (const summaryWrapper of summaries) {
+      const summary = asRecord(asRecord(summaryWrapper)[summaryKey]);
+      const organizationName = cleanString(asRecord(summary.organization).name, 240);
+      if (!organizationName) continue;
 
-    const putCode = summary["put-code"] !== undefined && summary["put-code"] !== null
-      ? String(summary["put-code"]).slice(0, 64)
-      : undefined;
-    const departmentName = cleanString(summary["department-name"], 240);
-    const roleTitle = cleanString(summary["role-title"], 240);
-    const startYear = parseYear(summary["start-date"]);
-    const endYear = parseYear(summary["end-date"]);
-    const sourceKey = putCode
-      ? `put:${putCode}`
-      : `${recordType.toLowerCase()}:${organizationName.toLowerCase()}:${(roleTitle ?? "").toLowerCase()}:${startYear ?? ""}`.slice(0, 180);
+      const putCode = summary["put-code"] !== undefined && summary["put-code"] !== null
+        ? String(summary["put-code"]).slice(0, 64)
+        : undefined;
+      const departmentName = cleanString(summary["department-name"], 240);
+      const roleTitle = cleanString(summary["role-title"], 240);
+      const startYear = parseYear(summary["start-date"]);
+      const startMonth = parseMonth(summary["start-date"]);
+      const endYear = parseYear(summary["end-date"]);
+      const endMonth = parseMonth(summary["end-date"]);
+      const sourceKey = putCode
+        ? `put:${putCode}`
+        : `${recordType.toLowerCase()}:${organizationName.toLowerCase()}:${(roleTitle ?? "").toLowerCase()}:${startYear ?? ""}`.slice(0, 180);
 
-    if (seenKeys.has(sourceKey)) continue;
-    seenKeys.add(sourceKey);
+      if (seenKeys.has(sourceKey)) continue;
+      seenKeys.add(sourceKey);
 
-    results.push({
-      sourceKey,
-      putCode,
-      recordType,
-      organizationName,
-      departmentName,
-      roleTitle,
-      startYear,
-      endYear,
-      ...parseSource(summary, ownerOrcid),
-    });
+      results.push({
+        sourceKey,
+        putCode,
+        recordType,
+        organizationName,
+        departmentName,
+        roleTitle,
+        startYear,
+        startMonth,
+        endYear,
+        endMonth,
+        ...parseSource(summary, ownerOrcid),
+      });
 
+      if (results.length >= MAX_AFFILIATIONS) break;
+    }
     if (results.length >= MAX_AFFILIATIONS) break;
   }
 

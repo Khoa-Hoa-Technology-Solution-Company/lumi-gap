@@ -124,6 +124,10 @@ export interface ProjectInvitationPreview {
   createdAt: string;
   authenticated: boolean;
   emailMatches: boolean;
+  /** Server-derived identity status; an email claim alone never authorizes access. */
+  identityState?: "ANONYMOUS" | "MATCHED" | "EMAIL_VERIFICATION_REQUIRED" | "OTHER_ACCOUNT";
+  /** Only supplied for the signed-in recipient's own primary email requiring proof. */
+  verificationEmail?: string;
   alreadyMember: boolean;
 }
 
@@ -346,7 +350,26 @@ export interface MentorPlanCandidate {
   id: string; mentorUserId: string; fullName: string; mentorRole: MentorRole; priority: number;
   status: string; requestId?: string; canSend: boolean; unavailableReason?: string;
 }
-export interface MentorCapacity { active: number; maximum: number; remaining: number }
+export interface MentorCapacity {
+  active: number;
+  pendingOutgoing: number;
+  used: number;
+  maximum: number;
+  remaining: number;
+  overCapacity?: boolean;
+}
+export type MentorshipEmailDeliveryStatus =
+  | "PENDING"
+  | "SENDING"
+  | "SENT"
+  | "FAILED"
+  | "UNCERTAIN"
+  | "SKIPPED"
+  | "DISABLED";
+export interface MentorshipEmailDelivery {
+  status: MentorshipEmailDeliveryStatus;
+  sentAt?: string;
+}
 export interface MentorRecruitmentPlan {
   capacity?: MentorCapacity;
   id?: string; version: number; parallelInvitations: boolean; autoSend: false;
@@ -718,6 +741,7 @@ export interface MentorshipRequest {
   currentAccess?: MentorshipCurrentAccessSummary;
   timeline?: MentorshipHistoryEvent[];
   communication?: MentorshipCommunicationSummary;
+  emailDelivery?: MentorshipEmailDelivery;
   actions: MentorshipActions;
   createdAt: string;
   updatedAt: string;
@@ -769,9 +793,10 @@ export interface MentorSuggestionsResponse {
 }
 export interface MentorshipCollection {
   requests: MentorshipRequest[]; relationships: MentorRelationship[];
-  counts: { pending: number; incoming: number; active: number };
+  counts: { pending: number; pendingOutgoing?: number; incoming: number; active: number };
   historyCounts?: { all: number; requests: number; relationships: number };
-  policy: { maxActiveMentors: number; maxPendingRequests: number | null; maxPendingPerRole?: number | null; expiryDays?: number | null };
+  policy: { maxActiveMentors: number; maxPendingRequests: number | null; maxPendingPerRole?: number | null; expiryDays?: number | null; maxShortlistCandidates?: number };
+  capacity?: MentorCapacity;
   positions?: MentorPositions;
   requestMeta: AcademicPageMeta; relationshipMeta: AcademicPageMeta;
 }

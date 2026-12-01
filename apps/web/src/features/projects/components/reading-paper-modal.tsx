@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  Maximize2,
-  Minimize2,
+  FileText,
+  History,
   Quote,
   StickyNote,
   Table2,
@@ -16,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { useSearchParams } from "react-router-dom";
 import { useResearchResource } from "../hooks/use-project-research";
 import { screeningApi } from "../api/screening.api";
-import { ScreeningPaperDetail } from "./screening-round";
+import { ScreeningPaperDetail, type ScreeningFooterControl } from "./screening-round";
 import { ScreeningError } from "./screening-common";
 import { canLeaveWorkspace, WorkspaceLoading } from "./workspace-common";
 import { PaperNotesDialog } from "./paper-notes-dialog";
@@ -39,9 +40,11 @@ export function ReadingPaperModal({
 }) {
   const [params, setParams] = useSearchParams();
   const [showNotes, setShowNotes] = useState(false);
-  const [expandedReading, setExpandedReading] = useState(false);
   const [mobilePane, setMobilePane] = useState<"reading" | "assessment">("reading");
   const [copiedCitation, setCopiedCitation] = useState(false);
+  const [showAllAuthors, setShowAllAuthors] = useState(false);
+  const [footerControl, setFooterControl] = useState<ScreeningFooterControl | null>(null);
+  const [historyMeta, setHistoryMeta] = useState<{ count: number; open: () => void } | null>(null);
   const roundId = params.get("round");
   const section = params.get("section");
   const contentRef = useRef<HTMLDivElement>(null);
@@ -64,6 +67,12 @@ export function ReadingPaperModal({
     Boolean(paperId)
   );
 
+  // Reset author expansion & footer control on paper change
+  useEffect(() => {
+    setShowAllAuthors(false);
+    setFooterControl(null);
+  }, [paperId]);
+
   // Switch mobile pane automatically if deep-linked to review/discussion/history
   useEffect(() => {
     if (["review", "discussion", "history"].includes(section ?? "")) {
@@ -81,7 +90,6 @@ export function ReadingPaperModal({
         : section === "discussion"
           ? '[data-screening-section="discussion"], .paper-discussion'
           : '[data-screening-section="review"]';
-    // Focus without abruptly scrolling past Screening Context & Frozen Criteria on desktop.
     const timer = window.setTimeout(() => {
       const target = contentRef.current?.querySelector<HTMLElement>(selector);
       if (section === "discussion") {
@@ -105,6 +113,10 @@ export function ReadingPaperModal({
     if (!(await canLeaveWorkspace())) return;
     onSelectPaper(nextPaperId);
   };
+
+  const handleClose = useCallback(async () => {
+    if (await canLeaveWorkspace()) onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (!paperIds?.length || !onSelectPaper || currentIndex < 0) return;
@@ -141,22 +153,9 @@ export function ReadingPaperModal({
   const settings = data?.settings;
   const people = data?.people ?? [];
 
-  const round = focused?.round;
-  const phaseLabel = round
-    ? round.phase === "FULL_TEXT"
-      ? "Sàng lọc toàn văn"
-      : "Sàng lọc tiêu đề & tóm tắt"
-    : "Chưa mở vòng sàng lọc";
-
   const canExtract =
     focused?.round?.finalDecision?.decision === "INCLUDED" &&
     focused?.round?.extractionReady !== false;
-
-  const extractionDisabledReason = !focused?.round?.finalDecision
-    ? "Khả dụng sau khi tài liệu được lựa chọn chính thức."
-    : focused.round.finalDecision.decision !== "INCLUDED"
-    ? "Chỉ khả dụng cho tài liệu được chọn vào tập phân tích."
-    : "Cần hoàn tất đánh giá toàn văn trước khi trích xuất minh chứng.";
 
   const formatApaCitation = () => {
     if (!focused) return "";
@@ -185,18 +184,19 @@ export function ReadingPaperModal({
     }
   };
 
-  const externalSourceHref = focused?.paperLink
+  const validDoi = focused?.doi && /^10\.\d{4,9}\/\S+$/i.test(focused.doi) ? focused.doi : null;
+  const externalPdfOrSourceHref = focused?.paperLink
     ? focused.paperLink
-    : focused?.doi && /^10\.\d{4,9}\/\S+$/i.test(focused.doi)
-    ? `https://doi.org/${encodeURIComponent(focused.doi)}`
-    : null;
+    : validDoi
+      ? `https://doi.org/${encodeURIComponent(validDoi)}`
+      : null;
 
-  const externalSourceLabel =
-    focused?.fullTextStatus === "EXTERNAL_PDF_LINK"
-      ? "Mở liên kết PDF"
-      : focused?.doi && !focused?.paperLink
-      ? "Mở DOI"
-      : "Mở trang nguồn";
+  const externalActionLabel =
+    focused?.fullTextStatus === "EXTERNAL_PDF_LINK" || focused?.fullTextStatus === "AUTHORIZED_PROJECT_PDF" || focused?.fullTextStatus === "AUTHORIZED_CORPUS_PDF"
+      ? "Mở PDF"
+      : validDoi && !focused?.paperLink
+        ? "Mở DOI"
+        : "Mở nguồn";
 
   const advanceToNextAfterSubmit = hasNextPaper && onSelectPaper
     ? () => {
@@ -205,6 +205,13 @@ export function ReadingPaperModal({
       }
     : undefined;
 
+  const authors = focused?.authors ?? [];
+  const authorSummary = authors.length
+    ? showAllAuthors || authors.length <= 3
+      ? authors.join(", ")
+      : `${authors.slice(0, 3).join(", ")} et al.`
+    : null;
+
   return (
     <>
       <Dialog open onOpenChange={async open => { if (!open && await canLeaveWorkspace()) onClose(); }}>
@@ -212,113 +219,151 @@ export function ReadingPaperModal({
           ref={contentRef}
           closeLabel="Đóng"
           className="screening-workspace library-paper-dialog"
+          overlayClassName="bg-slate-950/45 backdrop-blur-[2px]"
           data-no-i18n
           onOpenAutoFocus={e => { if (section === "review" || section === "discussion") e.preventDefault(); }}
         >
-          {/* 1. Persistent Simplified Workspace Header */}
-          <div className="library-dialog-header">
-            <div className="flex flex-col gap-2.5 pr-9 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <span className="font-semibold text-primary">
-                    Đọc và đánh giá tài liệu
-                  </span>
-                  {focused && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-medium text-foreground/80">{phaseLabel}</span>
-                    </>
-                  )}
-                </div>
+          {/* 1. SINGLE MINIMAL ACADEMIC HEADER */}
+          <header className="library-dialog-header space-y-2">
+            {/* Top Utility Row: Back to queue + Prev/Next + Secondary Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-9">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 -ml-2 px-2 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5"
+                  onClick={() => void handleClose()}
+                >
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  <span>Quay lại hàng đợi</span>
+                </Button>
 
-                <DialogTitle className="text-[17px] font-bold leading-snug text-foreground line-clamp-3">
-                  {focused?.title || "Đọc và đánh giá tài liệu"}
-                </DialogTitle>
-                <DialogDescription className="sr-only">
-                  Đọc nguồn tài liệu, đối chiếu tiêu chí nghiên cứu và gửi phiếu đánh giá độc lập theo quy trình khoa học.
-                </DialogDescription>
+                {paperIds && paperIds.length > 1 && onSelectPaper && (
+                  <nav
+                    className="inline-flex items-center gap-0.5 pl-2 ml-1 border-l border-border/70"
+                    aria-label="Chuyển bài báo trong hàng đợi"
+                  >
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                      disabled={!hasPrevPaper}
+                      title="Bài trước (←)"
+                      aria-label="Bài trước"
+                      onClick={() => void navigateToPaper(paperIds[currentIndex - 1])}
+                    >
+                      <ChevronLeft size={15} aria-hidden="true" />
+                    </Button>
+                    <span className="px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                      {currentIndex >= 0 ? `${currentIndex + 1} / ${paperIds.length}` : "—"}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                      disabled={!hasNextPaper}
+                      title="Bài tiếp theo (→)"
+                      aria-label="Bài tiếp theo"
+                      onClick={() => void navigateToPaper(paperIds[currentIndex + 1])}
+                    >
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </Button>
+                  </nav>
+                )}
               </div>
 
               {focused && (
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-0.5">
-                  {paperIds && paperIds.length > 1 && onSelectPaper && (
-                    <nav
-                      className="inline-flex items-center rounded-md border border-border bg-muted/35 p-0.5 mr-1"
-                      aria-label="Chuyển bài báo trong hàng đợi"
-                    >
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 px-2 text-xs gap-1"
-                        disabled={!hasPrevPaper}
-                        title="Bài trước (Phím mũi tên trái ←)"
-                        onClick={() => void navigateToPaper(paperIds[currentIndex - 1])}
-                      >
-                        <ChevronLeft size={14} aria-hidden="true" />
-                        <span className="hidden xl:inline">Bài trước</span>
-                      </Button>
-                      <span className="px-2 text-xs font-medium tabular-nums text-muted-foreground">
-                        {currentIndex >= 0 ? `${currentIndex + 1} / ${paperIds.length}` : "—"}
-                      </span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 px-2 text-xs gap-1"
-                        disabled={!hasNextPaper}
-                        title="Bài tiếp theo (Phím mũi tên phải →)"
-                        onClick={() => void navigateToPaper(paperIds[currentIndex + 1])}
-                      >
-                        <span className="hidden xl:inline">Bài tiếp</span>
-                        <ChevronRight size={14} aria-hidden="true" />
-                      </Button>
-                    </nav>
-                  )}
-
+                <div className="flex flex-wrap items-center gap-1 shrink-0">
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
-                    className="hidden lg:inline-flex h-8 gap-1.5 px-2.5 text-xs"
-                    title={expandedReading ? "Trở về tỷ lệ đọc chuẩn" : "Mở rộng khung đọc tài liệu"}
-                    onClick={() => setExpandedReading(v => !v)}
-                  >
-                    {expandedReading ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                    <span>{expandedReading ? "Thu gọn" : "Mở rộng đọc"}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    variant="ghost"
+                    className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
                     title="Sao chép trích dẫn chuẩn APA"
                     onClick={() => void handleCopyCitation()}
                   >
                     {copiedCitation ? <Check size={14} className="text-emerald-600" /> : <Quote size={14} />}
                     <span>{copiedCitation ? "Đã chép" : "Trích dẫn"}</span>
                   </Button>
-                  {externalSourceHref && (
-                    <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 px-2.5 text-xs">
-                      <a href={externalSourceHref} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink size={14} />
-                        <span>{externalSourceLabel}</span>
+                  {externalPdfOrSourceHref && (
+                    <Button asChild size="sm" variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground">
+                      <a href={externalPdfOrSourceHref} target="_blank" rel="noopener noreferrer">
+                        <FileText size={14} aria-hidden="true" />
+                        <span>{externalActionLabel}</span>
                       </a>
                     </Button>
                   )}
                   <Button asChild size="sm" variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground">
                     <a href={`/papers/${encodeURIComponent(focused.paperId)}`} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink size={14} />
+                      <ExternalLink size={14} aria-hidden="true" />
                       <span>Hồ sơ bài báo</span>
                     </a>
                   </Button>
                 </div>
               )}
             </div>
-          </div>
 
+            {/* Paper Title (20-22px) + Single Metadata Line (12-13px) */}
+            <div className="min-w-0 space-y-1">
+              <DialogTitle className="text-[20px] lg:text-[22px] font-semibold leading-snug tracking-tight text-foreground line-clamp-2">
+                {focused?.title || "Đọc và đánh giá tài liệu"}
+              </DialogTitle>
+              <DialogDescription className="sr-only">
+                Không gian đọc và đánh giá tài liệu nghiên cứu.
+              </DialogDescription>
+
+              {focused && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
+                  {authorSummary && (
+                    <span>
+                      {authorSummary}
+                      {authors.length > 3 && (
+                        <button
+                          type="button"
+                          className="ml-1 text-xs font-medium text-primary hover:underline"
+                          onClick={() => setShowAllAuthors(v => !v)}
+                        >
+                          {showAllAuthors ? "(Thu gọn)" : `(+${authors.length - 3})`}
+                        </button>
+                      )}
+                    </span>
+                  )}
+                  {focused.publicationYear ? (
+                    <>
+                      {authorSummary && <span aria-hidden="true">·</span>}
+                      <span className="tabular-nums font-medium text-foreground/85">{focused.publicationYear}</span>
+                    </>
+                  ) : null}
+                  {focused.journalName ? (
+                    <>
+                      {(authorSummary || focused.publicationYear) && <span aria-hidden="true">·</span>}
+                      <span className="truncate max-w-[38ch]" title={focused.journalName}>{focused.journalName}</span>
+                    </>
+                  ) : null}
+                  {validDoi ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <a
+                        href={`https://doi.org/${encodeURIComponent(validDoi)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-xs text-primary hover:underline"
+                      >
+                        DOI: {validDoi}
+                      </a>
+                    </>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </header>
+
+          {/* Mobile 2-Pane Switcher */}
           {focused && (
-            <div className="paper-mobile-pane-switcher" role="tablist" aria-label="Chuyển vùng làm việc trên màn hình nhỏ">
+            <div className="paper-mobile-pane-switcher" role="tablist" aria-label="Chuyển vùng làm việc">
               <button
                 type="button"
                 role="tab"
@@ -335,17 +380,17 @@ export function ReadingPaperModal({
                 className={cn("paper-mobile-pane-btn", mobilePane === "assessment" && "is-active")}
                 onClick={() => setMobilePane("assessment")}
               >
-                Đánh giá &amp; Tiêu chí
+                Đánh giá
               </button>
             </div>
           )}
 
           {focusQuery.isLoading ? (
-            <WorkspaceLoading />
+            <div className="flex-1 p-6"><WorkspaceLoading /></div>
           ) : focusQuery.isError ? (
-            <ScreeningError error={focusQuery.error} retry={() => void focusQuery.refetch()} />
+            <div className="flex-1 p-6"><ScreeningError error={focusQuery.error} retry={() => void focusQuery.refetch()} /></div>
           ) : !focused ? (
-            <p className="p-4 text-sm text-muted-foreground">
+            <p className="flex-1 p-6 text-sm text-muted-foreground">
               Không tìm thấy thông tin bài báo trong dự án này.
             </p>
           ) : (
@@ -361,31 +406,46 @@ export function ReadingPaperModal({
                 readOnly={readOnly}
                 discussionRequested={section === "discussion"}
                 hideTitleInLeft
+                hideBylineInLeft
                 mobilePane={mobilePane}
-                expandedReading={expandedReading}
                 onSwitchMobilePane={setMobilePane}
                 onSubmittedAdvance={advanceToNextAfterSubmit}
+                onFooterControlChange={setFooterControl}
+                onHistoryTriggerChange={setHistoryMeta}
+                hideInlineSubmitFooter
               />
 
-              {/* 4. Compact Contextual Footer with adjacent extraction explanation */}
+              {/* 4. UNIFIED STICKY FOOTER */}
               <footer className="library-dialog-footer">
-                <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {historyMeta && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => historyMeta.open()}
+                    >
+                      <History size={14} aria-hidden="true" />
+                      <span>Lịch sử{historyMeta.count > 1 ? ` (${historyMeta.count})` : ""}</span>
+                    </Button>
+                  )}
                   <Button
+                    type="button"
                     size="sm"
-                    variant="outline"
-                    className="h-8 gap-1.5 text-xs"
+                    variant="ghost"
+                    className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
                     onClick={() => setShowNotes(true)}
                   >
-                    <StickyNote size={14} />
-                    Ghi chú tài liệu
+                    <StickyNote size={14} aria-hidden="true" />
+                    <span>Ghi chú tài liệu</span>
                   </Button>
-                  <div className="flex flex-wrap items-center gap-2">
+                  {canExtract && (
                     <Button
+                      type="button"
                       size="sm"
-                      disabled={!canExtract}
-                      title={canExtract ? "Mở ma trận minh chứng để trích xuất dữ liệu từ bài báo này" : extractionDisabledReason}
-                      variant={canExtract ? "default" : "outline"}
-                      className="h-8 gap-1.5 text-xs"
+                      variant="outline"
+                      className="h-9 gap-1.5 px-3 text-xs"
                       onClick={() => {
                         const next = new URLSearchParams(params);
                         next.set("view", "evidence");
@@ -395,16 +455,63 @@ export function ReadingPaperModal({
                         void canLeaveWorkspace().then(ok => { if (ok) setParams(next); });
                       }}
                     >
-                      <Table2 size={14} />
-                      Trích xuất vào ma trận minh chứng
+                      <Table2 size={14} aria-hidden="true" />
+                      <span>Trích xuất minh chứng</span>
                     </Button>
-                    {!canExtract && (
-                      <span className="text-xs text-muted-foreground">
-                        {extractionDisabledReason}
-                      </span>
+                  )}
+                </div>
+
+                {footerControl && (
+                  <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+                    {footerControl.cancelEdit && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-10 px-3 text-sm"
+                        disabled={footerControl.isPending}
+                        onClick={() => footerControl.cancelEdit?.()}
+                      >
+                        Hủy
+                      </Button>
+                    )}
+                    {hasNextPaper && !footerControl.isEditing ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-10 px-4 text-sm"
+                          disabled={!footerControl.canSubmit || footerControl.isPending}
+                          onClick={() => footerControl.submitOnly()}
+                        >
+                          {footerControl.isPending ? "Đang lưu…" : "Lưu đánh giá"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="default"
+                          className="h-10 px-4 text-sm"
+                          disabled={!footerControl.canSubmit || footerControl.isPending}
+                          onClick={() => footerControl.submitAndNext()}
+                        >
+                          {footerControl.isPending ? "Đang lưu…" : "Lưu đánh giá và đọc bài tiếp theo"}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="default"
+                        className="h-10 px-4 text-sm"
+                        disabled={!footerControl.canSubmit || footerControl.isPending}
+                        onClick={() => footerControl.submitOnly()}
+                      >
+                        {footerControl.isPending
+                          ? "Đang lưu…"
+                          : footerControl.isEditing
+                            ? "Cập nhật đánh giá"
+                            : "Lưu đánh giá"}
+                      </Button>
                     )}
                   </div>
-                </div>
+                )}
               </footer>
             </>
           )}

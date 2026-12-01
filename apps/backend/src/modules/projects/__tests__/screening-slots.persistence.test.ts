@@ -39,8 +39,11 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     await db.screeningAssignment.update({ where: { roundId_reviewerId: { roundId: f.roundId, reviewerId: actor } }, data: { dueAt: new Date(Date.now() - 1000) } });
   }
 
-  it("defaults to two reviewers even for a solo project, without writes on GET", async () => {
+  it("recommends SIMPLE (1 reviewer) for an unconfigured solo normal project and INDEPENDENT (2 reviewers) for >=2 members, without writes on GET", async () => {
     const p = await createProjectFixture({ data: { title: "Solo", ownerId: owner, status: "ACTIVE" } });
+    expect((await service.config(p.id, owner)).settings).toMatchObject({ requiredReviewers: 1, reviewMode: "SIMPLE", version: 0 });
+    expect(await db.screeningSettings.count({ where: { projectId: p.id } })).toBe(0);
+    await db.projectMember.create({ data: { projectId: p.id, userId: a } });
     expect((await service.config(p.id, owner)).settings).toMatchObject({ requiredReviewers: 2, reviewMode: "INDEPENDENT", version: 0 });
     expect(await db.screeningSettings.count({ where: { projectId: p.id } })).toBe(0);
   });

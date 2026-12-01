@@ -68,9 +68,12 @@ function WorkspaceSidebar({
   const loading = !!id && !unavailable && !project && (projectsLoading || projectLoading);
   // The directory redirects as soon as its query settles. Opening its picker
   // before that decision flashes a dropdown on the first visit.
-  const directoryNeedsChoice = user?.academicRole !== "LECTURER" && !id && !mentoring.isLoading && !mentoring.data?.length && !mentoring.isError && !["invitations", "trash"].includes(params.get("view") ?? "") && !projectsLoading && !projectsFetching && (
-    projectsError || params.get("create") === "1" ||
-    !selectDirectoryProjects(projects ?? [], readProjectSearchFilters(params), userId, language).length
+  const directoryNeedsChoice = user?.academicRole !== "LECTURER" && !id && !mentoring.isLoading && !mentoring.data?.length && !mentoring.isError && !["invitations", "trash"].includes(params.get("view") ?? "") && (
+    params.get("create") === "1" ||
+    (!projectsLoading && !projectsFetching && (
+      projectsError ||
+      !selectDirectoryProjects(projects ?? [], readProjectSearchFilters(params), userId, language).length
+    ))
   );
   const active = resolveProjectTab(params.get("tab"));
   const rawTab = params.get("tab");
@@ -177,8 +180,9 @@ export function ProjectWorkspaceStart() {
   if (isLoading || mentoring.isLoading) return <ProjectWorkspaceLoading />;
   if (mentoring.isError || (!mentoring.error && mentoring.data?.length)) return <ProjectsListPage />;
   // Confirm the refreshed library before redirecting: a cached project may have
-  // just been deleted or left by this user.
-  if (isFetching) return <ProjectWorkspaceLoading />;
+  // just been deleted or left by this user. Keep the workspace steady while
+  // creating a project (?create=1) so refetches do not flash a full-page loader.
+  if (isFetching && params.get("create") !== "1") return <ProjectWorkspaceLoading />;
   const target = savedProject ?? first;
   if (target && !isError && params.get("create") !== "1") return <Navigate to={projectWorkspaceHref(target._id, params, savedProject ? saved?.tab : undefined)} replace />;
   return <div className="project-browser-welcome" data-no-i18n>

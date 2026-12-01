@@ -1,3 +1,4 @@
+import { authIdentityEn } from "./auth-identity";
 import { mentorResearchIdentityEn } from "./mentor-research-identity";
 import { workflowConsistencyEn } from "./workflow-consistency";
 import { mentorRecommendationEn } from "./mentor-recommendation";
@@ -53,7 +54,9 @@ import { personalizationStrings } from "./personalization";
 import { loadingUxEn } from "./loading-ux";
 import { settingsRedesignEn } from "./settings-redesign";
 
+// Preserve inferred translation keys without serializing every text as a literal type.
 export const en = {
+  ...authIdentityEn,
   ...sourceUpdatesEn,
   ...mentorResearchIdentityEn,
   ...workflowSourceEn,
@@ -1885,5 +1888,5 @@ export const en = {
   ...submissionDetailEn,
   ...mentorSharingEn,
   ...conferencesEn,
-} as const;
+};
 import { creditAttributionEn } from "./credit-attribution";

@@ -52,6 +52,10 @@ import {
 } from "./mentorship-dossier-helpers";
 import { MentorshipDossierOverview } from "./mentorship-dossier-overview";
 import { MentorshipDossierHistory } from "./mentorship-dossier-history";
+import {
+  EmailDeliveryStatusBadge,
+  WithdrawInvitationDialog,
+} from "./mentor-invitation-lifecycle";
 import "../mentorship-invitation-viewer.css";
 
 /** All viewers fetch the same authorized snapshot. Only server-derived actions can mutate it. */
@@ -134,12 +138,12 @@ function InvitationViewer({
       const needConfirmations: NeedScopeConfirmation[] =
         action === "accept"
           ? scopeTopics
-              .filter(topic => Boolean(scopeResponses[topic.id]))
-              .map(topic => ({
-                needId: topic.id,
-                needTitle: topic.title,
-                response: scopeResponses[topic.id]!,
-              }))
+            .filter(topic => Boolean(scopeResponses[topic.id]))
+            .map(topic => ({
+              needId: topic.id,
+              needTitle: topic.title,
+              response: scopeResponses[topic.id]!,
+            }))
           : [];
       return needConfirmations.length
         ? academicSupportApi.respond(item, action, "", needConfirmations)
@@ -209,10 +213,10 @@ function InvitationViewer({
   const sameProjectContext = Boolean(currentProjectId && currentProjectId === projectId);
   const canOpenWorkspace = Boolean(
     !query.isError &&
-      !pending &&
-      item &&
-      !sameProjectContext &&
-      isWorkspaceAccessible(item),
+    !pending &&
+    item &&
+    !sameProjectContext &&
+    isWorkspaceAccessible(item),
   );
   const isMentorActor = Boolean(
     item && (item.mentorUser?._id === userId || isMentorPerspective(item)),
@@ -486,6 +490,19 @@ function InvitationViewer({
                       </div>
                     </div>
                   ) : null}
+                  {item.expiresAt ? (
+                    <div className="miv-meta-item">
+                      <span className="miv-meta-icon" aria-hidden="true">
+                        <Clock3 size={15} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="miv-meta-label">{isVi ? "Hạn phản hồi" : "Response deadline"}</p>
+                        <p className="text-sm font-medium tabular-nums text-foreground">
+                          {formatDateShort(item.expiresAt)}
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
 
                 {blockedMsg && viewer === "RECIPIENT" ? (
@@ -598,16 +615,21 @@ function InvitationViewer({
                 {viewer === "SENDER" ? (
                   <div
                     role="status"
-                    className="flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300"
                   >
-                    <Clock3 size={15} className="shrink-0" aria-hidden="true" />
-                    <span>
-                      {t(
-                        item.direction === "PROJECT_TO_LECTURER"
-                          ? "supervisor.waitingMentor"
-                          : "supervisor.waitingTeam",
-                      )}
+                    <span className="inline-flex items-center gap-2">
+                      <Clock3 size={15} className="shrink-0" aria-hidden="true" />
+                      <span>
+                        {t(
+                          item.direction === "PROJECT_TO_LECTURER"
+                            ? "supervisor.waitingMentor"
+                            : "supervisor.waitingTeam",
+                        )}
+                      </span>
                     </span>
+                    {item.direction === "PROJECT_TO_LECTURER" && item.emailDelivery ? (
+                      <EmailDeliveryStatusBadge status={item.emailDelivery.status} />
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -660,11 +682,10 @@ function InvitationViewer({
                                       [topic.id]: opt.value,
                                     }))
                                   }
-                                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                                    current === opt.value
-                                      ? "border-primary bg-primary/10 text-primary"
-                                      : "border-border/75 bg-background text-muted-foreground hover:text-foreground"
-                                  }`}
+                                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${current === opt.value
+                                    ? "border-primary bg-primary/10 text-primary"
+                                    : "border-border/75 bg-background text-muted-foreground hover:text-foreground"
+                                    }`}
                                 >
                                   {isVi ? opt.vi : opt.en}
                                 </button>
@@ -700,50 +721,6 @@ function InvitationViewer({
             ) : null}
           </div>
 
-          {confirmWithdraw && pending && viewer === "SENDER" && item?.actions.cancel ? (
-            <div
-              role="alertdialog"
-              aria-labelledby="withdraw-confirm-title"
-              className="mx-6 mb-3 rounded-xl border border-destructive/35 bg-destructive/[0.06] p-3.5 text-xs space-y-2.5"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-destructive"
-                  aria-hidden="true"
-                />
-                <div className="space-y-1">
-                  <p id="withdraw-confirm-title" className="font-semibold text-foreground">
-                    {t("supervisor.withdrawConfirmTitle")}
-                    {item.direction === "PROJECT_TO_LECTURER" && item.mentorUser.fullName
-                      ? ` (${item.mentorUser.fullName})`
-                      : ""}
-                  </p>
-                  <p className="leading-5 text-muted-foreground">
-                    {t("supervisor.withdrawConfirmBody")}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={mutation.isPending}
-                  onClick={() => setConfirmWithdraw(false)}
-                >
-                  {t("supervisor.withdrawKeep")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={mutation.isPending || query.isFetching}
-                  onClick={() => void act("cancel")}
-                >
-                  {t("supervisor.withdrawConfirm")}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
           <footer className="mentor-invitation-viewer-footer">
             <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
               {t("Close")}
@@ -752,8 +729,7 @@ function InvitationViewer({
             {!query.isError &&
             pending &&
             viewer === "SENDER" &&
-            item?.actions.cancel &&
-            !confirmWithdraw ? (
+            item?.actions.cancel ? (
               <Button
                 variant="outline"
                 className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
@@ -811,8 +787,8 @@ function InvitationViewer({
                   to={
                     isMentorActor
                       ? mentorWorkspaceDestination(
-                          `/academic-support/projects/${encodeURIComponent(projectId)}`,
-                        )
+                        `/academic-support/projects/${encodeURIComponent(projectId)}`,
+                      )
                       : `/projects/${encodeURIComponent(projectId)}?tab=support`
                   }
                 >
@@ -834,6 +810,17 @@ function InvitationViewer({
           item={item}
           onClose={() => setCounterOpen(false)}
           onCreated={next => setActiveRequestId(next.id)}
+        />
+      ) : null}
+
+      {item && pending && viewer === "SENDER" && item.actions.cancel ? (
+        <WithdrawInvitationDialog
+          item={item}
+          open={confirmWithdraw}
+          onOpenChange={setConfirmWithdraw}
+          onWithdrawn={updated => {
+            if (updated?.kind === "REQUEST") cache.setQueryData(key, updated);
+          }}
         />
       ) : null}
     </>

@@ -22,6 +22,7 @@ import { capabilityService } from "../../authorization/capability.service.js";
 import { assertPeerReviewer } from "../../reviews/peer-review-access.js";
 import { notificationService } from "../../notifications/notification.service.js";
 import { spawn } from "node:child_process";
+import { recordMailboxOwnership } from "../../identity/email-ownership.service.js";
 
 const enabled = process.env.LECTURER_VERIFICATION_INTEGRATION === "1";
 if (enabled && !new URL(process.env.DATABASE_URL!).pathname.endsWith("_test")) throw new Error("Use an isolated _test database");
@@ -37,12 +38,13 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     const user = await db.user.create({ data: { email, passwordHash, fullName: "Lecturer Test Person", systemRole: role, role: "user", academicProfileType: "lecturer", institution: "Fixture University", emailVerifiedAt: new Date(), onboardingCompletedAt: new Date(), researchInterests: ["Software engineering"] } }); ids.push(user.id);
     await db.academicProfile.create({ data: { userId: user.id, academicRole: "LECTURER", primaryPosition: "LECTURER", positionTitle: "Lecturer", positionCategory: "LECTURER", roleVerificationStatus: "SELF_DECLARED", positionStatus: "NOT_SUBMITTED", profileVisibility: "PUBLIC" } });
     await db.affiliation.create({ data: { userId: user.id, institutionId, institutionName: "Fixture University", isPrimary: true, isCurrent: true, positionTitle: "Lecturer", positionCategory: "LECTURER" } });
+    await recordMailboxOwnership(db, user.id, email, "EMAIL_LINK");
     return user;
   }
   const standard = () => VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "INSTITUTIONAL_PROFILE", primarySourceType: "OFFICIAL_FACULTY_PROFILE", reference: `https://staff.${domain}/people/person` });
   const manual = () => VerificationRequestSchema.parse({ ...standard(), path: "MANUAL", additionalSourceType: "APPOINTMENT_DOCUMENT", additionalNote: "PRIVATE EMPLOYMENT NOTE" });
   async function pending(id: string): Promise<AcademicVerificationRequest> { const profile = await profiles.getMine(id); return profile.verificationRequests.find(r => r.type === "POSITION" && r.status === "PENDING")!; }
-  const approval = (request: AcademicVerificationRequest) => ({ decision: "approve" as const, note: "PRIVATE ADMIN NOTE: independent institution confirmation", identityBindingMethod: "INSTITUTION_CONTACT" as const, identityBindingReference: "PRIVATE independent institution contact channel", checklist: { identityMatches: true, institutionMatches: true, currentPositionConfirmed: true, institutionControlled: true, noConflicts: true, identityBound: true, independentEvidence: true }, evidenceChecks: request.sources!.map(s => ({ id: s.id, status: "VALID" as const, note: "PRIVATE SOURCE NOTE" })) });
+  const approval = (request: AcademicVerificationRequest) => ({ decision: "approve" as const, expectedRevision: request.revision ?? 1, note: "PRIVATE ADMIN NOTE: independent institution confirmation", assessment: { institutionSourceIds: request.sources!.filter(s => s.slot !== 0).map(s => s.id), applicantLink: request.verificationMethod === "INSTITUTIONAL_EMAIL_AND_PROFILE" ? "VERIFIED_INSTITUTIONAL_MAILBOX" as const : "TRUSTED_INSTITUTION_RECORD" as const, linkageReference: request.sources!.find(s => s.slot !== 0 && s.reference)?.reference ?? `https://staff.${domain}/people/person`, applicantLinked: true, currentLecturerClaimSupported: true, noMaterialContradiction: true, rationale: "PRIVATE independent institution review establishes the applicant and current Lecturer position." }, evidenceChecks: request.sources!.map(s => ({ id: s.id, status: "VALID" as const, note: "PRIVATE SOURCE NOTE" })) });
   beforeAll(async () => {
     passwordHash = await passwordService.hash(password);
     institutionId = (await db.institution.create({ data: { name: "Fixture University", slug: `lecturer-${marker}`, status: "ACTIVE", isActive: true } })).id;
@@ -57,6 +59,8 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     for (const source of await db.verificationEvidenceSource.findMany({ where: { request: { userId: { in: ids } } } })) if (source.storageKey) keys.push({ key: source.storageKey, owner: (await db.verificationEvidence.findUniqueOrThrow({ where: { id: source.requestId } })).userId });
     for (const upload of await db.verificationEvidenceUpload.findMany({ where: { userId: { in: ids } } })) keys.push({ key: upload.storageKey, owner: upload.userId });
     for (const { key, owner } of keys) await verificationEvidenceStorage.remove(key, owner);
+    // These cases belong only to this suite's synthetic users. Keep production audit FKs intact.
+    await db.academicProfileReport.deleteMany({ where: { OR: [{ reporterId: { in: ids } }, { targetUserId: { in: ids } }] } });
     await db.auditLog.deleteMany({ where: { OR: [{ userId: { in: ids } }, { targetRecordId: { in: ids } }] } });
     if (communityId) await db.community.delete({ where: { id: communityId } });
     await db.user.deleteMany({ where: { id: { in: ids } } });
@@ -179,11 +183,12 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
   it("requires independently established identity binding for new manual requests and keeps provenance private", async () => {
     const user = await account(), input = VerificationRequestSchema.parse({ type: "POSITION", path: "MANUAL", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://staff.${domain}/people/new-person` }] });
     await profiles.requestVerification(user.id, input); const request = await pending(user.id);
-    const decision = { ...approval(request), identityBindingMethod: undefined, identityBindingReference: undefined, note: "Confirmed current employment and account binding independently." };
+    const decision = approval(request);
+    decision.assessment.linkageReference = "";
     await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-    const privateChannel = "PRIVATE trusted HR directory reference and callback confirmation";
-    await profiles.decideVerification(request.id, { ...decision, identityBindingMethod: "INSTITUTION_CONTACT", identityBindingReference: privateChannel }, admin);
-    expect((await profiles.getVerificationDetails(request.id)).request.metadata?.identityBindingReference).toBe(privateChannel);
+    const privateChannel = `https://staff.${domain}/PRIVATE-confirmed-person`;
+    await profiles.decideVerification(request.id, { ...decision, assessment: { ...decision.assessment, applicantLink: "TRUSTED_INSTITUTION_RECORD", linkageReference: privateChannel } }, admin);
+    expect(((await profiles.getVerificationDetails(request.id)).request.metadata?.approvalAssessment as { linkageReference?: string })?.linkageReference).toBe(privateChannel);
     expect(JSON.stringify(await profiles.getMine(user.id))).not.toContain(privateChannel);
     expect(await db.notification.count({ where: { userId: user.id, type: "LECTURER_VERIFICATION_APPROVED" } })).toBe(1);
     expect(await db.mentorRelationship.count({ where: { mentorUserId: user.id } })).toBe(0);
@@ -308,12 +313,13 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await profiles.requestVerification(user.id, input);
     const request = await pending(user.id), decision = approval(request);
     expect((await profiles.getMine(user.id)).verificationStatuses.position).toBe("PENDING");
-    decision.checklist.identityBound = false;
+    decision.assessment.applicantLinked = false;
     await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-    decision.checklist.identityBound = true;
-    decision.note = "Too short";
+    decision.assessment.applicantLinked = true;
+    decision.assessment.rationale = "";
     await expect(profiles.decideVerification(request.id, decision, admin)).rejects.toMatchObject({ statusCode: 400 });
-    decision.note = "Institution confirmed the applicant's identity and current appointment through its HR channel.";
+    decision.assessment.rationale = "Institution confirmed the applicant identity and current appointment through its HR channel.";
+    decision.note = "";
     await profiles.decideVerification(request.id, decision, admin);
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).systemRole).toBe("USER");
   });
@@ -348,19 +354,20 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     expect(delivery.mock.calls.length).toBe(sends);
     expect((await emails.status(user.id)).verified).toBe(false);
   });
-  it("rejects malformed and other-institution emails with actionable codes before sending mail", async () => {
+  it("rejects unsupported domains and permits optional email from a different trusted institution", async () => {
     const user = await account(), sends = delivery.mock.calls.length;
     const other = await db.institution.create({ data: { name: "Other University", slug: `other-${marker}`, status: "ACTIVE", isActive: true } });
     try {
       await db.institutionDomain.create({ data: { institutionId: other.id, domain: `other-${marker}.edu`, type: "EMAIL", trusted: true, status: "ACTIVE" } });
       await expect(emails.requestChallenge(user.id, "not-an-email")).rejects.toMatchObject({ statusCode: 400, code: "INVALID_INSTITUTIONAL_EMAIL" });
-      await expect(emails.requestChallenge(user.id, `person@other-${marker}.edu`)).rejects.toMatchObject({ statusCode: 400, code: "INSTITUTIONAL_EMAIL_INSTITUTION_MISMATCH" });
       await expect(emails.requestChallenge(user.id, `person@staff.${domain}`)).rejects.toMatchObject({ code: "INSTITUTIONAL_EMAIL_DOMAIN_UNAPPROVED" });
       await db.institutionDomain.update({ where: { domain }, data: { type: "WEBSITE" } });
       expect(await emails.status(user.id)).toMatchObject({ officialDomains: [domain], approvedEmailDomains: [] });
       await expect(emails.requestChallenge(user.id, `person@${domain}`)).rejects.toMatchObject({ code: "INSTITUTIONAL_EMAIL_VERIFICATION_UNAVAILABLE" });
       expect(delivery.mock.calls.length).toBe(sends);
       expect(await db.academicEmailVerificationChallenge.count({ where: { userId: user.id } })).toBe(0);
+      await expect(emails.requestChallenge(user.id, `person@other-${marker}.edu`)).resolves.toHaveProperty("expiresAt");
+      expect((await db.affiliation.findFirstOrThrow({ where: { userId: user.id, isPrimary: true } })).institutionId).toBe(institutionId);
     } finally {
       await db.institutionDomain.update({ where: { domain }, data: { type: "BOTH" } });
       await db.institutionDomain.deleteMany({ where: { institutionId: other.id } });
@@ -381,9 +388,9 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     const user = await account(); await profiles.requestVerification(user.id, manual(), undefined, pdf()); const request = await pending(user.id);
     expect((await profiles.getMine(user.id)).academicRoleVerificationStatus).toBe("PENDING");
     await expect(profiles.decideVerification(request.id, { decision: "approve" }, admin)).rejects.toMatchObject({ statusCode: 400 });
-    const input = approval(request); input.checklist.identityBound = false;
+    const input = approval(request); input.assessment.applicantLinked = false;
     await expect(profiles.decideVerification(request.id, input, admin)).rejects.toMatchObject({ statusCode: 400 });
-    input.checklist.identityBound = true; input.evidenceChecks[0]!.status = "INCONCLUSIVE" as "VALID";
+    input.assessment.applicantLinked = true; input.evidenceChecks[0]!.status = "INCONCLUSIVE" as "VALID";
     await expect(profiles.decideVerification(request.id, input, admin)).rejects.toMatchObject({ statusCode: 400 });
     await profiles.decideVerification(request.id, approval(request), admin);
     expect((await profiles.getMine(user.id)).verification.method).toBe("MANUAL_INSTITUTIONAL_EVIDENCE");
@@ -568,6 +575,9 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await db.verificationEvidence.update({ where: { id: request.id }, data: { reviewedAt: new Date("2000-01-01") } });
     await cleanupVerificationEvidence();
     expect((await db.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } })).metadata).not.toHaveProperty("adminNote");
+    const retained = (await db.verificationEvidence.findUniqueOrThrow({ where: { id: request.id } })).metadata as { approvalAssessment?: Record<string, unknown> };
+    expect(retained.approvalAssessment).toMatchObject({ applicantLinked: true, currentLecturerClaimSupported: true });
+    expect(retained.approvalAssessment).not.toHaveProperty("rationale"); expect(retained.approvalAssessment).not.toHaveProperty("linkageReference");
     expect((await db.academicProfile.findUniqueOrThrow({ where: { userId: user.id } })).verificationNote).toBeNull();
     await db.verificationEvidence.update({ where: { id: request.id }, data: { metadata: { adminNote: "OLD PRIVATE NOTE" } } });
     await db.verificationEvidence.create({ data: { userId: user.id, verificationType: "POSITION", sourceType: "INSTITUTIONAL_PROFILE", status: "VERIFIED", reviewedAt: new Date(), metadata: { adminNote: "NEW PRIVATE NOTE" } } });
