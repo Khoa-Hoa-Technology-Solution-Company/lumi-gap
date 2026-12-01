@@ -10,8 +10,13 @@ problem or a used-up daily quota does not stop embeddings, analysis, reports or 
 2. The env key (`GEMINI_API_KEY` / `OPENALEX_API_KEY`) as the last fallback.
 
 Order of precedence for Gemini text generation is unchanged: a user's personal AI connection, then the
-active platform AI connection (Platform Settings), then this pool. Embeddings use an active platform
+active platform AI connection (Platform Settings), then this pool. Shared embeddings use an active platform
 embedding connection first, then this pool.
+
+Select **Knowledge embeddings** for a Gemini key to reserve it for indexing paper passages. While any
+key in this group is enabled, paper passages use this group exclusively. Without enabled keys in this
+group, paper passages use the shared embedding route. Use a Google Cloud project with its own embedding
+quota to isolate passage indexing from corpus embeddings and search.
 
 ## When a key is rotated out
 

@@ -4,13 +4,16 @@ import 'package:flutter_mobile/core/theme/app_theme.dart';
 import 'package:flutter_mobile/features/admin/data/admin_api.dart';
 import 'package:flutter_mobile/features/admin/presentation/admin_pipeline_tab.dart';
 import 'package:flutter_mobile/features/admin/presentation/admin_sync_screen.dart';
+import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
+import 'package:flutter_mobile/features/notifications/domain/notification_destination.dart';
 import 'package:flutter_mobile/features/notifications/presentation/notifications_screen.dart';
 import 'package:flutter_mobile/features/rankings/data/rankings_api.dart';
 import 'package:flutter_mobile/features/rankings/presentation/rankings_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'auth_test_support.dart';
 
@@ -89,7 +92,10 @@ Future<void> _pump(WidgetTester tester, _FakeNotificationsApi api) async {
   await tester.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
-      overrides: [notificationsApiProvider.overrideWithValue(api)],
+      overrides: [
+        notificationsApiProvider.overrideWithValue(api),
+        authControllerProvider.overrideWith(() => FakeAuthController(testUser())),
+      ],
       child: MaterialApp.router(
         locale: AppLocale.en.locale,
         supportedLocales: AppLocale.supportedLocales,
@@ -126,28 +132,21 @@ void main() {
       expect(notificationKindLabel(null), isNull);
     });
 
-    test('only kinds with a mobile screen open one', () {
-      expect(notificationRoute(_n('1', kind: 'paper', targetId: 'p1')),
-          '/paper/p1');
-      expect(notificationRoute(_n('1', kind: 'paper')), isNull);
-      expect(notificationRoute(_n('1', kind: 'paper', targetId: '')), isNull);
-      expect(notificationRoute(_n('1', kind: 'gap_direction')), '/gaps');
-      // Communities, discussions and review requests have screens now.
-      expect(
-        notificationRoute(_n('1', kind: 'community', targetId: 'c1')),
-        '/communities/c1',
-      );
-      expect(
-        notificationRoute(_n('1', kind: 'forum_post', targetId: 'f 1')),
-        '/forum/post/f%201',
-      );
-      expect(
-        notificationRoute(_n('1', kind: 'review_request', targetId: 'r1')),
-        '/review-requests/r1',
-      );
-      // Without an id there is nothing to open.
-      expect(notificationRoute(_n('1', kind: 'forum_post')), isNull);
-      expect(notificationRoute(_n('1', kind: 'mystery_kind', targetId: 'x')), isNull);
+    test('a target with a mobile screen opens it, as the web routes it', () {
+      String? route(AppNotification n) {
+        final destination = notificationDestination(n, isAdmin: false);
+        return destination == null ? null : notificationAppRoute(destination);
+      }
+
+      expect(route(_n('1', kind: 'paper', targetId: 'p1')), '/paper/p1');
+      expect(route(_n('1', kind: 'paper')), isNull);
+      expect(route(_n('1', kind: 'paper', targetId: '')), isNull);
+      expect(route(_n('1', kind: 'community', targetId: 'c1')), '/communities/c1');
+      expect(route(_n('1', kind: 'forum_post', targetId: 'f 1')), '/forum/post/f%201');
+      expect(route(_n('1', kind: 'review_request', targetId: 'r1')), '/review-requests/r1');
+      // Without an id, or with a kind the web does not route, nothing opens.
+      expect(route(_n('1', kind: 'forum_post')), isNull);
+      expect(route(_n('1', kind: 'mystery_kind', targetId: 'x')), isNull);
     });
   });
 
@@ -367,9 +366,9 @@ void main() {
   });
 
   test('the icon comes from the kind, never from the words of the title', () {
-    expect(notificationIcon('report'), Icons.description_outlined);
-    expect(notificationIcon('forum_post'), Icons.forum_outlined);
-    expect(notificationIcon('mystery'), Icons.notifications_outlined);
+    expect(notificationIcon('report'), LucideIcons.fileText);
+    expect(notificationIcon('forum_post'), LucideIcons.messagesSquare);
+    expect(notificationIcon('mystery'), LucideIcons.bell);
   });
 
   group('rank points', () {

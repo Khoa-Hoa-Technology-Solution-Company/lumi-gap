@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/features/home/data/home_models.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "Continue your research": one row per project with its stage and what it
 /// holds, in one grouped card. The row opens the project.
@@ -35,7 +36,7 @@ class HomeContinueResearch extends StatelessWidget {
       children: [
         for (final w in items)
           LumiListRow(
-            icon: Icons.folder_outlined,
+            icon: LucideIcons.folder,
             iconInTile: true,
             title: w.title,
             subtitle: summary(w),

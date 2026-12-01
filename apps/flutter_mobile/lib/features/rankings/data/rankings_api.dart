@@ -16,7 +16,7 @@ final FutureProvider<MyRanking?> myRankingProvider = FutureProvider.autoDispose<
 });
 
 class RankingUser {
-  const RankingUser({required this.rank, required this.name, required this.role, required this.points, required this.credits, this.university});
+  const RankingUser({required this.rank, required this.name, required this.role, required this.points, required this.credits, this.university, this.id});
 
   factory RankingUser.fromJson(Map<String, dynamic> json) {
     return RankingUser(
@@ -26,6 +26,7 @@ class RankingUser {
       points: (json['points'] as num?)?.toInt() ?? 0,
       credits: (json['credits'] as num?)?.toInt() ?? 0,
       university: json['university']?.toString(),
+      id: json['id']?.toString(),
     );
   }
 
@@ -35,6 +36,9 @@ class RankingUser {
   final int points;
   final int credits;
   final String? university;
+
+  /// Public user id, to find the signed-in user's own row.
+  final String? id;
 }
 
 class RankingsResponse {
@@ -44,7 +48,7 @@ class RankingsResponse {
 }
 
 class MyRanking {
-  const MyRanking({required this.rank, required this.points, required this.uploadedPdfs, required this.requestedPapers});
+  const MyRanking({required this.rank, required this.points, required this.uploadedPdfs, required this.requestedPapers, this.ratingsGiven = 0, this.userId});
 
   factory MyRanking.fromJson(Map<String, dynamic> json) {
     final stats = json['stats'] as Map<String, dynamic>? ?? {};
@@ -53,6 +57,8 @@ class MyRanking {
       points: (stats['points'] as num?)?.toInt() ?? (json['points'] as num?)?.toInt() ?? 0,
       uploadedPdfs: (stats['uploadedPdfs'] as num?)?.toInt() ?? 0,
       requestedPapers: (stats['requestedPapers'] as num?)?.toInt() ?? 0,
+      ratingsGiven: (stats['ratingsGiven'] as num?)?.toInt() ?? 0,
+      userId: (json['user'] as Map<String, dynamic>?)?['id']?.toString(),
     );
   }
 
@@ -60,6 +66,10 @@ class MyRanking {
   final int points;
   final int uploadedPdfs;
   final int requestedPapers;
+
+  /// Papers the user rated (each adds the rating points once).
+  final int ratingsGiven;
+  final String? userId;
 }
 
 class RankingsApi {

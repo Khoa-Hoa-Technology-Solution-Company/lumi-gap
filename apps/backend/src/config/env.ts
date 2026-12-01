@@ -14,6 +14,20 @@ const optionalPostgresUri = z.preprocess(
   ).optional(),
 );
 
+/** A redirect target for the mobile app: a custom scheme or https, nothing that can smuggle data. */
+export function isMobileOAuthRedirectUri(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  const scheme = url.protocol.slice(0, -1);
+  if (scheme === "http" || scheme === "javascript" || scheme === "data" || scheme === "file") return false;
+  if (scheme !== "https" && !/^[a-z][a-z0-9+.-]*$/.test(scheme)) return false;
+  return !url.username && !url.password && !url.search && !url.hash;
+}
+
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -72,6 +86,16 @@ export const EnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CALLBACK_URL: z.string().default("http://localhost:4000/api/v1/auth/google/callback"),
+  // Firebase Cloud Messaging (push to the Flutter app): the service-account JSON key,
+  // base64-encoded. Unset → FCM pushes are skipped (in-app notifications still work).
+  FCM_SERVICE_ACCOUNT_JSON_BASE64: optionalEnvString,
+  // Where Google sign-in may hand a one-time code back to the mobile app (exact match).
+  // Custom-scheme (lumigap://...) or https URLs, no credentials, query or fragment.
+  MOBILE_OAUTH_REDIRECT_URIS: z
+    .string()
+    .default("lumigap://auth/callback")
+    .transform((value) => value.split(",").map((entry) => entry.trim()).filter(Boolean))
+    .pipe(z.array(z.string().refine(isMobileOAuthRedirectUri, "MOBILE_OAUTH_REDIRECT_URIS entries must be custom-scheme or https URLs without credentials, query or fragment")).min(1)),
 
   ORCID_CLIENT_ID: optionalEnvString,
   ORCID_CLIENT_SECRET: optionalEnvString,
@@ -234,6 +258,12 @@ export const EnvSchema = z.object({
   PAPER_ANALYSIS_MAX_RUN_MINUTES: z.coerce.number().int().min(1).max(240).default(20),
   PAPER_ANALYSIS_CONTINUOUS: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
   PAPER_ANALYSIS_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(1024),
+  // Passage batches (8 passages each) of one paper sent to the LLM at the same time. Long PDFs finish sooner; the
+  // number of LLM calls in flight is PAPER_ANALYSIS_CONCURRENCY x this.
+  PAPER_ANALYSIS_PASSAGE_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
+  // "abstract": scheduled backlog runs index the abstract only (no PDF download, one LLM call and one embedding batch
+  // per paper). Uploaded PDFs and jobs a user starts still index the full text. "full": open-access PDFs too.
+  PAPER_ANALYSIS_BACKLOG_SOURCE: z.enum(["full", "abstract"]).default("full"),
   RAG_MAX_CHUNKS: z.coerce.number().int().min(1).max(400).default(300),
   RAG_CHUNK_CHARS: z.coerce.number().int().min(500).max(4000).default(2400),
   RAG_PASSAGES_PER_PAPER: z.coerce.number().int().min(1).max(5).default(3),

@@ -6,13 +6,21 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/haptics.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
+import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_swipe_action.dart';
+import 'package:flutter_mobile/features/auth/data/auth_models.dart';
+import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
+import 'package:flutter_mobile/features/notifications/domain/notification_destination.dart';
+import 'package:flutter_mobile/features/notifications/presentation/push_permission_card.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -74,17 +82,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Future<void> _showActions(AppNotification item) async {
     final actions = [
-      if (notificationRoute(item) != null)
+      if (_destination(item) != null)
         LumiSheetAction(
           value: 'open',
           label: context.t('Open'),
-          icon: Icons.open_in_new,
+          icon: LucideIcons.arrowUpRight,
         ),
       if (!_isRead(item))
         LumiSheetAction(
           value: 'read',
           label: context.t('Mark as read'),
-          icon: Icons.done,
+          icon: LucideIcons.check,
         ),
     ];
     // A read notification with no screen has nothing to offer.
@@ -103,11 +111,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
+  /// Where it leads, by the web rules: an app screen or a web page.
+  String? _destination(AppNotification item) => notificationDestination(
+        item,
+        isAdmin: ref.read(currentUserProvider)?.role == UserRole.admin,
+      );
+
   Future<void> _open(AppNotification item) async {
     // Open first: a failed "mark as read" must not keep the user from the
     // thing the notification is about.
-    final route = notificationRoute(item);
-    if (route != null) unawaited(context.push(route));
+    final destination = _destination(item);
+    if (destination != null) unawaited(openWebHref(context, ref, destination));
     await _markRead(item);
   }
 
@@ -116,7 +130,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final query = ref.watch(notificationsProvider);
     final unreadCount =
         query.value?.where((item) => !_isRead(item)).length ?? 0;
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(
         title: Text(context.t('Notifications')),
         surfaceTintColor: Colors.transparent,
@@ -129,7 +143,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             onPressed: _markingAll || unreadCount == 0
                 ? null
                 : () => unawaited(_markAllRead()),
-            icon: const Icon(Icons.done_all_rounded),
+            icon: const Icon(LucideIcons.checkCheck),
           ),
           const SizedBox(width: 4),
         ],
@@ -145,10 +159,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (query.hasValue) {
       final items = query.requireValue;
       if (items.isEmpty) {
-        return LumiEmptyState(
-          icon: Icons.notifications_none,
-          title: context.t('No notifications'),
-          message: context.t('Research activity will appear here.'),
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          children: [
+            const PushPermissionCard(),
+            LumiEmptyState(
+              icon: LucideIcons.bell,
+              title: context.t('No notifications'),
+              message: context.t('Research activity will appear here.'),
+            ),
+          ],
         );
       }
       final groups = groupNotificationsByDay(items, DateTime.now());
@@ -156,6 +177,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
+          const PushPermissionCard(),
           for (final (label, group) in groups) ...[
             LumiSectionHeader(title: context.t(label)),
             LumiRowGroup(
@@ -165,7 +187,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     key: ValueKey('notification-${item.id}'),
                     enabled: !_isRead(item),
                     label: context.t('Mark as read'),
-                    icon: Icons.done,
+                    icon: LucideIcons.check,
                     onSwipe: () => unawaited(_markRead(item)),
                     child: _NotificationRow(
                       item: item,
@@ -220,24 +242,6 @@ List<(String, List<AppNotification>)> groupNotificationsByDay(
   ];
 }
 
-/// Screen a notification opens, or null when the app has no screen for it.
-String? notificationRoute(AppNotification item) {
-  final id = item.targetId;
-  final hasId = id != null && id.isNotEmpty;
-  return switch (item.targetKind) {
-    'paper' when hasId => '/paper/$id',
-    'report' when hasId => '/report/$id',
-    'project' when hasId => '/project/$id',
-    'gap' || 'gap_analysis' || 'gap_direction' || 'gap_closure_check' =>
-      '/gaps',
-    'forum_post' when hasId => '/forum/post/${Uri.encodeComponent(id)}',
-    'community' when hasId => '/communities/${Uri.encodeComponent(id)}',
-    'review_request' when hasId =>
-      '/review-requests/${Uri.encodeComponent(id)}',
-    _ => null,
-  };
-}
-
 /// Readable name of what a notification is about, as an English key for
 /// `context.t`. Null for a kind this app does not know: an internal code
 /// such as "forum_post" is never shown to the user.
@@ -264,22 +268,22 @@ String? notificationKindLabel(String? targetKind) => switch (targetKind) {
 /// Icon of what a notification is about, from its kind (never guessed from
 /// its words).
 IconData notificationIcon(String? targetKind) => switch (targetKind) {
-      'paper' => Icons.article_outlined,
-      'report' => Icons.description_outlined,
-      'project' || 'project_chat' || 'project_synthesis' => Icons.folder_outlined,
-      'community' => Icons.groups_outlined,
-      'forum_post' => Icons.forum_outlined,
+      'paper' => LucideIcons.newspaper,
+      'report' => LucideIcons.fileText,
+      'project' || 'project_chat' || 'project_synthesis' => LucideIcons.folder,
+      'community' => LucideIcons.users,
+      'forum_post' => LucideIcons.messagesSquare,
       'gap' ||
       'gap_analysis' ||
       'gap_direction' ||
       'gap_closure_check' =>
-        Icons.lightbulb_outline,
-      'submission' => Icons.upload_file,
-      'review_request' || 'paper_review' => Icons.rate_review_outlined,
-      'academic_profile' => Icons.person_outline,
-      'keyword' || 'tag' || 'topic' => Icons.tag,
-      'payment_order' => Icons.receipt_long_outlined,
-      _ => Icons.notifications_outlined,
+        LucideIcons.lightbulb,
+      'submission' => LucideIcons.fileUp,
+      'review_request' || 'paper_review' => LucideIcons.clipboardPen,
+      'academic_profile' => LucideIcons.userRound,
+      'keyword' || 'tag' || 'topic' => LucideIcons.tag,
+      'payment_order' => LucideIcons.receipt,
+      _ => LucideIcons.bell,
     };
 
 class _NotificationRow extends StatelessWidget {

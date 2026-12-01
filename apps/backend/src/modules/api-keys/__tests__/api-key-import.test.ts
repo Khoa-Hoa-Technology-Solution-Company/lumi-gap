@@ -2,15 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
+  findUnique: vi.fn(),
+  update: vi.fn(),
   createMany: vi.fn(),
   deleteMany: vi.fn(),
   audit: vi.fn(),
   invalidate: vi.fn(),
+  probeGeminiKey: vi.fn(),
 }));
 vi.mock("../../../config/env.js", () => ({ env: { GEMINI_API_KEY: "env-gemini", OPENALEX_API_KEY: undefined } }));
-vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => ({ platformApiKey: { findMany: mocks.findMany, createMany: mocks.createMany, deleteMany: mocks.deleteMany } }) }));
+vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => ({ platformApiKey: {
+  findMany: mocks.findMany, findUnique: mocks.findUnique, update: mocks.update, createMany: mocks.createMany, deleteMany: mocks.deleteMany,
+} }) }));
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: mocks.audit } }));
-vi.mock("../../llm/gemini.client.js", () => ({ probeGeminiKey: vi.fn() }));
+vi.mock("../../llm/gemini.client.js", () => ({ probeGeminiKey: mocks.probeGeminiKey }));
 vi.mock("../../user-ai/personal-ai.client.js", () => ({ personalGenerate: vi.fn() }));
 vi.mock("../extraction-ai.js", () => ({ classifyEndpointError: () => null }));
 // The stored value is "enc:<secret>" in these tests.
@@ -29,10 +34,10 @@ beforeEach(() => {
 });
 
 describe("apiKeyService.importMany", () => {
-  it("adds new keys encrypted with the shared purpose and priority, skipping keys already saved or repeated", async () => {
+  it.each(["EMBED", "KNOWLEDGE_EMBED"] as const)("adds encrypted %s keys, skipping keys already saved or repeated", async (purpose) => {
     mocks.findMany.mockResolvedValue([{ id: "old", encryptedKey: "enc:fake-key-saved001", keyHint: "d001" }]);
     const input = ImportApiKeysSchema.parse({
-      provider: "GEMINI", purpose: "EMBED", priority: 50,
+      provider: "GEMINI", purpose, priority: 50,
       keys: [
         { label: "A", apiKey: "fake-key-new00001" },
         { label: "Saved", apiKey: "fake-key-saved001" },
@@ -45,8 +50,8 @@ describe("apiKeyService.importMany", () => {
     expect(result).toEqual({ created: 2, skipped: [{ label: "Saved", reason: "ALREADY_IN_POOL" }, { label: "A again", reason: "DUPLICATE_IN_FILE" }] });
     const rows = mocks.createMany.mock.calls[0]![0].data as Array<Record<string, unknown>>;
     expect(rows.map((row) => [row.label, row.keyHint, row.purpose, row.priority, row.createdById])).toEqual([
-      ["A", "0001", "EMBED", 50, "admin-1"],
-      ["B", "0002", "EMBED", 50, "admin-1"],
+      ["A", "0001", purpose, 50, "admin-1"],
+      ["B", "0002", purpose, 50, "admin-1"],
     ]);
     // Never stored in clear; each key is bound to its own row id.
     expect(rows.every((row) => row.encryptedKey === `enc:fake-key-new0000${row.label === "A" ? 1 : 2}` && typeof row.id === "string")).toBe(true);
@@ -78,6 +83,29 @@ describe("CreateApiKeySchema", () => {
     expect(CreateApiKeySchema.safeParse({ ...base, provider: "OPENAI_COMPATIBLE", baseUrl: "http://localhost:1234/v1" }).success).toBe(false);
     expect(CreateApiKeySchema.safeParse({ ...base, provider: "GEMINI", baseUrl: "http://localhost:1234/v1", model: "x" }).success).toBe(false);
   });
+
+  it("reserves knowledge embeddings only for Gemini keys", () => {
+    expect(CreateApiKeySchema.safeParse({ ...base, provider: "GEMINI", purpose: "KNOWLEDGE_EMBED" }).success).toBe(true);
+    expect(CreateApiKeySchema.safeParse({ ...base, provider: "OPENALEX", purpose: "KNOWLEDGE_EMBED" }).success).toBe(false);
+  });
+});
+
+it("tests a knowledge key using embeddings and reports it in its dedicated group", async () => {
+  const key = {
+    id: "passages", provider: "GEMINI", label: "Passages", priority: 1, purpose: "KNOWLEDGE_EMBED",
+    isEnabled: true, encryptedKey: "enc:fake-key-passages", keyHint: "ages", baseUrl: null, model: null,
+    invalidAt: null, cooldownUntil: null, successCount: 0n, createdAt: new Date(0), updatedAt: new Date(0),
+  };
+  mocks.findUnique.mockResolvedValue(key);
+  mocks.update.mockResolvedValue(key);
+  mocks.findMany.mockResolvedValue([key]);
+
+  await expect(apiKeyService.test("admin-1", key.id)).resolves.toMatchObject({
+    ok: true, key: { purpose: "KNOWLEDGE_EMBED", inUse: true },
+  });
+  expect(mocks.probeGeminiKey).toHaveBeenCalledWith("fake-key-passages", true);
+  const settings = await apiKeyService.list();
+  expect(settings.providers.find(({ provider }) => provider === "GEMINI")).toMatchObject({ usingEnvKey: true });
 });
 
 describe("apiKeyService.removeMany", () => {

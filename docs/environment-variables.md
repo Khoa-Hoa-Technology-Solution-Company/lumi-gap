@@ -65,6 +65,8 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `GOOGLE_CLIENT_ID` | `EnvSchema` / backend | Default / optional (see template) |
 | `GOOGLE_CLIENT_SECRET` | `EnvSchema` / backend | Default / optional (see template) |
 | `GOOGLE_CALLBACK_URL` | `EnvSchema` / backend | Default / optional (see template) |
+| `MOBILE_OAUTH_REDIRECT_URIS` | `EnvSchema` / backend | Optional. Comma list of redirects the mobile app may receive the Google sign-in code on (exact match; custom scheme or https, no query/fragment/credentials). Default `lumigap://auth/callback` |
+| `FCM_SERVICE_ACCOUNT_JSON_BASE64` | `EnvSchema` / notification worker | Optional secret. Firebase service-account key (JSON, base64) used to send push notifications to the Flutter app via FCM HTTP v1. Unset: FCM push is skipped, in-app notifications still work |
 | `TRANSLATION_PROVIDER` | `EnvSchema` / backend | Default / optional (see template) |
 | `LIBRETRANSLATE_URL` | `EnvSchema` / backend | Default / optional (see template) |
 | `LIBRETRANSLATE_API_KEY` | `EnvSchema` / backend | Default / optional (see template) |
@@ -126,6 +128,8 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `PAPER_ANALYSIS_WORKER_CONCURRENCY` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_MAX_RUN_MINUTES` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_CONTINUOUS` | `EnvSchema` / backend | Default / optional (see template) |
+| `PAPER_ANALYSIS_PASSAGE_CONCURRENCY` | `EnvSchema` / paper-analysis worker | Default 3 (1-8); passage batches of one paper sent to the LLM, and embedded, side by side. LLM calls in flight = `PAPER_ANALYSIS_CONCURRENCY` x this |
+| `PAPER_ANALYSIS_BACKLOG_SOURCE` | `EnvSchema` / paper-analysis worker | Default `full`; `abstract` makes backlog runs index only the abstract (no PDF download, one LLM call per paper). Uploaded PDFs and jobs for chosen papers still use the full text |
 | `RAG_MAX_CHUNKS` | `EnvSchema` / backend | Default / optional (see template) |
 | `RAG_CHUNK_CHARS` | `EnvSchema` / backend | Default / optional (see template) |
 | `RAG_PASSAGES_PER_PAPER` | `EnvSchema` / backend | Default / optional (see template) |

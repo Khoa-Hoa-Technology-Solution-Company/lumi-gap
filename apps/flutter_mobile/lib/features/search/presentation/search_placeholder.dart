@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// What the results area shows while it has no paper: the first page
 /// loading, why it failed (with a retry), the prompt before any search, or
@@ -41,12 +42,12 @@ class SearchPlaceholder extends StatelessWidget {
     return SingleChildScrollView(
       child: searched
           ? LumiEmptyState(
-              icon: Icons.search_off_outlined,
+              icon: LucideIcons.searchX,
               title: context.t('No search results'),
               message: context.t('Try other words or remove some filters.'),
             )
           : LumiEmptyState(
-              icon: Icons.search,
+              icon: LucideIcons.search,
               title: context.t('Search papers'),
               message: context.t('Search by title, keyword or author.'),
             ),

@@ -22,6 +22,21 @@ class AppNotification {
     this.type,
     this.targetKind,
     this.targetId,
+    this.paperId,
+    this.verificationRequestId,
+    this.orcidRecoveryRequestId,
+    this.mentorshipRequestId,
+    this.mentorAccessId,
+    this.mentorFeedbackId,
+    this.screeningRoundId,
+    this.allocationRevisionId,
+    this.workContributionId,
+    this.contributionEvaluationId,
+    this.manuscriptId,
+    this.manuscriptSnapshotId,
+    this.integrityRecordId,
+    this.trendTopic,
+    this.trendTopicId,
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> json) {
@@ -31,9 +46,24 @@ class AppNotification {
       message: (json['message'] ?? '').toString(),
       type: json['type']?.toString(),
       targetKind: json['targetKind']?.toString(),
-      targetId: (json['targetId'] ?? json['paperId'])?.toString(),
+      targetId: _text(json['targetId']),
       isRead: json['isRead'] == true,
       createdAt: (json['createdAt'] ?? '').toString(),
+      paperId: _text(json['paperId']),
+      verificationRequestId: _text(json['verificationRequestId']),
+      orcidRecoveryRequestId: _text(json['orcidRecoveryRequestId']),
+      mentorshipRequestId: _text(json['mentorshipRequestId']),
+      mentorAccessId: _text(json['mentorAccessId']),
+      mentorFeedbackId: _text(json['mentorFeedbackId']),
+      screeningRoundId: _text(json['screeningRoundId']),
+      allocationRevisionId: _text(json['allocationRevisionId']),
+      workContributionId: _text(json['workContributionId']),
+      contributionEvaluationId: _text(json['contributionEvaluationId']),
+      manuscriptId: _text(json['manuscriptId']),
+      manuscriptSnapshotId: _text(json['manuscriptSnapshotId']),
+      integrityRecordId: _text(json['integrityRecordId']),
+      trendTopic: _text(json['trendTopic']),
+      trendTopicId: _text(json['trendTopicId']),
     );
   }
 
@@ -45,6 +75,29 @@ class AppNotification {
   final String? targetId;
   final bool isRead;
   final String createdAt;
+
+  /// The ids the web destination rules use (notification-destination.ts).
+  final String? paperId;
+  final String? verificationRequestId;
+  final String? orcidRecoveryRequestId;
+  final String? mentorshipRequestId;
+  final String? mentorAccessId;
+  final String? mentorFeedbackId;
+  final String? screeningRoundId;
+  final String? allocationRevisionId;
+  final String? workContributionId;
+  final String? contributionEvaluationId;
+  final String? manuscriptId;
+  final String? manuscriptSnapshotId;
+  final String? integrityRecordId;
+  final String? trendTopic;
+  final String? trendTopicId;
+}
+
+String? _text(Object? value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
 }
 
 class NotificationsApi {
@@ -76,6 +129,14 @@ class NotificationsApi {
         'platform': platform,
         'deviceName': ?deviceName,
       },
+    );
+  }
+
+  /// Stops pushes to this device for the signed-in user (before signing out).
+  Future<void> unregisterDeviceToken(String token) {
+    return _dio.delete<void>(
+      ApiRoutes.notificationsRegisterDeviceToken,
+      data: {'token': token},
     );
   }
 }

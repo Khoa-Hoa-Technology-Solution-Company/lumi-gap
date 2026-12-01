@@ -33,6 +33,8 @@ String? mapWebHref(String href) {
       if (segments.length == 2) return '/report/${id(segments[1])}';
     case 'trends' || 'gaps' || 'rankings' || 'notifications' || 'bookmarks':
       if (segments.length == 1) return '/${segments[0]}';
+      // One gap opens the gaps screen, as notifications always did.
+      if (segments[0] == 'gaps' && segments.length == 2) return '/gaps';
     case 'search':
       if (segments.length == 1) {
         return uri.hasQuery ? '/search?${uri.query}' : '/search';
@@ -56,8 +58,31 @@ String? mapWebHref(String href) {
       if (segments.length == 1) return '/reviews';
     case 'review-requests':
       if (segments.length == 2) return '/review-requests/${id(segments[1])}';
+    case 'submissions':
+      // A manuscript and its reviews are web pages; the list is in the app.
+      if (segments.length == 1) return '/submissions';
+    case 'conferences':
+      if (segments.length == 1) return '/conferences';
     case 'invitations':
       if (segments.length == 2) return '/invitations/${id(segments[1])}';
+    case 'academics':
+      // `/academics/:userId/summary` and `/activity` stay web pages.
+      if (segments.length == 2) return '/academics/${id(segments[1])}';
+    case 'u':
+      if (segments.length == 2) return '/u/${id(segments[1])}';
+    case 'settings':
+      // Other settings pages (interests, AI connections, …) are web only.
+      if (segments.length == 2 && segments[1] == 'credits') return '/credits';
+      if (segments.length == 2 && segments[1] == 'my-papers') {
+        return '/my-papers';
+      }
+      // A rejected submission opens its edit form (web `?edit=`).
+      if (segments.length == 2 && segments[1] == 'submit-paper') {
+        final edit = uri.queryParameters['edit'];
+        return edit == null || edit.isEmpty
+            ? '/submit-paper'
+            : '/submit-paper?editId=${id(edit)}';
+      }
   }
   return null;
 }
@@ -88,16 +113,29 @@ Uri? _parseSitePath(String href) {
 
 typedef UrlOpener = Future<bool> Function(Uri uri);
 
-final urlOpenerProvider = Provider<UrlOpener>(
-  (ref) =>
-      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
-);
+/// Counts web pages opened from the app ("continue on the web"), so screens
+/// can reload when the user comes back from one (`ReloadAfterWeb`).
+final ValueNotifier<int> webHandOffs = ValueNotifier<int>(0);
+
+/// Opens a web page in a Custom Tab over the app, so Back or ✕ returns to
+/// the screen the user was on; the external browser only when no browser
+/// supports tabs. Anything but http(s) is refused (links come from data).
+final urlOpenerProvider = Provider<UrlOpener>((ref) => openWebUrl);
+
+Future<bool> openWebUrl(Uri uri) async {
+  if (uri.scheme != 'https' && uri.scheme != 'http') return false;
+  try {
+    if (await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) return true;
+  } on Object catch (_) {
+    // No Custom Tabs support: fall through to the browser.
+  }
+  return launchUrl(uri, mode: LaunchMode.externalApplication);
+}
 
 /// Opens [href] in the browser even when the app has a screen for it: for
 /// "Continue on the web", where the work itself is web only.
-Future<void> openWebPage(BuildContext context, WidgetRef ref, String href) async {
-  await openWebPage(context, ref, href);
-}
+Future<void> openWebPage(BuildContext context, WidgetRef ref, String href) =>
+    _openInBrowser(context, ref, href);
 
 /// Opens a web [href]: the mobile screen when one exists, otherwise the web
 /// page in the browser. Shows a snackbar when neither is possible.
@@ -116,7 +154,14 @@ Future<void> openWebHref(
     }
     return;
   }
+  await _openInBrowser(context, ref, href);
+}
 
+Future<void> _openInBrowser(
+  BuildContext context,
+  WidgetRef ref,
+  String href,
+) async {
   final url = webUrlFor(href);
   var opened = false;
   if (url != null) {
@@ -126,9 +171,30 @@ Future<void> openWebHref(
       opened = false;
     }
   }
+  if (opened) webHandOffs.value++;
   if (!opened && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(context.t('Could not open the link.'))),
     );
   }
+}
+
+/// Route for a link that opened the app (`https://lumigap.io.vn/...`): web
+/// paths whose mobile route has another shape are rewritten (`/papers/:id` →
+/// `/paper/:id`, forum posts); anything else is left to the router. Null when
+/// [uri] is already an app route or not a web link.
+String? incomingWebLinkRoute(Uri uri) {
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segments.isEmpty) return null;
+  final first = segments.first;
+  // Same shape on web and mobile, or an app-only route.
+  final isAppForumRoute =
+      first == 'forum' &&
+      segments.length >= 2 &&
+      const {'post', 'new', 'edit'}.contains(segments[1]);
+  if (first != 'papers' && (first != 'forum' || isAppForumRoute)) return null;
+  // Only the path and query count: the link may arrive as a full https URL.
+  return mapWebHref(
+    Uri(path: uri.path, query: uri.hasQuery ? uri.query : null).toString(),
+  );
 }

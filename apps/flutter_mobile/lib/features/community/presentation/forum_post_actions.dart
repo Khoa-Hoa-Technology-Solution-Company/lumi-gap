@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Web address of a discussion, or of reply number [postNumber] in it, as
 /// the web builds it (forum-helpers.ts `forumPostHref`).
@@ -182,7 +183,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                     ref,
                     '/forum/copyright?type=${widget.reply ? 'RESPONSE' : 'THREAD'}&id=${Uri.encodeComponent(widget.id)}',
                   )),
-                  icon: const Icon(Icons.open_in_new, size: 18),
+                  icon: const Icon(LucideIcons.arrowUpRight, size: 18),
                   label: Text(context.t('Submit a copyright claim')),
                 ),
               ),

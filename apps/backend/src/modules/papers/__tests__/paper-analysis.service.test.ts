@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
     PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: 10,
     PAPER_ANALYSIS_CONCURRENCY: 2,
     PAPER_ANALYSIS_MAX_RUN_MINUTES: 20,
+    PAPER_ANALYSIS_BACKLOG_SOURCE: "full" as "full" | "abstract",
   },
 }));
 
@@ -30,7 +31,8 @@ vi.mock("../../knowledge/knowledge.ingest.js", () => ({
 vi.mock("../../api-keys/extraction-ai.js", () => ({ withExtractionAi: (operation: () => Promise<unknown>) => operation() }));
 vi.mock("../../knowledge/knowledge.text.js", () => ({ RAG_INDEX_VERSION: "test" }));
 
-import { LlmQuotaError } from "../../llm/gemini.client.js";
+import { LlmKeysUnavailableError, LlmQuotaError } from "../../llm/gemini.client.js";
+import { withExtractionAi } from "../../api-keys/extraction-ai.js";
 import { AiProviderHttpError } from "../../user-ai/provider-http.js";
 import { PaperIndexBusyError } from "../../knowledge/knowledge.ingest.js";
 import { isProviderWideError, runPaperAnalysis } from "../paper-analysis.service.js";
@@ -70,7 +72,23 @@ describe("runPaperAnalysis", () => {
   it("still throws for a targeted job so BullMQ retries it", async () => {
     m.findMany.mockResolvedValueOnce([paper("a")]);
     m.indexPaper.mockRejectedValue(new LlmQuotaError("quota"));
-    await expect(runPaperAnalysis({ paperIds: ["a"] })).rejects.toBeInstanceOf(LlmQuotaError);
+    await expect(runPaperAnalysis({ paperIds: ["a"], force: true })).rejects.toBeInstanceOf(LlmQuotaError);
+    expect(m.indexPaper).toHaveBeenCalledWith("a", true, withExtractionAi, { abstractOnly: false });
+  });
+
+  it("reads only abstracts in fast backlog mode, but the full text for chosen papers", async () => {
+    m.env.PAPER_ANALYSIS_BACKLOG_SOURCE = "abstract";
+    m.findMany.mockResolvedValue([]); // no more candidates after the first fetch
+    try {
+      m.findMany.mockResolvedValueOnce([paper("a")]);
+      await runPaperAnalysis({ maxPapers: 1 });
+      expect(m.indexPaper).toHaveBeenLastCalledWith("a", false, withExtractionAi, { abstractOnly: true });
+      m.findMany.mockResolvedValueOnce([paper("b")]);
+      await runPaperAnalysis({ paperIds: ["b"] });
+      expect(m.indexPaper).toHaveBeenLastCalledWith("b", false, withExtractionAi, { abstractOnly: false });
+    } finally {
+      m.env.PAPER_ANALYSIS_BACKLOG_SOURCE = "full";
+    }
   });
 
   it("stops starting new papers once the time budget is spent", async () => {
@@ -90,6 +108,7 @@ describe("runPaperAnalysis", () => {
 describe("isProviderWideError", () => {
   it("treats quota and key/endpoint rejections as provider-wide, other failures as per paper", () => {
     expect(isProviderWideError(new LlmQuotaError("quota"))).toBe(true);
+    expect(isProviderWideError(new LlmKeysUnavailableError())).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(401))).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(404))).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(429))).toBe(true);

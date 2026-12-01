@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     reviewRequest: { findUnique: vi.fn() },
     academicProfile: { findUnique: vi.fn() },
     notification: { create: vi.fn(), upsert: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+    deviceToken: { updateMany: vi.fn() },
   },
   push: vi.fn(),
 }));
@@ -63,5 +64,39 @@ describe("notification targets after academic workflow merge", () => {
     expect(rows[1]).toMatchObject({ targetKind: "review_request", targetId: requestId });
     expect(rows[1].verificationRequestId).toBeUndefined();
     expect(JSON.stringify(rows)).not.toMatch(/Private feedback|Private file|emailPayload/);
+  });
+});
+
+describe("mentor guidance notification destinations", () => {
+  it("retains guidance references without exposing private email payloads", async () => {
+    mocks.db.notification.findMany.mockResolvedValue([{
+      id: notificationId, legacyMongoId: null, type: "MENTOR_GUIDANCE_UPDATED", role: null,
+      emailPayload: { accessId: requestId, feedbackId: profileId, privateNote: "Private guidance text" },
+    }]);
+    const rows = await notificationService.list(userId, "user");
+    expect(rows[0]).toMatchObject({ mentorAccessId: requestId, mentorFeedbackId: profileId });
+    expect(JSON.stringify(rows)).not.toMatch(/emailPayload|Private guidance text/);
+  });
+});
+
+describe("unregisterDeviceToken", () => {
+  it("disables only the caller's active token", async () => {
+    mocks.db.deviceToken.updateMany.mockResolvedValue({ count: 1 });
+    await expect(notificationService.unregisterDeviceToken(userId, "fcm-token-1234567890")).resolves.toBe(true);
+    expect(mocks.db.deviceToken.updateMany).toHaveBeenCalledWith({
+      where: { token: "fcm-token-1234567890", userId, disabledAt: null },
+      data: { disabledAt: expect.any(Date) },
+    });
+  });
+
+  it("is harmless for a token already off or owned by someone else", async () => {
+    mocks.db.deviceToken.updateMany.mockResolvedValue({ count: 0 });
+    await expect(notificationService.unregisterDeviceToken(userId, "fcm-token-1234567890")).resolves.toBe(false);
+  });
+
+  it("does nothing for an unknown user", async () => {
+    mocks.db.user.findUnique.mockResolvedValue(null);
+    await expect(notificationService.unregisterDeviceToken(userId, "fcm-token-1234567890")).resolves.toBe(false);
+    expect(mocks.db.deviceToken.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/chat_mode.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/chat_panel.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class ProjectAiAssistantTab extends StatelessWidget {
   const ProjectAiAssistantTab({
@@ -103,7 +104,7 @@ class ProjectAiAssistantTab extends StatelessWidget {
                               color: context.lumi.onPrimary,
                             ),
                           )
-                        : const Icon(Icons.send_rounded),
+                        : const Icon(LucideIcons.send),
                   ),
                 ),
               ],

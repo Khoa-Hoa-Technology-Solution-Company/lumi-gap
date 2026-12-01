@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_hero_app_bar.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_mobile/features/projects/presentation/create_project_she
 import 'package:flutter_mobile/features/projects/presentation/project_invitations_section.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum ProjectFilter { all, mine, joined }
 
@@ -171,12 +173,16 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       );
     }
 
-    return Scaffold(
-      appBar: LumiHeroAppBar(title: context.t('Projects')),
+    return LumiPageScaffold(
+      appBar: LumiHeroAppBar(
+        eyebrow: context.t('Research with your team'),
+        title: context.t('Projects'),
+      ),
       // The one create action of the screen, within thumb reach.
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab-projects-create',
         onPressed: () => unawaited(_openCreateSheet()),
-        icon: const Icon(Icons.add),
+        icon: const Icon(LucideIcons.plus),
         label: Text(context.t('Create project')),
       ),
       body: SafeArea(child: body),
@@ -214,7 +220,7 @@ class _EmptyProjects extends StatelessWidget {
         ),
     };
     final empty = LumiEmptyState(
-      icon: Icons.folder_open,
+      icon: LucideIcons.folderOpen,
       message: message,
       actionLabel: canCreate ? context.t('Create project') : null,
       onAction: canCreate ? onCreate : null,
@@ -280,7 +286,7 @@ class _ProjectRow extends StatelessWidget {
                 color: lumi.primarySoft,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(Icons.folder_outlined, size: 22, color: lumi.primary),
+              child: Icon(LucideIcons.folder, size: 22, color: lumi.primary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -327,7 +333,7 @@ class _ProjectRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 20, color: lumi.muted),
+            Icon(LucideIcons.chevronRight, size: 20, color: lumi.muted),
           ],
         ),
       ),

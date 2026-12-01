@@ -10,6 +10,7 @@ import {
   UpdateProfileSchema,
   ChangePasswordSchema,
   OAuthExchangeSchema,
+  GoogleStartQuerySchema,
   RankingsQuerySchema,
   UpdateAcademicProfileSchema,
   type RankingsQueryInput,
@@ -23,6 +24,7 @@ import {
 } from "./dto/auth.schema.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
+import { RANKED_USERS_WHERE, RANKING_ORDER_BY, rankedAheadWhere } from "./ranking-order.js";
 
 export const authRouter: Router = Router();
 
@@ -73,7 +75,7 @@ authRouter.patch(
 );
 authRouter.post("/change-password", requireVerifiedAuth, validate(ChangePasswordSchema), authController.changePassword);
 
-authRouter.get("/google", recoveryLimiter, authController.googleStart);
+authRouter.get("/google", recoveryLimiter, validate(GoogleStartQuerySchema, "query"), authController.googleStart);
 authRouter.post("/google/link", requireVerifiedAuth, credentialLimiter, validate(GoogleLinkSchema), authController.googleLink);
 authRouter.get("/google/callback", authController.googleCallback);
 
@@ -112,18 +114,18 @@ authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (r
   const { page, limit } = req.query as unknown as RankingsQueryInput;
 
   const prisma = getPrisma();
-  const total = await prisma.user.count({ where: { isActive: true, role: { not: "admin" } } });
+  const total = await prisma.user.count({ where: RANKED_USERS_WHERE });
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const currentPage = Math.min(page, totalPages);
   const skip = (currentPage - 1) * limit;
 
   const users = await prisma.user.findMany({
-    where: { isActive: true, role: { not: "admin" } },
+    where: RANKED_USERS_WHERE,
     select: {
       id: true, legacyMongoId: true, fullName: true, institution: true, points: true,
       credits: true, role: true, academicProfileType: true, avatarUrl: true,
     },
-    orderBy: [{ points: "desc" }, { credits: "desc" }, { fullName: "asc" }],
+    orderBy: RANKING_ORDER_BY,
     skip,
     take: limit,
   });
@@ -157,40 +159,39 @@ authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Re
     return;
   }
 
-  // Get how many users have MORE points (to determine rank)
   const prisma = getPrisma();
   const parsedId = parseDatabaseId(userId);
-  const userDoc = parsedId
-    ? await prisma.user.findUnique({
-        where: parsedId.kind === "uuid" ? { id: parsedId.value } : { legacyMongoId: parsedId.value },
-        select: {
-          id: true, legacyMongoId: true, points: true, fullName: true, institution: true,
-          role: true, academicProfileType: true, avatarUrl: true, penaltyPoints: true,
-        },
-      })
+  // The user's row and the count of users ahead come from one snapshot, so
+  // a points change between the two reads cannot skew the rank.
+  const found = parsedId
+    ? await prisma.$transaction(async (tx) => {
+        const doc = await tx.user.findUnique({
+          where: parsedId.kind === "uuid" ? { id: parsedId.value } : { legacyMongoId: parsedId.value },
+          select: {
+            id: true, legacyMongoId: true, points: true, credits: true, fullName: true,
+            institution: true, role: true, academicProfileType: true, avatarUrl: true,
+            penaltyPoints: true, isActive: true,
+          },
+        });
+        // Admins and deactivated accounts are not on the leaderboard.
+        if (!doc || doc.role === "admin" || !doc.isActive) return { doc, usersAhead: null };
+        // Same order as /rankings/top, so the rank here is the list's place.
+        const usersAhead = await tx.user.count({ where: rankedAheadWhere(doc) });
+        return { doc, usersAhead };
+      }, { isolationLevel: "RepeatableRead" })
     : null;
-  if (!userDoc) {
+  if (!found?.doc) {
     res.status(404).json({ success: false, message: "User not found" });
     return;
   }
+  const userDoc = found.doc;
 
-  if (userDoc.role === "admin") {
+  if (found.usersAhead === null) {
     res.json({ success: true, data: null });
     return;
   }
 
-  const usersAhead = await prisma.user.count({
-    where: {
-      isActive: true,
-      role: { not: "admin" },
-      OR: [
-        { points: { gt: userDoc.points } },
-        { points: userDoc.points, fullName: { lt: userDoc.fullName } },
-      ],
-    },
-  });
-
-  const rank = usersAhead + 1;
+  const rank = found.usersAhead + 1;
   const [uploadAggregate, uploadedPdfs, requestedPapers, ratedPapers] = await Promise.all([
     prisma.paper.aggregate({
       where: {
@@ -252,12 +253,12 @@ authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Re
 authRouter.get("/rankings", async (req: Request, res: Response) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
   const users = await getPrisma().user.findMany({
-    where: { isActive: true, role: { not: "admin" } },
+    where: RANKED_USERS_WHERE,
     select: {
       id: true, legacyMongoId: true, fullName: true, institution: true, points: true,
       credits: true, role: true, academicProfileType: true, avatarUrl: true,
     },
-    orderBy: [{ points: "desc" }, { credits: "desc" }],
+    orderBy: RANKING_ORDER_BY,
     take: limit,
   });
 

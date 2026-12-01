@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One discussion in a feed: type, title, where and who, and how lively it
 /// is (replies, Helpful, last activity), as the web topic list shows it.
@@ -44,8 +45,8 @@ class ForumPostRow extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 LumiChip(label: context.t(forumTypeLabel(post.type)), tone: LumiChipTone.primary),
-                if (post.isPinned) LumiChip(label: context.t('Pinned'), icon: Icons.push_pin_outlined),
-                if (post.isLocked) LumiChip(label: context.t('Locked'), icon: Icons.lock_outline),
+                if (post.isPinned) LumiChip(label: context.t('Pinned'), icon: LucideIcons.pin),
+                if (post.isLocked) LumiChip(label: context.t('Locked'), icon: LucideIcons.lock),
               ],
             ),
             const SizedBox(height: 8),
@@ -174,7 +175,7 @@ class _ForumReactionBarState extends ConsumerState<ForumReactionBar> {
           IconButton(
             tooltip: context.t('Add reaction'),
             onPressed: _busy ? null : () => unawaited(_pick()),
-            icon: const Icon(Icons.add_reaction_outlined),
+            icon: const Icon(LucideIcons.smilePlus),
           ),
       ],
     );

@@ -8,6 +8,7 @@ import 'package:flutter_mobile/features/home/data/home_models.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_section_frame.dart';
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// True when no topic has a verdict to show. The section then says so once,
 /// under its title, instead of repeating "Insufficient data" on every row.
@@ -83,7 +84,7 @@ class HomeTrendList extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Icon(Icons.chevron_right, size: 20, color: lumi.muted),
+                      Icon(LucideIcons.chevronRight, size: 20, color: lumi.muted),
                     ],
                   ),
                 ),

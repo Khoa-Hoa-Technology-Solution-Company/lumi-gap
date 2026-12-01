@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_icons.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/papers/presentation/paper_detail/paper_detail_sections.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_mobile/features/quality/data/quality_api.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_panel.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_reading_context_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Data quality, the AI critique and the reader's own review.
 class PaperInsightsSection extends ConsumerWidget {
@@ -65,7 +67,7 @@ class PaperInsightsSection extends ConsumerWidget {
     }
 
     return PaperSection(
-      icon: Icons.analytics_outlined,
+      icon: LucideIcons.chartColumn,
       title: context.t('Analytical insights & critique'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,7 +145,7 @@ class PaperReviewForm extends StatelessWidget {
               children: [
                 for (var star = 1; star <= 5; star++)
                   Icon(
-                    star <= mine ? Icons.star : Icons.star_border,
+                    star <= mine ? LumiIcons.starFilled : LucideIcons.star,
                     size: 20,
                     color: lumi.warning,
                   ),
@@ -165,7 +167,7 @@ class PaperReviewForm extends StatelessWidget {
               builder: (_) => _PaperReviewSheet(paperId: paperId, view: view),
             ),
           ),
-          icon: const Icon(Icons.star_outline, size: 18),
+          icon: const Icon(LucideIcons.star, size: 18),
           label: Text(
             mine > 0 ? context.t('Edit your review') : context.t('Rate this paper'),
           ),
@@ -263,7 +265,7 @@ class _PaperReviewSheetState extends ConsumerState<_PaperReviewSheet> {
                         ? null
                         : () => setState(() => _rating = star),
                     icon: Icon(
-                      star <= _rating ? Icons.star : Icons.star_border,
+                      star <= _rating ? LumiIcons.starFilled : LucideIcons.star,
                       size: 32,
                       color: lumi.warning,
                     ),

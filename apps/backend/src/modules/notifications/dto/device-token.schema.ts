@@ -7,3 +7,9 @@ export const RegisterDeviceTokenSchema = z.object({
 });
 
 export type RegisterDeviceTokenInput = z.infer<typeof RegisterDeviceTokenSchema>;
+
+export const UnregisterDeviceTokenSchema = z.object({
+  token: z.string().min(10).max(512),
+}).strict();
+
+export type UnregisterDeviceTokenInput = z.infer<typeof UnregisterDeviceTokenSchema>;

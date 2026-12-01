@@ -7,8 +7,8 @@ import 'package:flutter_mobile/core/utils/json_read.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
-/// Forum feeds the web offers (forum-navigation.ts), minus its personalised
-/// "For you" feed: Home already has "Suggested for you".
+/// Sorts of the forum list (forum-navigation.ts). The web's personalised
+/// "For you" feed is not a sort: see `ForYouFeed`.
 enum ForumFeed { latest, unanswered, popular, following }
 
 String forumFeedLabel(ForumFeed feed) => switch (feed) {

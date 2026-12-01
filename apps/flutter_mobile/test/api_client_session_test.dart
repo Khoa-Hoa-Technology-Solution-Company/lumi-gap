@@ -215,4 +215,63 @@ void main() {
       expect(await store.read(), _rotated);
     },
   );
+
+  group('a refresh that fails', () {
+    Future<void> refreshFailsWith(
+      Future<ResponseBody> Function(RequestOptions) refresh,
+    ) async {
+      client.dio.httpClientAdapter = _Adapter((options) async {
+        if (options.path.endsWith('/auth/refresh')) return refresh(options);
+        return _response(401);
+      });
+      await expectLater(
+        client.dio.get<dynamic>('/credits/balance'),
+        throwsA(isA<DioException>()),
+      );
+    }
+
+    test('offline keeps the session', () async {
+      await refreshFailsWith(
+        (options) async => throw DioException.connectionError(
+          requestOptions: options,
+          reason: 'offline',
+        ),
+      );
+      expect(await store.read(), _initial);
+    });
+
+    test('a server error or rate limit keeps the session', () async {
+      for (final status in [500, 502, 503, 429]) {
+        await refreshFailsWith((_) async => _response(status));
+        expect(await store.read(), _initial, reason: '$status');
+      }
+    });
+
+    test('a rejected refresh token ends the session', () async {
+      for (final status in [400, 401, 403]) {
+        await store.save(_initial);
+        await refreshFailsWith((_) async => _response(status));
+        expect(await store.read(), isNull, reason: '$status');
+      }
+    });
+
+    test('the request reports the connection failure, not a 401', () async {
+      client.dio.httpClientAdapter = _Adapter((options) async {
+        if (options.path.endsWith('/auth/refresh')) {
+          throw DioException.connectionError(
+            requestOptions: options,
+            reason: 'offline',
+          );
+        }
+        return _response(401);
+      });
+      final error = await client.dio
+          .get<dynamic>('/credits/balance')
+          .then<DioException?>(
+            (_) => null,
+            onError: (Object e) => e as DioException,
+          );
+      expect(error?.type, DioExceptionType.connectionError);
+    });
+  });
 }

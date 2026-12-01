@@ -83,8 +83,11 @@ export const paperDetailIaStrings = {
     "Synthesized reports referencing this work in LumiGap.",
   "These are works cited by this paper. Only papers already indexed in LumiGap can be opened here.":
     "These are works cited by this paper. Only papers already indexed in LumiGap can be opened here.",
-  "This score is calculated deterministically from citation counts, field-weighted citation impact (FWCI), publication recency, and metadata field presence. It does not invoke a generative LLM.":
-    "This score is calculated deterministically from citation counts, field-weighted citation impact (FWCI), publication recency, and metadata field presence. It does not invoke a generative LLM.",
+  "Overall = 0.75 × citation impact + 0.20 × recency + 0.05 × metadata completeness. Citation impact uses the OpenAlex citation percentile and FWCI when available, otherwise citations per year. It does not invoke a generative LLM.":
+    "Overall = 0.75 × citation impact + 0.20 × recency + 0.05 × metadata completeness. Citation impact uses the OpenAlex citation percentile and FWCI when available, otherwise citations per year. It does not invoke a generative LLM.",
+  "Full formula and worked example": "Full formula and worked example",
+  "Share of 7 metadata fields present (title, abstract, DOI, venue, year, authors, open-access link).":
+    "Share of 7 metadata fields present (title, abstract, DOI, venue, year, authors, open-access link).",
   "This work cites": "This work cites",
   "Uploader reward:": "Uploader reward:",
   "View citing reports": "View citing reports",
@@ -179,8 +182,11 @@ export const paperDetailIaViStrings: Record<keyof typeof paperDetailIaStrings, s
     "Báo cáo tổng hợp có tham chiếu tác phẩm này trong LumiGap.",
   "These are works cited by this paper. Only papers already indexed in LumiGap can be opened here.":
     "Đây là các tác phẩm được trích dẫn bởi bài báo này. Chỉ những bài đã đánh chỉ mục trong LumiGap mới mở được tại đây.",
-  "This score is calculated deterministically from citation counts, field-weighted citation impact (FWCI), publication recency, and metadata field presence. It does not invoke a generative LLM.":
-    "Điểm số này được tính toán định tính từ số lượt trích dẫn, ảnh hưởng trích dẫn trọng số ngành (FWCI), tính mới xuất bản và sự hiện diện siêu dữ liệu. Không dùng AI tạo sinh.",
+  "Overall = 0.75 × citation impact + 0.20 × recency + 0.05 × metadata completeness. Citation impact uses the OpenAlex citation percentile and FWCI when available, otherwise citations per year. It does not invoke a generative LLM.":
+    "Overall = 0,75 × tác động trích dẫn + 0,20 × độ mới + 0,05 × độ đầy đủ metadata. Tác động trích dẫn dùng percentile trích dẫn và FWCI của OpenAlex khi có, nếu không thì dùng số trích dẫn mỗi năm. Không dùng AI tạo sinh.",
+  "Full formula and worked example": "Công thức đầy đủ và ví dụ tính tay",
+  "Share of 7 metadata fields present (title, abstract, DOI, venue, year, authors, open-access link).":
+    "Tỉ lệ có dữ liệu trong 7 trường metadata (tiêu đề, abstract, DOI, nơi công bố, năm, tác giả, link truy cập mở).",
   "This work cites": "Tác phẩm này trích dẫn",
   "Uploader reward:": "Thưởng uploader:",
   "View citing reports": "Xem các báo cáo trích dẫn",

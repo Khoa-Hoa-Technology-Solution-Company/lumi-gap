@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Years offered for the scope: the last 30 years up to now.
 final List<int> scopeYears = [
@@ -121,6 +122,7 @@ class _TrendsScopeTabState extends State<TrendsScopeTab> {
 
     Widget yearField(String label, int value, ValueChanged<int> onPick) =>
         DropdownButtonFormField<int>(
+          icon: const Icon(LucideIcons.chevronDown, size: 20),
           isExpanded: true,
           initialValue: scopeYears.contains(value) ? value : null,
           decoration: InputDecoration(labelText: label),
@@ -224,7 +226,7 @@ class _TrendsScopeTabState extends State<TrendsScopeTab> {
         LumiRowGroup(
           children: [
             LumiListRow(
-              icon: Icons.search,
+              icon: LucideIcons.search,
               title: context.t('Search scoped papers'),
               onTap: () => unawaited(
                 context.push(
@@ -236,7 +238,7 @@ class _TrendsScopeTabState extends State<TrendsScopeTab> {
               ),
             ),
             LumiListRow(
-              icon: Icons.description_outlined,
+              icon: LucideIcons.fileText,
               title: context.t('Generate scoped report'),
               onTap: () => unawaited(
                 context.push(

@@ -12,6 +12,7 @@ import 'package:flutter_mobile/features/projects/presentation/project_detail/pro
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// The overview under the project header: the one next step the data
 /// supports, then the latest papers. The counts live in the header.
@@ -98,7 +99,7 @@ class ProjectOverviewTab extends StatelessWidget {
               children: [
                 for (final paper in recent)
                   LumiListRow(
-                    icon: Icons.article_outlined,
+                    icon: LucideIcons.newspaper,
                     iconInTile: true,
                     title: paper.title,
                     subtitle: context.t(

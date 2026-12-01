@@ -63,7 +63,7 @@ title WF05 Credit top-up via PayOS (a) - payment link
 start
 :Open credits tab and\nenter top-up amount;
 |LumiGap platform|
-if (Amount >= 10,000 VND and\nmultiple of 100?) then ([yes])
+if (Amount >= 10,000 VND and\nmultiple of 100? (BR-04)) then ([yes])
 else ([no])
   :Show error;
   stop

@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_hero_app_bar.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/communities_list.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_feed.dart';
+import 'package:flutter_mobile/features/personalization/presentation/for_you_feed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum CommunityView { discussions, communities }
 
@@ -28,6 +31,10 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
   final _search = TextEditingController();
   ForumQuery _query = const ForumQuery();
 
+  /// The personalised feed (web `?feed=for-you`): not a sort of the forum
+  /// list, so it replaces the list instead of changing [_query].
+  bool _forYou = false;
+
   @override
   void didUpdateWidget(CommunityScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -43,6 +50,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
   void _setQuery({ForumFeed? feed, String? search, (String?, String?)? filters}) {
     setState(() {
+      if (feed != null) _forYou = false;
       _query = ForumQuery(
         feed: feed ?? _query.feed,
         categoryId: filters == null ? _query.categoryId : filters.$1,
@@ -81,13 +89,13 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                 controller: _search,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(LucideIcons.search),
                   hintText: context.t('Search discussions'),
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
                           tooltip: context.t('Clear search'),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(LucideIcons.x),
                           onPressed: () {
                             _search.clear();
                             _setQuery(search: '');
@@ -106,32 +114,50 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final feed in ForumFeed.values) ...[
-                ChoiceChip(
-                  label: Text(context.t(forumFeedLabel(feed))),
-                  selected: _query.feed == feed,
-                  onSelected: (_) => _setQuery(feed: feed),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ),
+        _feedChips(context),
         const SizedBox(height: 12),
       ];
 
+  /// The web feed order: Latest, For you, Unanswered, Popular, Following.
+  Widget _feedChips(BuildContext context) {
+    Widget chip(String label, {required bool selected, required VoidCallback onSelected}) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 8),
+          child: ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onSelected()),
+        );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final feed in ForumFeed.values) ...[
+            chip(
+              context.t(forumFeedLabel(feed)),
+              selected: !_forYou && _query.feed == feed,
+              onSelected: () => _setQuery(feed: feed),
+            ),
+            if (feed == ForumFeed.latest)
+              chip(
+                context.t('For you'),
+                selected: _forYou,
+                onSelected: () => setState(() => _forYou = true),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: LumiHeroAppBar(title: context.t('Community')),
+    return LumiPageScaffold(
+      appBar: LumiHeroAppBar(
+        eyebrow: context.t('Ask, share and discuss'),
+        title: context.t('Community'),
+      ),
       floatingActionButton: _view == CommunityView.discussions
           ? FloatingActionButton.extended(
+              heroTag: 'fab-community-new-discussion',
               onPressed: () => unawaited(_newDiscussion()),
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(LucideIcons.pencil),
               label: Text(context.t('New discussion')),
             )
           : null,
@@ -153,12 +179,19 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
               child: IndexedStack(
                 index: _view.index,
                 children: [
-                  ForumFeedList(
-                    key: _feedKey,
-                    query: _query,
-                    header: _feedHeader(context),
-                    bottomPadding: 96,
-                  ),
+                  if (_forYou)
+                    ForYouFeed(
+                      header: [_feedChips(context), const SizedBox(height: 12)],
+                      onExploreCommunities: () => setState(() => _view = CommunityView.communities),
+                      bottomPadding: 96,
+                    )
+                  else
+                    ForumFeedList(
+                      key: _feedKey,
+                      query: _query,
+                      header: _feedHeader(context),
+                      bottomPadding: 96,
+                    ),
                   const CommunitiesList(),
                 ],
               ),

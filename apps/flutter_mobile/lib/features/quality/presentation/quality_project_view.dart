@@ -3,6 +3,7 @@ import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/features/quality/data/quality_models.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_strings.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Project mode result: how one paper serves one project's research plan.
 class QualityProjectResult extends StatelessWidget {
@@ -100,7 +101,7 @@ class QualityProjectResult extends StatelessWidget {
             child: FilledButton.icon(
               style: qualityButtonStyle,
               onPressed: addToProject,
-              icon: const Icon(Icons.add),
+              icon: const Icon(LucideIcons.plus),
               label: Text(s.addToProject),
             ),
           ),

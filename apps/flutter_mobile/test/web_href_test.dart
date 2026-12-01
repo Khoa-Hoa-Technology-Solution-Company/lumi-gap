@@ -111,7 +111,8 @@ void main() {
         webUrlFor(
           '/review-requests/77',
         ).toString(),
-        'https://lumigap.uk/review-requests/77',
+        // Default WEB_ORIGIN (AppConfig): the production web app.
+        'https://lumigap.io.vn/review-requests/77',
       );
       expect(
         webUrlFor('/forum/s?x=1#top', origin: 'https://lumigap.uk/').toString(),

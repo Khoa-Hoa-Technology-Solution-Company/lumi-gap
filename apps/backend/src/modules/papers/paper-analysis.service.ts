@@ -6,7 +6,7 @@ import { logger } from "../../infrastructure/logger.js";
 import { indexPaper, PAPER_INDEX_LEASE_MS, PaperIndexBusyError } from "../knowledge/knowledge.ingest.js";
 import { withExtractionAi } from "../api-keys/extraction-ai.js";
 import { RAG_INDEX_VERSION } from "../knowledge/knowledge.text.js";
-import { LlmQuotaError } from "../llm/gemini.client.js";
+import { LlmKeysUnavailableError, LlmQuotaError } from "../llm/gemini.client.js";
 import { AiProviderHttpError } from "../user-ai/provider-http.js";
 
 const FAILED_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -34,7 +34,7 @@ export interface RunPaperAnalysisResult {
  * key, endpoint or model. Going on would only mark hundreds of papers failed, so the run stops instead.
  */
 export function isProviderWideError(error: unknown): boolean {
-  if (error instanceof LlmQuotaError) return true;
+  if (error instanceof LlmQuotaError || error instanceof LlmKeysUnavailableError) return true;
   if (error instanceof AiProviderHttpError) return error.nonRetryable || [401, 403, 404].includes(error.status);
   // A Gemini SDK error (generation or embeddings) that still says 401/403 after the key pool tried every key: no key
   // can serve the call (billing, region, revoked key). Our own AppErrors carry `statusCode`, not `status`.
@@ -67,7 +67,9 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
         return;
       }
       // The LLM part may go to an OpenAI-compatible endpoint from the key pool; embeddings stay on Gemini.
-      const aiAnalysis = await withExtractionAi(() => indexPaper(paper.id, Boolean(job.force))) as { keyTerms?: string[] };
+      // Fast backlog mode reads only the abstract; a job for chosen papers (a user's request) reads the full text.
+      const abstractOnly = env.PAPER_ANALYSIS_BACKLOG_SOURCE === "abstract" && !job.paperIds?.length;
+      const aiAnalysis = await indexPaper(paper.id, Boolean(job.force), withExtractionAi, { abstractOnly }) as { keyTerms?: string[] };
       const mergedKeywords = mergeAiKeyTerms(
         paper.keywords.map((keyword) => ({
           keywordName: keyword.keywordName,

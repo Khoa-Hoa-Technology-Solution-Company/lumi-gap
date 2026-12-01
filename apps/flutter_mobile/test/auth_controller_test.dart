@@ -23,7 +23,6 @@ class _SessionApi extends FakeAuthApi {
   Object? registerError;
   final List<LoginRequest> logins = [];
   final List<RegisterRequest> registers = [];
-  int profileUpdates = 0;
 
   @override
   Future<AuthResponse> login(LoginRequest request) async {
@@ -39,12 +38,6 @@ class _SessionApi extends FakeAuthApi {
     // ignore: only_throw_errors, the test injects whatever AuthApi may throw
     if (registerError != null) throw registerError!;
     return AuthResponse(user: testUser(id: 'new'), tokens: _tokens);
-  }
-
-  @override
-  Future<User> updateAcademicProfile(AcademicProfileType type) async {
-    profileUpdates++;
-    return testUser();
   }
 }
 
@@ -143,8 +136,7 @@ void main() {
       expect(container.read(authControllerProvider).value?.id, 'new');
       expect(api.registers.single.email, 'minh@fpt.edu.vn');
       expect(api.registers.single.fullName, 'Minh Nguyen');
-      // No role is set during register and no second sign-in is needed.
-      expect(api.profileUpdates, 0);
+      // No second sign-in is needed: the register response is the session.
       expect(api.logins, isEmpty);
       final stored = await const SecureTokenStore().read();
       expect(stored?.refreshToken, 'refresh');

@@ -5,6 +5,7 @@ import 'package:flutter_mobile/features/projects/data/team_chat_models.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/team_chat/team_chat_items.dart';
 import 'package:flutter_mobile/features/projects/providers/team_chat_controller.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 String teamChatTime(DateTime t) => DateFormat('HH:mm').format(t.toLocal());
 
@@ -330,7 +331,7 @@ class TeamChatPendingBubble extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.error_outline, size: 16, color: lumi.error),
+                        Icon(LucideIcons.circleAlert, size: 16, color: lumi.error),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(

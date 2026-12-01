@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
+import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 
-/// The header of a root tab (direction A): the brand blue band with a large
-/// bold title, rounded at its lower edge, and an optional [bottom] (a search
-/// button, for instance) inside the band. White status bar icons over it.
+/// The header of a root tab (B+ "Clarity, refined"): a large bold title on
+/// the page itself, with an optional [bottom] (a search field, segmented
+/// tabs) under it. The page's ambient glow shows through; status bar icons
+/// contrast with the page.
 class LumiHeroAppBar extends StatelessWidget implements PreferredSizeWidget {
   const LumiHeroAppBar({
     required this.title,
+    this.eyebrow,
     this.actions = const [],
     this.bottom,
     this.bottomHeight = 0,
@@ -15,47 +18,63 @@ class LumiHeroAppBar extends StatelessWidget implements PreferredSizeWidget {
   });
 
   final String title;
+
+  /// The small line with a rule above the title (the web hero's).
+  final String? eyebrow;
   final List<Widget> actions;
 
-  /// Drawn inside the band under the title; [bottomHeight] is its height.
+  /// Drawn under the title; [bottomHeight] is its height.
   final Widget? bottom;
   final double bottomHeight;
 
-  static const double _toolbarHeight = 64;
-  static const double _bottomGap = 16;
+  static const double _toolbarHeight = 68;
+  static const double _bottomGap = 12;
+
+  double get _toolbar => eyebrow == null ? _toolbarHeight : _toolbarHeight + 22;
 
   @override
   Size get preferredSize => Size.fromHeight(
-        _toolbarHeight + (bottom == null ? 0 : bottomHeight + _bottomGap),
+        _toolbar + (bottom == null ? 0 : bottomHeight + _bottomGap),
       );
 
   @override
   Widget build(BuildContext context) {
-    final tints = context.tints;
+    final lumi = context.lumi;
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return AppBar(
       automaticallyImplyLeading: false,
-      toolbarHeight: _toolbarHeight,
-      backgroundColor: tints.hero,
-      foregroundColor: tints.onHero,
-      surfaceTintColor: tints.hero,
+      toolbarHeight: _toolbar,
+      // Clear: the page (and its glow) is the header's background.
+      backgroundColor: Colors.transparent,
+      foregroundColor: lumi.foreground,
+      surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-      ),
+      systemOverlayStyle:
+          dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       titleSpacing: 20,
-      title: Semantics(
-        header: true,
-        child: Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            color: tints.onHero,
-            fontWeight: FontWeight.w800,
+      title: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (eyebrow != null) ...[
+            LumiEyebrow(eyebrow!),
+            const SizedBox(height: 4),
+          ],
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: lumi.foreground,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.6,
+              ),
+            ),
           ),
-        ),
+        ],
       ),
       actions: [...actions, if (actions.isNotEmpty) const SizedBox(width: 8)],
       bottom: bottom == null

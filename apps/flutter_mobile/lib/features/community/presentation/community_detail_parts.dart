@@ -8,9 +8,11 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/community/data/communities_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Active members (web community-members-tab.tsx), 50 per page, no email.
 class CommunityMembersList extends ConsumerStatefulWidget {
@@ -69,7 +71,7 @@ class _CommunityMembersListState extends ConsumerState<CommunityMembersList> {
         );
       }
       if (_loading || _hasMore) return const LumiSkeleton(rows: 3, height: 64);
-      return LumiEmptyState(icon: Icons.group_outlined, message: context.t('No members yet.'));
+      return LumiEmptyState(icon: LucideIcons.users, message: context.t('No members yet.'));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -78,11 +80,12 @@ class _CommunityMembersListState extends ConsumerState<CommunityMembersList> {
           children: [
             for (final m in _members)
               LumiListRow(
-                icon: Icons.person_outline,
+                icon: LucideIcons.userRound,
                 title: m.fullName,
                 subtitle: m.institution,
                 value: m.role == 'member' ? null : context.t(communityRoleLabel(m.role)),
-                showChevron: false,
+                onTap: m.id.isEmpty ? null : () => openAcademicProfile(context, m.id),
+                showChevron: m.id.isNotEmpty,
               ),
           ],
         ),
@@ -245,7 +248,7 @@ class CommunityRelated extends ConsumerWidget {
             children: [
               for (final p in papers)
                 LumiListRow(
-                  icon: Icons.article_outlined,
+                  icon: LucideIcons.newspaper,
                   title: p.title,
                   subtitle: [
                     if (p.year != null) '${p.year}',

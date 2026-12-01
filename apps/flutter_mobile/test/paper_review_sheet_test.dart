@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/app_theme.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_icons.dart';
 import 'package:flutter_mobile/features/papers/presentation/paper_detail/paper_insights_section.dart';
 import 'package:flutter_mobile/features/quality/data/quality_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,7 +84,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Good sample'), findsOneWidget);
     final third = tester.widget<IconButton>(
-      find.widgetWithIcon(IconButton, Icons.star).at(2),
+      find.widgetWithIcon(IconButton, LumiIcons.starFilled).at(2),
     );
     expect(third.isSelected, isTrue);
   });

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/theme/lumi_tints.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// The main choice of a screen (2–4 options) as a muted track whose selected
 /// option is a raised `surface` tile. Secondary choices go in a filter sheet.
@@ -177,7 +179,7 @@ class LumiFilterButton extends StatelessWidget {
                     onTap: onPressed,
                     borderRadius: BorderRadius.circular(onHero ? 14 : 12),
                     child: Icon(
-                      Icons.tune,
+                      LucideIcons.slidersHorizontal,
                       size: 20,
                       color: onHero ? tints.onHero : lumi.foreground,
                     ),
@@ -242,22 +244,21 @@ class LumiSearchButton extends StatelessWidget {
       label: hint,
       onTap: onPressed,
       excludeSemantics: true,
-      child: Material(
-        color: lumi.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: lumi.line),
-        ),
+      // B+: frosted glass, the web's search card.
+      child: LumiGlass(
+        borderRadius: BorderRadius.circular(20),
+        child: Material(
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           child: SizedBox(
             height: 52,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  Icon(Icons.search, size: 22, color: lumi.foregroundSecondary),
+                  Icon(LucideIcons.search, size: 20, color: lumi.foregroundSecondary),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -275,6 +276,7 @@ class LumiSearchButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

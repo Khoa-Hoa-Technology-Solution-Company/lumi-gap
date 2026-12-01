@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { PlatformApiKey, PlatformApiKeyBulkDeleteResult, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeyPurpose, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
+import type { PlatformApiKey, PlatformApiKeyBulkDeleteResult, PlatformApiKeyImportResult, PlatformApiKeyProvider, PlatformApiKeySettings, PlatformApiKeyRefreshResult, PlatformApiKeyStatus, PlatformApiKeyTestResult } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { env } from "../../config/env.js";
@@ -12,7 +12,7 @@ import { decryptAiKey, encryptAiKey } from "../user-ai/user-ai.crypto.js";
 import { classifyGeminiKeyError, classifyOpenAlexKeyResponse } from "./api-key-errors.js";
 import { apiKeyScope, invalidateApiKeys, type ApiKeyEndpoint } from "./api-key-pool.js";
 import { classifyEndpointError } from "./extraction-ai.js";
-import type { CreateApiKeyInput, ImportApiKeysInput, UpdateApiKeyInput } from "./api-key.schema.js";
+import { ApiKeyPurposeSchema, type CreateApiKeyInput, type ImportApiKeysInput, type UpdateApiKeyInput } from "./api-key.schema.js";
 
 const REFRESH_PARALLELISM = 4;
 
@@ -29,19 +29,23 @@ function statusOf(row: Row, now: number): PlatformApiKeyStatus {
 }
 
 /**
- * The keys calls go to now: for Gemini the first ready key for generation and the first for embeddings (each prefers
- * its own reserved keys, then shared ones); for OpenAlex the first ready key.
+ * The first ready key for each Gemini purpose, or the first ready key for other providers.
  */
 function inUseIds(rows: Row[], now: number): Set<string> {
   const ready = rows.filter((row) => statusOf(row, now) === "ACTIVE");
   // Mirrors poolFor in api-key-pool.ts: reserved keys first, then this purpose's half of the shared keys, then the rest.
-  const shared = rows.filter((row) => row.purpose === "ALL");
+  const shared = rows.filter((row) => row.isEnabled && row.purpose === "ALL");
   const firstFor = (purpose: string) => {
     const mine = purpose === "GENERATE" ? 0 : 1;
     const half = (parity: number) => shared.filter((_, index) => index % 2 === parity).find((row) => ready.includes(row));
     return (ready.find((row) => row.purpose === purpose) ?? half(mine) ?? half(1 - mine))?.id;
   };
-  const ids = rows[0]?.provider === "GEMINI" ? [firstFor("GENERATE"), firstFor("EMBED")] : [ready[0]?.id];
+  // Passage embeddings: a dedicated key, else a shared key apart from the ones generation and corpus embeddings use.
+  const knowledgeFor = (generate?: string, embed?: string) => ready.find((row) => row.purpose === "KNOWLEDGE_EMBED")?.id
+    ?? shared.find((row) => ready.includes(row) && row.id !== generate && row.id !== embed)?.id ?? generate ?? embed;
+  const ids = rows[0]?.provider === "GEMINI"
+    ? [firstFor("GENERATE"), firstFor("EMBED"), knowledgeFor(firstFor("GENERATE"), firstFor("EMBED"))]
+    : [ready[0]?.id];
   return new Set(ids.filter((id): id is string => Boolean(id)));
 }
 
@@ -53,7 +57,7 @@ function present(row: Row, inUse: Set<string>, now: number): PlatformApiKey {
     label: row.label,
     keyHint: row.keyHint,
     priority: row.priority,
-    purpose: (row.purpose === "GENERATE" || row.purpose === "EMBED" ? row.purpose : "ALL") as PlatformApiKeyPurpose,
+    purpose: ApiKeyPurposeSchema.catch("ALL").parse(row.purpose),
     baseUrl: row.baseUrl,
     model: row.model,
     isEnabled: row.isEnabled,
@@ -108,7 +112,7 @@ async function assertNotDuplicate(provider: PlatformApiKeyProvider, secret: stri
 }
 
 /** Calls the provider with the key once; returns null when it works, else the provider's reason. */
-async function probe(provider: PlatformApiKeyProvider, secret: string, endpoint?: ApiKeyEndpoint | null): Promise<{ failure: ReturnType<typeof classifyGeminiKeyError>; message: string } | null> {
+async function probe(provider: PlatformApiKeyProvider, secret: string, endpoint: ApiKeyEndpoint | null, purpose: string): Promise<{ failure: ReturnType<typeof classifyGeminiKeyError>; message: string } | null> {
   if (provider === "OPENAI_COMPATIBLE") {
     if (!endpoint) return { failure: { kind: "INVALID", reason: "The endpoint has no base URL or model" }, message: "The endpoint has no base URL or model" };
     try {
@@ -123,7 +127,7 @@ async function probe(provider: PlatformApiKeyProvider, secret: string, endpoint?
   }
   if (provider === "GEMINI") {
     try {
-      await probeGeminiKey(secret);
+      await probeGeminiKey(secret, purpose === "KNOWLEDGE_EMBED");
       return null;
     } catch (error) {
       const failure = classifyGeminiKeyError(error);
@@ -180,7 +184,8 @@ export const apiKeyService = {
         const own = rows.filter((row) => row.provider === provider);
         const inUse = inUseIds(own, now);
         const hasEnvKey = Boolean(envKeyFor(provider));
-        return { provider, keys: own.map((row) => present(row, inUse, now)), hasEnvKey, usingEnvKey: inUse.size === 0 && hasEnvKey };
+        const usingEnvKey = hasEnvKey && !own.some((row) => row.purpose !== "KNOWLEDGE_EMBED" && inUse.has(row.id));
+        return { provider, keys: own.map((row) => present(row, inUse, now)), hasEnvKey, usingEnvKey };
       }),
     };
   },
@@ -198,7 +203,7 @@ export const apiKeyService = {
       data: { id, provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, ...(endpoint ?? {}), encryptedKey: encryptAiKey(input.apiKey, apiKeyScope(id)), keyHint: hint(input.apiKey), createdById: adminId },
     });
     await auditService.log("platform_api_key.created", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { provider: input.provider, label: input.label, priority: input.priority, purpose: input.purpose, ...(endpoint ?? {}) } });
-    const result = await probe(input.provider, input.apiKey, endpoint);
+    const result = await probe(input.provider, input.apiKey, endpoint, input.purpose);
     const row = await recordProbe(id, result);
     invalidateApiKeys();
     return { ok: !result, message: result?.message ?? "The provider accepted the key.", key: await presentOne(row) };
@@ -273,7 +278,7 @@ export const apiKeyService = {
   /** Calls the provider with the key; success puts an invalid or cooling-down key back into rotation. */
   async test(adminId: string, id: string): Promise<PlatformApiKeyTestResult> {
     const row = await existing(id);
-    const result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)), endpointOf(row));
+    const result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)), endpointOf(row), row.purpose);
     const updated = await recordProbe(id, result);
     invalidateApiKeys();
     await auditService.log("platform_api_key.tested", { userId: adminId, targetTableName: "platform_api_keys", targetRecordId: id, details: { ok: !result } });
@@ -294,7 +299,7 @@ export const apiKeyService = {
         const row = rows[next++]!;
         let result: Awaited<ReturnType<typeof probe>>;
         try {
-          result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)), endpointOf(row));
+          result = await probe(row.provider as PlatformApiKeyProvider, decryptAiKey(row.encryptedKey, apiKeyScope(row.id)), endpointOf(row), row.purpose);
         } catch (error) {
           result = { failure: null, message: `Could not test the key: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300) };
         }

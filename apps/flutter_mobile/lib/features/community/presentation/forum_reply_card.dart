@@ -8,8 +8,10 @@ import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum ReplyAction { share, copy, edit, report, delete }
 
@@ -26,29 +28,29 @@ Future<ReplyAction?> showReplyActions(
       LumiSheetAction(
         value: ReplyAction.share,
         label: context.t('Share response'),
-        icon: Icons.link,
+        icon: LucideIcons.link,
       ),
       LumiSheetAction(
         value: ReplyAction.copy,
         label: context.t('Copy text'),
-        icon: Icons.content_copy,
+        icon: LucideIcons.copy,
       ),
       if (editable)
         LumiSheetAction(
           value: ReplyAction.edit,
           label: context.t('Edit response'),
-          icon: Icons.edit_outlined,
+          icon: LucideIcons.pencil,
         ),
       LumiSheetAction(
         value: ReplyAction.report,
         label: context.t('Report response'),
-        icon: Icons.flag_outlined,
+        icon: LucideIcons.flag,
       ),
       if (editable)
         LumiSheetAction(
           value: ReplyAction.delete,
           label: context.t('Delete response'),
-          icon: Icons.delete_outline,
+          icon: LucideIcons.trash2,
           destructive: true,
         ),
     ],
@@ -131,27 +133,41 @@ class ForumReplyCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  LumiAvatar(name: reply.author.fullName, size: 32),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      '${reply.author.fullName} · ${relativeTime(reply.createdAt, context.appLocale)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: secondary,
+                    child: Semantics(
+                      button: reply.author.id.isNotEmpty,
+                      hint: reply.author.id.isEmpty ? null : context.t('Open academic profile'),
+                      child: InkWell(
+                        onTap: reply.author.id.isEmpty ? null : () => openAcademicProfile(context, reply.author.id),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                          children: [
+                            LumiAvatar(name: reply.author.fullName, size: 32),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '${reply.author.fullName} · ${relativeTime(reply.createdAt, context.appLocale)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   IconButton(
                     tooltip: context.t('More response actions'),
                     onPressed: busy ? null : () => unawaited(openActions()),
-                    icon: const Icon(Icons.more_vert),
+                    icon: const Icon(LucideIcons.ellipsisVertical),
                   ),
                 ],
               ),
               if (accepted) ...[
                 LumiChip(
                   label: context.t('Accepted by question author'),
-                  icon: Icons.check_circle_outline,
+                  icon: LucideIcons.circleCheck,
                   tone: LumiChipTone.success,
                 ),
                 const SizedBox(height: 6),
@@ -170,7 +186,7 @@ class ForumReplyCard extends StatelessWidget {
                     if (canReply)
                       TextButton.icon(
                         onPressed: busy ? null : onReply,
-                        icon: const Icon(Icons.reply, size: 18),
+                        icon: const Icon(LucideIcons.reply, size: 18),
                         label: Text(context.t('Reply')),
                       ),
                     if (canAccept && !readOnly)
@@ -178,7 +194,7 @@ class ForumReplyCard extends StatelessWidget {
                         message: context.t("This marks the author's accepted response, not scientific verification."),
                         child: TextButton.icon(
                           onPressed: busy ? null : onAccept,
-                          icon: Icon(accepted ? Icons.check_circle : Icons.check_circle_outline, size: 18),
+                          icon: Icon(accepted ? LucideIcons.badgeCheck : LucideIcons.circleCheck, size: 18),
                           label: Text(accepted ? context.t('Unaccept response') : context.t('Accept response')),
                         ),
                       ),
@@ -235,7 +251,7 @@ class ReplyComposer extends StatelessWidget {
                   IconButton(
                     tooltip: context.t('Cancel'),
                     onPressed: sending ? null : onCancelReplyTo,
-                    icon: const Icon(Icons.close, size: 20),
+                    icon: const Icon(LucideIcons.x, size: 20),
                   ),
                 ],
               ),
@@ -263,7 +279,7 @@ class ReplyComposer extends StatelessWidget {
                   onPressed: sending ? null : onSend,
                   icon: sending
                       ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.send),
+                      : const Icon(LucideIcons.send),
                 ),
               ],
             ),

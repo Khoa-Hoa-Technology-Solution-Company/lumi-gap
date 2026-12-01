@@ -9,7 +9,9 @@ import type { GoogleIdentity } from "./auth.service.js";
 const STATE_TTL_SECONDS = 10 * 60;
 const GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
-type StoredState = { nonce: string; codeVerifier: string; returnOrigin?: string; invitationToken?: string; link?: { userId: string; sessionId: string; startedAt: number } };
+type GoogleLinkContext = { userId: string; sessionId: string };
+type StoredState = { nonce: string; codeVerifier: string; returnOrigin?: string; invitationToken?: string; mobile?: MobileOAuthClient; link?: GoogleLinkContext & { startedAt: number } };
+type GoogleExchangeResult = { identity: GoogleIdentity; returnOrigin: string; invitationToken?: string; link?: GoogleLinkContext };
 
 async function consumeState(state: string): Promise<StoredState> {
   const raw = await redis.getdel(stateKey(state));
@@ -17,6 +19,8 @@ async function consumeState(state: string): Promise<StoredState> {
   try {
     const saved = JSON.parse(raw) as StoredState;
     if (!saved.nonce || !saved.codeVerifier || saved.link && (!Number.isFinite(saved.link.startedAt) || Date.now() - saved.link.startedAt > 5 * 60_000)) throw new Error("Expired state");
+    if (saved.mobile && !isAllowedMobileRedirectUri(saved.mobile.redirectUri)) delete saved.mobile;
+    saved.returnOrigin = resolveOAuthReturnOrigin(saved.returnOrigin);
     return saved;
   } catch { throw new AppError(401, "GOOGLE_OAUTH_EXPIRED", "Google sign-in state is invalid or expired."); }
 }
@@ -48,16 +52,32 @@ export function resolveOAuthReturnOrigin(candidate?: string): string {
   }
 }
 
+/**
+ * The mobile app that started a sign-in: where to send the one-time code, and the
+ * PKCE challenge the app must answer when it exchanges that code.
+ */
+export interface MobileOAuthClient {
+  redirectUri: string;
+  codeChallenge: string;
+}
+
+/** Exact match against MOBILE_OAUTH_REDIRECT_URIS; anything else is refused, never rewritten. */
+export function isAllowedMobileRedirectUri(candidate: string): boolean {
+  return env.MOBILE_OAUTH_REDIRECT_URIS.includes(candidate);
+}
+
 export const googleOidcService = {
-  async authorizationUrl(returnOrigin?: string, invitationToken?: string, link?: { userId: string; sessionId: string }): Promise<string> {
+  async authorizationUrl(returnOrigin?: string, invitationToken?: string, mobile?: MobileOAuthClient, link?: GoogleLinkContext): Promise<string> {
     const { clientId } = configured();
+    if (mobile && !isAllowedMobileRedirectUri(mobile.redirectUri)) {
+      throw AppError.badRequest("redirectUri is not an allowed mobile redirect");
+    }
     const state = crypto.randomBytes(32).toString("base64url");
     const nonce = crypto.randomBytes(32).toString("base64url");
     const codeVerifier = crypto.randomBytes(48).toString("base64url");
     const codeChallenge = crypto.createHash("sha256").update(codeVerifier).digest("base64url");
-    const stored = await redis.set(
-      stateKey(state), JSON.stringify({ nonce, codeVerifier, returnOrigin: resolveOAuthReturnOrigin(returnOrigin), invitationToken, link: link ? { ...link, startedAt: Date.now() } : undefined }), "EX", STATE_TTL_SECONDS, "NX",
-    );
+    const saved: StoredState = { nonce, codeVerifier, returnOrigin: resolveOAuthReturnOrigin(returnOrigin), invitationToken, mobile, link: link ? { ...link, startedAt: Date.now() } : undefined };
+    const stored = await redis.set(stateKey(state), JSON.stringify(saved), "EX", STATE_TTL_SECONDS, "NX");
     if (stored !== "OK") throw AppError.serviceUnavailable("Unable to start Google sign-in");
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.searchParams.set("client_id", clientId);
@@ -72,9 +92,20 @@ export const googleOidcService = {
     return url.toString();
   },
 
-  async exchange(code: string, state: string): Promise<{ identity: GoogleIdentity; returnOrigin: string; invitationToken?: string; link?: { userId: string; sessionId: string } }> {
+  /**
+   * Reads (and consumes) the saved state. Split from `exchange` so the callback
+   * knows which client to answer even when the Google step then fails.
+   */
+  async consumeState(state: string): Promise<StoredState> {
+    return consumeState(state);
+  },
+
+  async exchange(code: string, state: string): Promise<GoogleExchangeResult> {
+    return this.exchangeSaved(code, await this.consumeState(state));
+  },
+
+  async exchangeSaved(code: string, saved: StoredState): Promise<GoogleExchangeResult> {
     const { clientId, clientSecret } = configured();
-    const saved = await consumeState(state);
 
     const response = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",

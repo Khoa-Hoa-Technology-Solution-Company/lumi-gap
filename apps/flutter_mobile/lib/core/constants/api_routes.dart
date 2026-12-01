@@ -8,6 +8,9 @@ class ApiRoutes {
   static const String authLogout = '/auth/logout';
   static const String authMe = '/auth/me';
   static const String authAcademicProfile = '/auth/me/academic-profile';
+  static const String authAcademicOnboardingOptions =
+      '/auth/academic-onboarding/options';
+  static const String authOAuthExchange = '/auth/oauth/exchange';
   static const String authChangePassword = '/auth/change-password';
   static const String authPasswordForgot = '/auth/password/forgot';
   static const String authEmailResend = '/auth/email/resend';

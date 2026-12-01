@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/widgets/app_error_state.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/admin/data/admin_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Pipeline health: Redis, workers, queue backlogs and diagnostics.
 class AdminPipelineTab extends ConsumerWidget {
@@ -38,7 +39,7 @@ class AdminPipelineTab extends ConsumerWidget {
                       child: Row(
                         children: [
                           Icon(
-                            status.redisOk ? Icons.check_circle : Icons.error,
+                            status.redisOk ? LucideIcons.circleCheck : LucideIcons.circleAlert,
                             color: status.redisOk ? context.lumi.success : context.lumi.error,
                             size: 20,
                           ),
@@ -69,7 +70,7 @@ class AdminPipelineTab extends ConsumerWidget {
                       padding: const EdgeInsets.all(12),
                       child: Row(
                         children: [
-                          Icon(Icons.engineering, color: context.lumi.primary, size: 20),
+                          Icon(LucideIcons.hardHat, color: context.lumi.primary, size: 20),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -104,19 +105,19 @@ class AdminPipelineTab extends ConsumerWidget {
                   subtitle: Text(context.t('Waiting: {{waiting}} · Active: {{active}} · Failed: {{failed}}', {'waiting': q.waiting, 'active': q.active, 'failed': q.failed})),
                   trailing: switch (queueHealth(q)) {
                     QueueHealth.failing => Icon(
-                        Icons.error_outline,
+                        LucideIcons.circleAlert,
                         color: context.lumi.error,
                         size: 20,
                         semanticLabel: context.t('Has failed jobs'),
                       ),
                     QueueHealth.backlogged => Icon(
-                        Icons.warning_amber_rounded,
+                        LucideIcons.triangleAlert,
                         color: context.lumi.warning,
                         size: 20,
                         semanticLabel: context.t('Backlogged'),
                       ),
                     QueueHealth.healthy => Icon(
-                        Icons.check,
+                        LucideIcons.check,
                         color: context.lumi.success,
                         size: 20,
                         semanticLabel: context.t('Healthy'),
@@ -148,7 +149,7 @@ class AdminPipelineTab extends ConsumerWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline, color: color, size: 18),
+                      Icon(LucideIcons.info, color: color, size: 18),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(

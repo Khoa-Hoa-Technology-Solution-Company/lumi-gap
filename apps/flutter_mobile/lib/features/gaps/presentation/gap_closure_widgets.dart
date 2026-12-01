@@ -4,6 +4,7 @@ import 'package:flutter_mobile/core/theme/app_colors.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/features/gaps/data/gaps_api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Rounds [bound] x 100 UP to one decimal, e.g. 0.1533 -> 15.4 and 0.15 -> 15.0.
 /// The small epsilon keeps binary noise (0.15 * 1000 = 150.00000000000003) from rounding up a whole step.
@@ -67,7 +68,7 @@ class ClosureBadgeSpec {
           label: translate('Already answered', locale),
           semanticsLabel:
               translate('Closure check: already answered by an existing paper', locale),
-          icon: Icons.do_not_disturb_on_outlined,
+          icon: LucideIcons.circleMinus,
           lightColor: LumiLight.error,
           darkColor: LumiDark.error,
         );
@@ -77,7 +78,7 @@ class ClosureBadgeSpec {
           return ClosureBadgeSpec(
             label: translate('Open', locale),
             semanticsLabel: translate('Closure check: open, certified', locale),
-            icon: Icons.verified_outlined,
+            icon: LucideIcons.badgeCheck,
             lightColor: LumiLight.success,
             darkColor: LumiDark.success,
           );
@@ -87,7 +88,7 @@ class ClosureBadgeSpec {
           label: translate('Open · risk ≤ {{percent}}%', locale, {'percent': percent}),
           semanticsLabel:
               translate('Closure check: open, false-novelty risk at most {{percent}} percent', locale, {'percent': percent}),
-          icon: Icons.verified_outlined,
+          icon: LucideIcons.badgeCheck,
           lightColor: LumiLight.success,
           darkColor: LumiDark.success,
         );
@@ -96,7 +97,7 @@ class ClosureBadgeSpec {
           label: translate('Needs review', locale),
           semanticsLabel:
               translate('Closure check: needs review, no decision could be made', locale),
-          icon: Icons.rate_review_outlined,
+          icon: LucideIcons.clipboardPen,
           lightColor: LumiLight.warning,
           darkColor: LumiDark.warning,
         );
@@ -104,7 +105,7 @@ class ClosureBadgeSpec {
         return ClosureBadgeSpec(
           label: translate('Not checked', locale),
           semanticsLabel: translate('Closure check: not checked yet', locale),
-          icon: Icons.help_outline,
+          icon: LucideIcons.circleHelp,
           lightColor: LumiLight.foregroundSecondary,
           darkColor: LumiDark.foregroundSecondary,
         );

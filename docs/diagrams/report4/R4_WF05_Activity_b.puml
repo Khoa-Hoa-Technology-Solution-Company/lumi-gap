@@ -63,7 +63,7 @@ title WF05 Credit top-up via PayOS (b) - webhook and credit
 start
 :Send webhook to LumiGap;
 |LumiGap platform|
-if (Signature ok (if key set),\ncode 00 and amount matches?) then ([no])
+if (Signature ok (if key set),\ncode 00 and amount matches? (BR-16)) then ([no])
   :Reject or ignore webhook,\norder stays pending;
   stop
 else ([yes])

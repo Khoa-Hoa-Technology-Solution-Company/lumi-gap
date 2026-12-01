@@ -24,6 +24,10 @@ export const DOCS_SECTIONS = {
   trendLimitations: "trend-limitations",
   trendWorkedExample: "trend-worked-example",
 
+  // Điểm của bài báo / Paper scores
+  paperQuality: "paper-quality",
+  paperResearchSignal: "paper-research-signal",
+
   // Thuật ngữ / Glossary
   glossary: "glossary",
 

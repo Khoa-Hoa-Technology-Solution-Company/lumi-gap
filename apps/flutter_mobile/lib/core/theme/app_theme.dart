@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class AppTheme {
   static ThemeData get lightTheme => _build(LumiColors.light, Brightness.light);
@@ -10,7 +10,6 @@ class AppTheme {
 
   static ThemeData _build(LumiColors c, Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final tints = isDark ? LumiTints.dark : LumiTints.light;
     final text = AppTypography.textTheme(c.foreground);
     final onPrimaryText = AppTypography.textTheme(c.onPrimary);
     final radius8 = BorderRadius.circular(8);
@@ -72,6 +71,14 @@ class AppTheme {
       canvasColor: c.background,
       dividerColor: c.line,
       extensions: <ThemeExtension<dynamic>>[c],
+      // The back and close buttons Flutter draws itself, in Lucide like
+      // every other icon (B+).
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) => const Icon(LucideIcons.arrowLeft),
+        closeButtonIconBuilder: (_) => const Icon(LucideIcons.x),
+        drawerButtonIconBuilder: (_) => const Icon(LucideIcons.menu),
+        endDrawerButtonIconBuilder: (_) => const Icon(LucideIcons.menu),
+      ),
       // The one floating action of a screen: solid brand blue (direction A).
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: c.primary,
@@ -85,27 +92,27 @@ class AppTheme {
           fontWeight: FontWeight.w700,
         ),
       ),
-      // Every screen's header is the brand band (direction A): blue, white
-      // title and icons, rounded at its lower edge, white status bar icons.
-      // Root tabs use LumiHeroAppBar with the same look; the project screen
-      // squares it to continue into its header.
+      // B+ (2026-12-01): headers sit on the page itself, ink title and
+      // icons, status bar icons that contrast with the page. Blue is kept
+      // for the one thing a screen highlights, not for every header. The
+      // project screen paints its own header.
       appBarTheme: AppBarTheme(
-        backgroundColor: tints.hero,
-        foregroundColor: tints.onHero,
+        // Transparent so the page's glow shows behind the title; the body
+        // starts below the bar, so nothing scrolls under it.
+        backgroundColor: Colors.transparent,
+        foregroundColor: c.foreground,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         toolbarHeight: 64,
-        iconTheme: IconThemeData(color: tints.onHero),
-        actionsIconTheme: IconThemeData(color: tints.onHero),
+        iconTheme: IconThemeData(color: c.foreground),
+        actionsIconTheme: IconThemeData(color: c.foreground),
         titleTextStyle: text.headlineSmall?.copyWith(
-          color: tints.onHero,
+          color: c.foreground,
           fontWeight: FontWeight.w800,
         ),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-        ),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle:
+            isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       ),
       // An "off" switch must still be seen: Material draws its track
       // outline in `outline` (`line`), which in dark mode is the card
@@ -161,7 +168,7 @@ class AppTheme {
           backgroundColor: c.primary,
           foregroundColor: c.onPrimary,
           disabledBackgroundColor: c.surfaceMuted,
-          // `muted` on `surfaceMuted` is the forbidden pair (4.35:1 in light).
+          // Stronger than `muted` (4.68:1 on `surfaceMuted` in light).
           disabledForegroundColor: c.foregroundSecondary,
         ).copyWith(
           overlayColor: WidgetStatePropertyAll(

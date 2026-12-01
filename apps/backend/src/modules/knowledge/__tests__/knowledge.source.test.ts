@@ -13,6 +13,14 @@ describe("bounded paper sources", () => {
     const source = await loadPaperSource({ pdfPath: null, openAccessUrl: null, abstractText: "Our abstract." });
     expect(source.sourceKind).toBe("abstract"); expect(source.pages[0]?.pageNumber).toBeNull(); expect(source.warnings.join()).toContain("Abstract only");
   });
+  it("skips the open-access download in fast backlog mode when an abstract exists", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const source = await loadPaperSource({ pdfPath: null, openAccessUrl: "https://example.org/paper.pdf", abstractText: "Our abstract." }, { abstractOnly: true });
+    expect(source.sourceKind).toBe("abstract");
+    expect(source.warnings.join()).toContain("fast backlog mode");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
   it("falls back honestly when an open-access link is not a public PDF", async () => {
     const source = await loadPaperSource({ pdfPath: null, openAccessUrl: "http://127.0.0.1/private", abstractText: "Our abstract." });
     expect(source.sourceKind).toBe("abstract"); expect(source.warnings.join()).toContain("could not be indexed");

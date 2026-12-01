@@ -68,13 +68,13 @@ repeat
   :Record review, update\nstatuses, notify author;
   |Author|
   :Read review feedback;
-  if (Revision required?) then ([yes])
+  if (Revision required? (BR-12)) then ([yes])
     :Upload revised version and\nrespond to items;
     |Lecturer|
     :Verify author responses,\naccept or reopen items;
   else ([no])
   endif
-repeat while (Revision round open?) is ([yes]) not ([no])
+repeat while (Revision round open? (BR-12)) is ([yes]) not ([no])
 |Author|
 stop
 @enduml

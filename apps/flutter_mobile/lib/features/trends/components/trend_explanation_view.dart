@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// An AI explanation of a trend: summary, the reasons, the cautions, what
 /// to do next, and the figures it was based on.
@@ -58,17 +59,17 @@ class TrendExplanationView extends StatelessWidget {
         _Bullets(
           title: context.t('Why it matters'),
           items: explanation.whyItMatters,
-          icon: Icons.lightbulb_outline,
+          icon: LucideIcons.lightbulb,
         ),
         _Bullets(
           title: context.t('Cautions & limitations'),
           items: explanation.cautions,
-          icon: Icons.warning_amber_outlined,
+          icon: LucideIcons.triangleAlert,
         ),
         _Bullets(
           title: context.t('Suggested actions'),
           items: explanation.suggestedActions,
-          icon: Icons.task_alt_outlined,
+          icon: LucideIcons.circleCheckBig,
         ),
         if (explanation.metricTrace.isNotEmpty) ...[
           Text(
@@ -126,7 +127,7 @@ class TrendExplanationView extends StatelessWidget {
                   onPressed: () => unawaited(
                     context.push('/search?q=${Uri.encodeComponent(t)}'),
                   ),
-                  icon: const Icon(Icons.search, size: 18),
+                  icon: const Icon(LucideIcons.search, size: 18),
                   label: Text(context.t('Search papers')),
                 ),
               ),
@@ -136,7 +137,7 @@ class TrendExplanationView extends StatelessWidget {
                   onPressed: () => unawaited(
                     context.push('/reports?topic=${Uri.encodeComponent(t)}'),
                   ),
-                  icon: const Icon(Icons.description_outlined, size: 18),
+                  icon: const Icon(LucideIcons.fileText, size: 18),
                   label: Text(context.t('Generate report')),
                 ),
               ),
@@ -148,7 +149,7 @@ class TrendExplanationView extends StatelessWidget {
           width: double.infinity,
           child: OutlinedButton.icon(
             onPressed: () => unawaited(_copy(context)),
-            icon: const Icon(Icons.copy, size: 18),
+            icon: const Icon(LucideIcons.copy, size: 18),
             label: Text(context.t('Copy')),
           ),
         ),

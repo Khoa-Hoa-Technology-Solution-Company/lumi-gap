@@ -16,6 +16,7 @@ interface CachedGenerateBase<T> {
   onCacheHit?: () => void | Promise<void>;
   onCacheMiss?: () => void | Promise<void>;
   validate?: (output: T) => T;
+  shouldCache?: (output: T) => boolean;
   generate: (model: string) => Promise<T>;
 }
 
@@ -72,7 +73,9 @@ export async function cachedGenerate<T>(args: CachedGenerateBase<T>): Promise<T>
   await args.onCacheMiss?.();
 
   const output = args.validate ? args.validate(await args.generate(model)) : await args.generate(model);
-  await cache.set(cacheKey, output, args.ttlSeconds ?? LLM_CACHE_TTL_SECONDS);
+  if (args.shouldCache?.(output) !== false) {
+    await cache.set(cacheKey, output, args.ttlSeconds ?? LLM_CACHE_TTL_SECONDS);
+  }
   return output;
 }
 

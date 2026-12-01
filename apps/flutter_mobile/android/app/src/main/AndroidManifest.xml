@@ -1,10 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: asked in context (Notifications screen), never at start-up. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="flutter_mobile"
+        android:label="LumiGap"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -26,7 +27,44 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Android App Links: these lumigap.io.vn pages open in the app
+                 (verified by https://lumigap.io.vn/.well-known/assetlinks.json).
+                 Email links (verify email, reset password) are left to the browser. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="lumigap.io.vn" />
+                <data android:pathPrefix="/papers/" />
+                <data android:pathPrefix="/projects/" />
+                <data android:pathPrefix="/forum/" />
+                <data android:pathPrefix="/communities/" />
+                <data android:pathPrefix="/reports/" />
+                <data android:pathPrefix="/review-requests/" />
+                <data android:pathPrefix="/invitations/" />
+                <data android:pathPrefix="/academics/" />
+                <data android:pathPrefix="/u/" />
+            </intent-filter>
         </activity>
+        <!-- Receives the Google sign-in result (lumigap://auth/callback?code=…)
+             from the browser tab opened by flutter_web_auth_2. The scheme must
+             match googleCallbackScheme and the backend MOBILE_OAUTH_REDIRECT_URIS. -->
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter android:label="flutter_web_auth_2">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lumigap" android:host="auth" android:path="/callback" />
+            </intent-filter>
+        </activity>
+        <!-- Push notifications without an explicit channel use this one
+             (created in MainActivity; same id as the backend FCM sender). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="lumigap_default" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

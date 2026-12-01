@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/haptics.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_status.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum _Filter { all, paper, report }
 
@@ -130,12 +132,12 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
         LumiSheetAction(
           value: 'open',
           label: context.t('Open'),
-          icon: Icons.open_in_new,
+          icon: LucideIcons.arrowUpRight,
         ),
         LumiSheetAction(
           value: 'remove',
           label: context.t('Remove bookmark'),
-          icon: Icons.bookmark_remove_outlined,
+          icon: LucideIcons.bookmarkMinus,
           destructive: true,
         ),
       ],
@@ -190,7 +192,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
           const SizedBox(height: 16),
           if (shown.isEmpty)
             LumiEmptyState(
-              icon: Icons.bookmark_border,
+              icon: LucideIcons.bookmark,
               title: context.t('No saved items yet'),
               message: _filter == _Filter.report
                   ? context.t('Save a report from its page to keep it here.')
@@ -206,7 +208,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                   LumiSwipeAction(
                     key: ValueKey('bookmark-${b.id}'),
                     label: context.t('Remove'),
-                    icon: Icons.bookmark_remove_outlined,
+                    icon: LucideIcons.bookmarkMinus,
                     destructive: true,
                     removesItem: true,
                     onSwipe: () => _remove(b),
@@ -234,7 +236,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
       body = const LumiPageSkeleton(height: 80);
     }
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Bookmarks'))),
       body: RefreshIndicator(
         onRefresh: () async => ref.invalidate(bookmarksProvider),
@@ -297,7 +299,7 @@ class _BookmarkRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  isPaper ? Icons.article_outlined : Icons.description_outlined,
+                  isPaper ? LucideIcons.newspaper : LucideIcons.fileText,
                   size: 20,
                   color: lumi.primary,
                 ),
@@ -347,7 +349,7 @@ class _BookmarkRow extends StatelessWidget {
                 tooltip: context.t('Remove bookmark'),
                 onPressed: onRemove,
                 icon: Icon(
-                  Icons.bookmark_remove_outlined,
+                  LucideIcons.bookmarkMinus,
                   color: lumi.foregroundSecondary,
                 ),
               ),

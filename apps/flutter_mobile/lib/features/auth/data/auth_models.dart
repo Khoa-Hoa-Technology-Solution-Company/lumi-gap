@@ -9,6 +9,12 @@ Object? readHasPasswordLogin(Map<dynamic, dynamic> json, String _) {
   return providers is Map ? providers['password'] : null;
 }
 
+/// `onboarding.completed` of `/auth/me`, or null when absent.
+Object? readOnboardingCompleted(Map<dynamic, dynamic> json, String _) {
+  final onboarding = json['onboarding'];
+  return onboarding is Map ? onboarding['completed'] : null;
+}
+
 enum UserRole { user, student, lecturer, researcher, reviewer, moderator, admin }
 
 enum AcademicProfileType { student, researcher, lecturer }
@@ -31,10 +37,33 @@ abstract class User with _$User {
     // with Google. Such an account sets a password without a current one.
     // True when the API does not say, as on the web.
     @JsonKey(readValue: readHasPasswordLogin) @Default(true) bool hasPasswordLogin,
+    // `systemRole` of `/auth/me`: USER for members; ADMIN and other staff roles
+    // are managed by admins and never asked to onboard. Null when absent.
+    String? systemRole,
+    // `onboarding.completed`: the academic profile (role, position, areas)
+    // has been filled in. Null when the API does not say.
+    @JsonKey(readValue: readOnboardingCompleted) bool? onboardingCompleted,
   }) = _User;
 
   factory User.fromJson(Map<String, dynamic> json) => _$UserFromJson(json);
 }
+
+/// Same rule as the web `requiresAcademicProfile`: only members (`USER`) must
+/// complete academic onboarding before using the app.
+bool requiresAcademicOnboarding(User? user) =>
+    user != null && user.systemRole == 'USER' && user.onboardingCompleted != true;
+
+/// Same rule as the web `resolvePostAuthPath`: everyone but admins verifies
+/// the account email first (the backend also refuses onboarding before it).
+bool requiresEmailVerification(User? user) =>
+    user != null &&
+    user.systemRole != null &&
+    user.systemRole != 'ADMIN' &&
+    user.emailVerifiedAt == null;
+
+/// The account must be set up (email, then academic profile) before the app.
+bool requiresAccountSetup(User? user) =>
+    requiresEmailVerification(user) || requiresAcademicOnboarding(user);
 
 @freezed
 abstract class AuthTokens with _$AuthTokens {
@@ -73,6 +102,8 @@ abstract class RegisterRequest with _$RegisterRequest {
     required String email,
     required String password,
     required String fullName,
+    // Joins the project of the invitation link the account was created from.
+    @JsonKey(includeIfNull: false) String? invitationToken,
   }) = _RegisterRequest;
 
   factory RegisterRequest.fromJson(Map<String, dynamic> json) => _$RegisterRequestFromJson(json);

@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "Add to project" for one paper, opened from the paper detail screen and
 /// from a search result.
@@ -73,7 +74,7 @@ class _AddToProjectSheet extends ConsumerWidget {
       final list = projects.requireValue;
       body = list.isEmpty
           ? LumiEmptyState(
-              icon: Icons.folder_open,
+              icon: LucideIcons.folderOpen,
               message: context.t(
                 'No projects yet. Create one to group papers and work with your team.',
               ),
@@ -96,7 +97,7 @@ class _AddToProjectSheet extends ConsumerWidget {
                         color: lumi.primarySoft,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Icon(Icons.folder_outlined,
+                      child: Icon(LucideIcons.folder,
                           color: lumi.primary, size: 20),
                     ),
                     title: Text(
@@ -113,7 +114,7 @@ class _AddToProjectSheet extends ConsumerWidget {
                         other: '{{count}} papers',
                       ),
                     ),
-                    trailing: Icon(Icons.add, color: lumi.primary),
+                    trailing: Icon(LucideIcons.plus, color: lumi.primary),
                     onTap: () => unawaited(onPick(project)),
                   );
                 },
@@ -147,7 +148,7 @@ class _AddToProjectSheet extends ConsumerWidget {
                 ),
                 IconButton(
                   tooltip: context.t('Close'),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(LucideIcons.x),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],

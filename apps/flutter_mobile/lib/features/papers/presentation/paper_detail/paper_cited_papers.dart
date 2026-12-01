@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Works this paper cites that are also in the LumiGap library, as in the
 /// web's "cited papers" block. A row that opens a sheet: the list is only
@@ -22,7 +23,7 @@ class PaperCitedPapers extends StatelessWidget {
   Widget build(BuildContext context) => LumiRowGroup(
         children: [
           LumiListRow(
-            icon: Icons.format_list_bulleted,
+            icon: LucideIcons.list,
             title: context.t('Cited papers in LumiGap'),
             onTap: () => unawaited(
               showModalBottomSheet<void>(
