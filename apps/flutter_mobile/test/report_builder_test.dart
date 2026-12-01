@@ -60,6 +60,7 @@ void main() {
         onToggle: (_, {required selected}) {},
         onBack: () {},
         onGenerate: () => generated++,
+        creditCost: 50,
       ),
     );
     expect(

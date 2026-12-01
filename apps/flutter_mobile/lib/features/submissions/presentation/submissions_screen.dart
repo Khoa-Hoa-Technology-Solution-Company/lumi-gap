@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
+import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/submissions/data/submissions_api.dart';
 import 'package:flutter_mobile/features/submissions/domain/submission_row_meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -79,7 +80,10 @@ class _SubmissionsScreenState extends ConsumerState<SubmissionsScreen> {
   @override
   Widget build(BuildContext context) {
     final query = ref.watch(submissionsProvider);
-    return Scaffold(
+    return ReloadAfterWeb(
+      // Back from the web page this screen opened: show what changed.
+      onReturn: () => ref.invalidate(submissionsProvider),
+      child: Scaffold(
       appBar: AppBar(title: Text(context.t('Manuscripts & Feedback'))),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab-submissions-new',
@@ -92,6 +96,7 @@ class _SubmissionsScreenState extends ConsumerState<SubmissionsScreen> {
         onRefresh: () async => ref.invalidate(submissionsProvider),
         child: _body(context, query),
       ),
+    ),
     );
   }
 

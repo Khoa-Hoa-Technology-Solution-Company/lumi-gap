@@ -2055,4 +2055,30 @@ const Map<String, String> viTranslations = {
       'Tín dụng & sử dụng',
   'AI credits pay for platform AI operations and PDF downloads. They are separate from community reward points and verified academic contributions.':
       'Tín dụng AI dùng cho các tính năng AI và tải PDF trên nền tảng — tách biệt hoàn toàn với điểm cộng đồng và đóng góp nghiên cứu học thuật.',
+  'Not enough credits: this needs {{required}}, you have {{available}}.':
+      'Không đủ tín dụng: thao tác này cần {{required}}, bạn còn {{available}}.',
+  'Top up':
+      'Nạp thêm',
+  'Could not open the payment page.':
+      'Không mở được trang thanh toán.',
+  'The payment gateway is unavailable. Please try again later.':
+      'Cổng thanh toán đang không khả dụng. Vui lòng thử lại sau.',
+  'Top-up complete. Your balance has been updated.':
+      'Nạp tín dụng thành công. Số dư đã được cập nhật.',
+  'Waiting for PayOS to confirm the payment. Your balance updates as soon as it does.':
+      'Đang chờ PayOS xác nhận thanh toán. Số dư sẽ cập nhật ngay khi được xác nhận.',
+  'The payment was not completed.':
+      'Thanh toán chưa hoàn tất.',
+  'Top up with PayOS':
+      'Nạp qua PayOS',
+  '100 VND = 1 credit. Minimum top-up is 10,000 VND.':
+      '100 VNĐ = 1 tín dụng. Số tiền nạp tối thiểu là 10.000 VNĐ.',
+  'LumiGap credits are used for platform features and cannot be withdrawn or converted back to cash.':
+      'Tín dụng LumiGap dùng cho các tính năng trên nền tảng, không thể rút hoặc quy đổi ngược thành tiền mặt.',
+  'Continue to secure payment':
+      'Tiếp tục thanh toán an toàn',
+  'Costs {{count}} credits · failures and cache hits are refunded':
+      'Tốn {{count}} tín dụng · lỗi và kết quả từ bộ nhớ đệm được hoàn lại',
+  'This report costs {{count}} credits. Failed generations and cache hits are refunded automatically.':
+      'Báo cáo này tốn {{count}} tín dụng. Lần tạo lỗi và kết quả từ bộ nhớ đệm được hoàn tự động.',
 };

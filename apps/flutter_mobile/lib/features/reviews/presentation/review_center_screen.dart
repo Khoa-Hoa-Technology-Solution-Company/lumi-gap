@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/reviews/data/review_requests_api.dart';
 import 'package:flutter_mobile/features/reviews/presentation/review_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -123,9 +124,13 @@ class _ReviewCenterScreenState extends ConsumerState<ReviewCenterScreen> {
     } else {
       body = const LumiPageSkeleton(rows: 3, height: 120);
     }
-    return Scaffold(
+    return ReloadAfterWeb(
+      // Back from the web page this screen opened: show what changed.
+      onReturn: () => ref.invalidate(reviewCenterProvider),
+      child: Scaffold(
       appBar: AppBar(title: Text(context.t('Review Center'))),
       body: SafeArea(child: body),
+    ),
     );
   }
 }

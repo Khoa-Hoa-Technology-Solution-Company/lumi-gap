@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
+import 'package:flutter_mobile/core/errors/failure_snackbar.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
@@ -99,12 +100,7 @@ class _GapsScreenState extends ConsumerState<GapsScreen> {
 
   void _showError(Object e) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.t(failureMessageKey(e))),
-        backgroundColor: context.lumi.error,
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(failureSnackBar(context, e));
   }
 
   Future<void> _openFilters() async {

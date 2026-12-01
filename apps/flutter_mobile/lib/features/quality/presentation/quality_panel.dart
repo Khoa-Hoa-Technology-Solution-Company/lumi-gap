@@ -63,6 +63,9 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
   }
 
   Future<void> _run({bool force = false, QualityEvaluationTask? resume}) async {
+    // One evaluation at a time: a second tap in the same frame (before the
+    // button is disabled) must not start, and pay for, a second run.
+    if (_running) return;
     final s = ref.read(qualityStringsProvider);
     final api = ref.read(qualityApiProvider);
     final target = _target;

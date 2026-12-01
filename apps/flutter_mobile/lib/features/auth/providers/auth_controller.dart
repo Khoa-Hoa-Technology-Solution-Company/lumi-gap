@@ -55,7 +55,8 @@ class AuthController extends Notifier<AsyncValue<User?>> {
       log('AuthController: token read result: ${tokens != null ? "found" : "null"}');
       if (tokens != null) {
         final user = await _authApi.me().timeout(const Duration(seconds: 10));
-        log('AuthController: fetched user: ${user.email}');
+        // Never log personal data (email, name, tokens).
+        log('AuthController: session restored');
         _signedIn(user);
       } else {
         state = const AsyncData(null);

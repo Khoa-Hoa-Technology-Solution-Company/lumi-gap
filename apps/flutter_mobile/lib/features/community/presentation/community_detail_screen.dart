@@ -10,6 +10,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/community/data/communities_api.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/community_detail_parts.dart';
@@ -113,7 +114,10 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       if (next.hasValue && _changed != null && !_busy) setState(() => _changed = null);
     });
     final community = _changed ?? query.value;
-    return Scaffold(
+    return ReloadAfterWeb(
+      // Back from the web page this screen opened: show what changed.
+      onReturn: () => ref.invalidate(communityProvider(widget.slug)),
+      child: Scaffold(
       appBar: AppBar(
         title: Text(community?.name ?? context.t('Community')),
         actions: [
@@ -149,6 +153,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                   )
                 : const LumiPageSkeleton(rows: 3, height: 120),
       ),
+    ),
     );
   }
 

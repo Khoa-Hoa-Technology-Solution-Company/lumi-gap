@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
+import 'package:flutter_mobile/core/errors/failure_snackbar.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
-import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/features/credits/data/credits_api.dart';
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_evidence_steps.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_setup_step.dart';
@@ -102,12 +103,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   void _showError(Object e) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.t(failureMessageKey(e))),
-        backgroundColor: context.lumi.error,
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(failureSnackBar(context, e));
   }
 
   Future<void> _fetchPreview() async {
@@ -285,6 +281,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           }),
           onBack: () => setState(() => _step = 2),
           onGenerate: () => unawaited(_createReport()),
+          creditCost: _deepAnalysis
+              ? aiCreditCosts.deepReport
+              : aiCreditCosts.standardReport,
         ),
       _ => ReportStatusStep(
           report: selected,

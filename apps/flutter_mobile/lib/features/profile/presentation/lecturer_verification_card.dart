@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/profile/data/lecturer_verification_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,7 +28,10 @@ class LecturerVerificationCard extends ConsumerWidget {
       ?verification.position,
       ?verification.institutionName,
     ].join(' · ');
-    return Padding(
+    return ReloadAfterWeb(
+      // Back from the web page this screen opened: show what changed.
+      onReturn: () => ref.invalidate(lecturerVerificationProvider),
+      child: Padding(
       padding: const EdgeInsets.only(top: 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,6 +70,7 @@ class LecturerVerificationCard extends ConsumerWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

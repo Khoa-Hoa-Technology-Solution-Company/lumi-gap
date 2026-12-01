@@ -5,12 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/papers/domain/paper_citation.dart';
 import 'package:flutter_mobile/features/projects/presentation/add_to_project_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Save, add to project, cite, open the PDF.
 class PaperActionsPanel extends ConsumerStatefulWidget {
@@ -28,6 +28,21 @@ class PaperActionsPanel extends ConsumerStatefulWidget {
 }
 
 class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
+  /// The open-access copy, in a tab over the app. The URL comes from the
+  /// paper data: anything malformed or not http(s) is refused, never thrown.
+  Future<void> _openFullText(String url) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.t('Could not open the link.');
+    final uri = Uri.tryParse(url.trim());
+    var opened = false;
+    if (uri != null) {
+      try {
+        opened = await ref.read(urlOpenerProvider)(uri);
+      } on Object catch (_) {}
+    }
+    if (!opened) messenger.showSnackBar(SnackBar(content: Text(failed)));
+  }
+
   /// One save / unsave at a time: two quick taps would otherwise create two
   /// bookmarks, or delete one that is already gone.
   bool _savingBookmark = false;
@@ -93,39 +108,43 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
       builder: (context) {
         final theme = Theme.of(context);
         Widget style(String label, String text) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(label, style: theme.textTheme.titleSmall),
-                    ),
-                    IconButton(
-                      tooltip: context.t('Copy'),
-                      icon: const Icon(Icons.copy_outlined, size: 20),
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: text));
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content:
-                                Text(context.t('Citation copied to clipboard')),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                Expanded(
+                  child: Text(label, style: theme.textTheme.titleSmall),
                 ),
-                SelectableText(text, style: theme.textTheme.bodySmall),
+                IconButton(
+                  tooltip: context.t('Copy'),
+                  icon: const Icon(Icons.copy_outlined, size: 20),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          context.t('Citation copied to clipboard'),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ],
-            );
+            ),
+            SelectableText(text, style: theme.textTheme.bodySmall),
+          ],
+        );
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.t('Cite publication'), style: theme.textTheme.titleLarge),
+              Text(
+                context.t('Cite publication'),
+                style: theme.textTheme.titleLarge,
+              ),
               const SizedBox(height: 16),
               style(context.t('APA style:'), apa),
               const Divider(height: 24),
@@ -147,48 +166,48 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
     // "Open full text", when there is a free copy. One label per intent: the
     // full text is not offered twice ("PDF link" was the same URL).
     return Row(
-        children: [
-          PaperActionButton(
-            icon: isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-            label: isBookmarked ? context.t('Saved') : context.t('Save'),
-            active: isBookmarked,
-            onTap: _savingBookmark
-                ? null
-                : () => unawaited(
-                      _toggleBookmark(isBookmarked, status?.bookmarkId),
-                    ),
-          ),
-          PaperActionButton(
-            icon: Icons.create_new_folder_outlined,
-            label: context.t('Add to project'),
-            onTap: () => unawaited(
-              showAddToProjectSheet(context, paperId: widget.paperId),
-            ),
-          ),
-          PaperActionButton(
-            icon: Icons.format_quote,
-            label: context.t('Cite paper'),
-            onTap: () => unawaited(_showCitation()),
-          ),
-          if (fullText != null) ...[
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
+      children: [
+        PaperActionButton(
+          icon: isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+          label: isBookmarked ? context.t('Saved') : context.t('Save'),
+          active: isBookmarked,
+          onTap: _savingBookmark
+              ? null
+              : () => unawaited(
+                  _toggleBookmark(isBookmarked, status?.bookmarkId),
                 ),
-                onPressed: () => unawaited(launchUrl(Uri.parse(fullText))),
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: Text(
-                  context.t('Open full text'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+        ),
+        PaperActionButton(
+          icon: Icons.create_new_folder_outlined,
+          label: context.t('Add to project'),
+          onTap: () => unawaited(
+            showAddToProjectSheet(context, paperId: widget.paperId),
+          ),
+        ),
+        PaperActionButton(
+          icon: Icons.format_quote,
+          label: context.t('Cite paper'),
+          onTap: () => unawaited(_showCitation()),
+        ),
+        if (fullText != null) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: () => unawaited(_openFullText(fullText)),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: Text(
+                context.t('Open full text'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-          ],
+          ),
         ],
+      ],
     );
   }
 }
@@ -216,8 +235,8 @@ class PaperActionButton extends StatelessWidget {
     final color = !enabled
         ? lumi.muted.withValues(alpha: 0.6)
         : active
-            ? lumi.primary
-            : lumi.foregroundSecondary;
+        ? lumi.primary
+        : lumi.foregroundSecondary;
     return Expanded(
       child: Semantics(
         button: true,
@@ -239,10 +258,9 @@ class PaperActionButton extends StatelessWidget {
                     label,
                     textAlign: TextAlign.center,
                     maxLines: 2,
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(color: color),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(color: color),
                   ),
                 ],
               ),

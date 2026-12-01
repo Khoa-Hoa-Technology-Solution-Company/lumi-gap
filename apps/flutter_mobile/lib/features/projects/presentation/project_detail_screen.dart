@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
+import 'package:flutter_mobile/core/errors/failure_snackbar.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/theme/lumi_tints.dart';
@@ -111,7 +112,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
       _refresh();
     } on Object catch (error) {
       if (mounted) {
-        setState(() => _aiError = context.t(failureMessageKey(error)));
+        setState(() => _aiError = failureText(context, error));
       }
     } finally {
       if (mounted) setState(() => _aiSending = false);

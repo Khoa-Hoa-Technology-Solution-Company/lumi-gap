@@ -6,18 +6,19 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/haptics.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
+import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_swipe_action.dart';
+import 'package:flutter_mobile/features/auth/data/auth_models.dart';
+import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
+import 'package:flutter_mobile/features/notifications/domain/notification_destination.dart';
 import 'package:flutter_mobile/features/notifications/presentation/push_permission_card.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-export 'package:flutter_mobile/features/notifications/data/notifications_api.dart'
-    show notificationRoute;
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -79,7 +80,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Future<void> _showActions(AppNotification item) async {
     final actions = [
-      if (notificationRoute(item) != null)
+      if (_destination(item) != null)
         LumiSheetAction(
           value: 'open',
           label: context.t('Open'),
@@ -108,11 +109,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
+  /// Where it leads, by the web rules: an app screen or a web page.
+  String? _destination(AppNotification item) => notificationDestination(
+        item,
+        isAdmin: ref.read(currentUserProvider)?.role == UserRole.admin,
+      );
+
   Future<void> _open(AppNotification item) async {
     // Open first: a failed "mark as read" must not keep the user from the
     // thing the notification is about.
-    final route = notificationRoute(item);
-    if (route != null) unawaited(context.push(route));
+    final destination = _destination(item);
+    if (destination != null) unawaited(openWebHref(context, ref, destination));
     await _markRead(item);
   }
 

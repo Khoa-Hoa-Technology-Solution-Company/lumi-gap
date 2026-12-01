@@ -190,10 +190,14 @@ class ReportEditStep extends StatelessWidget {
     required this.onToggle,
     required this.onBack,
     required this.onGenerate,
+    required this.creditCost,
     super.key,
   });
 
   final List<ReportEvidencePaper> papers;
+
+  /// What generating this report costs (web: standard 50, deep 100).
+  final int creditCost;
   final Set<String> selectedIds;
   final bool creating;
   final void Function(String id, {required bool selected}) onToggle;
@@ -254,6 +258,13 @@ class ReportEditStep extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 16),
+          _Note(
+            context.t(
+              'This report costs {{count}} credits. Failed generations and cache hits are refunded automatically.',
+              {'count': creditCost},
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(

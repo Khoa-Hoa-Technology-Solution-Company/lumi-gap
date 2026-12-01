@@ -84,6 +84,10 @@ class ApiClient {
                 // The retry interceptor handles its own 401. A transient failure
                 // after refreshing must not delete a valid session.
                 return handler.next(retryError);
+              } on RefreshUnavailable catch (unavailable) {
+                // Offline, a timeout or a server error while refreshing says
+                // nothing about the session: keep it and report the failure.
+                return handler.next(unavailable.error);
               }
             }
             await _tokenStore.deleteForSession(version);
@@ -111,7 +115,8 @@ class ApiClient {
               response: e.response,
               type: e.type,
               error: ApiException(
-                message: apiError?.message ?? e.message ?? trNow('Unknown error'),
+                message:
+                    apiError?.message ?? e.message ?? trNow('Unknown error'),
                 errorDetail: apiError,
                 statusCode: e.response?.statusCode,
               ),
@@ -160,11 +165,27 @@ class ApiClient {
         return await _tokenStore.saveForSession(tokens, version)
             ? tokens.accessToken
             : null;
+      } on DioException catch (e) {
+        // Only the server turning the refresh token down ends the session.
+        if (refreshRejected(e)) return null;
+        throw RefreshUnavailable(e);
       } on Object {
+        // An unreadable answer to a successful refresh: treat as rejected.
         return null;
       } finally {
         if (_refreshVersion == version) _refreshFuture = null;
       }
     }();
   }
+}
+
+/// The server turned the refresh token down (expired, revoked, reused): the
+/// session is over. Anything else (offline, timeout, 5xx, 429) is not.
+bool refreshRejected(DioException e) =>
+    const {400, 401, 403}.contains(e.response?.statusCode);
+
+/// A refresh that could not reach a verdict; [error] is what to report.
+class RefreshUnavailable implements Exception {
+  const RefreshUnavailable(this.error);
+  final DioException error;
 }

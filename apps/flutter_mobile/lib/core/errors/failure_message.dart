@@ -41,6 +41,20 @@ String failureMessageKey(Object error) {
   };
 }
 
+/// What a paid action needed and what the account had, when the server
+/// refused it for want of credits (400 with details `{required, available}`,
+/// credit.service `chargeCreditsCheckedOwned`); null for any other failure.
+({int required, int available})? creditShortfall(Object error) {
+  final inner = error is DioException ? error.error : error;
+  if (inner is! ApiException || failureStatus(error) != 400) return null;
+  final details = inner.errorDetail?.details;
+  if (details is! Map) return null;
+  final required = details['required'];
+  final available = details['available'];
+  if (required is! num || available is! num) return null;
+  return (required: required.toInt(), available: available.toInt());
+}
+
 final Random _secureRandom = Random.secure();
 
 /// Random version-4 UUID. Sent as an idempotency key so that retrying a

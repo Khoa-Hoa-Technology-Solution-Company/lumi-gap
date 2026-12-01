@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
+import 'package:flutter_mobile/features/credits/data/credits_api.dart';
 
 /// Topic bounds of the gap analysis API (`gaps.schema.ts`).
 const int gapTopicMin = 3;
@@ -223,7 +224,16 @@ class _AnalyzeSheetState extends State<_AnalyzeSheet> {
             },
             onFieldSubmitted: (_) => _submit(),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          // Said before spending, as the web does.
+          Text(
+            context.t(
+              'Costs {{count}} credits · failures and cache hits are refunded',
+              {'count': aiCreditCosts.gapAnalysis},
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
           FilledButton(onPressed: _submit, child: Text(context.t('Analyze'))),
         ],
       ),
