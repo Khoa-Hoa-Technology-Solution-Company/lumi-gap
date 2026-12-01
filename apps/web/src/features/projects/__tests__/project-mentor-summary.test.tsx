@@ -70,3 +70,17 @@ it("displays pending supervisor invitations alongside active mentors in Members 
   expect(container.textContent).toContain("Pending");
   expect(container.textContent).not.toContain("Your project has no active mentor yet.");
 });
+
+it.each([0, 1, 2])("renders %s active mentors with equal status and no fixed slots", async count => {
+  listMock.mockResolvedValue({ counts: { active: count }, requests: [], relationships: Array.from({ length: count }, (_, i) => ({
+    id: `rel-${i}`, status: "ACTIVE", mentorRole: i === 0 ? "PRIMARY" : "SECONDARY", mentorUser: { _id: `mentor-${i}`, fullName: `Lecturer ${i}`, institutionName: "Research University" },
+    initialAgreement: { agreedSupportAreas: ["RESEARCH_METHODOLOGY"] },
+  })) });
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><ProjectMentorSummary projectId="proj-1" /></MemoryRouter></QueryClientProvider>));
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  expect(container.querySelectorAll('a[href^="/academics/"]')).toHaveLength(count * 2);
+  expect(container.textContent).not.toMatch(/Primary mentor|Secondary mentor|UNASSIGNED/);
+  if (count === 0) expect(container.textContent).toContain("Your project has no active mentor yet.");
+  if (count === 1) expect(container.textContent).toContain("1/2 mentors");
+  if (count === 2) expect(container.textContent).toContain("Two mentors are active");
+});

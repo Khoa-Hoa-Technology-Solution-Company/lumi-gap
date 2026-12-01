@@ -1,11 +1,15 @@
+import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
-import { indexPaper } from "../knowledge/knowledge.ingest.js";
+import { indexPaper, PAPER_INDEX_LEASE_MS, PaperIndexBusyError } from "../knowledge/knowledge.ingest.js";
+import { withExtractionAi } from "../api-keys/extraction-ai.js";
 import { RAG_INDEX_VERSION } from "../knowledge/knowledge.text.js";
-import { LlmQuotaError } from "../llm/gemini.client.js";
+import { LlmKeysUnavailableError, LlmQuotaError } from "../llm/gemini.client.js";
 import { AiProviderHttpError } from "../user-ai/provider-http.js";
+
+const FAILED_RETRY_MS = 24 * 60 * 60 * 1000;
 
 export interface RunPaperAnalysisJob {
   userId?: string;
@@ -30,15 +34,20 @@ export interface RunPaperAnalysisResult {
  * key, endpoint or model. Going on would only mark hundreds of papers failed, so the run stops instead.
  */
 export function isProviderWideError(error: unknown): boolean {
-  if (error instanceof LlmQuotaError) return true;
+  if (error instanceof LlmQuotaError || error instanceof LlmKeysUnavailableError) return true;
   if (error instanceof AiProviderHttpError) return error.nonRetryable || [401, 403, 404].includes(error.status);
-  return false;
+  // A Gemini SDK error (generation or embeddings) that still says 401/403 after the key pool tried every key: no key
+  // can serve the call (billing, region, revoked key). Our own AppErrors carry `statusCode`, not `status`.
+  const status = (error as { status?: unknown } | null)?.status;
+  return !(error instanceof AppError) && (status === 401 || status === 403);
 }
 
 export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<RunPaperAnalysisResult> {
   const batchSize = Math.min(job.batchSize ?? env.PAPER_ANALYSIS_BATCH_SIZE, env.PAPER_ANALYSIS_BATCH_SIZE);
   const maxPapers = Math.min(job.maxPapers ?? env.PAPER_ANALYSIS_MAX_PAPERS_PER_RUN, env.PAPER_ANALYSIS_MAX_PAPERS_PER_RUN);
   const concurrency = Math.max(1, env.PAPER_ANALYSIS_CONCURRENCY);
+  // A batch smaller than the pool would leave workers idle while the next batch is fetched.
+  const fetchSize = job.paperIds?.length ? batchSize : Math.max(batchSize, concurrency * 2);
   let analyzed = 0;
   let failed = 0;
   let skipped = 0;
@@ -57,7 +66,8 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
         skipped++;
         return;
       }
-      const aiAnalysis = await indexPaper(paper.id, Boolean(job.force)) as { keyTerms?: string[] };
+      // The LLM part may go to an OpenAI-compatible endpoint from the key pool; embeddings stay on Gemini.
+      const aiAnalysis = await indexPaper(paper.id, Boolean(job.force), withExtractionAi) as { keyTerms?: string[] };
       const mergedKeywords = mergeAiKeyTerms(
         paper.keywords.map((keyword) => ({
           keywordName: keyword.keywordName,
@@ -82,6 +92,8 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
       }
       analyzed++;
     } catch (err) {
+      // Another run (or a user's targeted job) holds the paper: it is being indexed, not failing.
+      if (err instanceof PaperIndexBusyError) { skipped++; return; }
       failed++;
       logger.warn({ err, paperId: publicDatabaseId(paper) }, "paper ai analysis failed");
       // Stop the run when every key's quota is exhausted; targeted jobs must fail so BullMQ retries them.
@@ -93,7 +105,7 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
   while (!quotaError && !targetedError && analyzed + failed + skipped < maxPapers) {
     if (timeUp()) break;
     const remaining = maxPapers - analyzed - failed - skipped;
-    const papers = await findAnalysisCandidates(Math.min(batchSize, remaining), Boolean(job.force), seenIds, job.paperIds);
+    const papers = await findAnalysisCandidates(Math.min(fetchSize, remaining), Boolean(job.force), seenIds, job.paperIds);
     if (papers.length === 0) break;
     papers.forEach((paper) => seenIds.add(paper.id));
 
@@ -129,7 +141,10 @@ async function findAnalysisCandidates(limit: number, force: boolean, seenIds: Se
         { document: { is: null } },
         { document: { is: { indexVersion: { not: RAG_INDEX_VERSION } } } },
         { document: { is: { status: "queued" } } },
-        { document: { is: { status: { in: ["failed", "processing"] }, updatedAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } } } },
+        // A run that died mid-paper loses its lease and the paper is picked up again. A paper that failed (for
+        // example the model found nothing to extract) waits a day, so it does not spend quota on every run.
+        { document: { is: { status: "processing", updatedAt: { lt: new Date(Date.now() - PAPER_INDEX_LEASE_MS) } } } },
+        { document: { is: { status: "failed", updatedAt: { lt: new Date(Date.now() - FAILED_RETRY_MS) } } } },
       ] }),
     },
     orderBy: [{ citationCount: "desc" }, { publicationYear: "desc" }],

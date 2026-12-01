@@ -30,7 +30,7 @@ const storage = vi.hoisted(() => ({ path: "" }));
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) }, aiJobsQueue: { add: vi.fn().mockResolvedValue({}) } }));
 vi.mock("../../../infrastructure/pdf-storage.service.js", () => ({ pdfStorageService: { savePdf: vi.fn(async () => ({ uri: "test:pinned-pdf" })), deletePdf: vi.fn(), getSignedDownloadUrl: vi.fn(async () => null), resolveLocalPath: vi.fn(() => storage.path) } }));
 const enabled = process.env.MENTOR_REVIEW_WORKFLOW_INTEGRATION === "1";
-if (enabled && !/^\/codex_mentor_workspace_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname)) throw Error("Use the isolated mentor workspace runner");
+if (enabled && new URL(process.env.DATABASE_URL!).pathname !== "/codex_mentorship_gap_import_test" && !/^\/codex_mentor_workspace_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname)) throw Error("Use the isolated mentor workspace runner");
 
 describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workflow", () => {
   const db = getPrisma();

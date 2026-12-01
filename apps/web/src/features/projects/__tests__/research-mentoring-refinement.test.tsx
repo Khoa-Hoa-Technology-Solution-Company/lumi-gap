@@ -404,7 +404,8 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     // Single active mentor card — not duplicated in a bottom access block
     const panel = host.querySelector("#mentor-mentors-panel-proj-1")!;
     expect(panel.textContent).toContain("TS. Phạm Bảo Ngọc");
-    expect(panel.textContent).toContain("Cố vấn chính");
+    expect(panel.textContent).not.toContain("Cố vấn chính");
+    expect(panel.textContent).toContain("Mentor");
     expect(panel.textContent).toContain("Trao đổi");
     expect(panel.textContent).toContain("Quản lý chia sẻ");
     // Destructive End mentorship is inside the menu, NOT an exposed top-level button

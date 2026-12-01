@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Camera, ImageMinus, Sparkles, Upload, ZoomIn } from "lucide-react";
+import { Camera, ImageMinus, Images, Upload, ZoomIn } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -311,7 +311,7 @@ export function ProfileCoverDialog({
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
               )}
             >
-              <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+              <Images className="h-3.5 w-3.5 text-indigo-500" />
               <span>{t("Choose from gallery")}</span>
             </button>
           </div>

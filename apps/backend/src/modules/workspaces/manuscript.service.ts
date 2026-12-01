@@ -839,10 +839,10 @@ export const manuscriptService = {
       const texLiveVersion = requestedRelease ?? (draft.compilerRelease as import("@trend/shared-types").ManuscriptTexLive | null) ?? "2022";
       const row = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: context.project.id } });
       if (!row) throw AppError.notFound("Snapshot not found");
-      compilerEndpoint(texLiveVersion);
       // Project lock in withWorkspace serializes duplicate requests, including multiple team members.
       const prior = await context.tx.manuscriptCompilation.findFirst({ where: { snapshotId, texLiveVersion, toolchain: { startsWith: engine }, status: { in: ["QUEUED", "COMPILING", "SUCCESS"] } }, orderBy: { createdAt: "desc" }, select: compilationSelect });
       if (prior) return { job: compilationDto(prior, row.sourceVersion), enqueue: prior.status === "QUEUED", texLiveVersion };
+      compilerEndpoint(texLiveVersion);
       await assertCompilerReady(texLiveVersion);
       const snapshots = await context.tx.manuscriptSnapshot.findMany({ where: { workspaceId: id }, select: { id: true } });
       if (await context.tx.manuscriptCompilation.count({ where: { snapshotId: { in: snapshots.map(s => s.id) }, status: { in: ["QUEUED", "COMPILING"] } } })) throw AppError.conflict("A compilation is already in progress for this manuscript.");

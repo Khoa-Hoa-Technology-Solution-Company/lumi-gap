@@ -1,4 +1,4 @@
-import { BookOpen, Lock, Sparkles, Users } from "lucide-react";
+import { BookOpen, Lock, Users } from "lucide-react";
 import type { MentorProjectPreview, MentorshipPerson } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { ResearchClassificationSummary } from "@/features/academic-profile/components/research-classification-fields";
@@ -43,7 +43,6 @@ export function MentorPreviewContent({ preview }: { preview: MentorProjectPrevie
               key={skill}
               className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
             >
-              <Sparkles size={11} aria-hidden="true" />
               <span>{t(skill)}</span>
             </span>
           ))}

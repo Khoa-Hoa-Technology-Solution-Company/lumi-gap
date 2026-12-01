@@ -144,6 +144,8 @@ export const projectOverviewService = {
         return { href: `${base}/manuscripts/${snapshot.workspaceId}?snapshot=${snapshot.id}` };
       }
       if (link.kind === "MENTOR_FEEDBACK") {
+        const feedback = await context.tx.mentorFeedback.findFirst({ where: { id: link.id, projectId: context.project.id }, select: { id: true, accessId: true } });
+        if (feedback) return { href: `${base}?tab=chat&channel=mentors&guidance=1&mentorAccess=${feedback.accessId}&feedback=${feedback.id}` };
         const thread = await context.tx.projectDiscussion.findUniqueOrThrow({ where: { id: link.id } });
         if (thread.targetKind === "MANUSCRIPT_SNAPSHOT") {
           const snapshot = await context.tx.manuscriptSnapshot.findFirstOrThrow({ where: { id: thread.targetId!, projectId: context.project.id } });

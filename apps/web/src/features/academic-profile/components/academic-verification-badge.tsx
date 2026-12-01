@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, ShieldCheck, University } from "lucide-react";
+import { BadgeCheck, MailCheck, ShieldCheck, University } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -30,11 +30,12 @@ export function AcademicVerificationBadge({ scopes, demo = false, compact = fals
     <DialogContent data-no-i18n closeLabel={t("Close")} className="max-w-sm rounded-2xl p-5" onClick={event => event.stopPropagation()}>
       <DialogHeader><DialogTitle>{label}</DialogTitle><DialogDescription>{t(demo ? "academicIdentity.demo" : "academicIdentity.verificationIntro")}</DialogDescription></DialogHeader>
       <dl className="space-y-4">
-        {scopes.map(scope => { const Icon = scope.kind === "affiliation" ? University : ShieldCheck; return <div key={scope.kind} className="flex min-w-0 gap-3">
+        {scopes.map(scope => { const Icon = scope.kind === "email" ? MailCheck : scope.kind === "affiliation" ? University : ShieldCheck; return <div key={scope.kind} className="flex min-w-0 gap-3">
           <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0"><dt className="text-xs text-muted-foreground">{t(`academicIdentity.scope.${scope.kind}`)}</dt><dd className="mt-1 break-words text-sm font-medium">{scope.kind === "position" ? t(scope.value) : scope.value}</dd><p className="mt-1 text-xs text-muted-foreground">{t(demo ? "academicIdentity.synthetic" : "academicIdentity.verified")}</p></div>
         </div>; })}
       </dl>
+      {scopes.some(scope => scope.kind === "email") ? <p className="text-xs leading-relaxed text-muted-foreground">{t("academicIdentity.emailDisclaimer")}</p> : null}
       <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">{t("academicIdentity.scopeDisclaimer")}</p>
     </DialogContent>
   </Dialog>;

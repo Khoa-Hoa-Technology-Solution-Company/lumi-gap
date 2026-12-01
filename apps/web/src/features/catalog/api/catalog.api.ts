@@ -7,8 +7,14 @@ import type {
   TagApplyJob,
   TagCampaign,
   TagCampaignPreflight,
+  TagDeleteImpact,
+  TagDeleteResult,
   TagDetail,
+  TagFromTaxonomyResult,
   TagPreview,
+  TagSuggestion,
+  TagSuggestionList,
+  TagSuggestionStatus,
   TagRuleInput,
   TagStatus,
   TaxonomyLevel,
@@ -168,6 +174,14 @@ export const tagsApi = {
     const res = await api.delete(API_ROUTES.admin.tags.tag(id));
     return res.data.data;
   },
+  async deleteImpact(id: string): Promise<TagDeleteImpact> {
+    const res = await api.get(API_ROUTES.admin.tags.deleteImpact(id));
+    return res.data.data as TagDeleteImpact;
+  },
+  async deletePermanently(id: string, confirmName: string): Promise<TagDeleteResult> {
+    const res = await api.delete(API_ROUTES.admin.tags.permanent(id), { data: { confirmName } });
+    return res.data.data as TagDeleteResult;
+  },
   async preview(id: string): Promise<TagPreview> {
     const res = await api.get(API_ROUTES.admin.tags.preview(id));
     return res.data.data as TagPreview;
@@ -179,6 +193,34 @@ export const tagsApi = {
   async applyAll(): Promise<TagApplyJob> {
     const res = await api.post(API_ROUTES.admin.tags.applyAll);
     return res.data.data as TagApplyJob;
+  },
+  async createFromTaxonomy(nodeIds: string[]): Promise<TagFromTaxonomyResult> {
+    const res = await api.post(API_ROUTES.admin.tags.fromTaxonomy, { nodeIds });
+    return res.data.data as TagFromTaxonomyResult;
+  },
+  async suggestions(status: TagSuggestionStatus = "pending"): Promise<TagSuggestionList> {
+    const res = await api.get(API_ROUTES.admin.tags.suggestions, { params: { status } });
+    return res.data.data as TagSuggestionList;
+  },
+  async refreshSuggestions(): Promise<{ jobId: string }> {
+    const res = await api.post(API_ROUTES.admin.tags.suggestionsRefresh);
+    return res.data.data as { jobId: string };
+  },
+  async acceptSuggestion(id: string, name?: string): Promise<{ suggestion: TagSuggestion; tag: TagDetail }> {
+    const res = await api.post(API_ROUTES.admin.tags.suggestion(id, "accept"), name ? { name } : {});
+    return res.data.data as { suggestion: TagSuggestion; tag: TagDetail };
+  },
+  async mergeSuggestion(id: string, tagId: string): Promise<{ suggestion: TagSuggestion; tag: TagDetail }> {
+    const res = await api.post(API_ROUTES.admin.tags.suggestion(id, "merge"), { tagId });
+    return res.data.data as { suggestion: TagSuggestion; tag: TagDetail };
+  },
+  async dismissSuggestion(id: string): Promise<TagSuggestion> {
+    const res = await api.post(API_ROUTES.admin.tags.suggestion(id, "dismiss"));
+    return res.data.data as TagSuggestion;
+  },
+  async restoreSuggestion(id: string): Promise<TagSuggestion> {
+    const res = await api.post(API_ROUTES.admin.tags.suggestion(id, "restore"));
+    return res.data.data as TagSuggestion;
   },
   async papers(id: string, params: TagPapersParams = {}): Promise<Paginated<TaggedPaper>> {
     return paged(await api.get(API_ROUTES.admin.tags.papers(id), { params: clean(params) }));

@@ -387,7 +387,7 @@ export function AdminPipelinePage() {
                       className="h-7 text-xs"
                     >
                       <Sparkles className={cn("mr-1.5 h-3.5 w-3.5", runAnalysis.isPending && "animate-pulse")} />
-                      {runAnalysis.isSuccess ? "Queued" : "Run extraction now"}
+                      {runAnalysis.data?.status === "running" ? "Already running" : runAnalysis.data?.status === "started" ? "Started" : runAnalysis.isSuccess ? "Queued" : "Run extraction now"}
                     </Button>
                   </div>
                 )}

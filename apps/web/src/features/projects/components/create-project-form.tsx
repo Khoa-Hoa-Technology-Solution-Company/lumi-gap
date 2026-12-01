@@ -375,7 +375,7 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
         }
       }
       if (draft.mentorMode !== "LATER" && draft.selectedMentor) {
-        try { sessionStorage.setItem(`lumigap-supervisor-invite:${userId}:${project._id}:${draft.selectedMentor.id}`, JSON.stringify({ summary: draft.description.trim().slice(0, 2000), reason: draft.mentorNote?.trim() || "", support: [], additional: "", period: "", role: "PRIMARY" })); } catch { /* The form can still load defaults from the created project. */ }
+        try { sessionStorage.setItem(`lumigap-supervisor-invite:${userId}:${project._id}:${draft.selectedMentor.id}`, JSON.stringify({ summary: draft.description.trim().slice(0, 2000), reason: draft.mentorNote?.trim() || "", support: [], additional: "", period: "", role: "UNASSIGNED" })); } catch { /* The form can still load defaults from the created project. */ }
       }
       // Create the private project first, then open the same reviewed invitation form as Support.
       // A selected lecturer is not a sent invitation and never receives an automatic template.

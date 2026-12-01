@@ -177,4 +177,23 @@ describe.sequential("AI pre-review run by the ai-jobs worker (PostgreSQL)", () =
     expect((await submissionService.listAiPreReviews(submission.id, userId, "admin"))[0]).toMatchObject({ status: "COMPLETED", sourceRevisionId: first.id, sourceRevisionNumber: 1 });
     expect((await prisma.submission.findUniqueOrThrow({ where: { id: submission.id } })).status).toBe("revised");
   });
+  it("sends only the extracted PDF text and its partial scope to AI, with no hidden snapshot fallback", async () => {
+    const submission = await createSubmission("submitted");
+    const revision = await prisma.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: userId, contentType: "PDF", storageUri: "isolated-excerpt.pdf", sizeBytes: 120, reviewScope: { mode: "EXCERPT", pages: [2,4], snapshotId: "private-source-reference" } } });
+    await prisma.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
+    vi.mocked(readStoredPdf).mockResolvedValueOnce(Buffer.from("SCOPED_ARTIFACT_BYTES"));
+    vi.mocked(extractPdfPages).mockResolvedValueOnce({ pages: [{ page: 1, text: "Only the selected original page two is available." }] } as Awaited<ReturnType<typeof extractPdfPages>>);
+    vi.mocked(retrieve).mockResolvedValueOnce([]);
+    vi.mocked(aiReviewerClient.preReview).mockClear();
+    const record = await queuedRecord(submission.id);
+    await submissionService.processAiPreReview({ preReviewId: record.id });
+    expect(readStoredPdf).toHaveBeenLastCalledWith("isolated-excerpt.pdf");
+    const payload = vi.mocked(aiReviewerClient.preReview).mock.calls[0]![0];
+    expect(payload).toMatchObject({ document_scope: "EXCERPT", shared_original_pages: [2,4] });
+    expect(payload.manuscript_text).toContain("Only the selected original page two");
+    expect(JSON.stringify(payload)).not.toContain("private-source-reference");
+    const saved = await prisma.aiPreReview.findUniqueOrThrow({ where: { id: record.id } });
+    expect(saved.limitations.join(" ")).toContain("do not certify the complete manuscript");
+  });
+
 });

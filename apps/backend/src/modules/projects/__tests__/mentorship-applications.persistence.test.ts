@@ -110,7 +110,7 @@ describe.skipIf(!enabled).sequential("mentoring applicant pool on PostgreSQL", (
     await consent.accept(p.id, request.id, lecturers[0]!, "Accepted", request.accessPolicy?.version);
     expect((await detail(p.id, a.id)).status).toBe("ACCEPTED");
     expect(await canAccessProjectAsMentor(p.id, lecturers[0]!)).toBe(true);
-    expect(await db.mentorRelationship.count({ where: { projectId: p.id, mentorRole: "PRIMARY", status: "ACTIVE" } })).toBe(1);
+    expect(await db.mentorRelationship.count({ where: { projectId: p.id, mentorRole: "UNASSIGNED", status: "ACTIVE" } })).toBe(1);
     const relationship = await db.mentorRelationship.findUniqueOrThrow({where:{sourceRequestId:request.id}});
     await consent.end(p.id,relationship.id,owner,"The planned mentoring work has ended");
     expect((await detail(p.id,a.id)).status).toBe("CLOSED");
@@ -127,14 +127,14 @@ describe.skipIf(!enabled).sequential("mentoring applicant pool on PostgreSQL", (
     expect(await db.mentorshipApplicationEvent.count({ where: { applicationId: a.id, type: accepted ? "RELATIONSHIP_ENDED" : "CLOSED" } })).toBe(1);
     expect(await canAccessProjectAsMentor(p.id, lecturers[0]!)).toBe(false);
   });
-  it("enforces owner authorization, revalidates eligibility and prevents concurrent same-role selection", async () => {
+  it("enforces owner authorization, revalidates eligibility and allows independent concurrent invitations", async () => {
     const p = await project(), [a,b] = await Promise.all([apply(p.id),apply(p.id,lecturers[1]!)]);
     await expect(consent.request(p.id, member, { mentorUserId: lecturers[0]!, message: "An unauthorized invitation to an applicant", applicationId: a.id, expectedApplicationVersion: 1 })).rejects.toMatchObject({ statusCode: 403 });
     const results = await Promise.allSettled([invite(p.id,a.id,lecturers[0]!),invite(p.id,b.id,lecturers[1]!)]);
-    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
-    expect(await db.mentorshipRequest.count({ where: { projectId: p.id, status: "PENDING" } })).toBe(1);
-    expect(await db.mentorshipApplication.count({ where: { projectId: p.id, status: "INVITED" } })).toBe(1);
-    expect(await db.mentorshipApplication.count({ where: { projectId: p.id, status: "APPLIED" } })).toBe(1);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(2);
+    expect(await db.mentorshipRequest.count({ where: { projectId: p.id, status: "PENDING" } })).toBe(2);
+    expect(await db.mentorshipApplication.count({ where: { projectId: p.id, status: "INVITED" } })).toBe(2);
+    expect(await db.mentorshipApplication.count({ where: { projectId: p.id, status: "APPLIED" } })).toBe(0);
     const q = await project(), applicant = await apply(q.id,lecturers[2]!);
     await db.academicProfile.update({ where: { userId: lecturers[2]! }, data: { supportAvailability: { enabled: false } } });
     await expect(invite(q.id,applicant.id,lecturers[2]!)).rejects.toMatchObject({ statusCode: 409 });

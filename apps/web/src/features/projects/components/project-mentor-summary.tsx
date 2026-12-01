@@ -1,14 +1,15 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { GraduationCap, ArrowUpRight, Award, Sparkles } from "lucide-react";
+import { GraduationCap, ArrowUpRight, Award} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
+import { formatSupportType } from "./mentor-recommendation-helpers";
 import { academicSupportApi } from "../api/academic-support.api";
 
 /** Read-only team display; all relationship management stays in Academic Support. */
 export function ProjectMentorSummary({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const mentorships = useQuery({ queryKey: ["academic-support", "project", projectId, 1], queryFn: () => academicSupportApi.list(projectId) });
   if (!mentorships.data) return null;
   const activeRelationships = mentorships.data.relationships.filter(r => r.status === "ACTIVE");
@@ -47,6 +48,7 @@ export function ProjectMentorSummary({ projectId }: { projectId: string }) {
         </Button>
       </div>
 
+      {activeRelationships.length > 0 && <p className="mt-4 text-sm text-muted-foreground">{activeRelationships.length >= 2 ? (language === "vi" ? "Đã đủ 2 người hướng dẫn. Các lời mời đang chờ được giữ nguyên." : "Two mentors are active. Pending requests are preserved.") : (language === "vi" ? "1/2 người hướng dẫn. Nhóm có thể kết nối thêm một người phù hợp." : "1/2 mentors. Your team can connect with one more mentor.")}</p>}
       {activeRelationships.length > 0 ? (
         <ul className="mt-5 space-y-3" role="list">
           {activeRelationships.map(r => {
@@ -69,6 +71,7 @@ export function ProjectMentorSummary({ projectId }: { projectId: string }) {
                     <p className="text-xs text-muted-foreground mt-1 truncate">
                       {r.mentorUser.positionTitle ? `${r.mentorUser.positionTitle} · ` : ""}{r.mentorUser.institutionName || ""}
                     </p>
+                    {Boolean(r.initialAgreement?.agreedSupportAreas.length) && <p className="mt-1 text-xs leading-5 text-muted-foreground">{r.initialAgreement!.agreedSupportAreas.map(area => formatSupportType(area, language === "vi")).join(" · ")}</p>}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 self-end sm:self-center">
@@ -121,7 +124,7 @@ export function ProjectMentorSummary({ projectId }: { projectId: string }) {
           </p>
           <Button asChild size="sm" className="mt-4 font-semibold shadow-xs">
             <Link to={`/projects/${encodeURIComponent(projectId)}?tab=support`}>
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+              <GraduationCap className="mr-1.5 h-3.5 w-3.5" />
               {t("Find Mentors")}
             </Link>
           </Button>

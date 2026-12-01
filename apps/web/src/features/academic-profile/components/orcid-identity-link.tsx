@@ -16,8 +16,8 @@ export function OrcidIdentityLink({ identity, owner = false }: { identity: Orcid
       <OrcidIdIcon authenticated={identity.authenticated} />
       <span className="break-all">{identity.identifier}</span>
     </a>
-    {!identity.authenticated ? <span className="text-muted-foreground">({t("academicIdentity.unauthenticated")})</span> : null}
-    {identity.sandbox ? <span className="text-muted-foreground">(Sandbox)</span> : null}
+    <span className="text-muted-foreground">({t(identity.authenticated ? identity.sandbox ? "academicIdentity.orcidSandbox" : "academicIdentity.orcidAuthenticated" : "academicIdentity.unauthenticated")})</span>
+    {identity.sandbox && !identity.authenticated ? <span className="text-muted-foreground">(Sandbox)</span> : null}
     {owner && identity.visibility !== "PUBLIC" ? <span className="text-muted-foreground">· {t(identity.visibility === "PRIVATE" ? "Private" : "LumiGap members")}</span> : null}
   </span>;
 }

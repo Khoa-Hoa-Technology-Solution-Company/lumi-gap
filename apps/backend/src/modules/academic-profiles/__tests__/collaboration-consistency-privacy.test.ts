@@ -85,8 +85,14 @@ vi.mock("../../authorization/capability.service.js", () => ({
 }));
 vi.mock("../../notifications/notification.service.js", () => ({ notificationService: { create: vi.fn(async () => undefined) } }));
 vi.mock("../institutional-email-verification.service.js", () => ({ institutionalEmailVerificationService: { invalidate: vi.fn() } }));
+vi.mock("../institutional-identity.service.js", async importOriginal => ({
+  ...await importOriginal<typeof import("../institutional-identity.service.js")>(),
+  recognisedInstitutionForUser: vi.fn(async () => null),
+}));
 
 import { academicProfileService } from "../academic-profile.service.js";
+import { recognisedInstitutionForUser } from "../institutional-identity.service.js";
+import { isVerifiedLecturer } from "../../projects/academic-relationship-access.js";
 
 function resetVerifiedLecturer() {
   const now = new Date("2026-11-26T00:00:00.000Z");
@@ -195,6 +201,22 @@ function resetVerifiedLecturer() {
 describe("Academic Profile collaboration consistency, independence & privacy", () => {
   beforeEach(() => {
     resetVerifiedLecturer();
+  });
+
+  it("projects only the verified institution for the public email tick without upgrading lecturer permissions", async () => {
+    mocks.state.profile.academicRole = "STUDENT";
+    mocks.state.profile.primaryPosition = "STUDENT";
+    mocks.state.profile.positionStatus = "NOT_SUBMITTED";
+    mocks.state.profile.roleVerificationStatus = "SELF_DECLARED";
+    vi.mocked(recognisedInstitutionForUser).mockResolvedValueOnce({ id: "fpt", name: "FPT University", domain: "fpt.edu.vn" });
+    const profile = await academicProfileService.getPublic(USER_ID, VISITOR_ID);
+    expect(profile.institutionalEmailVerification).toEqual({ institutionId: "fpt", institutionName: "FPT University" });
+    expect(profile.academicRoleVerificationStatus).toBe("SELF_DECLARED");
+    expect(profile.verificationStatuses?.position).toBe("NOT_SUBMITTED");
+    expect(profile).not.toHaveProperty("institutionalEmail");
+    expect(profile.affiliation).not.toHaveProperty("institutionalEmail");
+    expect(JSON.stringify(profile.institutionalEmailVerification)).not.toMatch(/@|domain|verifiedAt|token/);
+    expect(isVerifiedLecturer(mocks.state.user as Parameters<typeof isVerifiedLecturer>[0], mocks.state.profile as Parameters<typeof isVerifiedLecturer>[1])).toBe(false);
   });
 
   it("preserves capacity and arrangement fields when updating supportAvailability via updateMine", async () => {

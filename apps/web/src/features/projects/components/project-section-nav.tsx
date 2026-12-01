@@ -32,8 +32,8 @@ export function resolveProjectTab(value: string | null): ProjectTab {
 
 const groups = ["Workspace", "Research", "Collaboration", "Writing & review", "Team"];
 
-export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, loading = false, allowedTabs, collapsed = false }: {
-  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; loading?: boolean; allowedTabs?: readonly ProjectTab[]; collapsed?: boolean;
+export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, loading = false, allowedTabs, collapsed = false, showCounts = true, labelOverrides }:  {
+  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; loading?: boolean; allowedTabs?: readonly ProjectTab[]; collapsed?: boolean; showCounts?: boolean; labelOverrides?: Partial<Record<ProjectTab, string>>;
 }) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
@@ -65,7 +65,7 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
           {groups.filter(group => sections.some(section => section.group === group)).map(group => (
             <optgroup key={group} label={t(group)}>
               {sections.filter(section => section.group === group).map(section => (
-                <option key={section.key} value={section.key}>{t(section.label)}</option>
+                <option key={section.key} value={section.key}>{t(labelOverrides?.[section.key] ?? section.label)}</option>
               ))}
             </optgroup>
           ))}
@@ -77,7 +77,7 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
           <div className="coord-nav-group" role="presentation" key={group}>
             {group !== "Workspace" && <span className="coord-nav-label" aria-hidden="true">{t(group)}</span>}
             {sections.filter(section => section.group === group).map(section => {
-              const count = section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
+              const count = !showCounts ? undefined : section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
               const Icon = section.icon;
               const isSelected = activeTab === section.key;
               const button = (
@@ -90,13 +90,13 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                   aria-selected={isSelected}
                   aria-current={isSelected ? "page" : undefined}
                   aria-controls={`project-panel-${section.key}`}
-                  aria-label={t(section.label)}
+                  aria-label={t(labelOverrides?.[section.key] ?? section.label)}
                   tabIndex={isSelected ? 0 : -1}
                   onKeyDown={e => keyDown(e, sections.indexOf(section))}
                   onClick={() => onChange(section.key)}
                 >
                   <Icon className={`h-[18px] w-[18px] shrink-0 transition-colors ${isSelected ? "text-primary" : section.iconColor}`} />
-                  <span className="coord-section-name font-medium">{t(section.label)}</span>
+                  <span className="coord-section-name font-medium">{t(labelOverrides?.[section.key] ?? section.label)}</span>
                   {count !== undefined && (
                     <small
                       className="ml-auto inline-flex shrink-0 items-center justify-center whitespace-nowrap font-mono text-[11.5px] font-bold tabular-nums"
@@ -107,7 +107,7 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                   )}
                 </button>
               );
-              return collapsed ? <Tooltip key={section.key}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{t(section.label)}{count !== undefined ? ` (${count})` : ""}</TooltipContent></Tooltip> : button;
+              return collapsed ? <Tooltip key={section.key}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{t(labelOverrides?.[section.key] ?? section.label)}{count !== undefined ? ` (${count})` : ""}</TooltipContent></Tooltip> : button;
             })}
           </div>
         ))}

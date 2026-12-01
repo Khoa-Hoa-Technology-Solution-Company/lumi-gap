@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcademicProfile, MentoringPreferences } from "@trend/shared-types";
 import { AcademicProfileView } from "../components/academic-profile-view";
+import { ConfirmationDialog } from "@/components/confirmation-dialog";
 
 const mocks = vi.hoisted(() => ({
   saveProfile: vi.fn(),
@@ -178,7 +179,7 @@ async function renderView(node: ReactNode, path = "/profile?tab=collaboration") 
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[path]}>{node}</MemoryRouter>
+        <MemoryRouter initialEntries={[path]}>{node}<ConfirmationDialog /></MemoryRouter>
       </QueryClientProvider>,
     );
   });
@@ -216,6 +217,32 @@ afterEach(async () => {
 });
 
 describe("Academic Profile Collaboration Tab Redesign", () => {
+  it.each(["Thiết lập hướng dẫn", "Thiết lập phản biện"])("keeps the unsaved draft in %s until the popup explicitly discards it", async label => {
+    const p = makeProfile();
+    await renderView(<AcademicProfileView profile={p} editableProfile={p} />);
+    const trigger = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes(label))!;
+    await act(async () => trigger.click());
+    const drawer = document.querySelector('[role="dialog"]')!;
+    const note = drawer.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(note, "Giữ lại ghi chú này");
+      note.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const cancel = [...drawer.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Hủy")!;
+    await act(async () => cancel.click());
+    let popup = document.querySelector('[role="alertdialog"]')!;
+    expect(popup).not.toBeNull();
+    await act(async () => [...popup.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Keep editing")!.click());
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(note.value).toBe("Giữ lại ghi chú này");
+    expect(note.isConnected).toBe(true);
+    await act(async () => cancel.click());
+    popup = document.querySelector('[role="alertdialog"]')!;
+    await act(async () => [...popup.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Discard changes")!.click());
+    expect(note.isConnected).toBe(false);
+    expect(mocks.saveProfile).not.toHaveBeenCalled();
+    expect(mocks.saveMentoring).not.toHaveBeenCalled();
+  });
   it("renders three independent accessible switches, zero raw checkboxes, clean tab labels, and no operational project dump or giant privacy card", async () => {
     const p = makeProfile();
     await renderView(<AcademicProfileView profile={p} editableProfile={p} />);

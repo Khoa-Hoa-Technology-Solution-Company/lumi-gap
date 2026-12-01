@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { useUpdateAcademicProfile } from "../hooks/use-academic-profile";
 import { toast } from "sonner";
+import { confirmDiscardChanges } from "@/services/confirmation";
 
 const REVIEW_TYPES: Array<{ id: AcademicReviewType; vi: string; en: string }> = [
   { id: "RESEARCH_PROPOSAL", vi: "Đề cương nghiên cứu", en: "Research proposal" },
@@ -73,13 +74,13 @@ export function ReviewSettingsDrawer({
       ? String(profile.reviewAvailability.maximumActiveReviews)
       : "3";
     return (
-      enabled !== profile.reviewAvailability.enabled
+      Boolean(customTopic.trim()) || enabled !== profile.reviewAvailability.enabled
       || JSON.stringify([...types].sort()) !== JSON.stringify([...profile.reviewAvailability.types].sort())
       || JSON.stringify([...topics].sort()) !== JSON.stringify([...profile.reviewAvailability.preferredTopics].sort())
       || maxActiveReviews.trim() !== initialMax
       || note.trim() !== (profile.reviewAvailability.note ?? "").trim()
     );
-  }, [enabled, types, topics, maxActiveReviews, note, profile.reviewAvailability]);
+  }, [enabled, types, topics, customTopic, maxActiveReviews, note, profile.reviewAvailability]);
 
   const extraCustomTopics = useMemo(
     () =>
@@ -89,13 +90,9 @@ export function ReviewSettingsDrawer({
     [topics, profileExpertiseTerms],
   );
 
-  function requestClose(nextOpen: boolean) {
+  async function requestClose(nextOpen: boolean) {
     if (!nextOpen && isDirty) {
-      const confirmed = window.confirm(
-        isVi
-          ? "Bạn có thay đổi chưa lưu trong thiết lập phản biện. Bạn có chắc muốn đóng không?"
-          : "You have unsaved changes in your peer review settings. Discard them?",
-      );
+      const confirmed = await confirmDiscardChanges();
       if (!confirmed) return;
     }
     onOpenChange(nextOpen);

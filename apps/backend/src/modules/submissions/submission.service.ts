@@ -1,3 +1,7 @@
+import { mentorReviewScopeView } from "./mentor-review-artifact.js";
+import type { MentorArtifactPreviewInput } from "@trend/shared-types";
+import type { z } from "zod";
+import type { mentorManuscriptContextSchema } from "./dto/mentor-manuscript.schema.js";
 import { currentProjectIds, currentProjectMembership } from "../authorization/project-membership.js";
 import crypto from "node:crypto";
 import type { UserRole } from "@trend/shared-types";
@@ -184,7 +188,7 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
     currentRevIds.length
       ? prisma.submissionRevision.findMany({
           where: { id: { in: currentRevIds } },
-          select: { id: true, submissionId: true, originalFileName: true, contentType: true, storageUri: true },
+          select: { id: true, submissionId: true, originalFileName: true, contentType: true, storageUri: true, reviewScope: true },
         })
       : Promise.resolve([]),
     prisma.reviewRequest.findMany({
@@ -282,6 +286,7 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
 
     const latestReview = subReviews[0];
     const hasCompletedInternalApproval =
+      mentorReviewScopeView(currentRev?.reviewScope).mode !== "EXCERPT" &&
       completedThreads.length > 0 &&
       revisionRequestedCount === 0 &&
       waitingCount === 0 &&
@@ -310,6 +315,7 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
       ...base,
       latestFileName: currentRev?.originalFileName ?? null,
       latestContentType: currentRev?.contentType ?? null,
+      reviewScope: mentorReviewScopeView(currentRev?.reviewScope),
       hasPdf: Boolean(currentRev?.storageUri),
       reviewSummary: {
         state: derivedState,
@@ -330,8 +336,8 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
   });
 }
 
-function submissionDto(row: SubmissionRow) { return { ...row, _id: publicDatabaseId(row), id: publicDatabaseId(row), projectId: row.projectId, createdBy: row.createdById, abstract: row.abstractText, currentRevisionId: row.currentRevisionId ?? undefined }; }
-function revisionDto(row: { id: string; legacyMongoId: string | null; submissionId: string; revisionNumber: number; uploadedById: string; responseToReview: string | null; checksumSha256: string | null; sizeBytes: number; originalFileName: string | null; storageUri?: string | null; contentSnapshot?: string | null; contentType?: string; createdAt: Date; updatedAt: Date }) { return { ...row, _id: publicDatabaseId(row), id: publicDatabaseId(row), storageUri: undefined, uploadedBy: row.uploadedById, responseToReview: row.responseToReview ?? undefined }; }
+function submissionDto(row: SubmissionRow) { return { ...row, reviewSourceManuscriptId: undefined, reviewScopeKey: undefined, _id: publicDatabaseId(row), id: publicDatabaseId(row), projectId: row.projectId, createdBy: row.createdById, abstract: row.abstractText, currentRevisionId: row.currentRevisionId ?? undefined }; }
+function revisionDto(row: { id: string; legacyMongoId: string | null; submissionId: string; revisionNumber: number; uploadedById: string; responseToReview: string | null; checksumSha256: string | null; sizeBytes: number; originalFileName: string | null; storageUri?: string | null; contentSnapshot?: string | null; contentType?: string; reviewScope?: unknown; createdAt: Date; updatedAt: Date }) { return { ...row, _id: publicDatabaseId(row), id: publicDatabaseId(row), storageUri: undefined, reviewScope: mentorReviewScopeView(row.reviewScope), uploadedBy: row.uploadedById, responseToReview: row.responseToReview ?? undefined }; }
 // Keep the immutable input revision alongside the existing structured output, including while queued.
 function preReviewSource(raw: unknown): { sourceRevisionId?: string; sourceRevisionNumber?: number } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -528,8 +534,11 @@ async function syncRevisionWithMentorWorkflow(
 }
 
 export const submissionService = {
-  async mentorFeedbackContext(input: { projectId: string; manuscriptId?: string; submissionId?: string }, actor: string, role: UserRole) {
+  async mentorFeedbackContext(input: z.infer<typeof mentorManuscriptContextSchema>, actor: string, role: UserRole) {
     return mentorManuscriptService.context(input, actor, role, { user: resolveUser, project: getProjectForAccess, manage: canManageSubmission });
+  },
+  async previewMentorArtifact(input: MentorArtifactPreviewInput, actor: string, role: UserRole) {
+    return mentorManuscriptService.preview(input, actor, role, { user: resolveUser, project: getProjectForAccess, manage: canManageSubmission });
   },
   async sendMentorFeedback(input: MentorManuscriptSendInput, file: UploadedPdf | undefined, actor: string, role: UserRole) {
     return mentorManuscriptService.send(input, file, actor, role, { user: resolveUser, project: getProjectForAccess, manage: canManageSubmission });
@@ -702,11 +711,13 @@ export const submissionService = {
       await getPrisma().aiPreReview.updateMany({ where: { id: record.id, status: "PROCESSING" }, data: { status: "CANCELLED", errorMessage: beforeProvider } });
       return;
     }
-    const result = await aiReviewerClient.preReview({ title: submission.title, abstract: submission.abstractText ?? undefined, submission_type: submission.submissionType ?? undefined, research_goal: submission.researchGoal ?? undefined, research_questions: submission.researchQuestions, claimed_gap: submission.claimedResearchGap ?? undefined, claimed_contribution: submission.claimedContribution ?? undefined, methodology: submission.methodology ?? undefined, ...(manuscriptText ? { manuscript_text: manuscriptText } : {}), related_evidence: relatedEvidence });
+    const sharedScope = mentorReviewScopeView(sourceRevision?.reviewScope);
+    const result = await aiReviewerClient.preReview({ document_scope: sharedScope.mode, shared_original_pages: sharedScope.pages, feedback_focus: [...(sharedScope.sections?.map(section => section.title) ?? []), ...(sharedScope.locator ? [sharedScope.locator] : [])], title: submission.title, abstract: submission.abstractText ?? undefined, submission_type: submission.submissionType ?? undefined, research_goal: submission.researchGoal ?? undefined, research_questions: submission.researchQuestions, claimed_gap: submission.claimedResearchGap ?? undefined, claimed_contribution: submission.claimedContribution ?? undefined, methodology: submission.methodology ?? undefined, ...(manuscriptText ? { manuscript_text: manuscriptText } : {}), related_evidence: relatedEvidence });
     const analysis = result.analysis;
+    const scopedLimitations = sharedScope.mode === "EXCERPT" ? [...(analysis.limitations ?? []), "Only the selected PDF pages were analyzed; findings do not certify the complete manuscript."] : analysis.limitations;
     const limitations = manuscriptTruncated
-      ? [...(analysis.limitations ?? []), "Tài liệu vượt quá giới hạn ký tự đầu vào AI (60.000 ký tự), nên hệ thống chỉ phân tích phần đầu và phần cuối bản thảo."]
-      : analysis.limitations;
+      ? [...(scopedLimitations ?? []), "Tài liệu vượt quá giới hạn ký tự đầu vào AI (60.000 ký tự), nên hệ thống chỉ phân tích phần đầu và phần cuối bản thảo."]
+      : scopedLimitations;
     const completed = await getPrisma().$transaction(async (tx) => {
       await lockProjectAccounts(tx, [record.requestedById]);
       await tx.$queryRaw`SELECT id FROM submissions WHERE id = ${submission.id}::uuid FOR UPDATE`;
@@ -844,7 +855,8 @@ export const submissionService = {
       prisma.submissionAuthor.findUnique({ where: { submissionId_userId: { submissionId: submission.id, userId: actor.id } } }),
     ]);
     const writable = access === "full" && project.status !== "ARCHIVED";
-    const source = writable && submission.sourceManuscriptId ? await prisma.draftWorkspace.findFirst({ where: { id: submission.sourceManuscriptId, projectId: project.id, writingMode: "LATEX", archivedAt: null, deletedAt: null }, select: { id: true } }) : null;
+    const sourceId = submission.sourceManuscriptId ?? submission.reviewSourceManuscriptId;
+    const source = writable && sourceId ? await prisma.draftWorkspace.findFirst({ where: { id: sourceId, projectId: project.id, writingMode: "LATEX", archivedAt: null, deletedAt: null }, select: { id: true } }) : null;
     const sourceManuscriptWritable = Boolean(source && (project.ownerId === actor.id || await prisma.projectMember.count({ where: { projectId: project.id, userId: actor.id, status: "ACTIVE" } })));
     const assignmentByRequest = new Map(visibleAssignments.flatMap((item) => item.reviewRequestId ? [[item.reviewRequestId, item] as const] : []));
     const revisionNumbers = new Map(versions.map((item) => [item.id, item.revisionNumber]));
@@ -858,6 +870,7 @@ export const submissionService = {
       catch { canProvideFeedback = false; }
     }
     return {
+      sourceManuscriptId: sourceManuscriptWritable ? sourceId : undefined,
       sourceManuscriptWritable, canManage: await canManageSubmission(submission, actor.id, actorRole),
       canProvideFeedback,
       assignedMentor,
@@ -888,6 +901,7 @@ export const submissionService = {
         revisionNumber: item.revisionNumber,
         contentType: item.contentType,
         contentSnapshot: item.contentSnapshot,
+        reviewScope: mentorReviewScopeView(item.reviewScope),
         checksumSha256: item.checksumSha256,
         sizeBytes: item.sizeBytes,
         originalFileName: access === "blind" ? null : item.originalFileName ?? null,
@@ -933,10 +947,12 @@ export const submissionService = {
       if (live.currentRevisionNumber !== input.expectedRevisionNumber) throw AppError.conflict("A newer version exists. Refresh before saving.");
       const source = input.sourceRevisionId ? await tx.submissionRevision.findFirst({ where: { ...idWhere(input.sourceRevisionId), submissionId: submission.id } }) : null;
       if (input.sourceRevisionId && !source) throw AppError.notFound("Source revision not found");
+      if (live.reviewScopeKey && (input.content !== undefined || !source)) throw AppError.badRequest("Use the scoped mentor submission flow for excerpt revisions.");
       const content = input.content ?? source?.contentSnapshot;
       if (!content && !source?.storageUri) throw AppError.badRequest("Provide Markdown content or an existing revision to restore");
       const created = await tx.submissionRevision.create({ data: { submissionId: live.id, revisionNumber: live.currentRevisionNumber + 1, uploadedById: actor.id, sourceRevisionId: source?.id ?? live.currentRevisionId, responseToReview: input.summary,
         contentSnapshot: content, contentType: input.content !== undefined ? "MARKDOWN" : source?.contentType ?? "MARKDOWN", storageUri: input.content !== undefined ? null : source?.storageUri, manuscriptSnapshotId: input.content !== undefined ? null : source?.manuscriptSnapshotId,
+        reviewScope: source?.reviewScope ?? undefined,
         attributionCheckId: input.content !== undefined ? null : source?.attributionCheckId, integrityReportId: input.content !== undefined ? null : source?.integrityReportId,
         checksumSha256: content ? crypto.createHash("sha256").update(content).digest("hex") : source?.checksumSha256, sizeBytes: content ? Buffer.byteLength(content) : source?.sizeBytes ?? 0, originalFileName: input.content !== undefined ? null : source?.originalFileName,
       } });
@@ -951,6 +967,7 @@ export const submissionService = {
 
   async addRevision(submissionInput: string, responseToReview: string | undefined, file: UploadedPdf, actorInput: string, actorRole: UserRole) {
     const actor = await resolveUser(actorInput); const submission = await getSubmissionOrThrow(submissionInput);
+    if (submission.reviewScopeKey) throw AppError.badRequest("Use the scoped mentor submission flow for excerpt revisions.");
     if (!(await canManageSubmission(submission, actor.id, actorRole))) throw AppError.forbidden();
     if (["accepted", "rejected", "withdrawn"].includes(submission.status)) throw AppError.conflict("This submission no longer accepts revisions");
     const { checksumSha256, stored } = await persistFile(file); const nextRevision = submission.currentRevisionNumber + 1;

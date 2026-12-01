@@ -1,0 +1,35 @@
+.research-guidance { min-width: 0; color: hsl(var(--foreground)); }
+.project-conversation.has-research-guidance { height: auto; min-height: 0; overflow: visible; }
+.project-conversation.has-research-guidance .project-chat-tabpanel,
+.project-conversation.has-research-guidance .project-mentor-channel,
+.project-conversation.has-research-guidance .project-mentor-channel .mentor-conversation-workspace { flex: 0 0 auto; height: auto; overflow: visible; }
+.has-research-guidance .research-guidance { padding: 16px; }
+.research-guidance-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.research-guidance-heading h2 { font-size: 18px; font-weight: 650; }
+.research-guidance-heading p, .research-guidance-meta, .research-guidance-context { font-size: 12px; line-height: 1.65; color: hsl(var(--muted-foreground)); }
+.research-guidance-heading p { max-width: 65ch; margin-top: 5px; }
+.research-guidance-compose { margin-block: 18px; padding-block: 16px; border-block: 1px solid hsl(var(--border)); }
+.research-guidance-compose fieldset { display: grid; gap: 14px; border: 0; padding: 0; min-width: 0; }
+.research-guidance-compose label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
+.research-guidance input:not([type=checkbox]), .research-guidance select, .research-guidance textarea { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid hsl(var(--input)); border-radius: 6px; font: inherit; background: hsl(var(--background)); color: hsl(var(--foreground)); }
+.research-guidance textarea { resize: vertical; }
+.research-guidance :is(input, select, textarea):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.research-check-in-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 22px; margin-block: 12px; }
+.research-check-in-fields dt { font-size: 12px; font-weight: 600; color: hsl(var(--muted-foreground)); margin-bottom: 5px; }
+.research-check-in-fields dd, .research-guidance-body, .research-guidance-response { font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
+.research-guidance-compose .research-guidance-check { display: flex; align-items: center; gap: 8px; }
+.research-guidance-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.research-guidance-topics > li { border-bottom: 1px solid hsl(var(--border)); }
+.research-guidance-topics > li > button { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; width: 100%; text-align: left; padding-block: 16px; }
+.research-guidance-topics strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.research-guidance-topics small { display: block; margin-top: 5px; color: hsl(var(--muted-foreground)); font-size: 12px; }
+.research-guidance-topic-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.research-guidance-topic-heading h3 { font-size: 17px; font-weight: 600; }
+.research-guidance [data-resolved] { font-size: 12px; color: hsl(var(--muted-foreground)); flex-shrink: 0; }
+.research-guidance [data-resolved=true] { color: hsl(150 40% 35%); }
+.dark .research-guidance [data-resolved=true] { color: hsl(150 45% 68%); }
+.research-guidance-body, .research-guidance-response { margin-block: 12px; }
+.research-guidance-task { display: block; margin-block: 10px; font-size: 13px; color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; }
+.research-guidance-replies > li { padding-block: 12px; border-top: 1px solid hsl(var(--border)); }
+.research-guidance-empty { color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.7; padding-block: 20px; }
+@media(max-width:640px) { .research-check-in-fields { grid-template-columns: minmax(0,1fr); } .research-guidance-topics > li > button { flex-wrap: wrap; gap: 6px; } }

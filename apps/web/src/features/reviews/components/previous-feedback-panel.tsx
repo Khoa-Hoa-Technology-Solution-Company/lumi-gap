@@ -14,7 +14,6 @@ import {
   Minimize2,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
   User,
   X,
 } from "lucide-react";
@@ -424,7 +423,7 @@ export function PreviousFeedbackPanel({
                 {activeRound.keyStrengths?.trim() ? (
                   <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] p-2.5 space-y-1">
                     <p className="flex items-center gap-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                      <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                       {t("reviewWorkspace.compare.previousFeedback.strengths")}
                     </p>
                     <p className="whitespace-pre-wrap break-words text-xs leading-5 text-foreground">

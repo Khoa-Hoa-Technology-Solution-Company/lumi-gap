@@ -11,7 +11,6 @@ import {
   Inbox,
   LayoutDashboard,
   ListTodo,
-  Shapes,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -135,12 +134,12 @@ export function AppSingleSidebar({
     );
 
   const isAcademicReviewActive = [
+    "templates", "template-builder",
     "reviews",
     "review",
     "review-request",
     "review-entry",
   ].includes(activeMentorView);
-  const isTemplatesActive = ["templates", "template-builder"].includes(activeMentorView);
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -260,18 +259,18 @@ export function AppSingleSidebar({
 
             {wrapTooltip(
               <Link
-                to="/mentor-workspace?view=templates"
+                to="/mentor-workspace?view=resources"
                 className="sidebar-nav-item"
-                data-active={isTemplatesActive ? "true" : undefined}
-                aria-current={isTemplatesActive ? "page" : undefined}
-                aria-label={t("mentorWorkspace.templatesTitle")}
+                data-active={activeMentorView === "resources" ? "true" : undefined}
+                aria-current={activeMentorView === "resources" ? "page" : undefined}
+                aria-label={t("mentorWorkspace.resources")}
               >
-                <Shapes size={17} aria-hidden="true" className="sidebar-nav-icon" />
-                {!collapsed && <span className="truncate">{t("mentorWorkspace.templatesTitle")}</span>}
+                <BookMarked size={17} aria-hidden="true" className="sidebar-nav-icon" />
+                {!collapsed && <span className="truncate">{t("mentorWorkspace.resources")}</span>}
               </Link>,
-              t("mentorWorkspace.templatesTitle"),
+              t("mentorWorkspace.resources"),
               undefined,
-              "templates",
+              "resources",
             )}
 
             {wrapTooltip(
@@ -288,22 +287,6 @@ export function AppSingleSidebar({
               t("mentorWorkspace.myContributions"),
               undefined,
               "contributions",
-            )}
-
-            {wrapTooltip(
-              <Link
-                to="/mentor-workspace?view=resources"
-                className="sidebar-nav-item"
-                data-active={activeMentorView === "resources" ? "true" : undefined}
-                aria-current={activeMentorView === "resources" ? "page" : undefined}
-                aria-label={t("mentorWorkspace.resources")}
-              >
-                <BookMarked size={17} aria-hidden="true" className="sidebar-nav-icon" />
-                {!collapsed && <span className="truncate">{t("mentorWorkspace.resources")}</span>}
-              </Link>,
-              t("mentorWorkspace.resources"),
-              undefined,
-              "resources",
             )}
 
             {/* Group 3: Utilities */}

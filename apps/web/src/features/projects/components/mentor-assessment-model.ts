@@ -1,6 +1,6 @@
 import type { AvailableMentor, LecturerMatchEvidence, MentorEvidenceItem, MentorNeedCoverageItem } from "@trend/shared-types";
 import { comparisonTermKey, uniqueComparisonTerms } from "./mentor-comparison-relevance";
-import { deduplicateStrings } from "./mentor-recommendation-helpers";
+import { deduplicateStrings, normalizeEvidenceDisplay } from "./mentor-recommendation-helpers";
 
 type Translation = [string, string];
 interface TaskGuide { stage: Translation; task: Translation }
@@ -29,7 +29,11 @@ const terminology: Array<{ aliases: string[]; meaning: Translation; guide?: Task
 ];
 
 export function assessmentLinkedEvidence(need: MentorNeedCoverageItem, evidence: MentorEvidenceItem[]) {
-  return evidence.filter(e => e.relatedNeedIds.includes(need.needId) || need.evidenceIds.includes(e.id));
+  return evidence.filter(e => e.relatedNeedIds.includes(need.needId) && need.evidenceIds.includes(e.id)).map(e => {
+    const match = e.needMatches?.find(item => item.needId === need.needId);
+    const sources = { TITLE: "PUBLICATION_TITLE", METADATA: "PUBLICATION_TOPIC", ABSTRACT: "PUBLICATION_ABSTRACT", FULLTEXT_EXCERPT: "PUBLICATION_FULLTEXT_EXCERPT" } as const;
+    return match ? { ...e, source: sources[match.scope], scope: match.scope, excerpt: match.excerpt } : e;
+  });
 }
 
 export function buildMentorAssessment(mentor: AvailableMentor, detail: LecturerMatchEvidence | undefined, isVi: boolean) {
@@ -41,8 +45,10 @@ export function buildMentorAssessment(mentor: AvailableMentor, detail: LecturerM
     const linked = assessmentLinkedEvidence(need, evidence);
     // Do not extract expertise from a paper title, free prose or unlinked profile fields.
     const declarations = linked.filter(e => ["PROFILE_DECLARATION", "APPLICATION_DECLARATION", "MENTORING_PREFERENCE", "LECTURER_CONFIRMED_SCOPE"].includes(e.source));
-    const declaredTerms = uniqueComparisonTerms(declarations.flatMap(e => [e.label, ...e.detail.split(/[,;·|\n]/)]));
-    const publicationTerms = (detail?.publications ?? []).filter(p => p.relatedNeedIds?.includes(need.needId)).flatMap(p => p.matchedTerms);
+    const declaredTerms = uniqueComparisonTerms(declarations.flatMap(e => e.matches?.map(match => match.sourceValue) ?? [normalizeEvidenceDisplay(e, isVi).label, ...e.detail.split(/[,;·|\n]/)]));
+    const publicationTerms = linked.filter(ev => ev.source.startsWith("PUBLICATION_")).flatMap(ev =>
+      ev.needMatches?.find(match => match.needId === need.needId)?.matchedTerms
+      ?? (detail?.publications ?? []).filter(pub => pub.title === ev.label && pub.relatedNeedIds?.includes(need.needId)).flatMap(pub => pub.matchedTerms));
     const terms = uniqueComparisonTerms([...declaredTerms, ...publicationTerms]);
     const profileTerms = [...(mentor.expertiseAreas ?? []), ...(mentor.researchSpecializations ?? []), ...(mentor.researchMethods ?? []), ...(mentor.skills ?? []), ...(mentor.researchInterests ?? [])];
     const definitions = terminology.filter(entry => entry.aliases.some(alias => terms.some(term => comparisonTermKey(term) === comparisonTermKey(alias))));
@@ -53,8 +59,9 @@ export function buildMentorAssessment(mentor: AvailableMentor, detail: LecturerM
     // Stage hints describe the proposed task, not inferred lecturer competence.
     const specificGuides = definitions.flatMap(entry => entry.guide ? [entry.guide] : []);
     const tasks = specificGuides.length ? specificGuides : [guides[need.category]];
+    const broadOnly = linked.length > 0 && linked.every(ev => ev.matches?.length && ev.matches.every(match => match.specificity === "BROAD_DOMAIN"));
     const supported = need.relationship === "LECTURER_CONFIRMED" ||
-      (["RELATED_EVIDENCE", "DECLARED_SUPPORT"].includes(need.relationship) && linked.length > 0);
+      (["RELATED_EVIDENCE", "DECLARED_SUPPORT"].includes(need.relationship) && linked.length > 0 && !broadOnly);
     const hasPublications = linked.some(e => e.source.startsWith("PUBLICATION_"));
     const specificTerms = terms.filter(term => definitions.some(entry => entry.aliases.some(alias => comparisonTermKey(alias) === comparisonTermKey(term))) || profileTerms.some(profileTerm => comparisonTermKey(profileTerm) === comparisonTermKey(term)));
     const basis = [
@@ -65,6 +72,12 @@ export function buildMentorAssessment(mentor: AvailableMentor, detail: LecturerM
     ];
     return {
       need, linked, supported, basis,
+      broadOnly,
+      supportRequest: detail?.assessmentContext?.needs.find(item => item.id === need.needId)?.description,
+      relevance: broadOnly
+        ? (isVi ? `Có giao thoa lĩnh vực ở ${declaredTerms.join(", ")}; chưa xác lập chuyên môn cho công việc cụ thể này.` : `Domain overlap in ${declaredTerms.join(", ")}; expertise for this specific task is not established.`)
+        : supported ? (isVi ? `${basis.join(" · ")}. Có thể trao đổi cách áp dụng vào nhu cầu này.` : `${basis.join(" · ")}. Discuss how it may apply to this need.`)
+        : (isVi ? "Chưa có căn cứ trực tiếp; hãy hỏi về sản phẩm nhóm cần được góp ý." : "No direct evidence; ask about the deliverable your team needs reviewed."),
       terms: relevantTerms,
       definitions: [...definitions.map(entry => text(entry.meaning)), ...unexplainedTerms.map(term => isVi
         ? `“${term}” chưa mô tả rõ công việc cụ thể trong dữ liệu này. Hãy hỏi thuật ngữ đó áp dụng vào bước nào của đề tài và nhóm cần chuẩn bị sản phẩm gì để xin góp ý.`
@@ -87,7 +100,7 @@ export function buildMentorAssessment(mentor: AvailableMentor, detail: LecturerM
     : (isVi ? "Nhóm chưa xác định phương pháp nghiên cứu. Hãy chuẩn bị câu hỏi, dữ liệu dự kiến và cách kiểm chứng kết quả để trao đổi." : "The research method is not defined. Prepare your question, expected data and a way to check results for discussion.")));
   const uncertainties = deduplicateStrings((rec?.uncertainties ?? []).filter(u => !["NO_LINKED_PUBLICATIONS", "PROJECT_NEEDS_UNCONFIRMED", "PROJECT_METHODOLOGY_UNSPECIFIED"].includes(u.code)).map(u => u.message));
   const headline = opportunities.length
-    ? (isVi ? `Có cơ sở để liên hệ về “${opportunities[0]!.need.needTitle}”. ${unresolved.some(r => r.need.priority === "ESSENTIAL") ? "Một số nhu cầu thiết yếu vẫn cần làm rõ." : "Cần thống nhất nhiệm vụ và giới hạn hỗ trợ trước khi mời."}` : `There is a basis to contact this lecturer about “${opportunities[0]!.need.needTitle}”. ${unresolved.some(r => r.need.priority === "ESSENTIAL") ? "Some essential needs still need clarification." : "Agree specific tasks and boundaries before inviting."}`)
-    : (isVi ? "Chưa đủ căn cứ trực tiếp để kết luận mức phù hợp. Nếu muốn liên hệ, hãy gửi tóm tắt đề tài và hỏi rõ phần giảng viên có thể hỗ trợ." : "There is not enough direct evidence to assess suitability. If you reach out, share a project brief and ask which parts the lecturer could support.");
+    ? (isVi ? `Có căn cứ liên quan đến “${opportunities[0]!.need.needTitle}”. ${unresolved.some(r => r.need.priority === "ESSENTIAL") ? "Một số nhu cầu thiết yếu vẫn chưa có căn cứ trực tiếp." : "Phạm vi chưa được giảng viên xác nhận vẫn cần làm rõ."}` : `Available evidence relates to “${opportunities[0]!.need.needTitle}”. ${unresolved.some(r => r.need.priority === "ESSENTIAL") ? "Some essential needs still lack direct evidence." : "Any scope not confirmed by the lecturer remains uncertain."}`)
+    : (isVi ? "Chưa đủ căn cứ trực tiếp để đối chiếu các nhu cầu. Thiếu dữ liệu không có nghĩa giảng viên thiếu năng lực." : "Direct evidence is insufficient to assess these needs. Missing data does not indicate insufficient competence.");
   return { rec, evidence, rows, opportunities, unresolved, unconfirmed, clarify, uncertainties, headline };
 }

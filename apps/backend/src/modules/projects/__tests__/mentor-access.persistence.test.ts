@@ -273,7 +273,11 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     expect(view.basics).toMatchObject({ summary: "Published research abstract about evaluation methods and study design", status: "ACTIVE" });
     expect(view.basics!.team.map(p => p.id).sort()).toEqual([f.owner, f.member].sort());
     expect(view.basics!.team.find(p => p.id === f.owner)?.role).toBe("OWNER");
-    for (const person of view.basics!.team) expect(Object.keys(person).sort()).toEqual(["id", "name", "role"]);
+    for (const person of view.basics!.team) {
+      expect(Object.keys(person).sort()).toEqual(["academicRole", "avatarUrl", "department", "headline", "id", "institutionName", "name", "profileAccessible", "programName", "publicHandle", "researchInterests", "role", "skills"]);
+      expect(person).not.toHaveProperty("email");
+      expect(person).not.toHaveProperty("verificationEvidence");
+    }
     expect(JSON.stringify(view)).not.toContain("PRIVATE-TEAM-DESCRIPTION");
     expect(JSON.stringify(view)).not.toContain("@example");
     await expect(service.workspace(f.id, f.outsider)).rejects.toMatchObject({ statusCode: 404 });

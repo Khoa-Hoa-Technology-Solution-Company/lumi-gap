@@ -179,6 +179,7 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
       },
     };
 
+    await service.updateMyProfileConsent(project, publicMember, { shared: true });
     const preview = await service.previewDossier(project, owner, {
       mentorUserId: mentor,
       message: "Your RAG papers directly inspire our benchmark design.",

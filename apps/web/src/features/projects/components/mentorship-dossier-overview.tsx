@@ -46,8 +46,6 @@ export function MentorshipDossierOverview({
   const hasSnapshot = hasOriginalProjectSnapshot(item);
 
   const currentRole = rel?.mentorRole ?? item.mentorRole;
-  const initialRole = agreement?.acceptedRole ?? item.mentorRole;
-  const roleChanged = Boolean(isAccepted && rel && initialRole && currentRole && currentRole !== initialRole);
 
   const mentor = item.mentorUser;
   const requester = item.requestedBy;
@@ -194,11 +192,6 @@ export function MentorshipDossierOverview({
             {currentRole ? (
               <div className="miv-role-cluster">
                 <span className="miv-role-value">{roleLabel(t, currentRole)}</span>
-                {roleChanged ? (
-                  <span className="miv-role-initial">
-                    {t("dossier.roleInitialNote")} {roleLabel(t, initialRole)}
-                  </span>
-                ) : null}
               </div>
             ) : null}
           </div>

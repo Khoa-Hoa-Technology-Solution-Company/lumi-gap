@@ -28,6 +28,13 @@ function mentorshipRequestId(row: { type: string; emailPayload: Prisma.JsonValue
   const id = typeof payload.requestId === "string" ? parseDatabaseId(payload.requestId) : null;
   return id?.kind === "uuid" ? id.value : undefined;
 }
+function guidanceNotification(row: { type: string; emailPayload: Prisma.JsonValue | null }) {
+  const payload = row.emailPayload;
+  if (row.type !== "MENTOR_GUIDANCE_UPDATED" || !payload || typeof payload !== "object" || Array.isArray(payload)) return {};
+  const access = typeof payload.accessId === "string" ? parseDatabaseId(payload.accessId) : null;
+  const feedback = typeof payload.feedbackId === "string" ? parseDatabaseId(payload.feedbackId) : null;
+  return access?.kind === "uuid" && feedback?.kind === "uuid" ? { mentorAccessId: access.value, mentorFeedbackId: feedback.value } : {};
+}
 function workContributionId(row: { type: string; emailPayload: Prisma.JsonValue | null }) {
   const payload = row.emailPayload;
   if (row.type !== "PROJECT_CONTRIBUTION_UPDATE" || !payload || typeof payload !== "object" || Array.isArray(payload) || payload.evaluation === true || typeof payload.entityId !== "string") return undefined;

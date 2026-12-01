@@ -240,13 +240,13 @@ export function MentorshipDossierHistory({
 
               <div className="miv-dl-row">
                 <dt>{t("dossier.proposedRole")}</dt>
-                <dd>{roleLabel(t, item.mentorRole)}</dd>
+                <dd>{roleLabel(t, item.mentorRole, true)}</dd>
               </div>
 
               {isAccepted && agreement?.acceptedRole ? (
                 <div className="miv-dl-row">
                   <dt>{t("dossier.acceptedRole")}</dt>
-                  <dd>{roleLabel(t, agreement.acceptedRole)}</dd>
+                  <dd>{roleLabel(t, agreement.acceptedRole, true)}</dd>
                 </div>
               ) : null}
             </dl>
@@ -400,7 +400,7 @@ export function MentorshipDossierHistory({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="text-sm font-medium text-foreground tabular-nums">
-                        v{rev.proposalVersion} · {roleLabel(t, rev.mentorRole)}
+                        v{rev.proposalVersion} · {roleLabel(t, rev.mentorRole, true)}
                       </span>
                       <span className="text-xs text-muted-foreground">{t(rev.status)}</span>
                     </div>

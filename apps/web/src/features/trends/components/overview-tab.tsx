@@ -1,7 +1,7 @@
 import React from "react";
 import type { TrendVerdict } from "@trend/shared-types";
 import { VERDICT_ORDER, VerdictCountButton } from "./verdict-filter";
-import { FileText, BookOpen, Sparkles, Calendar, ArrowRight } from "lucide-react";
+import { FileText, BookOpen, BarChart3, Calendar, ArrowRight } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, ReferenceLine } from "recharts";
 import { Button } from "@/components/ui/button";
 import type { TrendsOverview } from "@trend/shared-types";
@@ -246,7 +246,7 @@ export function OverviewTab({
       {/* Dataset Insight Banner */}
       <div className="bg-blue-50/50 dark:bg-blue-950/10 border border-blue-200/50 dark:border-blue-800/40 rounded-xl p-4 text-xs text-slate-800 dark:text-slate-200 select-none">
         <div className="flex gap-2.5">
-          <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+          <BarChart3 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
           <p className="font-semibold leading-normal">
             <span className="text-[10px] uppercase font-extrabold tracking-wider bg-blue-100 dark:bg-blue-900/40 px-1.5 py-0.5 rounded text-blue-700 dark:text-blue-400 mr-2">Dataset Insight</span>
             {insightText}

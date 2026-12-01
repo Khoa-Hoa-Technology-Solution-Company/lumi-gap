@@ -37,6 +37,9 @@ export interface LecturerMatchEvidence {
   publicationEvidence?: import("./mentor-recommendation.js").PublicationExpertiseEvidence[];
   canGenerateAiExplanation?: boolean;
   aiExplanationDisabledReason?: string;
+  /** Team-authorized context and fingerprint for inline AI interpretation. */
+  assessmentContext?: import("./mentor-recommendation.js").MentorAssessmentProjectContext;
+  assessmentContextHash?: string;
 }
 export interface MentorshipApplicationView {
   id: string; projectId: string; project: MentorProjectPreview;

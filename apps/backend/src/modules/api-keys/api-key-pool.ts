@@ -1,9 +1,12 @@
 import { env } from "../../config/env.js";
+import type { PlatformApiKeyPurpose } from "@trend/shared-types";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { decryptAiKey } from "../user-ai/user-ai.crypto.js";
+import { ApiKeyPurposeSchema } from "./api-key.schema.js";
 
-export type ApiKeyProvider = "GEMINI" | "OPENALEX";
+/** OPENAI_COMPATIBLE: an OpenAI-compatible endpoint (base URL + model) used only for paper extraction; it has no env key. */
+export type ApiKeyProvider = "GEMINI" | "OPENALEX" | "OPENAI_COMPATIBLE";
 
 /** Additional data bound into the encryption of a pooled key, so it cannot be swapped with another row's key. */
 export const apiKeyScope = (id: string) => `api-key:${id}`;
@@ -22,13 +25,29 @@ export interface ApiKeyFailure {
 export interface SelectedApiKey {
   id: string | null;
   secret: string;
+  /** OPENAI_COMPATIBLE only. */
+  endpoint?: ApiKeyEndpoint;
 }
+
+/** Where an OPENAI_COMPATIBLE key is sent. */
+export interface ApiKeyEndpoint {
+  baseUrl: string;
+  model: string;
+}
+
+/**
+ * What a call needs a key for. Knowledge embeddings can reserve a separate pool from generation and shared embeddings.
+ */
+export type ApiKeyPurpose = Exclude<PlatformApiKeyPurpose, "ALL">;
+export type EmbeddingKeyPurpose = Exclude<ApiKeyPurpose, "GENERATE">;
 
 interface PoolEntry {
   id: string;
   priority: number;
+  purpose: PlatformApiKeyPurpose;
   cooldownUntil: number;
   invalid: boolean;
+  endpoint?: ApiKeyEndpoint;
   readonly secret: string;
 }
 
@@ -46,23 +65,43 @@ let inFlight: Promise<void> | null = null;
  */
 const localCooldown = new Map<string, { until: number; markedAt: number }>();
 const localInvalid = new Map<string, number>();
+/**
+ * Short per-minute rests (API_KEY_POOL_STRATEGY=spread), until when. Never written to the database, so they are kept
+ * apart from the marks above: `reconcileLocalMarks` would drop them as soon as any write (a success count) touched the row.
+ */
+const localRateLimit = new Map<string, number>();
 /** Successful calls not yet written to the database; flushed on the next refresh. */
 const pendingSuccess = new Map<string, { count: number; at: Date }>();
+/** Round-robin positions for API_KEY_POOL_STRATEGY=spread, per provider, purpose and key group. */
+const cursor = new Map<string, number>();
+
+/**
+ * failover (default): every call uses the highest-priority ready key; the others are backups for a rejected key.
+ * spread: calls take turns over the ready keys, and a key that hits a per-minute limit rests for the provider's
+ * retry delay while the call moves on to the next key. Only for keys from projects you pay for: spreading one
+ * workload over several free-tier projects to get more quota breaks the Gemini API terms.
+ */
+export function apiKeyPoolSpreads(): boolean {
+  return env.API_KEY_POOL_STRATEGY === "spread";
+}
 
 const ENV_ID = (provider: ApiKeyProvider) => `env:${provider}`;
 
-function envKey(provider: ApiKeyProvider): string {
+function envKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): string {
+  if (provider === "OPENAI_COMPATIBLE") return "";
   const value = provider === "GEMINI" ? env.GEMINI_API_KEY : env.OPENALEX_API_KEY;
   return value && value !== "mock-gemini-key" ? value : "";
 }
 
-function toEntry(row: { id: string; priority: number; encryptedKey: string; cooldownUntil: Date | null; invalidAt: Date | null }): PoolEntry {
+function toEntry(row: { id: string; priority: number; purpose?: string | null; baseUrl?: string | null; model?: string | null; encryptedKey: string; cooldownUntil: Date | null; invalidAt: Date | null }): PoolEntry {
   let decrypted: string | undefined;
   return {
     id: row.id,
     priority: row.priority,
+    purpose: ApiKeyPurposeSchema.catch("ALL").parse(row.purpose),
     cooldownUntil: row.cooldownUntil?.getTime() ?? 0,
     invalid: row.invalidAt !== null,
+    ...(row.baseUrl && row.model ? { endpoint: { baseUrl: row.baseUrl, model: row.model } } : {}),
     // Decrypted lazily, only when a call actually uses the key.
     get secret() { return (decrypted ??= decryptAiKey(row.encryptedKey, apiKeyScope(row.id))); },
   };
@@ -90,15 +129,19 @@ export async function refreshApiKeys(force = false): Promise<void> {
       const rows = await getPrisma().platformApiKey.findMany({
         where: { isEnabled: true },
         orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
-        select: { id: true, provider: true, priority: true, encryptedKey: true, cooldownUntil: true, invalidAt: true, updatedAt: true },
+        select: { id: true, provider: true, priority: true, purpose: true, baseUrl: true, model: true, encryptedKey: true, cooldownUntil: true, invalidAt: true, updatedAt: true },
       });
       reconcileLocalMarks(rows);
-      const entries: Record<ApiKeyProvider, PoolEntry[]> = { GEMINI: [], OPENALEX: [] };
-      for (const row of rows) if (row.provider === "GEMINI" || row.provider === "OPENALEX") entries[row.provider].push(toEntry(row));
+      const entries: Record<ApiKeyProvider, PoolEntry[]> = { GEMINI: [], OPENALEX: [], OPENAI_COMPATIBLE: [] };
+      for (const row of rows) {
+        if (row.provider === "GEMINI" || row.provider === "OPENALEX") entries[row.provider].push(toEntry(row));
+        // An endpoint key without its base URL or model cannot be called (the database constraint prevents it anyway).
+        else if (row.provider === "OPENAI_COMPATIBLE" && row.baseUrl && row.model) entries.OPENAI_COMPATIBLE.push(toEntry(row));
+      }
       snapshot = { entries, loadedAt: Date.now() };
     } catch (error) {
       logger.warn({ err: error }, "could not load the platform API key pool; using the previous pool or env keys");
-      snapshot = { entries: snapshot?.entries ?? { GEMINI: [], OPENALEX: [] }, loadedAt: Date.now() };
+      snapshot = { entries: snapshot?.entries ?? { GEMINI: [], OPENALEX: [], OPENAI_COMPATIBLE: [] }, loadedAt: Date.now() };
     } finally {
       inFlight = null;
     }
@@ -127,22 +170,68 @@ export function invalidateApiKeys(): void {
   snapshot = null;
   localCooldown.clear();
   localInvalid.clear();
+  localRateLimit.clear();
 }
 
-function cooldownOf(id: string, entry?: PoolEntry): number {
-  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id)?.until ?? 0);
+function cooldownOf(id: string, entry?: PoolEntry, includeRateLimit = true): number {
+  return Math.max(entry?.cooldownUntil ?? 0, localCooldown.get(id)?.until ?? 0, (includeRateLimit ? localRateLimit.get(id) : undefined) ?? 0);
 }
 
 function usable(entry: PoolEntry, now: number): boolean {
   return !entry.invalid && !localInvalid.has(entry.id) && cooldownOf(entry.id, entry) <= now;
 }
 
-/** Pool keys in the order calls try them: usable keys by priority, then the env key. */
-function candidates(provider: ApiKeyProvider, now = Date.now()): SelectedApiKey[] {
+/**
+ * Keys that may serve `purpose`, in groups tried in order: the purpose's own reserved keys, then its half of the
+ * shared (ALL) keys, then the other half. Shared keys are split by position (generation takes the 1st, 3rd, ...,
+ * embeddings the 2nd, 4th, ...), so extraction and embeddings run on different keys without any setup and only borrow
+ * the other half when theirs are resting. Knowledge embeddings use only their dedicated keys.
+ */
+export function poolFor(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): PoolEntry[][] {
   const entries = snapshot?.entries[provider] ?? [];
+  if (!purpose) return [entries.filter((entry) => entry.purpose !== "KNOWLEDGE_EMBED")];
+  const reserved = entries.filter((entry) => entry.purpose === purpose);
+  // Passage embeddings prefer their own keys, then borrow shared keys (ordered in `candidates` so the keys generation
+  // and corpus embeddings are on now come last), so a dead dedicated key never stops extraction.
+  if (purpose === "KNOWLEDGE_EMBED") return [reserved, entries.filter((entry) => entry.purpose === "ALL")];
+  const shared = entries.filter((entry) => entry.purpose === "ALL");
+  const mine = purpose === "GENERATE" ? 0 : 1;
+  return [
+    reserved,
+    shared.filter((_, index) => index % 2 === mine),
+    shared.filter((_, index) => index % 2 !== mine),
+  ];
+}
+
+/** Enabled dedicated keys opt in to isolation, even when those keys are cooling down or invalid. */
+export async function hasKnowledgeEmbeddingKeys(): Promise<boolean> {
+  await refreshApiKeys();
+  return snapshot?.entries.GEMINI.some((entry) => entry.purpose === "KNOWLEDGE_EMBED") ?? false;
+}
+
+const cursorKey = (provider: ApiKeyProvider, purpose: ApiKeyPurpose | undefined, group: number) => `${provider}:${purpose ?? "ANY"}:${group}`;
+
+/** Pool keys in the order calls try them: usable keys by priority (the purpose's own keys first), then the env key. */
+function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Date.now(), rotate = true): SelectedApiKey[] {
   const out: SelectedApiKey[] = [];
-  for (const entry of entries) if (usable(entry, now)) out.push({ id: entry.id, get secret() { return entry.secret; } });
-  const fallback = envKey(provider);
+  // Shared keys borrowed by passage embeddings: the ones neither corpus embeddings nor generation would pick now go
+  // first, then generation's, then corpus embeddings' key, so the two embedding workers stay on different keys.
+  const busy = purpose === "KNOWLEDGE_EMBED"
+    ? new Map([[candidates(provider, "GENERATE", now, false)[0]?.id, 1], [candidates(provider, "EMBED", now, false)[0]?.id, 2]].filter(([id]) => id) as Array<[string, number]>)
+    : null;
+  poolFor(provider, purpose).forEach((group, index) => {
+    let ready = group.filter((entry) => usable(entry, now));
+    if (busy && index > 0) ready = ready.map((entry, order) => ({ entry, order })).sort((a, b) => (busy.get(a.entry.id) ?? 0) - (busy.get(b.entry.id) ?? 0) || a.order - b.order).map(({ entry }) => entry);
+    if (rotate && apiKeyPoolSpreads() && ready.length > 1 && !(busy && index > 0)) {
+      const key = cursorKey(provider, purpose, index);
+      const position = cursor.get(key) ?? 0;
+      cursor.set(key, position + 1);
+      const start = position % ready.length;
+      ready = [...ready.slice(start), ...ready.slice(0, start)];
+    }
+    for (const entry of ready) out.push({ id: entry.id, get secret() { return entry.secret; }, ...(entry.endpoint ? { endpoint: entry.endpoint } : {}) });
+  });
+  const fallback = envKey(provider, purpose);
   if (fallback && cooldownOf(ENV_ID(provider)) <= now && !localInvalid.has(ENV_ID(provider))) out.push({ id: null, secret: fallback });
   return out;
 }
@@ -150,16 +239,28 @@ function candidates(provider: ApiKeyProvider, now = Date.now()): SelectedApiKey[
 /**
  * The key a call should use now: the first usable pool key, else the env key. When every key is cooling down it
  * returns the one that recovers first (or the env key), so the provider's own error reaches the caller.
+ * Dedicated passage keys respect quota cooldowns and can only retry short, per-minute limits.
  * Call `refreshApiKeys()` first in long-lived code paths.
  */
-export function currentApiKey(provider: ApiKeyProvider): SelectedApiKey | null {
-  const first = candidates(provider)[0];
+export function currentApiKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): SelectedApiKey | null {
+  const first = candidates(provider, purpose)[0];
   if (first) return first;
-  const fallback = envKey(provider);
+  const fallback = envKey(provider, purpose);
   if (fallback) return { id: null, secret: fallback };
-  const entries = (snapshot?.entries[provider] ?? []).filter((entry) => !entry.invalid && !localInvalid.has(entry.id));
+  const now = Date.now();
+  const entries = poolFor(provider, purpose).flat().filter((entry) =>
+    !entry.invalid && !localInvalid.has(entry.id) && (purpose !== "KNOWLEDGE_EMBED" || cooldownOf(entry.id, entry, false) <= now),
+  );
   const soonest = entries.sort((a, b) => cooldownOf(a.id, a) - cooldownOf(b.id, b))[0];
-  return soonest ? { id: soonest.id, get secret() { return soonest.secret; } } : null;
+  return soonest ? { id: soonest.id, get secret() { return soonest.secret; }, ...(soonest.endpoint ? { endpoint: soonest.endpoint } : {}) } : null;
+}
+
+/**
+ * The usable keys of the provider in the order calls try them, without the env key. For callers that pick a key
+ * themselves (paper extraction picks an OPENAI_COMPATIBLE endpoint per paper). Call `refreshApiKeys()` first.
+ */
+export function readyApiKeys(provider: ApiKeyProvider): SelectedApiKey[] {
+  return candidates(provider).filter((key) => key.id !== null);
 }
 
 /** True when any key (pool or env) can be used for the provider; refreshes the pool first. */
@@ -201,6 +302,25 @@ export function reportApiKeyFailure(provider: ApiKeyProvider, key: SelectedApiKe
 }
 
 /**
+ * A key hit a short limit (requests per minute). It rests in this process only, for `ms`; nothing is written to the
+ * database or shown as an error, because the key is fine and recovers by itself.
+ */
+export function reportApiKeyRateLimited(provider: ApiKeyProvider, key: SelectedApiKey, ms: number): void {
+  const id = key.id ?? ENV_ID(provider);
+  localRateLimit.set(id, Math.max(localRateLimit.get(id) ?? 0, Date.now() + ms));
+  logger.debug({ provider, keyId: key.id ?? "env", restMs: ms }, "API key rate-limited; moving to the next key");
+}
+
+/** Milliseconds until the first key of the provider is ready again (0 when one is ready now). */
+export function msUntilApiKeyReady(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): number {
+  const now = Date.now();
+  const ids = [...poolFor(provider, purpose).flat().filter((entry) => !entry.invalid && !localInvalid.has(entry.id)).map((entry) => cooldownOf(entry.id, entry))];
+  if (envKey(provider, purpose) && !localInvalid.has(ENV_ID(provider))) ids.push(cooldownOf(ENV_ID(provider)));
+  if (!ids.length) return 0;
+  return Math.max(0, Math.min(...ids) - now);
+}
+
+/**
  * Runs `call` with the current key and, when `classify` says the provider rejected that key, retries with the next
  * usable key until one succeeds or none is left. Any other error is thrown unchanged. The last key's error is
  * thrown when every key was rejected.
@@ -209,10 +329,14 @@ export async function withApiKey<T>(
   provider: ApiKeyProvider,
   call: (key: SelectedApiKey) => Promise<T>,
   classify: (error: unknown) => ApiKeyFailure | null,
+  /** With API_KEY_POOL_STRATEGY=spread: how long a key must rest after a per-minute limit, or null when it is not one. */
+  rateLimitMs?: (error: unknown) => number | null,
+  /** The kind of call, so a key reserved for the other kind is never used. */
+  purpose?: ApiKeyPurpose,
 ): Promise<T> {
   await refreshApiKeys();
   const tried = new Set<string>();
-  let key = currentApiKey(provider);
+  let key = currentApiKey(provider, purpose);
   if (!key) return call({ id: null, secret: "" });
   for (;;) {
     tried.add(key.id ?? ENV_ID(provider));
@@ -222,9 +346,17 @@ export async function withApiKey<T>(
       return result;
     } catch (error) {
       const failure = classify(error);
-      if (!failure) throw error;
+      if (!failure) {
+        const restMs = apiKeyPoolSpreads() && rateLimitMs ? rateLimitMs(error) : null;
+        if (restMs === null) throw error;
+        reportApiKeyRateLimited(provider, key, restMs);
+        const next = candidates(provider, purpose).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
+        if (!next) throw error; // every key is resting: the caller's own backoff waits it out
+        key = next;
+        continue;
+      }
       reportApiKeyFailure(provider, key, failure);
-      const next = candidates(provider).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
+      const next = candidates(provider, purpose).find((candidate) => !tried.has(candidate.id ?? ENV_ID(provider)));
       if (!next) throw error;
       key = next;
     }
@@ -237,5 +369,7 @@ export function resetApiKeyPoolForTests(): void {
   inFlight = null;
   localCooldown.clear();
   localInvalid.clear();
+  localRateLimit.clear();
   pendingSuccess.clear();
+  cursor.clear();
 }

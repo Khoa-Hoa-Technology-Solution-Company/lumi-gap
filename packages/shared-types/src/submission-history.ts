@@ -1,3 +1,4 @@
+import type { MentorReviewScopeView } from "./mentor-manuscript.js";
 export interface SubmittedVersionReviewResponse {
   criterionKey: string;
   criterionTitle?: string | null;
@@ -50,6 +51,7 @@ export interface SubmittedVersionReview {
 }
 
 export interface ResearchVersion {
+  reviewScope?: MentorReviewScopeView;
   id: string;
   revisionNumber: number;
   contentType: string;
@@ -91,6 +93,7 @@ export interface SubmissionHistory {
   canManage: boolean;
   /** Current team membership and a live, writable source; never an access grant. */
   sourceManuscriptWritable?: boolean;
+  sourceManuscriptId?: string;
   canProvideFeedback?: boolean;
   assignedMentor?: AssignedMentor | null;
   canRunAiPreReview?: boolean;

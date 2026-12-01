@@ -3,9 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   MENTOR_SUPPORT_AREAS,
   hasMeaningfulResearchText,
-  mentorRoleLabelKeys,
   type MentorProjectPreview,
-  type MentorRole,
   type ResearchSupportType,
   type ResearchTeamDossier,
 } from "@trend/shared-types";
@@ -65,9 +63,6 @@ export function LecturerProposalDialog({
   const dossier = dossierQuery.data;
 
   const availableRoles = dossier?.needs.availableRoles ?? [];
-  const [selectedRole, setSelectedRole] = useState<MentorRole | "">(() =>
-    availableRoles.length === 1 ? availableRoles[0]! : "",
-  );
   const [supportAreas, setSupportAreas] = useState<ResearchSupportType[]>(() =>
     dossier?.needs.supportTypes?.length ? [...dossier.needs.supportTypes.slice(0, 3)] : [],
   );
@@ -80,12 +75,7 @@ export function LecturerProposalDialog({
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const lock = useRef(false);
 
-  const effectiveRole: MentorRole | "" =
-    selectedRole && availableRoles.includes(selectedRole)
-      ? selectedRole
-      : availableRoles.length === 1
-        ? availableRoles[0]!
-        : "";
+  const hasCapacity = availableRoles.length > 0;
 
   const trimmedMessage = message.trim();
   const messageValid = trimmedMessage.length >= 20 && hasMeaningfulResearchText(trimmedMessage);
@@ -112,11 +102,11 @@ export function LecturerProposalDialog({
       if (useAuthStore.getState().user?.id !== userId) {
         throw new Error("Your account changed. Reopen the proposal before continuing.");
       }
-      if (!dossier || !prospectivePolicy?.policyHash || !effectiveRole) {
+      if (!dossier || !prospectivePolicy?.policyHash || !hasCapacity) {
         throw new Error("Missing proposal preconditions");
       }
       return academicSupportApi.propose(project.id, {
-        mentorRole: effectiveRole,
+
         supportAreas,
         availability: {
           frequency,
@@ -148,7 +138,7 @@ export function LecturerProposalDialog({
 
   const canSubmit = Boolean(
     canFormalPropose &&
-      effectiveRole &&
+      hasCapacity &&
       supportAreas.length > 0 &&
       messageValid &&
       consentConfirmed &&
@@ -170,19 +160,6 @@ export function LecturerProposalDialog({
     ...(profile?.researchKeywords ?? []),
   ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx).slice(0, 4);
 
-  const roleDescription =
-    effectiveRole === "PRIMARY"
-      ? isVi
-        ? "Cố vấn chính: định hướng phương pháp luận tổng thể, theo sát tiến độ nghiên cứu và góp ý bản thảo chính cùng nhóm."
-        : "Primary mentor: provides overarching methodology guidance, milestone direction, and main manuscript feedback."
-      : effectiveRole === "SECONDARY"
-        ? isVi
-          ? "Cố vấn phụ: đồng hành hỗ trợ chuyên sâu một mảng kỹ thuật, phân tích dữ liệu hoặc phần việc cụ thể của dự án."
-          : "Secondary mentor: supports a focused technical, analytical, or specialized aspect of the research project."
-        : isVi
-            ? "Chọn vai trò phù hợp với nhu cầu đang tuyển của nhóm để xác định rõ phạm vi đồng hành."
-            : "Select an open mentor role to clarify expected responsibilities with the research team.";
-
   return (
     <Dialog open onOpenChange={open => { if (!open) void close(); }}>
       <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden p-0 sm:max-w-2xl" data-no-i18n>
@@ -193,8 +170,8 @@ export function LecturerProposalDialog({
             </DialogTitle>
             <DialogDescription className="text-xs leading-5">
               {isVi
-                ? "Gửi đề nghị hướng dẫn chính thức gắn với vai trò, phạm vi hỗ trợ và chính sách quyền truy cập đã được chủ dự án phê duyệt."
-                : "Send a formal mentorship proposal bound to the role, support scope, and owner-approved prospective access policy."}
+                ? "Gửi đề nghị hướng dẫn chính thức gắn với phạm vi hỗ trợ và chính sách quyền truy cập đã được chủ dự án phê duyệt."
+                : "Send a formal mentorship proposal bound to support scope, and owner-approved prospective access policy."}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -239,7 +216,7 @@ export function LecturerProposalDialog({
                         </Badge>
                         {availableRoles.length > 0 ? (
                           <Badge variant="secondary" className="text-[10.5px]">
-                            {isVi ? `${availableRoles.length} vị trí mở` : `${availableRoles.length} open role(s)`}
+                            {isVi ? "Còn chỗ hướng dẫn" : "Mentorship available"}
                           </Badge>
                         ) : null}
                       </div>
@@ -328,32 +305,6 @@ export function LecturerProposalDialog({
                 ) : (
                   <fieldset disabled={submitMutation.isPending} className="space-y-4">
                     {/* Section C — Proposed Role */}
-                    <div className="space-y-1.5">
-                      <Label htmlFor="proposal-role" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {isVi ? "Vai trò hướng dẫn đề xuất *" : "Proposed mentor role *"}
-                      </Label>
-                      <select
-                        id="proposal-role"
-                        className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                        value={effectiveRole}
-                        onChange={e => {
-                          setSelectedRole(e.target.value as MentorRole);
-                          setConsentConfirmed(false);
-                        }}
-                        required
-                      >
-                        {availableRoles.length > 1 ? (
-                          <option value="">{isVi ? "— Chọn vai trò đang tuyển —" : "— Select an open role —"}</option>
-                        ) : null}
-                        {availableRoles.map(role => (
-                          <option key={role} value={role}>
-                            {t(mentorRoleLabelKeys[role])}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="text-[11.5px] leading-5 text-muted-foreground">{roleDescription}</p>
-                    </div>
-
                     {/* Section D — Support Scope */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
@@ -526,7 +477,7 @@ export function LecturerProposalDialog({
                       <span className="text-foreground">
                         {isVi
                           ? "Tôi đồng ý bắt đầu hướng dẫn nhóm theo vai trò, phạm vi và điều kiện hợp tác đã nêu nếu nhóm chấp nhận đề nghị này."
-                          : "I agree to begin mentoring this team under the stated role, support scope, and prospective collaboration terms if the project owner accepts this proposal."}
+                          : "I agree to begin mentoring this team under the stated support scope, and prospective collaboration terms if the project owner accepts this proposal."}
                       </span>
                     </label>
                   </fieldset>

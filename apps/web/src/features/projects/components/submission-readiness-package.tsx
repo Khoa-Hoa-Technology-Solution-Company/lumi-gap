@@ -12,7 +12,6 @@ import {
   Download,
   Plus,
   Trash2,
-  Sparkles,
   Copy,
   BookOpen,
 } from "lucide-react";
@@ -305,7 +304,7 @@ export function SubmissionReadinessPackage({
           <div className={`rounded-lg border p-3 text-xs space-y-1 ${checklist.readyForOfficialSubmission ? "bg-emerald-500/10 border-emerald-300 dark:border-emerald-800" : "bg-blue-500/10 border-blue-300 dark:border-blue-800"}`}>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-foreground flex items-center gap-1.5">
-                <Sparkles className="h-4 w-4 text-primary" /> Sẵn sàng nộp bài
+                <CheckCircle2 className="h-4 w-4 text-primary" /> Sẵn sàng nộp bài
               </span>
               {checklist.readyForOfficialSubmission ? (
                 <Badge className="bg-emerald-600 text-white text-[10px] h-5">SẴN SÀNG</Badge>

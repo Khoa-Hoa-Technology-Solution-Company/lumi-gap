@@ -9,7 +9,6 @@ import {
   FilePlus2,
   Search,
   Send,
-  Sparkles,
   User,
   X,
 } from "lucide-react";
@@ -290,7 +289,7 @@ export function submissionStatusBadge(status: string, t: (key: string) => string
   if (norm === "ready_to_advance") {
     return (
       <Badge className="gap-1 border-emerald-300/80 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/20 dark:border-emerald-700/60 dark:text-emerald-300">
-        <Sparkles className="h-3 w-3" aria-hidden="true" />
+        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
         {t("Chấp thuận nội bộ")}
       </Badge>
     );
@@ -594,6 +593,8 @@ export function SubmissionListPage({ projectId, readOnly = false }: { projectId?
                             {meta.statusLabel}
                           </Badge>
                         </div>
+
+                        {submission.reviewScope?.mode === "EXCERPT" && <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-300">{t("Selected-page excerpt")} · {t("Original PDF pages")}: {submission.reviewScope.pages?.join(", ")}</p>}
 
                         {/* Priority 3: Next action / reviewer context */}
                         <p className={`mt-1 text-xs leading-5 ${isUrgent ? "font-medium text-foreground" : "text-muted-foreground"}`}>

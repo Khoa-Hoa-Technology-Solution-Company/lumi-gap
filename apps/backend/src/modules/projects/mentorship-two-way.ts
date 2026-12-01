@@ -1,3 +1,4 @@
+import { visibleOrcidFeaturedWorks } from "../academic-profiles/orcid-featured-visibility.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
@@ -99,7 +100,7 @@ export const proposalAvailabilitySchema = z.object({
 }).strict();
 
 export const formalMentorshipProposalSchema = z.object({
-  mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]),
+  mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]).default("UNASSIGNED"),
   supportAreas: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).min(1).max(8).refine(items => new Set(items).size === items.length),
   availability: proposalAvailabilitySchema.optional(),
   message: z.string().trim().min(20).max(2000).refine(hasMeaningfulResearchText, "Describe how you can support this research team"),
@@ -110,7 +111,7 @@ export const formalMentorshipProposalSchema = z.object({
 }).strict();
 
 export const counterProposalSchema = z.object({
-  mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]),
+  mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]).default("UNASSIGNED"),
   supportAreas: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).min(1).max(8).refine(items => new Set(items).size === items.length),
   availability: proposalAvailabilitySchema.optional(),
   message: z.string().trim().min(10).max(2000),
@@ -309,22 +310,10 @@ export function parseTermsSnapshot(raw: unknown): MentorshipProposalTerms | unde
 export async function computeAvailableMentorRoles(
   db: Db,
   projectId: string,
-  recruitingRoles?: ("PRIMARY" | "SECONDARY")[],
+  _recruitingRoles?: ("PRIMARY" | "SECONDARY")[],
 ): Promise<MentorRole[]> {
-  const [positions, plan] = await Promise.all([
-    mentorPositions(projectId, db),
-    db.mentorInvitationPlan.findFirst({ where: { projectId, status: "ACTIVE" }, select: { closedRoles: true } }),
-  ]);
-  if (positions.UNASSIGNED.status === "ASSIGNED") return [];
-  const closed = new Set(plan?.closedRoles ?? []);
-  const roles: MentorRole[] = [];
-  const candidates: readonly ("PRIMARY" | "SECONDARY")[] =
-    recruitingRoles && recruitingRoles.length > 0 ? recruitingRoles : ["PRIMARY", "SECONDARY"];
-  for (const role of candidates) {
-    if (positions[role].status === "VACANT" && !closed.has(role)) roles.push(role);
-  }
-  if (!recruitingRoles?.length) roles.push("UNASSIGNED");
-  return roles;
+  const positions = await mentorPositions(projectId, db);
+  return positions.UNASSIGNED.status === "ASSIGNED" ? [] : ["UNASSIGNED"];
 }
 
 export async function loadMemberConsentSummary(db: Db, project: Pick<Project, "id" | "ownerId">) {
@@ -501,7 +490,7 @@ export async function buildResearchTeamDossier(
   for (const a of affiliations) if (!affiliationMap.has(a.userId)) affiliationMap.set(a.userId, a);
   const programMap = new Map(programs.map(p => [p.id, p.name]));
   const worksByProfile = new Map<string, typeof works>();
-  for (const w of works) {
+  for (const w of await visibleOrcidFeaturedWorks(db, works, profiles)) {
     const bucket = worksByProfile.get(w.profileId) ?? [];
     bucket.push(w);
     worksByProfile.set(w.profileId, bucket);
@@ -669,7 +658,7 @@ export async function buildResearchTeamDossier(
         ? { researchSupportNeeds: profileData.researchSupportNeeds.filter(n => n.status === "CONFIRMED") }
         : {}),
       availableRoles,
-      recruitingRoles: profileData.recruitingRoles ?? [],
+      recruitingRoles: [],
       ...(profileData.expectedDuration ? { expectedDuration: profileData.expectedDuration } : {}),
       ...(profileData.expectedFrequency ? { expectedFrequency: profileData.expectedFrequency } : {}),
       ...(profileData.workingMode ? { workingMode: profileData.workingMode } : {}),

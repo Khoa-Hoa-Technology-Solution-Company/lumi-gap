@@ -22,11 +22,18 @@ vi.mock("../../../infrastructure/database/prisma.js", () => ({
     paperKeyword: { findMany: m.keywordFindMany, createMany: m.createMany },
   }),
 }));
-vi.mock("../../knowledge/knowledge.ingest.js", () => ({ indexPaper: m.indexPaper }));
+vi.mock("../../knowledge/knowledge.ingest.js", () => ({
+  indexPaper: m.indexPaper,
+  PAPER_INDEX_LEASE_MS: 15 * 60_000,
+  PaperIndexBusyError: class PaperIndexBusyError extends Error {},
+}));
+vi.mock("../../api-keys/extraction-ai.js", () => ({ withExtractionAi: (operation: () => Promise<unknown>) => operation() }));
 vi.mock("../../knowledge/knowledge.text.js", () => ({ RAG_INDEX_VERSION: "test" }));
 
-import { LlmQuotaError } from "../../llm/gemini.client.js";
+import { LlmKeysUnavailableError, LlmQuotaError } from "../../llm/gemini.client.js";
+import { withExtractionAi } from "../../api-keys/extraction-ai.js";
 import { AiProviderHttpError } from "../../user-ai/provider-http.js";
+import { PaperIndexBusyError } from "../../knowledge/knowledge.ingest.js";
 import { isProviderWideError, runPaperAnalysis } from "../paper-analysis.service.js";
 
 const paper = (id: string) => ({ id, title: `Paper ${id}`, abstractText: "An abstract.", pdfPath: null, openAccessUrl: null });
@@ -54,10 +61,18 @@ describe("runPaperAnalysis", () => {
     expect(result).toMatchObject({ stoppedBy: "provider", providerError: "quota" });
   });
 
+  it("skips a paper another run is indexing instead of counting it as failed", async () => {
+    m.findMany.mockResolvedValueOnce([paper("a"), paper("b")]);
+    m.indexPaper.mockRejectedValueOnce(new PaperIndexBusyError("busy")).mockResolvedValueOnce({ keyTerms: [] });
+    const result = await runPaperAnalysis({ maxPapers: 2 });
+    expect(result).toMatchObject({ analyzed: 1, failed: 0, skipped: 1 });
+  });
+
   it("still throws for a targeted job so BullMQ retries it", async () => {
     m.findMany.mockResolvedValueOnce([paper("a")]);
     m.indexPaper.mockRejectedValue(new LlmQuotaError("quota"));
-    await expect(runPaperAnalysis({ paperIds: ["a"] })).rejects.toBeInstanceOf(LlmQuotaError);
+    await expect(runPaperAnalysis({ paperIds: ["a"], force: true })).rejects.toBeInstanceOf(LlmQuotaError);
+    expect(m.indexPaper).toHaveBeenCalledWith("a", true, withExtractionAi);
   });
 
   it("stops starting new papers once the time budget is spent", async () => {
@@ -77,11 +92,16 @@ describe("runPaperAnalysis", () => {
 describe("isProviderWideError", () => {
   it("treats quota and key/endpoint rejections as provider-wide, other failures as per paper", () => {
     expect(isProviderWideError(new LlmQuotaError("quota"))).toBe(true);
+    expect(isProviderWideError(new LlmKeysUnavailableError())).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(401))).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(404))).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(429))).toBe(true);
     expect(isProviderWideError(new AiProviderHttpError(429, 5_000))).toBe(false);
     expect(isProviderWideError(new AiProviderHttpError(503))).toBe(false);
     expect(isProviderWideError(new Error("bad pdf"))).toBe(false);
+    // Gemini SDK errors after every pooled key was rejected
+    expect(isProviderWideError(Object.assign(new Error("Access requires an eligible paid billing account"), { status: 403 }))).toBe(true);
+    expect(isProviderWideError(Object.assign(new Error("API key not valid"), { status: 401 }))).toBe(true);
+    expect(isProviderWideError(Object.assign(new Error("overloaded"), { status: 503 }))).toBe(false);
   });
 });

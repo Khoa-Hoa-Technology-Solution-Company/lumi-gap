@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useDeferredValue, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { AxiosError } from "axios";
@@ -144,7 +145,8 @@ export function AdminUsersPage() {
   const [sort, setSort] = useState<"createdAt" | "lastLoginAt" | "fullName" | "email">("createdAt");
   const [pageSize, setPageSize] = useState(20);
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [searchParams] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | undefined>(() => searchParams.get("userId") ?? undefined);
   const [createOpen, setCreateOpen] = useState(false);
   const [action, setAction] = useState<ActionState>();
 
@@ -432,7 +434,7 @@ export function AdminUsersPage() {
                     <TableHead>{isVi ? "Trạng thái" : "Account Status"}</TableHead>
                     <TableHead>{isVi ? "Email" : "Email"}</TableHead>
                     <TableHead>{isVi ? "Đăng nhập gần nhất" : "Last Login"}</TableHead>
-                    <TableHead className="w-[110px] text-right">{isVi ? "Thao tác" : "Actions"}</TableHead>
+                    <TableHead className="w-[200px] text-right">{isVi ? "Thao tác" : "Actions"}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -496,18 +498,32 @@ export function AdminUsersPage() {
                           {formatDate(user.lastLoginAt, isVi)}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${isVi ? "Xem chi tiết" : "View details for"} ${user.fullName}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setSelectedId(user.id);
-                            }}
-                          >
-                            <Eye className="mr-1 h-4 w-4" />
-                            {isVi ? "Chi tiết" : "Details"}
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              asChild
+                              aria-label={`${isVi ? "Xem hồ sơ" : "View profile of"} ${user.fullName}`}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <Link to={`/academics/${user.id}`} target="_blank" rel="noopener noreferrer">
+                                <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                                {isVi ? "Hồ sơ" : "Profile"}
+                              </Link>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`${isVi ? "Xem chi tiết" : "View details for"} ${user.fullName}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setSelectedId(user.id);
+                              }}
+                            >
+                              <Eye className="mr-1 h-4 w-4" />
+                              {isVi ? "Chi tiết" : "Details"}
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))

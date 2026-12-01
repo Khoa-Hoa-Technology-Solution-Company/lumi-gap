@@ -33,7 +33,8 @@ beforeEach(() => {
   mocks.update.mockImplementation(async ({ data }) => ({ id, ...data }));
   mocks.authorDelete.mockResolvedValue({}); mocks.keywordDelete.mockResolvedValue({}); mocks.topicDelete.mockResolvedValue({});
 });
-
+
+
 const origin = { source: "free-text-sync" as const, detail: "test query" };
 
 describe("upsertPaper through ingestOpenAlexWorks", () => {
@@ -47,7 +48,7 @@ describe("upsertPaper through ingestOpenAlexWorks", () => {
     expect(data.abstractText.length).toBeGreaterThanOrEqual(250);
     expect(data).toMatchObject({ openalexId: "W123", citationCount: 100 });
     expect(data).not.toHaveProperty("journalName");
-    for (const key of ["primaryProvider", "paperStatus", "dataStatus", "title", "doi"]) expect(data).not.toHaveProperty(key);
+    for (const key of ["primaryProvider", "paperStatus", "dataStatus", "title", "doi", "dataQualityScore", "aiScore"]) expect(data).not.toHaveProperty(key);
     // The enriched abstract is long enough to embed, so the derived flag is recomputed; dataStatus stays untouched, so nothing is published.
     expect(data.isAiAnalyzable).toBe(true);
     expect(mocks.authorDelete).not.toHaveBeenCalled();
@@ -77,6 +78,22 @@ describe("upsertPaper through ingestOpenAlexWorks", () => {
     expect(mocks.update.mock.calls[0]![0].data).toMatchObject({ primaryProvider: "openalex", dataStatus: "active", isAiAnalyzable: true, title: work.title, citationCount: 40 });
     expect(mocks.authorDelete).toHaveBeenCalled();
     expect(mocks.authorCreate).toHaveBeenCalled();
+  });
+
+  it("stores metadata completeness and aiScore on an imported paper", async () => {
+    await ingestOpenAlexWorks([work], "provider", { origin });
+    const data = mocks.create.mock.calls[0]![0].data;
+    // title, abstract, DOI, year and authors are present; journal and open-access URL are not.
+    expect(data.dataQualityScore).toBeCloseTo(5 / 7);
+    expect(data.aiScore).toMatchObject({ metadataQualityScore: 0.71, modelVersion: "paper-score-v3" });
+  });
+
+  it("scores an updated paper from the citation count it keeps", async () => {
+    mocks.find.mockResolvedValue({ id, primaryProvider: "openalex", dataStatus: "active", isAiAnalyzable: true, citationCount: 5000 });
+    await ingestOpenAlexWorks([work], "provider", { origin });
+    const data = mocks.update.mock.calls[0]![0].data;
+    expect(data.citationCount).toBe(5000);
+    expect(data.aiScore.citationImpactScore).toBeGreaterThan(0.5);
   });
 
   it("falls back to the update path when a concurrent insert wins the create (P2002)", async () => {

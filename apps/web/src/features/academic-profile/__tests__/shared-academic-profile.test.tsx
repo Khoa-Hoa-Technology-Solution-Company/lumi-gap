@@ -8,6 +8,7 @@ import type { AcademicProfile } from "@trend/shared-types";
 import { AcademicProfileView } from "../components/academic-profile-view";
 import { AcademicProfileInlineEditor } from "../components/academic-profile-inline-editor";
 import { ProfilePage } from "@/pages/profile-overview";
+import { ConfirmationDialog } from "@/components/confirmation-dialog";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), saveMentoring: vi.fn(), close: vi.fn(), options: vi.fn(), recognizedInstitution: undefined as { id: string; name: string; domain: string } | undefined }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key, language: "en" }) }));
@@ -170,6 +171,7 @@ async function render(element: React.ReactNode, initialEntry = "/profile") {
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[initialEntry]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           {element}
+          <ConfirmationDialog />
           <RouteLocation />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -217,6 +219,59 @@ afterEach(async () => {
 });
 
 describe("shared academic profile presentation and editing", () => {
+  it("uses an in-app popup to discard an editor draft and keeps edits on cancellation", async () => {
+    await render(<AcademicProfileInlineEditor section="academic" profile={profile()} onClose={mocks.close} />);
+    const input = [...container.querySelectorAll("label")].find(label => label.textContent?.includes("Program / Major"))!.querySelector<HTMLInputElement>("input")!;
+    await fill(input, "Unsaved research program");
+    await click("Cancel");
+    let popup = document.querySelector('[role="alertdialog"]')!;
+    expect(popup.textContent).toContain("Discard unsaved changes?");
+    expect(mocks.close).not.toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toBe("Keep editing");
+    await click("Keep editing");
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(input.value).toBe("Unsaved research program");
+    await click("Cancel");
+    popup = document.querySelector('[role="alertdialog"]')!;
+    await act(async () => [...popup.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Discard changes")!.click());
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("guards the parent editor's X button and lets Escape cancel only the discard popup", async () => {
+    const own = profile();
+    await render(<AcademicProfileView profile={own} editableProfile={own} editingSection="academic" onEdit={vi.fn()} onCloseEdit={mocks.close} />);
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const editor = document.querySelector('[role="dialog"]')!;
+    const input = [...editor.querySelectorAll("label")].find(label => label.textContent?.includes("Program / Major"))!.querySelector<HTMLInputElement>("input")!;
+    await fill(input, "Preserve this program");
+    const close = [...editor.querySelectorAll<HTMLButtonElement>("button")].find(b => b.querySelector('.sr-only')?.textContent === "Close")!;
+    await act(async () => close.click());
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+    await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(mocks.close).not.toHaveBeenCalled();
+    expect(input.value).toBe("Preserve this program");
+    await act(async () => close.click());
+    await click("Discard changes");
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
+  it("gives a student an email-scoped header tick and displays live ORCID authentication in the matrix", async () => {
+    const student = profile({
+      institutionalEmailVerification: { institutionId: "fpt", institutionName: "FPT University" },
+      academicIdentityLinks: [{ id: "orcid", provider: "ORCID", identifier: "0000-0002-1825-0097", profileUrl: "https://orcid.org/0000-0002-1825-0097", connectionMethod: "OAUTH", status: "CONNECTED", verificationStatus: "PROVIDER_CONNECTED", visibility: "PRIVATE", createdAt: "2026-01-01", updatedAt: "2026-01-01" }],
+    });
+    await render(<AcademicProfileView profile={student} editableProfile={student} />, "/profile?tab=academic");
+    const badge = container.querySelector<HTMLButtonElement>('header button[aria-label="academicIdentity.verification"]')!;
+    expect(badge).not.toBeNull();
+    expect(container.textContent).toContain("profileRedesign.academic.status.ORCID_AUTHENTICATED");
+    await act(async () => badge.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("academicIdentity.scope.email");
+    expect(dialog.textContent).toContain("academicIdentity.emailDisclaimer");
+    expect(dialog.textContent).not.toContain("academicIdentity.scope.position");
+    expect(dialog.textContent).not.toContain("academicIdentity.scope.affiliation");
+  });
   it("renders 4 main tabs, removes vanity counters, and shows normalized expertise without duplicates", async () => {
     await render(
       <AcademicProfileView

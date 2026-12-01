@@ -19,11 +19,15 @@ describe("requiresAcademicProfile", () => {
     expect(requiresAcademicProfile(baseUser)).toBe(true);
   });
 
-  it("allows a regular user after choosing an academic profile", () => {
+  it("allows a regular user after completing onboarding", () => {
     expect(requiresAcademicProfile({ ...baseUser, primaryPosition: "RESEARCH_STAFF", onboarding: { completed: true } })).toBe(false);
   });
 
-  it("does not block privileged or legacy accounts", () => {
-    expect(requiresAcademicProfile({ ...baseUser, role: "admin", systemRole: "ADMIN" })).toBe(false);
+  it("requires onboarding for admin users without a profile", () => {
+    expect(requiresAcademicProfile({ ...baseUser, role: "admin", systemRole: "ADMIN", onboarding: { completed: false } })).toBe(true);
+  });
+
+  it("allows admin users after completing onboarding", () => {
+    expect(requiresAcademicProfile({ ...baseUser, role: "admin", systemRole: "ADMIN", onboarding: { completed: true } })).toBe(false);
   });
 });

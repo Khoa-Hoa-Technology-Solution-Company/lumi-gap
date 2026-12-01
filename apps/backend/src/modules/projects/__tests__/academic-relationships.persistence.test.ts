@@ -1,4 +1,3 @@
-import { mentorPlanService } from "../mentor-plan.service.js";
 import { mentorAccessService as access } from "../mentor-access.service.js";
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { beforeEach, afterAll, describe, it, expect, vi } from "vitest";
@@ -100,19 +99,24 @@ describe.skipIf(!enabled).sequential("academic relationship consent (PostgreSQL)
     expect(await getPrisma().mentorshipRequest.count({ where: { projectId: project } })).toBe(1);
   });
 
-  it("enforces availability, cooldown, expiry and sender cancellation", async () => {
+  it.each(["decline", "cancel"] as const)("enforces availability, %s cooldown, reinvitation and historical expiry", async action => {
     const db = getPrisma();
     await db.academicProfile.update({ where: { userId: lecturer }, data: { supportAvailability: { enabled: false } } });
     await expect(service.request(project, owner, { mentorUserId: lecturer, message: "Help with research methods" })).rejects.toMatchObject({ statusCode: 409 });
     await db.academicProfile.update({ where: { userId: lecturer }, data: { supportAvailability: { enabled: true } } });
     const request = await service.request(project, owner, { mentorUserId: lecturer, message: "Help with research methods" });
     await expect(service.cancel(project, request.id, lecturer)).rejects.toMatchObject({ statusCode: 403 });
-    await service.decline(project, request.id, lecturer);
+    const closed = action === "decline"
+      ? await service.decline(project, request.id, lecturer)
+      : await service.cancel(project, request.id, owner);
+    expect(closed.status).toBe(action === "decline" ? "DECLINED" : "CANCELED_BY_PROJECT");
     await expect(service.request(project, owner, { mentorUserId: lecturer, message: "Help with research methods" })).rejects.toMatchObject({ statusCode: 409 });
     await db.mentorshipRequest.update({ where: { id: request.id }, data: { respondedAt: new Date(0) } });
-    const plan = await mentorPlanService.read(project, owner);
-    await mentorPlanService.change(project, owner, { action: "restart", expectedVersion: plan.version });
+    // Invitations can be sent directly after cooldown, without restarting a recruitment round.
     const next = await service.request(project, owner, { mentorUserId: lecturer, message: "Help with research methods" });
+    expect(next.id).not.toBe(request.id);
+    expect(next.status).toBe("PENDING");
+    expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe(closed.status);
     await db.mentorshipRequest.update({ where: { id: next.id }, data: { expiresAt: new Date(0) } });
     await expect(service.accept(project, next.id, lecturer)).rejects.toMatchObject({ statusCode: 409 });
     expect((await service.list(project, owner)).requests.find(r => r.id === next.id)?.status).toBe("EXPIRED");

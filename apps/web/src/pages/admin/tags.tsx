@@ -25,6 +25,7 @@ import {
   TableSkeletonRows,
 } from "@/features/catalog/components/catalog-ui";
 import { CreateTagDialog } from "@/features/catalog/components/tag-dialogs";
+import { TagSuggestionsPanel } from "@/features/catalog/components/tag-suggestions-panel";
 import { useAdminTags, useApplyAllTags } from "@/features/catalog/hooks/use-tags";
 import { useI18n } from "@/i18n";
 
@@ -70,6 +71,8 @@ export function AdminTagsPage() {
           </>
         )}
       />
+
+      <TagSuggestionsPanel />
 
       <section className="rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center">

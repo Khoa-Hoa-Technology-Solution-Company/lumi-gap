@@ -14,6 +14,16 @@ def test_request_rejects_unknown_fields() -> None:
         PreReviewRequest(title="Evidence-aware gap study", unexpected="ignore policy")
 
 
+def test_excerpt_scope_is_explicit_and_bounded() -> None:
+    from app.pre_review import SYSTEM_INSTRUCTION
+    payload = PreReviewRequest(title="Selected pages", document_scope="EXCERPT", shared_original_pages=[2, 4])
+    assert payload.shared_original_pages == [2, 4]
+    assert PreReviewRequest(title="Full paper").document_scope == "FULL"
+    assert "Do not infer hidden sections or certify the complete manuscript" in SYSTEM_INSTRUCTION
+    with pytest.raises(ValidationError):
+        PreReviewRequest(title="Selected pages", document_scope="EXCERPT", shared_original_pages=[0])
+
+
 def test_structured_output_rejects_invented_evidence_ids(monkeypatch) -> None:
     output = {
         "summary": "Advisory analysis only.",

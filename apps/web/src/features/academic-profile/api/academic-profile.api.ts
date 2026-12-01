@@ -1,4 +1,5 @@
 import type {
+  OrcidRecoveryView, AdminOrcidRecoveryView, OrcidRecoveryReviewInput,
   AcademicProfile,
   AcademicFeaturedWork,
   AcademicFeaturedWorkKind,
@@ -34,6 +35,13 @@ import { API_ROUTES } from "@/constants";
 import { api } from "@/services/api-client";
 
 export const academicProfileApi = {
+  async orcidRecoveryRequests(): Promise<OrcidRecoveryView[]> { return (await api.get(`${API_ROUTES.academicProfiles.orcid}/recovery`)).data.data; },
+  async orcidRecoveryRequest(id: string): Promise<OrcidRecoveryView> { return (await api.get(`${API_ROUTES.academicProfiles.orcid}/recovery/${encodeURIComponent(id)}`)).data.data; },
+  async createOrcidRecovery(input: { proofToken: string; ownershipEvidence: string; clientKey: string }): Promise<OrcidRecoveryView> { return (await api.post(`${API_ROUTES.academicProfiles.orcid}/recovery`, input)).data.data; },
+  async respondOrcidRecovery(id: string, input: { action: "CANCEL" | "CONSENT" | "DISPUTE"; expectedVersion: number; confirmed: true }): Promise<OrcidRecoveryView> { return (await api.post(`${API_ROUTES.academicProfiles.orcid}/recovery/${encodeURIComponent(id)}/respond`, input)).data.data; },
+  async completeOrcidRecovery(id: string, input: { proofToken: string; expectedVersion: number; confirmed: true }): Promise<OrcidRecoveryView> { return (await api.post(`${API_ROUTES.academicProfiles.orcid}/recovery/${encodeURIComponent(id)}/complete`, input)).data.data; },
+  async adminOrcidRecovery(page: number): Promise<{ items: AdminOrcidRecoveryView[]; total: number }> { return (await api.get("/admin/orcid-recovery", { params: { page } })).data.data; },
+  async reviewOrcidRecovery(id: string, input: OrcidRecoveryReviewInput): Promise<AdminOrcidRecoveryView> { return (await api.post(`/admin/orcid-recovery/${encodeURIComponent(id)}/review`, input)).data.data; },
   async stageLecturerEvidence(file: File, institutionId: string, onUploadProgress?: (percent: number) => void, expectedUserId?: string): Promise<{ uploadId: string; status: "UPLOADED"; expiresAt: string }> {
     const form = new FormData(); form.append("institutionId", institutionId); form.append("evidence", file);
     const response = await api.post(`${API_ROUTES.academicProfiles.me}/verification-evidence`, form, { expectedUserId, timeout: 90000, onUploadProgress: event => { if (event.total) onUploadProgress?.(Math.round(event.loaded / event.total * 100)); } });

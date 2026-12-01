@@ -95,6 +95,12 @@ export interface AcademicProfilePrivacy {
   expertise: ProfileFieldVisibility;
 }
 
+/** Public-safe proof of institutional email ownership, not enrollment or employment. */
+export interface InstitutionalEmailVerification {
+  institutionId: string;
+  institutionName: string;
+}
+
 export interface AcademicProfileDiscoverability {
   showInResearcherSearch: boolean;
   allowCollaborationRequests: boolean;
@@ -528,6 +534,7 @@ export interface InstitutionalEmailVerificationStatus {
 }
 
 export interface AcademicProfile {
+  institutionalEmailVerification?: InstitutionalEmailVerification;
   id: string;
   userId: string;
   points: number;
@@ -608,6 +615,7 @@ export interface PublicAcademicProfile extends Omit<
 }
 
 export interface CompactAcademicProfile {
+  institutionalEmailVerification?: InstitutionalEmailVerification;
   userId: string;
   publicHandle?: string;
   displayName: string;
@@ -719,6 +727,35 @@ export interface LecturerDirectoryResponse {
 export interface OrcidConnectionAvailability {
   configured: boolean;
   environment: "SANDBOX" | "PRODUCTION";
+}
+
+export interface OrcidOwnershipConflict {
+  reason: "ORCID_ALREADY_LINKED";
+  orcid: string;
+  environment: "SANDBOX" | "PRODUCTION";
+  /** Short-lived application proof, never an ORCID access token. Keep in memory only. */
+  proofToken: string;
+  proofExpiresAt: string;
+}
+export type OrcidRecoveryStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
+export interface OrcidRecoveryView {
+  id: string; orcid: string; environment: "SANDBOX" | "PRODUCTION"; status: OrcidRecoveryStatus;
+  version: number; createdAt: string; expiresAt: string; completedAt?: string; disputed: boolean;
+  viewer: "SOURCE" | "DESTINATION" | "ADMIN";
+  reasonCode?: string;
+  history: Array<{ event: string; at: string }>;
+  canCancel: boolean; canConsent: boolean; canDispute: boolean; canComplete: boolean;
+  ownershipEvidence?: string;
+}
+export interface AdminOrcidRecoveryView extends OrcidRecoveryView {
+  destinationUserId: string; sourceUserId: string; verificationReference?: string; approvalBasis?: string;
+}
+export interface OrcidRecoveryReviewInput {
+  decision: "APPROVE" | "REJECT"; expectedVersion: number;
+  reasonCode: "OWNERSHIP_VERIFIED" | "INSUFFICIENT_EVIDENCE" | "CONFLICTING_CLAIM";
+  ownershipVerified: boolean;
+  verificationBasis?: "OLD_ACCOUNT_RECOVERY" | "VERIFIED_ACCOUNT_RECORDS";
+  verificationReference?: string;
 }
 
 export type OrcidRecordType = "WORK" | "EDUCATION" | "EMPLOYMENT" | "KEYWORD" | "URL" | "BIOGRAPHY";

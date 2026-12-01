@@ -11,6 +11,24 @@ describe("academic identity presentation uses scoped canonical verification", ()
     expect(resolveAcademicIdentity(profile).scopes).toEqual([]);
   });
 
+  it.each(["STUDENT", "LECTURER", "RESEARCHER"] as const)("gives %s a precise institutional-email scope without granting academic verification", role => {
+    const profile = identityFixture("unverified");
+    profile.academicRole = role;
+    profile.institutionalEmailVerification = { institutionId: "fpt", institutionName: "FPT University" };
+    const identity = resolveAcademicIdentity(profile);
+    expect(identity.scopes).toEqual([{ kind: "email", value: "FPT University" }]);
+    expect(identity.positionVerified).toBe(false);
+    expect(identity.affiliationVerified).toBe(false);
+    expect(identity.fptAffiliationVerified).toBe(false);
+  });
+
+  it("does not transfer verified email provenance when the declared institution changes", () => {
+    const profile = identityFixture("unverified");
+    profile.institutionalEmailVerification = { institutionId: "fpt", institutionName: "FPT University" };
+    profile.affiliation.institutionName = "Another university";
+    expect(resolveAcademicIdentity(profile).scopes).toEqual([{ kind: "email", value: "FPT University" }]);
+  });
+
   it.each(["PENDING", "REJECTED", "EXPIRED", "INVALIDATED", "NOT_SUBMITTED", "NEEDS_MORE_INFORMATION", "UNVERIFIED"] as VerificationStatus[])("never promotes affiliation status %s", status => {
     const profile = identityFixture();
     profile.affiliation.affiliationVerificationStatus = status;
@@ -76,6 +94,25 @@ describe("ORCID display state and privacy", () => {
   it("does not resurrect a disconnected, invalid or stale provider connection", () => {
     for (const status of ["LINKED", "SELF_DECLARED", "INVALID"] as const) expect(resolveOrcidIdentity({ ...link(), status })).toBeNull();
     expect(resolveOrcidIdentity({ ...link(), verificationStatus: "UNVERIFIED" })).toBeNull();
+  });
+  it("uses live OAuth state for the matrix even when the legacy verification field disagrees", () => {
+    const profile = identityFixture("researcher-orcid");
+    expect(profile.verificationStatuses?.orcid).toBe("NOT_SUBMITTED");
+    expect(resolveAcademicIdentity(profile).orcidStatus).toBe("ORCID_AUTHENTICATED");
+    profile.academicIdentityLinks = [];
+    profile.verificationStatuses!.orcid = "VERIFIED";
+    expect(resolveAcademicIdentity(profile).orcidStatus).toBe("NOT_SUBMITTED");
+  });
+  it("distinguishes a manual claim from a sandbox connection and respects public privacy", () => {
+    expect(resolveAcademicIdentity(identityFixture("researcher-orcid-manual")).orcidStatus).toBe("SELF_DECLARED");
+    const profile = identityFixture("researcher-orcid");
+    profile.academicIdentityLinks[0]!.profileUrl = "https://sandbox.orcid.org/0000-0002-1825-0097";
+    expect(resolveAcademicIdentity(profile, { owner: true }).orcidStatus).toBe("ORCID_SANDBOX");
+    expect(resolveAcademicIdentity(profile).orcidStatus).toBe("NOT_SUBMITTED");
+    profile.academicIdentityLinks[0]!.profileUrl = "https://orcid.org/0000-0002-1825-0097";
+    profile.academicIdentityLinks[0]!.visibility = "PRIVATE";
+    expect(resolveAcademicIdentity(profile).orcidStatus).toBe("NOT_SUBMITTED");
+    expect(resolveAcademicIdentity(profile, { owner: true }).orcidStatus).toBe("ORCID_AUTHENTICATED");
   });
   it("keeps manually entered identifiers explicitly unauthenticated", () => {
     expect(resolveOrcidIdentity({ ...link(), connectionMethod: "MANUAL", status: "SELF_DECLARED", verificationStatus: "UNVERIFIED" })?.authenticated).toBe(false);

@@ -16,7 +16,6 @@ import {
   Scale,
   Search,
   ShieldAlert,
-  Sparkles,
   Tag,
   X,
 } from "lucide-react";
@@ -454,7 +453,7 @@ export function LiteratureTopicClustersView({
 
           <Button size="sm" className="h-8 text-xs" asChild>
             <Link to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=synthesis`}>
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+              <Layers className="mr-1.5 h-3.5 w-3.5" />
               Tổng hợp bằng chứng
             </Link>
           </Button>

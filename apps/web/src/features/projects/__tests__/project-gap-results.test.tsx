@@ -31,6 +31,13 @@ it("shows an actionable question, its source limitation and actual supporting pa
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Review evidence"))!.click());
   expect(open).toHaveBeenCalledWith(gap);
 });
+it.each(["HUMAN", "AI_ASSISTED"] as const)("uses the AI indicator only when the candidate's recorded origin is AI-assisted: %s", async origin => {
+  const { host, open } = await render({ ...gap, origin });
+  expect(host.querySelectorAll("svg.lucide-sparkles")).toHaveLength(origin === "AI_ASSISTED" ? 1 : 0);
+  expect(host.textContent).toContain(origin === "HUMAN" ? "Human proposal" : "AI-suggested candidate");
+  await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Review evidence"))!.click());
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ origin }));
+});
 it("preserves earlier candidates and explains that reanalysis is needed for the new format", async () => {
   const { host } = await render({ ...gap, suggestedResearchQuestion: undefined });
   expect(host.textContent).toContain("These earlier results are saved"); expect(host.textContent).toContain(gap.description);

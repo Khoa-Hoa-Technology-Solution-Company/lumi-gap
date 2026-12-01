@@ -1,3 +1,4 @@
+import { assertMentorCapacity, mentorCapacity } from "./mentorship-positions.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { MentorshipApplicationView, MentorshipApplicationDetail, MentorshipApplicationStatus } from "@trend/shared-types";
 import type { MentorshipApplication, Project } from "../../generated/prisma/client.js";
@@ -53,6 +54,7 @@ async function present(db: ApplicationDb, row: MentorshipApplication, p: Project
   const verifiedLecturer = isVerifiedLecturer(lecturer, profile), open = !["ARCHIVED", "COMPLETED"].includes(p.status), canManage = actorId === p.ownerId && open;
   const expiredInvitation = request?.status === "PENDING" && Boolean(request.expiresAt && request.expiresAt <= new Date());
   const snapshot = visibleProfileSnapshot(lecturer, profile);
+  const capacity = await mentorCapacity(p.id, db);
   return { id: row.id, projectId: publicDatabaseId(p), project: applicationPreview(p), lecturer: {
       id: publicDatabaseId(lecturer), name: lecturer.fullName, avatarUrl: lecturer.avatarUrl ?? undefined, verifiedLecturer,
       ...(snapshot.positionTitle ? { positionTitle: snapshot.positionTitle } : {}),
@@ -60,9 +62,9 @@ async function present(db: ApplicationDb, row: MentorshipApplication, p: Project
       ...(snapshot.expertiseAreas.length ? { expertiseAreas: snapshot.expertiseAreas } : {}),
       ...(snapshot.skills.length ? { skills: snapshot.skills } : {}),
     },
-    mentorRole: current.mentorRole as "PRIMARY" | "SECONDARY", message: current.message, areas: current.areas, methodologies: current.methodologies, capabilities: current.capabilities, availability: current.availability,
+    mentorRole: current.mentorRole as import("@trend/shared-types").MentorRole, message: current.message, areas: current.areas, methodologies: current.methodologies, capabilities: current.capabilities, availability: current.availability,
     status: current.status as MentorshipApplicationStatus, version: current.version, createdAt: current.createdAt.toISOString(), updatedAt: current.updatedAt.toISOString(),
-    canManage, canWithdraw: open && row.lecturerId === actorId && editable.includes(current.status), canInvite: open && canManage && verifiedLecturer && editable.includes(current.status), canClarify: open && editable.includes(current.status),
+    canManage, canWithdraw: open && row.lecturerId === actorId && editable.includes(current.status), canInvite: open && canManage && verifiedLecturer && capacity.remaining > 0 && editable.includes(current.status), canClarify: open && editable.includes(current.status),
     ...(request ? { invitation: { id: request.id, status: expiredInvitation ? "EXPIRED" : request.status, expiresAt: request.expiresAt?.toISOString() ?? null } } : {}) };
 }
 export const mentorshipApplicationsService = {
@@ -83,10 +85,8 @@ export const mentorshipApplicationsService = {
       }
       if (live.mentorshipDiscovery !== "SEEKING_MENTOR" || (live.mentorshipSummary?.trim().length ?? 0) < 10) throw AppError.conflict("This project is not accepting applications");
       if (live.ownerId === actor.id || await tx.projectMember.count({ where: { projectId: p.id, userId: actor.id, status: "ACTIVE" } })) throw AppError.forbidden("Project members cannot apply as mentors");
-      const [activeRoles, plan] = await Promise.all([tx.mentorRelationship.findMany({ where: { projectId: p.id, status: "ACTIVE" }, select: { mentorRole: true } }), tx.mentorInvitationPlan.findFirst({ where: { projectId: p.id, status: "ACTIVE" } })]);
-      const isRoleOpen = (role: "PRIMARY" | "SECONDARY") => !activeRoles.some(relationship => relationship.mentorRole === role) && !plan?.closedRoles.includes(role);
-      const resolvedRole = input.mentorRole ?? (["PRIMARY", "SECONDARY"] as const).find(isRoleOpen);
-      if (!resolvedRole || !isRoleOpen(resolvedRole)) throw AppError.conflict("This mentoring role is not recruiting applicants");
+      await assertMentorCapacity(tx, p.id);
+      const resolvedRole = "UNASSIGNED";
       if (await tx.mentorRelationship.count({ where: { projectId: p.id, mentorUserId: actor.id, status: "ACTIVE" } })) throw AppError.conflict("An active mentorship already exists");
       if (await tx.mentorshipRequest.count({ where: { projectId: p.id, mentorUserId: actor.id, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } })) throw AppError.conflict("Respond to the existing formal invitation first");
       const existing = await tx.mentorshipApplication.findUnique({ where: { projectId_lecturerId: { projectId: p.id, lecturerId: actor.id } } });
@@ -105,10 +105,10 @@ export const mentorshipApplicationsService = {
     await dispatchMentorshipNotifications(); return result;
   },
   // Older clients are migrated into the pool, never into an implicit consent request.
-  async legacyOffer(p: string, a: string, input: { message: string; mentorRole?: "PRIMARY" | "SECONDARY"; idempotencyKey?: string; attachmentIds?: string[]; access?: unknown }) {
+  async legacyOffer(p: string, a: string, input: { message: string; mentorRole?: import("@trend/shared-types").MentorRole; idempotencyKey?: string; attachmentIds?: string[]; access?: unknown }) {
     if (input.access) throw AppError.forbidden("Only the project owner can propose mentor access");
     if (input.attachmentIds?.length) throw AppError.badRequest("Apply through the applicant form; attachments are not shared before selection");
-    return this.apply(p, a, { message: input.message, mentorRole: input.mentorRole ?? "PRIMARY", availability: "Not specified in the legacy application", areas: [], methodologies: [], capabilities: [], idempotencyKey: input.idempotencyKey ?? randomUUID() });
+    return this.apply(p, a, { message: input.message, availability: "Not specified in the legacy application", areas: [], methodologies: [], capabilities: [], idempotencyKey: input.idempotencyKey ?? randomUUID() });
   },
   async list(projectInput: string, actorInput: string, query: unknown = {}) {
     const page = applicationPageSchema.parse(query), [p, actor] = await Promise.all([applicationProject(projectInput), applicationActor(actorInput)]);

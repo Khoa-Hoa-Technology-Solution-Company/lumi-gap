@@ -16,7 +16,6 @@ import {
   Scale,
   Send,
   ShieldCheck,
-  Sparkles,
   User,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -524,7 +523,7 @@ export function SubmissionFeedbackPanel({
                 {latestReview.keyStrengths?.trim() && (
                   <div className="rounded-lg border border-emerald-300/60 bg-emerald-500/10 p-3.5 text-xs text-emerald-950 dark:text-emerald-200">
                     <p className="flex items-center gap-1.5 font-semibold">
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       {t("Điểm mạnh")}
                     </p>
                     <p className="mt-1 whitespace-pre-wrap leading-relaxed">{latestReview.keyStrengths}</p>

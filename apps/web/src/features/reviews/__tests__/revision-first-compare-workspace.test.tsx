@@ -426,6 +426,86 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the persisted reopened decision and preserves unsaved rubric input after refresh", async () => {
+    const workspace = makeRound2Workspace();
+    await renderWorkspace(workspace);
+    const rubricTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(b =>
+      b.textContent?.includes("Đánh giá theo tiêu chí"),
+    )!;
+    await act(async () => rubricTab.click());
+    const score4 = Array.from(host.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(b => b.textContent?.trim() === "4")!;
+    await act(async () => score4.click());
+    const previousTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(b => b.textContent?.includes("Rà soát chỉnh sửa"))!;
+    await act(async () => previousTab.click());
+    refetchMock.mockImplementation(async () => {
+      const updated = structuredClone(workspace);
+      updated.previousRevisionItems[0]!.status = "REOPENED";
+      updated.previousRevisionItems[0]!.responses[0]!.status = "REOPENED";
+      mocks.useReviewWorkspace.mockReturnValue({ data: updated, isLoading: false, isFetching: false, error: null, refetch: refetchMock });
+      return { data: updated };
+    });
+    const reopen = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.includes("Cần sửa tiếp"))!;
+    await act(async () => reopen.click());
+    expect(mocks.verifyRevision).toHaveBeenCalledWith("req-1", "item-1", "REOPENED", "rev-4");
+    const item = host.querySelector('[data-testid="prev-revision-item-item-1"]')!;
+    expect(item.getAttribute("data-status")).toBe("REOPENED");
+    expect(item.querySelector('[role="status"]')?.textContent).toBe("reviewWorkspace.revisionFirst.saved.REOPENED");
+    const selected = item.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
+    expect(selected.disabled).toBe(true);
+    expect(selected.textContent).toContain("Cần sửa tiếp");
+    await act(async () => selected.click());
+    expect(mocks.verifyRevision).toHaveBeenCalledTimes(1);
+    await act(async () => rubricTab.click());
+    const restoredScore4 = Array.from(host.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(b => b.textContent?.trim() === "4")!;
+    expect(restoredScore4.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("explains an already saved reopened decision on initial load without sending a duplicate request", async () => {
+    const workspace = makeRound2Workspace();
+    workspace.previousRevisionItems[0]!.status = "REOPENED";
+    await renderWorkspace(workspace);
+    const item = host.querySelector('[data-testid="prev-revision-item-item-1"]')!;
+    expect(item.querySelector('[role="status"]')?.textContent).toContain("saved.REOPENED");
+    expect(item.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.disabled).toBe(true);
+    expect(mocks.verifyRevision).not.toHaveBeenCalled();
+  });
+
+  it("shows saving feedback and locks repeated clicks until verification completes", async () => {
+    await renderWorkspace(makeRound2Workspace());
+    let finish!: () => void;
+    mocks.verifyRevision.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
+    const reopen = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.includes("Cần sửa tiếp"))!;
+    await act(async () => { reopen.click(); reopen.click(); });
+    expect(mocks.verifyRevision).toHaveBeenCalledTimes(1);
+    expect(reopen.disabled).toBe(true);
+    expect(host.querySelector('[data-testid="prev-revision-item-item-1"] [role="status"]')?.textContent).toContain("revisionFirst.saving");
+    await act(async () => finish());
+  });
+
+  it("keeps the old status after a failed save and allows retry", async () => {
+    await renderWorkspace(makeRound2Workspace());
+    mocks.verifyRevision.mockRejectedValueOnce(new Error("Revision changed"));
+    const reopen = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.includes("Cần sửa tiếp"))!;
+    await act(async () => reopen.click());
+    const item = host.querySelector('[data-testid="prev-revision-item-item-1"]')!;
+    expect(item.getAttribute("data-status")).toBe("ADDRESSED");
+    expect(item.querySelector('[role="alert"]')?.textContent).toBe("reviewWorkspace.verifyError");
+    expect(refetchMock).not.toHaveBeenCalled();
+    expect(reopen.disabled).toBe(false);
+    await act(async () => reopen.click());
+    expect(mocks.verifyRevision).toHaveBeenCalledTimes(2);
+    expect(item.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("distinguishes a successful save followed by a failed status refresh", async () => {
+    await renderWorkspace(makeRound2Workspace());
+    refetchMock.mockRejectedValueOnce(new Error("Connection lost"));
+    const reopen = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.includes("Cần sửa tiếp"))!;
+    await act(async () => reopen.click());
+    expect(refetchMock).toHaveBeenCalledWith({ throwOnError: true });
+    expect(host.querySelector('[data-testid="prev-revision-item-item-1"] [role="alert"]')?.textContent).toBe("reviewWorkspace.revisionFirst.refreshError");
+  });
+
   it("hides Compare UI cleanly on Round 1 when there is no previous revision (LAYOUT-08)", async () => {
     await renderWorkspace(
       makeRound2Workspace({

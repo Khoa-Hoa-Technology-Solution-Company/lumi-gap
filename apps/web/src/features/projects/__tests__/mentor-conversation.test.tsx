@@ -112,7 +112,7 @@ it("opens participants in a popup without expanding the chat layout", async () =
 });
 it("does not silently send to a different mentor when a deep link is unavailable", async () => {
   await mount(<MentorAccessWorkspace projectId="p" mode="conversation" />, "/?mentorAccess=missing&mentorPage=2");
-  expect(api.workspace).toHaveBeenCalledWith("p", 2);
+  expect(api.workspace).toHaveBeenCalledWith("p", 2, false, "missing");
   expect(api.feedback).not.toHaveBeenCalled();
   expect(host.querySelector(".mentor-collab-composer")).toBeNull();
   expect(host.textContent).toContain("không còn ở trang hiện tại");

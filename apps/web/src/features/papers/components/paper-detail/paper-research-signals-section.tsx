@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { DOCS_SECTIONS, docsPath } from "@/features/docs/docs-section-ids";
 import {
   Award,
   ChevronDown,
@@ -7,7 +9,7 @@ import {
   Gift,
   Info,
   ShieldCheck,
-  Sparkles,
+  BarChart3,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AiEvaluation } from "@/components/ai-evaluation";
@@ -66,7 +68,7 @@ export function PaperResearchSignalsSection({
           id="signals-section-title"
           className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2"
         >
-          <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+          <BarChart3 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
           Research signals and review
         </h2>
       </div>
@@ -138,7 +140,7 @@ function DeterministicResearchSignalCard({ aiScore }: { aiScore: PaperAiScore })
         <MetricCard
           label="Metadata completeness"
           score={metadataPct}
-          basis="How many expected metadata fields are available."
+          basis="Share of 7 metadata fields present (title, abstract, DOI, venue, year, authors, open-access link)."
         />
       </div>
 
@@ -162,8 +164,14 @@ function DeterministicResearchSignalCard({ aiScore }: { aiScore: PaperAiScore })
           <div className="mt-2.5 rounded-xl bg-slate-50 p-3.5 font-mono text-xs text-slate-600 dark:bg-slate-900/60 dark:text-slate-400 space-y-1">
             <p>Model version: {aiScore.modelVersion}</p>
             <p className="font-sans text-[11px] text-slate-500">
-              This score is calculated deterministically from citation counts, field-weighted citation impact (FWCI), publication recency, and metadata field presence. It does not invoke a generative LLM.
+              Overall = 0.75 × citation impact + 0.20 × recency + 0.05 × metadata completeness. Citation impact uses the OpenAlex citation percentile and FWCI when available, otherwise citations per year. It does not invoke a generative LLM.
             </p>
+            <Link
+              to={docsPath(DOCS_SECTIONS.paperResearchSignal)}
+              className="inline-block font-sans text-[11px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+            >
+              Full formula and worked example
+            </Link>
           </div>
         )}
       </div>

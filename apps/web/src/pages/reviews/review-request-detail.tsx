@@ -17,7 +17,6 @@ import {
   Lightbulb,
   RotateCcw,
   Send,
-  Sparkles,
   User,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -520,7 +519,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                           {review.keyStrengths && (
                             <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] p-3.5 text-xs">
                               <p className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
-                                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 Điểm nổi bật
                               </p>
                               <p className="mt-1.5 whitespace-pre-wrap leading-5 text-foreground">{review.keyStrengths}</p>

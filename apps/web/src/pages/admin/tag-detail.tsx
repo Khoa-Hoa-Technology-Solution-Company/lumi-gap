@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArchiveRestore, ArrowLeft, Archive, CalendarClock, DatabaseZap, Pencil, RefreshCw, Search } from "lucide-react";
+import { ArchiveRestore, ArrowLeft, Archive, CalendarClock, DatabaseZap, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BackfillDialog } from "@/features/catalog/components/backfill-dialog";
 import { BackfillRunsSection } from "@/features/catalog/components/backfill-runs-section";
 import { StatusBadge } from "@/features/catalog/components/catalog-badges";
+import { DeleteTagDialog } from "@/features/catalog/components/delete-tag-dialog";
 import { apiErr, ErrorState } from "@/features/catalog/components/catalog-ui";
 import { EditTagDialog, RETAG_TOAST } from "@/features/catalog/components/tag-dialogs";
 import { TopicWatchControl } from "@/features/catalog/components/topic-watch-control";
@@ -32,6 +33,7 @@ export function AdminTagDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [fetchOpen, setFetchOpen] = useState(false);
   const [campaignOpen, setCampaignOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const apply = useApplyTag();
   const archive = useArchiveTag();
   const update = useUpdateTag();
@@ -138,6 +140,17 @@ export function AdminTagDetailPage() {
                 {tag.status === "archived" ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
                 {tag.status === "archived" ? t("Restore") : t("Archive")}
               </Button>
+              {tag.status === "archived" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {t("Delete tag permanently")}
+                </Button>
+              ) : null}
               <Button asChild variant="outline" size="sm">
                 <Link to={tagSearchHref(tag)}>
                   <Search className="h-4 w-4" />
@@ -162,6 +175,7 @@ export function AdminTagDetailPage() {
             tag={campaignOpen ? { id: tag.id, name: tag.name } : undefined}
             onClose={() => setCampaignOpen(false)}
           />
+          <DeleteTagDialog tag={tag} open={deleteOpen} onOpenChange={setDeleteOpen} />
         </>
       )}
     </main>

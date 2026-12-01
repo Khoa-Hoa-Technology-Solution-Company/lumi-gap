@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
   updateMany: vi.fn(),
-  env: { GEMINI_API_KEY: "env-gemini", OPENALEX_API_KEY: "env-openalex" as string | undefined },
+  env: { GEMINI_API_KEY: "env-gemini", OPENALEX_API_KEY: "env-openalex" as string | undefined, API_KEY_POOL_STRATEGY: "failover" as "failover" | "spread" },
 }));
 vi.mock("../../../config/env.js", () => ({ env: mocks.env }));
 vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn(), debug: vi.fn(), info: vi.fn(), error: vi.fn() } }));
@@ -11,8 +11,9 @@ vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => 
 // The stored value is the secret itself in these tests.
 vi.mock("../../user-ai/user-ai.crypto.js", () => ({ decryptAiKey: (value: string) => value }));
 
-import { currentApiKey, hasApiKey, refreshApiKeys, resetApiKeyPoolForTests, withApiKey } from "../api-key-pool.js";
-import { classifyGeminiKeyError, classifyOpenAlexKeyResponse } from "../api-key-errors.js";
+import { currentApiKey, hasApiKey, hasKnowledgeEmbeddingKeys, refreshApiKeys, resetApiKeyPoolForTests, withApiKey } from "../api-key-pool.js";
+import type { PlatformApiKeyPurpose } from "@trend/shared-types";
+import { classifyGeminiKeyError, classifyOpenAlexKeyResponse, geminiRateLimitMs } from "../api-key-errors.js";
 import { openAlexFetch } from "../openalex-key-fetch.js";
 
 const row = (id: string, provider: "GEMINI" | "OPENALEX", priority: number, extra: Partial<{ cooldownUntil: Date | null; invalidAt: Date | null }> = {}) => ({
@@ -27,6 +28,7 @@ beforeEach(() => {
   mocks.updateMany.mockReset().mockResolvedValue({ count: 1 });
   mocks.env.GEMINI_API_KEY = "env-gemini";
   mocks.env.OPENALEX_API_KEY = "env-openalex";
+  mocks.env.API_KEY_POOL_STRATEGY = "failover";
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -156,5 +158,128 @@ describe("OpenAlex", () => {
     mocks.findMany.mockResolvedValue([row("a", "OPENALEX", 1)]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Invalid api_key", { status: 401 })));
     expect((await openAlexFetch("https://api.openalex.org/works")).status).toBe(401);
+  });
+});
+
+describe("spread strategy", () => {
+  const perMinute = () => geminiError(429, '{"error":{"message":"Quota exceeded","details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel"}]},{"retryDelay":"20s"}]}}');
+
+  it("takes turns over the ready pool keys", async () => {
+    mocks.env.API_KEY_POOL_STRATEGY = "spread";
+    mocks.findMany.mockResolvedValue([row("a", "GEMINI", 1), row("b", "GEMINI", 2), row("c", "GEMINI", 3)]);
+    await refreshApiKeys(true);
+    expect([1, 2, 3, 4].map(() => currentApiKey("GEMINI")?.id)).toEqual(["a", "b", "c", "a"]);
+  });
+
+  it("moves past a key that hit a per-minute limit without marking it rejected", async () => {
+    mocks.env.API_KEY_POOL_STRATEGY = "spread";
+    mocks.findMany.mockResolvedValue([row("a", "GEMINI", 1), row("b", "GEMINI", 2)]);
+    const seen: string[] = [];
+    const call = vi.fn(async (key: { id: string | null; secret: string }) => {
+      seen.push(key.secret);
+      if (key.secret === "secret-a") throw perMinute();
+      return key.secret;
+    });
+    await expect(withApiKey("GEMINI", call, keyRejected, geminiRateLimitMs)).resolves.toBe("secret-b");
+    expect(seen).toEqual(["secret-a", "secret-b"]);
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+    // "a" rests for the delay Gemini asked for, so the next calls start on "b".
+    expect(currentApiKey("GEMINI")?.id).toBe("b");
+  });
+
+  it("keeps the failover behaviour by default: a per-minute limit is left to the caller", async () => {
+    mocks.findMany.mockResolvedValue([row("a", "GEMINI", 1), row("b", "GEMINI", 2)]);
+    const error = perMinute();
+    const call = vi.fn().mockRejectedValue(error);
+    await expect(withApiKey("GEMINI", call, keyRejected, geminiRateLimitMs)).rejects.toBe(error);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the rest time from a per-minute 429 only", () => {
+    expect(geminiRateLimitMs(perMinute())).toBe(20_000);
+    expect(geminiRateLimitMs(geminiError(429, '{"error":{"details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel"}]}]}}'))).toBeNull();
+    expect(geminiRateLimitMs(geminiError(503, "overloaded"))).toBeNull();
+  });
+});
+
+describe("key purpose", () => {
+  const withPurpose = (id: string, priority: number, purpose: PlatformApiKeyPurpose) => ({ ...row(id, "GEMINI", priority), purpose });
+
+  it("gives extraction and embeddings their own keys, with shared keys as the backup", async () => {
+    mocks.findMany.mockResolvedValue([withPurpose("shared", 1, "ALL"), withPurpose("llm", 5, "GENERATE"), withPurpose("embed", 9, "EMBED")]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("llm");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("embed");
+    expect(currentApiKey("GEMINI")?.id).toBe("shared");
+  });
+
+  it("never sends a call to a key reserved for the other kind", async () => {
+    mocks.findMany.mockResolvedValue([withPurpose("embed", 1, "EMBED")]);
+    mocks.env.GEMINI_API_KEY = "env-gemini";
+    const seen: string[] = [];
+    await withApiKey("GEMINI", async (key) => { seen.push(key.secret); return key.secret; }, keyRejected, undefined, "GENERATE");
+    expect(seen).toEqual(["env-gemini"]);
+  });
+
+  it("prefers dedicated passage keys, then borrows shared keys and finally the env key when they are rejected", async () => {
+    mocks.findMany.mockResolvedValue([
+      withPurpose("passages-first", 1, "KNOWLEDGE_EMBED"),
+      withPurpose("passages-backup", 2, "KNOWLEDGE_EMBED"),
+      { ...withPurpose("passages-cooling", 3, "KNOWLEDGE_EMBED"), cooldownUntil: new Date(Date.now() + 3600_000) },
+      withPurpose("shared", 3, "ALL"),
+      withPurpose("llm", 4, "GENERATE"),
+      withPurpose("corpus", 5, "EMBED"),
+    ]);
+    expect(await hasKnowledgeEmbeddingKeys()).toBe(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("llm");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("corpus");
+    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")?.id).toBe("passages-first");
+
+    const rejected = geminiError(401, "invalid API key");
+    const seen: string[] = [];
+    const result = await withApiKey("GEMINI", async (key) => {
+      seen.push(key.id ?? "env");
+      if (key.id !== null) throw rejected;
+      return "ok";
+    }, keyRejected, undefined, "KNOWLEDGE_EMBED");
+    expect(result).toBe("ok");
+    // Never a key reserved for generation or corpus embeddings.
+    expect(seen).toEqual(["passages-first", "passages-backup", "shared", "env"]);
+  });
+
+  it("borrows the shared key corpus embeddings are not using, and theirs only as a last resort", async () => {
+    mocks.findMany.mockResolvedValue([row("k1", "GEMINI", 1), row("k2", "GEMINI", 2), row("k3", "GEMINI", 3)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("k1");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("k2");
+    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")?.id).toBe("k3");
+
+    mocks.findMany.mockResolvedValue([row("k1", "GEMINI", 1), row("k2", "GEMINI", 2)]);
+    await refreshApiKeys(true);
+    // Only two keys: generation's key before the corpus embedding key.
+    expect(currentApiKey("GEMINI", "KNOWLEDGE_EMBED")?.id).toBe("k1");
+  });
+});
+
+describe("automatic split of shared keys", () => {
+  it("puts extraction and embeddings on different shared keys, borrowing the other half only when needed", async () => {
+    mocks.findMany.mockResolvedValue([row("k1", "GEMINI", 1), row("k2", "GEMINI", 2), row("k3", "GEMINI", 3), row("k4", "GEMINI", 4)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("k1");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("k2");
+
+    mocks.findMany.mockResolvedValue([
+      row("k1", "GEMINI", 1, { invalidAt: new Date() }), row("k2", "GEMINI", 2),
+      row("k3", "GEMINI", 3, { invalidAt: new Date() }), row("k4", "GEMINI", 4),
+    ]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("k2"); // its own half is out, so it borrows
+  });
+
+  it("shares a single key between both kinds", async () => {
+    mocks.findMany.mockResolvedValue([row("only", "GEMINI", 1)]);
+    await refreshApiKeys(true);
+    expect(currentApiKey("GEMINI", "GENERATE")?.id).toBe("only");
+    expect(currentApiKey("GEMINI", "EMBED")?.id).toBe("only");
   });
 });

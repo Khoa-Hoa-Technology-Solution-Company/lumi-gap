@@ -322,7 +322,7 @@ export function DashboardPage() {
                   title="Top Query"
                   value={topQueryLabel}
                   subtitle="Most frequently searched term"
-                  icon={<Sparkles className="w-5 h-5 text-purple-600" />}
+                  icon={<Search className="w-5 h-5 text-purple-600" />}
                 />
               </div>
 

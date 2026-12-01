@@ -1,6 +1,7 @@
 import type { UiLanguageCode } from "@/i18n";
 import { glossaryDocsModule } from "./content/glossary";
 import { introDocsModule } from "./content/intro";
+import { paperScoresDocsModule } from "./content/papers";
 import { referencesDocsModule } from "./content/references";
 import { trendDocsModule } from "./content/trends";
 import { docsUiEn } from "./content/ui/en";
@@ -24,6 +25,7 @@ import type {
 export const DOCS_MODULES: readonly DocsModule[] = [
   introDocsModule,
   trendDocsModule,
+  paperScoresDocsModule,
   glossaryDocsModule,
   referencesDocsModule,
 ] as unknown as readonly DocsModule[];

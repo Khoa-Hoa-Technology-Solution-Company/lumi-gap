@@ -2,7 +2,7 @@ import type { AcademicIdentityLink, AcademicProfile, PublicAcademicProfile } fro
 
 type Profile = AcademicProfile | PublicAcademicProfile;
 export interface VerifiedAcademicScope {
-  kind: "affiliation" | "position";
+  kind: "email" | "affiliation" | "position";
   value: string;
 }
 export interface IdentityAudience { owner?: boolean; authenticated?: boolean }
@@ -56,12 +56,15 @@ export function resolveAcademicIdentity(profile: Profile, audience: IdentityAudi
   const affiliationVerified = Boolean(institution && profile.affiliation.isCurrent === true && profile.affiliation.affiliationVerificationStatus === "VERIFIED");
   const positionVerified = role === "LECTURER" && profile.academicRoleVerificationStatus === "VERIFIED" && profile.verificationStatuses?.position === "VERIFIED";
   const scopes: VerifiedAcademicScope[] = [];
+  const emailInstitution = profile.institutionalEmailVerification;
+  if (emailInstitution?.institutionId && emailInstitution.institutionName.trim()) scopes.push({ kind: "email", value: emailInstitution.institutionName });
   if (affiliationVerified) scopes.push({ kind: "affiliation", value: institution! });
   if (positionVerified) scopes.push({ kind: "position", value: profile.positionTitle?.trim() || "Lecturer" });
   const privacy = "privacy" in profile ? profile.privacy : undefined;
   const orcidAllowed = !privacy || visible(privacy.orcid, audience);
   const orcid = orcidAllowed ? (profile.academicIdentityLinks ?? []).map(link => resolveOrcidIdentity(link, audience)).filter((value): value is OrcidPresentation => Boolean(value)).sort((a,b) => Number(b.authenticated) - Number(a.authenticated))[0] ?? null : null;
-  return { role, roleKey, institution, scopes, affiliationVerified, positionVerified,
+  const orcidStatus = orcid?.authenticated ? orcid.sandbox ? "ORCID_SANDBOX" : "ORCID_AUTHENTICATED" : orcid ? "SELF_DECLARED" : "NOT_SUBMITTED";
+  return { role, roleKey, institution, scopes, affiliationVerified, positionVerified, orcidStatus,
     fptAffiliationVerified: affiliationVerified && profile.affiliation.hostInstitution === true,
     demo: isDemoAcademicProfile(profile.displayName, profile.publicHandle), orcid };
 }

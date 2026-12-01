@@ -61,3 +61,5 @@ export * from "./research-classification.js";
 export * from "./credit-taxonomy.js";
 export * from "./mentor-recommendation.js";
 export * from "./conference.js";
+
+export * from "./manuscript-outline.js";

@@ -49,11 +49,13 @@ import { apiKeyRouter } from "../modules/api-keys/api-key.routes.js";
 import { githubRouter } from "../modules/github/github.routes.js";
 import { personalizationRouter } from "../modules/personalization/personalization.routes.js";
 import { conferenceRouter } from "../modules/conferences/conference.routes.js";
+import filesRouter from "../modules/files/files.routes.js";
 
 export const apiRouter: Router = Router();
 apiRouter.use("/projects/:projectId/manuscripts", manuscriptRouter);
 
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/files", filesRouter);
 apiRouter.use("/user-ai", userAiRouter);
 apiRouter.use("/integrations/github", githubRouter);
 apiRouter.use("/home", homeRouter);

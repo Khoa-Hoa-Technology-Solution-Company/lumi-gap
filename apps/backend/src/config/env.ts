@@ -63,6 +63,7 @@ export const EnvSchema = z.object({
   R2_ACCESS_KEY_ID: optionalEnvString,
   R2_SECRET_ACCESS_KEY: optionalEnvString,
   R2_BUCKET: optionalEnvString,
+  R2_PUBLIC_URL: optionalEnvUrl,
   R2_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   CLOUDINARY_CLOUD_NAME: optionalEnvString,
   CLOUDINARY_API_KEY: optionalEnvString,
@@ -142,6 +143,12 @@ export const EnvSchema = z.object({
   ),
 
   GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+  // Admin → API Keys pool: "failover" uses the top-priority ready key and keeps the rest as backups; "spread" takes
+  // turns over the ready keys and moves past a key that hit a per-minute limit. Use "spread" only with keys from
+  // projects that have billing: spreading one workload over free-tier projects to get more quota breaks the terms.
+  API_KEY_POOL_STRATEGY: z.enum(["failover", "spread"]).default("failover"),
+  // Parallel embedding requests per worker process (each request is one text). Raise it with more paid keys.
+  GEMINI_EMBED_CONCURRENCY: z.coerce.number().int().min(1).max(128).default(3),
   GEMINI_BASE_URL: z.string().url().default("https://generativelanguage.googleapis.com"),
   AI_CONNECTION_ENCRYPTION_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().min(32).optional()),
   AI_ALLOWED_BASE_URLS: z.string().default(""),
@@ -230,6 +237,10 @@ export const EnvSchema = z.object({
   EMBED_CRON: z.string().default("0 3 * * *"),
   EMBED_BATCH_SIZE: z.coerce.number().int().positive().default(100),
   EMBED_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(3000),
+  // A run that used its whole paper budget queues the next one at once, and a run that failed for good is retried
+  // after EMBED_RETRY_MINUTES, so the backlog drains without waiting for the daily EMBED_CRON or a manual trigger.
+  EMBED_CONTINUOUS: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
+  EMBED_RETRY_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 
   // F2 — structured paper knowledge extraction. Runs offline in a worker so
   // user-facing search/chat/report requests never wait on one-call-per-paper LLM work.
@@ -237,9 +248,11 @@ export const EnvSchema = z.object({
   // so the backlog drains until it is empty or the Gemini quota is used up. PAPER_ANALYSIS_CONCURRENCY papers are
   // indexed at once (per-minute 429s are retried with the provider's delay).
   PAPER_ANALYSIS_CRON: z.string().default("0 * * * *"),
-  PAPER_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
+  PAPER_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(25),
   PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: z.coerce.number().int().positive().default(300),
-  PAPER_ANALYSIS_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+  PAPER_ANALYSIS_CONCURRENCY: z.coerce.number().int().min(1).max(128).default(4),
+  // BullMQ jobs the paper-analysis worker runs at once: a user's "index this paper" job runs beside the backlog run.
+  PAPER_ANALYSIS_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
   // A backlog run stops starting new papers after this many minutes and queues the next run, so one long run never
   // holds the worker for hours (a full open-access PDF can need dozens of LLM calls).
   PAPER_ANALYSIS_MAX_RUN_MINUTES: z.coerce.number().int().min(1).max(240).default(20),
@@ -366,6 +379,14 @@ export const EnvSchema = z.object({
   TAG_EMBEDDING_MIN_SEED: z.coerce.number().int().min(1).default(10),
   TAG_EMBEDDING_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.82),
   TAG_EMBEDDING_MAX_PAPERS: z.coerce.number().int().min(1).default(300),
+
+  // Suggested tags (tagging worker, after each nightly run and on demand). Candidates are taxonomy topics, subfields and
+  // keywords inside the OpenAlex fields listed in TAG_SUGGEST_FIELD_IDS (comma-separated short ids; 17 = Computer
+  // Science) with at least TAG_SUGGEST_MIN_PAPERS active papers. At most TAG_SUGGEST_MAX stay pending at once.
+  TAG_SUGGEST_FIELD_IDS: z.string().trim().regex(/^\d+(\s*,\s*\d+)*$/, "Comma-separated OpenAlex field ids, e.g. 17").default("17")
+    .transform((value) => [...new Set(value.split(",").map((id) => id.trim()))]),
+  TAG_SUGGEST_MIN_PAPERS: z.coerce.number().int().min(1).default(30),
+  TAG_SUGGEST_MAX: z.coerce.number().int().min(1).max(200).default(20),
 
   // Daily topic watches (sync worker, on SYNC_CRON). One run imports at most TOPIC_WATCH_DAILY_MAX_PAPERS new papers
   // (never more than EMBED_MAX_PAPERS_PER_RUN, or the embedding backlog would only grow) and reads at most

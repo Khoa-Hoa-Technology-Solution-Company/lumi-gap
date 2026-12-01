@@ -45,7 +45,7 @@ it('renders external academic metadata as text, with no academic quality percent
   await act(async()=>root.render(<ApplicantEvidence evidence={{...evidence,publications:[{title:'<img src=x onerror=alert(1)>',source:'MANUAL',matchedTerms:['Computer vision'],attribution:'SELF_DECLARED'}]} as any}/>));
   expect(host.querySelector('img')).toBeNull();expect(host.textContent).toContain('<img src=x');expect(host.textContent).toContain('Authorship self-declared');expect(host.textContent).not.toContain('%');
 });
-it('submits an application without choosing a role; the owner assigns primary/secondary after selection',async()=>{
+it('submits an application without choosing a role and leaves activation to explicit consent',async()=>{
   const project:MentorProjectPreview={id:'project',title:'Research project',summary:'Approved research preview',stage:'PLANNING',discovery:'SEEKING_MENTOR',expertise:[],researchAreas:[],mentoringNeeds:'Weekly feedback',availableRoles:['SECONDARY']};
   api.apply.mockResolvedValue({id:'new-application'});
   await act(async()=>root.render(<QueryClientProvider client={client}><MentorshipApplicationDialog project={project} onClose={vi.fn()}/></QueryClientProvider>));

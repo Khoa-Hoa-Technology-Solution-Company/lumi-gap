@@ -1,8 +1,8 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { 
-  Sparkles, 
-  AlertCircle, 
-  Zap, 
+import {
+  Lightbulb,
+  AlertCircle,
+  Zap,
   ExternalLink,
   X,
   TrendingUp,
@@ -90,13 +90,13 @@ export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researc
       <DialogPrimitive.Portal>
         {/* Backdrop blur overlay */}
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-        
+
         {/* Right side slide-over drawer content */}
         <DialogPrimitive.Content className="fixed right-0 top-0 z-50 h-full w-full max-w-xl lg:max-w-2xl border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1c1f26] p-0 shadow-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right flex flex-col focus:outline-none">
-          
+
           {/* Scrollable Container */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            
+
             {/* Header section */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -114,7 +114,7 @@ export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researc
 
               <div className="space-y-2.5">
                 <DialogPrimitive.Title className="text-lg md:text-xl font-bold leading-tight text-slate-900 dark:text-white flex items-start gap-2">
-                  <Sparkles className="w-5 h-5 text-cyan-500 shrink-0 mt-1" />
+                  <Lightbulb className="w-5 h-5 text-cyan-500 shrink-0 mt-1" />
                   <span>{gap.title}</span>
                 </DialogPrimitive.Title>
                 <DialogPrimitive.Description className="sr-only">
@@ -123,11 +123,11 @@ export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researc
 
                 <div className="pt-1.5 pb-2.5 border-b border-slate-100 dark:border-slate-800/60">
                   {gap.analysisMode === "DRAFT" && <Badge variant="outline">Nháp · kết quả sơ bộ</Badge>}
-                  <GapOrigin 
-                    source={gap.source} 
-                    sourceReportId={gap.sourceReportId} 
-                    topic={gap.topic} 
-                    analysisId={gap.analysisId} 
+                  <GapOrigin
+                    source={gap.source}
+                    sourceReportId={gap.sourceReportId}
+                    topic={gap.topic}
+                    analysisId={gap.analysisId}
                   />
                 </div>
 
@@ -326,7 +326,7 @@ export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researc
                   {gap.evidencePapers.map((paper, index) => {
                     const isDirectSupport = supportingPaperIds.has(paper.id);
                     return (
-                    <div 
+                    <div
                       key={paper.id}
                       className="p-3.5 rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 bg-[hsl(var(--content-bg))] hover:border-cyan-400/40 dark:hover:border-cyan-900/40 transition-all space-y-1.5 shadow-glass"
                     >
@@ -480,11 +480,11 @@ export function GapDetailDrawer({ gap, isOpen, onClose, onDraftProposal, researc
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 {t("Next research directions")}
               </h3>
-              <GapDirectionsPanel 
-                gapId={gap.id} 
+              <GapDirectionsPanel
+                gapId={gap.id}
                 supportingPapers={gap.supportingPapers}
-                variant="flat" 
-                autoFetch={true} 
+                variant="flat"
+                autoFetch={true}
               />
             </div>
 

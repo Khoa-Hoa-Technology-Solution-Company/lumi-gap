@@ -5,8 +5,8 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { aiModel, personalAiRuntime, resolveAiConnection } from "../user-ai/user-ai.runtime.js";
 import { refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
 import { personalGenerate, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
-import { withApiKey } from "../api-keys/api-key-pool.js";
-import { classifyGeminiKeyError } from "../api-keys/api-key-errors.js";
+import { apiKeyPoolSpreads, msUntilApiKeyReady, withApiKey, type ApiKeyPurpose, type EmbeddingKeyPurpose } from "../api-keys/api-key-pool.js";
+import { classifyGeminiKeyError, geminiRateLimitMs } from "../api-keys/api-key-errors.js";
 
 /**
  * Thin singleton wrapper around the Google GenAI SDK.
@@ -32,8 +32,8 @@ function clientFor(apiKey: string): GoogleGenAI {
 }
 
 /** Runs a Gemini SDK call with the platform key pool, rotating to the next key when Gemini rejects one. */
-export function withGeminiKey<T>(call: (client: GoogleGenAI) => Promise<T>): Promise<T> {
-  return withApiKey("GEMINI", (key) => call(clientFor(key.secret)), classifyGeminiKeyError);
+export function withGeminiKey<T>(call: (client: GoogleGenAI) => Promise<T>, purpose: ApiKeyPurpose = "GENERATE"): Promise<T> {
+  return withApiKey("GEMINI", (key) => call(clientFor(key.secret)), classifyGeminiKeyError, geminiRateLimitMs, purpose);
 }
 
 type GeminiModels = GoogleGenAI["models"];
@@ -41,7 +41,8 @@ type GeminiModels = GoogleGenAI["models"];
 const client = {
   models: {
     generateContent: (params: Parameters<GeminiModels["generateContent"]>[0]) => withGeminiKey((c) => c.models.generateContent(params)),
-    embedContent: (params: Parameters<GeminiModels["embedContent"]>[0]) => withGeminiKey((c) => c.models.embedContent(params)),
+    embedContent: (params: Parameters<GeminiModels["embedContent"]>[0], purpose: EmbeddingKeyPurpose = "EMBED") =>
+      withGeminiKey((c) => c.models.embedContent(params), purpose),
   },
 };
 
@@ -71,6 +72,17 @@ export class LlmQuotaError extends AppError {
   constructor(message: string) {
     super(429, "LLM_QUOTA_EXHAUSTED", message);
     this.name = "LlmQuotaError";
+  }
+}
+
+/**
+ * Every Gemini key (pool and env) was rejected as expired or invalid: a server configuration problem that fails every
+ * call the same way until an admin fixes the keys. Batch workers stop on it instead of failing item after item.
+ */
+export class LlmKeysUnavailableError extends AppError {
+  constructor(message = "AI service is unavailable (every Gemini API key is expired or invalid). Check Admin → API Keys or GEMINI_API_KEY.") {
+    super(503, "SERVICE_UNAVAILABLE", message);
+    this.name = "LlmKeysUnavailableError";
   }
 }
 
@@ -116,6 +128,8 @@ function generationRetryDelay(error: unknown, attempt: number): number | undefin
       const retrySeconds = Number.parseFloat(details.find((detail) => detail.retryDelay)?.retryDelay ?? "");
       if (!Number.isFinite(retrySeconds)) return undefined;
       const delay = Math.ceil(retrySeconds * 1000) + 1000;
+      // A spread key pool already moved past every resting key: wait only until the first is ready again.
+      if (apiKeyPoolSpreads() && !personalAiRuntime()) return Math.max(1000, Math.min(delay, msUntilApiKeyReady("GEMINI", "GENERATE") + 500));
       return delay <= 60000 ? Math.max(backoff, delay) : undefined;
     }
   } catch { /* Older provider errors may contain only a message. */ }
@@ -317,10 +331,12 @@ export { client as geminiClient };
 
 /**
  * Checks one key outside the pool (Admin → API Keys → Test): an embedding with GEMINI_EMBEDDING_MODEL and a one-token
- * generation with GEMINI_MODEL_FAST, the two capabilities the platform depends on. Throws the provider error.
+ * generation with GEMINI_MODEL_FAST. Dedicated Knowledge embeddings keys only need the embedding probe.
  */
-export async function probeGeminiKey(apiKey: string): Promise<void> {
+export async function probeGeminiKey(apiKey: string, embeddingOnly = false): Promise<void> {
   const probe = new GoogleGenAI({ apiKey, httpOptions: { baseUrl: env.GEMINI_BASE_URL, timeout: 20_000 } });
   await probe.models.embedContent({ model: env.GEMINI_EMBEDDING_MODEL, contents: "ping", config: { outputDimensionality: env.GEMINI_EMBEDDING_DIMENSIONS } });
-  await probe.models.generateContent({ model: env.GEMINI_MODEL_FAST, contents: "ping", config: { maxOutputTokens: 1 } });
+  if (!embeddingOnly) {
+    await probe.models.generateContent({ model: env.GEMINI_MODEL_FAST, contents: "ping", config: { maxOutputTokens: 1 } });
+  }
 }

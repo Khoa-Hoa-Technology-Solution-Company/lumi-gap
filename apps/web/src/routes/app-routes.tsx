@@ -15,6 +15,7 @@ const AuthLayout = lazy(() => import("@/layouts/AuthLayout").then((m) => ({ defa
 const LoginPage = lazy(() => import("@/pages/login").then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import("@/pages/register").then((m) => ({ default: m.RegisterPage })));
 const OAuthCallbackPage = lazy(() => import("@/pages/oauth-callback").then((m) => ({ default: m.OAuthCallbackPage })));
+const AdminOrcidRecoveryPage = lazy(() => import("@/pages/admin/orcid-recovery").then(m => ({ default: m.AdminOrcidRecoveryPage })));
 const OrcidCallbackPage = lazy(() => import("@/pages/orcid-callback").then(m => ({ default: m.OrcidCallbackPage })));
 const GithubCallbackPage = lazy(() => import("@/pages/github-callback").then(m => ({ default: m.GithubCallbackPage })));
 const VerifyEmailPage = lazy(() => import("@/pages/verify-email").then((m) => ({ default: m.VerifyEmailPage })));
@@ -135,6 +136,7 @@ export function AppRoutes() {
             <Route path="users" element={<AdminUsersPage />} />
             <Route path="profiles" element={<Navigate to="/admin/users" replace />} />
             <Route path="academic-verifications" element={<AdminAcademicVerificationsPage />} />
+            <Route path="orcid-recovery" element={<AdminOrcidRecoveryPage />} />
             <Route path="papers" element={<AdminPapersPage />} />
             <Route path="papers/new" element={<SubmitPaperPage />} />
             <Route path="taxonomy" element={<AdminTaxonomyPage />} />

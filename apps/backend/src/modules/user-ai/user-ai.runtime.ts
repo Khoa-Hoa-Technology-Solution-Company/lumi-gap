@@ -36,6 +36,11 @@ export function resolveAiConnection(model: string): PersonalAiRuntime | null {
   if (!platform) return null;
   return { id: platform.id, userId: "platform", provider: platform.provider, baseUrl: platform.baseUrl, model, get apiKey() { return platform.apiKey; }, cacheNamespace: platform.cacheNamespace };
 }
+/**
+ * Runs `operation` with `runtime` as its connection, the way a personal connection is applied: every generation call
+ * inside goes to it. Embeddings never do (they always use the Gemini key pool).
+ */
+export function withAiRuntime<T>(runtime: PersonalAiRuntime, operation: () => T): T { return context.run(runtime, operation); }
 /** Runs `operation` on the platform AI key and cache namespace, ignoring any personal connection bound to the request. */
 export function withPlatformAi<T>(operation: () => T): T { return context.run(null, operation); }
 export function aiCacheNamespace() { return personalAiRuntime()?.cacheNamespace ?? platformAiRuntime()?.cacheNamespace ?? "platform"; }

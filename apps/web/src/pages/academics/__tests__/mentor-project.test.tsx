@@ -38,7 +38,8 @@ it("loads only the selected project's granted resources inside the mentor worksp
   await mountEmbedded();
   expect(mocks.workspace).toHaveBeenCalledWith("project", 1);
   expect(host.textContent).toContain("Tóm tắt được duyệt");
-  expect(host.querySelector('a[href="/mentor-workspace?view=projects"]')).not.toBeNull();
+  expect(host.querySelector('.mentor-project-context h1')?.textContent).toBe("Nhóm nghiên cứu");
+  expect(host.querySelector('.project-content-tabs')).not.toBeNull();
   expect(host.querySelector('main')).toBeNull();
   mocks.workspace.mockRejectedValue({ isAxiosError: true, response: { status: 403 } });
   await act(async () => { await client.invalidateQueries({ queryKey: ["mentor-access", "mentor", "project", "workspace"] }); }); await tick();
@@ -47,7 +48,7 @@ it("loads only the selected project's granted resources inside the mentor worksp
 });
 
 it("renders only approved section text with no source, exports or team navigation", async () => {
-  await mount(); expect(host.querySelector("h2")?.textContent).toBe("Nhóm nghiên cứu"); expect(host.textContent).toContain("Tóm tắt được duyệt"); expect(mocks.resource).not.toHaveBeenCalled();
+  await mount(); expect(host.querySelector("h1")?.textContent).toBe("Nhóm nghiên cứu"); expect(host.textContent).toContain("Tóm tắt được duyệt"); expect(mocks.resource).not.toHaveBeenCalled();
   const summary = [...host.querySelectorAll("summary")].find(s => s.textContent?.includes("Tóm tắt được duyệt"))!;
   await act(async () => { const detail = summary.parentElement as HTMLDetailsElement; detail.open = true; detail.dispatchEvent(new Event("toggle")); }); await tick(); await tick();
   expect(mocks.resource).toHaveBeenCalledWith("project", "access", "abstract"); expect(host.textContent).toContain("Nội dung đã được duyệt"); expect(host.querySelector("script")).toBeNull();
@@ -89,6 +90,7 @@ it("hides cached resources and comments after an access-denied refetch", async (
 it("requires explicit reading confirmation before accepting a contribution agreement", async () => {
   const agreement: MentorAgreement = { id: "agreement", proposedById: "owner", creditRoles: ["SUPERVISION"], acknowledgement: "Cảm ơn góp ý thiết kế nghiên cứu", note: "", status: "PROPOSED", respondedById: null, createdAt: "2026-10-28T08:00:00Z" };
   mocks.agreements.mockResolvedValue({ ...emptyPage, total: 1, items: [agreement] }); await mount();
+  await vi.waitFor(() => expect(button("Chấp nhận thỏa thuận")).toBeDefined());
   expect(button("Chấp nhận thỏa thuận").disabled).toBe(true); const consentLabel = [...host.querySelectorAll("label")].find(l => l.textContent?.startsWith("Tôi đã đọc"))!; const checkbox = consentLabel.querySelector<HTMLInputElement>("input")!;
   await act(async () => checkbox.click()); await click("Chấp nhận thỏa thuận"); expect(mocks.respond).toHaveBeenCalledWith("project", "access", "agreement", "ACCEPTED");
 });
@@ -100,7 +102,7 @@ it("keeps completed projects readable and disables new collaboration", async () 
   mocks.workspace.mockResolvedValue({ ...base, readOnly: true }); await mount(); expect(host.textContent).toContain("Tóm tắt được duyệt"); expect(button("Gửi phản hồi")).toBeUndefined(); expect(button("Đề xuất thỏa thuận")).toBeUndefined();
 });
 it("paginates mentor feedback independently", async () => {
-  mocks.feedback.mockResolvedValue({ ...emptyPage, total: 21, hasNext: true }); await mount(); await click("Trang sau"); expect(mocks.feedback).toHaveBeenLastCalledWith("project", "access", 2);
+  mocks.feedback.mockResolvedValue({ ...emptyPage, total: 21, hasNext: true }); await mount(); await vi.waitFor(() => expect(button("Trang sau")).toBeDefined()); await click("Trang sau"); expect(mocks.feedback).toHaveBeenLastCalledWith("project", "access", 2);
 });
 it("keeps the owner resource view simple and removes the technical permission editor", async () => {
   mocks.actorId = "owner"; mocks.workspace.mockResolvedValue({ ...structuredClone(base), viewerId: "owner", canManage: true }); await mount();

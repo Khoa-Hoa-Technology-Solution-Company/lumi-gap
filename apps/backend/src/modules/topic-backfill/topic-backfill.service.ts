@@ -7,7 +7,7 @@ import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import {
-  embeddingQueue, hasLiveJob, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue, topicBackfillQueue,
+  embeddingQueue, EMBEDDING_BACKLOG_JOB, hasLiveJob, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue, topicBackfillQueue,
 } from "../../infrastructure/queue.js";
 import { fetchOpenAlexPage, OPENALEX_MAX_PER_PAGE } from "../api-sync/providers/openalex.client.js";
 import { ingestOpenAlexWorks } from "../api-sync/sync.service.js";
@@ -163,7 +163,7 @@ export async function runImportFollowUps(context: Record<string, unknown>, tagId
   };
   // Search results show tag counts from these columns, which an import leaves stale.
   await step("refreshCounts", () => taxonomyBackfillService.refreshCounts());
-  await step("embeddings", () => embeddingQueue.add("manual-embedding", {}));
+  await step("embeddings", () => embeddingQueue.add("manual-embedding", {}, EMBEDDING_BACKLOG_JOB));
   await step("paper-analysis", () => paperAnalysisQueue.add("synced-paper-knowledge", {}, PAPER_ANALYSIS_BACKLOG_JOB));
   await step("retag", () => (tagId ? tagAssignmentService.enqueueApplyTag(tagId) : tagAssignmentService.enqueueApplyAll()));
 }

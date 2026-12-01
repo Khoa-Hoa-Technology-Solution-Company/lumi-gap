@@ -9,6 +9,7 @@ import { startWorkerHeartbeat } from "../infrastructure/worker-heartbeat.js";
 import {
   APPLY_ALL_TAGS_JOB, APPLY_TAG_JOB, tagAssignmentService, type ApplyTagJobData,
 } from "../modules/tags/tag-assignment.service.js";
+import { SUGGEST_TAGS_JOB, tagSuggestionService } from "../modules/tags/tag-suggestion.service.js";
 import { SYNC_TAXONOMY_JOB, taxonomyRefreshService } from "../modules/taxonomy/taxonomy-refresh.service.js";
 import { RECOMPUTE_FORUM_TOPICS_JOB, recomputeAllPostTopics, requeueIfVersionAdvanced, runVersionedRecompute } from "../modules/personalization/personalization-topics.service.js";
 
@@ -22,7 +23,8 @@ const CRON_JOB_ID = "apply-all-tags-cron";
  * Run with: pnpm --filter backend worker:tagging
  *
  * Consumes the "tagging" queue: `apply-tag` recomputes one tag, `apply-all-tags` every tag, `recompute-forum-topics`
- * refreshes the stored topic keys of forum posts (personalized "For you").
+ * refreshes the stored topic keys of forum posts (personalized "For you"), `suggest-tags` rebuilds the suggested-tags queue
+ * (also run after every `apply-all-tags`).
  * Also registers a daily cron (TAGGING_CRON) so papers synced since the last run get tagged.
  */
 async function registerCron() {
@@ -72,12 +74,23 @@ async function main() {
         } catch (error) {
           logger.error({ jobId: job.id, error }, "forum topic recompute failed after tag run");
         }
+        // Coverage just changed: refresh the suggested-tags queue against it.
+        try {
+          logger.info({ jobId: job.id, ...(await tagSuggestionService.generate()) }, "tag suggestions refreshed");
+        } catch (error) {
+          logger.error({ jobId: job.id, error }, "tag suggestion run failed after tag run");
+        }
         return { tags: results.length, failures };
       }
       if (job.name === RECOMPUTE_FORUM_TOPICS_JOB) {
         const outcome = await runVersionedRecompute();
         logger.info({ jobId: job.id, passes: outcome.passes, capped: outcome.capped, ...outcome.result }, "forum topics recomputed");
         return { settledVersion: outcome.settledVersion, capped: outcome.capped, passes: outcome.passes };
+      }
+      if (job.name === SUGGEST_TAGS_JOB) {
+        const result = await tagSuggestionService.generate();
+        logger.info({ jobId: job.id, ...result }, "tag suggestions refreshed");
+        return result;
       }
       if (job.name === SYNC_TAXONOMY_JOB) {
         const result = await taxonomyRefreshService.run();
