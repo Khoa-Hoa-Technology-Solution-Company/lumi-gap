@@ -203,10 +203,14 @@ export function poolFor(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): Pool
   ];
 }
 
-/** Enabled dedicated keys opt in to isolation, even when those keys are cooling down or invalid. */
+/**
+ * A dedicated passage key can serve a call now. Rejected or resting dedicated keys do not count, so passages then use
+ * the platform embedding connection (when one is active) instead of failing on dead keys.
+ */
 export async function hasKnowledgeEmbeddingKeys(): Promise<boolean> {
   await refreshApiKeys();
-  return snapshot?.entries.GEMINI.some((entry) => entry.purpose === "KNOWLEDGE_EMBED") ?? false;
+  const now = Date.now();
+  return snapshot?.entries.GEMINI.some((entry) => entry.purpose === "KNOWLEDGE_EMBED" && usable(entry, now)) ?? false;
 }
 
 const cursorKey = (provider: ApiKeyProvider, purpose: ApiKeyPurpose | undefined, group: number) => `${provider}:${purpose ?? "ANY"}:${group}`;

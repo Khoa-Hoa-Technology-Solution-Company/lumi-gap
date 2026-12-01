@@ -6,8 +6,9 @@ import { CachingEmbeddingProvider } from "./caching-embedding.provider.js";
 import { OpenAiEmbeddingProvider, type EmbeddingEndpoint } from "./openai-embedding.provider.js";
 
 /**
- * Use the dedicated Gemini pool for paper passages when configured. Otherwise use the platform embedding
- * connection or the shared Gemini pool. All routes use the same embedding space.
+ * Paper passages: a usable dedicated Gemini key first, then the platform embedding connection, then the shared Gemini
+ * pool. Other embeddings: the platform embedding connection, else the shared Gemini pool. All routes use the same
+ * embedding space.
  */
 class RoutingEmbeddingProvider implements EmbeddingProvider {
   private readonly gemini = new GeminiEmbeddingProvider();
