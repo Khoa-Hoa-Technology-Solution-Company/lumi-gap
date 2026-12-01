@@ -23,6 +23,7 @@ describe.skipIf(!report5Enabled).sequential("Report 5 v2 added API cases", () =>
     await h.db.user.update({ where: { id: u.id }, data: { academicProfileType: "lecturer", institution: "R5 University" } });
     await h.db.academicProfile.update({ where: { userId: u.id }, data: { positionTitle: "Lecturer", positionCategory: "LECTURER", positionStatus: "NOT_SUBMITTED", roleVerificationStatus: "SELF_DECLARED", institutionalEmail: `staff-${label}-${marker}@${domain}` } });
     await h.db.affiliation.create({ data: { userId: u.id, institutionId, institutionName: "R5 University", isPrimary: true, isCurrent: true, positionTitle: "Lecturer", positionCategory: "LECTURER" } });
+    await h.proveMailbox(u);
     return u;
   }
   const requestInput = () => VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "INSTITUTIONAL_PROFILE", primarySourceType: "OFFICIAL_FACULTY_PROFILE", reference: `https://staff.${domain}/people/${randomUUID().slice(0, 8)}` });
