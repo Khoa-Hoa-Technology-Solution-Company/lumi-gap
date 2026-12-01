@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/profile/presentation/account_editors.dart';
 import 'package:flutter_mobile/features/profile/presentation/lecturer_verification_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Limits of the backend `UpdateProfileSchema` (auth.schema.ts).
 const int institutionMaxLength = 120;
@@ -49,7 +51,7 @@ class AccountScreen extends ConsumerWidget {
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen)),
         );
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Account'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
@@ -58,18 +60,18 @@ class AccountScreen extends ConsumerWidget {
           LumiRowGroup(
             children: [
               LumiListRow(
-                icon: Icons.mail_outline,
+                icon: LucideIcons.mail,
                 title: context.t('Email'),
                 subtitle: user.email,
               ),
               LumiListRow(
-                icon: Icons.school_outlined,
+                icon: LucideIcons.graduationCap,
                 title: context.t('University / institution'),
                 subtitle: institution.isEmpty ? context.t('Not set') : institution,
                 onTap: () => open(const AccountInstitutionScreen()),
               ),
               LumiListRow(
-                icon: Icons.interests_outlined,
+                icon: LucideIcons.tags,
                 title: context.t('Research interests'),
                 subtitle: interests.isEmpty
                     ? context.t('No interests yet. They shape your suggestions.')
@@ -83,7 +85,7 @@ class AccountScreen extends ConsumerWidget {
           LumiRowGroup(
             children: [
               LumiListRow(
-                icon: Icons.lock_outline,
+                icon: LucideIcons.lock,
                 title: user.hasPasswordLogin
                     ? context.t('Change password')
                     : context.t('Set password'),

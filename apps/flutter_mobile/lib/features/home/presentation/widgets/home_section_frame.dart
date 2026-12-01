@@ -3,6 +3,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Section title with an optional "View all" text button (48dp tall) and an
 /// optional caption under the title.
@@ -85,7 +86,7 @@ class HomeEmptyCard extends StatelessWidget {
   const HomeEmptyCard({
     required this.text,
     super.key,
-    this.icon = Icons.inbox_outlined,
+    this.icon = LucideIcons.inbox,
     this.actionLabel,
     this.onAction,
   });

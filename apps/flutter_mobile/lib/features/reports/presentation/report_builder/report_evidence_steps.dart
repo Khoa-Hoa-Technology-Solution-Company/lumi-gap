@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "2024 · 12 cites": a missing year is left out, never "N/A".
 String _paperFacts(BuildContext context, ReportEvidencePaper p) => [
@@ -33,7 +34,7 @@ class _Note extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, size: 18, color: context.lumi.primary),
+            Icon(LucideIcons.info, size: 18, color: context.lumi.primary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -93,7 +94,7 @@ class _PaperRow extends StatelessWidget {
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.open_in_new, size: 18),
+          icon: const Icon(LucideIcons.arrowUpRight, size: 18),
           color: lumi.primary,
           tooltip: context.t('Open paper detail'),
           onPressed: () => unawaited(context.push('/paper/${paper.id}')),

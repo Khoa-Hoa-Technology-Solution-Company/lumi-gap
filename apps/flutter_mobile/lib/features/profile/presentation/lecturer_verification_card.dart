@@ -10,6 +10,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/profile/data/lecturer_verification_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Lecturer position check, worded as on the web status page. Only for
 /// someone with a lecturer claim; evidence is submitted on the web.
@@ -43,7 +44,7 @@ class LecturerVerificationCard extends ConsumerWidget {
               children: [
                 LumiChip(
                   label: context.t(title),
-                  icon: verified ? Icons.verified_outlined : Icons.pending_outlined,
+                  icon: verified ? LucideIcons.badgeCheck : LucideIcons.clock,
                   tone: switch (verification.status) {
                     'VERIFIED' => LumiChipTone.success,
                     'REJECTED' || 'EXPIRED' || 'INVALIDATED' => LumiChipTone.error,
@@ -61,7 +62,7 @@ class LecturerVerificationCard extends ConsumerWidget {
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => unawaited(openWebPage(context, ref, lecturerVerificationWebPath)),
-                    icon: const Icon(Icons.open_in_new, size: 18),
+                    icon: const Icon(LucideIcons.arrowUpRight, size: 18),
                     label: Text(context.t('Continue on the web')),
                   ),
                 ],

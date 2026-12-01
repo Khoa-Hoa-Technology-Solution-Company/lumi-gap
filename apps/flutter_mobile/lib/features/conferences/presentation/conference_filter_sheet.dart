@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/features/conferences/data/conferences_api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Opens the filters of the web `ConferenceFilters` on a copy of [initial].
 /// Null when closed without "Apply": nothing changes then.
@@ -70,6 +71,7 @@ class _ConferenceFilterSheetState extends State<_ConferenceFilterSheet> {
     required List<(T, String)> items,
     required ValueChanged<T> onChanged,
   }) => DropdownButtonFormField<T>(
+    icon: const Icon(LucideIcons.chevronDown, size: 20),
     key: ValueKey('$label-$_resets'),
     initialValue: value,
     isExpanded: true,

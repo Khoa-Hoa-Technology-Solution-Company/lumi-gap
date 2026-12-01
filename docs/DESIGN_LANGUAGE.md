@@ -327,7 +327,7 @@ Mobile client là Flutter (`apps/flutter_mobile`, Dart); app React Native/Expo c
 - Team test trên Android (emulator hoặc thiết bị thật); khung thiết kế Pixel 6 (412×892dp). Code Flutter vẫn đa nền tảng.
 - Touch target tối thiểu 48dp (Material 3).
 - Giữ các nguyên tắc chung: skeleton thay spinner cho danh sách, không truyền đạt thông tin chỉ bằng màu, hỗ trợ light và dark, chịu được cỡ chữ hệ thống 1,3 ở bề rộng 320dp.
-- Không dùng icon gợi "AI" (lấp lánh, đũa phép); dùng Material Symbols trung tính.
+- Icon là **Lucide** (`lucide_icons_flutter`, cùng bộ `lucide-react` của web), gọi qua `LucideIcons.*`. Chỗ duy nhất Lucide không có (sao đánh giá tô đầy) nằm trong `LumiIcons` (`lib/core/widgets/lumi/lumi_icons.dart`) kèm lý do. Không dùng icon gợi "AI" (lấp lánh, đũa phép, robot, bộ não, tia sét).
 
 ### 11.1. Token màu mobile
 
@@ -335,17 +335,17 @@ Nguồn: `lib/core/theme/app_colors.dart` (hằng số), `lib/core/theme/lumi_co
 
 | Token (`context.lumi`) | Ý nghĩa | Sáng | Tối |
 |---|---|---|---|
-| `background` | Nền trang | `#F8FAFC` | `#020817` |
+| `background` | Nền trang | `#F5F7FB` | `#020817` |
 | `surface` | Card, sheet, thanh tab | `#FFFFFF` | `#0F172A` |
 | `surfaceMuted` | Chip, nền phụ, hàng xen kẽ | `#F1F5F9` | `#1E293B` |
 | `line` | Viền, divider | `#E2E8F0` | `#1E293B` |
 | `foreground` | Chữ chính | `#0F172A` | `#F1F5F9` |
 | `foregroundSecondary` | Chữ phụ đậm (mô tả) | `#475569` | `#CBD5E1` |
-| `muted` | Chữ mờ (metadata, thời gian) | `#64748B` | `#94A3B8` |
+| `muted` | Chữ mờ (metadata, thời gian) | `#5F6F85` | `#94A3B8` |
 | `primary` | Nút chính, link, tab đang chọn | `#2563EB` | `#60A5FA` |
 | `primaryPressed` | Trạng thái nhấn | `#1D4ED8` | `#93C5FD` |
 | `onPrimary` | Chữ trên nền `primary` | `#FFFFFF` | `#020817` |
-| `primarySoft` | Nền nhạt của chip và badge chính | `#EFF6FF` | `#172554` |
+| `primarySoft` | Nền nhạt của chip và badge chính | `#EFF4FF` | `#172554` |
 | `error` / `onError` | Lỗi / chữ trên nền lỗi | `#DC2626` / `#FFFFFF` | `#F87171` / `#020817` |
 | `success` | Thành công | `#15803D` | `#4ADE80` |
 | `warning` | Cảnh báo | `#B45309` | `#FBBF24` |
@@ -353,15 +353,15 @@ Nguồn: `lib/core/theme/app_colors.dart` (hằng số), `lib/core/theme/lumi_co
 
 Quy tắc đi kèm:
 
-- **Cặp màu bị cấm:** không đặt chữ `muted` lên nền `surfaceMuted`. Ở chế độ sáng cặp này chỉ khoảng 4,3:1 (dưới 4,5:1). Trên `surfaceMuted` dùng `foregroundSecondary` hoặc `foreground`. Tương tự, chữ và spinner của nút bị khóa (nền `surfaceMuted`) dùng `foregroundSecondary`.
+- **Chữ mờ trên nền phụ:** từ B+ (`muted` #5F6F85), `muted` trên `surfaceMuted` đạt 4,68:1 ở chế độ sáng, nhưng vẫn ưu tiên `foregroundSecondary` hoặc `foreground` trên `surfaceMuted`. Chữ và spinner của nút bị khóa (nền `surfaceMuted`) dùng `foregroundSecondary`.
 - Các cặp sau đều ≥ 4,5:1 ở cả hai chế độ và được test: `foreground`/`background`, `foreground`/`surface`, `muted`/`surface`, `muted`/`background`, `foregroundSecondary`/`surface`, `foregroundSecondary`/`surfaceMuted`, `onPrimary`/`primary`, `primary`/`primarySoft`, `error`/`surface`, `success`/`surface`, `warning`/`surface`, `onError`/`error`.
 - **Thang bo góc (khoá):** 4 (khối nhỏ), 6 (chip, badge), 8 (card, nút, ô nhập, ô số liệu), 12 (bottom sheet, dialog, bong bóng chat), 999 (avatar, pill, nhãn ngày). 2 và 3 chỉ dùng cho thanh tiến độ hay tay kéo cao 4–6dp (bằng nửa chiều cao để bo tròn). Không đặt `shape` riêng cho dialog/sheet: theme đã có sẵn. Khoảng cách theo lưới 4/8, lề trang 16.
 - **Màu biểu đồ:** `LumiChart.series` (`lib/core/theme/lumi_chart.dart`) là đúng bảng màu biểu đồ xu hướng của web (`apps/web/src/features/trends`): `#2563EB`, `#10B981`, `#F59E0B`, `#8B5CF6`, `#EC4899`, `#3B82F6`; lấy theo chỉ số bằng `LumiChart.seriesAt(i)`. Biểu đồ luôn có chú thích hoặc nhãn, không phân biệt chuỗi chỉ bằng màu. Đây là chỗ duy nhất được dùng nhiều màu ngoài màu chính.
 - **Huy chương xếp hạng:** `LumiMedal.forRank(rank)` cho hạng 1–3 (vàng `#F59E0B`, bạc `#64748B`, đồng `#B45309`), chữ trên huy chương lấy từ `LumiMedal.onRank(rank)` và giữ nguyên ở cả sáng lẫn tối: chữ tối trên vàng (8,3:1), chữ trắng trên bạc (4,8:1) và đồng (5,0:1). Hạng khác dùng cặp `primary`/`primarySoft`. Số hạng luôn được viết ra cạnh màu.
-- **Chữ trên nền nhạt:** trên `surfaceMuted` hay `primarySoft` dùng `foregroundSecondary`, không dùng `muted` (chỉ khoảng 4,3:1). Nhãn trạng thái dùng `LumiChip` (cặp màu đã test), không tự pha nền `màu.withValues(alpha: 0.1)` + chữ cùng màu (dưới 4,5:1).
+- **Chữ trên nền nhạt:** trên `surfaceMuted` hay `primarySoft` dùng `foregroundSecondary`, không dùng `muted` (sát ngưỡng 4,5:1). Nhãn trạng thái dùng `LumiChip` (cặp màu đã test), không tự pha nền `màu.withValues(alpha: 0.1)` + chữ cùng màu (dưới 4,5:1).
 - **Màu trạng thái chỉ dùng khi đúng nghĩa trạng thái:** `success`/`error`/`warning` không dùng làm màu trang trí cho icon section, nhãn chủ đề hay số đếm (những chỗ đó dùng `primary` hoặc `muted`). Ví dụ: hàng đợi có job lỗi hiện `error` dù không tồn đọng; lượt sync `succeeded` là `success`, `running` là `primary`.
 - Chế độ sáng: card dùng elevation 0 và viền `line`. Chế độ tối không dùng bóng.
-- **Thanh trạng thái:** `AppBarTheme.systemOverlayStyle` đặt theo theme (icon tối ở chế độ sáng, sáng ở chế độ tối). Màn hình không đặt `backgroundColor: Colors.transparent` cho `AppBar`: nền trong suốt từng làm Android vẽ icon trắng trên trang sáng.
+- **Thanh trạng thái:** `AppBarTheme.systemOverlayStyle` đặt theo theme (icon tối ở chế độ sáng, sáng ở chế độ tối). Từ B+ nền `AppBar` trong suốt để thấy ánh sáng của trang; vì `systemOverlayStyle` được đặt rõ nên Android không còn tự đoán màu icon từ nền (lỗi icon trắng trên trang sáng trước đây). `AppBar` tự đặt `systemOverlayStyle` khác thì phải giữ quy tắc trên.
 - Thông báo trạng thái luôn có icon và chữ: thành công dùng `success`, lỗi dùng `error`, cảnh báo dùng `warning`, thông tin trung tính dùng `foregroundSecondary`.
 
 ### 11.2. Chữ mobile
@@ -405,6 +405,9 @@ Màn mới dựng từ các component này thay vì tự vẽ `Container` + `Box
 | `LumiSkeleton`, `LumiPageSkeleton` | Chỗ chờ tải tĩnh theo hình nội dung (không shimmer); bản `Page` làm cả thân màn/tab |
 | `LumiEmptyState`, `LumiErrorState` | Trạng thái rỗng (lý do + hành động) và lỗi (thông điệp dịch + Thử lại) |
 | `LumiBrandLogo` | Logo LumiGap thật (bản sáng/tối từ `assets/branding/`) |
+| `LumiPageScaffold` (`lumi_bplus.dart`) | `Scaffold` của mọi màn: nền trang với ánh sáng xanh/tím/bạc hà phía trên (`LumiAmbientGlow`), cùng tham số với `Scaffold`. Ánh sáng được đo trong `test/glow_contrast_test.dart`: dưới thanh tiêu đề 88dp chữ `muted` và `primary` vẫn ≥ 4,5:1, chữ `foregroundSecondary` ≥ 4,5:1 ở mọi điểm |
+| `LumiHeroAppBar` | Tiêu đề lớn của tab gốc trên nền trang, dòng `LumiEyebrow` phía trên tuỳ chọn |
+| `LumiGlass` | Kính mờ (trắng 76%, blur 20) chỉ cho thanh điều hướng, ô tìm kiếm, nút nổi và thanh hành động nổi; card luôn đặc |
 
 **Đủ 4 trạng thái** cho mọi màn đọc dữ liệu: đang tải (skeleton; vòng xoay `AppLoading` chỉ dành cho việc đang chạy chưa có hình dạng kết quả, như xếp job hay LLM đang chạy), có dữ liệu, rỗng (nói vì sao và làm gì tiếp), lỗi (thông điệp từ `failureMessageKey(e)` trong `lib/core/errors/failure_message.dart`, không bao giờ hiện exception thô).
 
@@ -422,16 +425,16 @@ Màn mới dựng từ các component này thay vì tự vẽ `Container` + `Box
 
 **Xu hướng:** nhãn, thứ tự và câu "tăng mạnh nhất" chỉ dựa vào `classification` của API (Rising/Stable/Declining/Insufficient data, kèm độ tin cậy và %/năm); growth và momentum là số mô tả, không bao giờ dùng để gắn nhãn hay xếp hạng. Không vẽ đường xu hướng cạnh chủ đề chưa có kết luận. Tab So sánh tra verdict theo tên trong danh sách tổng quan, không có thì ghi "chưa có kết luận", không mặc định "chưa đủ dữ liệu".
 
-**Chuyển động:** chỉ dùng khi giúp hiểu thay đổi trạng thái (đổi kênh chat, đổi bước báo cáo), 150–250ms, không trang trí, không lặp vô hạn. Skeleton đứng yên.
+**Chuyển động (B+):** chỉ dùng khi nói lên điều gì đó (bấm vào đâu, cái gì đổi), ease-out `Cubic(0.23, 1, 0.32, 1)`: card bấm được co 0,97 trong 120ms (`LumiPressable`, nhả khi ngón tay bắt đầu cuộn); viên chọn tab trượt 280ms; lưu bài "bật" 220ms kèm rung nhẹ, chỉ khi người dùng vừa lưu (`LumiPop`); hàng của danh sách ngắn hiện lên 8px/260ms, cách nhau 40ms, tối đa 8, chỉ lần tải đầu (`LumiRise`, không dùng trong danh sách cuộn lười vì hàng dựng lại khi cuộn); chuyển trang và chuyển tab theo mặc định nền tảng. Tất cả tắt khi hệ thống yêu cầu giảm chuyển động. Skeleton đứng yên.
 
 ### 11.4. Điều hướng mobile
 
-Bốn tab trong `NavigationBar`, mỗi tab có icon và nhãn: Trang chủ, Khám phá, Dự án, Hồ sơ. Thông báo là nút chuông trên AppBar của ba tab đầu (badge số chưa đọc, `9+` khi hơn 9), mở màn riêng ngoài thanh tab. Nút Back của Android ở tab khác Trang chủ thì về Trang chủ; ở Trang chủ thì thoát app.
+Năm tab trong thanh điều hướng nổi bằng kính (`LumiFloatingNavBar`), mỗi tab có icon Lucide và nhãn: Trang chủ, Khám phá, Dự án, Cộng đồng, Hồ sơ; tab đang mở là viên xanh có chữ. Thông báo là nút chuông trên AppBar của ba tab đầu (badge số chưa đọc, `9+` khi hơn 9), mở màn riêng ngoài thanh tab. Nút Back của Android ở tab khác Trang chủ thì về Trang chủ; ở Trang chủ thì thoát app.
 
 ### 11.5. Phạm vi hiện tại
 
 - **Mọi màn đã theo token** (TORI-68): không còn `Color(0x…)` hay `fontSize:` nào ngoài `lib/core/theme/` (trước đó 542 và 317 chỗ). Màn hình đọc màu qua `context.lumi`, chữ qua `Theme.of(context).textTheme`; chỗ không có `Theme` (hàm tiện ích) dùng `context.type` (thang chữ không màu, `AppTypography.metrics`).
-- **Test chặn:** `test/design_guard_test.dart` quét `lib/` (trừ `lib/core/theme/`) và báo `file:dòng` khi có: hex `Color(0x…)`, `Color.fromARGB/fromRGBO`, màu `Colors.<tên>` (trừ `transparent`), `fontSize:`, icon gợi AI (`auto_awesome`, `smart_toy`, `bolt`, `flash_on`, `magic_button`, `psychology`), bán kính ngoài thang ở 11.1 (kể cả hex xuống dòng `Color(
+- **Test chặn:** `test/design_guard_test.dart` quét `lib/` (trừ `lib/core/theme/`) và báo `file:dòng` khi có: hex `Color(0x…)`, `Color.fromARGB/fromRGBO`, màu `Colors.<tên>` (trừ `transparent`), `fontSize:`, icon gợi AI (Material `auto_awesome`, `smart_toy`, `bolt`, `flash_on`, `magic_button`, `psychology`; Lucide `sparkle(s)`, `wand(Sparkles)`, `bot`, `brain`, `zap`), icon Material ngoài `LumiIcons`, bán kính ngoài thang ở 11.1 (kể cả hex xuống dòng `Color(
  0x…)`), file màn hình (`presentation/`, `components/`) quá 500 dòng, `TabBar` không cuộn (chữ tab bị cắt ở 320dp không phải lỗi overflow nên test layout không bắt), `AppLoading` ngoài danh sách cho phép. Ngoại lệ phải sửa luật trong test kèm lý do, không lách. Bảng token và thang chữ được khoá bằng `test/theme_tokens_test.dart`.
 - **Test ma trận** `test/screen_matrix_test.dart`: mọi màn (có test bắt màn mới quên thêm) chạy với dữ liệu giả sáng/tối × en/vi × (412dp, 320dp cỡ chữ 1,3); không tràn, không exception, và **độ tương phản thực tế** của từng đoạn chữ với nền phía sau nó (`test/support/readable_text.dart`: dò nền trên cây render, trộn lớp bán trong suốt) đạt 4,5:1, chữ lớn và icon 3:1, chữ của control bị vô hiệu được miễn. Các tab Chi tiết dự án chạy cùng bộ đo trong `project_detail_screen_test.dart`.
 - Mọi màn đã dịch được (xem 11.6).

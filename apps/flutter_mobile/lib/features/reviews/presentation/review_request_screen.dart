@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_mobile/features/reviews/data/review_requests_api.dart';
 import 'package:flutter_mobile/features/reviews/presentation/review_actions.dart';
 import 'package:flutter_mobile/features/reviews/presentation/review_center_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "MINOR_REVISION" → "MINOR REVISION", as the web shows assessments.
 String _code(String value) => value.replaceAll('_', ' ');
@@ -45,7 +47,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
     return ReloadAfterWeb(
       // Back from the web page this screen opened: show what changed.
       onReturn: () => ref.invalidate(reviewRequestProvider(widget.id)),
-      child: Scaffold(
+      child: LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Review request'))),
       body: SafeArea(
         child: switch (query) {
@@ -142,7 +144,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
             if (working)
               FilledButton.icon(
                 onPressed: () => unawaited(openWebPage(context, ref, '/reviews/${Uri.encodeComponent(r.assignmentId)}')),
-                icon: const Icon(Icons.open_in_new, size: 18),
+                icon: const Icon(LucideIcons.arrowUpRight, size: 18),
                 label: Text(r.latestRoundStatus == 'DRAFT' ? context.t('Continue review') : context.t('Start review')),
               ),
             if (answerNew || (working && r.canWithdraw)) ...[
@@ -171,7 +173,7 @@ class _ReviewRequestScreenState extends ConsumerState<ReviewRequestScreen> {
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => unawaited(openWebPage(context, ref, '/review-requests/${Uri.encodeComponent(r.id)}')),
-                    icon: const Icon(Icons.open_in_new, size: 18),
+                    icon: const Icon(LucideIcons.arrowUpRight, size: 18),
                     label: Text(context.t('Continue on the web')),
                   ),
                 ],

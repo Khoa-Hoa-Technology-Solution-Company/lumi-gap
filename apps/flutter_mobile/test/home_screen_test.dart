@@ -17,6 +17,7 @@ import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'auth_test_support.dart';
 
@@ -389,10 +390,10 @@ void main() {
           );
         }
 
-        expectLabel('Đang tăng', Icons.trending_up, (p) => p.success);
-        expectLabel('Đang giảm', Icons.trending_down, (p) => p.error);
-        expectLabel('Ổn định', Icons.trending_flat, (p) => p.muted);
-        expectLabel('Chưa đủ dữ liệu', Icons.help_outline, (p) => p.muted);
+        expectLabel('Đang tăng', LucideIcons.trendingUp, (p) => p.success);
+        expectLabel('Đang giảm', LucideIcons.trendingDown, (p) => p.error);
+        expectLabel('Ổn định', LucideIcons.moveRight, (p) => p.muted);
+        expectLabel('Chưa đủ dữ liệu', LucideIcons.circleHelp, (p) => p.muted);
       },
     );
 
@@ -440,8 +441,8 @@ void main() {
         );
       }
 
-      expectLabel('Bão hoà', Icons.vertical_align_top, (p) => p.warning);
-      expectLabel('Qua đỉnh', Icons.south_east, (p) => p.warning);
+      expectLabel('Bão hoà', LucideIcons.arrowUpToLine, (p) => p.warning);
+      expectLabel('Qua đỉnh', LucideIcons.arrowDownRight, (p) => p.warning);
     });
 
     testWidgets('with no rising topic no card is highlighted',
@@ -489,10 +490,10 @@ void main() {
         // Not repeated on every row, and growth alone never earns an arrow.
         expect(find.text('Chưa đủ dữ liệu'), findsNothing);
         expect(find.text('Đang tăng'), findsNothing);
-        expect(find.byIcon(Icons.help_outline), findsNothing);
-        expect(find.byIcon(Icons.trending_up), findsNothing);
-        expect(find.byIcon(Icons.trending_down), findsNothing);
-        expect(find.byIcon(Icons.trending_flat), findsNothing);
+        expect(find.byIcon(LucideIcons.circleHelp), findsNothing);
+        expect(find.byIcon(LucideIcons.trendingUp), findsNothing);
+        expect(find.byIcon(LucideIcons.trendingDown), findsNothing);
+        expect(find.byIcon(LucideIcons.moveRight), findsNothing);
         // Raw counts of an untested corpus are not drawn as a trend line.
         expect(find.byType(LumiSparkline), findsNothing);
         // Nothing is rising, so no card is highlighted.

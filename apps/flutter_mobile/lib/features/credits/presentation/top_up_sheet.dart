@@ -3,6 +3,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/features/credits/data/credits_api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "Top up with PayOS" (web top-up dialog): the four amounts, what each buys,
 /// and that credits cannot be cashed out. The chosen amount in VND, or null
@@ -88,7 +89,7 @@ class _TopUpSheetState extends State<_TopUpSheet> {
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () => Navigator.pop(context, _amount),
-              icon: const Icon(Icons.lock_outline, size: 18),
+              icon: const Icon(LucideIcons.lock, size: 18),
               label: Text(context.t('Continue to secure payment')),
             ),
             const SizedBox(height: 8),

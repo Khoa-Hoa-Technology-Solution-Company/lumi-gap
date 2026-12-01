@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/utils/haptics.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One paper as a row of a `LumiRowGroup`: optional topic line, the title
 /// (two lines at most), one line of who / where / when, and a 48dp save
@@ -59,13 +60,13 @@ class PaperRow extends ConsumerWidget {
           LumiSheetAction(
             value: 'open',
             label: context.t('Open'),
-            icon: Icons.open_in_new,
+            icon: LucideIcons.arrowUpRight,
           ),
           if (bookmark != null)
             LumiSheetAction(
               value: 'bookmark',
               label: saved ? context.t('Remove bookmark') : context.t('Bookmark'),
-              icon: saved ? Icons.bookmark_remove_outlined : Icons.bookmark_border,
+              icon: saved ? LucideIcons.bookmarkMinus : LucideIcons.bookmark,
             ),
         ],
       );
@@ -130,7 +131,7 @@ class PaperRow extends ConsumerWidget {
                     : context.t('Bookmark'),
                 onPressed: onBookmarkTap,
                 icon: Icon(
-                  saved ? Icons.bookmark : Icons.bookmark_border,
+                  saved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
                   color: saved ? lumi.primary : lumi.foregroundSecondary,
                 ),
               )

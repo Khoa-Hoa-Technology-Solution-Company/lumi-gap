@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/submissions/data/submissions_api.dart';
 import 'package:flutter_mobile/features/submissions/domain/submission_row_meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "v3": the manuscript version, the same in every language.
 String versionLabel(int n) => 'v$n'; // i18n-ignore: version number
@@ -83,13 +85,13 @@ class _SubmissionsScreenState extends ConsumerState<SubmissionsScreen> {
     return ReloadAfterWeb(
       // Back from the web page this screen opened: show what changed.
       onReturn: () => ref.invalidate(submissionsProvider),
-      child: Scaffold(
+      child: LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Manuscripts & Feedback'))),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab-submissions-new',
         onPressed: () =>
             unawaited(openWebPage(context, ref, '/submissions/new')),
-        icon: const Icon(Icons.send_outlined),
+        icon: const Icon(LucideIcons.send),
         label: Text(context.t('Send manuscript for feedback')),
       ),
       body: RefreshIndicator(
@@ -159,7 +161,7 @@ class _SubmissionsScreenState extends ConsumerState<SubmissionsScreen> {
         if (index == 2) return _filterRow(context, counts, showCounts);
         if (visible.isEmpty) {
           return LumiEmptyState(
-            icon: Icons.description_outlined,
+            icon: LucideIcons.fileText,
             title: all.isEmpty ? context.t('No manuscripts yet') : null,
             message: q.isNotEmpty
                 ? context.t('No matching manuscripts found.')
@@ -191,7 +193,7 @@ class _SubmissionsScreenState extends ConsumerState<SubmissionsScreen> {
         child: LumiTextField(
           label: context.t('Search manuscripts...'),
           controller: _search,
-          prefixIcon: Icons.search,
+          prefixIcon: LucideIcons.search,
           textInputAction: TextInputAction.search,
           onChanged: (_) => setState(() {}),
         ),
@@ -199,7 +201,7 @@ class _SubmissionsScreenState extends ConsumerState<SubmissionsScreen> {
       const SizedBox(width: 8),
       PopupMenuButton<bool>(
         tooltip: context.t('Sort manuscripts'),
-        icon: const Icon(Icons.swap_vert),
+        icon: const Icon(LucideIcons.arrowUpDown),
         initialValue: _byPriority,
         onSelected: (v) => setState(() => _byPriority = v),
         itemBuilder: (context) => [
@@ -310,12 +312,12 @@ class _SubmissionRow extends ConsumerWidget {
             child: meta.ctaEmphasized
                 ? FilledButton.icon(
                     onPressed: open,
-                    icon: const Icon(Icons.open_in_new, size: 16),
+                    icon: const Icon(LucideIcons.arrowUpRight, size: 16),
                     label: Text(context.t(meta.ctaLabel)),
                   )
                 : TextButton.icon(
                     onPressed: open,
-                    icon: const Icon(Icons.open_in_new, size: 16),
+                    icon: const Icon(LucideIcons.arrowUpRight, size: 16),
                     label: Text(context.t(meta.ctaLabel)),
                   ),
           ),

@@ -13,6 +13,7 @@ import 'package:flutter_mobile/features/rankings/presentation/rankings_screen.da
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'auth_test_support.dart';
 
@@ -365,9 +366,9 @@ void main() {
   });
 
   test('the icon comes from the kind, never from the words of the title', () {
-    expect(notificationIcon('report'), Icons.description_outlined);
-    expect(notificationIcon('forum_post'), Icons.forum_outlined);
-    expect(notificationIcon('mystery'), Icons.notifications_outlined);
+    expect(notificationIcon('report'), LucideIcons.fileText);
+    expect(notificationIcon('forum_post'), LucideIcons.messagesSquare);
+    expect(notificationIcon('mystery'), LucideIcons.bell);
   });
 
   group('rank points', () {

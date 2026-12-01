@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_icons.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_mobile/features/quality/data/quality_api.dart';
 import 'package:flutter_mobile/features/quality/data/quality_paper_rubric.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_mobile/features/quality/presentation/quality_strings.dar
 import 'package:flutter_mobile/features/quality/presentation/quality_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum QualityMode { reference, project }
 
@@ -122,7 +124,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
           children: [
             Row(
               children: [
-                const Icon(Icons.summarize_outlined),
+                const Icon(LucideIcons.notepadText),
                 const SizedBox(width: 8),
                 Expanded(child: Text(s.title, style: const TextStyle(fontWeight: FontWeight.w600))),
               ],
@@ -171,7 +173,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
               OutlinedButton.icon(
                 style: qualityButtonStyle,
                 onPressed: widget.onCreateProject ?? () => context.go('/projects'),
-                icon: const Icon(Icons.add),
+                icon: const Icon(LucideIcons.plus),
                 label: Text(s.createProject),
               ),
             ],
@@ -180,6 +182,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
         return Padding(
           padding: const EdgeInsets.only(top: 12),
           child: DropdownButtonFormField<String>(
+            icon: const Icon(LucideIcons.chevronDown, size: 20),
             initialValue: projectId,
             isExpanded: true,
             decoration: InputDecoration(labelText: s.pickProject, border: const OutlineInputBorder()),
@@ -212,7 +215,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
     if (_error != null) {
       children.add(QualityNotice(
         text: _error!,
-        icon: Icons.error_outline,
+        icon: LucideIcons.circleAlert,
         action: TextButton(onPressed: _running ? null : () => _run(force: true), child: Text(s.retry)),
       ));
     }
@@ -231,7 +234,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
       child: FilledButton.tonalIcon(
         style: qualityButtonStyle,
         onPressed: _running ? null : () => _run(force: again),
-        icon: Icon(again ? Icons.refresh : Icons.summarize_outlined),
+        icon: Icon(again ? LucideIcons.refreshCw : LucideIcons.notepadText),
         label: Text(again ? s.reEvaluate : s.evaluate),
       ),
     );
@@ -243,7 +246,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
     return TextButton.icon(
       style: qualityButtonStyle,
       onPressed: () => _push(QualityRubricPage(rubric: shown)),
-      icon: const Icon(Icons.rule, size: 18),
+      icon: const Icon(LucideIcons.listChecks, size: 18),
       label: Text(s.viewRubric),
     );
   }
@@ -270,7 +273,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (needsRefresh) QualityNotice(text: eval.isOutdated ? s.outdatedNotice : s.legacyNotice, icon: Icons.update),
+        if (needsRefresh) QualityNotice(text: eval.isOutdated ? s.outdatedNotice : s.legacyNotice, icon: LucideIcons.history),
         const SizedBox(height: 12),
         Text(details?.summary.isNotEmpty == true ? details!.summary : eval.rationale, style: const TextStyle(height: 1.4)),
         if (details?.facts != null) ...[
@@ -298,7 +301,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
           TextButton.icon(
             style: qualityButtonStyle,
             onPressed: () => _push(QualityDetailPage(evaluation: eval)),
-            icon: const Icon(Icons.article_outlined, size: 18),
+            icon: const Icon(LucideIcons.newspaper, size: 18),
             label: Text(s.viewDetail),
           ),
         ],
@@ -331,7 +334,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (eval.outdated) QualityNotice(text: s.outdatedNotice, icon: Icons.update),
+        if (eval.outdated) QualityNotice(text: s.outdatedNotice, icon: LucideIcons.history),
         const SizedBox(height: 12),
         QualityProjectResult(
           s: s,
@@ -380,7 +383,7 @@ class _QualityPanelState extends ConsumerState<QualityPanel> {
             5,
             (index) => IconButton(
               onPressed: () => setState(() => stars = index + 1),
-              icon: Icon(index < stars ? Icons.star : Icons.star_border, color: context.lumi.warning),
+              icon: Icon(index < stars ? LumiIcons.starFilled : LucideIcons.star, color: context.lumi.warning),
             ),
           ),
         ),

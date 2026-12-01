@@ -3,6 +3,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/features/projects/providers/team_chat_controller.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Message box: up to 5 lines then it scrolls, a counter above 1.800
 /// characters, and a hard stop (send disabled plus a message) above 2.000.
@@ -73,7 +74,7 @@ class TeamChatComposer extends StatelessWidget {
                       child: IconButton.filled(
                         tooltip: context.t('Send'),
                         onPressed: canSend ? onSend : null,
-                        icon: const Icon(Icons.send),
+                        icon: const Icon(LucideIcons.send),
                       ),
                     ),
                   ],
@@ -86,7 +87,7 @@ class TeamChatComposer extends StatelessWidget {
                       child: Row(
                         children: [
                           Icon(
-                            Icons.error_outline,
+                            LucideIcons.circleAlert,
                             size: 16,
                             color: lumi.error,
                           ),

@@ -12,6 +12,7 @@ import 'package:flutter_mobile/core/widgets/undo_snackbar.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum _PaperAction { open, remove }
 
@@ -107,12 +108,12 @@ class _ProjectPapersTabState extends ConsumerState<ProjectPapersTab> {
         LumiSheetAction(
           value: _PaperAction.open,
           label: context.t('Open paper'),
-          icon: Icons.open_in_new,
+          icon: LucideIcons.arrowUpRight,
         ),
         LumiSheetAction(
           value: _PaperAction.remove,
           label: context.t('Remove from project'),
-          icon: Icons.remove_circle_outline,
+          icon: LucideIcons.circleMinus,
           destructive: true,
         ),
       ],
@@ -144,7 +145,7 @@ class _ProjectPapersTabState extends ConsumerState<ProjectPapersTab> {
           if (shown.isEmpty)
             // Papers are added from search (each paper's "Add to project").
             LumiEmptyState(
-              icon: Icons.article_outlined,
+              icon: LucideIcons.newspaper,
               message: context.t('No papers inside this project workspace yet.'),
               actionLabel: context.t('Search publications'),
               onAction: () => unawaited(context.push('/search')),
@@ -157,12 +158,12 @@ class _ProjectPapersTabState extends ConsumerState<ProjectPapersTab> {
                   LumiSwipeAction(
                     key: ValueKey('project-paper-${paper.id}'),
                     label: context.t('Remove from project'),
-                    icon: Icons.remove_circle_outline,
+                    icon: LucideIcons.circleMinus,
                     destructive: true,
                     removesItem: true,
                     onSwipe: () => _remove(paper),
                     child: LumiListRow(
-                      icon: Icons.article_outlined,
+                      icon: LucideIcons.newspaper,
                       iconInTile: true,
                       title: paper.title,
                       subtitle: context.t(

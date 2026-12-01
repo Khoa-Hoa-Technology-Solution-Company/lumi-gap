@@ -3,6 +3,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/features/trends/data/trend_classification.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Word, colour and icon of a trend verdict, same words as the web badge.
 /// Colour is never the only signal: every verdict has its own word and icon.
@@ -13,32 +14,32 @@ import 'package:flutter_mobile/features/trends/data/trend_classification.dart';
   TrendVerdict.rising => (
     text: tk('Rising'),
     color: lumi.success,
-    icon: Icons.trending_up,
+    icon: LucideIcons.trendingUp,
   ),
   TrendVerdict.saturated => (
     text: tk('Saturated'),
     color: lumi.warning,
-    icon: Icons.vertical_align_top,
+    icon: LucideIcons.arrowUpToLine,
   ),
   TrendVerdict.pastPeak => (
     text: tk('Past its peak'),
     color: lumi.warning,
-    icon: Icons.south_east,
+    icon: LucideIcons.arrowDownRight,
   ),
   TrendVerdict.declining => (
     text: tk('Declining'),
     color: lumi.error,
-    icon: Icons.trending_down,
+    icon: LucideIcons.trendingDown,
   ),
   TrendVerdict.stable => (
     text: tk('Stable'),
     color: lumi.muted,
-    icon: Icons.trending_flat,
+    icon: LucideIcons.moveRight,
   ),
   TrendVerdict.insufficient => (
     text: tk('Insufficient data'),
     color: lumi.muted,
-    icon: Icons.help_outline,
+    icon: LucideIcons.circleHelp,
   ),
 };
 

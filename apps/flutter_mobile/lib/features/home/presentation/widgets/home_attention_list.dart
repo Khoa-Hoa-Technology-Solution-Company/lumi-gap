@@ -4,16 +4,17 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/features/home/data/home_models.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_section_frame.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 IconData attentionIcon(HomeAttentionType type) => switch (type) {
-  HomeAttentionType.screening => Icons.filter_list,
-  HomeAttentionType.evidence => Icons.fact_check_outlined,
-  HomeAttentionType.revision => Icons.edit_note,
-  HomeAttentionType.review => Icons.rate_review_outlined,
-  HomeAttentionType.invitation => Icons.person_add_alt,
-  HomeAttentionType.mentorship => Icons.school_outlined,
-  HomeAttentionType.contribution => Icons.volunteer_activism_outlined,
-  HomeAttentionType.unknown => Icons.notifications_none,
+  HomeAttentionType.screening => LucideIcons.listFilter,
+  HomeAttentionType.evidence => LucideIcons.clipboardCheck,
+  HomeAttentionType.revision => LucideIcons.notebookPen,
+  HomeAttentionType.review => LucideIcons.clipboardPen,
+  HomeAttentionType.invitation => LucideIcons.userPlus,
+  HomeAttentionType.mentorship => LucideIcons.graduationCap,
+  HomeAttentionType.contribution => LucideIcons.handHeart,
+  HomeAttentionType.unknown => LucideIcons.bell,
 };
 
 /// "Việc cần làm": whole row is tappable (>= 48dp tall).

@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
 import 'package:flutter_mobile/features/auth/data/onboarding_api.dart';
 import 'package:flutter_mobile/features/auth/presentation/onboarding/onboarding_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Step 3: research fields (1 to 3, required) and optional interests/skills.
 class OnboardingFocusStep extends StatefulWidget {
@@ -106,7 +107,7 @@ class _OnboardingFocusStepState extends State<OnboardingFocusStep> {
           label: context.t('Search research areas'),
           controller: _areaSearch,
           enabled: !widget.saving,
-          prefixIcon: Icons.search,
+          prefixIcon: LucideIcons.search,
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),

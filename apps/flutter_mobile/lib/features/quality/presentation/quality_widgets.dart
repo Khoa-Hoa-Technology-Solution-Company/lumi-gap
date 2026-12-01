@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/features/quality/data/quality_models.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_strings.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const ButtonStyle qualityButtonStyle = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48)));
 
@@ -21,7 +22,7 @@ class QualitySectionTitle extends StatelessWidget {
 }
 
 class QualityNotice extends StatelessWidget {
-  const QualityNotice({required this.text, this.icon = Icons.info_outline, this.action, super.key});
+  const QualityNotice({required this.text, this.icon = LucideIcons.info, this.action, super.key});
 
   final String text;
   final IconData icon;
@@ -126,7 +127,7 @@ class QualityCriterionRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               QualityScoreLabel(s: s, score: assessment?.assessed == true ? assessment?.score : null),
-              if (onTap != null) const Icon(Icons.chevron_right, size: 20),
+              if (onTap != null) const Icon(LucideIcons.chevronRight, size: 20),
             ],
           ),
         ),
@@ -335,7 +336,7 @@ class QualityGuidanceBlock extends StatelessWidget {
             ),
           ),
         if (guidance.caution != null && guidance.caution!.isNotEmpty)
-          QualityNotice(text: '${s.caution}: ${guidance.caution}', icon: Icons.warning_amber_rounded),
+          QualityNotice(text: '${s.caution}: ${guidance.caution}', icon: LucideIcons.triangleAlert),
       ],
     );
   }

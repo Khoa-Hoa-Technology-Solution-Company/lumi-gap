@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
 import 'package:flutter_mobile/features/trends/data/trend_classification.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'support/readable_text.dart';
 
@@ -72,14 +73,14 @@ Widget _all({required ValueChanged<String> onTab, VoidCallback? onFilter}) =>
           children: [
             Expanded(
               child: LumiShortcutTile(
-                icon: Icons.trending_up,
+                icon: LucideIcons.trendingUp,
                 label: 'Trends',
                 onPressed: () {},
               ),
             ),
             Expanded(
               child: LumiShortcutTile(
-                icon: Icons.lightbulb_outline,
+                icon: LucideIcons.lightbulb,
                 label: 'Gaps',
                 onPressed: () {},
               ),
@@ -107,7 +108,7 @@ Widget _all({required ValueChanged<String> onTab, VoidCallback? onFilter}) =>
         const SizedBox(
           height: 360,
           child: LumiEmptyState(
-            icon: Icons.lightbulb_outline,
+            icon: LucideIcons.lightbulb,
             title: 'No research gaps yet',
             message: 'Analyze a topic to find open questions.',
           ),
@@ -193,7 +194,7 @@ void main() {
           const Text('Hello, Tran Thi B'),
           LumiSearchButton(hint: 'Search papers', onPressed: () {}),
           LumiShortcutTile(
-            icon: Icons.show_chart,
+            icon: LucideIcons.chartLine,
             label: 'Trends',
             onPressed: () {},
           ),

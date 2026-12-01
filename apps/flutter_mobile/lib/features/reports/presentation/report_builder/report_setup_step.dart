@@ -4,6 +4,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Same bounds as the API (`report.schema.ts`).
 abstract final class ReportLimits {
@@ -97,6 +98,7 @@ class ReportSetupStep extends StatelessWidget {
           Text(context.t('Report language'), style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           DropdownButtonFormField<ReportLanguage>(
+            icon: const Icon(LucideIcons.chevronDown, size: 20),
             isExpanded: true,
             initialValue: language,
             items: [

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
-import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
 import 'package:flutter_mobile/features/papers/presentation/paper_detail/paper_actions_panel.dart';
@@ -13,6 +13,7 @@ import 'package:flutter_mobile/features/papers/presentation/paper_detail/paper_d
 import 'package:flutter_mobile/features/papers/presentation/paper_detail/paper_header_card.dart';
 import 'package:flutter_mobile/features/papers/presentation/paper_detail/paper_insights_section.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One paper: what it is, what to do with it, and what LumiGap knows about
 /// it. The sections live in `paper_detail/`; this screen only lays them out.
@@ -52,7 +53,7 @@ class PaperDetailScreen extends ConsumerWidget {
               onRefresh: () => ref.refresh(paperProvider(id).future),
               child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               children: [
                 PaperHeaderCard(paper: paper),
                 const SizedBox(height: 12),
@@ -75,20 +76,21 @@ class PaperDetailScreen extends ConsumerWidget {
             ),
           ),
           // A bar of its own, not a layer over the list, so it never hides
-          // the last section. The paper's actions stay within thumb reach.
-          DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.lumi.surface,
-                border: Border(top: BorderSide(color: context.lumi.line)),
-              ),
-              child: SafeArea(
-                top: false,
+          // the last section. The paper's actions stay within thumb reach,
+          // on the web header's glass (B+).
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+              child: LumiGlass(
+                borderRadius: BorderRadius.circular(24),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(4, 2, 8, 2),
                   child: PaperActionsPanel(paper: paper, paperId: id),
                 ),
               ),
             ),
+          ),
         ],
       );
     } else if (paperQuery.hasError) {
@@ -101,13 +103,16 @@ class PaperDetailScreen extends ConsumerWidget {
       body = const LumiPageSkeleton(height: 140);
     }
 
-    return Scaffold(
+    return LumiGlowPage(
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
         title: Text(context.t('Paper')),
         actions: [
           IconButton(
             tooltip: context.t('Copy link'),
-            icon: const Icon(Icons.share_outlined),
+            icon: const Icon(LucideIcons.share2, size: 20),
             onPressed: () => unawaited(
               _copyLink(
                 context,
@@ -120,6 +125,7 @@ class PaperDetailScreen extends ConsumerWidget {
         ],
       ),
       body: body,
+      ),
     );
   }
 }

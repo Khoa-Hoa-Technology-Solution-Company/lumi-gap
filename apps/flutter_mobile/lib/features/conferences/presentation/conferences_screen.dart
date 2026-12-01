@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_hero_app_bar.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_mobile/features/conferences/presentation/conference_filt
 import 'package:flutter_mobile/features/conferences/presentation/conference_recommendations_view.dart';
 import 'package:flutter_mobile/features/conferences/providers/conference_list_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum _View { calls, ai }
 
@@ -62,7 +64,7 @@ class _ConferencesScreenState extends ConsumerState<ConferencesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: LumiHeroAppBar(
         title: context.t('Conference Submissions'),
         bottomHeight: 52,
@@ -99,7 +101,7 @@ class _ConferencesScreenState extends ConsumerState<ConferencesScreen> {
               label: context.t('Search conferences'),
               hintText: context.t('Search by name, acronym or topic'),
               controller: _search,
-              prefixIcon: Icons.search,
+              prefixIcon: LucideIcons.search,
               textInputAction: TextInputAction.search,
               onChanged: _onSearch,
             ),
@@ -131,7 +133,7 @@ class _ConferencesScreenState extends ConsumerState<ConferencesScreen> {
       );
     } else if (state.items.isEmpty) {
       content = LumiEmptyState(
-        icon: Icons.event_busy_outlined,
+        icon: LucideIcons.calendarX,
         message: context.t('No conference matches these filters.'),
         compact: true,
       );

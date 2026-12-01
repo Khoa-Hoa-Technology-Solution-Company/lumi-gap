@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/errors/failure_snackbar.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/gaps/data/gaps_api.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_mobile/features/gaps/presentation/gap_card.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gap_detail_sheet.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gap_sheets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'package:flutter_mobile/features/gaps/presentation/gap_sheets.dart'
     show gapSorts, gapTopicError, gapTopicMax, gapTopicMin;
@@ -200,7 +202,7 @@ class _GapsScreenState extends ConsumerState<GapsScreen> {
     if (gaps.hasValue) {
       list = shown.isEmpty
           ? LumiEmptyState(
-              icon: Icons.lightbulb_outline,
+              icon: LucideIcons.lightbulb,
               title: context.t('No research gaps found'),
               message: context.t('Try another filter or submit a topic.'),
               actionLabel: context.t('Analyze a topic'),
@@ -258,7 +260,7 @@ class _GapsScreenState extends ConsumerState<GapsScreen> {
       list = const LumiSkeleton(rows: 3, height: 120);
     }
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Research gaps'))),
       // With gaps on screen the way to add more stays in reach; an empty
       // list carries the same action in its message instead.
@@ -268,7 +270,7 @@ class _GapsScreenState extends ConsumerState<GapsScreen> {
               heroTag: 'fab-gaps-analyze',
               onPressed:
                   _analyzing ? null : () => unawaited(_askAndAnalyze()),
-              icon: const Icon(Icons.add),
+              icon: const Icon(LucideIcons.plus),
               label: Text(context.t('Analyze')),
             ),
       body: Stack(
@@ -291,7 +293,7 @@ class _GapsScreenState extends ConsumerState<GapsScreen> {
                         onChanged: _onSearchChanged,
                         decoration: InputDecoration(
                           hintText: context.t('Filter by topic'),
-                          prefixIcon: const Icon(Icons.search, size: 20),
+                          prefixIcon: const Icon(LucideIcons.search, size: 20),
                           counterText: '',
                         ),
                       ),

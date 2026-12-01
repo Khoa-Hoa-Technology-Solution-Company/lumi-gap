@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_mobile/features/reviews/data/review_requests_api.dart';
 import 'package:flutter_mobile/features/reviews/presentation/review_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 String reviewTabLabel(ReviewTab tab) => switch (tab) {
   ReviewTab.incoming => tk('Incoming'),
@@ -127,7 +129,7 @@ class _ReviewCenterScreenState extends ConsumerState<ReviewCenterScreen> {
     return ReloadAfterWeb(
       // Back from the web page this screen opened: show what changed.
       onReturn: () => ref.invalidate(reviewCenterProvider),
-      child: Scaffold(
+      child: LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Review Center'))),
       body: SafeArea(child: body),
     ),
@@ -184,7 +186,7 @@ class _Empty extends StatelessWidget {
       ReviewTab.completed => context.t('No completed review history'),
     };
     return LumiEmptyState(
-      icon: Icons.inbox_outlined,
+      icon: LucideIcons.inbox,
       title: title,
       message: tab == ReviewTab.incoming
           ? context.t("You don't have any review requests right now.")
@@ -309,7 +311,7 @@ class ReviewRequestCard extends ConsumerWidget {
                                 '/reviews/${Uri.encodeComponent(r.assignmentId)}',
                               ),
                             ),
-                            icon: const Icon(Icons.open_in_new, size: 18),
+                            icon: const Icon(LucideIcons.arrowUpRight, size: 18),
                             label: Text(
                               r.latestRoundStatus == 'DRAFT'
                                   ? context.t('Continue review')

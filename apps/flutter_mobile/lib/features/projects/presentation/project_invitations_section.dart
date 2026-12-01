@@ -11,6 +11,7 @@ import 'package:flutter_mobile/features/projects/data/invitations_api.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "Project invitations" above the project list, as on the web
 /// (projects-list.tsx). Shown only when there is at least one; a failed load
@@ -93,7 +94,7 @@ class _ProjectInvitationsSectionState
             header: true,
             child: Row(
               children: [
-                Icon(Icons.mark_email_unread_outlined,
+                Icon(LucideIcons.mail,
                     size: 20, color: context.lumi.foregroundSecondary),
                 const SizedBox(width: 8),
                 Expanded(

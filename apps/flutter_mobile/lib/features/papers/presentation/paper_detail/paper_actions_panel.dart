@@ -6,11 +6,13 @@ import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/papers/domain/paper_citation.dart';
 import 'package:flutter_mobile/features/projects/presentation/add_to_project_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Save, add to project, cite, open the PDF.
 class PaperActionsPanel extends ConsumerStatefulWidget {
@@ -47,6 +49,10 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
   /// bookmarks, or delete one that is already gone.
   bool _savingBookmark = false;
 
+  /// True once the user saved the paper here: only then does the icon pop
+  /// (the saved state loading on open must not animate or buzz).
+  bool _savedByUser = false;
+
   BookmarkTarget get _target => BookmarkTarget('paper', widget.paperId);
 
   Future<void> _toggleBookmark(bool isBookmarked, String? bookmarkId) async {
@@ -60,8 +66,10 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
       final api = container.read(bookmarksApiProvider);
       if (isBookmarked && bookmarkId != null) {
         await api.delete(bookmarkId);
+        if (mounted) setState(() => _savedByUser = false);
       } else {
         await api.create(targetKind: 'paper', targetId: widget.paperId);
+        if (mounted) setState(() => _savedByUser = true);
       }
     } on Object catch (e) {
       if (mounted) {
@@ -117,7 +125,7 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
                 ),
                 IconButton(
                   tooltip: context.t('Copy'),
-                  icon: const Icon(Icons.copy_outlined, size: 20),
+                  icon: const Icon(LucideIcons.copy, size: 20),
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: text));
                     if (!context.mounted) return;
@@ -168,9 +176,10 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
     return Row(
       children: [
         PaperActionButton(
-          icon: isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+          icon: isBookmarked ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
           label: isBookmarked ? context.t('Saved') : context.t('Save'),
           active: isBookmarked,
+          pop: isBookmarked && _savedByUser,
           onTap: _savingBookmark
               ? null
               : () => unawaited(
@@ -178,14 +187,14 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
                 ),
         ),
         PaperActionButton(
-          icon: Icons.create_new_folder_outlined,
+          icon: LucideIcons.folderPlus,
           label: context.t('Add to project'),
           onTap: () => unawaited(
             showAddToProjectSheet(context, paperId: widget.paperId),
           ),
         ),
         PaperActionButton(
-          icon: Icons.format_quote,
+          icon: LucideIcons.quote,
           label: context.t('Cite paper'),
           onTap: () => unawaited(_showCitation()),
         ),
@@ -196,9 +205,11 @@ class _PaperActionsPanelState extends ConsumerState<PaperActionsPanel> {
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
               ),
               onPressed: () => unawaited(_openFullText(fullText)),
-              icon: const Icon(Icons.open_in_new, size: 18),
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(LucideIcons.arrowUpRight, size: 18),
               label: Text(
                 context.t('Open full text'),
                 maxLines: 1,
@@ -219,6 +230,7 @@ class PaperActionButton extends StatelessWidget {
     required this.icon,
     required this.label,
     this.active = false,
+    this.pop = false,
     this.onTap,
     super.key,
   });
@@ -226,6 +238,9 @@ class PaperActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool active;
+
+  /// Pops the icon when it turns true (a save the user just made).
+  final bool pop;
   final VoidCallback? onTap;
 
   @override
@@ -252,7 +267,8 @@ class PaperActionButton extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, color: color, size: 22),
+                  // Saving pops, with a light haptic (B+ motion).
+                  LumiPop(on: pop, child: Icon(icon, color: color, size: 22)),
                   const SizedBox(height: 6),
                   Text(
                     label,

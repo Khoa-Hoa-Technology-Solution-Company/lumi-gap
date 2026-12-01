@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Form field with its label above the box. The box is drawn once, by the
 /// app-wide `inputDecorationTheme` (one border, focus and error colours);
@@ -145,8 +146,8 @@ class _LumiTextFieldState extends State<LumiTextField> {
                       onPressed: () => setState(() => _hidden = !_hidden),
                       icon: Icon(
                         _hidden
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                            ? LucideIcons.eye
+                            : LucideIcons.eyeOff,
                         size: 20,
                       ),
                     )

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class ProjectBubbleActionPill extends StatelessWidget {
   const ProjectBubbleActionPill({
@@ -182,7 +183,7 @@ class ProjectMessageBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!mine) ...[
-            ProjectChatAvatar(icon: icon ?? Icons.person_outline_rounded),
+            ProjectChatAvatar(icon: icon ?? LucideIcons.userRound),
             const SizedBox(width: 7),
           ],
           Flexible(child: bubble),

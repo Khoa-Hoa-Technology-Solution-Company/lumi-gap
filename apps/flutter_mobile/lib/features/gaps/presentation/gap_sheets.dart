@@ -3,6 +3,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
 import 'package:flutter_mobile/features/credits/data/credits_api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Topic bounds of the gap analysis API (`gaps.schema.ts`).
 const int gapTopicMin = 3;
@@ -117,6 +118,7 @@ class _FilterSheetState extends State<_FilterSheet> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            icon: const Icon(LucideIcons.chevronDown, size: 20),
             isExpanded: true,
             initialValue: _sortBy,
             decoration: InputDecoration(labelText: context.t('Sort by')),

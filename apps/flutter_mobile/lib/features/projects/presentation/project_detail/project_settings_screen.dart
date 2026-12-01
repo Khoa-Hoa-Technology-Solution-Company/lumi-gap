@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -84,7 +85,7 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final titleEmpty = _title.text.trim().isEmpty;
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Project settings'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),

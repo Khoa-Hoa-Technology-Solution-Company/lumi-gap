@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Badge text for an unread count: hidden at 0, "9+" above 9.
 String? unreadBadgeText(int unread) {
@@ -25,7 +26,7 @@ String notificationBellLabel(int unread, AppLocale locale) => unread <= 0
 class NotificationBell extends ConsumerWidget {
   const NotificationBell({this.onHero = false, super.key});
 
-  /// Drawn on the coloured Home header: white icon on a translucent tile.
+  /// Floating over the Home page (B+): a round glass button.
   final bool onHero;
 
   @override
@@ -45,15 +46,11 @@ class NotificationBell extends ConsumerWidget {
       onTap: () => unawaited(context.push('/notifications')),
       child: Tooltip(
         message: label,
-        child: Container(
+        child: _maybeGlass(
+          onHero,
+          SizedBox(
           width: 48,
           height: 48,
-          decoration: onHero
-              ? BoxDecoration(
-                  color: context.tints.onHero.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(16),
-                )
-              : null,
           child: InkResponse(
             onTap: () => unawaited(context.push('/notifications')),
             radius: 24,
@@ -66,15 +63,19 @@ class NotificationBell extends ConsumerWidget {
                 largeSize: 18,
                 alignment: AlignmentDirectional.topEnd,
                 child: Icon(
-                  Icons.notifications_outlined,
-                  size: 24,
-                  color: onHero ? context.tints.onHero : lumi.foreground,
+                  LucideIcons.bell,
+                  size: onHero ? 20 : 22,
+                  color: lumi.foreground,
                 ),
               ),
             ),
           ),
         ),
+        ),
       ),
     );
   }
 }
+
+Widget _maybeGlass(bool glass, Widget child) =>
+    glass ? LumiGlass(child: child) : child;

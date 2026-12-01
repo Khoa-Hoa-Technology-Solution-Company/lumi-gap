@@ -4,6 +4,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One paper in a list: optional topic chip, title (up to three lines),
 /// authors, then venue / year / citations.
@@ -110,8 +111,8 @@ class PaperCard extends ConsumerWidget {
                         ),
                         icon: Icon(
                           isBookmarked
-                              ? Icons.bookmark
-                              : Icons.bookmark_border,
+                              ? LucideIcons.bookmarkCheck
+                              : LucideIcons.bookmark,
                           color: isBookmarked ? lumi.primary : lumi.muted,
                           size: 24,
                         ),
@@ -152,7 +153,7 @@ class PaperCard extends ConsumerWidget {
                             LumiChip(
                               label: score!,
                               tone: LumiChipTone.primary,
-                              icon: Icons.bar_chart,
+                              icon: LucideIcons.chartColumn,
                             ),
                           ],
                         ],

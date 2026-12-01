@@ -2081,4 +2081,16 @@ const Map<String, String> viTranslations = {
       'Tốn {{count}} tín dụng · lỗi và kết quả từ bộ nhớ đệm được hoàn lại',
   'This report costs {{count}} credits. Failed generations and cache hits are refunded automatically.':
       'Báo cáo này tốn {{count}} tín dụng. Lần tạo lỗi và kết quả từ bộ nhớ đệm được hoàn tự động.',
+  'Find the right papers':
+      'Tìm đúng bài báo',
+  'A little curiosity. A new possibility.':
+      'Một chút tò mò. Một hướng đi mới.',
+  'What will you discover?':
+      'Hôm nay bạn sẽ khám phá điều gì?',
+  'Try':
+      'Thử',
+  'Research with your team':
+      'Nghiên cứu cùng nhóm',
+  'Ask, share and discuss':
+      'Hỏi, chia sẻ, thảo luận',
 };

@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/utils/haptics.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_swipe_action.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_mobile/features/notifications/domain/notification_destin
 import 'package:flutter_mobile/features/notifications/presentation/push_permission_card.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -84,13 +86,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         LumiSheetAction(
           value: 'open',
           label: context.t('Open'),
-          icon: Icons.open_in_new,
+          icon: LucideIcons.arrowUpRight,
         ),
       if (!_isRead(item))
         LumiSheetAction(
           value: 'read',
           label: context.t('Mark as read'),
-          icon: Icons.done,
+          icon: LucideIcons.check,
         ),
     ];
     // A read notification with no screen has nothing to offer.
@@ -128,7 +130,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final query = ref.watch(notificationsProvider);
     final unreadCount =
         query.value?.where((item) => !_isRead(item)).length ?? 0;
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(
         title: Text(context.t('Notifications')),
         surfaceTintColor: Colors.transparent,
@@ -141,7 +143,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             onPressed: _markingAll || unreadCount == 0
                 ? null
                 : () => unawaited(_markAllRead()),
-            icon: const Icon(Icons.done_all_rounded),
+            icon: const Icon(LucideIcons.checkCheck),
           ),
           const SizedBox(width: 4),
         ],
@@ -163,7 +165,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           children: [
             const PushPermissionCard(),
             LumiEmptyState(
-              icon: Icons.notifications_none,
+              icon: LucideIcons.bell,
               title: context.t('No notifications'),
               message: context.t('Research activity will appear here.'),
             ),
@@ -185,7 +187,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     key: ValueKey('notification-${item.id}'),
                     enabled: !_isRead(item),
                     label: context.t('Mark as read'),
-                    icon: Icons.done,
+                    icon: LucideIcons.check,
                     onSwipe: () => unawaited(_markRead(item)),
                     child: _NotificationRow(
                       item: item,
@@ -266,22 +268,22 @@ String? notificationKindLabel(String? targetKind) => switch (targetKind) {
 /// Icon of what a notification is about, from its kind (never guessed from
 /// its words).
 IconData notificationIcon(String? targetKind) => switch (targetKind) {
-      'paper' => Icons.article_outlined,
-      'report' => Icons.description_outlined,
-      'project' || 'project_chat' || 'project_synthesis' => Icons.folder_outlined,
-      'community' => Icons.groups_outlined,
-      'forum_post' => Icons.forum_outlined,
+      'paper' => LucideIcons.newspaper,
+      'report' => LucideIcons.fileText,
+      'project' || 'project_chat' || 'project_synthesis' => LucideIcons.folder,
+      'community' => LucideIcons.users,
+      'forum_post' => LucideIcons.messagesSquare,
       'gap' ||
       'gap_analysis' ||
       'gap_direction' ||
       'gap_closure_check' =>
-        Icons.lightbulb_outline,
-      'submission' => Icons.upload_file,
-      'review_request' || 'paper_review' => Icons.rate_review_outlined,
-      'academic_profile' => Icons.person_outline,
-      'keyword' || 'tag' || 'topic' => Icons.tag,
-      'payment_order' => Icons.receipt_long_outlined,
-      _ => Icons.notifications_outlined,
+        LucideIcons.lightbulb,
+      'submission' => LucideIcons.fileUp,
+      'review_request' || 'paper_review' => LucideIcons.clipboardPen,
+      'academic_profile' => LucideIcons.userRound,
+      'keyword' || 'tag' || 'topic' => LucideIcons.tag,
+      'payment_order' => LucideIcons.receipt,
+      _ => LucideIcons.bell,
     };
 
 class _NotificationRow extends StatelessWidget {

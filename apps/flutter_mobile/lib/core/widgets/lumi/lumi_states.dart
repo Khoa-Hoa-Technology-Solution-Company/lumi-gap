@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Section title (`titleLarge`), an optional caption under it and an optional
 /// 48dp text action on the right ("View all").
@@ -57,7 +58,7 @@ class LumiSectionHeader extends StatelessWidget {
                       minimumSize: const Size(48, 48),
                       shape: const CircleBorder(),
                     ),
-                    icon: const Icon(Icons.chevron_right),
+                    icon: const Icon(LucideIcons.chevronRight),
                   ),
               ],
             ),
@@ -324,7 +325,7 @@ class LumiErrorState extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
         child: Row(
           children: [
-            Icon(Icons.cloud_off_outlined, color: lumi.muted),
+            Icon(LucideIcons.cloudOff, color: lumi.muted),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -349,7 +350,7 @@ class LumiErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_outlined, size: 40, color: lumi.error),
+            Icon(LucideIcons.cloudOff, size: 40, color: lumi.error),
             const SizedBox(height: 16),
             Text(
               text,

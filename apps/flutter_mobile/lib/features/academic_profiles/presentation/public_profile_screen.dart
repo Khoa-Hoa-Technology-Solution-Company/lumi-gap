@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/academic_profiles/data/public_profile_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// A member's public academic profile (web `/u/:handle`, `/academics/:userId`).
 /// Read only; the owner edits theirs from Profile, and the forum activity
@@ -35,7 +37,7 @@ class PublicProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final who = (userId: userId, handle: handle, preview: preview);
     final query = ref.watch(publicProfileProvider(who));
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Academic profile'))),
       body: RefreshIndicator(
         onRefresh: () async => ref.invalidate(publicProfileProvider(who)),
@@ -228,7 +230,7 @@ class _ProfileBody extends ConsumerWidget {
             children: [
               for (final w in p.featuredWorks)
                 LumiListRow(
-                  icon: Icons.article_outlined,
+                  icon: LucideIcons.newspaper,
                   title: w.title,
                   subtitle: w.year?.toString(),
                   onTap: switch (w) {
@@ -257,7 +259,7 @@ class _ProfileBody extends ConsumerWidget {
             children: [
               for (final project in p.projects)
                 LumiListRow(
-                  icon: Icons.folder_outlined,
+                  icon: LucideIcons.folder,
                   title: project.title,
                   subtitle: context.t(
                     projectRoleLabels[project.role] ?? project.role,
@@ -279,7 +281,7 @@ class _ProfileBody extends ConsumerWidget {
             children: [
               for (final link in p.links)
                 LumiListRow(
-                  icon: Icons.link,
+                  icon: LucideIcons.link,
                   title:
                       identityProviderLabels[link.provider] ??
                       link.label ??
@@ -295,7 +297,7 @@ class _ProfileBody extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () =>
               unawaited(openWebPage(context, ref, '${p.webPath}/activity')),
-          icon: const Icon(Icons.open_in_new, size: 16),
+          icon: const Icon(LucideIcons.arrowUpRight, size: 16),
           label: Text(context.t('Forum activity')),
         ),
       ],
@@ -331,7 +333,7 @@ class _PreviewBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              restricted ? Icons.lock_outline : Icons.visibility_outlined,
+              restricted ? LucideIcons.lock : LucideIcons.eye,
               size: 20,
               color: restricted ? lumi.warning : lumi.primary,
             ),
@@ -411,7 +413,7 @@ class _VerifiedBadge extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: context.t('View verified academic information'),
     onPressed: () => unawaited(_show(context)),
-    icon: Icon(Icons.verified_outlined, color: context.lumi.primary),
+    icon: Icon(LucideIcons.badgeCheck, color: context.lumi.primary),
   );
 }
 

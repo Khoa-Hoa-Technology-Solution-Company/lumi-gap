@@ -7,12 +7,14 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/credits/data/credits_api.dart';
 import 'package:flutter_mobile/features/credits/presentation/top_up_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "Credits & Usage" (web Settings → Credits): the balance, totals and the
 /// ledger with the web filters. Topping up creates a PayOS order here and
@@ -215,7 +217,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
       color: lumi.foregroundSecondary,
     );
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Credits & Usage'))),
       body: RefreshIndicator(
         onRefresh: _pullToRefresh,
@@ -270,7 +272,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
                 )
               else if (_items.isEmpty && !_hasMore)
                 LumiEmptyState(
-                  icon: Icons.toll_outlined,
+                  icon: LucideIcons.coins,
                   title: context.t('No credit transactions yet'),
                   message: context.t(
                     'Charges, refunds, top-ups, and rewards will appear here.',
@@ -385,7 +387,7 @@ class _SummaryCard extends StatelessWidget {
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.add, size: 18),
+                  : const Icon(LucideIcons.plus, size: 18),
               label: Text(context.t('Top up credits')),
             ),
           ),
@@ -408,9 +410,9 @@ class _TransactionRow extends StatelessWidget {
       color: lumi.foregroundSecondary,
     );
     final (icon, color) = switch (t.type) {
-      'charge' => (Icons.north_east, lumi.error),
-      'refund' => (Icons.undo, lumi.primary),
-      _ => (Icons.south_west, lumi.success),
+      'charge' => (LucideIcons.arrowUpRight, lumi.error),
+      'refund' => (LucideIcons.undo2, lumi.primary),
+      _ => (LucideIcons.arrowDownLeft, lumi.success),
     };
     final when = t.createdAt;
     final amountColor = t.isCharge ? lumi.error : lumi.success;

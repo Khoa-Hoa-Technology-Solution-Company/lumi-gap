@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/quality/data/quality_models.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_strings.dart';
 import 'package:flutter_mobile/features/quality/presentation/quality_widgets.dart';
@@ -21,7 +22,7 @@ class QualityDetailPage extends ConsumerWidget {
         : (details?.rubric.criteria.map((c) => c.id).toList() ?? details?.criteria.map((c) => c.id).toList() ?? <String>[]);
     final single = criterionId != null;
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(single ? _title(s, details, criterionId!) : s.detailTitle)),
       body: details == null
           ? Padding(
@@ -205,7 +206,7 @@ class QualityRubricPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(qualityStringsProvider);
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(s.rubric)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),

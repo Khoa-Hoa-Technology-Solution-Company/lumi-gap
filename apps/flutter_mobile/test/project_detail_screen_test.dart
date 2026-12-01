@@ -17,6 +17,7 @@ import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'auth_test_support.dart';
 import 'support/readable_text.dart';
@@ -280,7 +281,7 @@ Future<void> _openTab(WidgetTester tester, String name) async {
 /// The send button of either chat (the team chat and the AI tab use
 /// different icons).
 Finder _sendIcon() => find.byWidgetPredicate(
-  (w) => w is Icon && (w.icon == Icons.send || w.icon == Icons.send_rounded),
+  (w) => w is Icon && (w.icon == LucideIcons.send || w.icon == LucideIcons.send),
 );
 
 Future<void> _dispose(WidgetTester tester) async {

@@ -4,12 +4,14 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_chart.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/rankings/data/rankings_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// The points the rank is computed from (`users.points`), for the user at
 /// [rank]. `/auth/rankings/me` ranks by those points but sends a separately
@@ -68,7 +70,7 @@ class RankingsScreen extends ConsumerWidget {
       final rows = rankings.requireValue.rankings;
       list = rows.isEmpty
           ? LumiEmptyState(
-              icon: Icons.emoji_events_outlined,
+              icon: LucideIcons.trophy,
               title: context.t('No rankings yet'),
               message: context.t('Scores will appear after research activity.'),
               compact: true,
@@ -87,7 +89,7 @@ class RankingsScreen extends ConsumerWidget {
       list = const LumiSkeleton(rows: 5, height: 64);
     }
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Rankings'))),
       body: RefreshIndicator(
         onRefresh: () async {

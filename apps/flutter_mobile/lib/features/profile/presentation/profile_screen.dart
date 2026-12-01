@@ -25,6 +25,7 @@ import 'package:flutter_mobile/features/rankings/domain/level_helper.dart';
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// What the person does academically, as chosen in their academic profile.
 /// Null when they have not chosen yet: nothing is shown rather than a guess.
@@ -247,7 +248,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      Icons.school_outlined,
+                                      LucideIcons.graduationCap,
                                       size: 16,
                                       color: tints.onHeroSoft,
                                     ),
@@ -319,7 +320,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         // other members see, never the private fields.
                         if (user != null)
                           LumiListRow(
-                            icon: Icons.badge_outlined,
+                            icon: LucideIcons.idCard,
                             title: context.t('Preview public profile'),
                             onTap: () => unawaited(
                               context.push(
@@ -328,24 +329,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                           ),
                         LumiListRow(
-                          icon: Icons.description_outlined,
+                          icon: LucideIcons.fileText,
                           title: context.t('My papers'),
                           onTap: () => unawaited(context.push('/my-papers')),
                         ),
                         LumiListRow(
-                          icon: Icons.toll_outlined,
+                          icon: LucideIcons.coins,
                           title: context.t('Credits & Usage'),
                           onTap: () => unawaited(context.push('/credits')),
                         ),
                         LumiListRow(
-                          icon: Icons.bookmark_border,
+                          icon: LucideIcons.bookmark,
                           title: context.t('Bookmarks'),
                           onTap: () => unawaited(context.push('/bookmarks')),
                         ),
                         // The bell lives on Home only; here the same screen
                         // with its unread count.
                         LumiListRow(
-                          icon: Icons.notifications_none,
+                          icon: LucideIcons.bell,
                           title: context.t('Notifications'),
                           value: unreadNotifications > 0
                               ? unreadBadgeText(unreadNotifications)
@@ -354,13 +355,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                         // Web: Workspace → Review Center.
                         LumiListRow(
-                          icon: Icons.rate_review_outlined,
+                          icon: LucideIcons.clipboardPen,
                           title: context.t('Review Center'),
                           onTap: () => unawaited(context.push('/reviews')),
                         ),
                         if (user?.role == UserRole.admin)
                           LumiListRow(
-                            icon: Icons.sync,
+                            icon: LucideIcons.refreshCw,
                             title: context.t('Admin sync'),
                             onTap: () => unawaited(context.push('/admin/sync')),
                           ),
@@ -371,7 +372,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     LumiRowGroup(
                       children: [
                         LumiListRow(
-                          icon: Icons.manage_accounts_outlined,
+                          icon: LucideIcons.userCog,
                           title: context.t('Account'),
                           subtitle: context.t('Institution, interests, password'),
                           onTap: () => unawaited(context.push('/account')),
@@ -383,7 +384,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           onTap: () => unawaited(showThemeModeSheet(context)),
                         ),
                         LumiListRow(
-                          icon: Icons.language,
+                          icon: LucideIcons.globe,
                           title: context.t('Language'),
                           value: languageChoiceLabel(context, languageChoice),
                           onTap: () => unawaited(showLanguageSheet(context)),
@@ -394,7 +395,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     LumiRowGroup(
                       children: [
                         LumiListRow(
-                          icon: Icons.logout,
+                          icon: LucideIcons.logOut,
                           title: context.t('Sign out'),
                           destructive: true,
                           showChevron: false,

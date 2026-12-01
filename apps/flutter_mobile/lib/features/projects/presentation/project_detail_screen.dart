@@ -23,6 +23,7 @@ import 'package:flutter_mobile/features/projects/presentation/project_detail/pro
 import 'package:flutter_mobile/features/projects/presentation/project_detail/team_chat/team_chat_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Days a project stays in Trash before it can be purged, as the backend
 /// and web (`PROJECT_TRASH_RETENTION_DAYS` in @trend/shared-types).
@@ -128,19 +129,19 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         LumiSheetAction(
           value: _ProjectAction.members,
           label: context.t('Members'),
-          icon: Icons.people_outline,
+          icon: LucideIcons.users,
         ),
         // Owner only, as the backend allows (EDIT_SETTINGS, DELETE).
         if (owner) ...[
           LumiSheetAction(
             value: _ProjectAction.settings,
             label: context.t('Project settings'),
-            icon: Icons.settings_outlined,
+            icon: LucideIcons.settings,
           ),
           LumiSheetAction(
             value: _ProjectAction.trash,
             label: context.t('Move project to Trash'),
-            icon: Icons.delete_outline,
+            icon: LucideIcons.trash2,
             destructive: true,
             enabled: !_trashing,
           ),
@@ -262,7 +263,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                       ),
                       onPressed: () =>
                           unawaited(Navigator.of(context).maybePop()),
-                      icon: const Icon(Icons.arrow_back),
+                      icon: const Icon(LucideIcons.arrowLeft),
                     ),
                   ),
                 )
@@ -279,7 +280,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                   ),
                 ),
                 onPressed: () => unawaited(_showActions(data)),
-                icon: const Icon(Icons.more_vert),
+                icon: const Icon(LucideIcons.ellipsisVertical),
               ),
             const SizedBox(width: 8),
           ],
@@ -460,7 +461,7 @@ class _AddPaperFab extends StatelessWidget {
         return FloatingActionButton.extended(
           heroTag: 'fab-project-detail-add-paper',
           onPressed: () => unawaited(context.push('/search')),
-          icon: const Icon(Icons.add),
+          icon: const Icon(LucideIcons.plus),
           label: Text(context.t('Add paper')),
         );
       },
