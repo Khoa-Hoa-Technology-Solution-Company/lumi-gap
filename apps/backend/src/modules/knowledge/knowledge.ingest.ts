@@ -34,6 +34,7 @@ export async function indexPaper(
   paperId: string,
   force = false,
   runExtraction: <T>(operation: () => Promise<T>) => Promise<T> = (operation) => operation(),
+  options: { abstractOnly?: boolean } = {},
 ) {
   const prisma = getPrisma();
   const paper = await prisma.paper.findUniqueOrThrow({ where: { id: paperId } });
@@ -57,18 +58,16 @@ export async function indexPaper(
     if (!heartbeat.count) throw new Error("Paper index lease was superseded by a source update or another job");
   };
   try {
-    const source = await loadPaperSource(paper);
+    const source = await loadPaperSource(paper, options);
     const chunks = chunkPages(source.pages, env.RAG_CHUNK_CHARS, env.RAG_MAX_CHUNKS);
     const contentHash = digest(JSON.stringify(chunks.map((chunk) => [chunk.pageNumber, chunk.text])));
     const provider = getEmbeddingProvider("KNOWLEDGE_EMBED");
     if (provider.dimensions !== 768) throw new Error("RAG requires a 768-dimensional embedding provider");
+    const batches = Array.from({ length: Math.ceil(chunks.length / PASSAGE_BATCH_SIZE) }, (_, index) => chunks.slice(index * PASSAGE_BATCH_SIZE, (index + 1) * PASSAGE_BATCH_SIZE));
     const { analysis, relations } = await runExtraction(async () => {
-      const analyses: PaperAnalysisContent[] = [];
-      const relations: GroundedRelation[] = [];
-      for (let offset = 0; offset < chunks.length; offset += PASSAGE_BATCH_SIZE) {
+      const results = await mapWithConcurrency(batches, env.PAPER_ANALYSIS_PASSAGE_CONCURRENCY, async (batch) => {
         await renewLease();
-        const batch = chunks.slice(offset, offset + PASSAGE_BATCH_SIZE);
-        const result = await cachedGenerateJSON<{ analysis: PaperAnalysisContent; relations: GroundedRelation[] }>({
+        return cachedGenerateJSON<{ analysis: PaperAnalysisContent; relations: GroundedRelation[] }>({
           task: "extract", promptVersion: ANALYSIS_PROMPT_VERSION,
           keyParts: { paperId, contentHash, positions: batch.map((chunk) => chunk.position) },
           model: aiModel(),
@@ -92,10 +91,10 @@ export async function indexPaper(
           shouldCache: ({ analysis }) => !isEmptyPaperAnalysis(analysis),
           options: { system: `Extract grounded scientific knowledge. ${UNTRUSTED_DATA_PREAMBLE}`, temperature: 0, maxOutputTokens: Math.max(env.PAPER_ANALYSIS_MAX_OUTPUT_TOKENS, 4096) },
         });
-        analyses.push(result.analysis);
-        relations.push(...result.relations);
-      }
-      const analysis = mergeAnalyses(analyses);
+      });
+      // Results keep the passage order, so the merged analysis does not depend on which batch finished first.
+      const relations = results.flatMap((result) => result.relations);
+      const analysis = mergeAnalyses(results.map((result) => result.analysis));
       if (isEmptyPaperAnalysis(analysis)) {
         logger.warn({ paperId, chunkCount: chunks.length, model: aiModel() }, "knowledge extraction found no usable fields across the paper");
         throw new UnusableExtractionOutputError("Knowledge extraction returned no content");
@@ -103,14 +102,13 @@ export async function indexPaper(
       return { analysis, relations };
     });
 
-    const vectors: number[][] = [];
-    for (let offset = 0; offset < chunks.length; offset += PASSAGE_BATCH_SIZE) {
-      const batch = chunks.slice(offset, offset + PASSAGE_BATCH_SIZE);
+    // Embedded only after a usable extraction, so a failed paper costs no embedding quota; batches run side by side.
+    const vectors: number[][] = (await mapWithConcurrency(batches, env.PAPER_ANALYSIS_PASSAGE_CONCURRENCY, async (batch) => {
       await renewLease();
       const embedded = await provider.embedBatch(batch.map((chunk) => chunk.text));
       if (embedded.length !== batch.length || embedded.some((vector) => !isUsableSearchVector(vector))) throw new Error("Invalid passage embeddings");
-      vectors.push(...embedded);
-    }
+      return embedded;
+    })).flat();
     const aiAnalysis = { ...withAnalysisMetadata(analysis), sourceKind: source.sourceKind, contentHash, analysisPromptVersion: ANALYSIS_PROMPT_VERSION, warnings: source.warnings };
     await prisma.$transaction(async (tx) => {
       // Lock the paper before comparing, so edits cannot race publication of an old index.
@@ -145,4 +143,18 @@ export function mergeAnalyses(items: PaperAnalysisContent[]): PaperAnalysisConte
   const list = (key: "researchQuestions" | "findings" | "limitations" | "contributions" | "futureWork" | "keyTerms") => [...new Set(items.flatMap((item) => item[key] ?? []))].slice(0, 32);
   const scalar = (key: "summary" | "methods" | "dataset") => [...new Set(items.flatMap((item) => item[key] ? [item[key]!] : []))].join("; ").slice(0, 4000) || null;
   return { researchQuestions: list("researchQuestions"), summary: scalar("summary"), methods: scalar("methods"), dataset: scalar("dataset"), findings: list("findings"), limitations: list("limitations"), contributions: list("contributions"), futureWork: list("futureWork"), keyTerms: list("keyTerms") };
+}
+
+/** Runs `work` over `items` with at most `limit` in flight; results keep the input order. Stops at the first failure. */
+async function mapWithConcurrency<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, Number(limit) || 1), items.length) }, async () => {
+    while (!failed && next < items.length) {
+      const index = next++;
+      try { results[index] = await work(items[index]!); } catch (error) { failed = true; throw error; }
+    }
+  }));
+  return results;
 }

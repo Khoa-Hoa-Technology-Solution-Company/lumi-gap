@@ -233,6 +233,12 @@ export const EnvSchema = z.object({
   PAPER_ANALYSIS_MAX_RUN_MINUTES: z.coerce.number().int().min(1).max(240).default(20),
   PAPER_ANALYSIS_CONTINUOUS: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
   PAPER_ANALYSIS_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(1024),
+  // Passage batches (8 passages each) of one paper sent to the LLM at the same time. Long PDFs finish sooner; the
+  // number of LLM calls in flight is PAPER_ANALYSIS_CONCURRENCY x this.
+  PAPER_ANALYSIS_PASSAGE_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
+  // "abstract": scheduled backlog runs index the abstract only (no PDF download, one LLM call and one embedding batch
+  // per paper). Uploaded PDFs and jobs a user starts still index the full text. "full": open-access PDFs too.
+  PAPER_ANALYSIS_BACKLOG_SOURCE: z.enum(["full", "abstract"]).default("full"),
   RAG_MAX_CHUNKS: z.coerce.number().int().min(1).max(400).default(300),
   RAG_CHUNK_CHARS: z.coerce.number().int().min(500).max(4000).default(2400),
   RAG_PASSAGES_PER_PAPER: z.coerce.number().int().min(1).max(5).default(3),

@@ -126,6 +126,8 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `PAPER_ANALYSIS_WORKER_CONCURRENCY` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_MAX_RUN_MINUTES` | `EnvSchema` / backend | Default / optional (see template) |
 | `PAPER_ANALYSIS_CONTINUOUS` | `EnvSchema` / backend | Default / optional (see template) |
+| `PAPER_ANALYSIS_PASSAGE_CONCURRENCY` | `EnvSchema` / paper-analysis worker | Default 3 (1-8); passage batches of one paper sent to the LLM, and embedded, side by side. LLM calls in flight = `PAPER_ANALYSIS_CONCURRENCY` x this |
+| `PAPER_ANALYSIS_BACKLOG_SOURCE` | `EnvSchema` / paper-analysis worker | Default `full`; `abstract` makes backlog runs index only the abstract (no PDF download, one LLM call per paper). Uploaded PDFs and jobs for chosen papers still use the full text |
 | `RAG_MAX_CHUNKS` | `EnvSchema` / backend | Default / optional (see template) |
 | `RAG_CHUNK_CHARS` | `EnvSchema` / backend | Default / optional (see template) |
 | `RAG_PASSAGES_PER_PAPER` | `EnvSchema` / backend | Default / optional (see template) |
