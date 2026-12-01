@@ -67,7 +67,9 @@ export async function runPaperAnalysis(job: RunPaperAnalysisJob = {}): Promise<R
         return;
       }
       // The LLM part may go to an OpenAI-compatible endpoint from the key pool; embeddings stay on Gemini.
-      const aiAnalysis = await indexPaper(paper.id, Boolean(job.force), withExtractionAi) as { keyTerms?: string[] };
+      // Fast backlog mode reads only the abstract; a job for chosen papers (a user's request) reads the full text.
+      const abstractOnly = env.PAPER_ANALYSIS_BACKLOG_SOURCE === "abstract" && !job.paperIds?.length;
+      const aiAnalysis = await indexPaper(paper.id, Boolean(job.force), withExtractionAi, { abstractOnly }) as { keyTerms?: string[] };
       const mergedKeywords = mergeAiKeyTerms(
         paper.keywords.map((keyword) => ({
           keywordName: keyword.keywordName,

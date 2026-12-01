@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
     PAPER_ANALYSIS_MAX_PAPERS_PER_RUN: 10,
     PAPER_ANALYSIS_CONCURRENCY: 2,
     PAPER_ANALYSIS_MAX_RUN_MINUTES: 20,
+    PAPER_ANALYSIS_BACKLOG_SOURCE: "full" as "full" | "abstract",
   },
 }));
 
@@ -72,7 +73,22 @@ describe("runPaperAnalysis", () => {
     m.findMany.mockResolvedValueOnce([paper("a")]);
     m.indexPaper.mockRejectedValue(new LlmQuotaError("quota"));
     await expect(runPaperAnalysis({ paperIds: ["a"], force: true })).rejects.toBeInstanceOf(LlmQuotaError);
-    expect(m.indexPaper).toHaveBeenCalledWith("a", true, withExtractionAi);
+    expect(m.indexPaper).toHaveBeenCalledWith("a", true, withExtractionAi, { abstractOnly: false });
+  });
+
+  it("reads only abstracts in fast backlog mode, but the full text for chosen papers", async () => {
+    m.env.PAPER_ANALYSIS_BACKLOG_SOURCE = "abstract";
+    m.findMany.mockResolvedValue([]); // no more candidates after the first fetch
+    try {
+      m.findMany.mockResolvedValueOnce([paper("a")]);
+      await runPaperAnalysis({ maxPapers: 1 });
+      expect(m.indexPaper).toHaveBeenLastCalledWith("a", false, withExtractionAi, { abstractOnly: true });
+      m.findMany.mockResolvedValueOnce([paper("b")]);
+      await runPaperAnalysis({ paperIds: ["b"] });
+      expect(m.indexPaper).toHaveBeenLastCalledWith("b", false, withExtractionAi, { abstractOnly: false });
+    } finally {
+      m.env.PAPER_ANALYSIS_BACKLOG_SOURCE = "full";
+    }
   });
 
   it("stops starting new papers once the time budget is spent", async () => {

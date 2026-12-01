@@ -88,12 +88,18 @@ export async function readStoredPdf(uri: string): Promise<Buffer> {
   return downloadPublicPdf(url);
 }
 
-export async function loadPaperSource(paper: { pdfPath: string | null; openAccessUrl: string | null; abstractText: string | null }): Promise<{ pages: SourcePage[]; pageCount: number; sourceKind: string; warnings: string[] }> {
+export async function loadPaperSource(
+  paper: { pdfPath: string | null; openAccessUrl: string | null; abstractText: string | null },
+  options: { abstractOnly?: boolean } = {},
+): Promise<{ pages: SourcePage[]; pageCount: number; sourceKind: string; warnings: string[] }> {
   if (paper.pdfPath) {
     return { ...await extractPdfPages(await readStoredPdf(paper.pdfPath)), sourceKind: "uploaded_pdf" };
   }
   const warnings: string[] = [];
-  if (paper.openAccessUrl) {
+  // Fast backlog mode: skip the open-access download when there is an abstract to index.
+  if (options.abstractOnly && paper.abstractText?.trim()) {
+    if (paper.openAccessUrl) warnings.push("Indexed from the abstract only (fast backlog mode); run the analysis again to include the open-access PDF.");
+  } else if (paper.openAccessUrl) {
     try { return { ...await extractPdfPages(await downloadPublicPdf(paper.openAccessUrl)), sourceKind: "open_access_pdf" }; }
     catch { warnings.push("Open-access PDF could not be indexed; analysis covers only the abstract. Upload a text PDF to index full text."); }
   }
