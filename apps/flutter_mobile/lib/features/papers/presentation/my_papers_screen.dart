@@ -77,6 +77,7 @@ class MyPapersScreen extends ConsumerWidget {
       // The empty list carries the same action in its message.
       floatingActionButton: query.value?.isNotEmpty ?? false
           ? FloatingActionButton.extended(
+              heroTag: 'fab-my-papers-submit',
               onPressed: submit,
               icon: const Icon(Icons.add),
               label: Text(context.t('Submit paper')),

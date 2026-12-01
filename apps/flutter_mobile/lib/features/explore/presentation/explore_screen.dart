@@ -62,6 +62,27 @@ class ExploreScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
           children: [
             ...sections,
+            // Tools beyond papers: always reachable, whatever the feed shows.
+            const SizedBox(height: 24),
+            LumiSectionHeader(title: context.t('Research tools')),
+            LumiRowGroup(
+              children: [
+                LumiListRow(
+                  icon: Icons.rate_review_outlined,
+                  iconInTile: true,
+                  title: context.t('Manuscripts & Feedback'),
+                  subtitle: context.t('Lecturer feedback on the manuscripts you sent'),
+                  onTap: () => go('/submissions'),
+                ),
+                LumiListRow(
+                  icon: Icons.event_available_outlined,
+                  iconInTile: true,
+                  title: context.t('Conference Submissions'),
+                  subtitle: context.t('Open calls for papers and where to submit'),
+                  onTap: () => go('/conferences'),
+                ),
+              ],
+            ),
           ],
         ),
       ),

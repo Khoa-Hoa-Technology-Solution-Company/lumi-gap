@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only (src/debug). Allows plain HTTP so the app can reach a
+     backend running on this computer (emulator: 10.0.2.2) or on the LAN.
+     The production API is HTTPS; release builds use the platform default,
+     which blocks cleartext traffic. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

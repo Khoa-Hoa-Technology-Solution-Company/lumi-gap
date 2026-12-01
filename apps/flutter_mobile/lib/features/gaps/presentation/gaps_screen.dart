@@ -269,6 +269,7 @@ class _GapsScreenState extends ConsumerState<GapsScreen> {
       floatingActionButton: shown.isEmpty || _analysisId != null
           ? null
           : FloatingActionButton.extended(
+              heroTag: 'fab-gaps-analyze',
               onPressed:
                   _analyzing ? null : () => unawaited(_askAndAnalyze()),
               icon: const Icon(Icons.add),

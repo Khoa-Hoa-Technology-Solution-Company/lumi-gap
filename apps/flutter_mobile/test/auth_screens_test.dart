@@ -117,7 +117,11 @@ void main() {
       await pumpAuth(tester);
       expect(find.byType(LumiBrandLogo), findsOneWidget);
       expect(find.text('Welcome back!'), findsOneWidget);
-      expect(find.textContaining('Google'), findsNothing);
+      // Google sign-in is offered and live, as on the web.
+      final google = find.widgetWithText(OutlinedButton, 'Continue with Google');
+      expect(google, findsOneWidget);
+      expect(tester.widget<OutlinedButton>(google).onPressed, isNotNull);
+      expect(find.text('Or continue with email'), findsOneWidget);
       expect(find.textContaining('Terms'), findsNothing);
       expect(find.textContaining('Publication Trend'), findsNothing);
     });
@@ -300,7 +304,7 @@ void main() {
       for (final role in ['student', 'lecturer', 'researcher']) {
         expect(find.textContaining(role), findsNothing);
       }
-      expect(find.textContaining('Google'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Continue with Google'), findsOneWidget);
     });
 
     testWidgets('weak password is rejected before any request', (tester) async {

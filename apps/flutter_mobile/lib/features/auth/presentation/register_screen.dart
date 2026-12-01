@@ -13,10 +13,13 @@ import 'package:go_router/go_router.dart';
 /// Create an account: full name, email, password, the same three fields as
 /// the web form. There is no role choice; a new account is signed in at once.
 class RegisterScreen extends ConsumerStatefulWidget {
-  const RegisterScreen({super.key, this.initialEmail = ''});
+  const RegisterScreen({super.key, this.initialEmail = '', this.from});
 
   /// Email typed on the sign-in screen.
   final String initialEmail;
+
+  /// The page the person was going to before being asked to sign in.
+  final String? from;
 
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
@@ -32,7 +35,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   bool _submitted = false;
   bool _submitting = false;
+  bool _googleBusy = false;
   AuthFailure? _failure;
+
+  bool get _busy => _submitting || _googleBusy;
+
+  Future<void> _google() async {
+    if (_busy) return;
+    setState(() {
+      _googleBusy = true;
+      _failure = null;
+    });
+    final failure = await ref
+        .read(authControllerProvider.notifier)
+        .loginWithGoogle(invitationToken: invitationTokenFrom(widget.from));
+    if (!mounted) return;
+    // Signed in: the router replaces this screen; stay busy until it does.
+    if (failure == null && ref.read(currentUserProvider) != null) return;
+    setState(() {
+      _googleBusy = false;
+      _failure = failure;
+    });
+  }
 
   @override
   void initState() {
@@ -53,7 +77,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _submit() async {
     // Checked and set before any await, so a second tap in the same frame
     // cannot create the account twice.
-    if (_submitting) return;
+    if (_busy) return;
     setState(() {
       _submitted = true;
       _failure = null;
@@ -61,10 +85,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _submitting = true);
-    final failure = await ref.read(authControllerProvider.notifier).register(
+    final failure = await ref
+        .read(authControllerProvider.notifier)
+        .register(
           _email.text.trim(),
           _password.text,
           _fullName.text.trim(),
+          invitationToken: invitationTokenFrom(widget.from),
         );
     if (!mounted) return;
     if (failure == null) {
@@ -88,6 +115,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     return AuthScaffold(
       title: context.t('Create an account'),
+      alternative: GoogleSignInSection(
+        busy: _googleBusy,
+        onPressed: _submitting ? null : () => unawaited(_google()),
+      ),
       form: AutofillGroup(
         child: Form(
           key: _formKey,
@@ -99,7 +130,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 label: context.t('Full name'),
                 isRequired: true,
                 controller: _fullName,
-                enabled: !_submitting,
+                enabled: !_busy,
                 keyboardType: TextInputType.name,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
@@ -114,7 +145,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 isRequired: true,
                 controller: _email,
                 focusNode: _emailFocus,
-                enabled: !_submitting,
+                enabled: !_busy,
                 hintText: 'example@gmail.com', // i18n-ignore: sample address
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -135,7 +166,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 isPassword: true,
                 controller: _password,
                 focusNode: _passwordFocus,
-                enabled: !_submitting,
+                enabled: !_busy,
                 helperText: context.t(passwordRulesHint),
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.newPassword],
@@ -150,8 +181,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   actionLabel: _failure == AuthFailure.emailTaken
                       ? context.t('Sign in')
                       : null,
-                  onAction: () =>
-                      context.go(authLocation('/login', _email.text)),
+                  onAction: () => context.go(
+                    authLocation('/login', _email.text, from: widget.from),
+                  ),
                 ),
               ],
               const SizedBox(height: 24),
@@ -159,7 +191,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 label: context.t('Create account'),
                 busyLabel: context.t('Creating account…'),
                 busy: _submitting,
-                onPressed: () => unawaited(_submit()),
+                onPressed: _googleBusy ? null : () => unawaited(_submit()),
               ),
             ],
           ),
@@ -168,9 +200,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       footer: AuthFooterLink(
         prompt: context.t('Already have an account?'),
         actionLabel: context.t('Sign in'),
-        onPressed: _submitting
+        onPressed: _busy
             ? null
-            : () => context.go(authLocation('/login', _email.text)),
+            : () => context.go(
+                authLocation('/login', _email.text, from: widget.from),
+              ),
       ),
     );
   }

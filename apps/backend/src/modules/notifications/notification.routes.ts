@@ -2,7 +2,7 @@ import { Router } from "express";
 import { requireAuth } from "../../common/middleware/auth.js";
 import { validate } from "../../common/middleware/validate.js";
 import { notificationService } from "./notification.service.js";
-import { RegisterDeviceTokenSchema } from "./dto/device-token.schema.js";
+import { RegisterDeviceTokenSchema, UnregisterDeviceTokenSchema } from "./dto/device-token.schema.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 
 export const notificationRouter: Router = Router();
@@ -18,6 +18,15 @@ notificationRouter.post("/device-token", requireAuth, validate(RegisterDeviceTok
         lastSeenAt: token.lastSeenAt,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+notificationRouter.delete("/device-token", requireAuth, validate(UnregisterDeviceTokenSchema), async (req, res, next) => {
+  try {
+    const disabled = await notificationService.unregisterDeviceToken(String(req.user!.sub), req.body.token);
+    res.json({ success: true, data: { disabled } });
   } catch (error) {
     next(error);
   }

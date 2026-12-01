@@ -76,10 +76,35 @@ export const RefreshSchema = z.object({
 });
 export type RefreshInput = z.infer<typeof RefreshSchema>;
 
+// RFC 7636: a PKCE verifier/challenge is 43-128 characters of the unreserved set.
+const pkceString = z.string().min(43).max(128).regex(/^[A-Za-z0-9\-._~]+$/, "Invalid PKCE value");
+
 export const OAuthExchangeSchema = z.object({
   code: z.string().min(32).max(128),
+  // Required when a mobile app started the sign-in (checked against the stored challenge).
+  codeVerifier: pkceString.optional(),
 });
 export type OAuthExchangeInput = z.infer<typeof OAuthExchangeSchema>;
+
+/**
+ * GET /auth/google. The web passes returnOrigin; the mobile app passes
+ * client=mobile with its redirect and a PKCE S256 challenge, all required together.
+ */
+export const GoogleStartQuerySchema = z
+  .object({
+    returnOrigin: z.string().max(2048).optional(),
+    invitationToken: z.string().min(1).max(512).optional(),
+    client: z.enum(["web", "mobile"]).default("web"),
+    redirectUri: z.string().max(2048).optional(),
+    codeChallenge: pkceString.optional(),
+    codeChallengeMethod: z.literal("S256").default("S256"),
+  })
+  .superRefine((value, ctx) => {
+    if (value.client !== "mobile") return;
+    if (!value.redirectUri) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["redirectUri"], message: "redirectUri is required for mobile sign-in" });
+    if (!value.codeChallenge) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["codeChallenge"], message: "codeChallenge is required for mobile sign-in" });
+  });
+export type GoogleStartQuery = z.infer<typeof GoogleStartQuerySchema>;
 
 export const UpdateProfileSchema = z.object({
   fullName: z.string().trim().min(1).max(120).optional(),

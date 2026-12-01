@@ -130,6 +130,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
               community.status == 'ACTIVE' &&
               !community.isBanned
           ? FloatingActionButton.extended(
+              heroTag: 'fab-community-detail-new-discussion',
               onPressed: () => unawaited(_newDiscussion(community)),
               icon: const Icon(Icons.edit_outlined),
               label: Text(context.t('New discussion')),

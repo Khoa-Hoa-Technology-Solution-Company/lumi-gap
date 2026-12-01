@@ -47,6 +47,24 @@ class AppNotification {
   final String createdAt;
 }
 
+/// Screen a notification (or its push) opens, or null when the app has no screen for it.
+String? notificationRoute(AppNotification item) {
+  final id = item.targetId;
+  final hasId = id != null && id.isNotEmpty;
+  return switch (item.targetKind) {
+    'paper' when hasId => '/paper/$id',
+    'report' when hasId => '/report/$id',
+    'project' when hasId => '/project/$id',
+    'gap' || 'gap_analysis' || 'gap_direction' || 'gap_closure_check' =>
+      '/gaps',
+    'forum_post' when hasId => '/forum/post/${Uri.encodeComponent(id)}',
+    'community' when hasId => '/communities/${Uri.encodeComponent(id)}',
+    'review_request' when hasId =>
+      '/review-requests/${Uri.encodeComponent(id)}',
+    _ => null,
+  };
+}
+
 class NotificationsApi {
   const NotificationsApi(this._dio);
 
@@ -76,6 +94,14 @@ class NotificationsApi {
         'platform': platform,
         'deviceName': ?deviceName,
       },
+    );
+  }
+
+  /// Stops pushes to this device for the signed-in user (before signing out).
+  Future<void> unregisterDeviceToken(String token) {
+    return _dio.delete<void>(
+      ApiRoutes.notificationsRegisterDeviceToken,
+      data: {'token': token},
     );
   }
 }

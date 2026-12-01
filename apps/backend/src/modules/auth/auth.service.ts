@@ -458,7 +458,7 @@ export const authService = {
   },
 
   async googleLogin(identity: GoogleIdentity, context: SessionContext = {}, invitationToken?: string): Promise<AuthResponse> {
-    if (!identity.emailVerified) throw AppError.unauthorized("Google email is not verified");
+    if (!identity.emailVerified) throw new AppError(401, "GOOGLE_EMAIL_NOT_VERIFIED", "Google email is not verified");
     const prisma = getPrisma();
     const email = normalizeEmail(identity.email);
     const providerIdentity = await prisma.oAuthAccount.findUnique({

@@ -2,14 +2,18 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/router/web_only_page_screen.dart';
 import 'package:flutter_mobile/core/theme/app_theme.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/features/academic_profiles/data/public_profile_api.dart';
+import 'package:flutter_mobile/features/academic_profiles/presentation/public_profile_screen.dart';
 import 'package:flutter_mobile/features/admin/data/admin_api.dart';
 import 'package:flutter_mobile/features/admin/presentation/admin_sync_screen.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/presentation/auth_startup_screen.dart';
 import 'package:flutter_mobile/features/auth/presentation/forgot_password_screen.dart';
 import 'package:flutter_mobile/features/auth/presentation/login_screen.dart';
+import 'package:flutter_mobile/features/auth/presentation/onboarding_screen.dart';
 import 'package:flutter_mobile/features/auth/presentation/register_screen.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
@@ -20,6 +24,10 @@ import 'package:flutter_mobile/features/community/presentation/community_detail_
 import 'package:flutter_mobile/features/community/presentation/community_screen.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_post_screen.dart';
 import 'package:flutter_mobile/features/community/presentation/new_post_screen.dart';
+import 'package:flutter_mobile/features/conferences/data/conferences_api.dart';
+import 'package:flutter_mobile/features/conferences/presentation/conferences_screen.dart';
+import 'package:flutter_mobile/features/credits/data/credits_api.dart';
+import 'package:flutter_mobile/features/credits/presentation/credits_screen.dart';
 import 'package:flutter_mobile/features/explore/presentation/explore_screen.dart';
 import 'package:flutter_mobile/features/gaps/data/gaps_api.dart';
 import 'package:flutter_mobile/features/gaps/presentation/gaps_screen.dart';
@@ -52,6 +60,8 @@ import 'package:flutter_mobile/features/reviews/data/review_requests_api.dart';
 import 'package:flutter_mobile/features/reviews/presentation/review_center_screen.dart';
 import 'package:flutter_mobile/features/reviews/presentation/review_request_screen.dart';
 import 'package:flutter_mobile/features/search/presentation/search_screen.dart';
+import 'package:flutter_mobile/features/submissions/data/submissions_api.dart';
+import 'package:flutter_mobile/features/submissions/presentation/submissions_screen.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_mobile/features/trends/presentation/trends_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,6 +71,7 @@ import 'package:go_router/go_router.dart';
 
 import 'auth_test_support.dart';
 import 'support/community_fakes.dart';
+import 'support/credits_fakes.dart';
 import 'support/readable_text.dart';
 
 /// Every screen, with data that looks real (long Vietnamese names, several
@@ -160,9 +171,8 @@ List<Override> _common(
   bool startupFailed = false,
 }) => [
   authControllerProvider.overrideWith(
-    () => startupFailed
-        ? _UnreachableAuthController()
-        : FakeAuthController(user),
+    () =>
+        startupFailed ? _UnreachableAuthController() : FakeAuthController(user),
   ),
   notificationsProvider.overrideWith(
     (ref) async => const [
@@ -251,6 +261,80 @@ const _project = ProjectView(
   paperCountFromApi: 12,
 );
 
+final _publicProfile = PublicProfile.fromJson({
+  'userId': 'u2',
+  'displayName': 'PGS.TS. Nguyễn Thị Phương Thảo Hoàng Minh Châu',
+  'publicHandle': 'nguyen-thi-phuong-thao',
+  'academicRole': 'LECTURER',
+  'academicTitle': 'Associate Professor',
+  'positionTitle': 'Trưởng bộ môn Kỹ thuật phần mềm và Hệ thống thông tin',
+  'affiliation': {
+    'institutionName': 'Trường Đại học FPT Thành phố Hồ Chí Minh',
+    'department': 'Khoa Kỹ thuật phần mềm',
+    'positionTitle': 'Giảng viên cao cấp',
+    'isCurrent': true,
+    'affiliationVerificationStatus': 'VERIFIED',
+  },
+  'academicRoleVerificationStatus': 'VERIFIED',
+  'headline':
+      'Nghiên cứu học liên kết, quyền riêng tư dữ liệu và an toàn hệ thống phân tán quy mô lớn',
+  'biography': List.filled(
+    12,
+    'Hướng dẫn sinh viên nghiên cứu về học máy bảo toàn quyền riêng tư.',
+  ).join(' '),
+  'expertiseAreas': [
+    'Học liên kết',
+    'Quyền riêng tư vi sai',
+    'An ninh mạng ứng dụng',
+  ],
+  'researchInterests': ['học liên kết', 'Hệ thống phân tán'],
+  'skills': ['Python', 'PyTorch'],
+  'researchMethods': [
+    'Systematic Literature Review',
+    'Thiết kế thí nghiệm có đối chứng',
+  ],
+  'academicIdentityLinks': [
+    {
+      'provider': 'ORCID',
+      'profileUrl': 'https://orcid.org/0000-0002-1825-0097',
+      'identifier': '0000-0002-1825-0097',
+      'verificationStatus': 'VERIFIED',
+    },
+  ],
+  'featuredWorks': [
+    {
+      'title':
+          'Học liên kết bảo toàn quyền riêng tư cho dữ liệu bệnh án điện tử đa bệnh viện',
+      'year': 2025,
+      'paperId': 'p1',
+    },
+    {
+      'title': 'Khảo sát hệ thống về tấn công suy luận thành viên',
+      'doi': '10.1000/xyz',
+    },
+  ],
+  'portfolio': {
+    'projects': [
+      {
+        'projectId': 'pr1',
+        'title': 'Học liên kết trong y tế và giáo dục đại học',
+        'role': 'MENTOR',
+      },
+    ],
+  },
+  'reviewAvailability': {'enabled': true},
+  'supportAvailability': {
+    'enabled': true,
+    'preferredTopics': ['Học máy', 'An toàn dữ liệu'],
+  },
+  'verificationStatuses': {
+    'email': 'VERIFIED',
+    'affiliation': 'PENDING',
+    'position': 'NEEDS_MORE_INFORMATION',
+    'orcid': 'VERIFIED',
+  },
+});
+
 final List<_Case> _cases = [
   _Case(
     'start-up offline',
@@ -260,6 +344,126 @@ final List<_Case> _cases = [
   _Case('login', () => const LoginScreen()),
   _Case('register', () => const RegisterScreen()),
   _Case('forgot password', () => const ForgotPasswordScreen()),
+  _Case(
+    'submissions',
+    () => const SubmissionsScreen(),
+    user: _user(),
+    overrides: [
+      submissionsProvider.overrideWith(
+        (ref) async => [
+          SubmissionSummary.fromJson({
+            '_id': 's1',
+            'projectId': 'p1',
+            'title':
+                'Ứng dụng học liên kết trong chẩn đoán hình ảnh y tế: tổng quan có hệ thống và hướng nghiên cứu mở',
+            'status': 'revision_requested',
+            'submissionType': 'SOFTWARE_RESEARCH_PROJECT',
+            'currentRevisionNumber': 3,
+            'updatedAt': '2026-11-20T00:00:00Z',
+            'reviewSummary': {
+              'state': 'REVISION_REQUESTED',
+              'activeReviewerNames': [
+                'PGS.TS. Nguyễn Thị Phương Lan',
+                'TS. Trần Minh',
+              ],
+              'openMandatoryRevisionCount': 4,
+              'waitingCount': 1,
+            },
+          }),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'conferences',
+    () => const ConferencesScreen(),
+    user: _user(),
+    overrides: [conferencesApiProvider.overrideWithValue(_ConferencesApi())],
+  ),
+  _Case(
+    'public academic profile',
+    () => const PublicProfileScreen(userId: 'u2'),
+    user: _user(),
+    overrides: [
+      publicProfileProvider.overrideWith((ref, who) async => _publicProfile),
+    ],
+  ),
+  _Case(
+    'public academic profile: owner preview, private',
+    () => const PublicProfileScreen(userId: 'u1', preview: true),
+    user: _user(),
+    overrides: [
+      publicProfileProvider.overrideWith(
+        (ref, who) async => PublicProfile.fromJson({
+          'userId': 'u1',
+          'displayName': 'Hồ Đình Anh',
+          'academicRole': 'STUDENT',
+          'affiliation': {'programName': 'Kỹ thuật phần mềm'},
+          'previewNotice': 'PRIVATE',
+        }),
+      ),
+    ],
+  ),
+  _Case(
+    'public academic profile: unavailable',
+    () => const PublicProfileScreen(handle: 'an-private'),
+    user: _user(),
+    overrides: [
+      publicProfileProvider.overrideWith((ref, who) => throw Exception('gone')),
+    ],
+  ),
+  _Case(
+    'credits',
+    () => const CreditsScreen(),
+    user: _user(),
+    overrides: [
+      creditsApiProvider.overrideWithValue(
+        FakeCreditsApi(
+          summaryValue: const CreditSummary(balance: 1234567, spent: 98765, purchased: 1000000, rewardsAndRefunds: 4321),
+          pages: {
+            CreditFilter.all: [
+              [
+                CreditTransaction.fromJson(const {
+                  'id': 't1',
+                  'type': 'charge',
+                  'action': 'paper_review_personal_key',
+                  'amount': 100,
+                  'status': 'refunded',
+                  'balanceAfter': 1234567,
+                  'createdAt': '2026-11-30T08:05:00Z',
+                }),
+              ],
+            ],
+          },
+        ),
+      ),
+    ],
+  ),
+  _Case(
+    'web-only page',
+    () => const WebOnlyPageScreen(location: '/projects/p1/allocation'),
+    user: _user(),
+  ),
+  // Account setup: a member who has not verified the email yet, then one who
+  // has but still has to fill in the academic profile (role step).
+  _Case(
+    'onboarding: verify email',
+    () => const OnboardingScreen(),
+    user: _user().copyWith(
+      systemRole: 'USER',
+      emailVerifiedAt: null,
+      onboardingCompleted: false,
+    ),
+  ),
+  _Case(
+    'onboarding: academic role',
+    () => const OnboardingScreen(),
+    user: _user().copyWith(
+      systemRole: 'USER',
+      emailVerifiedAt: DateTime.utc(2026),
+      onboardingCompleted: false,
+    ),
+  ),
   _Case('home', () => const HomeScreen(), user: _user()),
   _Case('explore', () => const ExploreScreen(), user: _user()),
   _Case(
@@ -823,4 +1027,69 @@ void main() {
       }
     });
   }
+}
+
+/// One open call with every optional field, long enough to wrap at 320dp.
+class _ConferencesApi implements ConferencesApi {
+  @override
+  Future<ConferencePage> list(
+    ConferenceFilters filters, {
+    required int page,
+  }) async => ConferencePage(
+    items: [
+      Conference.fromJson({
+        'id': 'c1',
+        'acronym': 'ICSE',
+        'edition': 2027,
+        'name':
+            'Hội nghị quốc tế về Kỹ thuật phần mềm và Trí tuệ nhân tạo ứng dụng',
+        'format': 'HYBRID',
+        'city': 'Thành phố Hồ Chí Minh',
+        'country': 'Vietnam',
+        'submissionDeadline': '2027-03-01',
+        'abstractDeadline': '2027-02-15',
+        'nextDeadline': '2027-02-15',
+        'notificationDate': '2027-05-01',
+        'eventStartDate': '2027-07-01',
+        'eventEndDate': '2027-07-05',
+        'deadlineState': 'CLOSING_SOON',
+        'daysUntilDeadline': 6,
+        'coreRank': 'A*',
+        'rankSource': 'CORE2023',
+        'ccfRank': 'A',
+        'scopusIndexed': true,
+        'indexing': ['SCOPUS', 'IEEE_XPLORE', 'ACM_DL'],
+        'publisher': 'IEEE / ACM',
+        'topics': [
+          'software testing',
+          'program repair',
+          'LLM for code',
+          'requirements',
+          'mining repositories',
+          'formal methods',
+          'human factors',
+          'security',
+          'education',
+        ],
+        'paperTypes': ['FULL', 'SHORT', 'DOCTORAL', 'INDUSTRY'],
+        'pageLimit': '10 pages + 2 references',
+        'researchAreas': ['Software Engineering', 'Artificial Intelligence'],
+        'cfpUrl': 'https://example.org/cfp',
+        'websiteUrl': 'https://example.org',
+        'datesConfirmed': false,
+      }),
+    ],
+    total: 1,
+    totalPages: 1,
+  );
+
+  @override
+  Future<ConferenceStats> stats(ConferenceFilters filters) async =>
+      const ConferenceStats();
+
+  @override
+  Future<List<ProjectConferenceRecommendations>> recommend({
+    required String locale,
+    String? projectId,
+  }) async => const [];
 }

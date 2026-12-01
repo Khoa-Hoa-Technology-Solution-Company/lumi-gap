@@ -11,8 +11,13 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_swipe_action.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
+import 'package:flutter_mobile/features/notifications/presentation/push_permission_card.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+export 'package:flutter_mobile/features/notifications/data/notifications_api.dart'
+    show notificationRoute;
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -145,10 +150,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (query.hasValue) {
       final items = query.requireValue;
       if (items.isEmpty) {
-        return LumiEmptyState(
-          icon: Icons.notifications_none,
-          title: context.t('No notifications'),
-          message: context.t('Research activity will appear here.'),
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          children: [
+            const PushPermissionCard(),
+            LumiEmptyState(
+              icon: Icons.notifications_none,
+              title: context.t('No notifications'),
+              message: context.t('Research activity will appear here.'),
+            ),
+          ],
         );
       }
       final groups = groupNotificationsByDay(items, DateTime.now());
@@ -156,6 +168,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
+          const PushPermissionCard(),
           for (final (label, group) in groups) ...[
             LumiSectionHeader(title: context.t(label)),
             LumiRowGroup(
@@ -218,24 +231,6 @@ List<(String, List<AppNotification>)> groupNotificationsByDay(
     for (final key in order)
       if (byBucket[key] case final group?) (key, group),
   ];
-}
-
-/// Screen a notification opens, or null when the app has no screen for it.
-String? notificationRoute(AppNotification item) {
-  final id = item.targetId;
-  final hasId = id != null && id.isNotEmpty;
-  return switch (item.targetKind) {
-    'paper' when hasId => '/paper/$id',
-    'report' when hasId => '/report/$id',
-    'project' when hasId => '/project/$id',
-    'gap' || 'gap_analysis' || 'gap_direction' || 'gap_closure_check' =>
-      '/gaps',
-    'forum_post' when hasId => '/forum/post/${Uri.encodeComponent(id)}',
-    'community' when hasId => '/communities/${Uri.encodeComponent(id)}',
-    'review_request' when hasId =>
-      '/review-requests/${Uri.encodeComponent(id)}',
-    _ => null,
-  };
 }
 
 /// Readable name of what a notification is about, as an English key for

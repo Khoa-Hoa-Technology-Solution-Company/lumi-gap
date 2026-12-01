@@ -4,6 +4,7 @@ import 'package:flutter_mobile/core/i18n/locale_provider.dart';
 import 'package:flutter_mobile/core/router/app_router.dart';
 import 'package:flutter_mobile/core/theme/app_theme.dart';
 import 'package:flutter_mobile/core/theme/theme_provider.dart';
+import 'package:flutter_mobile/features/notifications/providers/push_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class App extends ConsumerWidget {
@@ -14,6 +15,8 @@ class App extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(appLocaleProvider);
+    // Registers this device for push while signed in; opens tapped pushes.
+    ref.watch(pushControllerProvider);
     // For the few strings made outside the widget tree (see `trNow`).
     currentAppLocale = locale;
 
@@ -30,6 +33,7 @@ class App extends ConsumerWidget {
       supportedLocales: AppLocale.supportedLocales,
       localizationsDelegates: appLocalizationsDelegates,
       routerConfig: router,
+      scaffoldMessengerKey: appScaffoldMessengerKey,
     );
   }
 }
