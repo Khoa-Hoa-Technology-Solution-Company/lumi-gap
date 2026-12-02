@@ -16,8 +16,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { InlineLoader, SectionErrorState } from "@/components/loading";
 import { useNavigate } from "react-router-dom";
 import {
-  Search, Sparkles, Cpu, History, BarChart3, Settings,
-  ArrowRight, Clock, Loader2, TrendingUp, Briefcase, Calendar
+  Search,
+  Sparkles,
+  ArrowRight,
+  TrendingUp,
+  Briefcase,
+  Calendar,
 } from "lucide-react";
 import {
   totalSearchVolume,

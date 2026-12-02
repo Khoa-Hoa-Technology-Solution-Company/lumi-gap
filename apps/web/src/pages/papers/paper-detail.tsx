@@ -1,3 +1,4 @@
+import { useLatest } from "@/hooks/use-latest";
 import { useState, useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { PageSkeleton, SectionErrorState } from "@/components/loading";
@@ -55,7 +56,7 @@ export function PaperDetailPage() {
   });
   const createBookmark = useCreateBookmark();
   const deleteBookmark = useDeleteBookmark();
-  const { data: reportCount } = usePaperReportCount(id);
+  const { data: reportCount, isLoading: isReportCountLoading } = usePaperReportCount(id);
 
   const {
     data: refResponse,
@@ -138,10 +139,11 @@ export function PaperDetailPage() {
     await pdfActions.refreshCurrentUser();
   };
 
+  const fetchRatingViewRef = useLatest(fetchRatingView);
   useEffect(() => {
-    if (id && currentUser) void fetchRatingView();
+    if (id && currentUser) void fetchRatingViewRef.current();
     else setRatingLoading(false);
-  }, [id, currentUser]);
+  }, [id, currentUser, fetchRatingViewRef]);
 
   const [compareOpen, setCompareOpen] = useState(false);
   const [tab, setTab] = useState<PaperTab>("overview");
@@ -307,6 +309,7 @@ export function PaperDetailPage() {
         <PaperMetadataSidebar
           paper={paper}
           reportCount={reportCount}
+          isReportCountLoading={isReportCountLoading}
           currentUser={currentUser}
           ratingView={ratingView}
           ratingLoading={ratingLoading}

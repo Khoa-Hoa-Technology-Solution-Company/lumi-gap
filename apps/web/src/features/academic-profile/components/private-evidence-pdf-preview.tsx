@@ -114,10 +114,12 @@ function PdfPage({ document, page, zoom, fitWidth, onFitScale, scrollRoot, onPoi
     const observer = new IntersectionObserver(entries => setVisible(entries.some(entry => entry.isIntersecting)), { root: scrollRoot.current, rootMargin: "600px 0px" });
     observer.observe(slot.current); return () => observer.disconnect();
   }, [scrollRoot]);
-  useEffect(() => { const parent = scrollRoot?.current ?? canvas.current?.parentElement; if (!parent || zoom === undefined) return; const measure = () => { if (parent.clientWidth > 0) setWidth(Math.max(100, parent.clientWidth - 16)); }; measure(); const observer = new ResizeObserver(measure); observer.observe(parent); return () => observer.disconnect(); }, [zoom !== undefined, scrollRoot]);
+  const zoomEnabled = zoom !== undefined;
+  useEffect(() => { const parent = scrollRoot?.current ?? canvas.current?.parentElement; if (!parent || !zoomEnabled) return; const measure = () => { if (parent.clientWidth > 0) setWidth(Math.max(100, parent.clientWidth - 16)); }; measure(); const observer = new ResizeObserver(measure); observer.observe(parent); return () => observer.disconnect(); }, [zoomEnabled, scrollRoot]);
   const displayScale = zoom === undefined ? Math.min(1.5, 680 / naturalSize.width, 1500 / naturalSize.height) : Math.min(fitWidth ? width / naturalSize.width : zoom, 5000 / naturalSize.width, 8000 / naturalSize.height);
   useEffect(() => {
     let cancelled = false, render: RenderTask | undefined;
+    const node = canvas.current;
     if (scrollRoot && !visible) return;
     setError(false);
     void (async () => {
@@ -145,9 +147,9 @@ function PdfPage({ document, page, zoom, fitWidth, onFitScale, scrollRoot, onPoi
       cancelled = true;
       render?.cancel();
       // Release GPU canvas backing buffer immediately when unmounting or scrolling offscreen.
-      if (canvas.current && scrollRoot) {
-        canvas.current.width = 0;
-        canvas.current.height = 0;
+      if (node && scrollRoot) {
+        node.width = 0;
+        node.height = 0;
       }
     };
   }, [document, page, width, zoom, fitWidth, onFitScale, scrollRoot, visible]);

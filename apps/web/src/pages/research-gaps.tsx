@@ -292,12 +292,11 @@ export function ResearchGapsPage() {
   };
 
   // The API searches and sorts the entire result set before pagination.
-  const rawGaps =showShortlistedOnly ? shortlistedGaps : gapsData?.data ?? [];
-  const processedGaps = [...rawGaps];
-
-  if (showShortlistedOnly && debouncedSearch.trim()) {
+  const processedGaps = useMemo(() => {
+    const rawGaps = showShortlistedOnly ? shortlistedGaps : gapsData?.data ?? [];
+    if (!showShortlistedOnly || !debouncedSearch.trim()) return rawGaps;
     const q = debouncedSearch.toLowerCase().trim();
-    const shortlistedMatches = processedGaps.filter(gap => {
+    return rawGaps.filter(gap => {
       const titleMatch = gap.title?.toLowerCase().includes(q) ?? false;
       const descMatch = gap.description?.toLowerCase().includes(q) ?? false;
       const topicMatch = gap.topic?.toLowerCase().includes(q) ?? false;
@@ -306,8 +305,7 @@ export function ResearchGapsPage() {
       const paperMatch = gap.supportingPapers?.some(p => p.title?.toLowerCase().includes(q)) ?? false;
       return titleMatch || descMatch || topicMatch || probeAMatch || probeBMatch || paperMatch;
     });
-    processedGaps.splice(0, processedGaps.length, ...shortlistedMatches);
-  }
+  }, [showShortlistedOnly, shortlistedGaps, gapsData?.data, debouncedSearch]);
 
   const groupedGaps = useMemo(() => groupResearchGaps(processedGaps), [processedGaps]);
 

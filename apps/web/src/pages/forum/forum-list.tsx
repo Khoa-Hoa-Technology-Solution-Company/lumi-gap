@@ -329,7 +329,7 @@ export function ForumListPage() {
                 <ForumPagination page={page} pageSize={pageSize} total={data.meta.total} totalPages={data.meta.totalPages} onPageChange={(next) => setParam("page", String(next))} onPageSizeChange={(size) => setParam("pageSize", size === 20 ? undefined : String(size))} />
               </>
             ) : (
-              <EmptyState hasFilters={hasFilters} isAuthed={isAuthed} following={sort === "following"} onClear={clearFilters} onNewDiscussion={() => { setCloseRequest(0); setComposerExpanded(false); setComposerOpen(true); }} t={t} />
+              <EmptyState hasFilters={hasFilters} isAuthed={isAuthed} following={sort === "following"} inCategory={Boolean(communityId)} onClear={clearFilters} onNewDiscussion={() => { setCloseRequest(0); setComposerExpanded(false); setComposerOpen(true); }} t={t} />
             )}
           </div>}
           </ForumSurface>
@@ -381,11 +381,12 @@ function FilterChip({ label, onClear }: { label: string; onClear: () => void }) 
   );
 }
 
-function EmptyState({ hasFilters, isAuthed, following, onClear, onNewDiscussion, t }: { hasFilters: boolean; isAuthed: boolean; following: boolean; onClear: () => void; onNewDiscussion: () => void; t: (key: string) => string }) {
+/** `inCategory`: the list is scoped to one forum category; otherwise it is the whole forum. */
+function EmptyState({ hasFilters, isAuthed, following, inCategory, onClear, onNewDiscussion, t }: { hasFilters: boolean; isAuthed: boolean; following: boolean; inCategory: boolean; onClear: () => void; onNewDiscussion: () => void; t: (key: string) => string }) {
   return (
     <div className="border-b border-border/70 p-12 text-center">
       <MessageSquare className="mx-auto h-7 w-7 text-muted-foreground" />
-      <h2 className="mt-3 font-semibold">{t(hasFilters ? "No discussions match these filters." : following ? "No followed discussions yet." : "No discussions yet in this community.")}</h2>
+      <h2 className="mt-3 font-semibold">{t(hasFilters ? "No discussions match these filters." : following ? "No followed discussions yet." : inCategory ? "No discussions yet in this category." : "No discussions yet.")}</h2>
       <p className="mx-auto mt-2 max-w-md text-base text-muted-foreground">{t(hasFilters ? "Try a broader keyword or clear one of the filters." : following ? "Follow a discussion to find it here." : "Start an academic discussion with a question, paper, method, or research gap.")}</p>
       <div className="mt-5 flex justify-center gap-2">
         {hasFilters ? <Button variant="outline" size="sm" onClick={onClear}>{t("Clear filters")}</Button> : null}

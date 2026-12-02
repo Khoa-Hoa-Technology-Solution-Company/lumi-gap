@@ -12,6 +12,7 @@ import {
 import { submissionsApi } from "@/features/submissions";
 import { reviewsApi } from "@/features/reviews/api/reviews.api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import {
   requiresScientificIntegrity,
   scientificIntegrityChecks,
@@ -231,6 +232,7 @@ export function ReviewWorkspacePage() {
 
   useUnsavedWorkspace(dirty);
 
+  const paramRef = useLatest(param);
   useEffect(() => {
     const initKey = `${assignmentId}:${query.data?.roundNumber}:${query.data?.artifactRevision?.id}:${query.data?.templateVersion?.id ?? ""}`;
     if (!query.data || initialized.current === initKey) return;
@@ -259,7 +261,7 @@ export function ReviewWorkspacePage() {
           : "rubric";
 
     const requestedCompare =
-      param("mode") === "compare" &&
+      paramRef.current("mode") === "compare" &&
       (query.data.comparisonVersions?.length ?? 0) >= 2 &&
       Boolean(query.data.artifactRevision?.id);
     setWorkspaceView(requestedCompare ? "compare" : "review");
@@ -328,7 +330,7 @@ export function ReviewWorkspacePage() {
     setOpenKeys(firstKey ? { [firstKey]: true } : {});
     setDirty(false);
     setSaveState("saved");
-  }, [assignmentId, query.data]);
+  }, [assignmentId, query.data, paramRef]);
 
   const isMentorGuidance = query.data?.request?.origin === "MENTOR_GUIDANCE";
   const effectiveFeedbackMode = isMentorGuidance && workspaceMode === "feedback";

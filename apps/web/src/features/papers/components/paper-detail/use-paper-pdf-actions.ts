@@ -42,6 +42,8 @@ export function usePaperPdfActions(paper: Paper | undefined, paperId: string | u
 
   const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
+    if (uploading) return;
     if (!file) return;
     if (file.type !== "application/pdf") {
       toast.error(t("Only PDF files are allowed"));

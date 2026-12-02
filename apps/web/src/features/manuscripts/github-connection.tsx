@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { GithubConnectionStatus, GithubRepositoryOption } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -64,11 +65,12 @@ export function GithubConnectionFields({ connection, repository, disabled, onRep
     setRepositories(current => [...new Map([...(reload ? [] : current), ...value.repositories].map(repo => [repo.fullName, repo])).values()]); setPage(value.page); setHasMore(value.hasMore);
   });
   const choose = (name: string) => { onRepository(name); const repo = repositories.find(item => item.fullName === name); if (repo) onBranch(repo.defaultBranch); };
+  const loadRepositoriesRef = useLatest(loadRepositories);
   useEffect(() => {
     if (showRepositories && connection.status?.connected && connection.userId && page === 0 && !repositories.length && !pending.current) {
-      void loadRepositories();
+      void loadRepositoriesRef.current();
     }
-  }, [showRepositories, connection.status?.connected, connection.userId, page, repositories.length]);
+  }, [showRepositories, connection.status?.connected, connection.userId, page, repositories.length, loadRepositoriesRef]);
   return <section className="writing-github-connection" aria-label={t("GitHub connection")}>
     <h3>{t("Your personal GitHub account")}</h3>
     <p className="writing-small">{t("Connecting authorizes your account only. It never uploads the manuscript automatically.")}</p>

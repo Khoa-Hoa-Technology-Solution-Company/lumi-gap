@@ -85,6 +85,7 @@ export function ForumDetailPage() {
   const post = postQuery.data;
   // Both read endpoints accept the public slug and enforce community access.
   const commentsQuery = useForumComments(id);
+  const { hasNextPage: commentsHaveMore, isFetchingNextPage: commentsFetchingMore, isError: commentsFailed, isLoading: commentsLoading, fetchNextPage: fetchMoreComments } = commentsQuery;
 
   const add = useAddForumComment();
   const reaction = useForumReaction();
@@ -160,12 +161,13 @@ export function ForumDetailPage() {
     return [...byId.values()].sort((a, b) => a.postNumber && b.postNumber ? a.postNumber - b.postNumber : a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   }, [commentsQuery.data, postedComments, post?.id]);
   const visibleComments = useMemo(() => filteredAuthorId ? comments.filter((comment) => comment.author.id === filteredAuthorId) : comments, [comments, filteredAuthorId]);
+  const postAuthorId = post?.author.id, postCreatedAt = post?.createdAt, postSlug = post?.publicSlug, postId = post?.id;
   const authorPostCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    if (post) counts.set(post.author.id, 1);
+    if (postAuthorId) counts.set(postAuthorId, 1);
     for (const comment of comments) counts.set(comment.author.id, (counts.get(comment.author.id) ?? 0) + 1);
     return counts;
-  }, [post?.author.id, comments]);
+  }, [postAuthorId, comments]);
   const authorTopicPostCount = (authorId: string) => commentsQuery.hasNextPage || commentsQuery.isLoading ? undefined : authorPostCounts.get(authorId);
   const showOpening = !filteredAuthorId || filteredAuthorId === post?.author.id;
   const timelineIds = useMemo(() => [...(showOpening ? ["opening-post"] : []), ...visibleComments.map((comment) => `comment-${comment.id}`)], [visibleComments, showOpening]);
@@ -173,7 +175,7 @@ export function ForumDetailPage() {
   const timelineTotal = filteredAuthorId ? timelineIds.length : (commentsQuery.data?.pages[0]?.meta.total ?? post?.replyCount ?? 0) + 1;
   const showTimeline = timelineIds.length > 0 && timelineTotal > TIMELINE_MIN_POSTS;
   const replyHeadingCount = filteredAuthorId ? visibleComments.length : (commentsQuery.data?.pages[0]?.meta.total ?? post?.replyCount ?? 0);
-  const timelineDates = useMemo(() => [...(showOpening && post ? [post.createdAt] : []), ...visibleComments.map((comment) => comment.createdAt)], [visibleComments, showOpening, post?.createdAt]);
+  const timelineDates = useMemo(() => [...(showOpening && postCreatedAt ? [postCreatedAt] : []), ...visibleComments.map((comment) => comment.createdAt)], [visibleComments, showOpening, postCreatedAt]);
   const replyLookup = useMemo(() => {
     const children = new Map<string, ForumCommentView[]>();
     const ordinals = new Map<string, number>();
@@ -182,19 +184,19 @@ export function ForumDetailPage() {
   }, [comments]);
   useEffect(() => {
     const sentinel = repliesSentinel.current;
-    if (!sentinel || !commentsQuery.hasNextPage || commentsQuery.isFetchingNextPage || commentsQuery.isError) return;
-    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void commentsQuery.fetchNextPage(); }, { rootMargin: "600px" });
+    if (!sentinel || !commentsHaveMore || commentsFetchingMore || commentsFailed) return;
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void fetchMoreComments(); }, { rootMargin: "600px" });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [commentsQuery.hasNextPage, commentsQuery.isFetchingNextPage, commentsQuery.isError, commentsQuery.fetchNextPage]);
+  }, [commentsHaveMore, commentsFetchingMore, commentsFailed, fetchMoreComments]);
   useEffect(() => {
-    if (!requestedPostNumber || requestedPostNumber === 1 || comments.some((comment) => replyLookup.ordinals.get(comment.id) === requestedPostNumber) || (comments.at(-1)?.postNumber ?? 0) > requestedPostNumber || !commentsQuery.hasNextPage || commentsQuery.isFetchingNextPage || commentsQuery.isError) return;
-    void commentsQuery.fetchNextPage();
-  }, [requestedPostNumber, comments, replyLookup.ordinals, commentsQuery.hasNextPage, commentsQuery.isFetchingNextPage, commentsQuery.isError, commentsQuery.fetchNextPage]);
+    if (!requestedPostNumber || requestedPostNumber === 1 || comments.some((comment) => replyLookup.ordinals.get(comment.id) === requestedPostNumber) || (comments.at(-1)?.postNumber ?? 0) > requestedPostNumber || !commentsHaveMore || commentsFetchingMore || commentsFailed) return;
+    void fetchMoreComments();
+  }, [requestedPostNumber, comments, replyLookup.ordinals, commentsHaveMore, commentsFetchingMore, commentsFailed, fetchMoreComments]);
   useEffect(() => {
-    if (!legacyCommentId || comments.some((comment) => comment.id === legacyCommentId) || !commentsQuery.hasNextPage || commentsQuery.isFetchingNextPage || commentsQuery.isError) return;
-    void commentsQuery.fetchNextPage();
-  }, [legacyCommentId, comments, commentsQuery.hasNextPage, commentsQuery.isFetchingNextPage, commentsQuery.isError, commentsQuery.fetchNextPage]);
+    if (!legacyCommentId || comments.some((comment) => comment.id === legacyCommentId) || !commentsHaveMore || commentsFetchingMore || commentsFailed) return;
+    void fetchMoreComments();
+  }, [legacyCommentId, comments, commentsHaveMore, commentsFetchingMore, commentsFailed, fetchMoreComments]);
   useEffect(() => {
     const fetchedIds = new Set(commentsQuery.data?.pages.flatMap((page) => page.data.map((comment) => comment.id)));
     setPostedComments((previous) => previous.some((row) => row.postId === post?.id && fetchedIds.has(row.comment.id)) ? previous.filter((row) => row.postId !== post?.id || !fetchedIds.has(row.comment.id)) : previous);
@@ -202,9 +204,9 @@ export function ForumDetailPage() {
   useEffect(() => { setReplyTo(undefined); setFocusCommentId(undefined); setJumpPostNumber(undefined); setFilteredAuthorId(undefined); setComposerOpen(false); setFocusRequest(0); }, [post?.id]);
   useEffect(() => { setDeepLinkSettled(!requestedPostNumber && !legacyCommentId); }, [navigationKey, requestedPostNumber, legacyCommentId]);
   useEffect(() => {
-    if (!post?.publicSlug || id === post.publicSlug) return;
-    navigate(`${forumPostHref(post, requestedPostNumber)}${legacyCommentId ? `#comment-${legacyCommentId}` : ""}`, { replace: true });
-  }, [id, navigate, post?.publicSlug, requestedPostNumber, legacyCommentId]);
+    if (!postId || !postSlug || id === postSlug) return;
+    navigate(`${forumPostHref({ id: postId, publicSlug: postSlug }, requestedPostNumber)}${legacyCommentId ? `#comment-${legacyCommentId}` : ""}`, { replace: true });
+  }, [id, navigate, postId, postSlug, requestedPostNumber, legacyCommentId]);
   useEffect(() => {
     if (!post || commentsQuery.isLoading || deepLinkSettled) return;
     const legacyComment = legacyCommentId ? comments.find((comment) => comment.id === legacyCommentId) : undefined;
@@ -237,10 +239,10 @@ export function ForumDetailPage() {
       node.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
       node.focus({ preventScroll: true });
       setJumpPostNumber(undefined);
-    } else if (commentsQuery.isLoading || commentsQuery.isFetchingNextPage) return;
-    else if (commentsQuery.hasNextPage && !commentsQuery.isError) void commentsQuery.fetchNextPage();
+    } else if (commentsLoading || commentsFetchingMore) return;
+    else if (commentsHaveMore && !commentsFailed) void fetchMoreComments();
     else { toast.info(t("This post is unavailable.")); setJumpPostNumber(undefined); }
-  }, [jumpPostNumber, comments, replyLookup.ordinals, filteredAuthorId, commentsQuery.hasNextPage, commentsQuery.isLoading, commentsQuery.isFetchingNextPage, commentsQuery.isError, commentsQuery.fetchNextPage, t]);
+  }, [jumpPostNumber, comments, replyLookup.ordinals, filteredAuthorId, commentsHaveMore, commentsLoading, commentsFetchingMore, commentsFailed, fetchMoreComments, t]);
   function jumpToPost(postNumber: number) { setFilteredAuthorId(undefined); setJumpPostNumber(postNumber); }
   useEffect(() => {
     if (!focusCommentId) return;

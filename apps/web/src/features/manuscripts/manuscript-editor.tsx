@@ -1,5 +1,6 @@
 import { confirmUnsavedChanges } from "@/services/confirmation";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Y from "yjs";
@@ -135,16 +136,18 @@ function ManuscriptWorkspace() {
   const canComment = snapshotId ? Boolean(snapshot.data?.canComment) : canWrite;
   const title = snapshot.data?.manifest?.title ?? detail.data?.title;
   const refresh = () => { clearTimeout(refreshTimer.current); refreshTimer.current = setTimeout(() => { void client.invalidateQueries({ queryKey: key, exact: true }); }, 250); };
+  const refreshRef = useLatest(refresh);
+  const selectedId = selected?.id, selectedKind = selected?.kind, hasDetail = Boolean(detail.data);
   useEffect(() => {
-    if (!selected || !selectedAvailable || selected.kind !== "TEXT" || snapshotId || !detail.data || !userId) return;
-    if (!providers.current.has(selected.id)) {
-      for (const [other, existing] of providers.current) if (other !== selected.id && !existing.getSnapshot().pending && providers.current.size >= 12) { existing.destroy(); providers.current.delete(other); }
-      const next = new ManuscriptProvider(projectId, id, selected.id, userId, refresh);
+    if (!selectedId || !selectedAvailable || selectedKind !== "TEXT" || snapshotId || !hasDetail || !userId) return;
+    if (!providers.current.has(selectedId)) {
+      for (const [other, existing] of providers.current) if (other !== selectedId && !existing.getSnapshot().pending && providers.current.size >= 12) { existing.destroy(); providers.current.delete(other); }
+      const next = new ManuscriptProvider(projectId, id, selectedId, userId, () => refreshRef.current());
       next.subscribe(() => setProviderVersion(value => value + 1));
-      providers.current.set(selected.id, next); setProviderVersion(value => value + 1);
+      providers.current.set(selectedId, next); setProviderVersion(value => value + 1);
     }
     // Canonical identity, not the mutable filename, binds the room.
-  }, [selected?.id, selected?.kind, selectedAvailable, snapshotId, userId, projectId, id, Boolean(detail.data)]);
+  }, [selectedId, selectedKind, selectedAvailable, snapshotId, userId, projectId, id, hasDetail, refreshRef]);
   useEffect(() => {
     const collection = providers.current;
     return () => { clearTimeout(refreshTimer.current); for (const p of collection.values()) p.destroy(); collection.clear(); };

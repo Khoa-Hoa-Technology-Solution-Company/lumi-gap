@@ -45,11 +45,11 @@ export function PaperRatingsCard({
   const reviews = ratingView?.allRatings ?? [];
   const averageRating = ratingView?.ratingSummary?.avg;
 
+  const savedDraft = getReviewFormDraft(myRating);
   useEffect(() => {
-    const draft = getReviewFormDraft(myRating);
-    setStars(draft.stars);
-    setComment(draft.comment);
-  }, [myRating?.stars, myRating?.comment]);
+    setStars(savedDraft.stars);
+    setComment(savedDraft.comment);
+  }, [savedDraft.stars, savedDraft.comment]);
 
   const handleSubmittingReview = async (e: React.FormEvent) => {
     e.preventDefault();

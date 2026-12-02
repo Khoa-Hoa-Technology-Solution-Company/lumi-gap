@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, MessageSquare } from "lucide-react";
 import type { ScreeningRoundView, WorkspacePerson } from "@trend/shared-types";
@@ -76,7 +77,8 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
   const { containerRef, atBottom, hasNewMessages, onScroll, jumpToLatest } = useChatScroll(messages.at(-1)?.id);
   useReadScreeningDiscussion(round.id, messages.map(message => message.id), visible && atBottom && !round.hiddenReviews && !query.isLoading && !query.isError);
   // A kept-mounted tab has no layout while hidden. Reposition only followers on reveal.
-  useLayoutEffect(() => { if (visible && atBottom) jumpToLatest(); }, [visible]);
+  const atBottomRef = useLatest(atBottom), jumpToLatestRef = useLatest(jumpToLatest);
+  useLayoutEffect(() => { if (visible && atBottomRef.current) jumpToLatestRef.current(); }, [visible, atBottomRef, jumpToLatestRef]);
   useLayoutEffect(() => {
     if (query.isFetchingNextPage || !olderAnchor.current || !containerRef.current) return;
     const anchor = olderAnchor.current;

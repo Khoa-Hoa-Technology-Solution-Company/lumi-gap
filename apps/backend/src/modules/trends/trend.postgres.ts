@@ -8,7 +8,6 @@ import type {
   TrendingPeriodTopic,
   TrendingTopic,
   TrendsOverview,
-  YearlyCitationMetric,
   YearlyCount,
 } from "@trend/shared-types";
 import { Prisma } from "../../generated/prisma/client.js";

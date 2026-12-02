@@ -1780,6 +1780,8 @@ export const en = {
   "Updating...": "Updating...",
   "Upload": "Upload",
   "Upload internal PDF": "Upload internal PDF",
+  "Uploading PDF...": "Uploading PDF...",
+  "Loading report count": "Loading report count",
   "Upload Reward:": "Upload Reward:",
   "Uploaded by:": "Uploaded by:",
   "Uploads": "Uploads",

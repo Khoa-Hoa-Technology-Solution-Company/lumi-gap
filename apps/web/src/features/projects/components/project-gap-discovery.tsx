@@ -138,18 +138,19 @@ export function ProjectGapDiscovery({
     }
   }, [running, analyze.isPending, latest?.status, latest?.gapIds?.length, latest?.errorMessage, t]);
 
+  const latestId = latest?.id, latestStatus = latest?.status;
   useEffect(() => {
     if (
-      !latest ||
-      (latest.status !== "ready" && latest.status !== "failed") ||
-      lastFinished.current === latest.id
+      !latestId ||
+      (latestStatus !== "ready" && latestStatus !== "failed") ||
+      lastFinished.current === latestId
     )
       return;
-    lastFinished.current = latest.id;
+    lastFinished.current = latestId;
     void client.invalidateQueries({ queryKey: ["gaps"] });
     void client.invalidateQueries({ queryKey: ["project-research"] });
     void client.invalidateQueries({ queryKey: ["credits"] });
-  }, [latest?.id, latest?.status, client, projectId]);
+  }, [latestId, latestStatus, client, projectId]);
 
   async function start() {
     if (running || analyze.isPending) return;

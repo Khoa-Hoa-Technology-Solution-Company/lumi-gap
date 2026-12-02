@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { useI18n } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
@@ -18,10 +19,11 @@ export function ManuscriptTrackedEditing({ original, filename, disabled, create,
   useEffect(() => { onDirty(saver.dirty); return () => onDirty(false); }, [saver.dirty, onDirty]);
   const overLimit = value.length > 100000;
   const save = () => { if (!disabled && !overLimit) void saver.save().catch(() => undefined); };
+  const saveRef = useLatest(save);
   useEffect(() => {
     if (!saver.dirty || saver.failed || disabled || overLimit) return;
-    const timer = setTimeout(save, 900); return () => clearTimeout(timer);
-  }, [value, saver.dirty, saver.failed, disabled, overLimit]);
+    const timer = setTimeout(() => saveRef.current(), 900); return () => clearTimeout(timer);
+  }, [value, saver.dirty, saver.failed, disabled, overLimit, saveRef]);
   const lines = showDiff ? sourceDiff(original, value) : [];
   return <section className="writing-tracked-editing" aria-label={t("Track changes")}>
     <header><div><strong>{t("Track changes")} · {filename}</strong><p>{t("Typing saves a proposal automatically. Shared source changes only after acceptance.")}</p></div><Button size="sm" variant="ghost" onClick={onClose}>{t("Exit tracking")}</Button></header>

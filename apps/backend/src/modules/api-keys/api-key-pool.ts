@@ -87,7 +87,8 @@ export function apiKeyPoolSpreads(): boolean {
 
 const ENV_ID = (provider: ApiKeyProvider) => `env:${provider}`;
 
-function envKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): string {
+/** The .env fallback: one key per provider for every purpose (purpose-specific keys live in the pool). */
+function envKey(provider: ApiKeyProvider): string {
   if (provider === "OPENAI_COMPATIBLE") return "";
   const value = provider === "GEMINI" ? env.GEMINI_API_KEY : env.OPENALEX_API_KEY;
   return value && value !== "mock-gemini-key" ? value : "";
@@ -235,7 +236,7 @@ function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Dat
     }
     for (const entry of ready) out.push({ id: entry.id, get secret() { return entry.secret; }, ...(entry.endpoint ? { endpoint: entry.endpoint } : {}) });
   });
-  const fallback = envKey(provider, purpose);
+  const fallback = envKey(provider);
   if (fallback && cooldownOf(ENV_ID(provider)) <= now && !localInvalid.has(ENV_ID(provider))) out.push({ id: null, secret: fallback });
   return out;
 }
@@ -249,7 +250,7 @@ function candidates(provider: ApiKeyProvider, purpose?: ApiKeyPurpose, now = Dat
 export function currentApiKey(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): SelectedApiKey | null {
   const first = candidates(provider, purpose)[0];
   if (first) return first;
-  const fallback = envKey(provider, purpose);
+  const fallback = envKey(provider);
   if (fallback) return { id: null, secret: fallback };
   const now = Date.now();
   const entries = poolFor(provider, purpose).flat().filter((entry) =>
@@ -319,7 +320,7 @@ export function reportApiKeyRateLimited(provider: ApiKeyProvider, key: SelectedA
 export function msUntilApiKeyReady(provider: ApiKeyProvider, purpose?: ApiKeyPurpose): number {
   const now = Date.now();
   const ids = [...poolFor(provider, purpose).flat().filter((entry) => !entry.invalid && !localInvalid.has(entry.id)).map((entry) => cooldownOf(entry.id, entry))];
-  if (envKey(provider, purpose) && !localInvalid.has(ENV_ID(provider))) ids.push(cooldownOf(ENV_ID(provider)));
+  if (envKey(provider) && !localInvalid.has(ENV_ID(provider))) ids.push(cooldownOf(ENV_ID(provider)));
   if (!ids.length) return 0;
   return Math.max(0, Math.min(...ids) - now);
 }

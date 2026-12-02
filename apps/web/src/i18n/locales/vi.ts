@@ -2338,6 +2338,8 @@ export const vi: Record<keyof typeof en, string> = {
   "Updating...": "Đang cập nhật...",
   "Upload": "Tải lên",
   "Upload internal PDF": "Tải lên bản PDF nội bộ",
+  "Uploading PDF...": "Đang tải lên PDF...",
+  "Loading report count": "Đang tải số báo cáo",
   "Upload Reward:": "Tải lên phần thưởng:",
   "Uploaded by:": "Tải lên bởi:",
   "Uploads": "Tải lên",

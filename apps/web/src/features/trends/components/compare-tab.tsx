@@ -79,8 +79,9 @@ export function CompareTab({
   const buildScopedUrl = (path: string, baseParams: Record<string, string>) => buildTrendScopedUrl(path, baseParams, { ...scopeParams, yearFrom, yearTo });
 
   // Helper taxonomy lookups
-  const getSubfieldName = (id: string) => data.facets?.subfields?.find(s => s.openalexId === id || s.id === id)?.name || id;
-  const getTopicName = (id: string) => data.facets?.topics?.find(t => t.openalexId === id || t.id === id)?.name || id;
+  const subfieldFacets = data.facets?.subfields, topicFacets = data.facets?.topics;
+  const getSubfieldName = React.useCallback((id: string) => subfieldFacets?.find(s => s.openalexId === id || s.id === id)?.name || id, [subfieldFacets]);
+  const getTopicName = React.useCallback((id: string) => topicFacets?.find(t => t.openalexId === id || t.id === id)?.name || id, [topicFacets]);
 
   // Derive active scope string
   const activeScopeText = React.useMemo(() => {
@@ -108,7 +109,7 @@ export function CompareTab({
 
     if (parts.length === 0) return fullScope;
     return `Scope: ${parts.join(" / ")}`;
-  }, [data, scopeParams, t]);
+  }, [getSubfieldName, getTopicName, scopeParams, t]);
 
   const isRefetching = compareQuery.isFetching && !!compareQuery.data;
 

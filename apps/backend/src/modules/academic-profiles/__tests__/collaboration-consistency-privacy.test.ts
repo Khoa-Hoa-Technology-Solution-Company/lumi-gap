@@ -25,8 +25,12 @@ const mocks = vi.hoisted(() => {
   const prisma: Record<string, any> = { $queryRaw: vi.fn(async () => []) };
   prisma.user = {
     findUnique: vi.fn(async () => state.user),
+    // Batch lookup used by the mailbox ownership policy (email-ownership.service).
+    findMany: vi.fn(async ({ where }: any) => (state.user.id && where?.id?.in?.includes(state.user.id) ? [state.user] : [])),
     update: vi.fn(async ({ data }: any) => Object.assign(state.user, data)),
   };
+  // Mailbox ownership: a password account with no Google link and no extra addresses.
+  for (const model of ["userEmail", "oAuthAccount", "emailVerificationToken"]) prisma[model] = { findMany: vi.fn(async () => []) };
   prisma.academicProfile = {
     upsert: vi.fn(async () => state.profile),
     findUnique: vi.fn(async () => state.profile),
@@ -99,6 +103,7 @@ function resetVerifiedLecturer() {
   mocks.state.user = {
     id: USER_ID,
     legacyMongoId: null,
+    email: "minhanh.nguyen@fpt.edu.vn",
     accountStatus: "ACTIVE",
     isActive: true,
     emailVerifiedAt: now,

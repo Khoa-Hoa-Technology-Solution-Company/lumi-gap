@@ -37,7 +37,7 @@ export function OpenAlexCampaignMonitor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const pauseButtonRef = useRef<HTMLButtonElement>(null);
-  const campaigns = campaignsQuery.data ?? [];
+  const campaigns = useMemo(() => campaignsQuery.data ?? [], [campaignsQuery.data]);
 
   useEffect(() => {
     if (selectedId && campaigns.some((campaign) => campaign._id === selectedId)) return;

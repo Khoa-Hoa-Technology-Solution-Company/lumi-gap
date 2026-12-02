@@ -11,7 +11,7 @@ vi.mock("../../embeddings/embedding.factory.js", async (importOriginal) => ({
 
 import { reportQueue } from "../../../infrastructure/queue.js";
 import { trendService } from "../../trends/trend.service.js";
-import { Report5Harness, report5Enabled, type TestUser } from "../../../test-utils/report5.js";
+import { Report5Harness, report5Enabled } from "../../../test-utils/report5.js";
 import { markReportFailed } from "../rag.service.js";
 
 describe.skipIf(!report5Enabled).sequential("Report 5 v2 added WF-01 / WF-02 cases", () => {

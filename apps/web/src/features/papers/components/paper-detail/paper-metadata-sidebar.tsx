@@ -14,6 +14,7 @@ import { PaperTopicTrendCard } from "./paper-topic-trend-card";
 export interface PaperMetadataSidebarProps {
   paper: Paper;
   reportCount?: number;
+  isReportCountLoading?: boolean;
   currentUser?: { id: string; role?: string } | null;
   ratingView?: QualityView | null;
   ratingLoading?: boolean;
@@ -25,6 +26,7 @@ export interface PaperMetadataSidebarProps {
 export function PaperMetadataSidebar({
   paper,
   reportCount,
+  isReportCountLoading,
   currentUser,
   ratingView,
   ratingLoading,
@@ -48,7 +50,9 @@ export function PaperMetadataSidebar({
         <PanelHeader
           level={3}
           title={<span id="paper-reports-title">{t("AI Reports")}</span>}
-          actions={reportCount !== undefined ? <Badge variant="secondary" className="font-mono">{formatNumber(reportCount)}</Badge> : undefined}
+          actions={isReportCountLoading
+            ? <span role="status" aria-label={t("Loading report count")} className="h-5 w-8 animate-pulse rounded-full bg-muted" />
+            : reportCount !== undefined ? <Badge variant="secondary" className="font-mono">{formatNumber(reportCount)}</Badge> : undefined}
         />
         <PanelBody className="space-y-3">
           <p className="text-xs text-muted-foreground">{t("Synthesized reports referencing this work in LumiGap.")}</p>

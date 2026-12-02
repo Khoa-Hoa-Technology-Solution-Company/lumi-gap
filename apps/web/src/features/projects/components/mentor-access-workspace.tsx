@@ -3,7 +3,7 @@ import { MentorResearchGuidance } from "./mentor-research-guidance";
 import { MentorPaperSharing, MentorSharedPaper } from "./mentor-paper-sharing";
 import { automaticTaskStatuses } from "../my-work-model";
 import { caseStatusLabels } from "./screening-case-controls";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -84,22 +84,24 @@ export function MentorAccessWorkspace({
   const requestedPage = Number(params.get("mentorPage"));
   const actorId = useAuthStore(s => s.user?.id), [selected, setSelected] = useState(params.get("mentorAccess") ?? ""), [page, setPage] = useState(mode === "conversation" && Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000 ? requestedPage : 1);
   const [showInactive, setShowInactive] = useState(false);
-  useEffect(() => { setSelected(params.get("mentorAccess") ?? ""); }, [params.get("mentorAccess")]);
+  const mentorAccessParam = params.get("mentorAccess"), mentorUserParam = params.get("mentorUser");
+  useEffect(() => { setSelected(mentorAccessParam ?? ""); }, [mentorAccessParam]);
   const query = useQuery({ queryKey: ["mentor-access", actorId, projectId, "workspace", page, params.get("mentorAccess")], queryFn: () => mentorAccessApi.workspace(projectId, page, false, params.get("mentorAccess") || undefined), retry: false, refetchInterval: 5000 });
   const forbidden = denied(query.error);
 
-  const rawPolicies = query.data
+  const rawPolicies = useMemo(() => query.data
     ? (mode === "conversation"
         ? query.data.policies.filter(p => p.invitationState === "ACCEPTED" || p.policy.relationshipId)
         : [...query.data.policies].sort((a, b) => policyPriority(a) - policyPriority(b)))
-    : [];
+    : [], [query.data, mode]);
 
+  // Preselect the focused mentor's policy once it is known. Depending on its id (not on the list) keeps a refetch
+  // from pulling the selection back after the user picked another policy.
+  const focusMentor = focusMentorId ?? mentorUserParam;
+  const focusPolicyId = focusMentor ? rawPolicies.find(p => p.mentorId === focusMentor)?.policy.id : undefined;
   useEffect(() => {
-    const mentorId = focusMentorId ?? params.get("mentorUser");
-    if (!mentorId || !rawPolicies.length) return;
-    const target = rawPolicies.find(p => p.mentorId === mentorId);
-    if (target) setSelected(target.policy.id);
-  }, [focusMentorId, params.get("mentorUser"), rawPolicies.length]);
+    if (focusPolicyId) setSelected(focusPolicyId);
+  }, [focusPolicyId]);
 
   if (query.isLoading) return <WorkspaceLoading />;
   if (!query.data || forbidden) return <section className={`mentor-access-workspace ${embedded ? "is-embedded" : ""}`} data-no-i18n><h2>Không gian cố vấn chưa khả dụng</h2><p>Cần lời mời được hai bên chấp nhận và quyền truy cập còn hiệu lực.</p><AccessError error={query.error} /><Button variant="outline" onClick={() => void query.refetch()}>Tải lại</Button></section>;

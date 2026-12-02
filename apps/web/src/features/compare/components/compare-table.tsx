@@ -33,7 +33,6 @@ export function CompareTable({ comparison }: CompareTableProps) {
               Comparison Criteria
             </TableHead>
             {papers.map((paper, idx) => {
-              const metric = getMetricForPaper(paper.id);
               return (
                 <TableHead key={paper.id} className="min-w-[240px] py-4 px-6 align-top">
                   <div className="flex flex-col gap-2">

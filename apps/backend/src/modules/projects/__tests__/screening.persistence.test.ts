@@ -313,7 +313,7 @@ describe.skipIf(!enabled).sequential("collaborative screening on isolated Postgr
   });
   it("V8 requests without a discussion quota are idempotent and require a sealed assignment before a binary resolution", async () => {
     const f = await automatic(4); await submit(f, member, "INCLUDE"); await submit(f, peer, "EXCLUDE");
-    let r = await service.detail(f.id, member, f.roundId);
+    const r = await service.detail(f.id, member, f.roundId);
     expect(r.canRequestAdjudication).toBe(true);
     expect(r.discussionReady).toBe(false);
     const payload = { expectedVersion: r.version, confirmed: true as const, clientKey: randomUUID() };

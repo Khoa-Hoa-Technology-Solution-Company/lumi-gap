@@ -1,3 +1,4 @@
+import { useLatest } from "@/hooks/use-latest";
 import { confirmAction } from "@/services/confirmation";
 import React, { useState, useEffect, type ReactNode } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
@@ -442,9 +443,10 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
     }
   };
 
+  const fetchRatingRef = useLatest(fetchRating);
   useEffect(() => {
-    fetchRating();
-  }, [reportId]);
+    void fetchRatingRef.current();
+  }, [reportId, fetchRatingRef]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -472,7 +474,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
             useAuthStore.setState({ user: resMe.data.data.user });
             queryClient.setQueryData(["current-user"], resMe.data.data);
           }
-        } catch (e) {
+        } catch {
           queryClient.invalidateQueries({ queryKey: ["current-user"] });
         }
 
@@ -500,7 +502,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
             useAuthStore.setState({ user: resMe.data.data.user });
             queryClient.setQueryData(["current-user"], resMe.data.data);
           }
-        } catch (e) {
+        } catch {
           queryClient.invalidateQueries({ queryKey: ["current-user"] });
         }
 

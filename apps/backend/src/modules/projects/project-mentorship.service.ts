@@ -188,12 +188,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
   const acceptedSources = relationships.length ? await db.mentorshipRequest.findMany({ where: { id: { in: relationships.map(r => r.sourceRequestId) }, status: "ACCEPTED" } }) : [];
   const sourceById = new Map(acceptedSources.map(source => [source.id, source]));
   const teamCounts = await mentorshipTeamCounts(projects, db);
-  const [positionsEntries, capacitiesEntries] = await Promise.all([
-    Promise.all(projects.map(async p => [p.id, await mentorPositions(p.id, db)] as const)),
-    Promise.all(projects.map(async p => [p.id, await mentorCapacity(p.id, db)] as const)),
-  ]);
-  const positions = new Map(positionsEntries);
-  const capacities = new Map(capacitiesEntries);
+  const capacities = new Map(await Promise.all(projects.map(async p => [p.id, await mentorCapacity(p.id, db)] as const)));
   const senderOutgoingKeys = requests
     .filter(r => r.direction === "PROJECT_TO_LECTURER" && projectMap.get(r.projectId)?.ownerId === actorId)
     .flatMap(r => [

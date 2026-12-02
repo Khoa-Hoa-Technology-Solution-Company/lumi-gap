@@ -71,7 +71,7 @@ interface ConflictResolutionProps {
   discussionRequested?: boolean;
 }
 
-export function LegacyScreeningConflictResolution({ projectId, round, paper, people, readOnly, discussionRequested = false }: ConflictResolutionProps) {
+export function LegacyScreeningConflictResolution({ projectId, round, people, readOnly, discussionRequested = false }: ConflictResolutionProps) {
   const publicActorId = useAuthStore(state => state.user?.id);
   const currentUserId = screeningActorId(round, publicActorId);
   const queryClient = useQueryClient();
