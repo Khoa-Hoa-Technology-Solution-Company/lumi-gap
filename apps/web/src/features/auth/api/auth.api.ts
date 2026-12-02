@@ -15,13 +15,22 @@ import type {
 import { api, API_BASE_URL } from "@/services/api-client";
 import { API_ROUTES } from "@/constants";
 
+// OAuth's initiating request must use the callback host for its host-only cookie.
+// Ordinary API requests continue to use API_BASE_URL (usually the same-origin proxy).
+function googleOAuthEndpoint(path: string): URL {
+  const base = (import.meta.env.VITE_GOOGLE_OAUTH_BASE?.trim() || API_BASE_URL).replace(/\/+$/, "");
+  return new URL(`${base}${path}`, window.location.origin);
+}
+
 export const authApi = {
   async linkGoogle(password: string): Promise<{ authorizationUrl: string }> {
-    const response = await api.post(API_ROUTES.auth.googleLink, { password, returnOrigin: window.location.origin });
+    const response = await api.post(googleOAuthEndpoint(API_ROUTES.auth.googleLink).href,
+      { password, returnOrigin: window.location.origin },
+      { withCredentials: true });
     return response.data.data;
   },
   googleAuthorizationUrl(invitationToken?: string): string {
-    const url = new URL(`${API_BASE_URL}/auth/google`, window.location.origin);
+    const url = googleOAuthEndpoint("/auth/google");
     url.searchParams.set("returnOrigin", window.location.origin);
     if (invitationToken) url.searchParams.set("invitationToken", invitationToken);
     return url.toString();
