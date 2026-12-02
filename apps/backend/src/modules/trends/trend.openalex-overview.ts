@@ -11,7 +11,7 @@ import type { TrendsOverviewQuery } from "./dto/trends.schema.js";
 import { fillMissingYears } from "./trend.formulas.js";
 import { keywordShifts, risingShifts, splitPeriods } from "./trend.keywords.js";
 import { openAlexKeywordCounts } from "./trend.evidence.js";
-import { openAlexGroupBy, openAlexYearCounts, type OpenAlexGroup } from "./trend.openalex-client.js";
+import { openAlexYearCounts, type OpenAlexGroup } from "./trend.openalex-client.js";
 import { buildOpenAlexScope, withScope, yearsClause, type OpenAlexScope } from "./trend.openalex-scope.js";
 import { analyseCrossTopics } from "./trend.cross-topic.js";
 import { buildScopeShareTopics, groupByMerged, runAll, yearPeriods } from "./trend.openalex-topics.js";

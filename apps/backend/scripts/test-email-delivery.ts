@@ -5,7 +5,6 @@
 
 import { authMailService } from "../src/modules/auth/auth-mail.service.js";
 import { env } from "../src/config/env.js";
-import { logger } from "../src/infrastructure/logger.js";
 
 async function testEmailDelivery() {
   const recipientEmail = process.argv[2] || env.SMTP_FROM;

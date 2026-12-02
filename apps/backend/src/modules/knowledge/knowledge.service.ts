@@ -5,6 +5,7 @@ import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { paperAnalysisQueue } from "../../infrastructure/queue.js";
 import { RAG_INDEX_VERSION, sourceFingerprint } from "./knowledge.text.js";
+import { logger } from "../../infrastructure/logger.js";
 
 async function approvedPaper(input: string) {
   const parsed = parseDatabaseId(input);
@@ -37,6 +38,7 @@ export const knowledgeService = {
     try {
       await paperAnalysisQueue.add("index-paper", { paperIds: [paper.id], force: true, maxPapers: 1, ...(userId ? { userId } : {}) }, { jobId: `rag-${paper.id}-${randomUUID()}` });
     } catch (error) {
+      logger.warn({ err: error, paperId: paper.id }, "Paper indexing could not be queued");
       await prisma.paperDocument.updateMany({ where: { id: document.id, sourceHash: hash, status: "queued" }, data: { status: "failed", errorMessage: "Index queue unavailable; retry later" } });
       throw AppError.serviceUnavailable("Paper indexing queue is unavailable");
     }
