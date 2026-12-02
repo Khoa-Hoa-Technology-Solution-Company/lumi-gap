@@ -397,10 +397,23 @@ export interface ValidatedMentorAiExplanation {
   promptVersion: string;
   generatedAt: ISODateString;
   provisionalScope?: string;
+  researchProfile?: Array<{ text: string; evidenceIds: string[]; uncertainty?: string }>;
+  invitationDraft?: { text: string; requiresUserReview: true };
+}
+
+export interface SavedMentorAssessment {
+  status: "CURRENT" | "STALE" | "NONE" | "PROCESSING";
+  cost: number;
+  contextHash: string;
+  analysis?: ValidatedMentorAiExplanation;
+  transactionId?: string;
+  generatedAt?: ISODateString;
+  charged?: boolean;
 }
 
 /** Existing team-authorized research context, bounded before sending to the AI service. */
 export interface MentorAssessmentProjectContext {
+  mentor?: { name: string; position?: string; institution?: string; supportTypes: string[]; conditions: string[] };
   title: string;
   stage: string;
   researchContext: string;

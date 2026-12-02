@@ -787,7 +787,7 @@ export class ProjectService {
         invitedById: actor.id, tokenHash: hashOpaqueToken(token),
         expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), lastSentAt: now,
       } });
-      const notification = await queueProjectInvitation(tx, invite, token);
+      const notification = await queueProjectInvitation(tx, invite, token, recipient ? { userId: recipient.id, emailVerified: Boolean(recipientId) } : undefined);
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "MEMBER_INVITED", entityKind: "INVITATION", entityId: invite.id, metadata: { email } } });
       return { invitation: { id: invite.id, status: invite.status, expiresAt: invite.expiresAt.toISOString() }, notificationId: notification.id };
     });
@@ -797,20 +797,32 @@ export class ProjectService {
 
   async resendInvitation(projectId: string, invitationId: string, userId: string) {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
-    const result = await getPrisma().$transaction(async tx => {
-      await lockProjectAccounts(tx, [actor.id], row.id);
+    const db = getPrisma();
+    const original = await db.projectInvitation.findUnique({ where: { id: invitationId } });
+    if (!original || original.projectId !== row.id) throw AppError.notFound("Invitation not found");
+    const linked = original.invitedUserId ? null : await db.userEmail.findUnique({ where: { normalizedEmail: original.email.trim().toLowerCase() } });
+    const candidate = original.invitedUserId || linked?.userId
+      ? await db.user.findUnique({ where: { id: original.invitedUserId ?? linked!.userId } })
+      : await db.user.findFirst({ where: { email: { equals: original.email, mode: "insensitive" } } });
+    const result = await db.$transaction(async tx => {
+      await lockProjectAccounts(tx, [actor.id, ...(candidate ? [candidate.id] : [])], row.id);
       await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
       const invite = await tx.projectInvitation.findUnique({ where: { id: invitationId } });
       if (!invite || invite.projectId !== row.id) throw AppError.notFound("Invitation not found");
+      if (invite.email !== original.email || invite.invitedUserId !== original.invitedUserId) throw AppError.conflict("This invitation changed. Reload before resending");
       if (!["PENDING", "EXPIRED"].includes(invite.status)) throw AppError.conflict("This invitation cannot be resent");
+      const recipient = candidate ? await tx.user.findUnique({ where: { id: candidate.id } }) : null;
+      if (candidate && (!recipient?.isActive || recipient.accountStatus !== "ACTIVE")) throw AppError.conflict("The selected account is unavailable");
+      const mailboxVerified = Boolean(recipient && (await verifiedEmailsForUser(recipient.id, tx)).includes(invite.email.trim().toLowerCase()));
+      const recipientId = invite.invitedUserId ?? (mailboxVerified ? recipient!.id : null);
       const now = new Date(), availableAt = new Date(invite.lastSentAt.getTime() + RESEND_COOLDOWN_MS);
       if (now < availableAt) throw AppError.tooMany("Wait before resending this invitation", { retryAt: availableAt.toISOString() });
-      if (invite.invitedUserId && await tx.projectMember.findFirst({ where: { projectId: row.id, userId: invite.invitedUserId, status: ACTIVE } })) throw AppError.conflict("This person is already a member");
-      const otherPending = await tx.projectInvitation.findFirst({ where: { projectId: row.id, id: { not: invite.id }, status: "PENDING", OR: [{ email: { equals: invite.email, mode: "insensitive" } }, ...(invite.invitedUserId ? [{ invitedUserId: invite.invitedUserId }] : [])] } });
+      if (recipientId && await tx.projectMember.findFirst({ where: { projectId: row.id, userId: recipientId, status: ACTIVE } })) throw AppError.conflict("This person is already a member");
+      const otherPending = await tx.projectInvitation.findFirst({ where: { projectId: row.id, id: { not: invite.id }, status: "PENDING", OR: [{ email: { equals: invite.email, mode: "insensitive" } }, ...(recipientId ? [{ invitedUserId: recipientId }] : [])] } });
       if (otherPending) throw AppError.conflict("A newer invitation already exists for this person");
       const token = createOpaqueToken();
-      const updated = await tx.projectInvitation.update({ where: { id: invite.id }, data: { status: "PENDING", tokenHash: hashOpaqueToken(token), lastSentAt: now, expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), respondedAt: null, invitedById: actor.id } });
-      const notification = await queueProjectInvitation(tx, updated, token);
+      const updated = await tx.projectInvitation.update({ where: { id: invite.id }, data: { status: "PENDING", invitedUserId: recipientId, tokenHash: hashOpaqueToken(token), lastSentAt: now, expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), respondedAt: null, invitedById: actor.id } });
+      const notification = await queueProjectInvitation(tx, updated, token, recipient ? { userId: recipient.id, emailVerified: mailboxVerified } : undefined);
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "INVITATION_RESENT", entityKind: "INVITATION", entityId: invite.id, metadata: {} } });
       return { invitation: { id: updated.id, expiresAt: updated.expiresAt.toISOString(), resendAvailableAt: new Date(now.getTime() + RESEND_COOLDOWN_MS).toISOString() }, notificationId: notification.id };
     });

@@ -8,6 +8,7 @@ export function legacyAcademicSupportDestination(params: URLSearchParams, lectur
     if (!teamProjectId) return "/projects";
     const search = new URLSearchParams({ tab: "support", view: "requests" });
     if (params.has("requestId")) search.set("requestId", params.get("requestId")!);
+    if (params.get("invitationTab") === "conversation") search.set("invitationTab", "conversation");
     return `/projects/${encodeURIComponent(teamProjectId)}?${search}`;
   }
   const view = params.get("view");
@@ -16,7 +17,7 @@ export function legacyAcademicSupportDestination(params: URLSearchParams, lectur
     next.set("projectId", projectId);
     if (params.has("section")) next.set("section", params.get("section")!);
   }
-  for (const key of ["invitationProjectId", "requestId"]) {
+  for (const key of ["invitationProjectId", "requestId", "invitationTab"]) {
     if (params.has(key)) next.set(key, params.get(key)!);
   }
   return `/mentor-workspace?${next}${hash === "#mentoring-settings" ? hash : ""}`;

@@ -127,7 +127,8 @@ describe("two-way research mentorship domain, consent, privacy & security rules"
     }).success).toBe(true);
 
     expect(memberMentorshipConsentSchema.safeParse({ shared: true, roleNote: "Literature screening" }).success).toBe(true);
-    expect(clarificationMessageSchema.safeParse({ body: "Too", clientKey: randomUUID() }).success).toBe(false);
+    expect(clarificationMessageSchema.safeParse({ body: " ", clientKey: randomUUID() }).success).toBe(false);
+    expect(clarificationMessageSchema.safeParse({ body: "Ừ", clientKey: randomUUID() }).success).toBe(true);
     expect(clarificationMessageSchema.safeParse({ body: "Could you clarify the dataset scope?", clientKey: randomUUID() }).success).toBe(true);
     expect(mentorRecruitmentProfileInputSchema.safeParse({ expectedDuration: "1_SEMESTER", recruitingRoles: ["PRIMARY", "SECONDARY"] }).success).toBe(true);
   });
@@ -157,6 +158,7 @@ describe("two-way research mentorship domain, consent, privacy & security rules"
         findMany: vi.fn().mockResolvedValue([
           { id: ownerId, legacyMongoId: null, fullName: "Student Owner", avatarUrl: null, institution: "FPT University", researchInterests: ["NLP"] },
           { id: consentedMemberId, legacyMongoId: null, fullName: "Consented Member", avatarUrl: "https://example.test/c.png", institution: "FPT University", researchInterests: ["Biomedical AI"] },
+          { id: unconsentedMemberId, legacyMongoId: null, fullName: "SECRET-UNCONSENTED-NAME", institution: null, researchInterests: [] },
           { id: privateProfileMemberId, legacyMongoId: null, fullName: "SECRET-PRIVATE-MEMBER", avatarUrl: "https://example.test/p.png", institution: "Secret Inst", researchInterests: ["Hidden"] },
         ]),
       },

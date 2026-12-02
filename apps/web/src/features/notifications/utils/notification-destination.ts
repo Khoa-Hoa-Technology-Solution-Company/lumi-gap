@@ -38,9 +38,10 @@ export function getNotificationDestination(
   if (["MENTOR_RESOURCE_SHARED", "MENTOR_PAPER_REPLY"].includes(notification.type)) return `/mentor-workspace?view=resources${notification.targetId ? `&projectId=${encodeURIComponent(notification.targetId)}` : ""}${notification.paperId ? `&paper=${encodeURIComponent(notification.paperId)}` : ""}`;
   if (notification.type === "MENTOR_PAPER_COMMENT" && notification.targetId && notification.paperId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=papers&source=${encodeURIComponent(notification.paperId)}&section=mentor-comments`;
   if (notification.type.startsWith("MENTORSHIP_") || notification.type.startsWith("PROJECT_MENTORSHIP_")) {
-    if (["MENTORSHIP_REQUEST_RECEIVED", "MENTORSHIP_OFFER_RECEIVED"].includes(notification.type)) {
+    if (["MENTORSHIP_REQUEST_RECEIVED", "MENTORSHIP_OFFER_RECEIVED", "MENTORSHIP_INFO_REQUESTED"].includes(notification.type)) {
       const query = new URLSearchParams({ view: "incoming" });
       if (notification.targetId && notification.mentorshipRequestId) { query.set("invitationProjectId", notification.targetId); query.set("requestId", notification.mentorshipRequestId); }
+      if (notification.type === "MENTORSHIP_INFO_REQUESTED" && notification.mentorshipRequestId) query.set("invitationTab", "conversation");
       return `/academic-support?${query}`;
     }
     if (notification.type.endsWith("_ACCEPTED")) return "/academic-support?view=active";
@@ -85,6 +86,7 @@ export function getNotificationDestination(
     return `/settings/submit-paper?edit=${encodeURIComponent(notification.targetId)}`;
   }
   // Keep invitations visible instead of auto-opening an unrelated recent project.
+  if (notification.type === "project_invitation_email_verification") return "/verify-email?returnTo=%2Fprojects%3Fview%3Dinvitations";
   if (notification.type === "project_invitation") return "/projects?view=invitations";
   if (notification.targetId) {
     const routeByKind: Record<NonNullable<NotificationItem["targetKind"]>, string> = {

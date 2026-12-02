@@ -189,7 +189,7 @@ export function DashboardPage() {
             <p className="text-sm text-muted-foreground mb-4">No recent searches logged yet. Start exploring now!</p>
             <Button
               onClick={() => navigate("/home")}
-             
+
             >
               Start Searching
             </Button>

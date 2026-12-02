@@ -1,4 +1,4 @@
-import type { LecturerApprovalPolicyResult } from "@trend/shared-types";
+import type { AdminVerificationReviewClaimResult, LecturerApprovalPolicyResult } from "@trend/shared-types";
 import type {
   AcademicProfile,
   AcademicFeaturedWork,
@@ -287,6 +287,14 @@ export const academicProfileApi = {
   },
   async assess(requestId: string, input: AcademicVerificationDecision): Promise<LecturerApprovalPolicyResult> {
     const response = await api.post(`${API_ROUTES.admin.academicVerifications}/${requestId}/assessment`, input);
+    return response.data.data;
+  },
+  async claimReview(requestId: string, force = false): Promise<AdminVerificationReviewClaimResult> {
+    const response = await api.post(`${API_ROUTES.admin.academicVerifications}/${requestId}/review-claim`, force ? { force: true } : {});
+    return response.data.data;
+  },
+  async releaseReview(requestId: string): Promise<{ released: boolean }> {
+    const response = await api.delete(`${API_ROUTES.admin.academicVerifications}/${requestId}/review-claim`);
     return response.data.data;
   },
   async decide(requestId: string, input: AcademicVerificationDecision): Promise<AcademicProfile> {

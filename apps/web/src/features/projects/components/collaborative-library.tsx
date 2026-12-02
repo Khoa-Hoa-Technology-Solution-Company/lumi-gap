@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { useLatest } from "@/hooks/use-latest";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List, ChevronRight, ChevronLeft } from "lucide-react";
-import type { ScreeningPaperRow, ScreeningBoard } from "@trend/shared-types";
+import type { ScreeningPaperRow, ScreeningBoard, ScreeningClaimResult } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +20,14 @@ import "../screening.css";
 import "../collaborative-library.css";
 
 const states: Record<string, string> = { WAITING_FULLTEXT: "Chờ toàn văn", NOT_REVIEWED: "Chờ đánh giá", IN_REVIEW: "Đang đánh giá", NEEDS_RESOLUTION: "Có bất đồng", NEEDS_MORE_INFO: "Cần xem xét thêm", ADJUDICATING: "Đang phân xử", AWAITING_FINALIZATION: "Chờ quyết định", INCLUDED: "Đã chọn", BACKGROUND: "Tài liệu nền", EXCLUDED: "Đã loại" };
+
+function canClaimIndependentReview(paper: ScreeningPaperRow, readOnly: boolean) {
+  const round = paper.round;
+  return !readOnly && round?.canClaim === true && round.settings.reviewMode === "INDEPENDENT"
+    && round.settings.requiredReviewers === 2 && round.active && !round.finalDecision
+    && !round.legacyNeedsAudit && !round.reviewerIntakeClosed && !round.unblindedAt && !round.myAssignmentId
+    && ["NOT_REVIEWED", "IN_REVIEW"].includes(round.status) && round.assigned < round.settings.requiredReviewers;
+}
 
 export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId: string; readOnly: boolean; onAdd?: () => void }) {
   const [params, setParams] = useSearchParams();
@@ -40,6 +48,10 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
   const q = useDebouncedValue(search, 250);
   const [reviewer, setReviewer] = useState(""), [navigating, setNavigating] = useState(false);
   const [navigationError, setNavigationError] = useState<unknown>(null);
+  const claimCommand = useScreeningCommand(projectId);
+  const claimBusy = useRef(false);
+  const [claimingRoundId, setClaimingRoundId] = useState<string | null>(null);
+  useUnsavedWorkspace(claimCommand.isPending);
   const [notesPaper, setNotesPaper] = useState<ScreeningPaperRow | null>(null);
   const query = { q, pageSize: 12, sort, filter: "ALL" as const, ...(status ? { status } : {}), ...(proposer ? { proposerId: proposer } : {}), ...(reviewer ? { reviewerId: reviewer } : {}), ...(tag ? { tag } : {}) };
   const data = useResearchResource(projectId, ["library", q, status, proposer, reviewer, tag, sort, page], () => screeningApi.board(projectId, { ...query, page }), true, () => !readOnly, 15000);
@@ -118,6 +130,28 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
   const [selected, setSelected] = useState<Map<string, string>>(new Map()), [makingSet, setMakingSet] = useState(false);
   const move = async (next: URLSearchParams) => { if (await canLeaveWorkspace()) setParams(next); };
   const open = (id: string | null) => { const next = new URLSearchParams(params); if (id) next.set("source", id); else next.delete("source"); void move(next); };
+  const claimReview = async (paper: ScreeningPaperRow) => {
+    if (claimBusy.current || !canClaimIndependentReview(paper, readOnly)) return;
+    claimBusy.current = true;
+    try {
+      if (!(await canLeaveWorkspace())) return;
+      const roundId = paper.round!.id;
+      setClaimingRoundId(roundId);
+      let claimed: ScreeningClaimResult | undefined;
+      const ok = await claimCommand.run({ action: "claim", roundId }, async clientKey => {
+        claimed = await screeningApi.claim(projectId, roundId, { clientKey });
+        return claimed;
+      });
+      if (ok && claimed?.paperId && claimed.roundId) {
+        const next = new URLSearchParams(params);
+        next.delete("source");
+        next.set("paper", claimed.paperId);
+        next.set("round", claimed.roundId);
+        next.set("section", "review");
+        setParams(next);
+      } else await data.refetch();
+    } finally { claimBusy.current = false; setClaimingRoundId(null); }
+  };
   const openEvidenceForPaper = (paperId: string, status?: "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS" | "COMPLETED") => {
     const next = new URLSearchParams(params);
     next.set("view", "evidence");
@@ -381,6 +415,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
         </div>
       </div>
     </div>
+    <ScreeningError error={claimCommand.error} retry={() => void data.refetch()} />
     {!board && data.isLoading ? <WorkspaceLoading /> : data.isError ? <ScreeningError error={data.error} retry={() => void data.refetch()} /> : board && <div className={`library-content-container ${data.isFetching ? "is-fetching" : ""}`}>
       {data.isFetching && (
         <div className="library-fetching-bar" aria-hidden="true">
@@ -535,6 +570,9 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                 </div>
 
                 <div className="library-paper-footer-right">
+                  {canClaimIndependentReview(p, readOnly) && <Button type="button" size="sm" disabled={claimingRoundId !== null || claimCommand.isPending} onClick={() => void claimReview(p)}>
+                    {claimingRoundId === round!.id ? "Đang nhận…" : "Nhận đánh giá"}<ArrowRight size={13} aria-hidden="true" />
+                  </Button>}
                   {sourceHref && (
                     <Button asChild variant="ghost" size="sm" className="library-source-btn">
                       <a href={sourceHref} target="_blank" rel="noopener noreferrer">

@@ -141,6 +141,8 @@ it("shows source passages, coverage, missing fields and synthesis in saved resul
   expect(host.textContent).toContain("2 candidate gaps found"); expect(host.textContent).not.toContain("Analysis results and source evidence");
   expect(host.querySelector('[aria-label="Analysis progress"]')).toBeNull();
   await render(<DiscoveryResults projectId="p" result={result} />); expect(host.textContent).toContain("Similar outcomes [1] [2]"); expect(host.textContent).toContain("Does it replicate?");
+  expect(host.querySelector(`a[href="/papers/${encodeURIComponent(result.papers[0]!.id)}"]`)).not.toBeNull();
+  expect(host.querySelector('a[href*="tab=papers&source="]')).toBeNull();
   expect(host.textContent).toContain("Not reported in the available sources"); expect(host.textContent).toContain("Abstract-only coverage"); expect(host.textContent).toContain("chunk-1");
   expect(host.querySelector("script")).toBeNull(); expect(host.textContent).toContain("<script>bad()</script>");
 });

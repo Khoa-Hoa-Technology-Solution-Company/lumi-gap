@@ -6,6 +6,8 @@ import { recordMailboxOwnership } from "../../identity/email-ownership.service.j
 import { hashOpaqueToken } from "../../auth/token.service.js";
 import { projectService } from "../project.service.js";
 import { deliverProjectInvitationEmail, recoverProjectInvitationEmails } from "../project-invitation-delivery.js";
+import { projectTeamChatService } from "../project-team-chat.service.js";
+import { notificationService } from "../../notifications/notification.service.js";
 
 const mocks = vi.hoisted(() => ({ enqueue: vi.fn().mockResolvedValue({}), mail: vi.fn().mockResolvedValue(true) }));
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: mocks.enqueue }, aiJobsQueue: { add: vi.fn().mockResolvedValue({}) } }));
@@ -28,12 +30,42 @@ describe.skipIf(!enabled)("project invitation mailbox consent and durable email 
   }
   const outbox = (id: string) => db.notification.findFirstOrThrow({ where: { eventKey: { startsWith: `PROJECT_INVITATION_${id}_` } }, orderBy: { createdAt: "desc" } });
 
+  it("requires explicit invitation acceptance before project access or team chat notifications", async () => {
+    const { owner, recipient, project } = await fixture();
+    const invite = await projectService.inviteMember(project.id, { userId: recipient.id }, owner.id);
+    const notification = await outbox(invite.id);
+
+    await notificationService.markAsRead(notification.id, recipient.id);
+    expect(await db.projectMember.count({ where: { projectId: project.id, userId: recipient.id } })).toBe(0);
+    await expect(projectService.getProjectById(project.id, recipient.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectTeamChatService.listMessages(project.id, recipient.id, { limit: 20 })).rejects.toMatchObject({ statusCode: 404 });
+    await projectTeamChatService.sendMessage(project.id, owner.id, "Private team discussion before acceptance", randomUUID());
+    const chatNotifications = { userId: recipient.id, type: "project_team_chat", targetUuid: project.id };
+    expect(await db.notification.count({ where: chatNotifications })).toBe(0);
+    expect((await db.projectInvitation.findUniqueOrThrow({ where: { id: invite.id } })).status).toBe("PENDING");
+
+    await projectService.respondToInvitation(project.id, invite.id, recipient.id, "ACCEPTED");
+    expect((await projectService.getProjectById(project.id, recipient.id)).accessRole).toBe("MEMBER");
+    await projectTeamChatService.sendMessage(project.id, owner.id, "Team discussion after acceptance", randomUUID());
+    expect(await db.notification.count({ where: chatNotifications })).toBe(1);
+    expect(await projectTeamChatService.listMessages(project.id, recipient.id, { limit: 20 })).toHaveLength(2);
+
+    await projectService.removeMemberFromProject(project.id, recipient.id, owner.id);
+    await expect(projectService.getProjectById(project.id, recipient.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectTeamChatService.listMessages(project.id, recipient.id, { limit: 20 })).rejects.toMatchObject({ statusCode: 404 });
+    expect(await db.notification.count({ where: chatNotifications })).toBe(1);
+  });
+
   it("sends a selected legacy Google account an email without treating its unproven mailbox as verified", async () => {
     const { owner, recipient, project } = await fixture(true, true);
     const invite = await projectService.inviteMember(project.id, { userId: recipient.id }, owner.id);
     expect(await db.projectInvitation.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({ email: recipient.email, invitedUserId: null, status: "PENDING" });
     const notification = await outbox(invite.id);
-    expect(notification.userId).toBeNull();
+    expect(notification).toMatchObject({ userId: recipient.id, type: "project_invitation_email_verification", targetKind: null, targetUuid: null, targetLegacyMongoId: null });
+    const visible = await notificationService.list(recipient.id, "user");
+    expect(visible.some(item => item.id === notification.id)).toBe(true);
+    expect(JSON.stringify(visible)).not.toContain(project.id);
+    expect(JSON.stringify(visible)).not.toContain(project.title);
     expect(mocks.enqueue).toHaveBeenCalledWith("send-push", { notificationId: notification.id }, { jobId: notification.id });
     expect(await projectService.listMyInvitations(recipient.id)).toEqual([]);
     await expect(projectService.respondToInvitation(project.id, invite.id, recipient.id, "ACCEPTED")).rejects.toMatchObject({ statusCode: 403 });
@@ -74,6 +106,47 @@ describe.skipIf(!enabled)("project invitation mailbox consent and durable email 
     await db.projectInvitation.update({ where: { id: invite.id }, data: { invitedUserId: other.id } });
     expect(await projectService.getInvitationByToken(token, recipient.id)).toMatchObject({ identityState: "OTHER_ACCOUNT", verificationEmail: undefined, emailMatches: false });
     await expect(projectService.respondToInvitationByToken(token, recipient.id, "ACCEPTED")).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("resolves the recipient again on resend after mailbox verification without granting membership", async () => {
+    const { owner, recipient, project } = await fixture(true, true);
+    const invite = await projectService.inviteMember(project.id, { userId: recipient.id }, owner.id);
+    const original = await outbox(invite.id);
+    await recordMailboxOwnership(db, recipient.id, recipient.email, "EMAIL_LINK");
+    await db.projectInvitation.update({ where: { id: invite.id }, data: { lastSentAt: new Date(Date.now() - 61_000) } });
+    await projectService.resendInvitation(project.id, invite.id, owner.id);
+    const resent = await outbox(invite.id);
+    expect(resent.id).not.toBe(original.id);
+    expect(resent).toMatchObject({ userId: recipient.id, type: "project_invitation", targetKind: "project", targetUuid: project.id, isRead: false });
+    expect(await db.projectInvitation.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({ invitedUserId: recipient.id, status: "PENDING" });
+    expect((await projectService.listMyInvitations(recipient.id)).some(item => item.id === invite.id)).toBe(true);
+    expect(await db.projectMember.count({ where: { projectId: project.id, userId: recipient.id } })).toBe(0);
+    await expect(projectService.getProjectById(project.id, recipient.id)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("notifies an unproven recipient on resend without exposing project details or weakening acceptance", async () => {
+    const { owner, recipient, project } = await fixture(true, true);
+    const invite = await projectService.inviteMember(project.id, { userId: recipient.id }, owner.id);
+    await db.projectInvitation.update({ where: { id: invite.id }, data: { lastSentAt: new Date(Date.now() - 61_000) } });
+    await projectService.resendInvitation(project.id, invite.id, owner.id);
+    const resent = await outbox(invite.id);
+    expect(resent).toMatchObject({ userId: recipient.id, type: "project_invitation_email_verification", targetUuid: null, targetKind: null, isRead: false });
+    expect((await db.projectInvitation.findUniqueOrThrow({ where: { id: invite.id } })).invitedUserId).toBeNull();
+    await expect(projectService.respondToInvitation(project.id, invite.id, recipient.id, "ACCEPTED")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(projectService.getProjectById(project.id, recipient.id)).rejects.toMatchObject({ statusCode: 404 });
+    await deliverProjectInvitationEmail(resent.id);
+    expect(mocks.mail).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not transfer an already-bound invitation to another account on resend", async () => {
+    const { owner, recipient, project } = await fixture();
+    const invite = await projectService.inviteMember(project.id, { userId: recipient.id }, owner.id);
+    const other = await person();
+    await db.projectInvitation.update({ where: { id: invite.id }, data: { invitedUserId: other.id, lastSentAt: new Date(Date.now() - 61_000) } });
+    await projectService.resendInvitation(project.id, invite.id, owner.id);
+    expect((await db.projectInvitation.findUniqueOrThrow({ where: { id: invite.id } })).invitedUserId).toBe(other.id);
+    expect((await outbox(invite.id)).userId).toBe(other.id);
+    await expect(projectService.respondToInvitation(project.id, invite.id, recipient.id, "ACCEPTED")).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it("keeps verified recipients bound, rejects duplicates explicitly and does not send duplicate emails", async () => {

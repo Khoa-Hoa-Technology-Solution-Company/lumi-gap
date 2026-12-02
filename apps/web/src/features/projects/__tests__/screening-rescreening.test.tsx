@@ -321,7 +321,7 @@ describe("Re-screening & Decision Revision UI", () => {
     expect(document.body.textContent).not.toContain("Phân công thay thế");
     expect(mocks.assign).not.toHaveBeenCalled();
     expect(document.querySelector('select[aria-label="Chọn reviewer thay thế"]')).toBeNull();
-    const claim = document.querySelector<HTMLButtonElement>('[data-screening-section="claim-slot"] button');
+    const claim = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Nhận lượt đánh giá");
     expect(claim?.textContent).toContain("Nhận lượt đánh giá");
     await act(async () => claim!.click());
     await settle();

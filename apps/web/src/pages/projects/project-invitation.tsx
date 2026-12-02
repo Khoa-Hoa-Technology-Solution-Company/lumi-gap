@@ -8,14 +8,16 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLogout } from "@/features/auth";
 import { authApi } from "@/features/auth/api/auth.api";
+import { storeAuthReturnTo } from "@/features/auth/utils/auth-return";
 import { useProjectInvitationPreview, useRespondToProjectInvitationToken } from "@/features/projects/hooks/use-projects";
+import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 
 function InvitationShell({ children }: { children: ReactNode }) {
   return <main className="mx-auto w-full max-w-2xl px-5 py-12 sm:py-20" data-no-i18n>{children}</main>;
 }
 
-function VerifyInvitationEmail({ email }: { email: string }) {
+function VerifyInvitationEmail({ email, returnTo }: { email: string; returnTo: string }) {
   const { t, language } = useI18n();
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -34,6 +36,7 @@ function VerifyInvitationEmail({ email }: { email: string }) {
     setNotice("");
     setFailed(false);
     try {
+      storeAuthReturnTo(returnTo);
       const result = await authApi.resendEmailVerification(email, language === "vi" ? "vi" : "en");
       setCooldown(result.retryAfterSeconds || (result.delivery === "SENT" ? 60 : 0));
       setFailed(result.delivery !== "SENT");
@@ -72,11 +75,31 @@ export function ProjectInvitationPage() {
     if (lock.current || respond.isPending) return;
     lock.current = true;
     try {
-      await respond.mutateAsync(decision);
-      toast.success(t(decision === "accept" ? "Invitation accepted" : "Invitation declined"));
+      const result = await respond.mutateAsync(decision);
+      if (decision === "accept") {
+        const targetProjectId = result?.projectId || invitation?.projectId;
+        toast.success(t(targetProjectId ? "Invitation accepted. Opening project..." : "Invitation accepted"));
+        if (targetProjectId) {
+          navigate(`/projects/${encodeURIComponent(targetProjectId)}`, { replace: true });
+          return;
+        }
+      } else {
+        toast.success(t("Invitation declined"));
+      }
       await preview.refetch();
     } catch { toast.error(t("Could not update this invitation. Refresh its status and try again.")); void preview.refetch(); }
     finally { lock.current = false; }
+  };
+  const checkAgain = async () => {
+    if (useAuthStore.getState().tokens?.accessToken && typeof authApi.me === "function") {
+      try {
+        const me = await authApi.me();
+        if (me?.user) useAuthStore.setState({ user: me.user });
+      } catch {
+        // Keep preview refetch running even if /auth/me fails transiently.
+      }
+    }
+    await preview.refetch();
   };
   if (preview.isLoading) return <InvitationShell><div role="status" aria-label={t("Loading invitation…")} className="space-y-5"><Skeleton className="h-9 w-2/3" /><Skeleton className="h-28 w-full" /></div></InvitationShell>;
   if (preview.isError || !invitation) return <InvitationShell><Mail className="mb-5 h-8 w-8 text-muted-foreground" /><h1 className="text-2xl font-semibold">{t("This invitation could not be opened")}</h1><p className="mt-3 leading-7 text-muted-foreground">{t("Check your connection and use the latest invitation link. It may have been replaced or cancelled.")}</p><div className="mt-6 flex gap-3"><Button variant="outline" onClick={() => void preview.refetch()}>{t("Try again")}</Button><Button asChild><Link to="/projects">{t("Go to projects")}</Link></Button></div></InvitationShell>;
@@ -96,11 +119,11 @@ export function ProjectInvitationPage() {
       : invitation.alreadyMember ? "You are already a member of this project."
       : invitation.status === "PENDING" ? "Accept to join the project as a member. You can also decline."
       : "This invitation has already been handled or is no longer active. Ask the project owner for a new invitation if needed.")}</p>
-    {needsVerification && !inactive && invitation.verificationEmail ? <VerifyInvitationEmail key={`${token}:${invitation.verificationEmail}`} email={invitation.verificationEmail} /> : null}
+    {needsVerification && !inactive && invitation.verificationEmail ? <VerifyInvitationEmail key={`${token}:${invitation.verificationEmail}`} email={invitation.verificationEmail} returnTo={returnTo} /> : null}
     <div className="mt-7 flex flex-col gap-3 sm:flex-row">
       {!invitation.authenticated ? <><Button asChild><Link to={`/login?returnTo=${encodeURIComponent(returnTo)}`}>{t("Sign in")}</Link></Button><Button asChild variant="outline"><Link to={`/register?returnTo=${encodeURIComponent(returnTo)}`}>{t("Create account")}</Link></Button></>
         : inactive ? <Button asChild variant="outline"><Link to="/projects">{t("Go to projects")}</Link></Button>
-        : !invitation.emailMatches ? <>{!needsVerification ? <Button variant="outline" disabled={logout.isPending} onClick={() => { void logout.mutateAsync().then(() => navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`, { replace: true })); }}>{t("Switch account")}</Button> : null}<Button asChild variant="outline"><Link to="/settings">{t("Account settings")}</Link></Button><Button variant="ghost" disabled={preview.isFetching} onClick={() => void preview.refetch()}>{t("Check again")}</Button></>
+        : !invitation.emailMatches ? <>{!needsVerification ? <Button variant="outline" disabled={logout.isPending} onClick={() => { void logout.mutateAsync().then(() => navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`, { replace: true })); }}>{t("Switch account")}</Button> : null}<Button asChild variant="outline"><Link to="/settings">{t("Account settings")}</Link></Button><Button variant="ghost" disabled={preview.isFetching} onClick={() => void checkAgain()}>{t("Check again")}</Button></>
         : invitation.alreadyMember ? <Button asChild><Link to={`/projects/${encodeURIComponent(invitation.projectId)}`}><CheckCircle2 className="mr-2 h-4 w-4" />{t("Open project")}</Link></Button>
         : invitation.status === "PENDING" ? <><Button disabled={respond.isPending} onClick={() => void respondTo("accept")}>{t(respond.isPending ? "Updating…" : "Accept invitation")}</Button><Button variant="outline" disabled={respond.isPending} onClick={() => void respondTo("decline")}>{t("Decline invitation")}</Button></>
         : <Button asChild variant="outline"><Link to="/projects">{t("Go to projects")}</Link></Button>}

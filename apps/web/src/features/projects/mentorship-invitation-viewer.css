@@ -862,6 +862,7 @@
  * -------------------------------------------------------------------------- */
 
 @media (max-width: 640px) {
+
   .mentor-invitation-viewer,
   .mentor-invitation-viewer[data-mode="history"] {
     width: calc(100vw - 1rem);
@@ -899,6 +900,117 @@
   }
 
   .miv-dl {
+    grid-template-columns: 1fr;
+  }
+}
+
+.miv-pending-panel {
+  max-width: 960px;
+}
+
+.miv-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid hsl(var(--border) / 0.7);
+}
+
+.miv-doc-meta-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.miv-doc-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+
+.miv-doc-value {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-weight: 500;
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+}
+
+.miv-doc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid hsl(var(--border) / 0.65);
+}
+
+.miv-doc-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.miv-doc-heading {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: hsl(var(--foreground));
+}
+
+.miv-doc-prose {
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: hsl(var(--foreground) / 0.9);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mentor-team-member-row {
+  padding-block: 1.15rem;
+}
+
+.mentor-team-member-row:first-child {
+  padding-top: 0;
+}
+
+.mentor-team-member-row:last-child {
+  padding-bottom: 0;
+}
+
+.miv-discussion-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.miv-discussion-chat-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 300px;
+  max-height: 440px;
+  border: 1px solid hsl(var(--border) / 0.8);
+  border-radius: 10px;
+  overflow: hidden;
+  background: hsl(var(--background));
+}
+
+.mentor-invitation-viewer-body[data-conversation="true"] .miv-discussion-panel {
+  height: 100%;
+  gap: 0;
+}
+
+.mentor-invitation-viewer-body[data-conversation="true"] .miv-discussion-chat-shell {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 640px) {
+  .miv-doc-grid {
     grid-template-columns: 1fr;
   }
 }

@@ -26,7 +26,8 @@ async function render(value = gap) {
 it("shows an actionable question, its source limitation and actual supporting papers", async () => {
   const { host, open } = await render();
   expect(host.textContent).toContain(gap.suggestedResearchQuestion); expect(host.textContent).toContain(gap.observedLimitation);
-  expect(host.textContent).toContain("1 supporting papers"); expect(host.querySelector('a[href="/projects/project?tab=papers&source=p1"]')).not.toBeNull();
+  expect(host.textContent).toContain("1 supporting papers"); expect(host.querySelector('a[href="/papers/p1"]')).not.toBeNull();
+  expect(host.querySelector('a[href*="tab=papers&source="]')).toBeNull();
   expect(host.textContent).not.toContain("99%"); expect(host.textContent).not.toContain("v1");
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Review evidence"))!.click());
   expect(open).toHaveBeenCalledWith(gap);

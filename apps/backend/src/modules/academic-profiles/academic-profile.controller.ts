@@ -141,6 +141,7 @@ export const academicProfileController = {
         search: query.search,
         verificationType: query.verificationType,
         sortOrder: query.sortOrder,
+        viewerAdminId: req.user?.sub,
       },
     );
     res.json({ success: true, ...result });
@@ -152,7 +153,15 @@ export const academicProfileController = {
     res.json({ success: true, data: await academicProfileService.revokeVerification(req.params.requestId as string, req.body, req.user!.sub) });
   },
   async verificationDetails(req: Request, res: Response) {
-    res.json({ success: true, data: await academicProfileService.getVerificationDetails(req.params.requestId as string) });
+    res.json({ success: true, data: await academicProfileService.getVerificationDetails(req.params.requestId as string, req.user?.sub) });
+  },
+  async claimVerificationReview(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ success: true, data: await academicProfileService.claimVerificationReview(req.params.requestId as string, req.user!.sub, Boolean(req.body?.force)) });
+  },
+  async releaseVerificationReview(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ success: true, data: await academicProfileService.releaseVerificationReview(req.params.requestId as string, req.user!.sub) });
   },
   async verificationEvidenceFile(req: Request, res: Response) {
     const adminId = req.user!.sub;

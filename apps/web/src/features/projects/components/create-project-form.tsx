@@ -1,3 +1,4 @@
+import { researchContextText } from "@trend/shared-types";
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CreateProjectRequest, IProject, ResearchApproach } from "@trend/shared-types";
@@ -282,7 +283,7 @@ export function CreateProjectForm({ onClose, onBusyChange, initialIdea, onCreate
     if (!resolvedField) nextErrors.researchField = t("Select a primary research area.");
     if (draft.additionalAreas.filter(area => normalizeResearchTerm(area) !== normalizeResearchTerm(resolvedField)).length > 2) nextErrors.researchField = t("Select one primary research area and up to two distinct related areas.");
     const trimmedDesc = draft.description.trim();
-    if (!trimmedDesc) {
+    if (!trimmedDesc || !researchContextText(trimmedDesc)) {
       nextErrors.description = t("Enter your initial research idea.");
     } else if (/^[\s\p{P}\p{S}\p{C}]+$/u.test(trimmedDesc)) {
       nextErrors.description = t("Enter a meaningful research idea, not only symbols or special characters.");

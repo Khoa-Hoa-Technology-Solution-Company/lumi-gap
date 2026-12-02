@@ -202,7 +202,7 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     expect(settings.mentoringNeeds).toContain("experimental design");
     const found = await service.discovery(mentor, { q: prefix, area: "Software Engineering" });
     expect(found.items[0]).toMatchObject({ researchAreas: ["Software Engineering"], summary: "We seek guidance on study design", mentoringNeeds: "Help with experimental design and evaluation" });
-    expect(Object.keys(found.items[0]).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "researchAreas", "researchField", "stage", "summary", "teamMemberCount", "title"].sort());
+    expect(Object.keys(found.items[0]).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "teamMemberCount", "title"].sort());
     expect(JSON.stringify(found)).not.toMatch(/PRIVATE-|UNAPPROVED|version|ownerId|visibility|papers|manuscripts|discussions/);
     expect((await service.discovery(mentor, { q: "PRIVATE-FIELD" })).items).toEqual([]);
     expect((await service.discovery(mentor, { area: "PRIVATE-AREA" })).items).toEqual([]);

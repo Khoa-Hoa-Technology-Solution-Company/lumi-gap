@@ -6,8 +6,9 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SupervisorInvitationForm } from "../components/supervisor-invitation-form";
 import { supervisorInvitationEn } from "@/i18n/locales/supervisor-invitation";
+import { toast } from "sonner";
 
-const mocks = vi.hoisted(() => ({ settings: vi.fn(), list: vi.fn(), plan: vi.fn(), request: vi.fn(), close: vi.fn(), saveSettings: vi.fn(), actor: "owner" }));
+const mocks = vi.hoisted(() => ({ draft: vi.fn(), saveDraft: vi.fn(), uploadAttachment: vi.fn(), settings: vi.fn(), list: vi.fn(), plan: vi.fn(), request: vi.fn(), previewDossier: vi.fn(), close: vi.fn(), saveSettings: vi.fn(), actor: "owner" }));
 vi.mock("../api/academic-support.api", () => ({ academicSupportApi: mocks }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: Object.assign((select: any) => select({ user: { id: mocks.actor } }), { getState: () => ({ user: { id: mocks.actor } }) }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => (supervisorInvitationEn as Record<string, string>)[key] ?? key }) }));
@@ -18,8 +19,8 @@ const summary = "Our team compares reproducible medical image analysis methods, 
 const project = { id: "project", title: "Clinical research", summary: "", researchField: "Computer Science", researchAreas: ["Medical imaging"], mentoringNeeds: "", expertise: [], stage: "PLANNING" as const, discovery: "CLOSED" as const, availableRoles: ["PRIMARY" as const], teamMemberCount: 3 };
 let root: Root, host: HTMLDivElement, client: QueryClient;
 async function tick() { await act(async () => { await new Promise(r => setTimeout(r, 20)); }); }
-async function mount(recipient = "lecturer") {
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><SupervisorInvitationForm project={project} mentor={{ _id: recipient, fullName: "Dr. Lecturer", verifiedLecturer: true }} onClose={mocks.close} /></MemoryRouter></QueryClientProvider>));
+async function mount(recipient = "lecturer", initialMessage?: string) {
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><SupervisorInvitationForm project={project} mentor={{ _id: recipient, fullName: "Dr. Lecturer", verifiedLecturer: true }} initialMessage={initialMessage} onClose={mocks.close} /></MemoryRouter></QueryClientProvider>));
   await tick(); await tick();
 }
 async function fill(index: number, value: string) {
@@ -32,6 +33,8 @@ async function valid() { await fill(1, "Please guide our medical imaging evaluat
 async function submit() { await act(async () => document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))); await tick(); }
 beforeEach(() => {
   vi.resetAllMocks(); mocks.actor = "owner"; sessionStorage.clear(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.draft.mockResolvedValue({ message: "", attachments: [], mentorRole: "UNASSIGNED", version: 0 });
+  mocks.saveDraft.mockImplementation(async (_p, _d, input) => ({ ...input, attachments: [], version: input.expectedVersion + 1 }));
   mocks.settings.mockResolvedValue({ ...project, version: 1, previewToken: "a".repeat(64), invitationDefaults: { summary, goal: "Compare reproducible protocols", keywords: ["Imaging"] }, invitationSender: { fullName: "Student Owner" }, invitationContext: { title: project.title, researchField: project.researchField, researchAreas: project.researchAreas, senderDisplayName: "Student Owner", memberCount: 3, token: "b".repeat(64) } });
   mocks.list.mockResolvedValue({ positions: { PRIMARY: { status: "VACANT" }, SECONDARY: { status: "LOCKED" } } });
   mocks.plan.mockResolvedValue({ closedRoles: [], parallelInvitations: false }); mocks.request.mockResolvedValue({ status: "PENDING" });
@@ -165,4 +168,157 @@ it("excludes unchecked custom support while keeping its text for reselection", a
   await toggleOther(); expect(document.querySelector<HTMLTextAreaElement>("#invite-customSupport")!.value).toBe("Góp ý hồ sơ đạo đức nghiên cứu");
   await toggleOther(); await submit();
   expect(mocks.request.mock.calls[0]![4].dossier.expectations.supportAreas).toEqual([]);
+});
+
+
+it("prepares an AI invitation without sending it and sends the user's exact final edited message", async () => {
+  await mount("lecturer", "Dear lecturer, we would like to discuss our research project.");
+  expect(document.querySelectorAll("textarea")[1]!.value).toContain("discuss our research"); expect(mocks.request).not.toHaveBeenCalled();
+  await fill(1, "Please review the evaluation protocol we have prepared.");
+  await submit(); expect(mocks.request.mock.calls[0]![2]).toBe("Please review the evaluation protocol we have prepared.");
+});
+it("keeps an edited durable draft and requires explicit choice before replacing it with AI", async () => {
+  mocks.draft.mockResolvedValue({ message: "Our edited invitation should remain intact.", dossier: { researchSummary: "Our saved project brief.", expectations: { supportAreas: ["EXPERIMENT_DESIGN", "Discuss research ethics"] } }, attachments: [], mentorRole: "UNASSIGNED", version: 4 });
+  await mount("lecturer", "New AI invitation for the same lecturer.");
+  expect(document.querySelectorAll("textarea")[1]!.value).toBe("Our edited invitation should remain intact.");
+  expect(document.querySelectorAll("textarea")[0]!.value).toBe("Our saved project brief.");
+  expect(document.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(2);
+  expect(document.getElementById("invite-customSupport")?.textContent).toBe("Discuss research ethics");
+  expect(mocks.request).not.toHaveBeenCalled(); await click("Use AI draft");
+  expect(document.querySelectorAll("textarea")[1]!.value).toBe("New AI invitation for the same lecturer.");
+  await click("Save draft"); expect(mocks.saveDraft).toHaveBeenLastCalledWith("project", "PROJECT_TO_LECTURER", expect.objectContaining({ recipientId: "lecturer", message: "New AI invitation for the same lecturer.", dossier: { researchSummary: "Our saved project brief.", expectations: { supportAreas: ["EXPERIMENT_DESIGN", "Discuss research ethics"] } } }));
+});
+
+it("restores a saved summary and support choices even when the invitation message is still empty", async () => {
+  mocks.draft.mockResolvedValue({ message: "", dossier: { researchSummary: "An unfinished research brief.", expectations: { supportAreas: ["EXPERIMENT_DESIGN", "Discuss research ethics"] } }, attachments: [], mentorRole: "UNASSIGNED", version: 3 });
+  await mount();
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-summary")!.value).toBe("An unfinished research brief.");
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-message")!.value).toBe("");
+  expect(document.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(2);
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-customSupport")!.value).toBe("Discuss research ethics");
+});
+
+it("saves an incomplete draft durably and restores it with no browser storage or query cache", async () => {
+  let persisted = { message: "", attachments: [], mentorRole: "UNASSIGNED", version: 0 } as Record<string, unknown>;
+  mocks.draft.mockImplementation(async () => persisted);
+  mocks.saveDraft.mockImplementation(async (_p, _d, input) => { persisted = { ...input, attachments: [], version: input.expectedVersion + 1 }; return persisted; });
+  await mount(); await fill(0, "Only a project brief, no invitation message yet.");
+  await click("Save draft");
+  expect(persisted).toMatchObject({ message: "", dossier: { researchSummary: "Only a project brief, no invitation message yet." } });
+  expect(toast.success).toHaveBeenCalledWith("Draft saved");
+  expect(mocks.request).not.toHaveBeenCalled();
+  await act(async () => root.unmount()); sessionStorage.clear(); client.clear(); root = createRoot(host);
+  await mount();
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-summary")!.value).toBe("Only a project brief, no invitation message yet.");
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-message")!.value).toBe("");
+});
+
+it("reports manual saving only after the server succeeds and preserves input on failure", async () => {
+  await mount(); await valid();
+  let fail!: (reason: Error) => void;
+  mocks.saveDraft.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+  await click("Save draft");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect([...document.querySelectorAll("button")].find(b => b.textContent === "Save draft")!.disabled).toBe(true);
+  await act(async () => fail(new Error("Offline"))); await tick();
+  expect(document.querySelector<HTMLTextAreaElement>("#invite-message")!.value).toContain("Please guide");
+  expect(document.querySelector('[role="alert"]')).not.toBeNull();
+  expect(toast.success).not.toHaveBeenCalled();
+  await click("Save draft");
+  expect(toast.success).toHaveBeenCalledWith("Draft saved");
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("lets the student control team profile sharing without auto-enabling unconsented teammates and previews the exact recipient dossier", async () => {
+  mocks.settings.mockResolvedValue({
+    ...project,
+    version: 1,
+    previewToken: "a".repeat(64),
+    invitationDefaults: { summary, goal: "Compare protocols", keywords: ["Imaging"] },
+    invitationSender: { fullName: "Student Owner" },
+    invitationContext: { title: project.title, researchField: project.researchField, researchAreas: project.researchAreas, senderDisplayName: "Student Owner", memberCount: 3, token: "b".repeat(64) },
+    memberConsentSummary: {
+      totalMembers: 3,
+      consentedCount: 1,
+      members: [
+        { userId: "owner", fullName: "Student Owner", role: "OWNER", consented: true, profileVisibility: "PUBLIC", effectiveVisibleToLecturers: true },
+        { userId: "m1", fullName: "Consented Member", role: "MEMBER", consented: true, profileVisibility: "PUBLIC", effectiveVisibleToLecturers: true },
+        { userId: "m2", fullName: "Private Member", role: "MEMBER", consented: false, profileVisibility: "PRIVATE", effectiveVisibleToLecturers: false },
+      ],
+    },
+    dossierDefaults: {
+      teamMemberCount: 3,
+      shareableMemberCount: 1,
+      representative: { _id: "owner", fullName: "Student Owner", institutionName: "FPT University", programName: "CS", researchInterests: ["AI"], skills: ["Python"], expertiseAreas: [], featuredWorks: [], publicLinks: [], affiliationVerified: true, provenance: ["VERIFIED_AFFILIATION"] },
+      shareableMembers: [{ _id: "m1", fullName: "Consented Member", projectRole: "MEMBER", institutionName: "FPT University", skills: ["PyTorch"], researchInterests: ["CV"], affiliationVerified: false, provenance: "SELF_DECLARED" }],
+      keywords: ["Imaging"],
+      competencies: { researchMethods: [], technicalSkills: [], researchTools: [], experienceHighlights: [], integrityNotice: "" },
+      defaultExpectations: { supportAreas: [] },
+    },
+  });
+  mocks.previewDossier.mockResolvedValue({
+    version: 1,
+    presentation: "BRIEF",
+    senderDisplayName: "Student Owner",
+    generatedAt: "2026-12-02T10:00:00Z",
+    project: { id: "project", title: project.title, abstract: summary, abstractApproved: true, researchField: project.researchField, researchAreas: project.researchAreas, keywords: [], stage: "PLANNING", teamMemberCount: 3 },
+    team: {
+      teamMemberCount: 3,
+      representative: { _id: "owner", fullName: "Student Owner", institutionName: "FPT University", researchInterests: ["AI"], skills: ["Python"], expertiseAreas: [], featuredWorks: [], publicLinks: [], affiliationVerified: true, provenance: ["VERIFIED_AFFILIATION"] },
+      sharedMembersCount: 1,
+      sharedMembers: [{ _id: "m1", fullName: "Consented Member", projectRole: "MEMBER", skills: ["PyTorch"], researchInterests: [], affiliationVerified: false, provenance: "SELF_DECLARED" }],
+      privacyRedactedCount: 1,
+    },
+    competencies: { researchMethods: [], technicalSkills: [], researchTools: [], experienceHighlights: [], integrityNotice: "" },
+    whyThisLecturer: { message: "Please guide our medical imaging evaluation protocol." },
+    expectations: { supportAreas: [] },
+    accessPreview: { mentorRole: "UNASSIGNED", preset: "ADVISOR", permissionCount: 0, permissions: [], sharedResourceSummary: [], beforeAcceptNotice: "", afterAcceptNotice: "" },
+  });
+
+  await mount();
+  await valid();
+  const teamSection = document.querySelector('[data-testid="composer-team-sharing"]')!;
+  expect(teamSection).not.toBeNull();
+  expect(teamSection.textContent).toContain("Consented Member");
+  expect(teamSection.textContent).not.toContain("Private Member");
+  expect(teamSection.textContent).toContain("1 teammates have not enabled profile sharing");
+
+  // Open live recipient preview dialog
+  await click("Preview invitation");
+  await tick();
+  expect(mocks.previewDossier).toHaveBeenCalledTimes(1);
+  const previewDialog = document.querySelector('[data-testid="invitation-composer-preview-dialog"]')!;
+  expect(previewDialog).not.toBeNull();
+  expect(previewDialog.textContent).toContain("Student Owner");
+  expect(previewDialog.textContent).toContain("Consented Member");
+  expect(previewDialog.textContent).not.toContain("Private Member");
+
+  // Turn off teammate sharing switch and submit
+  const switches = [...teamSection.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
+  expect(switches).toHaveLength(2);
+  await act(async () => switches[1]!.click());
+  await submit();
+  expect(mocks.request).toHaveBeenCalledWith(
+    "project",
+    "lecturer",
+    "Please guide our medical imaging evaluation protocol.",
+    expect.any(String),
+    expect.objectContaining({
+      dossier: expect.objectContaining({
+        presentation: "BRIEF",
+        shareRepresentativeProfile: true,
+        shareTeamOverview: false,
+      }),
+    }),
+  );
+});
+
+it("rejects copied scope-confirmation instructions in summary and invitation message", async () => {
+  await mount();
+  await fill(0, "Nội dung muốn giảng viên xác nhận (tùy chọn)\nChọn nội dung nhóm muốn xin góp ý.");
+  await fill(1, "Our team is researching… Your expertise in… fits our direction. We would appreciate support with…");
+  await submit();
+  expect(document.getElementById("invite-summary-error")).not.toBeNull();
+  expect(document.getElementById("invite-message-error")).not.toBeNull();
+  expect(mocks.request).not.toHaveBeenCalled();
 });

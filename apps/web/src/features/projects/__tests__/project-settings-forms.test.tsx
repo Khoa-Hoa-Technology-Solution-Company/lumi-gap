@@ -152,3 +152,11 @@ it("protects dirty drafts when switching tabs or settings sections", async () =>
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Keep editing")!.click());
   expect(container.querySelector<HTMLInputElement>("#project-settings-title")?.value).toBe("Unsaved title");
 });
+
+it.each(["Mô tả ngắn ý tưởng của bạn. Chưa cần xác định khoảng trống hoặc phương pháp nghiên cứu.", "Briefly describe your idea. You do not need to identify a research gap or methodology yet."])("rejects changed descriptions containing only form instructions: %s", async description => {
+  await render();
+  const input = container.querySelector<HTMLTextAreaElement>("#project-settings-description")!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, description); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await submit(); expect(mocks.update).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Enter your initial research idea.");
+});

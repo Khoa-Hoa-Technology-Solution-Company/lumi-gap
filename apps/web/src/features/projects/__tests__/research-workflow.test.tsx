@@ -88,6 +88,20 @@ it("routes candidate requests to the canonical mentor conversation without broad
   expect(container.textContent).not.toContain("Send feedback or request");
   expect(mocks.guidance).not.toHaveBeenCalled();
 });
+it("opens related literature and supporting/counter evidence in LumiGap paper details", async () => {
+  mocks.gap!.mockResolvedValue({ ...gap,
+    relatedLiterature: [{ paperId: "related", title: "Related study", publicationYear: 2025 }],
+    evidence: [
+      { id: "support", paperId: "supporting", evidenceKind: "SUPPORTING", sourceTitle: "Supporting study", explanation: "Relevant findings", reviewed: true },
+      { id: "counter", paperId: "countering", evidenceKind: "COUNTER", sourceTitle: "Counter study", explanation: "Different findings", reviewed: true },
+    ],
+  });
+  await render(<ResearchGapEvaluation projectId="p" gapId="g" />);
+  for (const id of ["related", "supporting", "countering"]) {
+    expect(container.querySelector(`a[href="/papers/${id}"]`)).not.toBeNull();
+  }
+  expect(container.querySelector('a[href*="view=screening&source="]')).toBeNull();
+});
 it("directs mentors to contextual guidance without loading team-only edit resources", async () => {
   await render(<ResearchGapEvaluation projectId="p" gapId="g" mentor />);
   expect(mocks.plan).not.toHaveBeenCalled(); expect(mocks.evidence).not.toHaveBeenCalled();

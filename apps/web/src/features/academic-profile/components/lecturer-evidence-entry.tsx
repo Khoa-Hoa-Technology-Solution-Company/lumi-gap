@@ -32,10 +32,10 @@ export function evidenceDraftIssue(source: EvidenceDraft): string | undefined {
   }
   return undefined;
 }
-export function LecturerEvidenceEntry({ value, index, disabled, removable, onChange, onRemove, requestId }: {
-  value: EvidenceDraft; index: number; disabled: boolean; removable: boolean; onChange: (value: EvidenceDraft) => void; onRemove: () => void; requestId?: string;
+export function LecturerEvidenceEntry({ value, index, disabled, removable, onChange, onRemove, onFilePicked, requestId }: {
+  value: EvidenceDraft; index: number; disabled: boolean; removable: boolean; onChange: (value: EvidenceDraft) => void; onRemove: () => void; onFilePicked?: () => void; requestId?: string;
 }) {
-  const { t } = useI18n(), custom = value.type === "OTHER_INSTITUTION_SOURCE";
+  const { t, language } = useI18n(), isVi = language === "vi", custom = value.type === "OTHER_INSTITUTION_SOURCE";
   const [previewOpen, setPreviewOpen] = useState(false);
   const [explanationOpen, setExplanationOpen] = useState(Boolean(value.additionalExplanation));
   const id = index === 0 ? "lecturer-primary-evidence" : `lecturer-evidence-${value.id}`;
@@ -56,9 +56,26 @@ export function LecturerEvidenceEntry({ value, index, disabled, removable, onCha
     {value.sourceKind === "URL" ? <div className="space-y-1.5"><Label htmlFor={id}>{t("Official profile / source URL")} *</Label><Input id={id} type="url" placeholder="https://" required maxLength={500} aria-invalid={Boolean(urlIssue)} aria-describedby={`${id}-url-issue`} value={value.reference} onChange={e => onChange({ ...value, reference: e.target.value })} /><p id={`${id}-url-issue`} aria-live="polite" className="text-xs text-destructive">{urlIssue ? t(urlIssue) : null}</p></div> : <div className="space-y-1.5">
       <Label htmlFor={id}>{t("Upload evidence")} *</Label>
       {value.file && <p className="break-all text-xs text-muted-foreground">{value.file.name} · {(value.file.size / 1024 / 1024).toFixed(1)} MB</p>}
+      {value.file && !fileIssue && (
+        <p className="text-xs text-emerald-700 dark:text-emerald-400">
+          {isVi ? "Đã đính kèm tệp vào bản nháp (chưa gửi). Hãy xem trước hoặc kiểm tra lại rồi bấm nút Gửi bên dưới." : "Attached to your draft (not submitted yet). Preview or review before clicking Submit below."}
+        </p>
+      )}
       {(value.file && !fileIssue || value.retainedSourceId && requestId) && <Button type="button" size="sm" variant="outline" onClick={() => setPreviewOpen(true)}>{t("Preview evidence")}</Button>}
       {!value.file && value.retainedSourceId && <p className="break-all text-xs text-muted-foreground">{t("Previously submitted evidence")}: {value.retainedFileName}</p>}
-      <Input id={id} type="file" required={!value.file && !value.retainedSourceId} accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" aria-label={t(value.file || value.retainedSourceId ? "Replace uploaded document" : "Upload evidence")} aria-invalid={Boolean(fileIssue)} onChange={e => onChange({ ...value, file: e.target.files?.[0] ?? value.file, retainedSourceId: e.target.files?.[0] ? undefined : value.retainedSourceId })} />
+      <Input
+        id={id}
+        type="file"
+        required={!value.file && !value.retainedSourceId}
+        accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+        aria-label={t(value.file || value.retainedSourceId ? "Replace uploaded document" : "Upload evidence")}
+        aria-invalid={Boolean(fileIssue)}
+        onChange={e => {
+          const picked = e.target.files?.[0];
+          if (picked && e.nativeEvent.isTrusted) onFilePicked?.();
+          onChange({ ...value, file: picked ?? value.file, retainedSourceId: picked ? undefined : value.retainedSourceId });
+        }}
+      />
       <p className="text-xs leading-5 text-muted-foreground">{t("PDF, JPEG or PNG, up to 10 MB. Visible only to you and authorized administrators.")}</p>
       {fileIssue && <p role="alert" className="text-xs text-destructive">{t(fileIssue)}</p>}
     </div>}

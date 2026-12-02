@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   mergeResearchNeedSuggestions,
   hasMeaningfulResearchText,
+  researchContextText,
   STUDENT_RESEARCH_CHALLENGES,
   TECHNICAL_SKILLS,
   normalizeResearchTerm,
@@ -167,7 +168,12 @@ export function buildAuthorizedNeedsContext(
   locale: "vi" | "en" = "vi",
 ): AuthorizedProjectNeedsContext {
   const isVi = locale === "vi";
-  const profile = parseMentorshipProfile(project.mentorshipProfile);
+  // Legacy form hints may have been saved as descriptions or plan problems.
+  // Sanitize the authorized read context, preserving stored and confirmed requirements.
+  project = { ...project, title: researchContextText(project.title), description: researchContextText(project.description), mentorshipSummary: researchContextText(project.mentorshipSummary), mentorshipNeeds: researchContextText(project.mentorshipNeeds), publicSummary: researchContextText(project.publicSummary) };
+  plan = plan ? { ...plan, problem: researchContextText(plan.problem), objectives: plan.objectives.map(researchContextText).filter(Boolean), methodology: researchContextText(plan.methodology), scope: researchContextText(plan.scope), searchStrategy: researchContextText(plan.searchStrategy), questions: readPlanQuestions(plan.questions).map(researchContextText).filter(Boolean) } : null;
+  const originalProfile = parseMentorshipProfile(project.mentorshipProfile);
+  const profile = { ...originalProfile, researchProblem: researchContextText(originalProfile.researchProblem), researchObjectives: originalProfile.researchObjectives?.map(researchContextText).filter(Boolean), researchQuestions: originalProfile.researchQuestions?.map(researchContextText).filter(Boolean), mentoringGoals: researchContextText(originalProfile.mentoringGoals) };
   const classification = readResearchClassification(project.researchClassification) ?? readResearchClassification(project.mentorshipClassification);
   const planQuestions = readPlanQuestions(plan?.questions);
   const keywords = [
@@ -202,7 +208,7 @@ export function buildAuthorizedNeedsContext(
     plan?.scope ?? "",
     ...taxonomyNodeNames,
     ...keywords,
-  ].filter(Boolean);
+  ].map(researchContextText).filter(Boolean);
 
   const combinedText = textParts.join("\n").slice(0, 6000);
   const hasTitle = hasMeaningfulResearchText(project.title) && !/^(?:test|project|dự án)$/i.test(project.title.trim());
@@ -270,7 +276,7 @@ export function analyzeResearchNeedsDeterministic(
   const isVi = (options.locale ?? "vi") === "vi", now = new Date().toISOString();
   const text = (pair: [string, string]) => pair[isVi ? 0 : 1];
   const challenges = [...new Set(options.challenges ?? ctx.profile.selectedChallenges ?? [])];
-  const fullText = [ctx.combinedText, options.extraContext ?? ""].filter(Boolean).join("\n");
+  const fullText = [ctx.combinedText, researchContextText(options.extraContext)].filter(Boolean).join("\n");
   const anchor = [ctx.plan?.problem, ctx.profile.researchProblem, ctx.contextSummary.hasTitle ? ctx.project.title : undefined].find(value => value && hasMeaningfulResearchText(value))?.trim().slice(0, 110) ?? "";
   const contextSuffix = anchor ? (isVi ? ` cho “${anchor}”` : ` for “${anchor}”`) : "";
   const suggestions: ResearchSupportNeed[] = [];
@@ -366,7 +372,7 @@ export function researchNeedsContextSources(ctx: AuthorizedProjectNeedsContext, 
       const option = STUDENT_RESEARCH_CHALLENGES.find(item => item.id === id);
       return option ? [{ id: `challenge:${id}`, text: `${option.labelVi} / ${option.labelEn}` }] : [];
     }),
-  ].filter(source => source.text.trim()).map(source => ({ ...source, text: source.text.slice(0, 1000) }));
+  ].map(source => ({ ...source, text: researchContextText(source.text).slice(0, 1000) })).filter(source => source.text);
 }
 
 /** Exact context citations and conservative assumption checks, never a suitability score. */

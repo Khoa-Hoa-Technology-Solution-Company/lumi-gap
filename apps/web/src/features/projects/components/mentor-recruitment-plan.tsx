@@ -13,7 +13,7 @@ import { mentorshipError } from "./mentoring-preferences";
 export const mentorRoleLabel = (_role: MentorRole) => "Mentor";
 export function useMentorPlan(projectId: string, enabled = true) {
   const userId = useAuthStore(s => s.user?.id);
-  return useQuery({ queryKey: ["academic-support", userId, "mentor-plan", projectId], queryFn: () => academicSupportApi.plan(projectId), enabled, staleTime: 0, refetchInterval: 15_000 });
+  return useQuery({ queryKey: ["academic-support", userId, "mentor-plan", projectId], queryFn: () => academicSupportApi.plan(projectId), enabled, staleTime: 0, refetchOnWindowFocus: true, refetchInterval: 15_000 });
 }
 export function MentorRecruitmentPlan({ projectId, onSend }: { projectId: string; onSend: (candidate: MentorPlanCandidate, version: number) => void }) {
   const { language } = useI18n(), vi = language === "vi";
@@ -46,7 +46,14 @@ export function MentorRecruitmentPlan({ projectId, onSend }: { projectId: string
       {data.candidates.map((c, index) => <li key={c.id} className="flex min-w-0 flex-wrap items-start gap-3 py-3">
         <span className="pt-1 text-xs tabular-nums text-muted-foreground" aria-hidden="true">{index + 1}</span>
         <div className="min-w-0 flex-1 basis-40">
-          <p className="break-words text-sm font-semibold">{c.fullName}</p>
+          <a
+            href={`/academics/${encodeURIComponent(c.mentorUserId)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="break-words text-sm font-semibold hover:text-primary hover:underline"
+          >
+            {c.fullName}
+          </a>
           <p className="mt-0.5 text-xs text-muted-foreground">{full && ["READY", "PLANNED"].includes(c.status) ? (vi ? "Chờ khi dự án còn chỗ" : "Waiting for project capacity") : (labels[c.status] ?? c.status)}</p>
           {c.unavailableReason && <p className="mt-1 text-xs text-muted-foreground">{c.unavailableReason}</p>}
           {c.canSend && !full && <Button size="sm" className="mt-2" disabled={!writable} onClick={() => onSend(c, data.version)}>{vi ? "Xem trước và gửi lời mời" : "Preview and invite"}</Button>}

@@ -23,7 +23,7 @@ export function createDossierTranslator(t: TranslateFn, isVi: boolean): Translat
   return (key: string, params?: Record<string, string | number>) => {
     const translated = t(key, params);
     if (translated !== key) return translated;
-    if (key.startsWith("dossier.") && key in supervisorInvitationVi) {
+    if ((key.startsWith("dossier.") || key.startsWith("supervisor.")) && key in supervisorInvitationVi) {
       const k = key as DossierKey;
       return isVi ? supervisorInvitationVi[k] : supervisorInvitationEn[k];
     }

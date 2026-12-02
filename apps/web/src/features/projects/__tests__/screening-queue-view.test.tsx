@@ -47,6 +47,37 @@ it.each([[0, 0], [1, 0], [1, 1]])("separates %i occupied slots from %i submitted
   expect(container.textContent).toContain(`Còn ${2 - occupied} suất`);
   expect(container.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe(String(submitted));
 });
+it("shows the saved single-reviewer workflow honestly and offers its owner the existing configuration screen", async () => {
+  const item = paper();
+  item.round!.settings = { ...item.round!.settings, reviewMode: "SIMPLE", requiredReviewers: 1 };
+  item.round!.canSoloAutoClaim = true;
+  api.board.mockResolvedValue({ ...board([item]), settings: item.round!.settings, canManage: true, teamGuidance: { eligibleReviewerCount: 2, recommendedReviewMode: "INDEPENDENT", mismatchKind: "TEAM_WITH_SIMPLE_SETTINGS" } });
+  await render();
+  expect(container.textContent).toContain("0/1 suất đã nhận");
+  expect(container.textContent).not.toContain("0/2 suất đã nhận");
+  expect(container.textContent).toContain("Đánh giá đơn lẻ");
+  expect(button("Đánh giá ngay")).toBeDefined();
+  expect(container.querySelector('a[href="/projects/project?tab=papers&view=screening"]')).not.toBeNull();
+  expect(container.textContent).toContain("Nhóm có 2 thành viên đủ điều kiện đánh giá");
+  expect(api.claim).not.toHaveBeenCalled();
+});
+it("lets the second reviewer claim the remaining independent slot before opening their ballot", async () => {
+  api.board.mockResolvedValue({ ...board(), people: [{ id: "first", name: "Reviewer 1" }, { id: "viewer", name: "Reviewer 2" }] });
+  await render();
+  expect(container.textContent).toContain("0/2 suất đã nhận");
+  api.board.mockResolvedValue(board([paper(1, 0)]));
+  await act(async () => { await client.invalidateQueries(); });
+  await settle();
+  expect(container.textContent).toContain("1/2 suất đã nhận");
+  expect(container.textContent).toContain("Còn 1 suất");
+  api.board.mockResolvedValue(board([paper(2, 0)]));
+  await act(async () => button("Nhận đánh giá").click());
+  await settle();
+  expect(api.claim).toHaveBeenCalledWith("project", "r1", { clientKey: expect.any(String) });
+  expect(open).toHaveBeenCalledWith("p1", { roundId: "r1", section: "review" });
+  expect(container.querySelector('article')).toBeNull();
+});
+
 it("opens a preview of the exact round without claiming", async () => {
   await render(); await act(async () => button("Xem trước").click());
   expect(open).toHaveBeenCalledWith("p1", { roundId: "r1", section: "source" });

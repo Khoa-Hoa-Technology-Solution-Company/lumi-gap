@@ -120,6 +120,9 @@ export function VerifyEmailPage() {
 
   const destinationEmail = user?.email ?? serverState?.email ?? manualEmail;
   const tokenTtlHours = serverState?.tokenTtlHours ?? 24;
+  const isReverification = Boolean(user?.emailVerifiedAt && user?.requiresEmailReverification);
+  const onboardingAlreadyDone = Boolean(user?.onboarding?.completed);
+  const hasSentVerificationMail = serverState?.deliveryState === "SENT";
   const canCorrectEmail = Boolean(
     accessToken && user && !user.emailVerifiedAt && (serverState ? serverState.canCorrectEmail : user.authProviders?.password !== false),
   );
@@ -260,7 +263,7 @@ export function VerifyEmailPage() {
       }
 
       setScreenState("VERIFIED");
-      for (const key of ["academic-profile", "academic-profiles", "academic-support", "mentor-workspace", "project-invitations", "reviews"]) void queryClient.invalidateQueries({ queryKey: [key] });
+      for (const key of ["academic-profile", "academic-profiles", "academic-support", "mentor-workspace", "project-invitations", "project-invitation-token", "reviews"]) void queryClient.invalidateQueries({ queryKey: [key] });
       if (useAuthStore.getState().tokens?.accessToken) {
         await syncServerVerificationState({ autoRedirectOnVerified: false });
       }
@@ -440,9 +443,13 @@ export function VerifyEmailPage() {
           icon: <CheckCircle2 className="h-6 w-6 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
           heading: isVi ? "Email đã được xác minh thành công" : "Email verified successfully",
           description: accessToken && user?.emailVerifiedAt
-            ? (isVi
-                ? "Tài khoản LumiGap của bạn đã được kích hoạt. Tiếp tục thiết lập hồ sơ học thuật để bắt đầu."
-                : "Your LumiGap account is now active. Continue to complete your academic profile.")
+            ? (onboardingAlreadyDone
+                ? (isVi
+                    ? "Quyền sở hữu hộp thư của bạn đã được xác nhận. Bạn có thể tiếp tục sử dụng LumiGap."
+                    : "Your mailbox ownership is now confirmed. You can continue to LumiGap.")
+                : (isVi
+                    ? "Tài khoản LumiGap của bạn đã được kích hoạt. Tiếp tục thiết lập hồ sơ học thuật để bắt đầu."
+                    : "Your LumiGap account is now active. Continue to complete your academic profile."))
             : (isVi
                 ? "Địa chỉ email đã được xác nhận. Bạn có thể quay lại tab ban đầu hoặc đăng nhập để tiếp tục."
                 : "Your email address is confirmed. Return to your original tab or sign in to continue."),
@@ -575,6 +582,21 @@ export function VerifyEmailPage() {
         };
       case "WAITING":
       default:
+        if (isReverification) {
+          return {
+            tone: "primary" as const,
+            icon: <ShieldCheck className="h-6 w-6 text-primary" aria-hidden="true" />,
+            heading: isVi ? "Xác nhận quyền sở hữu hộp thư" : "Confirm mailbox ownership",
+            description: hasSentVerificationMail
+              ? (isVi
+                  ? `Liên kết xác nhận (hiệu lực ${tokenTtlHours} giờ) đã được gửi tới email bên dưới. Mở liên kết trong hộp thư rồi quay lại đây để tiếp tục.`
+                  : `A confirmation link (valid for ${tokenTtlHours} hours) was sent to the email below. Open it in your inbox, then return here to continue.`)
+              : (isVi
+                  ? "Tài khoản của bạn từng đăng nhập qua Google trước khi hệ thống yêu cầu lưu bằng chứng sở hữu hộp thư. Nhấn nút bên dưới để gửi liên kết xác nhận một lần trước khi xem lời mời dự án (hoặc đăng nhập lại bằng Google)."
+                  : "Your account previously signed in with Google before mailbox ownership proof was recorded. Click below to send a one-time confirmation link before accessing project invitations (or sign in with Google again)."),
+            isAlert: false,
+          };
+        }
         return {
           tone: "primary" as const,
           icon: <Mail className="h-6 w-6 text-primary" aria-hidden="true" />,
@@ -585,7 +607,7 @@ export function VerifyEmailPage() {
           isAlert: false,
         };
     }
-  }, [accessToken, cooldownSeconds, isVi, screenState, statusDetail, tokenTtlHours, user?.emailVerifiedAt]);
+  }, [accessToken, cooldownSeconds, hasSentVerificationMail, isReverification, isVi, onboardingAlreadyDone, screenState, statusDetail, tokenTtlHours, user?.emailVerifiedAt]);
 
   const iconWrapClass =
     presentation.tone === "success"
@@ -627,41 +649,43 @@ export function VerifyEmailPage() {
         </div>
       </div>
 
-      {/* Compact 3-Step Onboarding Progress */}
-      <nav
-        aria-label={isVi ? "Tiến trình kích hoạt tài khoản" : "Account activation progress"}
-        className="border-b border-border/60 bg-muted/25 px-4 py-3 sm:px-8"
-      >
-        <ol className="grid grid-cols-3 gap-2 text-[11px] sm:text-xs">
-          {steps.map((step, index) => (
-            <li key={step.id} className="flex flex-col items-center gap-1 text-center sm:flex-row sm:gap-2 sm:text-left">
-              <span
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
-                  step.done
-                    ? "bg-emerald-600 text-white dark:bg-emerald-500"
-                    : step.active
-                      ? "bg-primary text-primary-foreground"
-                      : "border border-border bg-background text-muted-foreground"
-                }`}
-                aria-hidden="true"
-              >
-                {step.done ? <Check className="h-3 w-3" /> : index + 1}
-              </span>
-              <span
-                className={`leading-tight ${
-                  step.active
-                    ? "font-semibold text-foreground"
-                    : step.done
-                      ? "font-medium text-emerald-700 dark:text-emerald-400"
-                      : "text-muted-foreground"
-                }`}
-              >
-                {step.label}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      {/* Compact 3-Step Onboarding Progress (only for new accounts still onboarding) */}
+      {!isReverification && !onboardingAlreadyDone && (
+        <nav
+          aria-label={isVi ? "Tiến trình kích hoạt tài khoản" : "Account activation progress"}
+          className="border-b border-border/60 bg-muted/25 px-4 py-3 sm:px-8"
+        >
+          <ol className="grid grid-cols-3 gap-2 text-[11px] sm:text-xs">
+            {steps.map((step, index) => (
+              <li key={step.id} className="flex flex-col items-center gap-1 text-center sm:flex-row sm:gap-2 sm:text-left">
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    step.done
+                      ? "bg-emerald-600 text-white dark:bg-emerald-500"
+                      : step.active
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-border bg-background text-muted-foreground"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {step.done ? <Check className="h-3 w-3" /> : index + 1}
+                </span>
+                <span
+                  className={`leading-tight ${
+                    step.active
+                      ? "font-semibold text-foreground"
+                      : step.done
+                        ? "font-medium text-emerald-700 dark:text-emerald-400"
+                        : "text-muted-foreground"
+                  }`}
+                >
+                  {step.label}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
 
       {/* Main Content Body */}
       <div className="space-y-6 px-6 py-7 sm:px-8">
@@ -689,7 +713,9 @@ export function VerifyEmailPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/35 px-4 py-3">
             <div className="min-w-0 space-y-0.5 text-left">
               <p className="text-xs font-medium text-muted-foreground">
-                {isVi ? "Địa chỉ email đang chờ xác minh" : "Verification email address"}
+                {isReverification
+                  ? (isVi ? "Địa chỉ email cần xác nhận" : "Email address to confirm")
+                  : (isVi ? "Địa chỉ email đang chờ xác minh" : "Verification email address")}
               </p>
               <p className="text-sm font-semibold text-foreground break-all">{destinationEmail}</p>
             </div>
@@ -827,7 +853,9 @@ export function VerifyEmailPage() {
             >
               <span>
                 {accessToken && user?.emailVerifiedAt
-                  ? (isVi ? "Tiếp tục thiết lập hồ sơ học thuật" : "Continue to academic profile")
+                  ? (onboardingAlreadyDone
+                      ? (isVi ? "Tiếp tục" : "Continue")
+                      : (isVi ? "Tiếp tục thiết lập hồ sơ học thuật" : "Continue to academic profile"))
                   : (isVi ? "Đăng nhập vào LumiGap" : "Sign in to LumiGap")}
               </span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -883,7 +911,9 @@ export function VerifyEmailPage() {
                     ? (isVi ? `Gửi lại sau ${cooldownSeconds} giây` : `Resend available in ${cooldownSeconds}s`)
                     : screenState === "DELIVERY_FAILED"
                       ? (isVi ? "Thử gửi lại email xác minh" : "Retry sending verification email")
-                      : (isVi ? "Gửi lại email xác minh" : "Resend verification email")}
+                      : isReverification && !hasSentVerificationMail && screenState === "WAITING"
+                        ? (isVi ? "Gửi email xác nhận" : "Send confirmation email")
+                        : (isVi ? "Gửi lại email xác minh" : "Resend verification email")}
                 </span>
               </Button>
 
@@ -932,17 +962,27 @@ export function VerifyEmailPage() {
         {/* Footer Session Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-4 text-xs">
           {user ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-              disabled={logout.isPending}
-              onClick={handleSignOut}
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isVi ? "Đăng xuất" : "Sign out"}</span>
-            </Button>
+            <div className="flex items-center gap-3">
+              {isReverification && (
+                <Link
+                  to="/home"
+                  className="font-medium text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
+                >
+                  {isVi ? "Về trang chủ" : "Back to home"}
+                </Link>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+                disabled={logout.isPending}
+                onClick={handleSignOut}
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isVi ? "Đăng xuất" : "Sign out"}</span>
+              </Button>
+            </div>
           ) : (
             <Link
               to="/login"

@@ -58,7 +58,7 @@ export function useSaveMentoringPreferences(options?: {
       cache.setQueryData(["academic-support", userId, "preferences"], result);
       void cache.invalidateQueries({ queryKey: ["academic-profile"] });
       void cache.invalidateQueries({ queryKey: ["academic-profiles", "lecturers"] });
-      void cache.invalidateQueries({ queryKey: ["academic-support", userId, "opportunities"] });
+      void cache.invalidateQueries({ queryKey: ["academic-support"] });
       void cache.invalidateQueries({ queryKey: ["mentor-workspace"] });
       options?.onSuccess?.(result);
     },

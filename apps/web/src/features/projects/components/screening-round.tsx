@@ -561,7 +561,7 @@ function RoundContentInner({
         <div className="screening-resolution-round-heading">
           <h4>{roundHeaderLabel}</h4>
           <div className="screening-resolution-round-status flex flex-wrap items-center justify-end gap-1.5">
-            <ScreeningDiscussionCountdown round={round} />
+            {!round.consensus && <ScreeningDiscussionCountdown round={round} />}
             <ScreeningStatus status={round.status} round={round} />
           </div>
         </div>
@@ -1327,6 +1327,14 @@ function RoundRecoveryBanner({
 }
 
 const OTHER_EXCLUSION_VALUE = "__OTHER__";
+const DEFAULT_EXCLUSION_REASONS = [
+  "Không phù hợp chủ đề nghiên cứu",
+  "Không phù hợp đối tượng hoặc bối cảnh",
+  "Không phù hợp phương pháp nghiên cứu",
+  "Chưa qua bình duyệt",
+  "Không đủ bằng chứng liên quan",
+  "Trùng lặp với tài liệu đã có",
+];
 
 function sanitizeReferenceSnippet(raw: string): string {
   return raw
@@ -1372,12 +1380,12 @@ function ReviewForm({
 
   const criteriaList = filterMeaningfulItems(round.settings.exclusionCriteria);
   const hasCriteriaList = criteriaList.length > 0;
+  const exclusionOptions = hasCriteriaList ? criteriaList : DEFAULT_EXCLUSION_REASONS;
 
   const initialCriterionState = (() => {
     const raw = initialDecision === "EXCLUDE" ? (round.myReview?.exclusionReason ?? initialReason ?? "") : (savedDraft.current?.decision === "EXCLUDE" ? savedDraft.current.reason : "");
-    if (!hasCriteriaList) return { selected: OTHER_EXCLUSION_VALUE, custom: raw };
     if (!raw) return { selected: "", custom: "" };
-    if (criteriaList.includes(raw)) return { selected: raw, custom: "" };
+    if (exclusionOptions.includes(raw)) return { selected: raw, custom: "" };
     return { selected: OTHER_EXCLUSION_VALUE, custom: raw };
   })();
 
@@ -1407,9 +1415,9 @@ function ReviewForm({
 
   const effectiveExclusionReason =
     decision === "EXCLUDE"
-      ? hasCriteriaList && selectedCriterion && selectedCriterion !== OTHER_EXCLUSION_VALUE
-        ? selectedCriterion
-        : otherExclusionReason.trim()
+      ? selectedCriterion === OTHER_EXCLUSION_VALUE
+        ? otherExclusionReason.trim()
+        : selectedCriterion
       : "";
 
   // Persist draft in sessionStorage (never presets decision, never auto-submits)
@@ -1503,7 +1511,7 @@ function ReviewForm({
     unsureValid &&
     fullTextValid;
 
-  const usingOtherReason = decision === "EXCLUDE" && (!hasCriteriaList || selectedCriterion === OTHER_EXCLUSION_VALUE);
+  const usingOtherReason = decision === "EXCLUDE" && selectedCriterion === OTHER_EXCLUSION_VALUE;
 
   // Coordinate Sticky Footer CTAs in ReadingPaperModal
   useEffect(() => {
@@ -1587,27 +1595,27 @@ function ReviewForm({
         </div>
 
         {/* 8. Exclusion Reason — ONLY shown when EXCLUDE */}
-        {decision === "EXCLUDE" && hasCriteriaList && (
+        {decision === "EXCLUDE" && (
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-foreground">Tiêu chí loại <span className="text-destructive">*</span></span>
+            <span className="text-sm font-medium text-foreground">{hasCriteriaList ? "Tiêu chí loại" : "Lý do loại"} <span className="text-destructive">*</span></span>
             <select
               required
               className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground"
               value={selectedCriterion}
               onChange={e => setSelectedCriterion(e.target.value)}
             >
-              <option value="">Chọn tiêu chí loại…</option>
-              {criteriaList.map(item => (
+              <option value="">{hasCriteriaList ? "Chọn tiêu chí loại…" : "Chọn lý do loại…"}</option>
+              {exclusionOptions.map(item => (
                 <option key={item} value={item}>{item}</option>
               ))}
-              <option value={OTHER_EXCLUSION_VALUE}>Lý do khác…</option>
+              <option value={OTHER_EXCLUSION_VALUE}>Khác (nhập lý do)</option>
             </select>
           </label>
         )}
 
         {decision === "EXCLUDE" && usingOtherReason && (
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-foreground">{hasCriteriaList ? "Nhập lý do loại khác" : "Lý do loại"} <span className="text-destructive">*</span></span>
+            <span className="text-sm font-medium text-foreground">Nhập lý do loại khác <span className="text-destructive">*</span></span>
             <textarea
               placeholder="Nêu rõ tiêu chí không đạt hoặc lý do loại tài liệu…"
               required
@@ -1694,7 +1702,12 @@ function ReviewForm({
 
 export function OwnerActions(props: { projectId: string; round: ScreeningRoundView; people: WorkspacePerson[]; readOnly: boolean }) {
   if (props.round.settings.reviewMode === "INDEPENDENT" && (props.round.settings.workflowVersion ?? 5) >= 5) return null;
-  return (props.round.settings.workflowVersion ?? 0) >= 5 || props.round.adjudicationCase ? <CaseReopenAction {...props} /> : <LegacyOwnerActions {...props} />;
+  if ((props.round.settings.workflowVersion ?? 0) >= 5 || props.round.adjudicationCase) {
+    const hasFinalResult = ["INCLUDED", "EXCLUDED"].includes(props.round.status)
+      && props.round.finalDecision?.decision === props.round.status;
+    return hasFinalResult ? <CaseReopenAction {...props} /> : null;
+  }
+  return <LegacyOwnerActions {...props} />;
 }
 function CaseReopenAction({ projectId, round, readOnly }: { projectId: string; round: ScreeningRoundView; readOnly: boolean }) {
   const [assignmentId, setAssignmentId] = useState(""), [reason, setReason] = useState(""), [version, setVersion] = useState<number | null>(null);
@@ -1702,7 +1715,7 @@ function CaseReopenAction({ projectId, round, readOnly }: { projectId: string; r
   useUnsavedWorkspace(Boolean(reason) || command.isPending);
   if (!round.canManage) return null;
   const stale = version !== null && version !== round.version;
-  return <details className="owner-actions-details"><summary>Mở lại phiếu có lưu lịch sử</summary><form className="screening-form" onSubmit={async e => { e.preventDefault(); if (stale || readOnly) return; const payload = { assignmentId, reason, expectedVersion: version ?? round.version, confirmed: true }; if (await command.run(payload, clientKey => screeningApi.action(projectId, round.id, "reopen", { ...payload, clientKey }))) { setReason(""); setVersion(null); setAssignmentId(""); } }}><p>Mở lại sẽ đóng hồ sơ phân xử đang chờ. Phiếu và kết quả cũ được giữ trong lịch sử.</p><label>Phiếu đã gửi<select value={assignmentId} disabled={readOnly || command.isPending} required onChange={e => { setAssignmentId(e.target.value); if (version === null) setVersion(round.version); }}><option value="">Chọn phiếu</option>{round.assignments.filter(a => a.completed && (round.canManage || a.id === round.myAssignmentId)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label>Lý do mở lại<textarea minLength={10} maxLength={2000} required disabled={readOnly || command.isPending} value={reason} onChange={e => { setReason(e.target.value); if (version === null) setVersion(round.version); }} /></label>{stale && <p role="alert">Vòng đã thay đổi. Đọc lại thông tin trước khi mở lại. <button type="button" className="underline" onClick={() => setVersion(round.version)}>Tôi đã kiểm tra</button></p>}<ScreeningError error={command.error} /><Button variant="outline" disabled={readOnly || stale || command.isPending || !assignmentId || reason.trim().length < 10}>Mở lại phiếu</Button></form></details>;
+  return <details className="owner-actions-details"><summary>Mở lại phiếu có lưu lịch sử</summary><form className="screening-form" onSubmit={async e => { e.preventDefault(); if (stale || readOnly) return; const payload = { assignmentId, reason, expectedVersion: version ?? round.version, confirmed: true }; if (await command.run(payload, clientKey => screeningApi.action(projectId, round.id, "reopen", { ...payload, clientKey }))) { setReason(""); setVersion(null); setAssignmentId(""); } }}><p>Reviewer sẽ đánh giá lại phiếu đã chọn. Phiếu và kết quả đã chốt được giữ trong lịch sử.</p><label>Phiếu đã gửi<select value={assignmentId} disabled={readOnly || command.isPending} required onChange={e => { setAssignmentId(e.target.value); if (version === null) setVersion(round.version); }}><option value="">Chọn phiếu</option>{round.assignments.filter(a => a.completed && (round.canManage || a.id === round.myAssignmentId)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label>Lý do mở lại<textarea minLength={10} maxLength={2000} required disabled={readOnly || command.isPending} value={reason} onChange={e => { setReason(e.target.value); if (version === null) setVersion(round.version); }} /></label>{stale && <p role="alert">Vòng đã thay đổi. Đọc lại thông tin trước khi mở lại. <button type="button" className="underline" onClick={() => setVersion(round.version)}>Tôi đã kiểm tra</button></p>}<ScreeningError error={command.error} /><Button variant="outline" disabled={readOnly || stale || command.isPending || !assignmentId || reason.trim().length < 10}>Mở lại phiếu</Button></form></details>;
 }
 
 function LegacyOwnerActions({ projectId, round, people, readOnly }: { projectId: string; round: ScreeningRoundView; people: WorkspacePerson[]; readOnly: boolean }) {

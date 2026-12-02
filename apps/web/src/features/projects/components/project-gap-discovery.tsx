@@ -790,7 +790,6 @@ export function ProjectGapDiscovery({
 
 /** The [n] numbering is shared with the stored synthesis and never changes on sorting. */
 export function DiscoveryResults({
-  projectId,
   result,
 }: {
   projectId: string;
@@ -829,7 +828,7 @@ export function DiscoveryResults({
           <div className="gap-discovery-extraction">
             <Link
               className="research-source-link"
-              to={`/projects/${projectId}?tab=papers&source=${paper.id}`}
+              to={`/papers/${encodeURIComponent(paper.id)}`}
             >
               {t("Open source paper")}
             </Link>

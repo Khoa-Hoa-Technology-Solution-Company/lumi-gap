@@ -8,13 +8,15 @@ import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { academicSupportApi } from "../api/academic-support.api";
 import { mentorshipError } from "./mentoring-preferences";
+import { ResearchTeamDossierSheet } from "./research-team-dossier-sheet";
 
-export function MemberProfileConsentCard({ projectId }: { projectId: string }) {
+export function MemberProfileConsentCard({ projectId, showTeamSummary = true }: { projectId: string; showTeamSummary?: boolean }) {
   const { t, language } = useI18n();
   const isVi = language === "vi";
   const userId = useAuthStore(s => s.user?.id);
   const cache = useQueryClient();
   const [roleNoteDraft, setRoleNoteDraft] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const consentQuery = useQuery({
     queryKey: ["academic-support", userId, "my-profile-consent", projectId],
@@ -24,13 +26,15 @@ export function MemberProfileConsentCard({ projectId }: { projectId: string }) {
   });
 
   const save = useMutation({
-    mutationFn: (input: { shared: boolean; roleNote?: string }) =>
-      academicSupportApi.updateMyProfileConsent(projectId, input),
+    mutationFn: (input: { shared: boolean; roleNote?: string }) => {
+      if (useAuthStore.getState().user?.id !== userId) throw new Error("Your account changed. Reopen sharing settings.");
+      return academicSupportApi.updateMyProfileConsent(projectId, input);
+    },
     onSuccess: updated => {
       cache.setQueryData(["academic-support", userId, "my-profile-consent", projectId], updated);
       setRoleNoteDraft(null);
-      void cache.invalidateQueries({ queryKey: ["academic-support", userId, "discovery-settings", projectId] });
-      void cache.invalidateQueries({ queryKey: ["academic-support", userId, "team-dossier"] });
+      void cache.invalidateQueries({ queryKey: ["academic-support"] });
+      void cache.invalidateQueries({ queryKey: ["mentor-workspace"] });
       toast.success(
         updated.shared
           ? isVi ? "Đã bật chia sẻ hồ sơ của bạn trong Hồ sơ tìm cố vấn." : "Your profile is now shared in the Mentor Recruitment Profile."
@@ -39,7 +43,8 @@ export function MemberProfileConsentCard({ projectId }: { projectId: string }) {
     },
   });
 
-  if (consentQuery.isLoading || !consentQuery.data) return null;
+  if (consentQuery.isLoading) return <p role="status" className="text-sm text-muted-foreground">{isVi ? "Đang tải trạng thái chia sẻ…" : "Loading sharing status…"}</p>;
+  if (!consentQuery.data) return <div role="alert" className="text-sm"><p>{isVi ? "Chưa tải được trạng thái chia sẻ." : "Could not load sharing status."}</p><Button type="button" variant="outline" size="sm" onClick={() => void consentQuery.refetch()}>{isVi ? "Thử lại" : "Retry"}</Button></div>;
   const data = consentQuery.data;
   const currentNote = roleNoteDraft !== null ? roleNoteDraft : (data.roleNote ?? "");
 
@@ -49,6 +54,11 @@ export function MemberProfileConsentCard({ projectId }: { projectId: string }) {
       className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-2.5"
       data-no-i18n
     >
+      {showTeamSummary && data.memberConsentSummary && <div className="space-y-3 border-b border-border pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">{isVi ? "Hồ sơ nhóm chia sẻ với giảng viên" : "Team profiles shared with lecturers"}</h3><Button type="button" size="sm" variant="outline" onClick={() => setPreviewOpen(true)}>{isVi ? "Xem trước hồ sơ giảng viên thấy" : "Preview lecturer view"}</Button></div>
+        <p className="text-sm">{data.memberConsentSummary.consentedCount}/{data.memberConsentSummary.totalMembers} {isVi ? "hồ sơ được chia sẻ" : "profiles shared"}</p>
+        <ul className="divide-y divide-border text-sm">{data.memberConsentSummary.members.map(member => <li key={member.userId} className="flex flex-wrap justify-between gap-2 py-2"><span>{member.fullName}</span><span className="text-muted-foreground">{member.effectiveVisibleToLecturers ? (isVi ? "Đã chia sẻ" : "Shared") : (isVi ? "Chưa chia sẻ" : "Not shared")}</span></li>)}</ul>
+      </div>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${data.shared ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground"}`}>
@@ -117,6 +127,7 @@ export function MemberProfileConsentCard({ projectId }: { projectId: string }) {
       ) : null}
 
       {save.isError ? <p role="alert" className="text-xs text-destructive">{t(mentorshipError(save.error))}</p> : null}
+      {previewOpen && <ResearchTeamDossierSheet projectId={projectId} mode="owner-preview" onClose={() => setPreviewOpen(false)} />}
     </section>
   );
 }

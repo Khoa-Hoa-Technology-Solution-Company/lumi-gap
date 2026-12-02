@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CollaborativeLibrary } from "../components/collaborative-library";
 import { ScreeningWorkspace } from "../components/screening-workspace";
 import { ResearchLiterature } from "../components/research-literature";
 import { ScreeningSettingsForm } from "../components/screening-management";
+import { OwnerActions } from "../components/screening-round";
 import { ReadingPaperModal } from "../components/reading-paper-modal";
 import type { ScreeningBoard, ScreeningRoundView } from "@trend/shared-types";
 const mocks = vi.hoisted(() => ({ resumeFullText: vi.fn(), begin: vi.fn(), advanceConservatively: vi.fn(), requestAdjudication: vi.fn(), board: vi.fn(), rounds: vi.fn(), detail: vi.fn(), history: vi.fn(), ai: vi.fn(), action: vi.fn(), start: vi.fn(), assign: vi.fn(), configure: vi.fn(), analytics: vi.fn(), requestAi: vi.fn(), proposal: vi.fn(), confirm: vi.fn(), workspaceSummary: vi.fn(), claim: vi.fn(), release: vi.fn(), extend: vi.fn(), claimNext: vi.fn(), updateDiscoveryGoal: vi.fn() }));
@@ -23,12 +24,106 @@ async function settle() { await act(async () => { await new Promise(resolve => s
 async function render(node: ReactNode, path = "/projects/p?tab=papers&source=paper") { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}</MemoryRouter></QueryClientProvider>)); await settle(); }
 async function click(label: string) { const element = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === label); expect(element, label).toBeDefined(); await act(async () => element!.click()); await settle(); }
 async function fill(label: string, text: string) { const input = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith(label))?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input,textarea"); expect(input, label).toBeDefined(); await act(async () => { const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, text); input!.dispatchEvent(new Event("input", { bubbles: true })); }); await settle(); }
+async function chooseExclusionReason(value: string) {
+  const select = [...document.querySelectorAll("label")].find(label => label.textContent?.startsWith("Lý do loại") || label.textContent?.startsWith("Tiêu chí loại"))?.querySelector<HTMLSelectElement>("select");
+  expect(select).toBeDefined();
+  await act(async () => { select!.value = value; select!.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+}
+async function fillOtherExclusionReason(text: string) {
+  await chooseExclusionReason("__OTHER__");
+  await fill("Nhập lý do loại khác", text);
+}
 beforeEach(() => {
   sessionStorage.clear();
   sessionStorage.clear(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.resetAllMocks(); Object.values(mocks).forEach(m => m.mockResolvedValue(undefined)); mocks.confirm.mockResolvedValue(true); mocks.board.mockResolvedValue(board); mocks.detail.mockResolvedValue(round); mocks.rounds.mockResolvedValue({ items: [round], total: 1, page: 1, pageSize: 10, hasNext: false, legacy: null }); mocks.history.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, hasNext: false }); mocks.ai.mockResolvedValue(null); mocks.workspaceSummary.mockResolvedValue({ myActiveClaims: [], pendingConsensus: [], pendingAdjudications: [], myProposalsCount: 1, recentProposals: [], eligibleQueueCount: 0, nextEligiblePaperId: null, discoveryGoal: { enabled: false, target: 2, period: "WEEK", paused: false, currentCount: 0, remaining: 2 }, capacityAdvice: { queueStatus: "NORMAL", message: "Tiến độ sàng lọc đều đặn" } });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } }); container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+it.each(["NOT_REVIEWED", "IN_REVIEW", "AWAITING_FINALIZATION", "NEEDS_RESOLUTION", "ADJUDICATING", "NEEDS_MORE_INFO", "CLOSED_UNRESOLVED"] as const)("hides historical ballot reopening before a final inclusion or exclusion decision (%s)", async status => {
+  const pending = { ...round, status, canManage: true, settings: { ...settings, reviewMode: "SIMPLE" as const, workflowVersion: 8 } };
+  await render(<OwnerActions projectId="p" round={pending} people={board.people} readOnly={false} />);
+  expect(document.body.textContent).not.toContain("Mở lại phiếu có lưu lịch sử");
+  expect(mocks.action).not.toHaveBeenCalled();
+});
+
+it.each(["INCLUDED", "EXCLUDED"] as const)("offers historical ballot reopening only for the current finalized %s result", async status => {
+  const finalized = { ...round, status, canManage: true, settings: { ...settings, reviewMode: "SIMPLE" as const, workflowVersion: 8 }, finalDecision: { id: "decision", version: 2, decision: status, source: "MANUAL" as const, reason: "Final decision grounded in the research criteria", resolverId: "owner", createdAt: "2026-12-02T00:00:00Z" } };
+  await render(<OwnerActions projectId="p" round={finalized} people={board.people} readOnly={false} />);
+  expect(document.body.textContent).toContain("Mở lại phiếu có lưu lịch sử");
+  expect(document.body.textContent).not.toContain("Mở lại sẽ đóng hồ sơ phân xử đang chờ");
+  await render(<OwnerActions projectId="p" round={{ ...finalized, status: "IN_REVIEW" }} people={board.people} readOnly={false} />);
+  expect(document.body.textContent).not.toContain("Mở lại phiếu có lưu lịch sử");
+});
+
+it("does not offer finalized reopening without a recorded decision or owner permission", async () => {
+  const finalized = { ...round, status: "INCLUDED" as const, canManage: true, settings: { ...settings, reviewMode: "SIMPLE" as const, workflowVersion: 8 } };
+  await render(<OwnerActions projectId="p" round={finalized} people={board.people} readOnly={false} />);
+  expect(document.body.textContent).not.toContain("Mở lại phiếu có lưu lịch sử");
+  await render(<OwnerActions projectId="p" round={{ ...finalized, canManage: false, finalDecision: { id: "decision", version: 2, decision: "INCLUDED", source: "MANUAL", reason: "Final decision", resolverId: "owner", createdAt: "2026-12-02T00:00:00Z" } }} people={board.people} readOnly={false} />);
+  expect(document.body.textContent).not.toContain("Mở lại phiếu có lưu lịch sử");
+});
+
+function LibraryLocation() {
+  const location = useLocation();
+  return <output data-library-location>{location.search}</output>;
+}
+function claimableLibraryRound(): ScreeningRoundView {
+  return { ...round, canClaim: true, canReview: false, assigned: 0, completed: 0, assignments: [], myAssignmentId: null, settings: { ...settings, workflowVersion: 13 } };
+}
+function setLibraryRound(value: ScreeningRoundView) {
+  mocks.detail.mockResolvedValue(value);
+  mocks.board.mockResolvedValue({ ...board, items: [{ ...board.items[0]!, round: value }], people: [{ id: "actor", name: "Tôi" }, { id: "peer", name: "Thành viên B" }] });
+}
+it("claims an independent review directly from a document row in a two-person team, once, then opens its ballot", async () => {
+  setLibraryRound(claimableLibraryRound());
+  let resolveClaim!: (result: { paperId: string; roundId: string; assignmentId: string; dueAt: null }) => void;
+  mocks.claim.mockImplementation(() => new Promise(resolve => { resolveClaim = resolve; }));
+  await render(<><CollaborativeLibrary projectId="p" readOnly={false} /><LibraryLocation /></>, "/projects/p?tab=papers&view=library");
+  const claim = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Nhận đánh giá")!;
+  expect(claim).toBeDefined();
+  await act(async () => { claim.click(); claim.click(); });
+  expect(mocks.claim).toHaveBeenCalledTimes(1);
+  expect(mocks.claim).toHaveBeenCalledWith("p", "round", { clientKey: expect.any(String) });
+  expect(claim.disabled).toBe(true);
+  expect(mocks.assign).not.toHaveBeenCalled();
+  await act(async () => resolveClaim({ paperId: "paper", roundId: "round", assignmentId: "claimed", dueAt: null }));
+  await settle();
+  const params = new URLSearchParams(container.querySelector('[data-library-location]')!.textContent!);
+  expect(params.get("source")).toBeNull();
+  expect(params.get("paper")).toBe("paper");
+  expect(params.get("round")).toBe("round");
+  expect(params.get("section")).toBe("review");
+});
+it.each([
+  { name: "ineligible reviewer", change: { canClaim: false } },
+  { name: "already assigned reviewer", change: { myAssignmentId: "own-slot" } },
+  { name: "full reviewer roster", change: { assigned: 2 } },
+  { name: "finalized round", change: { status: "INCLUDED" as const } },
+  { name: "solo workflow", change: { settings: { ...settings, reviewMode: "SIMPLE" as const, requiredReviewers: 1 } } },
+])("does not offer direct document claiming for $name", async ({ change }) => {
+  setLibraryRound({ ...claimableLibraryRound(), ...change });
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />, "/projects/p?tab=papers&view=library");
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Nhận đánh giá")).toBe(false);
+  expect(mocks.claim).not.toHaveBeenCalled();
+});
+it("keeps direct document claiming unavailable in a read-only workspace", async () => {
+  setLibraryRound(claimableLibraryRound());
+  await render(<CollaborativeLibrary projectId="p" readOnly />, "/projects/p?tab=papers&view=library");
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Nhận đánh giá")).toBe(false);
+});
+it("refreshes the document after losing the last reviewer slot and does not open a ballot", async () => {
+  const available = { ...claimableLibraryRound(), assigned: 1 };
+  setLibraryRound(available);
+  await render(<><CollaborativeLibrary projectId="p" readOnly={false} /><LibraryLocation /></>, "/projects/p?tab=papers&view=library");
+  mocks.claim.mockRejectedValue({ isAxiosError: true, response: { status: 409 } });
+  setLibraryRound({ ...available, assigned: 2, canClaim: false });
+  await click("Nhận đánh giá");
+  expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Nhận đánh giá")).toBe(false);
+  expect(new URLSearchParams(container.querySelector('[data-library-location]')!.textContent!).get("section")).toBeNull();
+});
+
 it("opens the task-first workspace by default and keeps organization accessible", async () => {
   await render(<ResearchLiterature projectId="p" readOnly={false}><p>Thư viện cũ</p></ResearchLiterature>);
   expect(document.body.textContent).toContain("Việc của tôi"); expect(document.body.textContent).not.toContain("Thư viện cũ");
@@ -71,7 +166,7 @@ it("requires confirmation, keeps a failed review draft, and reuses its idempoten
   mocks.action.mockRejectedValue(new Error("Network unavailable"));
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   const send = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Lưu đánh giá")!; expect(send.disabled).toBe(true);
-  await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click()); await fill("Lý do loại", "Không đúng đối tượng nghiên cứu");
+  await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click()); await fillOtherExclusionReason( "Không đúng đối tượng nghiên cứu");
   const confirmed = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith("Tôi xác nhận gửi phiếu"))?.querySelector<HTMLInputElement>("input");
   if (confirmed) await act(async () => confirmed.click());
   await click("Lưu đánh giá");
@@ -87,20 +182,70 @@ it("allows INCLUDE without comment", async () => {
   await click("Lưu đánh giá");
   expect(mocks.action).toHaveBeenCalledWith("p", "round", "reviews", expect.objectContaining({ decision: "INCLUDE", comment: "" }));
 });
+it("offers common exclusion reasons when the round has no criteria and submits the chosen reason", async () => {
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
+  await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
+  const label = [...document.querySelectorAll("label")].find(item => item.textContent?.startsWith("Lý do loại"))!;
+  const select = label.querySelector("select")!;
+  expect([...select.options].map(option => option.textContent)).toContain("Khác (nhập lý do)");
+  expect(select.options).toHaveLength(8);
+  expect([...document.querySelectorAll("label")].some(item => item.textContent?.startsWith("Nhập lý do loại khác"))).toBe(false);
+  const send = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Lưu đánh giá")!;
+  expect(send.disabled).toBe(true);
+  await chooseExclusionReason("Không phù hợp đối tượng hoặc bối cảnh");
+  expect(send.disabled).toBe(false);
+  await click("Lưu đánh giá");
+  expect(mocks.action).toHaveBeenCalledWith("p", "round", "reviews", expect.objectContaining({ decision: "EXCLUDE", exclusionReason: "Không phù hợp đối tượng hoặc bối cảnh" }));
+});
+
+it("keeps custom reason text when switching options and requires a selected reason", async () => {
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
+  await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
+  await fillOtherExclusionReason("Nội dung chưa đáp ứng phạm vi đã thống nhất");
+  await chooseExclusionReason("Chưa qua bình duyệt");
+  expect([...document.querySelectorAll("label")].some(item => item.textContent?.startsWith("Nhập lý do loại khác"))).toBe(false);
+  await chooseExclusionReason("__OTHER__");
+  expect([...document.querySelectorAll("textarea")].some(item => item.value === "Nội dung chưa đáp ứng phạm vi đã thống nhất")).toBe(true);
+  await chooseExclusionReason("");
+  const send = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Lưu đánh giá")!;
+  expect(send.disabled).toBe(true);
+  await act(async () => send.closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(mocks.action).not.toHaveBeenCalled();
+});
+
+it.each(["Không phù hợp chủ đề nghiên cứu", "Lý do tùy chỉnh đã lưu từ phiếu cũ"])("restores and preserves the saved exclusion reason: %s", async reason => {
+  sessionStorage.setItem("screening-draft:actor:p:round", JSON.stringify({ decision: "EXCLUDE", reason, comment: "", context: { scope: "TITLE_ABSTRACT", fullTextReference: "", researchQuestionIds: [] } }));
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
+  const select = [...document.querySelectorAll("label")].find(label => label.textContent?.startsWith("Lý do loại"))!.querySelector("select")!;
+  expect(select.value).toBe(reason === "Không phù hợp chủ đề nghiên cứu" ? reason : "__OTHER__");
+  await click("Lưu đánh giá");
+  expect(mocks.action).toHaveBeenCalledWith("p", "round", "reviews", expect.objectContaining({ decision: "EXCLUDE", exclusionReason: reason }));
+});
+
+it("does not submit a previous exclusion reason after switching back to inclusion", async () => {
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
+  await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
+  await chooseExclusionReason("Không phù hợp chủ đề nghiên cứu");
+  await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="INCLUDE"]')!.click());
+  await click("Lưu đánh giá");
+  expect(mocks.action).toHaveBeenCalledWith("p", "round", "reviews", expect.objectContaining({ decision: "INCLUDE", exclusionReason: "" }));
+});
+
 it("requires an exclusion reason for EXCLUDE when no preset criteria exist", async () => {
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
-  const excludeArea = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith("Lý do loại"))!.querySelector("textarea")!;
+  await chooseExclusionReason("__OTHER__");
+  const excludeArea = [...document.querySelectorAll("label")].find(l => l.textContent?.startsWith("Nhập lý do loại khác"))!.querySelector("textarea")!;
   const send = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Lưu đánh giá")!;
   expect(excludeArea.required).toBe(true);
   expect(send.disabled).toBe(true);
   for (const value of ["   ", " a "]) {
-    await fill("Lý do loại", value);
+    await fillOtherExclusionReason( value);
     expect(send.disabled).toBe(true);
     await act(async () => excludeArea.closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(mocks.action).not.toHaveBeenCalled();
   }
-  await fill("Lý do loại", "  Căn cứ đã đối chiếu với tiêu chí nghiên cứu  ");
+  await fillOtherExclusionReason( "  Căn cứ đã đối chiếu với tiêu chí nghiên cứu  ");
   expect(send.disabled).toBe(false);
   await click("Lưu đánh giá");
   expect(mocks.action).toHaveBeenCalledWith("p", "round", "reviews", expect.objectContaining({ decision: "EXCLUDE", exclusionReason: "Căn cứ đã đối chiếu với tiêu chí nghiên cứu" }));
@@ -207,7 +352,7 @@ it("blocks an already-open rationale edit when the peer submits and retains the 
   expect(mocks.action).not.toHaveBeenCalled();
 });
 it("protects an unfinished review when changing filters or closing its details", async () => {
-  await render(<CollaborativeLibrary projectId="p" readOnly={false} />); await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click()); await fill("Lý do loại", "Đang đọc và chưa hoàn thành"); mocks.confirm.mockResolvedValue(false);
+  await render(<CollaborativeLibrary projectId="p" readOnly={false} />); await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click()); await fillOtherExclusionReason( "Đang đọc và chưa hoàn thành"); mocks.confirm.mockResolvedValue(false);
   const select = document.querySelector<HTMLSelectElement>('select[aria-label="Trạng thái chi tiết"]')!;
   await act(async () => { select.value = "INCLUDED"; select.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
   expect(mocks.confirm).toHaveBeenCalledOnce(); expect(mocks.board).toHaveBeenCalledTimes(1); expect(select.value).toBe("");
@@ -312,7 +457,7 @@ it.each([[true, false], [false, false], [true, true]])("shows legacy recovery in
 it("keeps an in-progress draft visible but blocks sending when a round becomes legacy-audited", async () => {
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
-  await fill("Lý do loại", "Căn cứ đang viết cần được giữ");
+  await fillOtherExclusionReason( "Căn cứ đang viết cần được giữ");
   await act(async () => client.setQueryData(["project-research", "actor", "p", "screening-round", "round"], { ...round, legacyNeedsAudit: true, canReview: false })); await settle();
   expect([...document.querySelectorAll("textarea")].some(t => t.value === "Căn cứ đang viết cần được giữ")).toBe(true);
   expect([...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Lưu đánh giá")!.disabled).toBe(true);
@@ -321,7 +466,7 @@ it("keeps an in-progress draft visible but blocks sending when a round becomes l
 it("retains a review draft when a refreshed assignment removes submission access", async () => {
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
-  await fill("Lý do loại", "Nhận xét chưa gửi của tôi");
+  await fillOtherExclusionReason( "Nhận xét chưa gửi của tôi");
   await act(async () => client.setQueryData(["project-research", "actor", "p", "screening-round", "round"], { ...round, canReview: false, myAssignmentId: null, assignments: round.assignments.filter(a => a.id !== "mine") })); await settle();
   expect(document.body.textContent).toContain("Quyền gửi phiếu đã thay đổi");
   expect([...document.querySelectorAll("textarea")].some(t => t.value === "Nhận xét chưa gửi của tôi")).toBe(true);
@@ -331,7 +476,7 @@ it("retains a review draft when a refreshed assignment removes submission access
 it("keeps the cached workspace and review draft when a background board refresh fails", async () => {
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
-  await fill("Lý do loại", "Bản nháp trong lúc mất mạng");
+  await fillOtherExclusionReason( "Bản nháp trong lúc mất mạng");
   mocks.board.mockRejectedValue(new Error("Offline"));
   await act(async () => { await client.refetchQueries({ queryKey: ["project-research", "actor", "p", "library"] }); }); await settle();
   expect(document.querySelector('[role="alert"]')).not.toBeNull();
@@ -451,7 +596,7 @@ it("retains a review draft when access was granted after the detail first opened
   const key = ["project-research", "actor", "p", "screening-round", "round"];
   await act(async () => client.setQueryData(key, round)); await settle();
   await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
-  await fill("Lý do loại", "Bản nháp sau khi tôi được phân công thêm");
+  await fillOtherExclusionReason( "Bản nháp sau khi tôi được phân công thêm");
   await act(async () => client.setQueryData(key, unassigned)); await settle();
   expect([...document.querySelectorAll("textarea")].some(t => t.value === "Bản nháp sau khi tôi được phân công thêm")).toBe(true);
   expect([...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Lưu đánh giá")!.disabled).toBe(true);

@@ -67,9 +67,9 @@ it("retrieves bounded project-only gap context and included literature without t
     mentorshipRequest: { findFirst: vi.fn().mockResolvedValue(null) },
     researchGap: { findMany: gaps }, projectPaper: { findMany: library }, paper: { findMany: papers },
   } as unknown as ReturnType<typeof database.getPrisma>);
-  vi.spyOn(access, "assertAcceptingNewMentorships").mockResolvedValue({ profileVisibility: "PUBLIC", showInResearcherSearch: true, expertiseAreas: ["Software Engineering"], researchSpecializations: [], skills: [], researchKeywords: [], privacySettings: {}, supportAvailability: { enabled: true }, allowCollaborationRequests: true } as unknown as Awaited<ReturnType<typeof access.assertAcceptingNewMentorships>>);
+  vi.spyOn(access, "assertAcceptingNewMentorships").mockResolvedValue({ profileVisibility: "PUBLIC", showInResearcherSearch: true, expertiseAreas: ["Software Engineering", "Unmatched discipline"], researchSpecializations: [], skills: [], researchKeywords: [], privacySettings: {}, supportAvailability: { enabled: true }, allowCollaborationRequests: true } as unknown as Awaited<ReturnType<typeof access.assertAcceptingNewMentorships>>);
   vi.spyOn(legacyEvidence, "lecturerMatchEvidence").mockResolvedValue({ profileVisible: true, publications: [], topics: [], methodologies: [], mentoringNeeds: [], identities: [], missing: [], requestedTopics: [], requestedMethodologies: [], method: "STRUCTURED_TERMS_V1", verifiedLecturer: true });
-  vi.spyOn(engine, "batchLoadLecturerPublications").mockResolvedValue(new Map());
+  vi.spyOn(engine, "batchLoadLecturerPublications").mockResolvedValue(new Map([[id, [{ id: "unrelated-source", title: "Marine ecosystems", source: "openalex", attributionStatus: "SELF_DECLARED" }]]]));
   const result = await projectMentorshipService.mentorEvidence(id, id, id);
   expect(gaps).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [gapId] }, projectId: id, status: "active" }, take: 8 }));
   expect(library).toHaveBeenCalledWith(expect.objectContaining({ where: { projectId: id, screeningStatus: "INCLUDED" }, take: 8 }));
@@ -78,4 +78,7 @@ it("retrieves bounded project-only gap context and included literature without t
   expect(result.assessmentContext.researchGaps[0]?.validationStatus).toBe("CANDIDATE");
   expect(result.assessmentContext.literature[0]?.scope).toBe("TITLE");
   expect(result.publicationEvidence).toEqual([]);
+  expect(result.profile?.expertiseAreas).toContain("Unmatched discipline");
+  expect(result.publications).toContainEqual(expect.objectContaining({ title: "Marine ecosystems", evidenceScope: "METADATA", attribution: "SELF_DECLARED", relatedNeedIds: [] }));
+  expect(result.evidenceItems.some(item => item.label === "Marine ecosystems")).toBe(false);
 });

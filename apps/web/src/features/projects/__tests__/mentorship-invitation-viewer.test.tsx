@@ -7,8 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MentorshipRequest } from "@trend/shared-types";
 import { supervisorInvitationEn } from "@/i18n/locales/supervisor-invitation";
 import { MentorshipInvitationViewer } from "../components/mentorship-invitation-viewer";
-const mocks = vi.hoisted(() => ({ detail: vi.fn(), respond: vi.fn(), actor: "owner" }));
-vi.mock("../api/academic-support.api", () => ({ academicSupportApi: { requestDetail: mocks.detail, respond: mocks.respond } }));
+const mocks = vi.hoisted(() => ({ detail: vi.fn(), respond: vi.fn(), messagePage: vi.fn(), sendMessage: vi.fn(), actor: "owner" }));
+vi.mock("../api/academic-support.api", () => ({ academicSupportApi: { requestDetail: mocks.detail, respond: mocks.respond, messagePage: mocks.messagePage, sendMessage: mocks.sendMessage } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: Object.assign((select: any) => select({ user: { id: mocks.actor } }), { getState: () => ({ user: { id: mocks.actor } }) }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => (supervisorInvitationEn as Record<string, string>)[key] ?? key }) }));
 const item: MentorshipRequest = {
@@ -25,8 +25,8 @@ const item: MentorshipRequest = {
 let root: Root, host: HTMLDivElement, client: QueryClient;
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === label);
 async function tick() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); }
-async function mount() { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><MentorshipInvitationViewer projectId="project" requestId="request" onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>)); await tick(); await tick(); }
-beforeEach(() => { vi.resetAllMocks(); mocks.actor = "owner"; mocks.detail.mockResolvedValue(structuredClone(item)); mocks.respond.mockResolvedValue(item); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+async function mount(initialTab?: "conversation") { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><MentorshipInvitationViewer projectId="project" requestId="request" initialTab={initialTab} onClose={vi.fn()} /></MemoryRouter></QueryClientProvider>)); await tick(); await tick(); }
+beforeEach(() => { vi.resetAllMocks(); mocks.actor = "owner"; mocks.messagePage.mockResolvedValue({ items: [], total: 0, nextCursor: null, latestRequestId: "request" }); mocks.detail.mockResolvedValue(structuredClone(item)); mocks.respond.mockResolvedValue(item); mocks.messagePage.mockResolvedValue({ items: [], nextCursor: null, latestRequestId: "request" }); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); vi.unstubAllGlobals(); });
 
 it("shows only the sender's status and withdrawal actions without mentor-oriented access text", async () => {
@@ -35,6 +35,14 @@ it("shows only the sender's status and withdrawal actions without mentor-oriente
   expect(button("Accept supervision")).toBeUndefined(); expect(button("Decline")).toBeUndefined(); expect(button("Withdraw")).toBeDefined(); expect(button("Open project")).toBeUndefined();
   expect(document.querySelector('[data-testid="invitation-summary-preview"]')?.textContent).toBe(item.dossier!.project.abstract);
   expect(document.querySelector('[data-testid="invitation-message-preview"]')?.textContent).toBe(item.message);
+});
+it.each(["SENDER", "RECIPIENT"] as const)("shows the saved brief's attachments to its %s", async viewer => {
+  mocks.actor = viewer === "SENDER" ? "owner" : "mentor";
+  mocks.detail.mockResolvedValue({ ...structuredClone(item), viewer, attachments: [{ id: "invitation-pdf", fileName: "frai-06-1169595.pdf", mimeType: "application/pdf", byteSize: 373432 }] });
+  await mount();
+  expect(document.body.textContent).toContain("frai-06-1169595.pdf");
+  expect(document.querySelector('button[aria-label="Download attachment: frai-06-1169595.pdf"]')).not.toBeNull();
+  expect(mocks.respond).not.toHaveBeenCalled();
 });
 it("gives the recipient the snapshot and explicit acceptance actions while keeping duplicate clicks single-flight", async () => {
   mocks.actor = "mentor"; const recipient = { ...item, viewer: "RECIPIENT", actions: { ...item.actions, accept: true, decline: true, cancel: false } };
@@ -82,4 +90,111 @@ it.each(["EXPERIMENT_DESIGN", "Góp ý hồ sơ đạo đức nghiên cứu"].fl
   await act(async () => button("Accept supervision")!.click());
   await tick();
   expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: "request" }), "accept", "", [expect.objectContaining({ needId: `support-${support.toLowerCase()}`, response })]);
+});
+
+it("navigates four invitation workspace tabs, displays consented team profiles with factual skills only, and prefills private clarification from Team CTA", async () => {
+  mocks.actor = "mentor";
+  const rich = structuredClone(item);
+  rich.viewer = "RECIPIENT";
+  rich.actions = { ...item.actions, accept: true, decline: true, cancel: false, clarify: true };
+  rich.dossier!.expectations.supportAreas = ["RESEARCH_METHODOLOGY"];
+  rich.dossier!.team = {
+    teamMemberCount: 3,
+    representative: {
+      _id: "owner",
+      fullName: "Nguyen Minh Anh",
+      profileUrl: "/academics/owner",
+      institutionName: "FPT University",
+      programName: "Software Engineering",
+      academicYearLabel: "K18",
+      headline: "NLP undergraduate researcher",
+      researchInterests: ["RAG", "Clinical NLP"],
+      skills: ["Python", "PyTorch"],
+      expertiseAreas: ["Evaluation"],
+      featuredWorks: [{ id: "w1", kind: "PAPER", title: "Grounded Vietnamese QA", year: 2026, provenance: "PUBLIC_WORK" }],
+      publicLinks: [{ provider: "ORCID", label: "ORCID", profileUrl: "https://orcid.org/0000-0002-1825-0097", verified: true }],
+      affiliationVerified: true,
+      provenance: ["VERIFIED_AFFILIATION", "PUBLIC_WORK"],
+    },
+    sharedMembersCount: 1,
+    sharedMembers: [
+      {
+        _id: "member-1",
+        fullName: "Tran Gia Huy",
+        profileUrl: "/academics/member-1",
+        projectRole: "MEMBER",
+        roleNote: "Data pipeline",
+        institutionName: "FPT University",
+        programName: "Artificial Intelligence",
+        skills: ["PostgreSQL", "FastAPI"],
+        researchInterests: ["Information Retrieval"],
+        affiliationVerified: false,
+        provenance: "SELF_DECLARED",
+      },
+    ],
+    privacyRedactedCount: 1,
+    sharedSkillSummary: ["Python", "PyTorch", "Evaluation", "PostgreSQL", "FastAPI"],
+    sharedRoleSummary: [{ role: "OWNER", count: 1 }, { role: "MEMBER", count: 1 }],
+  };
+  mocks.detail.mockResolvedValue(rich);
+  await mount();
+
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  expect(tabs).toHaveLength(4);
+  expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+
+  // Switch to Team dossier tab
+  await act(async () => tabs[1]!.click());
+  await tick();
+  const teamPanel = document.getElementById("miv-panel-profile")!;
+  expect(teamPanel.hidden).toBe(false);
+  expect(teamPanel.textContent).toContain("Nguyen Minh Anh");
+  expect(teamPanel.textContent).toContain("Tran Gia Huy");
+  expect(teamPanel.textContent).toContain("Data pipeline");
+  expect(teamPanel.textContent).toContain("Grounded Vietnamese QA");
+  expect(teamPanel.querySelector('a[href="/academics/owner"]')).not.toBeNull();
+  expect(teamPanel.querySelector('a[href="/academics/member-1"]')).not.toBeNull();
+  expect(teamPanel.querySelector('[data-testid="unshared-members-notice"]')?.textContent).toContain("1");
+
+  // Click CTA "Ask team for more details" -> switches to Discussion tab with editable prefill
+  const askBtn = [...teamPanel.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Ask team for more details"))!;
+  await act(async () => askBtn.click());
+  await tick();
+  expect(tabs[2]!.getAttribute("aria-selected")).toBe("true");
+  const textarea = document.querySelector<HTMLTextAreaElement>('[data-testid="clarification-textarea"]')!;
+  expect(textarea.value).toContain("research objective");
+
+  // Scope option can be toggled back off (unanswered != declined)
+  const canSupportBtn = button("Can support")!;
+  await act(async () => canSupportBtn.click());
+  expect(canSupportBtn.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => canSupportBtn.click());
+  expect(canSupportBtn.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("displays Not provided when legacy brief contains only copied instruction text", async () => {
+  mocks.actor = "mentor";
+  const dirty = structuredClone(item);
+  dirty.viewer = "RECIPIENT";
+  dirty.actions = { ...item.actions, accept: true, decline: true, cancel: false, clarify: true };
+  dirty.dossier!.project.abstract = "Mô tả ngắn ý tưởng của bạn. Chưa cần xác định khoảng trống hoặc phương pháp nghiên cứu.";
+  mocks.detail.mockResolvedValue(dirty);
+  await mount();
+  expect(document.querySelector('[data-testid="invitation-summary-preview"]')?.textContent).toBe("Not provided");
+  expect(document.body.textContent).toContain("Request details");
+});
+
+it("opens four workspace tabs without an inline conversation in the overview", async () => {
+  await mount();
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(["Overview", "Team profile", "Conversation", "History"]);
+  expect(document.querySelector<HTMLDivElement>("#miv-panel-conversation")!.hidden).toBe(true);
+  expect(mocks.messagePage).not.toHaveBeenCalled();
+  await act(async () => button("Conversation")!.click()); await tick();
+  expect(document.querySelector<HTMLDivElement>("#miv-panel-conversation")!.hidden).toBe(false);
+  expect(mocks.messagePage).toHaveBeenCalledWith("project", "request", undefined);
+  expect(button("Withdraw")).toBeDefined();
+});
+it("supports a direct conversation link without treating totals as unread", async () => {
+  await mount("conversation"); expect(document.querySelector('#miv-tab-conversation')?.getAttribute("aria-selected")).toBe("true");
+  expect(document.querySelector('#miv-tab-conversation')?.textContent).toBe("Conversation");
 });

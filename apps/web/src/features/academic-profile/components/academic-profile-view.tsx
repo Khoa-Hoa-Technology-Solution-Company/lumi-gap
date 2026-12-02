@@ -72,7 +72,6 @@ import {
 import { MentoringSettingsDrawer } from "@/features/projects/components/mentoring-settings-drawer";
 import { formatSupportLabel } from "@/features/projects/components/research-team-dossier-sheet";
 import { InviteMentorFromProfile } from "@/features/projects/components/invite-mentor-from-profile";
-import { ReviewSettingsDrawer } from "./review-settings-drawer";
 import "./academic-profile-view.css";
 
 const InlineEditor = lazy(() =>
@@ -264,8 +263,7 @@ export function AcademicProfileView({
   const positionStatus = profile.verificationStatuses?.position ?? "NOT_SUBMITTED";
 
   const [mentoringDrawerOpen, setMentoringDrawerOpen] = useState(false);
-  const [reviewDrawerOpen, setReviewDrawerOpen] = useState(false);
-  const [pendingSwitch, setPendingSwitch] = useState<"collab" | "mentoring" | "review" | null>(null);
+  const [pendingSwitch, setPendingSwitch] = useState<"collab" | "mentoring" | null>(null);
 
   // Sync with exact same MentoringPreferences source of truth as Lecturer Workspace
   const mentorEntry = lecturerWorkspaceEntry({
@@ -421,31 +419,6 @@ export function AcademicProfileView({
       );
     } catch (error) {
       toast.error(t(mentorshipError(error)));
-    } finally {
-      setPendingSwitch(null);
-    }
-  }
-
-  async function toggleReviewOpen(enabled: boolean) {
-    setPendingSwitch("review");
-    try {
-      const { updatedAt: _omit, ...currentReview } = profile.reviewAvailability;
-      await updateProfile.mutateAsync({
-        reviewAvailability: {
-          ...currentReview,
-          enabled,
-          types: enabled && currentReview.types.length === 0 ? ["RESEARCH_PAPER"] : currentReview.types,
-        },
-      });
-      toast.success(
-        language === "vi"
-          ? enabled
-            ? "Đã bật trạng thái sẵn sàng phản biện học thuật"
-            : "Đã tạm ngừng nhận lời mời phản biện học thuật"
-          : t("Profile changes saved"),
-      );
-    } catch {
-      toast.error(t("Could not save these changes."));
     } finally {
       setPendingSwitch(null);
     }
@@ -1581,79 +1554,6 @@ export function AcademicProfileView({
                       </div>
                     </div>
                   ) : null}
-
-                  {/* ROW 3 (Verified Lecturer): Phản biện học thuật */}
-                  {lecturer && positionVerified ? (
-                    <div className="px-5 py-5 sm:px-6">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0">
-                            <h3 className="text-sm font-semibold text-foreground">
-                              {language === "vi" ? "Phản biện học thuật" : "Academic peer review"}
-                            </h3>
-                            <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                              {t("profileRedesign.collab.reviewDesc")}
-                            </p>
-                            <p
-                              className={cn(
-                                "mt-1.5 text-xs font-medium",
-                                profile.reviewAvailability.enabled
-                                  ? "text-emerald-700 dark:text-emerald-400"
-                                  : "text-muted-foreground",
-                              )}
-                            >
-                              {profile.reviewAvailability.enabled
-                                ? language === "vi"
-                                  ? "Đang nhận lời mời phản biện"
-                                  : "Open for assigned academic reviews"
-                                : language === "vi"
-                                  ? "Tạm ngừng nhận lời mời phản biện"
-                                  : "Not currently accepting review invitations"}
-                            </p>
-                          </div>
-                        </div>
-                        <Switch
-                          aria-label={language === "vi" ? "Phản biện học thuật" : "Academic peer review"}
-                          checked={profile.reviewAvailability.enabled}
-                          pending={pendingSwitch === "review"}
-                          disabled={pendingSwitch !== null && pendingSwitch !== "review"}
-                          onCheckedChange={checked => void toggleReviewOpen(checked)}
-                          className="mt-0.5"
-                        />
-                      </div>
-
-                      <div className="mt-3 pl-11 space-y-2">
-                        {profile.reviewAvailability.enabled && profile.reviewAvailability.types.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {profile.reviewAvailability.types.slice(0, 4).map(code => (
-                              <Badge key={code} variant="secondary" className="text-[11px] font-medium">
-                                {t(availabilityLabels[code] ?? code)}
-                              </Badge>
-                            ))}
-                            {profile.reviewAvailability.types.length > 4 ? (
-                              <span className="text-[11px] text-muted-foreground">
-                                +{profile.reviewAvailability.types.length - 4}
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : null}
-
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() => setReviewDrawerOpen(true)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary transition-colors hover:text-primary/80 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                          >
-                            <span>{language === "vi" ? "Thiết lập phản biện" : "Peer review settings"}</span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
               </section>
 
@@ -1824,34 +1724,6 @@ export function AcademicProfileView({
                       ) : null}
                     </div>
                   ) : null}
-
-                  {/* Visitor Row 3: Academic Peer Review (only when verified & enabled) */}
-                  {lecturer && reviewAvailable ? (
-                    <div className="px-5 py-4 sm:px-6 space-y-2.5">
-                      <div className="flex items-start gap-3">
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-foreground">
-                            {language === "vi" ? "Phản biện học thuật" : "Academic peer review"}
-                          </h3>
-                          <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
-                            {t("Open for assigned academic reviews")}
-                          </p>
-                        </div>
-                      </div>
-                      {profile.reviewAvailability.types.length > 0 ? (
-                        <div className="pl-11 flex flex-wrap gap-1.5">
-                          {profile.reviewAvailability.types.map(code => (
-                            <Badge key={code} variant="secondary" className="text-xs font-medium">
-                              {t(availabilityLabels[code] ?? code)}
-                            </Badge>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
                 </div>
               </section>
 
@@ -1981,12 +1853,6 @@ export function AcademicProfileView({
                   communicationMode: profile.supportAvailability.communicationMode,
                   note: profile.supportAvailability.note,
                 }}
-              />
-              <ReviewSettingsDrawer
-                open={reviewDrawerOpen}
-                onOpenChange={setReviewDrawerOpen}
-                profile={editableProfile}
-                profileExpertiseTerms={allProfileExpertiseTerms}
               />
             </>
           ) : null}

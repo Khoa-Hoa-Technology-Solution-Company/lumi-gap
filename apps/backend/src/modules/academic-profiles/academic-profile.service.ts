@@ -45,7 +45,8 @@ import { prepareFeaturedWorks, resolveFeaturedWorks } from "./academic-featured-
 import { authMailService } from "../auth/auth-mail.service.js";
 import { submitLecturerVerification, reviewLecturerEvidence, type EvidenceUpload } from "./lecturer-verification.service.js";
 import { lecturerTracking } from "./lecturer-verification-tracking.service.js";
-import { lecturerVerificationNotification } from "./lecturer-verification-delivery.service.js";
+import { dispatchLecturerVerificationNotification, lecturerVerificationNotification } from "./lecturer-verification-delivery.service.js";
+import { claimLecturerReview, parseActiveReviewClaim, releaseLecturerReview } from "./lecturer-review-claim.service.js";
 import { assertVerifiedLecturer, isVerifiedLecturer } from "../projects/academic-relationship-access.js";
 
 type LooseRecord = Record<string, unknown>;
@@ -837,9 +838,10 @@ export const academicProfileService = {
     statusValue: string,
     page: number,
     pageSize: number,
-    options?: { search?: string; verificationType?: "ALL" | "POSITION" | "AFFILIATION"; sortOrder?: "asc" | "desc" },
+    options?: { search?: string; verificationType?: "ALL" | "POSITION" | "AFFILIATION"; sortOrder?: "asc" | "desc"; viewerAdminId?: string },
   ) {
     const prisma = getPrisma();
+    const viewerAdminUuid = options?.viewerAdminId ? (await resolveUser(options.viewerAdminId).catch(() => null))?.id : undefined;
     const isFiltered = statusValue && statusValue !== "ALL";
     const typeFilter = options?.verificationType === "AFFILIATION"
       ? { verificationType: "AFFILIATION" }
@@ -906,11 +908,12 @@ export const academicProfileService = {
     const baseWhere = {
       ...typeFilter,
       ...searchCondition,
+      // Supplemented revisions remain available in request history, not as queue entries.
+      supersededAt: null,
     };
     const where = {
       ...baseWhere,
       ...(isFiltered ? { status: statusValue } : {}),
-      ...(statusValue === "NEEDS_MORE_INFORMATION" ? { supersededAt: null } : {}),
     };
     const sortOrder = options?.sortOrder === "asc" ? "asc" : "desc";
     const [requests, total, statusCountsRaw] = await Promise.all([
@@ -937,21 +940,32 @@ export const academicProfileService = {
       const currentRequest = history.find((item) => item.id === request.id);
       if (!currentRequest) throw AppError.notFound("Verification request not found");
       const account = accountMap.get(request.userId);
-      return { profile, request: currentRequest, history, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt), accountActive: account?.isActive === true && account.accountStatus === "ACTIVE" };
+      const activeReview = request.status === "PENDING" ? parseActiveReviewClaim(request.metadata, viewerAdminUuid) : null;
+      return { profile, request: currentRequest, history, activeReview, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt), accountActive: account?.isActive === true && account.accountStatus === "ACTIVE" };
     }));
     return { data, meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), statusCounts } };
   },
-  async getVerificationDetails(requestId: string) {
+  async getVerificationDetails(requestId: string, viewerAdminId?: string) {
     const parsed = parseDatabaseId(requestId);
     if (!parsed || parsed.kind !== "uuid") throw AppError.notFound("Verification request not found");
-    const request = await getPrisma().verificationEvidence.findUnique({ where: { id: parsed.value } });
+    const [request, viewerAdmin] = await Promise.all([
+      getPrisma().verificationEvidence.findUnique({ where: { id: parsed.value } }),
+      viewerAdminId ? resolveUser(viewerAdminId).catch(() => null) : Promise.resolve(null),
+    ]);
     if (!request || !["POSITION", "AFFILIATION"].includes(request.verificationType)) throw AppError.notFound("Verification request not found");
     const profile = await buildPrivateProfile(request.userId, { viewerId: request.userId, reviewer: true });
     const history = profile.verificationRequests.filter((item) => item.type === request.verificationType);
     const currentRequest = history.find((item) => item.id === request.id);
     if (!currentRequest) throw AppError.notFound("Verification request not found");
     const account = await getPrisma().user.findUnique({ where: { id: request.userId }, select: { email: true, emailVerifiedAt: true, isActive: true, accountStatus: true } });
-    return { profile, request: currentRequest, history, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt), accountActive: account?.isActive === true && account.accountStatus === "ACTIVE" };
+    const activeReview = request.status === "PENDING" ? parseActiveReviewClaim(request.metadata, viewerAdmin?.id) : null;
+    return { profile, request: currentRequest, history, activeReview, accountEmail: account?.email, accountEmailVerified: Boolean(account?.emailVerifiedAt), accountActive: account?.isActive === true && account.accountStatus === "ACTIVE" };
+  },
+  async claimVerificationReview(requestId: string, adminId: string, force = false) {
+    return claimLecturerReview(requestId, adminId, { force });
+  },
+  async releaseVerificationReview(requestId: string, adminId: string) {
+    return releaseLecturerReview(requestId, adminId);
   },
   async verificationEvidenceFileLocation(requestId: string, adminId: string, sourceId?: string) {
     const admin = await resolveUser(adminId);
@@ -994,6 +1008,7 @@ export const academicProfileService = {
     let affiliation = await prisma.affiliation.findFirst({ where: { userId: request.userId, isPrimary: true } });
     const now = new Date(), approved = input.decision === "approve", nextStatus = approved ? "VERIFIED" : input.decision === "more_info" ? "NEEDS_MORE_INFORMATION" : "REJECTED";
     let reviewedMethod: string | null = null;
+    let lecturerNotice: { id: string; legacyMongoId: string | null; userId: string | null } | null = null;
     await prisma.$transaction(async (tx) => {
       for (const id of [request.userId, admin.id].sort()) await tx.$queryRaw`SELECT id FROM users WHERE id = ${id}::uuid FOR UPDATE`;
       const liveAdmin = await tx.user.findUnique({ where: { id: admin.id } });
@@ -1042,10 +1057,11 @@ export const academicProfileService = {
         if (affiliation) await tx.affiliation.update({ where: { id: affiliation.id }, data: { verificationStatus: nextStatus, verificationMethod: "MANUAL_DOCUMENT_REVIEW", verificationSource: "ADMIN", verifiedAt: approved ? now : null, verifiedById: admin.id } });
       }
       if (profile.academicRole === "LECTURER" && request.verificationType === "POSITION") {
-        await lecturerVerificationNotification(tx, approved ? "LECTURER_VERIFICATION_APPROVED" : input.decision === "more_info" ? "LECTURER_VERIFICATION_MORE_INFO_REQUIRED" : "LECTURER_VERIFICATION_REJECTED", request);
+        lecturerNotice = await lecturerVerificationNotification(tx, approved ? "LECTURER_VERIFICATION_APPROVED" : input.decision === "more_info" ? "LECTURER_VERIFICATION_MORE_INFO_REQUIRED" : "LECTURER_VERIFICATION_REJECTED", request);
         await tx.auditLog.create({ data: { userId: admin.id, actionName: "LECTURER_VERIFICATION_DECIDED", targetTableName: "verification_evidence", targetRecordId: request.id, details: { decision: input.decision, method: reviewedMethod ?? "MANUAL_REVIEW" } } });
       }
     });
+    void dispatchLecturerVerificationNotification(lecturerNotice);
     await capabilityService.evaluateWithRetry(request.userId);
     if (request.verificationType === "AFFILIATION") {
       await auditService.log(approved ? "AFFILIATION_VERIFICATION_APPROVED" : input.decision === "more_info" ? "AFFILIATION_MORE_INFO_REQUESTED" : "AFFILIATION_VERIFICATION_REJECTED", { userId: admin.id, targetTableName: "verification_evidence", targetRecordId: request.id, details: { targetUserId: request.userId } });
@@ -1101,6 +1117,7 @@ export const academicProfileService = {
       : await prisma.academicProfile.findUnique({ where: { userId: request.userId } });
     if (!profile) throw AppError.notFound("Academic profile not found");
 
+    let revokeNotice: { id: string; legacyMongoId: string | null; userId: string | null } | null = null;
     await prisma.$transaction(async (tx) => {
       for (const id of [request.userId, admin.id].sort()) {
         await tx.$queryRaw`SELECT id FROM users WHERE id = ${id}::uuid FOR UPDATE`;
@@ -1163,13 +1180,14 @@ export const academicProfileService = {
           details: { targetUserId: request.userId, reason: input.reason },
         },
       });
-      await lecturerVerificationNotification(tx, "LECTURER_VERIFICATION_REVOKED", {
+      revokeNotice = await lecturerVerificationNotification(tx, "LECTURER_VERIFICATION_REVOKED", {
         id: request.id,
         userId: request.userId,
         academicProfileId: profile.id,
       });
     });
 
+    void dispatchLecturerVerificationNotification(revokeNotice);
     await capabilityService.evaluateWithRetry(request.userId);
     await dispatchAcademicSafetyNotifications();
     return buildPrivateProfile(request.userId);

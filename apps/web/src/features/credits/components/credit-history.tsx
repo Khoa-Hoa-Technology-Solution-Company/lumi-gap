@@ -34,6 +34,7 @@ import { SettingsPageHeader, SettingsSection } from "@/features/settings/compone
 const PAGE_SIZE = 10;
 
 const ACTION_LABELS: Record<CreditAction, string> = {
+  mentor_assessment: "AI mentor assessment",
   semantic_search: "Semantic search",
   trends_deterministic: "Trend analysis",
   search_rerank: "AI search rerank",

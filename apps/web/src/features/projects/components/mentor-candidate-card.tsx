@@ -2,6 +2,8 @@ import { ProfileReportMenu } from "@/features/academic-profile/components/profil
 import { Link } from "react-router-dom";
 import type { AvailableMentor } from "@trend/shared-types";
 import {
+  Bookmark,
+  BookmarkCheck,
   BookOpen,
   Check,
   ExternalLink,
@@ -38,7 +40,11 @@ interface MentorCandidateCardProps {
   isAlreadySuggested: boolean;
   isCompared?: boolean;
   compareDisabled?: boolean;
+  isShortlisted?: boolean;
+  shortlistFull?: boolean;
+  shortlistBusy?: boolean;
   onToggleCompare?: (mentor: AvailableMentor) => void;
+  onToggleShortlist?: (mentor: AvailableMentor) => void;
   onViewEvidence: (mentor: AvailableMentor) => void;
   onInviteOrSuggest: (mentor: AvailableMentor) => void;
   onOpenExistingRequest: (requestId: string) => void;
@@ -53,7 +59,11 @@ export function MentorCandidateCard({
   isAlreadySuggested,
   isCompared = false,
   compareDisabled = false,
+  isShortlisted = false,
+  shortlistFull = false,
+  shortlistBusy = false,
   onToggleCompare,
+  onToggleShortlist,
   onViewEvidence,
   onInviteOrSuggest,
   onOpenExistingRequest,
@@ -362,6 +372,30 @@ export function MentorCandidateCard({
             >
               {isCompared ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
               <span>{isVi ? (isCompared ? "Đã chọn so sánh" : "Chọn so sánh") : (isCompared ? "Selected for comparison" : "Select to compare")}</span>
+            </Button>
+          )}
+
+          {canInvite && onToggleShortlist && (
+            <Button
+              type="button"
+              variant={isShortlisted ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={isShortlisted}
+              title={
+                isShortlisted
+                  ? (isVi ? "Bỏ giảng viên khỏi danh sách đã lưu" : "Remove from saved shortlist")
+                  : shortlistFull
+                    ? (isVi ? "Danh sách đã lưu tối đa 4 giảng viên" : "Shortlist holds up to 4 lecturers")
+                    : !mentorAcceptingInvite
+                      ? (disabledInviteReason ?? (isVi ? "Giảng viên hiện chưa nhận thêm nhóm" : "Lecturer is not currently accepting new teams"))
+                      : (isVi ? "Lưu vào danh sách cân nhắc riêng (chưa gửi thông báo hay lời mời)" : "Save to private shortlist (does not notify or invite)")
+              }
+              disabled={shortlistBusy || (!isShortlisted && (shortlistFull || !mentorAcceptingInvite || editingPreferences))}
+              className={`mentor-card-quiet-btn ${isShortlisted ? "is-active-compare" : ""}`}
+              onClick={() => onToggleShortlist(mentor)}
+            >
+              {isShortlisted ? <BookmarkCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+              <span>{isVi ? (isShortlisted ? "Đã lưu" : "Lưu cân nhắc") : (isShortlisted ? "Saved" : "Save")}</span>
             </Button>
           )}
         </div>

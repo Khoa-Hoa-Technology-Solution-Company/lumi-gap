@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, BadgeCheck, Check, Clock, FileWarning, ShieldQuestion, ShieldCheck, CircleX, ExternalLink, FileText, Link2, Mail, Building2, Eye } from "lucide-react";
-import type { LecturerTrackingRequest } from "@trend/shared-types";
+import type { LecturerCheckOutcome, LecturerEvidenceReviewStatus, LecturerTrackingRequest } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
@@ -125,6 +125,9 @@ export function LecturerVerificationStatusPage() {
         </ol>}
       </header>
       {request?.applicantMessage && <section className="lv-feedback"><FileWarning size={18} aria-hidden="true" /><div><h2>{t(request.status === "NEEDS_MORE_INFORMATION" ? "lecturerVerification.feedback.moreInfo" : request.status === "REJECTED" ? "lecturerVerification.feedback.rejection" : "Admin feedback")}</h2><p>{request.applicantMessage}</p></div></section>}
+      {request?.reviewOutcome && request.status !== "PENDING" && (
+        <ReviewOutcomeSummary outcome={request.reviewOutcome} isVi={isVi} />
+      )}
       <div className="lv-tablist" role="tablist" aria-label={t("Verification sections")}>
         {tabs.map((tab, index) => <button key={tab.id} id={`${tabsId}-${tab.id}`} type="button" role="tab" aria-selected={activeSection === tab.id} aria-controls={`${tabsId}-${tab.id}-panel`} tabIndex={activeSection === tab.id ? 0 : -1} onClick={() => changeSection(tab.id)} onKeyDown={event => {
           const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : undefined;
@@ -172,18 +175,123 @@ export function LecturerVerificationStatusPage() {
 function Info({ label, value, verified, mono }: { label: string; value: string; verified?: boolean; mono?: boolean }) {
   return <div className="min-w-0"><dt className="text-xs leading-5 text-muted-foreground">{label}</dt><dd className={cn("mt-1 flex items-start gap-1.5 break-words font-medium leading-6 [overflow-wrap:anywhere]", mono && "font-mono text-xs font-normal", verified && "text-emerald-700 dark:text-emerald-300")}>{verified && <BadgeCheck className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />}<span className="min-w-0">{value}</span></dd></div>;
 }
+function checkOutcomeBadge(status: LecturerCheckOutcome, kind: "identity" | "position", isVi: boolean) {
+  if (status === "CONFIRMED") {
+    return {
+      label: kind === "identity" ? (isVi ? "Đúng người" : "Confirmed right person") : (isVi ? "Đã xác nhận" : "Confirmed"),
+      className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    };
+  }
+  if (status === "MISMATCH") {
+    return {
+      label: isVi ? "Thông tin không khớp" : "Information does not match",
+      className: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    };
+  }
+  return {
+    label: isVi ? "Chưa xác nhận được" : "Cannot confirm yet",
+    className: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+  };
+}
+
+function evidenceReviewBadge(status: LecturerEvidenceReviewStatus, isVi: boolean) {
+  switch (status) {
+    case "OFFICIAL":
+      return {
+        label: isVi ? "Đủ căn cứ" : "Sufficient evidence",
+        className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      };
+    case "REFERENCE":
+      return {
+        label: isVi ? "Hợp lệ nhưng chỉ để tham khảo" : "Valid for reference only",
+        className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+      };
+    case "INCONCLUSIVE":
+      return {
+        label: isVi ? "Không đủ căn cứ" : "Insufficient evidence",
+        className: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+      };
+    case "INVALID":
+      return {
+        label: isVi ? "Không hợp lệ" : "Invalid",
+        className: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+      };
+    default:
+      return {
+        label: isVi ? "Chưa kiểm tra" : "Not yet checked",
+        className: "border-border bg-muted/60 text-muted-foreground",
+      };
+  }
+}
+
+function ReviewOutcomeSummary({
+  outcome,
+  isVi,
+}: {
+  outcome: NonNullable<LecturerTrackingRequest["reviewOutcome"]>;
+  isVi: boolean;
+}) {
+  const identityBadge = checkOutcomeBadge(outcome.identityStatus, "identity", isVi);
+  const positionBadge = checkOutcomeBadge(outcome.positionStatus, "position", isVi);
+  return (
+    <section
+      data-lecturer-review-outcome
+      aria-label={isVi ? "Kết quả đối chiếu của quản trị viên" : "Administrator review results"}
+      className="border-t border-border bg-muted/15 px-5 py-4 sm:px-9"
+    >
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {isVi ? "Kết quả đánh giá từ quản trị viên" : "Administrator assessment summary"}
+      </h2>
+      <dl className="mt-2.5 divide-y divide-border/70 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0">
+          <dt className="font-medium text-foreground">
+            {isVi ? "1. Có xác nhận được đúng người nộp hồ sơ không?" : "1. Can we confirm this is the right applicant?"}
+          </dt>
+          <dd>
+            <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium", identityBadge.className)}>
+              {identityBadge.label}
+            </span>
+          </dd>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 py-2 last:pb-0">
+          <dt className="font-medium text-foreground">
+            {isVi ? "2. Đang là giảng viên tại đơn vị khai báo?" : "2. Currently a Lecturer at the declared institution?"}
+          </dt>
+          <dd>
+            <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium", positionBadge.className)}>
+              {positionBadge.label}
+            </span>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 function Evidence({ request, date, onPreview }: { request: LecturerTrackingRequest; date: (value: string) => string; onPreview: (sourceId?: string) => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
   return <div>
     <h2>{t("lecturerVerification.evidence.title")}</h2><p className="lv-caption">{t("Review the files and official sources included in this request.")}</p>
     {!request.evidence.length ? <p className="lv-empty">{t("No retained evidence metadata is available for this historical request.")}</p> : <ul className="lv-evidence-list">{request.evidence.map(item => {
       const SourceIcon = item.sourceKind === "DOCUMENT" ? FileText : Link2;
       const href = safeSourceUrl(item.reference);
       const format = item.sourceKind === "URL" ? "LINK" : item.mimeType === "application/pdf" || /\.pdf$/i.test(item.displayName) ? "PDF" : item.mimeType === "image/png" || /\.png$/i.test(item.displayName) ? "PNG" : item.mimeType === "image/jpeg" || /\.jpe?g$/i.test(item.displayName) ? "JPEG" : "FILE";
+      const reviewBadge = item.reviewStatus ? evidenceReviewBadge(item.reviewStatus, isVi) : null;
       return <li key={item.id}>
         <span className="lv-file-symbol"><SourceIcon size={21} aria-hidden="true" /><span>{format}</span></span>
         <div className="min-w-0">
-          <p className="lv-file-name">{item.displayName !== item.type ? item.displayName : t(evidenceLabels[item.type] ?? "Verification evidence")}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="lv-file-name">{item.displayName !== item.type ? item.displayName : t(evidenceLabels[item.type] ?? "Verification evidence")}</p>
+            {reviewBadge && (
+              <span
+                data-evidence-review-status={item.reviewStatus}
+                className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", reviewBadge.className)}
+              >
+                {reviewBadge.label}
+              </span>
+            )}
+          </div>
           <p className="lv-file-meta">{item.displayName !== item.type && <span>{t(evidenceLabels[item.type] ?? "Verification evidence")}</span>}<span>{date(item.submittedAt)}</span></p>
           {item.sourceKind === "URL" && href && <p className="lv-source-detail">{href.hostname}{href.pathname === "/" ? "" : href.pathname}</p>}
           {item.replaced && <p className="lv-source-detail">{t("Replaced in a later revision")}</p>}

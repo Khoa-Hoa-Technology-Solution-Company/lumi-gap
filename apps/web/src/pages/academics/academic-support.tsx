@@ -1,4 +1,6 @@
+import { InvitationConversationShortcut } from "@/features/projects/components/invitation-conversation-shortcut";
 import { MentorshipInvitationViewer } from "@/features/projects/components/mentorship-invitation-viewer";
+import { MentorIncomingInvitationCard } from "@/features/projects/components/mentor-incoming-invitation-card";
 import { MentorshipHistorySection } from "@/features/projects/components/mentorship-history-section";
 import { mentorshipViewer } from "@/features/projects/utils/mentorship-viewer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -30,7 +32,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "@/features/projects/components/workspace-common";
 import { MentorPreviewContent, MentorInvitationSender, MentorInvitationAccessNotice } from "@/features/projects/components/mentor-preview";
-import { InvitationDossierView, SUPPORT_TYPE_LABELS } from "@/features/projects/components/invitation-dossier-view";
+import { InvitationDossierView } from "@/features/projects/components/invitation-dossier-view";
 import { InvitationDossierForm, SupportAreasChecklist, createInitialDossierState, toInvitationDossierInput, type DossierDraftState } from "@/features/projects/components/invitation-dossier-composer";
 import { MentorGuidance } from "@/features/projects/components/mentor-guidance";
 import { MentorAccessWorkspace, MentorPolicyFields, MentorPolicySummary, defaultMentorPolicy } from "@/features/projects/components/mentor-access-workspace";
@@ -40,7 +42,7 @@ import { OwnerMentorSuggestionsInbox, MemberMentorSuggestionsList } from "@/feat
 import { MentorSearchPagination } from "@/features/projects/components/mentor-search-pagination";
 import { projectsApi } from "@/features/projects/api/projects.api";
 import { useAuthStore } from "@/stores/auth-store";
-import { ArrowUpRight, BadgeCheck, Calendar, CheckCircle2, ChevronDown, FileText, GraduationCap, History, Inbox, Info, Mail, MessageSquare, MoreHorizontal, Paperclip, Search, Send, Settings2, ShieldCheck, SlidersHorizontal, Target, Users, X, XCircle } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Bookmark, Calendar, CheckCircle2, ChevronDown, FileText, GraduationCap, History, Inbox, Info, Mail, MessageSquare, MoreHorizontal, Paperclip, Search, Send, Settings2, ShieldCheck, SlidersHorizontal, Users, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { useInvitationContent, InvitationAttachments, InvitationUpload } from "@/features/projects/components/mentorship-invitation-content";
@@ -214,7 +216,7 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
   const requestedView = params.get("view");
   const view = requestedView === "discover" && lecturer ? "discover" : (["incoming", "outgoing", "active", "history"] as const).find(tab => tab === requestedView) ?? "incoming";
   const requestView = view === "discover" ? "incoming" : view;
-  const changeView = (next: string) => { setPage(1); setParams(current => { const updated = new URLSearchParams(current); updated.set("view", next); updated.delete("projectId"); updated.delete("invitationProjectId"); updated.delete("requestId"); updated.delete("hCat"); updated.delete("hOutcome"); updated.delete("hDir"); updated.delete("hQ"); updated.delete("hPage"); return updated; }); };
+  const changeView = (next: string) => { setPage(1); setParams(current => { const updated = new URLSearchParams(current); updated.set("view", next); updated.delete("projectId"); updated.delete("invitationProjectId"); updated.delete("requestId"); updated.delete("invitationTab"); updated.delete("hCat"); updated.delete("hOutcome"); updated.delete("hDir"); updated.delete("hQ"); updated.delete("hPage"); return updated; }); };
   const queryClient = useQueryClient();
   const mine = useQuery({
     queryKey: ["academic-support", userId, "mine", requestView, page],
@@ -303,7 +305,7 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
       <div className="academic-support-content">
         {invitationProjectId && requestId && <section className="space-y-3" aria-label={t("Research mentorship invitation")}>
           <h2 className="text-base font-semibold">{t("Research mentorship invitation")}</h2>
-          {linkedInvitation.isLoading ? <p role="status">{t("Loading…")}</p> : linkedInvitation.isError ? <div role="alert" className="space-y-2"><p>{t(mentorshipError(linkedInvitation.error))}</p><Button variant="outline" size="sm" onClick={() => void linkedInvitation.refetch()}>{t("Try again")}</Button></div> : linkedInvitation.data && <MentorshipList items={[linkedInvitation.data]} onOpen={openProject} />}
+          {linkedInvitation.isLoading ? <p role="status">{t("Loading…")}</p> : linkedInvitation.isError ? <div role="alert" className="space-y-2"><p>{t(mentorshipError(linkedInvitation.error))}</p><Button variant="outline" size="sm" onClick={() => void linkedInvitation.refetch()}>{t("Try again")}</Button></div> : linkedInvitation.data && <MentorshipList items={[linkedInvitation.data]} onOpen={openProject} initialConversationRequestId={params.get("invitationTab") === "conversation" ? requestId : undefined} />}
         </section>}
         {view === "discover" ? <section className="space-y-4" aria-label={t("Find teams to mentor")}><div className="academic-section-heading flex flex-wrap items-start justify-between gap-3"><div><h2>{language === "vi" ? "Khám phá nhóm" : t("Find teams to mentor")}</h2><p>{language === "vi" ? "Các nhóm được ưu tiên hiển thị dựa trên lĩnh vực nghiên cứu, mối quan tâm và thông tin chuyên môn trong hồ sơ học thuật của bạn." : "Research teams are prioritized using the research fields, interests, and expertise in your Academic Profile."}</p></div>{embedded && lecturer && <Button asChild size="sm" variant="outline" className="gap-1.5"><Link to="/mentor-workspace?view=outgoing"><Send size={14} aria-hidden="true" /><span>{language === "vi" ? "Đề nghị đã gửi" : t(tabLabels.outgoing)}</span>{pendingOfferCount > 0 && <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 text-[11px] font-semibold tabular-nums text-primary">{pendingOfferCount}</span>}</Link></Button>}</div>
           {pref.data?.acceptingMentorships && !(pref.data.supportTypes?.length) ? (
@@ -762,7 +764,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
     </div>
   </DialogContent></Dialog>;
 }
-function Opportunity({ preview, alreadyOffered = false, onViewDossier, onOffer }: { preview: MentorPreview; alreadyOffered?: boolean; onViewDossier: () => void; onOffer: () => void }) {
+export function Opportunity({ preview, alreadyOffered = false, onViewDossier, onOffer }: { preview: MentorPreview; alreadyOffered?: boolean; onViewDossier: () => void; onOffer: () => void }) {
   const { t, language } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const isVi = language === "vi";
@@ -777,10 +779,10 @@ function Opportunity({ preview, alreadyOffered = false, onViewDossier, onOffer }
           {preview.teamMemberCount !== undefined ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
               <Users size={11} aria-hidden="true" />
-              <span>{preview.teamMemberCount} {t("supervisor.members")}</span>
+              <span>{preview.teamMemberCount} {t("supervisor.members")}{preview.sharedProfileCount !== undefined ? ` · ${preview.sharedProfileCount}/${preview.teamMemberCount} ${isVi ? "hồ sơ chia sẻ" : "profiles shared"}` : ""}</span>
             </span>
           ) : null}
-          <span className="team-opportunity-stage">{t(stages[preview.stage])}</span>
+          <span className="team-opportunity-stage">{t(stages[preview.stage])}</span><span className="text-xs font-medium text-primary">{preview.discovery === "SEEKING_MENTOR" ? (isVi ? "Đang tìm người hướng dẫn" : "Seeking a mentor") : (isVi ? "Đã đóng tìm kiếm" : "Discovery closed")}</span>
         </div>
       </div>
 
@@ -830,7 +832,7 @@ function Opportunity({ preview, alreadyOffered = false, onViewDossier, onOffer }
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={onViewDossier}>
             <FileText size={14} aria-hidden="true" />
-            <span>{isVi ? "Xem hồ sơ nhóm" : "Team dossier"}</span>
+            <span>{isVi ? "Xem hồ sơ dự án" : "View project dossier"}</span>
           </Button>
           {alreadyOffered ? (
             <Button size="sm" variant="secondary" disabled className="gap-1.5">
@@ -856,6 +858,7 @@ export function MentorshipList({
   showEmpty = true,
   currentProjectId,
   variant,
+  initialConversationRequestId,
 }: {
   items: MentorshipItem[];
   onOpen?: (id: string) => void;
@@ -864,11 +867,21 @@ export function MentorshipList({
   showEmpty?: boolean;
   currentProjectId?: string;
   variant?: "active" | "pending" | "history";
+  initialConversationRequestId?: string;
 }) {
   const { t, language } = useI18n(), refresh = useSupportRefresh();
   const isVi = language === "vi";
   const userId = useAuthStore(s => s.user?.id);
-  const [action, setAction] = useState<{ item: MentorshipItem; kind: "accept" | "decline" | "cancel" | "end" | "request-info"; open: boolean }>(), [note, setNote] = useState(""), [preview, setPreview] = useState<MentorshipItem>();
+  const [action, setAction] = useState<{ item: MentorshipItem; kind: "accept" | "decline" | "cancel" | "end" | "request-info"; open: boolean }>(), [note, setNote] = useState(""), [preview, setPreviewState] = useState<MentorshipItem>();
+  const [previewTab, setPreviewTab] = useState<"overview" | "conversation">("overview");
+  const setPreview = (item?: MentorshipItem) => { setPreviewTab("overview"); setPreviewState(item); };
+  const openConversation = (item: import("@trend/shared-types").MentorshipRequest) => { setPreviewTab("conversation"); setPreviewState(item); };
+  const openedDeepLink = useRef<string>();
+  useEffect(() => {
+    const binding = `${userId}:${initialConversationRequestId}`;
+    const item = initialConversationRequestId ? items.find(candidate => candidate.kind === "REQUEST" && candidate.id === initialConversationRequestId) : undefined;
+    if (item?.kind === "REQUEST" && mentorshipViewer(item, userId) !== "TEAM" && openedDeepLink.current !== binding) { openedDeepLink.current = binding; openConversation(item); }
+  }, [initialConversationRequestId, items, userId]);
   const [withdrawItem, setWithdrawItem] = useState<import("@trend/shared-types").MentorshipRequest | null>(null);
   const responseLock = useRef(false);
 
@@ -970,6 +983,7 @@ export function MentorshipList({
             <PendingInvitationCard
               item={item}
               onView={req => setPreview(req)}
+              onConversation={openConversation}
               onWithdraw={req => setWithdrawItem(req)}
             />
           </li>
@@ -1064,6 +1078,7 @@ export function MentorshipList({
           <div className="flex flex-wrap items-center gap-1.5 shrink-0 sm:pl-2">
             {item.kind === "REQUEST" ? (
               <>
+                <InvitationConversationShortcut item={item} onOpen={() => openConversation(item)} />
                 <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setPreview(item)}>
                   {isIncomingProposal
                     ? (isVi ? "Xem đề nghị" : "View proposal")
@@ -1129,152 +1144,25 @@ export function MentorshipList({
         </li>
       );
     }
-    if (item.kind === "REQUEST" && item.dossier?.presentation === "BRIEF") return <li key={item.id} className="space-y-3 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold">{item.mentorUser._id === userId ? item.project?.title : item.mentorUser.fullName}</h3><p className="mt-1 text-xs text-muted-foreground">{item.mentorUser._id !== userId && `${item.project?.title} · `}{item.dossier.project.researchField}</p><p className="mt-1 text-xs text-muted-foreground">{item.requestedBy.fullName} · {new Date(item.createdAt).toLocaleDateString()}</p></div><Badge variant="secondary">{t(item.status)}</Badge></div>
-      <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => { response.reset(); setPreview(item); }}>{t(mentorshipViewer(item, userId) === "SENDER" ? "supervisor.viewSent" : "supervisor.viewInvitation")}</Button>{item.actions.cancel && <Button size="sm" variant="ghost" onClick={() => choose(item, "cancel")}>{t("Cancel request")}</Button>}{item.actions.openProject && <Button size="sm" variant="outline" asChild><Link to={item.mentorUser._id === userId ? mentorWorkspaceDestination(`/academic-support/projects/${encodeURIComponent(item.projectId)}`) : `/projects/${encodeURIComponent(item.projectId)}?tab=support`}>{t("Open project")}</Link></Button>}</div>
-    </li>;
     const incomingForLecturer = item.kind === "REQUEST" && item.status === "PENDING" && item.direction === "PROJECT_TO_LECTURER" && item.mentorUser._id === userId;
     if (incomingForLecturer) {
-      const rep = item.dossier?.team.representative;
-      const teamSize = item.dossier?.team.teamMemberCount ?? item.project?.teamMemberCount ?? 1;
-      const fieldText = item.dossier?.project.researchField || item.dossier?.project.researchAreas?.[0] || item.project?.researchField || item.project?.researchAreas?.[0];
-      const supportList = item.dossier?.expectations.supportAreas ?? [];
-      const createdDate = item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN") : undefined;
       return (
-        <li key={`${item.kind}-${item.id}`} className="space-y-4 p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Lecturer Dashboard / Supervision Requests · {t(mentorRoleLabelKeys[item.mentorRole ?? "UNASSIGNED"])}
-              </p>
-              <p className="mt-0.5 text-sm font-semibold text-foreground">Yêu cầu hướng dẫn mới</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                Pending
-              </span>
-              {item.kind === "REQUEST" && item.status === "PENDING" && Date.now() - new Date(item.createdAt).getTime() >= 14 * 86400000 && <p className="text-xs text-muted-foreground">{t("supervisor.unanswered")}</p>}
-              {item.expiresAt && <span className="text-xs text-muted-foreground">{t("Expires")}: {new Date(item.expiresAt).toLocaleDateString("vi-VN")}</span>}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-1">
-            <h3 className="text-base font-semibold leading-snug text-foreground">{item.project?.title ?? t("Research project")}</h3>
-            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-              <span>Nhóm nghiên cứu ({teamSize} thành viên · {item.requestedBy.fullName})</span>
-              {rep?.affiliationVerified && <BadgeCheck size={13} className="text-emerald-600 shrink-0" aria-hidden="true" />}
-              {fieldText && <span>· {fieldText}</span>}
-              {createdDate && <span>· Gửi {createdDate}</span>}
-            </p>
-          </div>
-
-          {item.reviewRequired && <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">Lời mời cũ đang cần chủ dự án rà soát vị trí. Bạn chưa thể nhận cho đến khi bước này hoàn tất.</p>}
-
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-foreground">Thông tin giảng viên được xem</p>
-              <Button variant="outline" size="sm" onClick={() => setPreview(item)}>{t("Review Invitation Dossier")}</Button>
-            </div>
-
-            <div className="space-y-2.5 rounded-xl border border-border/70 bg-background p-3.5">
-              <div className="flex items-start gap-2.5">
-                <FileText size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-xs font-semibold text-foreground">Research Abstract</p>
-                  <p className="line-clamp-3 whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground">
-                    {item.dossier?.project.abstract || item.project?.summary || t("The team has not shared a research abstract yet.")}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 border-t border-border/50 pt-2.5">
-                <Users size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-xs font-semibold text-foreground">Research Team</p>
-                  <p className="text-xs leading-5 text-muted-foreground">
-                    {rep && !rep.redacted
-                      ? `Đại diện: ${rep.fullName}${[rep.institutionName, rep.programName, rep.academicYearLabel].filter(Boolean).length ? ` (${[rep.institutionName, rep.programName, rep.academicYearLabel].filter(Boolean).join(" · ")})` : ""} · Quy mô ${teamSize} thành viên`
-                      : `${t("Requested by")}: ${item.requestedBy.fullName}${item.requestedBy.institutionName ? ` · ${item.requestedBy.institutionName}` : ""} · Quy mô ${teamSize} thành viên`}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 border-t border-border/50 pt-2.5">
-                <Target size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <div className="min-w-0 space-y-1.5">
-                  <p className="text-xs font-semibold text-foreground">Expected Support</p>
-                  {supportList.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {supportList.map(area => (
-                        <span key={area} className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                          {SUPPORT_TYPE_LABELS[area] ?? area}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {item.message && (
-                    <div className="text-xs leading-5 text-muted-foreground">
-                      <span className="font-medium text-foreground/80">{t("Guidance requested")}: </span>
-                      <span className="line-clamp-2">{item.message}</span>
-                    </div>
-                  )}
-                  {Boolean(item.attachments?.length) && (
-                    <p className="text-[11px] text-muted-foreground">{item.attachments!.length} tệp đính kèm trong hồ sơ</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {item.infoRequest && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs space-y-1">
-              <p className="font-semibold text-amber-800 dark:text-amber-300">
-                Đã gửi yêu cầu bổ sung thông tin ({new Date(item.infoRequest.requestedAt).toLocaleDateString("vi-VN")})
-              </p>
-              <p className="whitespace-pre-wrap text-foreground/90">{item.infoRequest.message}</p>
-            </div>
-          )}
-
-          <div className="space-y-2.5 pt-1 border-t border-border/60">
-            <p className="text-xs font-semibold text-foreground">Quyết định của giảng viên</p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {item.actions.accept && (
-                <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.03] p-3.5 text-center">
-                  <div className="flex flex-col items-center gap-1.5">
-                    <CheckCircle2 size={20} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                    <Button size="sm" onClick={() => choose(item, "accept")}>{t("Accept")}</Button>
-                  </div>
-                  <p className="text-xs leading-4 text-muted-foreground">Trở thành Supervisor và truy cập theo quyền được cấp</p>
-                </div>
-              )}
-              {item.actions.decline && (
-                <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.02] p-3.5 text-center">
-                  <div className="flex flex-col items-center gap-1.5">
-                    <XCircle size={20} className="text-rose-600 dark:text-rose-400" aria-hidden="true" />
-                    <Button variant="outline" size="sm" onClick={() => choose(item, "decline")}>{t("Decline")}</Button>
-                  </div>
-                  <p className="text-xs leading-4 text-muted-foreground">Từ chối hướng dẫn và có thể gửi lời nhắn</p>
-                </div>
-              )}
-            </div>
-
-            {(item.actions.requestInfo ?? item.actions.decline) && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 p-3.5">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-xs font-semibold text-foreground">Yêu cầu bổ sung thông tin (Request More Info)</p>
-                  <p className="text-xs leading-5 text-muted-foreground">
-                    Giảng viên có thể yêu cầu sinh viên làm rõ Abstract, phương pháp hoặc phạm vi đề tài trước khi quyết định.
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => choose(item, "request-info")}>
-                  Request More Info
-                </Button>
-              </div>
-            )}
-          </div>
-        </li>
+        <MentorIncomingInvitationCard
+          key={`${item.kind}-${item.id}`}
+          item={item}
+          onConversation={openConversation}
+          onOpen={selected => {
+            response.reset();
+            setPreview(selected);
+          }}
+        />
       );
     }
+    if (item.kind === "REQUEST" && item.dossier?.presentation === "BRIEF") return <li key={item.id} className="space-y-3 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold">{item.mentorUser._id === userId ? item.project?.title : item.mentorUser.fullName}</h3><p className="mt-1 text-xs text-muted-foreground">{item.mentorUser._id !== userId && `${item.project?.title} · `}{item.dossier.project.researchField}</p><p className="mt-1 text-xs text-muted-foreground">{item.requestedBy.fullName} · {new Date(item.createdAt).toLocaleDateString()}</p></div><Badge variant="secondary">{t(item.status)}</Badge></div>
+      <InvitationConversationShortcut item={item} onOpen={() => openConversation(item)} />
+      <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => { response.reset(); setPreview(item); }}>{t(mentorshipViewer(item, userId) === "SENDER" ? "supervisor.viewSent" : "supervisor.viewInvitation")}</Button>{item.actions.cancel && <Button size="sm" variant="ghost" onClick={() => choose(item, "cancel")}>{t("Cancel request")}</Button>}{item.actions.openProject && <Button size="sm" variant="outline" asChild><Link to={item.mentorUser._id === userId ? mentorWorkspaceDestination(`/academic-support/projects/${encodeURIComponent(item.projectId)}`) : `/projects/${encodeURIComponent(item.projectId)}?tab=support`}>{t("Open project")}</Link></Button>}</div>
+    </li>;
 
     const tone = mentorshipStatusTone(item);
     const statusText = t(item.kind === "RELATIONSHIP" ? (item.status === "ACTIVE" ? "Mentorship active" : "Mentorship ended") : item.status);
@@ -1492,7 +1380,7 @@ export function MentorshipList({
       </>}
       <label className="space-y-1.5 text-sm"><span>{action?.kind === "request-info" ? "Nội dung cần sinh viên làm rõ (ít nhất 5 ký tự) *" : t("Optional note")}</span><textarea aria-label={t("Note")} className="min-h-20 w-full rounded-md border bg-background p-3 text-sm" value={note} maxLength={1000} disabled={response.isPending} placeholder={action?.kind === "request-info" ? "Ví dụ: Nhờ nhóm làm rõ thêm Research Abstract, cỡ mẫu hoặc phương pháp đánh giá..." : undefined} onChange={e => setNote(e.target.value)} /></label>{response.error && <p role="alert" className="text-sm text-destructive">{t(mentorshipError(response.error))}</p>}<Button disabled={response.isPending || !canConfirm} onClick={confirm}>{t("Confirm")}</Button>
     </DialogContent></Dialog>
-    {preview?.kind === "REQUEST" && <MentorshipInvitationViewer projectId={preview.projectId} requestId={preview.id} currentProjectId={currentProjectId} onClose={() => setPreview(undefined)} />}
+    {preview?.kind === "REQUEST" && <MentorshipInvitationViewer projectId={preview.projectId} requestId={preview.id} initialTab={previewTab} currentProjectId={currentProjectId} onClose={() => setPreview(undefined)} />}
     <WithdrawInvitationDialog
       item={withdrawItem}
       open={Boolean(withdrawItem)}
@@ -1508,6 +1396,12 @@ function MentorSearch({
   disabled,
   canInvite,
   pendingSuggestedMentorIds,
+  shortlistCandidates = [],
+  shortlistBusy = false,
+  onToggleShortlist,
+  onRemoveShortlistCandidate,
+  onInviteShortlistCandidate,
+  onOpenShortlist,
   onSuggestionSubmitted,
   onOpenSettings,
   onOpenDossier,
@@ -1516,10 +1410,21 @@ function MentorSearch({
   disabled: boolean;
   canInvite: boolean;
   pendingSuggestedMentorIds?: Set<string>;
+  shortlistCandidates?: MentorPlanCandidate[];
+  shortlistBusy?: boolean;
+  onToggleShortlist?: (mentor: AvailableMentor) => void;
+  onRemoveShortlistCandidate?: (candidate: MentorPlanCandidate) => void;
+  onInviteShortlistCandidate?: (candidate: MentorPlanCandidate) => void;
+  onOpenShortlist?: () => void;
   onSuggestionSubmitted?: (lecturerName: string) => void;
   onOpenSettings?: () => void;
   onOpenDossier?: () => void;
 }) {
+  const shortlistedMentorIds = useMemo(
+    () => new Set(shortlistCandidates.map(c => c.mentorUserId)),
+    [shortlistCandidates],
+  );
+  const shortlistFull = shortlistCandidates.length >= 4;
   const { t, language } = useI18n(), isVi = language === "vi", [filters, setFilters] = useState<AcademicSearch>(DEFAULT_MENTOR_FILTERS), deferred = useDebouncedValue(filters, 300), [page, setPage] = useState(1), [selected, setSelected] = useState<AvailableMentor>();
   const [inviteDraftMessage, setInviteDraftMessage] = useState<string | undefined>();
   const [pageSize, setPageSize] = useState(6);
@@ -1541,7 +1446,7 @@ function MentorSearch({
   }, [project.id, userId]);
   const preferences = settings.data ?? project;
   const terms = useMemo(() => [...new Set([...preferences.researchAreas, ...preferences.expertise])], [preferences.researchAreas, preferences.expertise]);
-  const search = useQuery({ queryKey: ["academic-support", userId, "mentor-search", project.id, deferred, page, pageSize], queryFn: () => academicSupportApi.mentors(project.id, { ...deferred, page, pageSize }), placeholderData: keepPreviousData });
+  const search = useQuery({ queryKey: ["academic-support", userId, "mentor-search", project.id, deferred, page, pageSize], queryFn: () => academicSupportApi.mentors(project.id, { ...deferred, page, pageSize }), placeholderData: keepPreviousData, staleTime: 0, refetchOnWindowFocus: true });
   const lastPage = Math.max(1, search.data?.meta.totalPages ?? 1);
   const correctingPage = search.data?.meta.page === page && page > lastPage;
   useEffect(() => { if (correctingPage) setPage(lastPage); }, [correctingPage, lastPage]);
@@ -1750,7 +1655,11 @@ function MentorSearch({
               isAlreadySuggested={Boolean(pendingSuggestedMentorIds?.has(mentor._id))}
               isCompared={comparedMentors.some(c => c._id === mentor._id)}
               compareDisabled={comparedMentors.length >= 3}
+              isShortlisted={shortlistedMentorIds.has(mentor._id)}
+              shortlistFull={shortlistFull}
+              shortlistBusy={shortlistBusy}
               onToggleCompare={toggleCompareMentor}
+              onToggleShortlist={onToggleShortlist}
               onViewEvidence={setEvidenceMentor}
               onInviteOrSuggest={m => openInviteWithDraft(m)}
               onOpenExistingRequest={setExistingRequestId}
@@ -1795,8 +1704,8 @@ function MentorSearch({
         />
       </div>
 
-      {/* Sticky Right Context Rail: Group Research Needs Compass */}
-      <aside className="mentor-discovery-rail" aria-label={isVi ? "La bàn nhu cầu nghiên cứu" : "Research needs context"}>
+      {/* Sticky Right Context Rail: Group Research Needs Compass + Saved Shortlist */}
+      <aside className="mentor-discovery-rail space-y-4" aria-label={isVi ? "La bàn nhu cầu nghiên cứu" : "Research needs context"}>
         <ResearchNeedsPanel
           projectId={project.id}
           canManage={canInvite}
@@ -1810,6 +1719,104 @@ function MentorSearch({
             setEvidenceMentor(undefined);
           }}
         />
+        {canInvite && shortlistCandidates.length > 0 && (
+          <section
+            aria-label={isVi ? "Giảng viên đã lưu" : "Saved lecturers"}
+            className="rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-xs space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Bookmark className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <h4 className="text-sm font-semibold text-foreground truncate">
+                  {isVi ? "Giảng viên đã lưu" : "Saved lecturers"}
+                </h4>
+                <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                  {shortlistCandidates.length}/4
+                </span>
+              </div>
+              {onOpenShortlist && (
+                <button
+                  type="button"
+                  onClick={onOpenShortlist}
+                  className="text-xs font-medium text-primary hover:underline shrink-0"
+                >
+                  {isVi ? "Quản lý" : "Manage"}
+                </button>
+              )}
+            </div>
+            <p className="text-[11.5px] leading-4 text-muted-foreground">
+              {isVi
+                ? "Danh sách riêng để nhóm cân nhắc trước khi gửi lời mời. Giảng viên chưa nhận thông báo."
+                : "Private list for reviewing candidates before inviting. Lecturers are not notified."}
+            </p>
+            <ul className="divide-y divide-border/70">
+              {shortlistCandidates.map(candidate => {
+                const statusText = candidate.status === "READY"
+                  ? (isVi ? "Có thể mời" : "Ready to invite")
+                  : candidate.status === "INELIGIBLE"
+                    ? (isVi ? "Tạm ngừng / đủ chỉ tiêu" : "Currently unavailable")
+                    : candidate.status === "PENDING"
+                      ? (isVi ? "Đang chờ phản hồi" : "Awaiting response")
+                      : candidate.status === "ACCEPTED"
+                        ? (isVi ? "Đã chấp nhận" : "Accepted")
+                        : (isVi ? "Đang cân nhắc" : "Considering");
+                return (
+                  <li key={candidate.id} className="flex items-start justify-between gap-2 py-2.5 first:pt-1 last:pb-0">
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        to={`/academics/${encodeURIComponent(candidate.mentorUserId)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block truncate text-[13px] font-medium text-foreground hover:text-primary hover:underline"
+                        title={candidate.fullName}
+                      >
+                        {candidate.fullName}
+                      </Link>
+                      <span
+                        className={`block text-[11px] mt-0.5 ${
+                          candidate.status === "READY"
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : candidate.status === "INELIGIBLE"
+                              ? "text-amber-700 dark:text-amber-400"
+                              : "text-muted-foreground"
+                        }`}
+                      >
+                        {statusText}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {candidate.canSend && !disabled && onInviteShortlistCandidate && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={shortlistBusy}
+                          onClick={() => onInviteShortlistCandidate(candidate)}
+                        >
+                          {isVi ? "Mời" : "Invite"}
+                        </Button>
+                      )}
+                      {onRemoveShortlistCandidate && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                          disabled={shortlistBusy}
+                          aria-label={`${isVi ? "Bỏ lưu" : "Unsave"} ${candidate.fullName}`}
+                          onClick={() => onRemoveShortlistCandidate(candidate)}
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </aside>
     </div>
 
@@ -1818,6 +1825,10 @@ function MentorSearch({
         projectId={project.id}
         mentor={evidenceMentor}
         canInvite={canInvite && !disabled && !editingPreferences}
+        isShortlisted={shortlistedMentorIds.has(evidenceMentor._id)}
+        shortlistFull={shortlistFull}
+        shortlistBusy={shortlistBusy}
+        onToggleShortlist={canInvite ? onToggleShortlist : undefined}
         onInvite={(m, draft) => openInviteWithDraft(m, draft)}
         onClose={() => setEvidenceMentor(undefined)}
       />
@@ -1849,6 +1860,7 @@ function resolveSupportPanelTab(value: string | null): SupportPanelTab {
 
 export function MentorProjectPanel({ projectId }: { projectId: string }) {
   const userId = useAuthStore(s => s.user?.id), { t, language } = useI18n();
+  const queryClient = useQueryClient();
   const isVi = language === "vi";
   const [params, setParams] = useSearchParams();
   const initialView = params.get("view");
@@ -1866,10 +1878,10 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
   const [planned, setPlanned] = useState<{ candidate: MentorPlanCandidate; version: number }>();
   const [openInitialInvite, setOpenInitialInvite] = useState(true);
   const initialMentorId = params.get("inviteMentor");
-  const initialMentor = useQuery({ queryKey: ["academic-profile", userId, "invitation-recipient", initialMentorId], queryFn: () => academicProfileApi.publicProfile(initialMentorId!), enabled: Boolean(initialMentorId && openInitialInvite), retry: false });
+  const initialMentor = useQuery({ queryKey: ["academic-profile", userId, "invitation-recipient", initialMentorId], queryFn: () => academicProfileApi.publicProfile(initialMentorId!), enabled: Boolean(initialMentorId && openInitialInvite), retry: false, staleTime: 0, refetchOnWindowFocus: true });
   const [recentSuggestionNotice, setRecentSuggestionNotice] = useState<string | null>(null);
   const workspace = useQuery({ queryKey: ["academic-support", userId, "workspace", projectId], queryFn: () => academicSupportApi.workspace(projectId) });
-  const list = useQuery({ queryKey: ["academic-support", userId, "project", projectId, 1], queryFn: () => academicSupportApi.list(projectId, { page: 1, pageSize: 30 }) });
+  const list = useQuery({ queryKey: ["academic-support", userId, "project", projectId, 1], queryFn: () => academicSupportApi.list(projectId, { page: 1, pageSize: 30 }), staleTime: 0, refetchOnWindowFocus: true });
   const historyList = useQuery({
     queryKey: ["academic-support", userId, "project-history", projectId, historyPage],
     queryFn: () => academicSupportApi.list(projectId, { page: historyPage, view: "history" }),
@@ -1881,12 +1893,62 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
     queryFn: () => mentorshipApplicationsApi.list(projectId, 1),
     enabled: Boolean(userId && workspace.data?.canManage),
     retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const pendingSuggestionsQuery = useQuery({
     queryKey: ["academic-support", userId, "pending-suggestions-lookup", projectId],
     queryFn: () => academicSupportApi.suggestions?.(projectId, 1, "pending") ?? Promise.resolve({ items: [], meta: { page: 1, pageSize: 30, total: 0, totalPages: 0 } }),
     enabled: Boolean(userId && workspace.data?.accessRole === "TEAM" && workspace.data?.canProvideFeedback && academicSupportApi.suggestions),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
+  const shortlistQuery = useQuery({
+    queryKey: ["academic-support", userId, "mentor-plan", projectId],
+    queryFn: async () => (await academicSupportApi.plan(projectId)) ?? null,
+    enabled: Boolean(userId && workspace.data?.canManage && academicSupportApi.plan),
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const shortlistCandidates = shortlistQuery.data?.candidates ?? [];
+  const shortlistVersion = shortlistQuery.data?.version ?? 0;
+  const shortlistMutation = useMutation({
+    mutationFn: async (input: { mode: "add"; mentor: AvailableMentor } | { mode: "remove"; candidateId: string; fullName: string }) => {
+      const latestPlan = shortlistQuery.data ?? (await academicSupportApi.plan(projectId));
+      if (input.mode === "add") {
+        await academicSupportApi.changePlan(projectId, { action: "add", expectedVersion: latestPlan.version, mentorUserId: input.mentor._id });
+        return { mode: "add" as const, name: input.mentor.fullName };
+      }
+      await academicSupportApi.changePlan(projectId, { action: "remove", expectedVersion: latestPlan.version, candidateId: input.candidateId });
+      return { mode: "remove" as const, name: input.fullName };
+    },
+    onSuccess: result => {
+      void queryClient.invalidateQueries({ queryKey: ["academic-support"] });
+      toast.success(
+        result.mode === "add"
+          ? (isVi ? `Đã lưu ${result.name} vào danh sách cân nhắc (chưa gửi lời mời)` : `Saved ${result.name} to shortlist (no invitation sent)`)
+          : (isVi ? `Đã bỏ ${result.name} khỏi danh sách cân nhắc` : `Removed ${result.name} from shortlist`),
+      );
+    },
+    onError: error => {
+      void queryClient.invalidateQueries({ queryKey: ["academic-support"] });
+      toast.error(t(mentorshipError(error)));
+    },
+  });
+  const handleToggleShortlist = (mentor: AvailableMentor) => {
+    if (shortlistMutation.isPending) return;
+    const existing = shortlistCandidates.find(c => c.mentorUserId === mentor._id);
+    if (existing) {
+      shortlistMutation.mutate({ mode: "remove", candidateId: existing.id, fullName: existing.fullName });
+    } else {
+      shortlistMutation.mutate({ mode: "add", mentor });
+    }
+  };
+  const handleRemoveShortlistCandidate = (candidate: MentorPlanCandidate) => {
+    if (shortlistMutation.isPending) return;
+    shortlistMutation.mutate({ mode: "remove", candidateId: candidate.id, fullName: candidate.fullName });
+  };
   const pendingSuggestedMentorIds = useMemo(
     () => new Set((pendingSuggestionsQuery.data?.items ?? []).map(item => item.mentorUser._id)),
     [pendingSuggestionsQuery.data?.items],
@@ -1971,6 +2033,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
   const visibleTabs: SupportPanelTab[] = canFind ? ["find", "requests", "mentors"] : ["mentors", "requests"];
 
   return <TooltipProvider delayDuration={200}><section className="mentor-workspace space-y-4" data-no-i18n>
+    {params.get("invitationTab") === "conversation" && params.get("requestId") && <MentorshipInvitationViewer projectId={projectId} requestId={params.get("requestId")!} initialTab="conversation" currentProjectId={projectId} onClose={() => setParams(current => { const next = new URLSearchParams(current); next.delete("requestId"); next.delete("invitationTab"); return next; }, { replace: true })} />}
     {workspace.isError && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive flex flex-wrap items-center justify-between gap-2"><p>{t("Academic Support is available to the project team and active verified mentors.")}</p><Button variant="outline" size="sm" onClick={() => void workspace.refetch()}>{t("Try again")}</Button></div>}
 
     {/* Clean Editorial Header & Integrated Underline Tab Navigation */}
@@ -2011,8 +2074,11 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               className="mentor-header-action-ghost"
               onClick={() => setShowPlan(true)}
             >
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("Recruitment Plan")}</span>
+              {shortlistCandidates.length > 0 && (
+                <span className="mentor-tab-count">{shortlistCandidates.length}</span>
+              )}
             </Button>
           )}
         </div>
@@ -2107,7 +2173,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
       )
     )}
     {suggestedMentor && <SupervisorInvitationForm project={data.project} mentor={suggestedMentor} onClose={() => setSuggestedMentor(undefined)} />}
-    {planned && <ConsentComposer project={data.project} mentor={{ _id: planned.candidate.mentorUserId, fullName: planned.candidate.fullName }} planned={planned} onClose={() => setPlanned(undefined)} />}
+    {planned && <SupervisorInvitationForm project={data.project} mentor={{ _id: planned.candidate.mentorUserId, fullName: planned.candidate.fullName }} planned={planned} onClose={() => setPlanned(undefined)} />}
     {selectedApplicant && (
       <ConsentComposer
         project={data.project}
@@ -2152,6 +2218,12 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
           canInvite={data.canManage}
           disabled={unavailable || capacityFull}
           pendingSuggestedMentorIds={pendingSuggestedMentorIds}
+          shortlistCandidates={shortlistCandidates}
+          shortlistBusy={shortlistMutation.isPending}
+          onToggleShortlist={data.canManage ? handleToggleShortlist : undefined}
+          onRemoveShortlistCandidate={data.canManage ? handleRemoveShortlistCandidate : undefined}
+          onInviteShortlistCandidate={data.canManage ? candidate => setPlanned({ candidate, version: shortlistVersion }) : undefined}
+          onOpenShortlist={data.canManage ? () => setShowPlan(true) : undefined}
           onSuggestionSubmitted={name => setRecentSuggestionNotice(name)}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenDossier={data.canManage ? () => setDossierOpen(true) : undefined}
@@ -2510,20 +2582,9 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
         </DialogHeader>
         <div className="space-y-4">
           {data.canManage && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/25 px-3.5 py-2.5 text-xs">
-              <span className="text-muted-foreground">
-                {isVi ? "Kiểm tra chính xác nội dung giảng viên sẽ nhìn thấy về nhóm." : "Preview exactly what eligible lecturers will see about your team."}
-              </span>
-              <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-xs shrink-0" onClick={() => setDossierOpen(true)}>
-                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isVi ? "Xem hồ sơ nhóm" : "Preview team dossier"}</span>
-              </Button>
-            </div>
-          )}
-          {data.canManage && (
             <MentorDiscoverySettings projectId={projectId} startEditing onDone={() => setSettingsOpen(false)} />
           )}
-          {data.accessRole === "TEAM" && (
+          {data.accessRole === "TEAM" && !data.canManage && (
             <MemberProfileConsentCard projectId={projectId} />
           )}
         </div>

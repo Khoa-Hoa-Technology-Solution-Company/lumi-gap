@@ -139,6 +139,8 @@ export function OwnerMentorSuggestionsInbox({
     queryKey: ["academic-support", userId, "suggestions-inbox", projectId, scope, page],
     queryFn: () => academicSupportApi.suggestions(projectId, page, scope as MentorSuggestionScope),
     enabled: Boolean(userId && projectId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const dismiss = useMutation({

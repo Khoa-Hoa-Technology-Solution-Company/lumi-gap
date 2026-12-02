@@ -7,6 +7,8 @@ export interface MentorshipApplicationInput {
 export interface LecturerMatchEvidence {
   method: "STRUCTURED_TERMS_V1" | "HYBRID_EVIDENCE_V2";
   profileVisible: boolean;
+  /** Fresh, authorized profile declarations, including expertise outside matching terms. */
+  profile?: Pick<import("./project.js").AvailableMentor, "expertiseAreas" | "researchSpecializations" | "researchInterests" | "researchMethods" | "skills" | "researchKeywords" | "supportTypes" | "expectedFrequency" | "expectedDuration" | "communicationMode">;
   verifiedLecturer: boolean;
   topics: Array<{ term: string; source: import("./mentor-recommendation.js").MentorEvidenceSourceKind }>;
   methodologies: string[];

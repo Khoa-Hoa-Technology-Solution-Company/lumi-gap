@@ -150,13 +150,15 @@ describe("VerifyEmailPage security, states, and recovery workflows", () => {
     expect(host.querySelector('a[href="/login"]')).not.toBeNull();
     expect(host.textContent).not.toContain("Email verified successfully");
   });
-  it("keeps the legacy re-verification completion screen reachable despite a historical timestamp", async () => {
+  it("keeps the legacy re-verification completion screen reachable despite a historical timestamp without showing new-account onboarding steps", async () => {
     const legacy = { ...unverifiedUser, emailVerifiedAt: new Date().toISOString(), requiresEmailReverification: true };
     useAuthStore.getState().setAuth({ user: legacy, tokens });
     mocks.me.mockResolvedValue({ user: legacy });
     await mount("/verify-email");
-    expect(host.textContent).toContain("Check your inbox to verify your email");
+    expect(host.textContent).toContain("Confirm mailbox ownership");
+    expect(host.textContent).not.toContain("Create account");
     expect(host.textContent).not.toContain("Onboarding Page");
+    expect(host.querySelector('a[href="/home"]')).not.toBeNull();
   });
   it("does NOT auto-consume ?token on mount (anti-scanner), sets no-referrer, and verifies only on explicit click", async () => {
     const replaceSpy = vi.spyOn(window.history, "replaceState");

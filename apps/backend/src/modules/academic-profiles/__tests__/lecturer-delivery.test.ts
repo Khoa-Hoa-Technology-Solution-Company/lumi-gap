@@ -36,7 +36,7 @@ it.each(["LECTURER_VERIFICATION_SUBMITTED", "LECTURER_VERIFICATION_SUPPLEMENTED"
   const content = buildLecturerVerificationMail(event, id, "Lecturer", "vi", "https://lumigap.example", { institutionName: "Fixture University", position: "Lecturer", applicantMessage: "Cần quyết định bổ nhiệm hiện tại", revision: 2 });
   expect(content.text).toContain(`/settings/verification/lecturer?requestId=${id}`); expect(content.text).not.toContain("storageKey"); expect(content.subject).toBeTruthy();
   expect(content.text).toContain("Fixture University");
-  if (["LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REJECTED"].includes(event)) expect(content.text).toContain("Cần quyết định bổ nhiệm hiện tại");
+  if (["LECTURER_VERIFICATION_APPROVED", "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REJECTED"].includes(event)) expect(content.text).toContain("Cần quyết định bổ nhiệm hiện tại");
   else expect(content.text).not.toContain("Cần quyết định bổ nhiệm hiện tại");
   if (event === "LECTURER_VERIFICATION_SUPPLEMENTED") expect(content.text).toContain("Phiên bản hồ sơ: 2");
   expect(content.text).not.toContain("email preferences");

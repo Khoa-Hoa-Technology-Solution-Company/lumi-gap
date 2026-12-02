@@ -23,7 +23,8 @@ export type CreditAction =
   | "paper_upload_reward"
   | "paper_review_system_key"
   | "paper_review_personal_key"
-  | "paper_format_check";
+  | "paper_format_check"
+  | "mentor_assessment";
 
 export interface CreditTransaction {
   id: string;

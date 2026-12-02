@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { normalizeResearchTerm } from "@trend/shared-types";
+import { researchContextText, normalizeResearchTerm } from "@trend/shared-types";
 import { researchClassificationSchema } from "../taxonomy/research-classification.schema.js";
 import { databaseIdSchema } from "../../common/validation/database-id.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
@@ -19,7 +19,7 @@ export const createProjectSchema = z.object({
   researchClassification: researchClassificationSchema.optional(),
   title: z.string().trim().min(1).max(100),
   keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
-  description: z.string().trim().max(5000).optional(),
+  description: z.string().trim().max(5000).refine(value => !value || Boolean(researchContextText(value)), "Describe the research idea instead of copying form instructions").optional(),
   researchField: z.string().trim().min(1).max(120).optional(),
   status: projectStatusSchema.exclude(["ARCHIVED"]).optional(),
   visibility: projectVisibilitySchema.optional(),
@@ -34,7 +34,7 @@ export const createProjectSchema = z.object({
 export const updateProjectSchema = z.object({
   researchClassification: researchClassificationSchema.optional(),
   title: z.string().trim().min(1).max(100).optional(),
-  description: z.string().trim().max(5000).optional(),
+  description: z.string().trim().max(5000).refine(value => !value || Boolean(researchContextText(value)), "Describe the research idea instead of copying form instructions").optional(),
   researchField: z.string().trim().min(1).max(120).optional(),
   status: projectStatusSchema.optional(),
   visibility: projectVisibilitySchema.optional(),

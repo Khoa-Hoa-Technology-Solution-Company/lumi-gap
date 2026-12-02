@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { getNotificationDestination } from "./notification-destination";
 
+it("opens private invitation messages at the exact request's conversation tab", () => {
+  expect(getNotificationDestination({ type: "MENTORSHIP_INFO_REQUESTED", targetKind: "project", targetId: "project/one", mentorshipRequestId: "request/one" }, false)).toBe("/academic-support?view=incoming&invitationProjectId=project%2Fone&requestId=request%2Fone&invitationTab=conversation");
+});
+
 it("opens the exact guidance thread and mentor across both role interfaces", () => {
   const href = getNotificationDestination({ type: "MENTOR_GUIDANCE_UPDATED", targetKind: "project", targetId: "project/a", mentorAccessId: "access/b", mentorFeedbackId: "feedback/c" }, false)!;
   const url = new URL(href, "http://localhost");
@@ -74,6 +78,7 @@ describe("getNotificationDestination", () => {
 
   it("sends project invitees to the explicit inbox instead of opening a recent project", () => {
     expect(getNotificationDestination({ type: "project_invitation", targetKind: "project", targetId: "project-1" }, false)).toBe("/projects?view=invitations");
+    expect(getNotificationDestination({ type: "project_invitation_email_verification", targetKind: null, targetId: null }, false)).toBe("/verify-email?returnTo=%2Fprojects%3Fview%3Dinvitations");
   });
 
   it("sends reviewers to the review center instead of a project they are not in", () => {

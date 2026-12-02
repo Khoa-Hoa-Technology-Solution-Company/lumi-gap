@@ -121,11 +121,13 @@
 .mentor-mobile-sidebar[data-state="open"] { --tw-enter-translate-x: -100%; }
 .mentor-mobile-sidebar[data-state="closed"] { --tw-exit-translate-x: -100%; }
 .mentor-mobile-sidebar-body { height: 100%; min-height: 0; }
-.mentor-shell-content .mentor-embedded-support { width: 100%; max-width: none; margin: 0; padding: 0; }
+.mentor-shell-content .mentor-embedded-support { width: 100%; max-width: 1160px; margin: 0 auto; padding: 0; }
 .mentor-embedded-support .academic-support-layout { display: block; }
-.mentor-embedded-support .academic-support-sidebar { position: static; width: 100%; margin-bottom: 24px; }
-.mentor-embedded-support .academic-support-nav { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; }
-.mentor-embedded-support .academic-support-nav button { width: auto; }
+.mentor-embedded-support .academic-support-sidebar { position: static; width: 100%; margin-bottom: 20px; }
+.mentor-embedded-support .academic-support-nav { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid hsl(var(--border)); }
+.mentor-embedded-support .academic-support-nav > button { width: auto; min-height: 40px; padding: 8px 14px; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; }
+.mentor-embedded-support .academic-support-nav > button:hover { background: transparent; color: hsl(var(--foreground)); }
+.mentor-embedded-support .academic-support-nav > button[aria-current="page"] { background: transparent; border-bottom-color: hsl(var(--primary)); color: hsl(var(--primary)); font-weight: 600; }
 .mentor-embedded-support .academic-support-links { display: none; }
 .mentor-embedded-notifications { min-width: 0; }
 .mentor-embedded-notifications > div { flex-direction: column; }
@@ -153,6 +155,11 @@
   .mentor-shell-toolbar { padding: 10px 16px; gap: 8px; }
   .mentor-workspace-shell .mentor-shell-content { padding: 24px 20px 40px; }
   .mentor-workspace-shell .mentor-global-header { flex-wrap: wrap; gap: 16px; }
+}
+@media (max-width: 760px) {
+  .mentor-embedded-support .academic-support-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .mentor-embedded-support .academic-support-nav::-webkit-scrollbar { display: none; }
+  .mentor-embedded-support .academic-support-nav > button { flex-shrink: 0; white-space: nowrap; }
 }
 @media (max-width: 600px) {
   .mentor-shell-content .mentor-project-page .project-content-tabs { gap: 0; }

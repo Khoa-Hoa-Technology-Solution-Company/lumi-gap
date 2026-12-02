@@ -28,7 +28,7 @@ function mailContext(request: { metadata: Prisma.JsonValue; rejectionReason: str
   const metadata = request.metadata && typeof request.metadata === "object" && !Array.isArray(request.metadata) ? request.metadata : {};
   return {
     institutionName: publicText(metadata.institutionName, 300), position: publicText(metadata.positionTitle ?? metadata.targetValue, 200),
-    applicantMessage: publicText(request.rejectionReason, 1000), revision: request.revision,
+    applicantMessage: publicText(request.rejectionReason ?? metadata.applicantMessage, 1000), revision: request.revision,
   };
 }
 const labels: Record<LecturerDeliveryEvent, [string, string]> = {
@@ -73,14 +73,25 @@ export async function lecturerVerificationNotification(tx: Prisma.TransactionCli
   ]);
   const context = mailContext(evidence);
   const vi = profile?.notificationLocale === "vi";
-  await notificationService.create({ userId: request.userId, title: labels[event][vi ? 1 : 0],
-    message: [messages[event][vi ? 1 : 0], ...(["LECTURER_VERIFICATION_REJECTED", "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REVOKED"].includes(event) && context.applicantMessage ? [context.applicantMessage] : [])].join("\n"),
+  const recipientRow = await notificationService.create({ userId: request.userId, title: labels[event][vi ? 1 : 0],
+    message: [messages[event][vi ? 1 : 0], ...(["LECTURER_VERIFICATION_APPROVED", "LECTURER_VERIFICATION_REJECTED", "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REVOKED"].includes(event) && context.applicantMessage ? [context.applicantMessage] : [])].join("\n"),
     type: event, eventKey: `${event}:${request.id}:${request.userId}`, targetKind: "academic_profile", targetId: request.academicProfileId ?? undefined,
     emailPayload: { event, requestId: request.id, ...context } as Prisma.InputJsonObject, emailStatus: "PENDING",
   }, tx);
   if (["LECTURER_VERIFICATION_SUBMITTED", "LECTURER_VERIFICATION_SUPPLEMENTED"].includes(event)) await notificationService.create({ role: "admin", title: event === "LECTURER_VERIFICATION_SUPPLEMENTED" ? "Supplementary Lecturer evidence awaiting review" : "Lecturer verification awaiting review",
     message: [context.institutionName, context.position, `Revision ${context.revision ?? 1}. Open this request to review its evidence.`].filter(Boolean).join(" · "),
     type: "LECTURER_VERIFICATION_REVIEW_REQUESTED", eventKey: `LECTURER_VERIFICATION_REVIEW_REQUESTED:${request.id}`, emailPayload: { requestId: request.id }, emailStatus: "SKIPPED" }, tx);
+  return recipientRow;
+}
+
+/** Enqueue immediately after commit so lecturer emails send right away; durable outbox recovers if Redis is down. */
+export async function dispatchLecturerVerificationNotification(row: { id: string; legacyMongoId: string | null; userId: string | null } | null | undefined) {
+  if (!row?.userId) return;
+  try {
+    await notificationService.dispatch(row);
+  } catch {
+    logger.warn({ notificationId: row.id }, "Lecturer verification notification persisted; worker will retry dispatch");
+  }
 }
 
 export function buildLecturerVerificationMail(event: LecturerDeliveryEvent, requestId: string, name: string, locale: "en" | "vi", origin: string, context: MailContext = {}) {
@@ -94,7 +105,12 @@ export function buildLecturerVerificationMail(event: LecturerDeliveryEvent, requ
         ? (vi ? "Nộp lại minh chứng cập nhật" : "Submit updated evidence")
         : (vi ? "Xem trạng thái xác minh" : "View verification status");
   const claim = [context.institutionName, context.position].filter(Boolean).join(" · ");
-  const feedback = ["LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REJECTED", "LECTURER_VERIFICATION_REVOKED"].includes(event) && context.applicantMessage;
+  const feedback = ["LECTURER_VERIFICATION_APPROVED", "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REJECTED", "LECTURER_VERIFICATION_REVOKED"].includes(event) && context.applicantMessage;
+  const feedbackLabel = event === "LECTURER_VERIFICATION_APPROVED"
+    ? (vi ? "Lời nhắn từ quản trị viên" : "Message from administrator")
+    : event === "LECTURER_VERIFICATION_MORE_INFO_REQUIRED"
+      ? (vi ? "Nội dung cần bổ sung" : "Requested information")
+      : (vi ? "Lý do" : "Reason");
   const contextRows: Array<{ label: string; value: string }> = [];
   if (context.institutionName) contextRows.push({ label: vi ? "Đơn vị công tác" : "Institution", value: context.institutionName });
   if (context.position) contextRows.push({ label: vi ? "Chức danh" : "Position", value: context.position });
@@ -113,7 +129,7 @@ export function buildLecturerVerificationMail(event: LecturerDeliveryEvent, requ
       paragraphs: [
         ...(claim && contextRows.length === 0 ? [claim] : []),
         messages[event][vi ? 1 : 0],
-        ...(feedback ? [`${event === "LECTURER_VERIFICATION_MORE_INFO_REQUIRED" ? (vi ? "Nội dung cần bổ sung" : "Requested information") : (vi ? "Lý do" : "Reason")}: ${feedback}`] : []),
+        ...(feedback ? [`${feedbackLabel}: ${feedback}`] : []),
       ],
       contextRows: contextRows.length > 0 ? contextRows : undefined,
       cta,

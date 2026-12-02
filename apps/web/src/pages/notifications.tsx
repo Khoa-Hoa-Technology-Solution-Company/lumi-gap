@@ -182,4 +182,3 @@ export function NotificationsPage({ embedded = false }: { embedded?: boolean }) 
     </Container>
   );
 }
-

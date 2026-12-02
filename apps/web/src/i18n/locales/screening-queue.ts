@@ -1,4 +1,10 @@
 export const screeningQueueVi: Record<string, string> = {
+  "Review now": "Đánh giá ngay",
+  "Single-reviewer assessment": "Đánh giá đơn lẻ",
+  "Independent assessment": "Đánh giá độc lập",
+  "Each paper uses one assessment in the current workflow.": "Quy trình hiện tại yêu cầu một phiếu đánh giá cho mỗi tài liệu.",
+  "This team has {{count}} eligible reviewers, but the saved workflow still uses one reviewer. Update the workflow to enable two independent assessments.": "Nhóm có {{count}} thành viên đủ điều kiện đánh giá, nhưng quy trình đang lưu vẫn yêu cầu một reviewer. Cập nhật quy trình để sử dụng hai đánh giá độc lập.",
+  "Configure independent assessment": "Cấu hình đánh giá độc lập",
   "Review queue": "Hàng đợi đánh giá",
   "{{count}} papers available": "{{count}} bài cần người đánh giá",
   "Papers awaiting a second review come first. Aim to finish within 24 hours; overdue reviews stay open.": "Ưu tiên bài đang chờ phiếu thứ hai. Mục tiêu hoàn tất trong 24 giờ; quá hạn vẫn có thể tiếp tục.",

@@ -2,7 +2,7 @@ import { classificationInput } from "@/features/academic-profile/utils/research-
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MentorDiscoverySettings as Settings, MentorPolicyInput, MentorRecruitmentProfile, MentorshipAttachment } from "@trend/shared-types";
-import { Eye, FileText, ShieldCheck, Trash2, Upload, Users } from "lucide-react";
+import { FileText, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { ResearchAreaSelect } from "./research-area-select";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "./workspace-common";
 import { MentorTopicSuggestions } from "./mentor-topic-suggestions";
 import { defaultMentorPolicy, MentorPolicyFields } from "./mentor-access-workspace";
+import { MemberProfileConsentCard } from "./member-profile-consent-card";
 import { ResearchTeamDossierSheet } from "./research-team-dossier-sheet";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -217,13 +218,9 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" type="button" variant="outline" className="gap-1.5 text-xs" onClick={() => setPreviewOpen(true)}>
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{isVi ? "Xem trước hồ sơ dành cho giảng viên" : "Preview lecturer view"}</span>
-          </Button>
           {!editing ? (
             <Button size="sm" type="button" variant="outline" onClick={() => setEditing(true)}>
-              {t(configured ? "Edit preferences" : "Set up mentor preferences")}
+              {isVi ? (configured ? "Chỉnh sửa nhu cầu" : "Thiết lập tìm người hướng dẫn") : t(configured ? "Edit preferences" : "Set up mentor preferences")}
             </Button>
           ) : null}
         </div>
@@ -234,7 +231,7 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
           <ResearchClassificationSummary value={baseline.researchClassification} />
           {configured ? (
             <>
-              <div className="mentor-preference-terms">
+              <div className="mentor-preference-terms flex flex-wrap gap-x-3 gap-y-1 text-sm">
                 {[...new Set([...baseline.researchAreas, ...baseline.expertise])].map(term => <span key={term}>{t(term)}</span>)}
               </div>
               {baseline.mentoringNeeds ? <p className="line-clamp-2 whitespace-pre-wrap text-sm leading-6">{baseline.mentoringNeeds}</p> : null}
@@ -247,47 +244,7 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
           <p className="text-xs leading-5 text-muted-foreground">
             {t(seeking ? "Verified lecturers can discover your shared project preview." : "Only lecturers you invite will see this preview. Project discovery is off.")}
           </p>
-          {baseline.memberConsentSummary ? (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {isVi
-                  ? `Thành viên chia sẻ hồ sơ học thuật: ${baseline.memberConsentSummary.consentedCount}/${baseline.memberConsentSummary.totalMembers} thành viên.`
-                  : `Members sharing Academic Profile: ${baseline.memberConsentSummary.consentedCount}/${baseline.memberConsentSummary.totalMembers}.`}
-              </span>
-            </p>
-          ) : null}
-
-          <div className="grid gap-2 rounded-xl border border-border/75 bg-muted/20 p-3 text-xs sm:grid-cols-3">
-            <div className="space-y-0.5">
-              <p className="font-semibold text-foreground">{isVi ? "1. Hồ sơ tìm cố vấn" : "1. Discovery profile"}</p>
-              <p className="text-muted-foreground">
-                {configured && seeking
-                  ? isVi ? "Đã bật hiển thị cho giảng viên" : "Visible to eligible lecturers"
-                  : configured
-                    ? isVi ? "Đã điền thông tin (đang ẩn)" : "Configured (discovery off)"
-                    : isVi ? "Cần bổ sung lĩnh vực & tóm tắt" : "Needs fields & abstract"}
-              </p>
-            </div>
-            <div className="space-y-0.5">
-              <p className="font-semibold text-foreground">{isVi ? "2. Quyền truy cập dự kiến" : "2. Prospective access"}</p>
-              <p className="text-muted-foreground">
-                {hasProspectiveAccess
-                  ? isVi ? "Sẵn sàng nhận đề nghị trực tiếp" : "Ready for direct proposals"
-                  : isVi ? "Chưa bật — chỉ nhận bày tỏ quan tâm" : "Off — non-binding interest only"}
-              </p>
-            </div>
-            <div className="space-y-0.5">
-              <p className="font-semibold text-foreground">{isVi ? "3. Đồng thuận hồ sơ nhóm" : "3. Member consent"}</p>
-              <p className="text-muted-foreground">
-                {baseline.memberConsentSummary
-                  ? isVi
-                    ? `${baseline.memberConsentSummary.consentedCount}/${baseline.memberConsentSummary.totalMembers} thành viên đã bật chia sẻ`
-                    : `${baseline.memberConsentSummary.consentedCount}/${baseline.memberConsentSummary.totalMembers} opted in`
-                  : isVi ? "Mỗi thành viên tự bật/tắt riêng" : "Controlled individually by each member"}
-              </p>
-            </div>
-          </div>
+          <p className="text-xs text-muted-foreground">{isVi ? "Quyền truy cập dự kiến: " : "Prospective access: "}{hasProspectiveAccess ? (isVi ? "đã thiết lập, sẵn sàng nhận đề nghị trực tiếp." : "configured, ready for direct proposals.") : (isVi ? "chưa thiết lập." : "not configured.")}</p>
         </div>
       ) : (
         <form
@@ -558,30 +515,6 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
               ) : null}
             </section>
 
-            {/* Member Profile Consent Overview (Read-only for Owner) */}
-            {baseline.memberConsentSummary ? (
-              <section className="rounded-xl border border-border/80 bg-muted/20 p-3 text-xs space-y-1.5">
-                <p className="font-semibold text-foreground">
-                  {isVi ? "Trạng thái chia sẻ Hồ sơ học thuật của thành viên" : "Member Academic Profile sharing status"}
-                </p>
-                <p className="text-muted-foreground">
-                  {isVi
-                    ? "Mỗi thành viên tự quyết định việc chia sẻ hồ sơ trong mục Cố vấn. Thành viên chưa đồng ý sẽ không xuất hiện tên hay danh tính."
-                    : "Each member controls their own consent. Unconsented members are omitted from lecturer dossiers."}
-                </p>
-                <ul className="flex flex-wrap gap-1.5 pt-1">
-                  {baseline.memberConsentSummary.members.map(m => (
-                    <li key={m.userId} className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1">
-                      <span className="font-medium text-foreground">{m.fullName}</span>
-                      <span className={m.effectiveVisibleToLecturers ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}>
-                        · {m.effectiveVisibleToLecturers ? (isVi ? "Đã chia sẻ" : "Shared") : (isVi ? "Đang ẩn" : "Hidden")}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-
             <label className="flex items-start gap-3 text-sm leading-6">
               <input
                 className="mt-1.5"
@@ -627,6 +560,19 @@ function DiscoveryEditor({ settings, startEditing = false, onDone, onEditingChan
           </div>
         </form>
       )}
+
+      <section className="space-y-4 border-t border-border pt-5" aria-label={isVi ? "Hồ sơ nhóm chia sẻ với giảng viên" : "Team profiles shared with lecturers"}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-base font-semibold">{isVi ? "Hồ sơ nhóm chia sẻ với giảng viên" : "Team profiles shared with lecturers"}</h3>
+          <Button type="button" variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>{isVi ? "Xem trước hồ sơ giảng viên thấy" : "Preview lecturer view"}</Button>
+        </div>
+        <p className="text-sm text-muted-foreground">{isVi ? "Chỉ hồ sơ được thành viên đồng ý và thông tin học thuật được phép xem mới xuất hiện. Không chia sẻ email, chat hoặc tài liệu nội bộ." : "Only opted-in profiles and authorized academic fields are visible. Private email, chat and internal files are excluded."}</p>
+        {settings.memberConsentSummary && <>
+          <p className="text-sm font-medium">{settings.memberConsentSummary.consentedCount}/{settings.memberConsentSummary.totalMembers} {isVi ? "hồ sơ được chia sẻ" : "profiles shared"}</p>
+          <ul className="divide-y divide-border text-sm">{settings.memberConsentSummary.members.map(m => <li key={m.userId} className="flex flex-wrap justify-between gap-2 py-2"><span>{m.fullName}{m.role === "OWNER" ? (isVi ? " · Đại diện nhóm" : " · Representative") : ""}</span><span className={m.effectiveVisibleToLecturers ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{m.effectiveVisibleToLecturers ? (isVi ? "Đã chia sẻ" : "Shared") : m.consented && m.profileVisibility === "PRIVATE" ? (isVi ? "Hồ sơ đang riêng tư" : "Private profile") : (isVi ? "Chưa chia sẻ" : "Not shared")}</span></li>)}</ul>
+        </>}
+        <MemberProfileConsentCard projectId={settings.id} showTeamSummary={false}/>
+      </section>
 
       {previewOpen ? (
         <ResearchTeamDossierSheet

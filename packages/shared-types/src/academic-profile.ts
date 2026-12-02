@@ -128,13 +128,34 @@ export interface LecturerVerificationSubmitInput {
   supplementsRequestId?: string;
   expectedReviewedAt?: ISODateString;
 }
+export type LecturerCheckOutcome = "UNCHECKED" | "CONFIRMED" | "MISMATCH";
+export type LecturerEvidenceReviewStatus = "UNCHECKED" | "OFFICIAL" | "REFERENCE" | "INCONCLUSIVE" | "INVALID";
+export interface LecturerPublicReviewOutcome {
+  identityStatus: LecturerCheckOutcome;
+  positionStatus: LecturerCheckOutcome;
+  officialSourceIds?: string[];
+}
+export interface AdminVerificationReviewClaim {
+  reviewerId: string;
+  reviewerName: string;
+  claimedAt: ISODateString;
+  expiresAt: ISODateString;
+  isSelf: boolean;
+}
+export interface AdminVerificationReviewClaimResult {
+  acquired: boolean;
+  requestStatus: VerificationStatus;
+  revision: number;
+  claim: AdminVerificationReviewClaim | null;
+}
 export type LecturerTrackingAction = "START" | "SUPPLEMENT" | "NEW_REQUEST" | "MENTORING_SETTINGS" | "WORKSPACE";
 export interface LecturerTrackingRequest {
   id: string; previousRequestId?: string; revision: number; status: VerificationStatus;
   institutionId?: string; institutionName: string; position: string; verificationMethod?: string;
   submittedAt: ISODateString; reviewedAt?: ISODateString; invalidatedAt?: ISODateString; supersededAt?: ISODateString;
   applicantMessage?: string;
-  evidence: Array<{ id: string; type: string; sourceKind: string; displayName: string; reference?: string; mimeType?: string; isAvailable: boolean; submittedAt: ISODateString; previousSourceId?: string; replaced: boolean; additionalExplanation?: string }>;
+  reviewOutcome?: { identityStatus: LecturerCheckOutcome; positionStatus: LecturerCheckOutcome };
+  evidence: Array<{ id: string; type: string; sourceKind: string; displayName: string; reference?: string; mimeType?: string; isAvailable: boolean; submittedAt: ISODateString; previousSourceId?: string; replaced: boolean; additionalExplanation?: string; reviewStatus?: LecturerEvidenceReviewStatus }>;
 }
 export interface LecturerVerificationTracking {
   status: VerificationStatus; academicRole: AcademicRole; accountEmailVerified: boolean;
@@ -163,10 +184,11 @@ export interface LecturerReviewChecklist {
 }
 export interface AcademicVerificationDecision {
   assessment?: LecturerApprovalAssessment;
+  reviewOutcome?: LecturerPublicReviewOutcome;
   expectedRevision?: number;
   identityBindingMethod?: "INSTITUTION_CONTACT" | "TRUSTED_INSTITUTION_RECORD";
   identityBindingReference?: string;
-  decision: "approve" | "reject" | "more_info"; reason?: string; note?: string; method?: string;
+  decision: "approve" | "reject" | "more_info"; reason?: string; note?: string; applicantMessage?: string; method?: string;
   checklist?: LecturerReviewChecklist;
   evidenceChecks?: Array<{ id: string; status: AcademicVerificationSource["status"]; note?: string; institutionDomainConfirmed?: boolean }>;
 }
@@ -213,6 +235,7 @@ export interface AdminAcademicVerificationItem {
   accountActive?: boolean;
   accountEmail?: string;
   accountEmailVerified?: boolean;
+  activeReview?: AdminVerificationReviewClaim | null;
   profile: AcademicProfile;
   request: AcademicVerificationRequest;
   history: AcademicVerificationRequest[];

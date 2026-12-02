@@ -23,7 +23,14 @@ const preview: ProjectInvitationPreview = {
   identityState: "EMAIL_VERIFICATION_REQUIRED", verificationEmail: "recipient@example.org",
 };
 async function render() {
-  await act(async () => root.render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={["/invitations/token"]}><Routes><Route path="/invitations/:token" element={<ProjectInvitationPage />} /></Routes></MemoryRouter>));
+  await act(async () => root.render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={["/invitations/token"]}>
+      <Routes>
+        <Route path="/invitations/:token" element={<ProjectInvitationPage />} />
+        <Route path="/projects/:id" element={<div data-testid="project-destination">Opened project page</div>} />
+      </Routes>
+    </MemoryRouter>,
+  ));
 }
 function button(label: string) { return [...container.querySelectorAll("button")].find(b => b.textContent === label)!; }
 beforeEach(() => {
@@ -87,7 +94,8 @@ it.each(["EXPIRED", "CANCELLED", "DECLINED"] as const)("does not ask for verific
   expect(button("Verify invited email")).toBeUndefined();
 });
 
-it("shows consent actions after proof and project navigation after acceptance", async () => {
+it("shows consent actions after proof and navigates directly to the project upon acceptance", async () => {
+  mocks.respond.mockResolvedValue({ status: "ACCEPTED", alreadyMember: false, projectId: "project" });
   await render();
   mocks.invitation = { ...preview, identityState: "MATCHED", verificationEmail: undefined, emailMatches: true, projectId: "project", projectTitle: "Private research", invitedEmail: "recipient@example.org" };
   await render();
@@ -95,7 +103,14 @@ it("shows consent actions after proof and project navigation after acceptance", 
   expect(button("Accept invitation")).toBeDefined();
   expect(button("Verify invited email")).toBeUndefined();
   expect(mocks.respond).not.toHaveBeenCalled();
-  mocks.invitation = { ...mocks.invitation, status: "ACCEPTED", alreadyMember: true };
+
+  await act(async () => button("Accept invitation").click());
+  expect(mocks.respond).toHaveBeenCalledWith("accept");
+  expect(container.querySelector('[data-testid="project-destination"]')?.textContent).toBe("Opened project page");
+});
+
+it("shows Open project link if the user is already a member", async () => {
+  mocks.invitation = { ...preview, identityState: "MATCHED", verificationEmail: undefined, emailMatches: true, projectId: "project", projectTitle: "Private research", invitedEmail: "recipient@example.org", status: "ACCEPTED", alreadyMember: true };
   await render();
   expect(container.querySelector('a[href="/projects/project"]')?.textContent).toContain("Open project");
 });

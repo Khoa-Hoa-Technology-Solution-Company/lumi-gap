@@ -127,9 +127,11 @@ export const counterProposalSchema = z.object({
 }).strict();
 
 export const clarificationMessageSchema = z.object({
-  body: z.string().trim().min(5).max(2000),
+  body: z.string().trim().min(1).max(2000),
   clientKey: z.string().uuid(),
 }).strict();
+
+export const clarificationPageSchema = z.object({ before: z.string().uuid().optional(), limit: z.coerce.number().int().min(1).max(50).optional() }).strict();
 
 export function computeProspectivePolicyHash(input: {
   preset: MentorPreset;
@@ -316,43 +318,42 @@ export async function computeAvailableMentorRoles(
   return positions.UNASSIGNED.status === "ASSIGNED" ? [] : ["UNASSIGNED"];
 }
 
-export async function loadMemberConsentSummary(db: Db, project: Pick<Project, "id" | "ownerId">) {
-  const rows = await db.projectMember.findMany({
-    where: { projectId: project.id, status: "ACTIVE" },
-    select: { userId: true, role: true, mentorshipProfileShared: true, mentorshipRoleNote: true, mentorshipConsentUpdatedAt: true },
-  });
-  const memberByUserId = new Map(rows.map(r => [r.userId, r]));
-  const allIds = [...new Set([project.ownerId, ...rows.map(r => r.userId)])];
-  const [users, profiles] = await Promise.all([
+export async function loadMemberConsentSummaries(db: Db, projects: Pick<Project, "id" | "ownerId">[]) {
+  const rows = projects.length ? await db.projectMember.findMany({
+    where: { projectId: { in: projects.map(p => p.id) }, status: "ACTIVE" },
+    select: { projectId: true, userId: true, role: true, mentorshipProfileShared: true, mentorshipRoleNote: true },
+  }) : [];
+  const allIds = [...new Set([...projects.map(p => p.ownerId), ...rows.map(r => r.userId)])];
+  const [users, profiles] = allIds.length ? await Promise.all([
     db.user.findMany({ where: { id: { in: allIds }, isActive: true, accountStatus: "ACTIVE" }, select: { id: true, legacyMongoId: true, fullName: true } }),
     db.academicProfile.findMany({ where: { userId: { in: allIds } }, select: { userId: true, profileVisibility: true } }),
-  ]);
+  ]) : [[], []];
   const userMap = new Map(users.map(u => [u.id, u]));
   const profileMap = new Map(profiles.map(p => [p.userId, p]));
-  const members = allIds
-    .map(userId => {
+  return new Map(projects.map(project => {
+    const projectRows = rows.filter(r => r.projectId === project.id);
+    const byUser = new Map(projectRows.map(r => [r.userId, r]));
+    const ids = [...new Set([project.ownerId, ...projectRows.map(r => r.userId)])];
+    const members = ids.flatMap(userId => {
       const user = userMap.get(userId);
-      if (!user) return null;
-      const memberRow = memberByUserId.get(userId);
-      const visibility = (profileMap.get(userId)?.profileVisibility ?? "PUBLIC") as "PUBLIC" | "MEMBERS_ONLY" | "PRIVATE";
-      const consented = Boolean(memberRow?.mentorshipProfileShared);
-      return {
-        userId: publicDatabaseId(user),
-        fullName: user.fullName,
+      if (!user) return [];
+      const member = byUser.get(userId);
+      const profile = profileMap.get(userId);
+      const visibility = (profile?.profileVisibility ?? "PUBLIC") as "PUBLIC" | "MEMBERS_ONLY" | "PRIVATE";
+      const consented = Boolean(member?.mentorshipProfileShared);
+      return [{ userId: publicDatabaseId(user), fullName: user.fullName,
         role: (userId === project.ownerId ? "OWNER" : "MEMBER") as "OWNER" | "MEMBER",
-        consented,
-        profileVisibility: visibility,
-        effectiveVisibleToLecturers: consented && visibility !== "PRIVATE",
-        ...(memberRow?.mentorshipRoleNote ? { roleNote: memberRow.mentorshipRoleNote } : {}),
-      };
-    })
-    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+        consented, profileVisibility: visibility,
+        effectiveVisibleToLecturers: consented && Boolean(profile) && visibility !== "PRIVATE",
+        ...(member?.mentorshipRoleNote ? { roleNote: member.mentorshipRoleNote } : {}),
+      }];
+    });
+    return [project.id, { totalMembers: members.length, consentedCount: members.filter(m => m.effectiveVisibleToLecturers).length, members }] as const;
+  }));
+}
 
-  return {
-    totalMembers: members.length,
-    consentedCount: members.filter(m => m.effectiveVisibleToLecturers).length,
-    members,
-  };
+export async function loadMemberConsentSummary(db: Db, project: Pick<Project, "id" | "ownerId">) {
+  return (await loadMemberConsentSummaries(db, [project])).get(project.id)!;
 }
 
 export async function getMyMemberConsent(
@@ -379,6 +380,7 @@ export async function getMyMemberConsent(
     ...(memberRow?.mentorshipRoleNote ? { roleNote: memberRow.mentorshipRoleNote } : {}),
     profileVisibility,
     effectiveVisibleToLecturers: shared && profileVisibility !== "PRIVATE",
+    memberConsentSummary: await loadMemberConsentSummary(db, project),
     ...(memberRow?.mentorshipConsentUpdatedAt ? { updatedAt: memberRow.mentorshipConsentUpdatedAt.toISOString() } : {}),
   };
 }
@@ -416,10 +418,12 @@ export async function buildResearchTeamDossier(
   });
   const memberByUserId = new Map(activeMembers.map(m => [m.userId, m]));
   const distinctMemberIds = [...new Set([project.ownerId, ...activeMembers.map(m => m.userId)])];
-  const teamMemberCount = distinctMemberIds.length;
+  const activeUsers = await db.user.findMany({ where: { id: { in: distinctMemberIds }, isActive: true, accountStatus: "ACTIVE" }, select: { id: true } });
+  const activeIds = new Set(activeUsers.map(u => u.id));
+  const teamMemberCount = activeIds.size;
 
   // Strictly opt-in contextual sharing consent: only members with mentorshipProfileShared = true
-  const consentedCandidateIds = distinctMemberIds.filter(id => Boolean(memberByUserId.get(id)?.mentorshipProfileShared));
+  const consentedCandidateIds = distinctMemberIds.filter(id => activeIds.has(id) && Boolean(memberByUserId.get(id)?.mentorshipProfileShared));
 
   const [users, profiles, affiliations] = consentedCandidateIds.length
     ? await Promise.all([
@@ -507,17 +511,19 @@ export async function buildResearchTeamDossier(
     const hideAffiliation = fieldPrivate(privacy, ["affiliation", "institution"]);
     const hideBio = fieldPrivate(privacy, ["biography", "headline"]);
     const hideInterests = fieldPrivate(privacy, ["researchInterests", "interests"]);
-    const hideSkills = fieldPrivate(privacy, ["skills", "expertise"]);
+    const hideSkills = fieldPrivate(privacy, ["skills"]);
+    const hideExpertise = fieldPrivate(privacy, ["expertise", "expertiseAreas"]);
+    const hideMethods = hideExpertise || fieldPrivate(privacy, ["methods", "methodologies"]);
     const hideWorks = fieldPrivate(privacy, ["featuredWorks", "works"]);
 
     const aff = affiliationMap.get(userId);
     const storedMethods = asStringList(privacy.researchMethods, 20);
     const normalized = normalizeAcademicExpertise({
-      expertiseAreas: hideSkills ? [] : ap.expertiseAreas,
-      researchSpecializations: hideSkills ? [] : ap.researchSpecializations,
+      expertiseAreas: hideExpertise ? [] : ap.expertiseAreas,
+      researchSpecializations: hideExpertise ? [] : ap.researchSpecializations,
       researchInterests: hideInterests ? [] : u.researchInterests,
       skills: hideSkills ? [] : ap.skills,
-      researchMethods: hideSkills ? [] : storedMethods,
+      researchMethods: hideMethods ? [] : storedMethods,
       researchKeywords: hideInterests ? [] : ap.researchKeywords,
     });
 
@@ -539,6 +545,8 @@ export async function buildResearchTeamDossier(
     const bioText = ap.biography?.trim();
     consentedMembers.push({
       userId: publicDatabaseId(u),
+      profileUrl: `/academics/${publicDatabaseId(u)}`,
+      expertiseAreas: hideExpertise ? [] : normalizeAcademicExpertise({ expertiseAreas: ap.expertiseAreas, researchSpecializations: ap.researchSpecializations }).researchAreas.slice(0, 10),
       ...(ap.publicHandle ? { publicHandle: ap.publicHandle } : {}),
       fullName: u.fullName,
       ...(u.avatarUrl ? { avatarUrl: u.avatarUrl } : {}),
@@ -551,9 +559,9 @@ export async function buildResearchTeamDossier(
       ...(!hideAffiliation && formatCohort(aff?.cohort, ap.affiliationStartYear) ? { academicYearLabel: formatCohort(aff?.cohort, ap.affiliationStartYear) } : {}),
       ...(!hideBio && ap.headline ? { headline: ap.headline.slice(0, 160) } : {}),
       ...(!hideBio && bioText ? { shortBio: bioText.length > 320 ? `${bioText.slice(0, 319).trimEnd()}…` : bioText } : {}),
-      researchInterests: hideInterests ? [] : normalized.researchAreas.slice(0, 8),
+      researchInterests: hideInterests ? [] : [...new Set([...u.researchInterests, ...ap.researchKeywords])].slice(0, 8),
       skills: hideSkills ? [] : normalized.skills.slice(0, 10),
-      researchMethods: hideSkills ? [] : normalized.researchMethods.slice(0, 8),
+      researchMethods: hideMethods ? [] : normalized.researchMethods.slice(0, 8),
       featuredWorks,
       affiliationVerified: !hideAffiliation && Boolean(aff?.verificationStatus === "VERIFIED" || ap.positionStatus === "VERIFIED"),
     });

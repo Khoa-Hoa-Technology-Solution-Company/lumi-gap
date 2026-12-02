@@ -1,5 +1,5 @@
-import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { createHash } from "node:crypto";
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import sharp from "sharp";
 import { unzipSync } from "fflate";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -91,15 +91,22 @@ export const mentorshipContentService = {
       return tx.mentorshipAttachment.create({ data: { projectId: context.projectId, uploadedById: context.userId, fileName, mimeType: file.mimetype, byteSize: file.buffer.length, sha256, content: new Uint8Array(file.buffer) }, select: attachmentFields });
     });
   },
-  async draft(projectId: string, actorId: string, direction: InvitationDirection, input?: { message: string; mentorRole: MentorRole; attachmentIds: string[]; expectedVersion: number }) {
+  async draft(projectId: string, actorId: string, direction: InvitationDirection, input?: { message: string; mentorRole: MentorRole; attachmentIds: string[]; expectedVersion: number; dossier?: import("@trend/shared-types").InvitationDossierInput }, recipientId?: string) {
     return getPrisma().$transaction(async tx => {
       const context = await senderContext(tx, projectId, actorId, direction, !input);
-      const where = { projectId_userId_direction: { ...context, direction } };
+      let recipientKey = "";
+      if (recipientId) {
+        const parsed = parseDatabaseId(recipientId);
+        const recipient = parsed ? await tx.user.findUnique({ where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value }, select: { id: true } }) : null;
+        if (!recipient) throw AppError.notFound("Invitation recipient not found");
+        recipientKey = recipient.id;
+      }
+      const where = { projectId_userId_direction_recipientKey: { ...context, direction, recipientKey } };
       const existing = await tx.mentorshipDraft.findUnique({ where });
       if (input && (existing?.version ?? 0) !== input.expectedVersion) throw AppError.conflict("Your invitation draft changed in another tab. Reload it before saving");
       if (input) await invitationFiles(tx, context.projectId, context.userId, input.attachmentIds);
-      const row = input ? await tx.mentorshipDraft.upsert({ where, create: { ...context, direction, message: input.message, mentorRole: input.mentorRole, attachmentIds: input.attachmentIds }, update: { message: input.message, mentorRole: input.mentorRole, attachmentIds: input.attachmentIds, version: { increment: 1 } } }) : existing;
-      return { message: row?.message ?? "", mentorRole: (row?.mentorRole ?? "UNASSIGNED") as MentorRole, version: row?.version ?? 0,
+      const row = input ? await tx.mentorshipDraft.upsert({ where, create: { ...context, direction, recipientKey, ...(input.dossier ? { dossier: input.dossier as Prisma.InputJsonValue } : {}), message: input.message, mentorRole: input.mentorRole, attachmentIds: input.attachmentIds }, update: { ...(input.dossier ? { dossier: input.dossier as Prisma.InputJsonValue } : {}), message: input.message, mentorRole: input.mentorRole, attachmentIds: input.attachmentIds, version: { increment: 1 } } }) : existing;
+      return { dossier: row?.dossier as import("@trend/shared-types").InvitationDossierInput | undefined, message: row?.message ?? "", mentorRole: (row?.mentorRole ?? "UNASSIGNED") as MentorRole, version: row?.version ?? 0,
         attachments: row ? await invitationFiles(tx, context.projectId, context.userId, row.attachmentIds) : [], updatedAt: row?.updatedAt.toISOString() };
     });
   },

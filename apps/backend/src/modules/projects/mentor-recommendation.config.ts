@@ -9,7 +9,7 @@
 export const MENTOR_RECOMMENDATION_VERSION = "mentor-rec-v2.0";
 export const MENTOR_RANKING_CONFIG_VERSION = "mentor-hybrid-v1.0-experimental";
 export const MENTOR_NEEDS_ANALYSIS_VERSION = "mentor-needs-v1.1";
-export const MENTOR_AI_EXPLANATION_PROMPT_VERSION = "mentor-assessment-v3.1-source-grounding";
+export const MENTOR_AI_EXPLANATION_PROMPT_VERSION = "mentor-assessment-v4.1-source-attribution";
 
 export interface MentorRankingWeights {
   topicTaxonomy: number;

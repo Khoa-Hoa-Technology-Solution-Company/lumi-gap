@@ -16,6 +16,7 @@ import {
   VerificationDecisionParamsSchema,
   VerificationDecisionSchema,
   RevokeVerificationSchema,
+  ReviewClaimSchema,
   VerificationListQuerySchema,
   VerificationRequestSchema,
   InstitutionalEmailChallengeSchema,
@@ -151,6 +152,18 @@ academicProfileAdminRouter.post(
   validate(VerificationDecisionParamsSchema, "params"),
   validate(RevokeVerificationSchema),
   academicProfileController.revokeVerification,
+);
+
+academicProfileAdminRouter.post(
+  "/academic-verifications/:requestId/review-claim",
+  validate(VerificationDecisionParamsSchema, "params"),
+  validate(ReviewClaimSchema),
+  academicProfileController.claimVerificationReview,
+);
+academicProfileAdminRouter.delete(
+  "/academic-verifications/:requestId/review-claim",
+  validate(VerificationDecisionParamsSchema, "params"),
+  academicProfileController.releaseVerificationReview,
 );
 
 academicProfileAdminRouter.post("/academic-verifications/:requestId/assessment", validate(VerificationDecisionParamsSchema, "params"), validate(VerificationDecisionSchema), async (req, res) => {

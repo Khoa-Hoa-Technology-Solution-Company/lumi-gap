@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   requestDetail: vi.fn(),
   respond: vi.fn(),
   plan: vi.fn(),
+  changePlan: vi.fn(),
   roles: vi.fn(),
   mentorEvidence: vi.fn(),
 }));
@@ -436,5 +437,75 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     const panel = host.querySelector("#mentor-mentors-panel-proj-1")!;
     expect(panel.querySelector('[role="alert"]')?.textContent).toContain("Không thể tải danh sách lời mời.");
     expect(panel.textContent).not.toContain("Chưa có cố vấn đang hướng dẫn");
+  });
+
+  it("lets owners save and remove lecturers in the private shortlist directly from discovery cards and shows them in the right rail", async () => {
+    mocks.plan.mockResolvedValue({
+      id: "plan-1",
+      version: 2,
+      parallelInvitations: false,
+      autoSend: false,
+      currentMentors: [],
+      currentInvitations: [],
+      capacity: { active: 0, pending: 0, maximum: 2, remaining: 2 },
+      closedRoles: [],
+      canManage: true,
+      positions: { PRIMARY: { status: "VACANT" }, SECONDARY: { status: "LOCKED" } },
+      candidates: [],
+    });
+    mocks.changePlan.mockResolvedValue({});
+
+    await mountPanel("/projects/proj-1?tab=support&view=find");
+    const saveBtn = findButton("Lưu cân nhắc");
+    expect(saveBtn).toBeDefined();
+
+    await act(async () => saveBtn!.click());
+    await tick();
+    expect(mocks.changePlan).toHaveBeenCalledWith("proj-1", {
+      action: "add",
+      expectedVersion: 2,
+      mentorUserId: "lect-1",
+    });
+
+    // Remount with saved candidate present in shortlist
+    mocks.plan.mockResolvedValue({
+      id: "plan-1",
+      version: 3,
+      parallelInvitations: false,
+      autoSend: false,
+      currentMentors: [],
+      currentInvitations: [],
+      capacity: { active: 0, pending: 0, maximum: 2, remaining: 2 },
+      closedRoles: [],
+      canManage: true,
+      positions: { PRIMARY: { status: "VACANT" }, SECONDARY: { status: "LOCKED" } },
+      candidates: [
+        {
+          id: "cand-1",
+          mentorUserId: "lect-1",
+          fullName: "TS. Nguyễn Quang Minh",
+          mentorRole: "UNASSIGNED",
+          priority: 1,
+          status: "READY",
+          canSend: true,
+        },
+      ],
+    });
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await mountPanel("/projects/proj-1?tab=support&view=find");
+
+    expect(host.textContent).toContain("Giảng viên đã lưu");
+    expect(host.textContent).toContain("1/4");
+    const savedBtn = findButton("Đã lưu");
+    expect(savedBtn).toBeDefined();
+
+    await act(async () => savedBtn!.click());
+    await tick();
+    expect(mocks.changePlan).toHaveBeenCalledWith("proj-1", {
+      action: "remove",
+      expectedVersion: 3,
+      candidateId: "cand-1",
+    });
   });
 });

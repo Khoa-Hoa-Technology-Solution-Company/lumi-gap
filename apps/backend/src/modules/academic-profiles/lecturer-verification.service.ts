@@ -10,7 +10,8 @@ import type { VerificationRequestInput, VerificationDecisionInput } from "./dto/
 import { LecturerEvidenceEntrySchema } from "./dto/academic-profile.schema.js";
 import { validatedVerificationFile } from "./verification-evidence-file.js";
 import { createHash } from "node:crypto";
-import { lecturerVerificationNotification } from "./lecturer-verification-delivery.service.js";
+import { dispatchLecturerVerificationNotification, lecturerVerificationNotification } from "./lecturer-verification-delivery.service.js";
+import { parseActiveReviewClaim, stripActiveReviewClaim } from "./lecturer-review-claim.service.js";
 
 export type EvidenceUpload = { buffer: Buffer; originalname: string; mimetype: string; size: number };
 const documentTypes = new Set(["INSTITUTION_ISSUED_PROFILE", "EMPLOYMENT_DOCUMENT", "APPOINTMENT_DOCUMENT", "STAFF_ID"]);
@@ -102,6 +103,7 @@ export async function submitLecturerVerification(userId: string, input: Verifica
   const now = new Date();
   let resubmitted = false;
   let request;
+  let submittedNotice: { id: string; legacyMongoId: string | null; userId: string | null } | null = null;
   try {
     for (const source of sources) {
       if (source.upload) { source.storageKey = await verificationEvidenceStorage.save(userId, source.upload, source.mimeType); stored.push(source.storageKey); }
@@ -151,9 +153,10 @@ export async function submitLecturerVerification(userId: string, input: Verifica
       await tx.affiliation.update({ where: { id: affiliation.id }, data: { positionStatus: "PENDING" } });
       await tx.verificationEvidenceDeletion.deleteMany({ where: { storageKey: { in: sources.flatMap(source => source.storageKey ? [source.storageKey] : []) } } });
       await tx.auditLog.create({ data: { userId, actionName: resubmitted ? "LECTURER_VERIFICATION_RESUBMITTED" : "LECTURER_VERIFICATION_SUBMITTED", targetTableName: "verification_evidence", targetRecordId: created.id, details: { institutionId: affiliation.institutionId, method } } });
-      await lecturerVerificationNotification(tx, resubmitted ? "LECTURER_VERIFICATION_SUPPLEMENTED" : "LECTURER_VERIFICATION_SUBMITTED", created);
+      submittedNotice = await lecturerVerificationNotification(tx, resubmitted ? "LECTURER_VERIFICATION_SUPPLEMENTED" : "LECTURER_VERIFICATION_SUBMITTED", created);
       return created;
     });
+    void dispatchLecturerVerificationNotification(submittedNotice);
   } catch (error) {
     for (const storageKey of stored) await db.verificationEvidenceDeletion.upsert({ where: { storageKey }, create: { storageKey, userId }, update: { notBefore: new Date() } });
     if ((error as { code?: string }).code === "P2002") throw AppError.conflict("Lecturer verification is already pending");
@@ -167,6 +170,10 @@ export async function reviewLecturerEvidence(tx: Prisma.TransactionClient, reque
   const request = await tx.verificationEvidence.findUniqueOrThrow({ where: { id: requestId }, include: { sources: true } });
   const metadata = request.metadata as Prisma.JsonObject;
   if (request.status !== "PENDING") throw AppError.conflict("This request was already decided");
+  const activeClaim = parseActiveReviewClaim(metadata, adminId);
+  if (activeClaim && !activeClaim.isSelf) {
+    throw AppError.conflict(`This request is currently being reviewed by ${activeClaim.reviewerName}. Take over the review first before submitting a decision.`);
+  }
   if (input.decision !== "approve" && input.reason.trim().length < 10) throw AppError.badRequest("Explain the required changes or rejection reason in at least 10 characters.");
   if (input.expectedRevision !== undefined && request.revision !== input.expectedRevision) throw AppError.conflict("The request revision changed; refresh before reviewing");
   if (input.decision === "approve") {
@@ -178,6 +185,16 @@ export async function reviewLecturerEvidence(tx: Prisma.TransactionClient, reque
   const checks = input.evidenceChecks ?? [];
   if (new Set(checks.map(c => c.id)).size !== checks.length || checks.some(check => !request.sources.some(s => s.id === check.id))) throw AppError.badRequest("Evidence checks must belong to this request and be unique");
   for (const check of checks) await tx.verificationEvidenceSource.update({ where: { id: check.id }, data: { status: check.status, checkedById: adminId, checkedAt: new Date(), reviewerNote: check.note ?? null, ...(input.decision === "approve" && check.institutionDomainConfirmed && request.sources.find(s => s.id === check.id)?.urlTrustStatus === "PENDING_ADMIN_VALIDATION" ? { urlTrustStatus: "ADMIN_VALIDATED" } : {}) } });
-  await tx.verificationEvidence.update({ where: { id: request.id }, data: { metadata: { ...metadata, ...(input.assessment ? { approvalAssessment: input.assessment } : {}), ...(input.checklist ? { reviewChecklist: input.checklist } : {}), ...(input.identityBindingMethod ? { identityBindingMethod: input.identityBindingMethod, identityBindingReference: input.identityBindingReference } : {}), ...("note" in input && input.note ? { adminNote: input.note } : {}) } as Prisma.InputJsonObject } });
+  const sanitizedOutcome = input.decision === "approve"
+    ? { identityStatus: "CONFIRMED", positionStatus: "CONFIRMED", officialSourceIds: input.assessment?.institutionSourceIds ?? [] }
+    : input.reviewOutcome
+      ? {
+          identityStatus: input.reviewOutcome.identityStatus,
+          positionStatus: input.reviewOutcome.positionStatus,
+          officialSourceIds: (input.reviewOutcome.officialSourceIds ?? []).filter(id => request.sources.some(s => s.id === id && s.slot !== 0)),
+        }
+      : undefined;
+  const baseMetadata = stripActiveReviewClaim(metadata);
+  await tx.verificationEvidence.update({ where: { id: request.id }, data: { metadata: { ...baseMetadata, ...(sanitizedOutcome ? { reviewOutcome: sanitizedOutcome } : {}), ...(input.assessment ? { approvalAssessment: input.assessment } : {}), ...(input.checklist ? { reviewChecklist: input.checklist } : {}), ...(input.identityBindingMethod ? { identityBindingMethod: input.identityBindingMethod, identityBindingReference: input.identityBindingReference } : {}), ...("note" in input && input.note ? { adminNote: input.note } : {}), ...("applicantMessage" in input && input.applicantMessage ? { applicantMessage: input.applicantMessage } : {}) } as Prisma.InputJsonObject } });
   return request.verificationMethod;
 }
