@@ -46,7 +46,6 @@ export function buildBrandedMail(input: {
   notice?: { text: string; tone?: "neutral" | "warning" };
   closingParagraphs?: string[];
   kind?: "security" | "account" | "notification";
-  showFallbackLink?: boolean;
 }): { text: string; html: string } {
   const defaultHeading = input.subject.replace(/\s*[—–-]\s*LumiGap$/i, "").trim() || input.subject;
   const rendered = renderTransactionalEmail({
@@ -61,7 +60,6 @@ export function buildBrandedMail(input: {
     cta: {
       label: input.cta,
       url: validateWebUrl(input.url, "Invalid application email link"),
-      showFallbackLink: input.showFallbackLink ?? false,
     },
     notice: input.notice,
     closingParagraphs: input.closingParagraphs,
@@ -96,7 +94,6 @@ export function buildEmailVerificationContent(
       cta: {
         label: "Verify email",
         url: normalizedUrl,
-        showFallbackLink: true,
       },
       notice: {
         text: `This verification link expires in ${ttlHours} hours and can only be used once.`,
@@ -121,7 +118,6 @@ export function buildEmailVerificationContent(
     cta: {
       label: "Xác minh email",
       url: normalizedUrl,
-      showFallbackLink: true,
     },
     notice: {
       text: `Liên kết xác minh có hiệu lực trong ${ttlHours} giờ và chỉ sử dụng được một lần duy nhất.`,
@@ -162,7 +158,6 @@ export function buildWelcomeEmailContent(
       cta: {
         label: "Open LumiGap",
         url: normalizedUrl,
-        showFallbackLink: false,
       },
       footer: "This is an automated account activation message from LumiGap. Please do not reply directly.",
     });
@@ -188,7 +183,6 @@ export function buildWelcomeEmailContent(
     cta: {
       label: "Bắt đầu với LumiGap",
       url: normalizedUrl,
-      showFallbackLink: false,
     },
     footer: "Đây là email xác nhận kích hoạt tài khoản tự động từ LumiGap. Vui lòng không trả lời trực tiếp.",
   });
@@ -219,7 +213,6 @@ export function buildPasswordResetContent(
       cta: {
         label: "Đặt lại mật khẩu",
         url: normalizedResetUrl,
-        showFallbackLink: true,
       },
       notice: {
         text: `Liên kết này sẽ hết hạn sau ${ttlMinutes} phút và chỉ sử dụng được một lần duy nhất.`,
@@ -244,7 +237,6 @@ export function buildPasswordResetContent(
     cta: {
       label: "Reset password",
       url: normalizedResetUrl,
-      showFallbackLink: true,
     },
     notice: {
       text: `This link will expire in ${ttlMinutes} minutes and can only be used once.`,
@@ -280,7 +272,6 @@ export function buildCopyrightVerificationContent(input: {
       cta: {
         label: "Verify copyright claim email",
         url: normalizedUrl,
-        showFallbackLink: true,
       },
       notice: {
         text: `This verification link expires in ${input.expiresInMinutes} minutes and can only be used once. Verifying your email confirms address ownership only and does not establish the validity of the copyright claim.`,
@@ -305,7 +296,6 @@ export function buildCopyrightVerificationContent(input: {
     cta: {
       label: "Xác minh email yêu cầu bản quyền",
       url: normalizedUrl,
-      showFallbackLink: true,
     },
     notice: {
       text: `Liên kết xác minh có hiệu lực trong ${input.expiresInMinutes} phút và chỉ sử dụng được một lần. Việc xác minh email chỉ xác nhận quyền sử dụng địa chỉ email, không đồng nghĩa với việc xác nhận tính hợp lệ của khiếu nại bản quyền.`,
@@ -418,7 +408,6 @@ export function buildAffiliationStatusContent(input: {
     cta: {
       label: spec.cta[idx],
       url,
-      showFallbackLink: false,
     },
     notice: spec.notice ? { text: spec.notice[idx] } : undefined,
     footer: locale === "vi"
@@ -436,8 +425,8 @@ export function webOrigin(): string {
 }
 
 export const authMailService = {
-  sendOrcidRecovery(email: string, subject: string, content: { text: string; html: string }) {
-    return sendTransactionalMail({ to: email, subject, ...content, event: "orcid_recovery", attachments: [LUMIGAP_LOGO_ATTACHMENT], maxAttempts: 1 });
+  sendAcademicSafety(email: string, subject: string, content: { text: string; html: string }) {
+    return sendTransactionalMail({ to: email, subject, ...content, event: "academic_safety", attachments: [LUMIGAP_LOGO_ATTACHMENT], maxAttempts: 1 });
   },
   sendContributions(email: string, subject: string, content: { text: string; html: string }) {
     return sendTransactionalMail({

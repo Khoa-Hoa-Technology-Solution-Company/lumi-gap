@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/utils/haptics.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 
 /// The one card surface of the app: `surface` fill, radius 20, a soft shadow
 /// in light mode and a hairline border in dark mode (LumiElevation).
@@ -34,7 +35,7 @@ class LumiCard extends StatelessWidget {
     final lumi = context.lumi;
     final content = Padding(padding: padding, child: child);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return DecoratedBox(
+    final card = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: _radius,
         boxShadow: LumiElevation.card(Theme.of(context).brightness),
@@ -64,5 +65,7 @@ class LumiCard extends StatelessWidget {
             ),
       ),
     );
+    // A tappable card gives a little under the finger (B+ motion).
+    return onTap == null ? card : LumiPressable(child: card);
   }
 }

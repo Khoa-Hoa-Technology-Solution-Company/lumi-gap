@@ -7,11 +7,13 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/haptics.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Address shape the backend accepts for an invitation
 /// (`project.controller.ts` addMemberSchema: an email, at most 320 chars).
@@ -129,7 +131,7 @@ class _ProjectMembersScreenState extends ConsumerState<ProjectMembersScreen> {
         LumiSheetAction(
           value: 'remove',
           label: context.t('Remove member'),
-          icon: Icons.person_remove_outlined,
+          icon: LucideIcons.userMinus,
           destructive: true,
           enabled: _removingId == null,
         ),
@@ -143,13 +145,13 @@ class _ProjectMembersScreenState extends ConsumerState<ProjectMembersScreen> {
     final query = ref.watch(projectProvider(widget.projectId));
     final project = query.value;
     final owner = project?.viewerIsOwner ?? false;
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Members'))),
       floatingActionButton: owner
           ? FloatingActionButton.extended(
               heroTag: 'fab-project-members-invite',
               onPressed: _inviting ? null : () => unawaited(_invite()),
-              icon: const Icon(Icons.person_add_alt_1_outlined),
+              icon: const Icon(LucideIcons.userPlus),
               label: Text(context.t('Invite member')),
             )
           : null,
@@ -249,7 +251,7 @@ class _MemberRow extends StatelessWidget {
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Icon(Icons.person_remove_outlined, color: lumi.error),
+                  : Icon(LucideIcons.userMinus, color: lumi.error),
             )
           else
             const SizedBox(width: 12),

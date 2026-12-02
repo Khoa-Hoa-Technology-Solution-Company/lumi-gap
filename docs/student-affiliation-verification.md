@@ -1,4 +1,4 @@
-# Open academic identity and optional FPT verification
+# Open academic identity and optional institutional email
 
 ## Registration and routing
 
@@ -20,22 +20,30 @@ API: `GET /api/v1/auth/academic-onboarding/options?q=&institutionId=`; `PATCH /a
 
 - `systemRole`: USER or ADMIN, never selected through academic onboarding.
 - `academicRole`: STUDENT, RESEARCHER or LECTURER; editable in Profile/Settings.
-- `Affiliation`: institution, current/primary state and independently reviewed verification.
+- `Affiliation`: selected institution and current/primary state; self-declaration does not grant institution-specific privileges.
 - Position verification: independently reviewed; selecting Lecturer does not verify employment.
 - `ReviewerAssignment` and `MentorRelationship`: explicit relationships to individual artifacts/projects.
 - Legacy participant scope is retained for compatibility and institution-specific contribution approval. It does not restrict core workflows or appear as an External User badge.
 
 Core capabilities are recalculated from live ownership/account state, including old users without persisted project grants. Stale review/mentor grants are filtered against current Lecturer and position verification. Identity edits invalidate the relevant privileged verification; identical onboarding retries preserve valid verification.
 
-## Optional FPT affiliation
+## Optional institutional email
 
-Approved institutional domains are centralized in `InstitutionDomain`. Successfully verified email ownership may establish affiliation using `INSTITUTIONAL_EMAIL`; an unverified domain string never establishes affiliation.
+Approved institutional domains are centralized in `InstitutionDomain`. Settings → Security and the existing Lecturer verification form share institutional-email status, challenge and OTP verification APIs. Institutional email is optional for Students, Researchers and Lecturers. Its ownership is independent of the primary login email and does not prove current enrolment or employment.
 
-Personal-email FPT members may optionally request manual review through one existing affiliation service. Student requires Student ID and student/enrollment evidence; Researcher/Lecturer supply institutional staff or appointment evidence. One private PDF, maximum 10 MB. These are the same request, admin review, storage, audit and retention mechanisms for all roles.
+Ordinary users do not submit Student ID, documents or manual affiliation requests. The legacy student/manual affiliation workflow is retired; historical requests and decisions remain subject to the existing private retention rules. Pending legacy requests are retired without automatically approving them. Admin action queues focus on explicitly requested Lecturer position verification.
 
-API: `POST /api/v1/academic-profiles/me/verification-request` (multipart); owner status via `/me`; admin queue/details/evidence/decision via `/api/v1/admin/academic-verifications`.
+Optional email APIs under `/api/v1/academic-profiles/me/institutional-email`: `GET /status`, `POST /challenge`, `POST /verify`, and `DELETE /`. Trusted emails may belong to a different institution from the selected profile institution; both facts remain distinct. Institutional aliases never become password-login or recovery aliases. Removal cannot delete a primary/account email and is restricted when supporting an active Lecturer verification.
 
-States: NOT_SUBMITTED/UNVERIFIED → PENDING → VERIFIED, NEEDS_MORE_INFORMATION or REJECTED. Resubmission preserves review history. Public profiles have no request documents, Student ID or private notes. Only verified current host affiliation receives the precise “FPT Education affiliation verified” badge. Non-FPT profiles show normal Role · Institution.
+Profile displays self-declared Education for Students, with verification details progressively disclosed and a canonical Settings management link. Public profiles omit private email addresses, documents and notes. Scoped badges identify only actual institutional email, affiliation or Lecturer position verification. ORCID is independent and optional.
+
+## Google and mailbox provenance
+
+The validated Google subject is the login identity. Gmail and a consistent Workspace hosted domain can establish current mailbox ownership. A third-party Google email without matching `hd` cannot do so from `email_verified` alone. New such accounts use restricted sessions and the existing direct-mail confirmation flow. Anonymous confirmation cannot activate an account pre-bound to a weak Google identity; the initiating Google session or independent password-reset recovery is required.
+
+Unfamiliar Google subjects never silently attach by matching primary or secondary email. Existing users link Google explicitly in Settings after password confirmation; state, nonce, PKCE, initiating-browser cookies and a live session are checked. Provider email changes preserve the account ID and primary email.
+
+Private mailbox proofs reuse `AcademicVerificationEvidence` (`MAILBOX_*`, SYSTEM source). Google proof is bound to the validated subject; direct email/OTP proof remains independent. Old timestamps are not retroactively labelled Google-authoritative. Legacy Google users keep ordinary research access; targeted direct email re-verification restores sensitive mailbox actions and existing valid Lecturer approval without repeating Admin approval. No schema migration is introduced for this provenance ledger.
 
 ## Private evidence and retention
 
@@ -53,6 +61,6 @@ One existing Home prioritizes role-relevant research tasks, assigned reviews, re
 
 `20261007000200_open_academic_onboarding` backfills only missing valid academic roles, synchronizes ownership already verified by existing primary UserEmail records and revokes invalid old formal authority. It preserves profiles, affiliations, identities, programs, completion timestamps and review history. No existing columns are dropped and no email is inferred verified from its domain.
 
-Tests use an isolated scratch PostgreSQL database and Redis. They cover open registration, non-FPT onboarding/projects, generic FPT requests, evidence privacy, retention/deletion, role transitions, stale capability denial, assignment-bound review, migration preservation, progressive UI, refresh/error recovery, language preference and routing.
+Tests use an isolated scratch PostgreSQL database and Redis. They cover open registration, non-FPT onboarding/projects, optional institutional email, retired legacy requests, evidence privacy, retention/deletion, role transitions, stale capability denial, assignment-bound review, provenance, secure Google linking, progressive UI, refresh/error recovery, language preference and routing. See [the unified identity audit](audits/2026-12-01-unified-auth-identity/README.md) for commands and verified coverage.
 
-Policy to confirm before production: retention duration, accepted staff/appointment evidence and administrator verification criteria. FEID and ORCID OAuth are not implemented by this change.
+Existing Lecturer evidence requirements and retention policies continue to apply. This change does not introduce FEID or replace the existing ORCID OAuth, consent or recovery workflows.

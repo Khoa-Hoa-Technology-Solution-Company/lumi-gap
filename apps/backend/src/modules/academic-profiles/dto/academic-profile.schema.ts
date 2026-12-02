@@ -377,6 +377,17 @@ export const LecturerListQuerySchema = paginationSchema.extend({
 });
 export const VerificationDecisionParamsSchema = z.object({ requestId: objectIdSchema }).strict();
 const reviewFields = {
+  expectedRevision: z.number().int().positive().optional(),
+  assessment: z.object({
+    institutionSourceIds: z.array(z.string().uuid()).max(6),
+    applicantLink: z.enum(["VERIFIED_INSTITUTIONAL_MAILBOX", "EXISTING_TRUSTED_EVIDENCE", "TRUSTED_INSTITUTION_RECORD", "INSTITUTION_CONTACT"]),
+    linkageSourceId: z.string().uuid().optional(),
+    linkageReference: optionalText(500),
+    applicantLinked: z.boolean(),
+    currentLecturerClaimSupported: z.boolean(),
+    noMaterialContradiction: z.boolean(),
+    rationale: z.string().trim().max(2000),
+  }).strict().optional(),
   identityBindingMethod: z.enum(["INSTITUTION_CONTACT", "TRUSTED_INSTITUTION_RECORD"]).optional(),
   identityBindingReference: z.string().trim().min(10).max(500).optional(),
   checklist: z.object({ identityMatches: z.boolean(), institutionMatches: z.boolean(), currentPositionConfirmed: z.boolean(), institutionControlled: z.boolean(), noConflicts: z.boolean(), identityBound: z.boolean().optional(), independentEvidence: z.boolean().optional() }).strict().optional(),

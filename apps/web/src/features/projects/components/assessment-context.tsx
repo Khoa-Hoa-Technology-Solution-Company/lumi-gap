@@ -54,8 +54,8 @@ export function AssessmentContextFields({
       )}
 
       {isFullText && (
-        <label className="assessment-fulltext-label">
-          <span>Nguồn toàn văn đã đọc <span className="text-destructive">*</span></span>
+        <label className="assessment-fulltext-label block space-y-1.5">
+          <span className="text-sm font-medium text-foreground">Nguồn toàn văn đã đọc <span className="text-destructive">*</span></span>
           <input
             value={value.fullTextReference}
             disabled={isLocked}
@@ -63,21 +63,24 @@ export function AssessmentContextFields({
             required
             minLength={10}
             maxLength={1000}
-            className="assessment-fulltext-input"
-            placeholder="Đường dẫn, tệp trong dự án hoặc cách nhóm đã kiểm tra toàn văn"
+            className="assessment-fulltext-input h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground"
+            placeholder="Ví dụ: PDF dự án trang 4–6 (Phương pháp & Kết quả) hoặc DOI đã đối chiếu"
           />
-          <small className="text-xs text-muted-foreground">Chỉ chọn toàn văn khi bạn thực sự đã đọc nguồn hợp lệ (tối thiểu 10 ký tự).</small>
+          <small className="block text-xs text-muted-foreground">Ghi nguồn toàn văn thực sự đã đối chiếu (tối thiểu 10 ký tự).</small>
         </label>
       )}
 
       {questions.length > 0 && (
-        <details open={value.researchQuestionIds.length > 0 || undefined}>
-          <summary>Câu hỏi nghiên cứu liên quan{value.researchQuestionIds.length ? ` (${value.researchQuestionIds.length})` : " (tùy chọn)"}</summary>
-          <div className="assessment-questions">
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">
+            Liên kết câu hỏi nghiên cứu{value.researchQuestionIds.length ? ` (${value.researchQuestionIds.length})` : " (tùy chọn)"}
+          </p>
+          <div className="assessment-questions space-y-1">
             {questions.map((question, index) => (
-              <label className="screening-check" key={question.id}>
+              <label className="screening-check flex items-start gap-2 text-xs text-foreground cursor-pointer" key={question.id}>
                 <input
                   type="checkbox"
+                  className="mt-0.5 shrink-0"
                   disabled={isLocked}
                   checked={value.researchQuestionIds.includes(question.id)}
                   onChange={e => onChange({
@@ -87,11 +90,11 @@ export function AssessmentContextFields({
                       : value.researchQuestionIds.filter(id => id !== question.id),
                   })}
                 />
-                <span><strong>RQ{index + 1}</strong> {question.text}</span>
+                <span className="leading-relaxed"><strong>RQ{index + 1}</strong> {question.text}</span>
               </label>
             ))}
           </div>
-        </details>
+        </div>
       )}
 
       {value.researchQuestionIds.some(id => !questions.some(q => q.id === id)) && (

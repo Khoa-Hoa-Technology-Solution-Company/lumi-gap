@@ -7,6 +7,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
@@ -19,6 +20,7 @@ import 'package:flutter_mobile/features/community/presentation/forum_reply_card.
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Error key for a reply, or null (backend comment schema: 1–10000).
 String? replyError(String text) {
@@ -196,15 +198,15 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
     final action = await showLumiActionSheet<_PostAction>(
       context,
       actions: [
-        LumiSheetAction(value: _PostAction.share, label: context.t('Share'), icon: Icons.link),
+        LumiSheetAction(value: _PostAction.share, label: context.t('Share'), icon: LucideIcons.link),
         if (editable)
-          LumiSheetAction(value: _PostAction.edit, label: context.t('Edit discussion'), icon: Icons.edit_outlined),
-        LumiSheetAction(value: _PostAction.report, label: context.t('Report content'), icon: Icons.flag_outlined),
+          LumiSheetAction(value: _PostAction.edit, label: context.t('Edit discussion'), icon: LucideIcons.pencil),
+        LumiSheetAction(value: _PostAction.report, label: context.t('Report content'), icon: LucideIcons.flag),
         if (editable)
           LumiSheetAction(
             value: _PostAction.delete,
             label: context.t('Delete discussion'),
-            icon: Icons.delete_outline,
+            icon: LucideIcons.trash2,
             destructive: true,
           ),
       ],
@@ -336,7 +338,7 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
     }
     final isOwner = post != null && ref.watch(currentUserProvider)?.id == post.author.id;
     final level = post == null ? null : _level ?? post.effectiveNotificationLevel;
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(
         title: Text(context.t('Discussion')),
         actions: [
@@ -345,13 +347,13 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
               tooltip: context.t('Discussion notifications'),
               isSelected: level == 'WATCHING' || level == 'TRACKING',
               onPressed: _busy ? null : () => unawaited(_pickLevel(post)),
-              icon: Icon(level == 'MUTED' ? Icons.notifications_off_outlined : Icons.notifications_none),
-              selectedIcon: const Icon(Icons.notifications_active),
+              icon: Icon(level == 'MUTED' ? LucideIcons.bellOff : LucideIcons.bell),
+              selectedIcon: const Icon(LucideIcons.bellRing),
             ),
             IconButton(
               tooltip: context.t('More discussion actions'),
               onPressed: _busy ? null : () => unawaited(_showPostActions(post, isOwner: isOwner)),
-              icon: const Icon(Icons.more_vert),
+              icon: const Icon(LucideIcons.ellipsisVertical),
             ),
           ],
         ],
@@ -374,7 +376,7 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
 
   Widget _body(BuildContext context, ForumPost post, {required bool isOwner}) {
     if (post.isUnavailable) {
-      return LumiEmptyState(icon: Icons.visibility_off_outlined, message: context.t('This post is unavailable.'));
+      return LumiEmptyState(icon: LucideIcons.eyeOff, message: context.t('This post is unavailable.'));
     }
     final theme = Theme.of(context);
     final secondary = theme.textTheme.bodyMedium?.copyWith(color: context.lumi.foregroundSecondary);
@@ -406,8 +408,8 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
                   runSpacing: 6,
                   children: [
                     LumiChip(label: context.t(forumTypeLabel(post.type)), tone: LumiChipTone.primary),
-                    if (post.isPinned) LumiChip(label: context.t('Pinned'), icon: Icons.push_pin_outlined),
-                    if (post.isLocked) LumiChip(label: context.t('Locked'), icon: Icons.lock_outline),
+                    if (post.isPinned) LumiChip(label: context.t('Pinned'), icon: LucideIcons.pin),
+                    if (post.isLocked) LumiChip(label: context.t('Locked'), icon: LucideIcons.lock),
                   ],
                 ),
                 const SizedBox(height: 12),

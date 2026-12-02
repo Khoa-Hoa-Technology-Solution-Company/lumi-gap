@@ -2,13 +2,11 @@ import type { NotificationItem } from "@trend/shared-types";
 import { getTopicTrendTarget } from "@/features/trends/trend-navigation";
 
 export function getNotificationDestination(
-  notification: Pick<NotificationItem, "type" | "targetKind" | "targetId"> & Partial<Pick<NotificationItem, "mentorAccessId" | "mentorFeedbackId" | "paperId" | "title" | "screeningRoundId" | "mentorshipRequestId" | "verificationRequestId" | "orcidRecoveryRequestId" | "allocationRevisionId" | "workContributionId" | "contributionEvaluationId" | "manuscriptId" | "manuscriptSnapshotId" | "integrityRecordId" | "trendTopic" | "trendTopicId">>,
+  notification: Pick<NotificationItem, "type" | "targetKind" | "targetId"> & Partial<Pick<NotificationItem, "mentorAccessId" | "mentorFeedbackId" | "paperId" | "title" | "screeningRoundId" | "mentorshipRequestId" | "verificationRequestId" | "allocationRevisionId" | "workContributionId" | "contributionEvaluationId" | "manuscriptId" | "manuscriptSnapshotId" | "integrityRecordId" | "trendTopic" | "trendTopicId">>,
   isAdmin: boolean,
 ): string | null {
-  if (notification.type.startsWith("ORCID_RECOVERY_")) {
-    if (notification.type === "ORCID_RECOVERY_REVIEW_REQUIRED" && isAdmin) return "/admin/orcid-recovery";
-    return `/profile?tab=academic${notification.orcidRecoveryRequestId ? `&orcidRecovery=${encodeURIComponent(notification.orcidRecoveryRequestId)}` : "&orcidRecovery=all"}`;
-  }
+  if (notification.type === "ACADEMIC_SAFETY_CASE" && notification.targetId) return isAdmin ? `/admin/trust-safety?scope=academic&case=${encodeURIComponent(notification.targetId)}` : `/profile-reports?case=${encodeURIComponent(notification.targetId)}`;
+  if (notification.type.startsWith("ORCID_RECOVERY_")) return null;
   if (notification.type.startsWith("MENTOR_ROLE_") && notification.targetKind === "project" && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=support`;
   if (notification.type.startsWith("MANUSCRIPT_ATTRIBUTION_") && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}/attribution/${encodeURIComponent(notification.manuscriptSnapshotId)}`;
   if (notification.type === "MANUSCRIPT_INTEGRITY_DECLARATION" && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId && notification.integrityRecordId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}/integrity?snapshot=${encodeURIComponent(notification.manuscriptSnapshotId)}&declaration=${encodeURIComponent(notification.integrityRecordId)}`;

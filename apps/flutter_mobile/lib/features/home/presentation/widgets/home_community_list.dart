@@ -4,6 +4,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/features/home/data/home_models.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_section_frame.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class HomeCommunityList extends StatelessWidget {
   const HomeCommunityList({
@@ -61,7 +62,7 @@ class HomeCommunityList extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                Icons.chat_bubble_outline,
+                                LucideIcons.messageCircle,
                                 size: 14,
                                 color: lumi.muted,
                               ),

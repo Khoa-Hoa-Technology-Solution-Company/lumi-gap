@@ -10,6 +10,7 @@ import 'package:flutter_mobile/features/community/presentation/forum_widgets.dar
 import 'package:flutter_mobile/features/personalization/data/for_you_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One line under a post saying why it was picked (web `forYouReasonText`):
 /// always text, and a zero part of the trending stats is left out.
@@ -123,7 +124,7 @@ class ForYouFeed extends ConsumerWidget {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               onPressed: manageInterests,
-              icon: const Icon(Icons.open_in_new, size: 16),
+              icon: const Icon(LucideIcons.arrowUpRight, size: 16),
               label: Text(context.t('Manage interests')),
             ),
           ),
@@ -152,7 +153,7 @@ class _FeedContent extends StatelessWidget {
     final lumi = context.lumi;
     if (!data.hasPosts && !data.hasPapers) {
       return LumiEmptyState(
-        icon: Icons.forum_outlined,
+        icon: LucideIcons.messagesSquare,
         title: context.t('No suggestions yet'),
         message: context.t(
           'Follow a topic, read a few discussions or join a community, and unread discussions will be picked for you here.',
@@ -215,7 +216,7 @@ class _FeedContent extends StatelessWidget {
             children: [
               for (final paper in data.papers)
                 LumiListRow(
-                  icon: Icons.article_outlined,
+                  icon: LucideIcons.newspaper,
                   title: paper.title,
                   subtitle: [
                     ?paper.year?.toString(),

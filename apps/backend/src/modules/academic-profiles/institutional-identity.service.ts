@@ -1,12 +1,14 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { trustedInstitutionForEmail } from "../identity/institution-domain.service.js";
+import { provenMailboxEmails } from "../identity/email-ownership.service.js";
 import { normalizeEmail } from "../identity/identity-foundation.rules.js";
 
-export async function verifiedInstitutionalIdentity(userId: string, institutionId: string, db: Prisma.TransactionClient = getPrisma()) {
+export async function verifiedInstitutionalIdentity(userId: string, institutionId: string, db: Prisma.TransactionClient = getPrisma(), emailInput?: string) {
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user?.isActive || user.accountStatus !== "ACTIVE") return null;
   const emails = await db.userEmail.findMany({ where: { userId, verifiedAt: { not: null } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] });
+  const proof = await provenMailboxEmails(userId, db);
   const accountEmail = normalizeEmail(user.email);
   // Reuse account ownership directly, even for an old account with no UserEmail mirror.
   const candidates = [
@@ -14,6 +16,8 @@ export async function verifiedInstitutionalIdentity(userId: string, institutionI
     ...emails.filter(item => item.normalizedEmail !== accountEmail).map(item => ({ email: item.normalizedEmail, verifiedAt: item.verifiedAt!, emailIdentityId: item.id, source: "LINKED" as const })),
   ];
   for (const candidate of candidates) {
+    if (emailInput && candidate.email !== normalizeEmail(emailInput)) continue;
+    if (!proof.has(candidate.email)) continue;
     const trusted = await trustedInstitutionForEmail(candidate.email, db);
     if (trusted?.institution.id === institutionId) return { ...candidate, institutionId, domain: trusted.domain };
   }
@@ -29,9 +33,11 @@ export async function recognisedInstitutionForUser(userId: string, db: Prisma.Tr
   if (!user?.isActive || user.accountStatus !== "ACTIVE") return null;
   const emails = await db.userEmail.findMany({ where: { userId, verifiedAt: { not: null } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] });
   const candidates = [...new Set([...(user.emailVerifiedAt ? [normalizeEmail(user.email)] : []), ...emails.map(item => item.normalizedEmail)])];
+  const proof = await provenMailboxEmails(userId, db);
   for (const email of candidates) {
+    if (!proof.has(email)) continue;
     const trusted = await trustedInstitutionForEmail(email, db);
-    if (trusted) return { id: trusted.institution.id, name: trusted.institution.name, domain: trusted.domain };
+    if (trusted) return { id: trusted.institution.id, name: trusted.institution.name, domain: trusted.domain, hostInstitution: trusted.institution.hostInstitution };
   }
   return null;
 }

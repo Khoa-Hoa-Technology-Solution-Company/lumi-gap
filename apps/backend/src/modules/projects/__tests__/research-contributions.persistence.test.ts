@@ -43,6 +43,31 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     return { projectId:p.id, owner,member,peer,mentor,access };
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>;
+  it("derives editor self-recording eligibility from the active backend roster rather than selected contributors", async () => {
+    const f = await fixture();
+    expect((await work.people(f.projectId, f.owner)).canSelfRecord).toBe(false);
+    expect((await work.people(f.projectId, f.member)).canSelfRecord).toBe(false);
+    expect((await work.people(f.projectId, f.mentor)).canSelfRecord).toBe(false);
+    const solo = await createProjectFixture({ data: { ownerId: f.owner, title: "Solo research declaration", status: "ACTIVE" } });
+    expect((await work.people(solo.id, f.owner)).canSelfRecord).toBe(true);
+    await db.projectMember.create({ data: { projectId: solo.id, userId: f.member } });
+    expect((await work.people(solo.id, f.owner)).canSelfRecord).toBe(false);
+    await db.projectMember.update({ where: { projectId_userId: { projectId: solo.id, userId: f.member } }, data: { status: "LEFT" } });
+    expect((await work.people(solo.id, f.owner)).canSelfRecord).toBe(true);
+  });
+  it("requires the second named researcher to acknowledge a two-person declaration without fabricating an independent reviewer", async () => {
+    const owner = await user(), member = await user();
+    const p = await createProjectFixture({ data: { ownerId: owner, title: "Two-person research", status: "ACTIVE" } });
+    await db.projectMember.create({ data: { projectId: p.id, userId: member } });
+    const input = createWorkContributionSchema.parse({ title: "Research protocol", description: "Prepared the methodology and reviewed the written protocol.", source: "MANUAL", workDate: new Date().toISOString(), participants: [{ userId: owner, roles: ["METHODOLOGY"] }, { userId: member, roles: ["WRITING_REVIEW_EDITING"] }], evidence: "", evidenceRefs: [], clientKey: randomUUID() });
+    const draft = await work.save(p.id, owner, input);
+    expect((await work.submit(p.id, owner, draft.id, draft.version)).status).toBe("SUBMITTED");
+    await expect(work.review(p.id, member, draft.id, { expectedVersion: 1, decision: "ACCEPT", note: "" })).rejects.toMatchObject({ statusCode: 403 });
+    const acknowledged = await work.review(p.id, member, draft.id, { expectedVersion: 1, decision: "ACKNOWLEDGE", note: "" });
+    expect(acknowledged.status).toBe("SELF_RECORDED");
+    expect(acknowledged.reviews.some(review => review.decision === "ACCEPT")).toBe(false);
+    expect(acknowledged.confirmation).toBeNull();
+  });
   async function draft(f:Fixture) {
     const d = await db.draftWorkspace.create({ data:{ projectId:f.projectId,createdById:f.owner,name:"Private manuscript",writingMode:"LATEX" } });
     const snap = await db.manuscriptSnapshot.create({ data:{workspaceId:d.id,projectId:f.projectId,label:"Version one",sourceVersion:1,manifest:{},checksum:"0".repeat(64),createdById:f.owner,clientKey:randomUUID()} }); return {d,snap};
@@ -64,6 +89,93 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     return {s,request,assignment,initialRevision};
   }
   const claim=(f:Fixture,refs: {kind:"MANUSCRIPT";id:string}[] = [])=>({title:"Offline method design",description:"Designed a comparison protocol outside the platform.",source:"MANUAL" as const,workDate:new Date().toISOString(),participants:[{userId:f.member,roles:["METHODOLOGY" as const]}],evidence:"Dated experiment protocol notes",evidenceRefs:refs,clientKey:randomUUID()});
+  it("links supplements to exact actions, prevents semantic duplicates and preserves raw activity", async () => {
+    const f = await fixture();
+    const activity = await db.projectActivity.create({ data: { projectId: f.projectId, actorId: f.member, type: "PLAN_UPDATED", entityKind: "PLAN", artifactVersion: 4 } });
+    const sourceRecord = { kind: "PROJECT_ACTIVITY" as const, id: activity.id };
+    const input = { ...claim(f), source: "WORKSPACE" as const, sourceRecord, evidenceRefs: [sourceRecord] };
+    await expect(work.save(f.projectId, f.member, { ...input, participants: [{ userId: f.owner, roles: ["METHODOLOGY"] }] })).rejects.toMatchObject({ statusCode: 400 });
+    const before = await db.notification.count({ where: { targetUuid: f.projectId, type: "PROJECT_CONTRIBUTION_UPDATE" } });
+    const saved = await work.save(f.projectId, f.member, input);
+    expect(saved.sourceRecord).toEqual(sourceRecord); expect(saved.status).toBe("DRAFT");
+    expect(await db.notification.count({ where: { targetUuid: f.projectId, type: "PROJECT_CONTRIBUTION_UPDATE" } })).toBe(before);
+    await expect(work.save(f.projectId, f.member, { ...input, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409, details: { contributionId: saved.id } });
+    expect((await work.save(f.projectId, f.member, input)).id).toBe(saved.id);
+    await work.submit(f.projectId, f.member, saved.id, 1);
+    const grouped = await read(f.projectId, f.owner, query.parse({ grouped: "true" }));
+    expect(grouped.items.filter(row => row.actor.id === f.member)).toHaveLength(1);
+    expect(grouped.items[0]?.sourceRecord).toEqual(sourceRecord);
+    const activityResult = await contributionActivityService.list(f.projectId, f.owner, activitySchema.parse({ from: new Date(Date.now()-86400000).toISOString(), to: new Date(Date.now()+1000).toISOString() }));
+    expect(activityResult.items.some(row => row.id === `ACTIVITY:${activity.id}` && row.artifactVersion === 4)).toBe(true);
+    const history = await contributionProtectionService.getMyContributionHistory(f.projectId, f.member);
+    expect(history.unifiedRecords?.some(row => row.recordKind === "SYSTEM_ACTIVITY" && row.sourceRecord?.id === activity.id)).toBe(false);
+    const other = await fixture();
+    await expect(work.save(other.projectId, other.member, { ...claim(other), sourceRecord, evidenceRefs: [sourceRecord] })).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it("excludes AI generation receipts from contribution views and declaration origins without deleting them", async () => {
+    const f = await fixture();
+    const receipt = await db.projectActivity.create({ data: { projectId: f.projectId, actorId: f.member, type: "GAP_CREATED", entityKind: "GAP_ANALYSIS", metadata: { origin: "AI_ASSISTED", status: "CANDIDATE" } } });
+    expect((await read(f.projectId, f.owner, query.parse({}))).items.some(row => row.id === `ACTIVITY:${receipt.id}`)).toBe(false);
+    expect((await contributionProtectionService.getMyContributionHistory(f.projectId, f.member)).systemActivities.some(row => row.id === receipt.id)).toBe(false);
+    const sourceRecord = { kind: "PROJECT_ACTIVITY" as const, id: receipt.id };
+    await expect(work.save(f.projectId, f.member, { ...claim(f), sourceRecord, evidenceRefs: [sourceRecord] })).rejects.toMatchObject({ statusCode: 404 });
+    expect(await db.projectActivity.count({ where: { id: receipt.id } })).toBe(1);
+  });
+  it("allows all contributors to agree CRediT without inventing independent reviewers, and blocks stale evidence", async () => {
+    const f = await fixture(), d = await draft(f);
+    const input = { ...claim(f, [{ kind: "MANUSCRIPT", id: d.d.id }]), participants: [f.owner, f.member, f.peer].map(userId => ({ userId, roles: ["METHODOLOGY" as const] })) };
+    const saved = await work.save(f.projectId, f.owner, input);
+    await work.submit(f.projectId, f.owner, saved.id, 1);
+    expect((await statement(f.projectId, f.owner, `DRAFT:${d.d.id}`)).ready).toBe(false);
+    await work.review(f.projectId, f.member, saved.id, { expectedVersion: 1, decision: "ACKNOWLEDGE", note: "I performed my stated work" });
+    const agreed = await work.review(f.projectId, f.peer, saved.id, { expectedVersion: 1, decision: "ACKNOWLEDGE", note: "I performed my stated work" });
+    expect(agreed.status).toBe("SELF_RECORDED"); expect(agreed.confirmation).toBeNull();
+    const exported = await statement(f.projectId, f.owner, `DRAFT:${d.d.id}`);
+    expect(exported.ready).toBe(true); expect(exported.statement).toContain("no independent verification");
+    expect(exported.contributors).toHaveLength(3);
+    expect(exported.assurances?.[0]?.level).toBe("PARTICIPANT_ACKNOWLEDGED");
+    const dispute = await db.researchIntegrityCase.create({ data: { projectId: f.projectId, reporterId: f.peer, kind: "CONTRIBUTION_DISPUTE", targetKind: "WORK_CONTRIBUTION", targetId: saved.id, title: "Attribution needs clarification", description: "The team needs to review the declared attribution." } });
+    expect((await statement(f.projectId, f.owner, `DRAFT:${d.d.id}`)).pendingReasons).toContain("UNRESOLVED_ATTRIBUTION_DISPUTE");
+    await db.researchIntegrityCase.update({ where: { id: dispute.id }, data: { status: "RESOLVED", resolvedAt: new Date(), resolvedById: f.owner, resolutionSummary: "All affected contributors clarified the attribution" } });
+    expect((await statement(f.projectId, f.owner, `DRAFT:${d.d.id}`)).ready).toBe(true);
+    await expect(work.review(f.projectId, f.peer, saved.id, { expectedVersion: 1, decision: "ACCEPT", note: "Cannot verify own contribution" })).rejects.toMatchObject({ statusCode: 403 });
+    await db.draftWorkspace.update({ where: { id: d.d.id }, data: { name: "Materially changed evidence" } });
+    expect((await statement(f.projectId, f.owner, `DRAFT:${d.d.id}`)).pendingReasons).toContain("EVIDENCE_CHANGED");
+  });
+  it("blocks a private corrected statement until removed contributors acknowledge the new attribution", async () => {
+    const f = await fixture(), d = await draft(f);
+    const input = claim(f, [{ kind: "MANUSCRIPT", id: d.d.id }]);
+    const saved = await work.save(f.projectId, f.owner, input);
+    await work.submit(f.projectId, f.owner, saved.id, 1);
+    await work.review(f.projectId, f.member, saved.id, { expectedVersion: 1, decision: "ACKNOWLEDGE", note: "My original role" });
+    await work.review(f.projectId, f.peer, saved.id, { expectedVersion: 1, decision: "ACCEPT", note: "Checked original attribution" });
+    await work.save(f.projectId, f.owner, { ...input, participants: [{ userId: f.owner, roles: ["METHODOLOGY"] }], expectedVersion: 1, correctionReason: "Correct who performed the method design" }, saved.id);
+    expect((await statement(f.projectId, f.peer, `DRAFT:${d.d.id}`)).ready).toBe(false);
+    await work.submit(f.projectId, f.owner, saved.id, 2);
+    await work.review(f.projectId, f.peer, saved.id, { expectedVersion: 2, decision: "ACCEPT", note: "Checked the corrected attribution" });
+    expect((await statement(f.projectId, f.peer, `DRAFT:${d.d.id}`)).ready).toBe(false);
+    expect((await work.detail(f.projectId, f.member, saved.id)).reviewActions).toContain("ACKNOWLEDGE");
+    await work.review(f.projectId, f.member, saved.id, { expectedVersion: 2, decision: "ACKNOWLEDGE", note: "I agree with removing my role" });
+    expect((await statement(f.projectId, f.peer, `DRAFT:${d.d.id}`)).ready).toBe(true);
+  });
+  it("delivers mentor declarations and team corrections with exact review provenance", async () => {
+    const f = await fixture(), r = await review(f), outsider = await user(), mentorB = await user(true);
+    const input = { ...claim(f), participants: [{ userId: f.mentor, roles: ["WRITING_REVIEW_EDITING" as const] }], sourceRecord: { kind: "HUMAN_REVIEW" as const, id: r.hr.id }, evidenceRefs: [{ kind: "HUMAN_REVIEW" as const, id: r.hr.id }, { kind: "SUBMISSION_REVISION" as const, id: r.revision.id }] };
+    const saved = await work.save(f.projectId, f.mentor, input);
+    await work.submit(f.projectId, f.mentor, saved.id, 1);
+    expect((await work.list(f.projectId, f.owner, contributionsPageSchema.parse({ filter: "PENDING" }))).items.some(row => row.id === saved.id)).toBe(true);
+    await work.review(f.projectId, f.owner, saved.id, { expectedVersion: 1, decision: "NEEDS_CHANGES", note: "Clarify the evaluation advice" });
+    expect(await db.notification.count({ where: { userId: f.mentor, eventKey: `CONTRIBUTIONS:NEEDS_CHANGES:${saved.id}:1:${f.mentor}` } })).toBe(1);
+    const corrected = await work.save(f.projectId, f.mentor, { ...input, description: "Explained the evaluation procedure and comparison groups in this exact manuscript revision.", expectedVersion: 1, correctionReason: "Clarify my evaluation guidance" }, saved.id);
+    await work.submit(f.projectId, f.mentor, corrected.id, 2);
+    await work.review(f.projectId, f.owner, saved.id, { expectedVersion: 2, decision: "ACKNOWLEDGE", note: "Clarification addressed" });
+    await work.review(f.projectId, f.peer, saved.id, { expectedVersion: 2, decision: "ACCEPT", note: "Checked the reported feedback" });
+    expect((await work.detail(f.projectId, f.mentor, saved.id)).status).toBe("ACCEPTED");
+    for (const actor of [outsider, mentorB]) await expect(work.detail(f.projectId, actor, saved.id)).rejects.toMatchObject({ statusCode: 404 });
+    await db.mentorAccess.update({ where: { id: f.access.id }, data: { revokedAt: new Date() } });
+    await expect(work.save(f.projectId, f.mentor, { ...input, expectedVersion: 2, correctionReason: "Revoked mentors cannot edit" }, saved.id)).rejects.toMatchObject({ statusCode: 404 });
+    expect((await contributionProtectionService.getMyContributionHistory(f.projectId, f.mentor)).workContributions.some(row => row.id === saved.id)).toBe(true);
+  });
   it("separates teammate attribution, personal acknowledgement and independent verification", async () => {
     const f = await fixture();
     const input = { ...claim(f), participants: [{ userId: f.peer, roles: ["METHODOLOGY" as const], participation: { METHODOLOGY: "LEAD" as const } }], outcome: "A reproducible experiment protocol", externalEvidence: [{ kind: "REPOSITORY" as const, url: "https://example.org/research/protocol", label: "Versioned protocol", version: "commit-a1" }] };
@@ -109,16 +221,16 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     expect(corrected.reviews.find(r => r.userId === f.peer && r.version === 2)?.scope).toBe("AFFECTED_CONTRIBUTOR");
     expect(corrected.confirmation).toBeNull();
   });
-  it("keeps a solo declaration available as a draft without exporting agreed roles", async () => {
+  it("exports solo work with self-recorded assurance without independent certification", async () => {
     const f = await fixture();
     const solo = await createProjectFixture({ data: { ownerId: f.owner, title: "Solo contribution", status: "ACTIVE" } });
     const d = await draft({ ...f, projectId: solo.id });
     const saved = await work.save(solo.id, f.owner, { ...claim(f, [{ kind: "MANUSCRIPT", id: d.d.id }]), participants: [{ userId: f.owner, roles: ["METHODOLOGY"] }] });
     expect((await work.submit(solo.id, f.owner, saved.id, 1)).status).toBe("SELF_RECORDED");
     const result = await statement(solo.id, f.owner, `DRAFT:${d.d.id}`);
-    expect(result.ready).toBe(false);
-    expect(result.statement).toBeNull();
-    expect(result.pendingCount).toBe(1);
+    expect(result.ready).toBe(true);
+    expect(result.statement).toContain("Self-recorded, no independent verification");
+    expect(result.pendingCount).toBe(0);
     expect(result.draftStatement).toContain("SELF_RECORDED");
     expect(result.recordVersions).toContainEqual({ id: saved.id, version: 1, status: "SELF_RECORDED" });
     expect(result.determinesAuthorship).toBe(false);
@@ -147,14 +259,19 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     expect(await db.projectContributionProposal.count({ where: { projectId: f.projectId } })).toBe(0);
     expect((await read(f.projectId, f.owner, query.parse({ grouped: "true", artifactKind: "GAP", artifactId: randomUUID() }))).total).toBe(0);
   });
-  it.skipIf(process.env.INTEGRITY_CONTRIBUTIONS_BROWSER !== "1")("declares, acknowledges and verifies real contributions through three browser sessions", async () => {
+  it.skipIf(process.env.INTEGRITY_CONTRIBUTIONS_BROWSER !== "1")("declares, acknowledges and verifies real contributions through six browser sessions", async () => {
     const f = await fixture();
+    await review(f);
+    const mentorB = await user(true), outsider = await user();
+    const invitationB = await db.mentorshipRequest.create({ data: { projectId: f.projectId, mentorUserId: mentorB, requestedBy: f.owner, status: "ACCEPTED" } });
+    const relationshipB = await db.mentorRelationship.create({ data: { projectId: f.projectId, mentorUserId: mentorB, sourceRequestId: invitationB.id } });
+    await db.mentorAccess.create({ data: { projectId: f.projectId, mentorUserId: mentorB, requestId: invitationB.id, relationshipId: relationshipB.id, configuredById: f.owner, permissions: ["CONTRIBUTIONS_VIEW"] } });
     for (const [id, fullName] of [[f.owner, "Trưởng nhóm"], [f.member, "An Nguyễn"], [f.peer, "Bình Trần"]]) await db.user.update({ where: { id }, data: { fullName } });
     const app = express(); app.use(express.json()); app.use("/projects", projectRouter); app.use(errorHandler);
     const server = createServer(app); server.listen(0, "127.0.0.1"); await once(server, "listening");
     const session = async (id: string) => { const sessionId = randomUUID(); await db.refreshToken.create({ data: { userId: id, familyId: sessionId, tokenHash: hashOpaqueToken(randomUUID()), expiresAt: new Date(Date.now()+3600000) } }); return { user: { id, systemRole: "USER", fullName: (await db.user.findUniqueOrThrow({ where: { id } })).fullName }, tokens: { accessToken: tokenService.signAccessToken({ sub: id, systemRole: "USER", sessionId }).token, refreshToken: "isolated-contribution-test" } }; };
     const { contributionRecognitionBrowser } = await import("./contribution-recognition.browser.js");
-    try { await contributionRecognitionBrowser({ base: `http://127.0.0.1:${(server.address() as { port: number }).port}`, projectId: f.projectId, owner: await session(f.owner), member: await session(f.member), peer: await session(f.peer) }); }
+    try { await contributionRecognitionBrowser({ base: `http://127.0.0.1:${(server.address() as { port: number }).port}`, projectId: f.projectId, owner: await session(f.owner), member: await session(f.member), peer: await session(f.peer), mentor: await session(f.mentor), mentorB: await session(mentorB), outsider: await session(outsider) }); }
     finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
   }, 180000);
   it("does not certify an unmatched DOI, stale human checks or a completed AI run", async () => {

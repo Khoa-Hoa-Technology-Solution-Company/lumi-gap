@@ -55,6 +55,18 @@ export default defineConfig(({ mode }) => {
             if (normalizedId.includes("/node_modules/three/")) {
               return "vendor-three";
             }
+            if (normalizedId.includes("/node_modules/recharts/") || normalizedId.includes("/node_modules/d3-")) {
+              return "vendor-charts";
+            }
+            if (normalizedId.includes("/node_modules/@codemirror/") || normalizedId.includes("/node_modules/@lezer/")) {
+              return "vendor-editor";
+            }
+            if (normalizedId.includes("/node_modules/pdfjs-dist/")) {
+              return "vendor-pdf";
+            }
+            if (normalizedId.includes("/node_modules/katex/")) {
+              return "vendor-katex";
+            }
             if (normalizedId.includes("/node_modules/react-hook-form/") || normalizedId.includes("/node_modules/zod/")) {
               return "vendor-forms";
             }

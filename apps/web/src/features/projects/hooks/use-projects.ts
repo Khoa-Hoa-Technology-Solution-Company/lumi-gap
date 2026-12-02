@@ -60,11 +60,20 @@ export function useProject(id: string | undefined) {
 
 export function useCreateProject() {
   const queryClient = useQueryClient();
+  const actorId = useAuthStore(s => s.user?.id ?? "guest");
   return useMutation({
     mutationFn: (data: CreateProjectRequest) => projectsApi.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["projects"] });
-      queryClient.invalidateQueries({ queryKey: ["projects", "trash"] });
+    onSuccess: (project) => {
+      if (project?._id) {
+        queryClient.setQueryData(["project", actorId, project._id], project);
+        queryClient.setQueryData<import("@trend/shared-types").IProject[]>(["projects", actorId], (current) => {
+          if (!current) return [project];
+          if (current.some(item => item._id === project._id)) return current;
+          return [project, ...current];
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["projects", "trash"] });
     },
   });
 }
@@ -210,11 +219,17 @@ export function useRespondToProjectInvitation() {
 
 export function useProjectInvitationPreview(token: string | undefined) {
   const viewerId = useAuthStore(state => state.user?.id);
+  const sessionVersion = useAuthStore(state => state.sessionVersion);
+  const email = useAuthStore(state => state.user?.email);
+  const requiresReverification = useAuthStore(state => state.user?.requiresEmailReverification);
   return useQuery({
-    queryKey: ["project-invitation-token", token, viewerId],
+    queryKey: ["project-invitation-token", token, viewerId, sessionVersion, email, requiresReverification],
     queryFn: () => projectsApi.invitationPreview(token!),
     enabled: Boolean(token),
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 }
 

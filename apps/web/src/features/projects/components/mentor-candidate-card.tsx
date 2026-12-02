@@ -1,3 +1,4 @@
+import { ProfileReportMenu } from "@/features/academic-profile/components/profile-report-menu";
 import { Link } from "react-router-dom";
 import type { AvailableMentor } from "@trend/shared-types";
 import {
@@ -11,6 +12,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { AcademicVerificationBadge } from "@/features/academic-profile/components/academic-verification-badge";
+import {
+  comparisonAvailability,
+  comparisonAvailabilityLabel,
+  comparisonCanInvite,
+} from "./mentor-comparison-model";
 import {
   deduplicateStrings,
   formatNeedRelationship,
@@ -59,39 +65,69 @@ export function MentorCandidateCard({
   const avatarThemeClass = getAvatarThemeClass(mentor._id || mentor.fullName || "");
   const isDemo = isDemoLecturer(mentor);
   const rec = mentor.recommendation;
-  const isCapacityReached = Boolean(
-    mentor.capacityReached || rec?.eligibility.currentAvailability === "CAPACITY_REACHED",
-  );
+  const availabilityState =
+    rec || mentor.acceptingMentorships !== undefined || mentor.capacityReached || mentor.mentorshipStatus || mentor.verifiedLecturer === false
+      ? comparisonAvailability(mentor)
+      : "ACCEPTING";
+  const isCapacityReached = availabilityState === "CAPACITY_REACHED";
+  const mentorAcceptingInvite =
+    rec || mentor.acceptingMentorships !== undefined || mentor.capacityReached || mentor.mentorshipStatus || mentor.verifiedLecturer === false
+      ? comparisonCanInvite(mentor, true)
+      : true;
   const canDirectlyInvite =
     !disabled &&
     !editingPreferences &&
     !isFetching &&
-    !mentor.mentorshipStatus &&
-    !isCapacityReached &&
-    (rec ? rec.eligibility.canInvite : true);
+    mentorAcceptingInvite;
   const inviteDisabled = canInvite
     ? !canDirectlyInvite
-    : disabled || editingPreferences || isFetching || Boolean(mentor.mentorshipStatus) || isCapacityReached || isAlreadySuggested;
+    : disabled || editingPreferences || isFetching || !mentorAcceptingInvite || isAlreadySuggested;
 
   const primaryActionLabel = isCapacityReached
     ? (isVi ? "Đã đủ chỉ tiêu" : "Capacity full")
-    : mentor.mentorshipStatus === "PENDING"
+    : availabilityState === "PENDING_REQUEST"
       ? t("supervisor.pending")
-      : mentor.mentorshipStatus === "ACTIVE"
+      : availabilityState === "ACTIVE_MENTOR"
         ? t("supervisor.active")
-        : canInvite
-          ? t("supervisor.invite")
-          : isAlreadySuggested
-            ? (isVi ? "Đã đề xuất" : "Suggested")
-            : t("Suggest Mentor");
+        : availabilityState !== "ACCEPTING"
+          ? comparisonAvailabilityLabel(availabilityState, isVi)
+          : canInvite
+            ? t("supervisor.invite")
+            : isAlreadySuggested
+              ? (isVi ? "Đã đề xuất" : "Suggested")
+              : t("Suggest Mentor");
+
+  const activeCount = mentor.activeProjectCount ?? rec?.eligibility.activeProjectCount;
+  const maxCount = mentor.maxActiveProjects ?? rec?.eligibility.maxActiveProjects;
+  const remainingSlots = rec?.eligibility.remainingSlots ?? mentor.remainingSlots;
 
   const availabilityText = isCapacityReached
-    ? (isVi
-        ? `Đã đủ chỉ tiêu (${mentor.activeProjectCount ?? rec?.eligibility.activeProjectCount ?? 0}/${mentor.maxActiveProjects ?? rec?.eligibility.maxActiveProjects ?? 0})`
-        : `Capacity reached (${mentor.activeProjectCount ?? rec?.eligibility.activeProjectCount ?? 0}/${mentor.maxActiveProjects ?? rec?.eligibility.maxActiveProjects ?? 0})`)
-    : mentor.remainingSlots !== null && mentor.remainingSlots !== undefined
-      ? (isVi ? `Đang nhận nhóm · còn ${mentor.remainingSlots} suất` : `Accepting teams · ${mentor.remainingSlots} left`)
-      : t("supervisor.accepting");
+    ? (maxCount !== null && maxCount !== undefined
+        ? (isVi
+            ? `Đã đủ chỉ tiêu (${activeCount ?? 0}/${maxCount})`
+            : `Capacity reached (${activeCount ?? 0}/${maxCount})`)
+        : comparisonAvailabilityLabel("CAPACITY_REACHED", isVi))
+    : availabilityState !== "ACCEPTING"
+      ? comparisonAvailabilityLabel(availabilityState, isVi)
+      : remainingSlots !== null && remainingSlots !== undefined
+        ? (isVi ? `Đang nhận nhóm · còn ${remainingSlots} suất` : `Accepting teams · ${remainingSlots} left`)
+        : t("supervisor.accepting");
+
+  const disabledInviteReason = inviteDisabled
+    ? isCapacityReached
+      ? (isVi ? "Giảng viên hiện đã đủ chỉ tiêu nên chưa thể nhận lời mời mới." : "This lecturer has reached capacity and cannot accept new invitations right now.")
+      : availabilityState === "PENDING_REQUEST"
+        ? (isVi ? "Đã có lời mời hoặc đề nghị hướng dẫn đang chờ phản hồi." : "An invitation or proposal is already awaiting a response.")
+        : availabilityState === "ACTIVE_MENTOR"
+          ? (isVi ? "Giảng viên hiện đang hướng dẫn nhóm nghiên cứu này." : "This lecturer is already mentoring this project.")
+          : availabilityState !== "ACCEPTING"
+            ? comparisonAvailabilityLabel(availabilityState, isVi)
+            : editingPreferences
+              ? t("Save or cancel your preference changes before choosing a lecturer.")
+              : disabled
+                ? t("The project has reached its mentor or pending request limit.")
+                : undefined
+    : undefined;
 
   const needGroups = rec?.needs?.length ? groupNeedsByRelationship(rec.needs) : [];
   const representativePubs = (mentor.representativePublications ?? []).slice(0, 2);
@@ -137,6 +173,7 @@ export function MentorCandidateCard({
               >
                 {mentor.fullName}
               </Link>
+              <ProfileReportMenu targetUserId={mentor._id} targetName={mentor.fullName} />
               {Boolean(mentor.verifiedLecturer && !isDemo) && (
                 <AcademicVerificationBadge scopes={[{ kind: "position", value: "Lecturer" }]} compact />
               )}
@@ -159,7 +196,7 @@ export function MentorCandidateCard({
         </div>
 
         <div className="mentor-card-status">
-          <span className={`mentor-availability-pill ${isCapacityReached ? "is-full" : "is-open"}`}>
+          <span className={`mentor-availability-pill ${availabilityState === "ACCEPTING" ? "is-open" : "is-full"}`}>
             <span className="mentor-avail-dot" aria-hidden="true" />
             <span>{availabilityText}</span>
           </span>
@@ -335,6 +372,7 @@ export function MentorCandidateCard({
           variant={inviteDisabled ? "secondary" : "default"}
           className={`mentor-card-invite-btn ${inviteDisabled ? "is-disabled" : "mentor-primary-cta"}`}
           disabled={inviteDisabled}
+          title={disabledInviteReason}
           onClick={() => onInviteOrSuggest(mentor)}
         >
           {!inviteDisabled && <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}

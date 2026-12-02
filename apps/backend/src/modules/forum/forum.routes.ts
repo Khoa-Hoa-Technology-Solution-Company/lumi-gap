@@ -54,6 +54,7 @@ const postInputSchema = postBaseSchema
   }));
 const postUpdateSchema = postBaseSchema.partial()
   .refine((value) => Object.keys(value).length > 0, "At least one field is required")
+  .refine((value) => value.tags === undefined || value.tags.length <= 5, "Use up to 5 tags")
   .transform(({ body, content, paperIds, researchGapId, categoryId, ...value }) => ({
     ...value,
     ...(categoryId ? { communityId: categoryId } : {}),
@@ -100,7 +101,6 @@ const commentUpdateSchema = z.object({
   content: z.string().trim().min(1).max(10000),
   references: z.array(referenceSchema).max(30).optional(),
 }).strict();
-const voteSchema = z.object({ value: z.union([z.literal(-1), z.literal(0), z.literal(1)]) }).strict();
 const reactionSchema = z.object({
   reaction: z.enum(["LIKE", "INSIGHTFUL", "CELEBRATE", "CURIOUS", "LOVE", "LAUGH", "SURPRISED", "SAD", "AGREE", "DISAGREE"]),
   active: z.boolean().default(true),
@@ -156,7 +156,7 @@ const forumWriteLimiter = createRateLimiter("forum:forumWriteLimiter", {
 const claimReportSchema = z.object({ expectedVersion: z.number().int().nonnegative().optional() }).strict();
 const reassignReportSchema = z.object({ assigneeId: objectIdSchema, expectedVersion: z.number().int().nonnegative() }).strict();
 const moderationActionSchema = z.object({
-  action: z.enum(["DISMISS_REPORT", "ESCALATE_REPORT", "HIDE_CONTENT", "RESTORE_CONTENT", "REMOVE_CONTENT", "LOCK_THREAD", "UNLOCK_THREAD", "PIN_THREAD", "UNPIN_THREAD", "MOVE_THREAD", "RESTRICT_USER", "LIFT_RESTRICTION"]),
+  action: z.enum(["DISMISS_REPORT", "ESCALATE_REPORT", "HIDE_CONTENT", "RESTORE_CONTENT", "KEEP_HIDDEN", "REMOVE_CONTENT", "LOCK_THREAD", "UNLOCK_THREAD", "PIN_THREAD", "UNPIN_THREAD", "MOVE_THREAD", "RESTRICT_USER", "LIFT_RESTRICTION"]),
   reason: z.string().trim().min(3).max(2000).optional(),
   destinationCommunityId: objectIdSchema.optional(),
   expectedVersion: z.number().int().nonnegative().optional(),
@@ -326,12 +326,6 @@ forumRouter.get("/context", requireAuth, validate(z.object({ q: z.string().trim(
 });
 forumRouter.post("/context/gaps/:id/share", requireAuth, forumWriteLimiter, validate(idParamsSchema, "params"), async (req, res) => {
   res.json({ success: true, data: await forumService.makeGapShareable(req.params.id as string, req.user!.sub) });
-});
-forumRouter.post("/posts/:id/vote", requireAuth, voteLimiter, validate(idParamsSchema, "params"), validate(voteSchema), async (req, res) => {
-  res.json({ success: true, data: await forumService.vote("post", req.params.id as string, req.body.value, req.user!.sub, req.user!.role) });
-});
-forumRouter.post("/comments/:id/vote", requireAuth, voteLimiter, validate(idParamsSchema, "params"), validate(voteSchema), async (req, res) => {
-  res.json({ success: true, data: await forumService.vote("comment", req.params.id as string, req.body.value, req.user!.sub, req.user!.role) });
 });
 forumRouter.post("/posts/:id/reactions", requireAuth, voteLimiter, validate(idParamsSchema, "params"), validate(reactionSchema), async (req, res) => {
   res.json({ success: true, data: await forumService.react("post", req.params.id as string, req.body.reaction, req.body.active, req.user!.sub, req.user!.role) });

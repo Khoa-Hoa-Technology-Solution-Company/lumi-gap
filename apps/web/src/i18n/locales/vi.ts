@@ -1,3 +1,4 @@
+import { authIdentityVi } from "./auth-identity";
 import { mentorResearchIdentityVi } from "./mentor-research-identity";
 import { workflowConsistencyVi } from "./workflow-consistency";
 import { mentorRecommendationVi } from "./mentor-recommendation";
@@ -72,6 +73,7 @@ export const vi: Record<keyof typeof en, string> = {
   ...mentorRecommendationVi,
   ...registrationVi,
   ...en,
+  ...authIdentityVi,
   ...sourceUpdatesVi,
   ...mentorResearchIdentityVi,
   ...loadingUxVi,

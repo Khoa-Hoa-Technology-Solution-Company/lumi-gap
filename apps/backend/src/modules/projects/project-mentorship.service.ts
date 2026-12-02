@@ -1,3 +1,4 @@
+import { mailboxPolicyForUser, mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
 import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
 import { mentorshipTopicSuggestions } from "./mentorship-topic-suggestions.service.js";
 import { lecturerMatchEvidence } from "./lecturer-match-evidence.js";
@@ -25,17 +26,33 @@ import { createHash, randomUUID } from "node:crypto";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { env } from "../../config/env.js";
-import type { Prisma, MentorshipRequest, MentorRelationship, Project, User, AcademicProfile } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
+import type { MentorshipRequest, MentorRelationship, Project, User, AcademicProfile } from "../../generated/prisma/client.js";
 import {
   assertAcademicRelationshipManager, assertVerifiedLecturer, assertAcceptingNewMentorships,
-  canManageAcademicRelationships, isVerifiedLecturer
+  assertMentorHasCapacity, readMaxActiveProjects, canManageAcademicRelationships, isVerifiedLecturer
 } from "./academic-relationship-access.js";
 import { dispatchMentorshipNotifications, mentorshipNotification, type MentorshipEvent } from "./mentorship-notifications.js";
 import { mentorshipDiscoveryService } from "./mentorship-discovery.service.js";
 import { mentorshipResearchContext, type ContextQuery } from "./mentorship-context.service.js";
-import { mentorPositions, assertMentorCapacity, mentorshipPolicy } from "./mentorship-positions.js";
+import {
+  mentorPositions,
+  mentorCapacity,
+  assertActiveMentorCapacity,
+  assertInvitationSlotCapacity,
+  mentorshipPolicy,
+} from "./mentorship-positions.js";
 import { invitationFiles, attachmentFields, invitationAttachmentDto } from "./mentorship-content.service.js";
-import type { AcademicSupportSearch as AcademicSearch, InvitationDossierInput, MentorRole, MentorSuggestionScope, MentorSuggestionStatus, MentorshipRequestStatus } from "@trend/shared-types";
+import type {
+  AcademicSupportSearch as AcademicSearch,
+  InvitationDossierInput,
+  MentorRole,
+  MentorSuggestionScope,
+  MentorSuggestionStatus,
+  MentorshipEmailDelivery,
+  MentorshipEmailDeliveryStatus,
+  MentorshipRequestStatus,
+} from "@trend/shared-types";
 import { initializeMentorAccess, mentorAccessEvent, mentorPolicyDto, validateMentorPermissions } from "./mentor-access.service.js";
 import type { MentorPolicyInput } from "@trend/shared-types";
 import { prepareMentorCandidate } from "./mentor-plan.service.js";
@@ -154,7 +171,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
   const requestIds = requests.map(r => r.id);
   const [users, profiles, projects, linked, messageCounts] = await Promise.all([
     db.user.findMany({ where: { id: { in: ids } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true, isActive: true, emailVerifiedAt: true, accountStatus: true } }),
-    db.academicProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, profileVisibility: true, positionTitle: true, supportAvailability: true, allowCollaborationRequests: true } }),
+    db.academicProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true, profileVisibility: true, positionTitle: true, supportAvailability: true, allowCollaborationRequests: true } }),
     db.project.findMany({ where: { id: { in: [...new Set([...requests, ...relationships].map(r => r.projectId))] } } }),
     db.mentorRelationship.findMany({
       where: { sourceRequestId: { in: requestIds } },
@@ -164,13 +181,48 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
       ? db.mentorshipRequestMessage.groupBy({ by: ["requestId"], where: { requestId: { in: requestIds } }, _count: { _all: true } })
       : Promise.resolve([]),
   ]);
+  const mailbox = await mailboxPolicyForUsers(ids, db);
   const userMap = new Map(users.map(u => [u.id, u])), profileMap = new Map(profiles.map(p => [p.userId, p])), projectMap = new Map(projects.map(p => [p.id, p]));
   const linkedBySourceRequestId = new Map(linked.map(rel => [rel.sourceRequestId, rel]));
   const messageCountMap = new Map(messageCounts.map(row => [row.requestId, row._count._all]));
   const acceptedSources = relationships.length ? await db.mentorshipRequest.findMany({ where: { id: { in: relationships.map(r => r.sourceRequestId) }, status: "ACCEPTED" } }) : [];
   const sourceById = new Map(acceptedSources.map(source => [source.id, source]));
   const teamCounts = await mentorshipTeamCounts(projects, db);
-  const positions = new Map(await Promise.all(projects.map(async p => [p.id, await mentorPositions(p.id, db)] as const)));
+  const [positionsEntries, capacitiesEntries] = await Promise.all([
+    Promise.all(projects.map(async p => [p.id, await mentorPositions(p.id, db)] as const)),
+    Promise.all(projects.map(async p => [p.id, await mentorCapacity(p.id, db)] as const)),
+  ]);
+  const positions = new Map(positionsEntries);
+  const capacities = new Map(capacitiesEntries);
+  const senderOutgoingKeys = requests
+    .filter(r => r.direction === "PROJECT_TO_LECTURER" && projectMap.get(r.projectId)?.ownerId === actorId)
+    .flatMap(r => [
+      `MENTORSHIP_REQUEST_RECEIVED:${r.id}:${r.mentorUserId}`,
+      `MENTORSHIP_TERMS_CHANGED:${r.id}:${r.mentorUserId}`,
+    ]);
+  const emailNotifs = senderOutgoingKeys.length
+    ? await db.notification.findMany({
+        where: { eventKey: { in: senderOutgoingKeys } },
+        select: { eventKey: true, emailStatus: true, emailSentAt: true },
+      })
+    : [];
+  const emailNotifByEventKey = new Map(emailNotifs.map(row => [row.eventKey, row]));
+  const resolveEmailDelivery = (r: MentorshipRequest): MentorshipEmailDelivery => {
+    const notif =
+      emailNotifByEventKey.get(`MENTORSHIP_REQUEST_RECEIVED:${r.id}:${r.mentorUserId}`)
+      ?? emailNotifByEventKey.get(`MENTORSHIP_TERMS_CHANGED:${r.id}:${r.mentorUserId}`);
+    if (notif?.emailStatus === "SENT") {
+      return { status: "SENT", ...(notif.emailSentAt ? { sentAt: notif.emailSentAt.toISOString() } : {}) };
+    }
+    if (env.EMAIL_DELIVERY_MODE !== "smtp") {
+      return { status: "DISABLED" };
+    }
+    const raw = notif?.emailStatus;
+    if (raw && ["PENDING", "SENDING", "FAILED", "UNCERTAIN", "SKIPPED"].includes(raw)) {
+      return { status: raw as MentorshipEmailDeliveryStatus };
+    }
+    return { status: "SKIPPED" };
+  };
   const accessRows = await db.mentorAccess.findMany({ where: { requestId: { in: [...requestIds, ...relationships.map(r => r.sourceRequestId)] } } });
   const accessRowByRequestId = new Map(accessRows.map(row => [row.requestId, row]));
   const accessPolicies = new Map(await Promise.all(accessRows.map(async row => [row.requestId, await mentorPolicyDto(db, row)] as const)));
@@ -196,7 +248,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
       const pending = r.status === "PENDING" && (!r.expiresAt || r.expiresAt > new Date());
       const sender = r.direction === "PROJECT_TO_LECTURER" ? manager : mentor, receiver = r.direction === "PROJECT_TO_LECTURER" ? mentor : manager;
       const mentorProfileRow = profileMap.get(r.mentorUserId);
-      const eligible = isVerifiedLecturer(userMap.get(r.mentorUserId) ?? null, mentorProfileRow ?? null);
+      const eligible = isVerifiedLecturer(userMap.get(r.mentorUserId) ?? null, mentorProfileRow ?? null) && Boolean(mailbox.get(r.mentorUserId)?.primaryTrusted);
       const lecturerAccepting = (mentorProfileRow?.supportAvailability as { enabled?: boolean } | null)?.enabled === true && mentorProfileRow?.allowCollaborationRequests !== false;
       const role = r.mentorRole as MentorRole;
       const snapshot = r.invitationSnapshot as { project?: ReturnType<typeof mentorshipPreview>; sender?: ReturnType<typeof mentorshipPerson>; previewToken?: string; infoRequest?: { message: string; requestedAt: string; requestedByName?: string } } | null;
@@ -208,7 +260,12 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
         ? r.requestedBy === p.ownerId
         : (!accessRow || accessRow.configuredById === p.ownerId);
       const accessValid = !accessPolicy?.revokedAt && (!accessPolicy?.expiresAt || new Date(accessPolicy.expiresAt) > new Date());
-      const roleAvailable = positions.get(p.id)!.UNASSIGNED.status !== "ASSIGNED";
+      const projectCapacity = capacities.get(p.id)!;
+      // Accepting an outgoing invitation converts its reserved pending slot to active (requires active < 2).
+      // Accepting an incoming lecturer proposal allocates a new slot (requires active + pendingOutgoing < 2).
+      const roleAvailable = r.direction === "PROJECT_TO_LECTURER"
+        ? projectCapacity.active < mentorshipPolicy.maxActiveMentors
+        : projectCapacity.remaining > 0;
       const lecturerStillAvailableForProposal = r.direction !== "LECTURER_TO_PROJECT" || !terms || lecturerAccepting;
 
       let acceptBlockedReason: string | undefined;
@@ -258,6 +315,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
         relationshipId: linkedRel?.id,
         ...(currentRelationship ? { currentRelationship } : {}),
         provenance,
+        ...(manager && r.direction === "PROJECT_TO_LECTURER" ? { emailDelivery: resolveEmailDelivery(r) } : {}),
         expiresAt: r.expiresAt?.toISOString(), respondedAt: r.respondedAt?.toISOString(), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
         actions: {
           ...emptyActions, cancel: pending && sender, decline: pending && receiver,
@@ -271,7 +329,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
     }),
     relationships: relationships.map(r => {
       const p = projectMap.get(r.projectId)!, principal = p.ownerId === actorId || r.mentorUserId === actorId;
-      const active = r.status === "ACTIVE", mentorEligible = isVerifiedLecturer(userMap.get(r.mentorUserId) ?? null, profileMap.get(r.mentorUserId) ?? null);
+      const active = r.status === "ACTIVE", mentorEligible = isVerifiedLecturer(userMap.get(r.mentorUserId) ?? null, profileMap.get(r.mentorUserId) ?? null) && Boolean(mailbox.get(r.mentorUserId)?.primaryTrusted);
       return {
         kind: "RELATIONSHIP" as const, id: r.id, mentorRole: r.mentorRole as MentorRole, accessPolicy: accessPolicies.get(r.sourceRequestId), sourceRequestId: r.sourceRequestId, projectId: publicDatabaseId(p), project: mentorshipPreview(p, teamCounts.get(p.id)), mentorUser: person(r.mentorUserId), status: r.status,
         startedAt: r.startedAt.toISOString(), endedAt: r.endedAt?.toISOString(), endedById: r.endedById ?? undefined,
@@ -455,12 +513,21 @@ async function collection(a: Awaited<ReturnType<typeof actor>>, query: AcademicS
   const pinnedActive = p && meta.page > 1 && (!query.view || query.view === "all")
     ? await db.mentorRelationship.findMany({ where: { ...where, status: "ACTIVE" }, orderBy: { startedAt: "asc" } }) : [];
   const visibleRelationships = [...new Map([...pinnedActive, ...relationships].map(row => [row.id, row])).values()];
+  const [projectPositions, projectCapacity] = p
+    ? await Promise.all([mentorPositions(p.id), mentorCapacity(p.id)])
+    : [undefined, undefined];
   return {
     ...await present(requests, visibleRelationships, a.id),
-    counts: { pending, incoming, active },
+    counts: {
+      pending,
+      ...(projectCapacity ? { pendingOutgoing: projectCapacity.pendingOutgoing } : {}),
+      incoming,
+      active,
+    },
     ...(isHistory ? { historyCounts: { all: allHistoryRequestsCount, requests: allHistoryRequestsCount, relationships: allHistoryRelationshipsCount } } : {}),
     policy: policy(),
-    positions: p ? await mentorPositions(p.id) : undefined,
+    capacity: projectCapacity,
+    positions: projectPositions,
     requestMeta: meta,
     relationshipMeta,
   };
@@ -527,7 +594,7 @@ export const projectMentorshipService = {
           })
         : Promise.resolve(null),
       db.user.findUnique({ where: { id: row.mentorUserId }, select: { isActive: true, accountStatus: true, emailVerifiedAt: true } }),
-      db.academicProfile.findUnique({ where: { userId: row.mentorUserId }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true } }),
+      db.academicProfile.findUnique({ where: { userId: row.mentorUserId }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } }),
       row.status === "ACCEPTED"
         ? db.projectActivity.findMany({
             where: { projectId: p.id, type: "MENTOR_ROLES_APPLIED" },
@@ -603,7 +670,7 @@ export const projectMentorshipService = {
         : "ORIGINAL_REQUEST_RECORD"
       : "UNAVAILABLE";
     const provenance = computeMentorshipProvenance(row, terms, initialAccessSource);
-    const mentorEligible = isVerifiedLecturer(mentorUserRow, mentorProfileRow);
+    const mentorEligible = isVerifiedLecturer(mentorUserRow, mentorProfileRow) && (await mailboxPolicyForUser(row.mentorUserId, db)).primaryTrusted;
     const currentAccess = buildCurrentAccessSummary({
       requestStatus: row.status as MentorshipRequestStatus,
       relationship: linkedRelationship,
@@ -747,7 +814,7 @@ export const projectMentorshipService = {
         },
       });
     }) : await db.academicProfile.findUnique({ where: { userId: a.id } });
-    const canEnable = isVerifiedLecturer(a, profile);
+    const canEnable = isVerifiedLecturer(a, profile) && (await mailboxPolicyForUser(a.id, db)).primaryTrusted;
     const support = (profile?.supportAvailability && typeof profile.supportAvailability === "object" && !Array.isArray(profile.supportAvailability)
       ? profile.supportAvailability
       : {}) as {
@@ -1056,23 +1123,34 @@ export const projectMentorshipService = {
     const userIds = [...new Set(rows.flatMap(r => [r.mentorUserId, r.suggestedBy, ...(r.resolvedBy ? [r.resolvedBy] : [])]))];
     const mentorIds = [...new Set(rows.map(r => r.mentorUserId))];
     const requestIds = [...new Set(rows.map(r => r.requestId).filter((id): id is string => Boolean(id)))];
-    const [users, profiles, activePlan, pendingRequests, activeRelationships, linkedRequests, dismissActivities] = await Promise.all([
+    const [users, profiles, activePlan, pendingRequests, activeRelationships, linkedRequests, dismissActivities, liveMentorActiveCounts] = await Promise.all([
       db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true, isActive: true, emailVerifiedAt: true, accountStatus: true } }),
-      db.academicProfile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, profileVisibility: true, positionTitle: true, expertiseAreas: true, privacySettings: true, supportAvailability: true } }),
+      db.academicProfile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true, profileVisibility: true, positionTitle: true, expertiseAreas: true, privacySettings: true, supportAvailability: true, allowCollaborationRequests: true } }),
       db.mentorInvitationPlan.findFirst({ where: { projectId: p.id, status: "ACTIVE" } }),
       db.mentorshipRequest.findMany({ where: { projectId: p.id, mentorUserId: { in: mentorIds }, status: "PENDING" }, select: { id: true, mentorUserId: true } }),
       db.mentorRelationship.findMany({ where: { projectId: p.id, mentorUserId: { in: mentorIds }, status: "ACTIVE" }, select: { sourceRequestId: true, mentorUserId: true } }),
       requestIds.length ? db.mentorshipRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, status: true } }) : Promise.resolve([]),
       db.projectActivity.findMany({ where: { projectId: p.id, type: "MENTORSHIP_SUGGESTION_DISMISSED", entityId: { in: rows.filter(r => r.status === "DISMISSED").map(r => r.id) } }, orderBy: { createdAt: "desc" } }),
+      mentorIds.length
+        ? db.$queryRaw<Array<{ mentor_user_id: string; cnt: number }>>(Prisma.sql`
+            SELECT mr.mentor_user_id::text, COUNT(DISTINCT mr.project_id)::int AS cnt
+            FROM mentor_relationships mr
+            JOIN projects pr ON pr.id = mr.project_id AND pr.deleted_at IS NULL
+            WHERE mr.mentor_user_id = ANY(${mentorIds}::uuid[]) AND mr.status = 'ACTIVE'
+            GROUP BY mr.mentor_user_id
+          `)
+        : Promise.resolve([]),
     ]);
     const activePlanCandidates = activePlan
       ? await db.mentorCandidate.findMany({ where: { planId: activePlan.id, status: { not: "REMOVED" } } })
       : [];
+    const mailbox = await mailboxPolicyForUsers(users.map(user => user.id), db);
     const userMap = new Map(users.map(u => [u.id, u]));
     const profileMap = new Map(profiles.map(ap => [ap.userId, ap]));
     const planCandidates = new Map(activePlanCandidates.map(c => [c.mentorUserId, c]));
     const pendingReqSet = new Set(pendingRequests.map(r => r.mentorUserId));
     const activeRelSet = new Set(activeRelationships.map(r => r.mentorUserId));
+    const liveActiveCountMap = new Map(liveMentorActiveCounts.map(item => [item.mentor_user_id, item.cnt]));
     const linkedReqMap = new Map(linkedRequests.map(r => [r.id, r.status as MentorshipRequestStatus]));
     const dismissReasonMap = new Map<string, string>();
     for (const act of dismissActivities) {
@@ -1089,7 +1167,14 @@ export const projectMentorshipService = {
         const privacy = (mentorProfile?.privacySettings as Record<string, unknown> | null) ?? null;
         const expertiseVisible = !privacy || ["PUBLIC", "REGISTERED_USERS", undefined].includes(privacy.expertise as string | undefined);
         const planCandidate = planCandidates.get(r.mentorUserId);
-        const verifiedAvailable = isVerifiedLecturer(mentorUserRow ?? null, mentorProfile ?? null) && (mentorProfile?.supportAvailability as { enabled?: boolean } | null)?.enabled === true;
+        const maxActiveProjects = readMaxActiveProjects(mentorProfile?.supportAvailability);
+        const mentorActiveCount = liveActiveCountMap.get(r.mentorUserId) ?? 0;
+        const capacityReached = maxActiveProjects !== null && mentorActiveCount >= maxActiveProjects;
+        const verifiedAvailable = Boolean(mailbox.get(r.mentorUserId)?.primaryTrusted)
+          && isVerifiedLecturer(mentorUserRow ?? null, mentorProfile ?? null)
+          && (mentorProfile?.supportAvailability as { enabled?: boolean } | null)?.enabled === true
+          && mentorProfile?.allowCollaborationRequests !== false
+          && !capacityReached;
         return {
           id: r.id,
           projectId: publicDatabaseId(p),
@@ -1118,7 +1203,8 @@ export const projectMentorshipService = {
     const result = await getPrisma().$transaction(async tx => {
       await locks(tx, p.id, [a.id, mentor.id, p.ownerId]); const live = await project(p.id, tx); await actor(a.id, tx); await assertTeam(live, a.id, tx); assertOpenProject(live);
       if (live.ownerId === a.id) throw AppError.badRequest("The owner can invite a mentor directly");
-      await assertAcceptingNewMentorships(tx, mentor.id);
+      const mentorProfile = await assertAcceptingNewMentorships(tx, mentor.id);
+      await assertMentorHasCapacity(tx, mentor.id, { excludeProjectId: p.id, supportAvailability: mentorProfile.supportAvailability });
       const member = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: p.id, userId: mentor.id } } });
       if (mentor.id === live.ownerId || member?.status === "ACTIVE") throw AppError.conflict("Project members cannot also become the project's academic mentor");
       if (await tx.mentorSuggestion.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "PENDING" } }) || await tx.mentorshipRequest.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "PENDING" } }) || await tx.mentorRelationship.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "ACTIVE" } })) throw AppError.conflict("A suggestion, pending request or active mentorship already exists");
@@ -1444,7 +1530,8 @@ export const projectMentorshipService = {
 
       await expireInProject(tx, live);
       const now = new Date();
-      await assertMentorCapacity(tx, p.id);
+      // Incoming lecturer proposals do not reserve slots; only require active < 2 (Owner checks remaining slots on accept).
+      await assertActiveMentorCapacity(tx, p.id);
 
       // Cross-direction duplicate & active relationship guard
       const existingPending = await tx.mentorshipRequest.findFirst({
@@ -1602,10 +1689,18 @@ export const projectMentorshipService = {
         await mentorAccessEvent(tx, prevAccess, a.id, "ACCESS_SUPERSEDED", { supersededByActorId: a.id, previousProposalVersion: live.proposalVersion });
       }
 
-      // 2. Check active capacity; pending versions never reserve places.
-      await assertMentorCapacity(tx, p.id);
-
+      await expireInProject(tx, liveProject);
       const nextDirection = live.direction === "LECTURER_TO_PROJECT" ? "PROJECT_TO_LECTURER" : "LECTURER_TO_PROJECT";
+      // 2. Enforce unified capacity: switching to outgoing invitation allocates a slot (active + pendingOutgoing < 2);
+      // switching to incoming proposal only requires active < 2.
+      if (nextDirection === "PROJECT_TO_LECTURER") {
+        await assertInvitationSlotCapacity(tx, p.id);
+      } else {
+        await assertActiveMentorCapacity(tx, p.id);
+      }
+      const nextExpiresAt = nextDirection === "PROJECT_TO_LECTURER"
+        ? (live.expiresAt ?? new Date(now.getTime() + mentorshipPolicy.expiryDays * 86_400_000))
+        : live.expiresAt;
       const nextVersion = live.proposalVersion + 1;
       const actorProfile = await tx.academicProfile.findUnique({ where: { userId: a.id } });
       const teamCounts = await mentorshipTeamCounts([liveProject], tx);
@@ -1639,7 +1734,7 @@ export const projectMentorshipService = {
           invitationSnapshot: snapshot,
           termsSnapshot,
           createdAt: now,
-          expiresAt: null,
+          expiresAt: nextExpiresAt,
         },
       });
 
@@ -1657,6 +1752,7 @@ export const projectMentorshipService = {
         projectTitle: liveProject.title,
         actorId: a.id,
         recipients: [manager ? live.mentorUserId : liveProject.ownerId],
+        expiresAt: nextExpiresAt,
       });
       return nextRow;
     }, { maxWait: 10_000, timeout: 15_000 });
@@ -1779,14 +1875,16 @@ export const projectMentorshipService = {
         await actor(live.ownerId, tx);
         if (live.mentorshipDiscovery !== "SEEKING_MENTOR") throw AppError.forbidden("This project is not seeking mentorship offers");
       }
-      assertOpenProject(live); await assertAcceptingNewMentorships(tx, mentor.id);
+      assertOpenProject(live);
+      const mentorProfile = await assertAcceptingNewMentorships(tx, mentor.id);
+      await assertMentorHasCapacity(tx, mentor.id, { excludeProjectId: p.id, supportAvailability: mentorProfile.supportAvailability });
       const briefContext = input.dossier?.presentation === "BRIEF" ? await buildMentorInvitationContext(tx, live, a.id) : undefined;
       if (briefContext && !input.expectedPreviewToken || input.expectedPreviewToken && input.expectedPreviewToken !== (briefContext?.token ?? previewToken(live))) throw AppError.conflict("The shared project introduction changed. Review it before sending again.");
       const member = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: p.id, userId: mentor.id } } });
       if (live.ownerId === mentor.id || member?.status === "ACTIVE") throw AppError.conflict("Project members cannot also become the project's academic mentor");
       if ((!input.message?.trim() && !attachmentIds.length) || input.message.trim().length > 1000) throw AppError.badRequest("Add a message or an attachment to your invitation");
       await expireInProject(tx, live); const now = new Date();
-      await assertMentorCapacity(tx, p.id);
+      await assertInvitationSlotCapacity(tx, p.id);
       if (direction === "PROJECT_TO_LECTURER" && input.dossier?.researchSummary !== undefined) {
         const parsed = officialInvitationDossierSchema.safeParse(input.dossier);
         if (!parsed.success || !hasMeaningfulResearchText(input.message)) throw AppError.badRequest("Review the research summary, invitation reason, support needs and sharing consent");
@@ -1807,7 +1905,9 @@ export const projectMentorshipService = {
       if (await tx.mentorshipRequest.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: { in: ["DECLINED", "CANCELLED", "CANCELED_BY_PROJECT"] }, respondedAt: { gt: new Date(now.getTime() - env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS * 3600000) } } })) throw AppError.conflict("Wait before sending another mentorship request to this pair");
       if (await tx.mentorshipRequest.count({ where: { requestedBy: a.id, createdAt: { gt: new Date(now.getTime() - 3600000) } } }) >= env.ACADEMIC_RELATIONSHIP_REQUEST_LIMIT) throw AppError.conflict("Mentorship request limit reached; try later");
       const senderProfile = await tx.academicProfile.findUnique({ where: { userId: a.id } });
-      const expiresAtDate = null;
+      const expiresAtDate = direction === "PROJECT_TO_LECTURER"
+        ? new Date(now.getTime() + mentorshipPolicy.expiryDays * 86_400_000)
+        : null;
       const builtDossier = direction === "PROJECT_TO_LECTURER"
         ? await buildInvitationDossier(tx, {
           project: live,
@@ -1818,7 +1918,7 @@ export const projectMentorshipService = {
           mentorRole,
           access: input.access,
           dossier: input.dossier,
-          expiresAt: undefined,
+          expiresAt: expiresAtDate?.toISOString(),
         })
         : undefined;
       const snapshot = JSON.parse(JSON.stringify({
@@ -1862,7 +1962,15 @@ export const projectMentorshipService = {
       }
       const event = direction === "PROJECT_TO_LECTURER" ? "MENTORSHIP_REQUEST_RECEIVED" : "MENTORSHIP_OFFER_RECEIVED";
       await record(tx, live, a.id, event, request.id);
-      await mentorshipNotification(tx, { event, recordId: request.id, projectId: p.id, projectTitle: live.title, actorId: a.id, recipients: [direction === "PROJECT_TO_LECTURER" ? mentor.id : live.ownerId] }); return request;
+      await mentorshipNotification(tx, {
+        event,
+        recordId: request.id,
+        projectId: p.id,
+        projectTitle: live.title,
+        actorId: a.id,
+        recipients: [direction === "PROJECT_TO_LECTURER" ? mentor.id : live.ownerId],
+        expiresAt: expiresAtDate,
+      }); return request;
     }, { maxWait: 10_000, timeout: 15_000 });
     await dispatchMentorshipNotifications(); return (await present([row], [], a.id)).requests[0];
   },
@@ -1911,37 +2019,28 @@ export const projectMentorshipService = {
         const member = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId: p.id, userId: live.mentorUserId } } });
         if (liveProject.ownerId === live.mentorUserId || member?.status === "ACTIVE") throw AppError.conflict("Project members cannot also become the project's academic mentor");
         if (await tx.mentorRelationship.count({ where: { projectId: p.id, mentorUserId: live.mentorUserId, status: "ACTIVE" } })) throw AppError.conflict("Giảng viên đã là người hướng dẫn của dự án.");
-        await assertMentorCapacity(tx, p.id);
+        // Release any overdue pending invitations before checking project capacity.
+        await expireInProject(tx, liveProject);
+        // Accepting an already-pending outgoing invitation converts its reserved pending slot into an active mentor slot.
+        // Accepting an incoming lecturer proposal adds a new slot and must respect active + pendingOutgoing < 2.
+        if (live.direction === "PROJECT_TO_LECTURER") {
+          await assertActiveMentorCapacity(tx, p.id);
+        } else {
+          await assertInvitationSlotCapacity(tx, p.id);
+        }
         // Concurrency-safe mentor capacity check (serialized via FOR NO KEY UPDATE on mentor user row):
         // Enforced only when the mentor explicitly configured a positive maxActiveProjects limit.
-        const mentorProfile = await tx.academicProfile.findUnique({ where: { userId: live.mentorUserId }, select: { supportAvailability: true } });
-        const rawCap = (mentorProfile?.supportAvailability as { maxActiveProjects?: unknown } | null)?.maxActiveProjects;
-        if (typeof rawCap === "number" && Number.isInteger(rawCap) && rawCap > 0) {
-          const activeMentorRels = await tx.mentorRelationship.findMany({
-            where: { mentorUserId: live.mentorUserId, status: "ACTIVE" },
-            select: { projectId: true },
-          });
-          const otherProjectIds = [...new Set(activeMentorRels.map(r => r.projectId).filter(pid => pid !== p.id))];
-          const distinctOtherProjects = otherProjectIds.length
-            ? await tx.project.count({ where: { id: { in: otherProjectIds }, deletedAt: null } })
-            : 0;
-          if (distinctOtherProjects >= rawCap) {
-            throw AppError.conflict("Mentorship capacity limit reached. Adjust your mentoring capacity settings or complete an existing mentorship before accepting another project.");
-          }
-        }
+        await assertMentorHasCapacity(tx, live.mentorUserId, {
+          excludeProjectId: p.id,
+          message: "Mentorship capacity limit reached. Adjust your mentoring capacity settings or complete an existing mentorship before accepting another project.",
+        });
       }
       const now = new Date(Math.max(Date.now(), live.createdAt.getTime()));
       let updatedTermsSnapshot: Prisma.InputJsonValue | undefined;
       if (action === "ACCEPTED" && needConfirmations?.length) {
-        const existingTerms = parseTermsSnapshot(live.termsSnapshot);
+        const existingTerms = live.termsSnapshot && typeof live.termsSnapshot === "object" && !Array.isArray(live.termsSnapshot) ? live.termsSnapshot : undefined;
         const mergedTerms = {
-          proposalKind: existingTerms?.proposalKind ?? "INVITATION",
-          supportAreas: existingTerms?.supportAreas ?? [],
-          ...(existingTerms?.availability ? { availability: existingTerms.availability } : {}),
-          ...(existingTerms?.prospectivePolicyHash ? { prospectivePolicyHash: existingTerms.prospectivePolicyHash } : {}),
-          ...(existingTerms?.prospectivePolicyVersion !== undefined ? { prospectivePolicyVersion: existingTerms.prospectivePolicyVersion } : {}),
-          consentConfirmedAt: existingTerms?.consentConfirmedAt ?? now.toISOString(),
-          consentActorId: existingTerms?.consentActorId ?? a.id,
+          ...(existingTerms ?? { proposalKind: "INVITATION", supportAreas: [], consentConfirmedAt: now.toISOString(), consentActorId: a.id }),
           needConfirmations,
         };
         updatedTermsSnapshot = JSON.parse(JSON.stringify(mergedTerms)) as Prisma.InputJsonValue;
@@ -1967,10 +2066,40 @@ export const projectMentorshipService = {
         await record(tx, liveProject, a.id, "MENTOR_JOINED_PROJECT", relationship.id);
 
       }
+      let cancellationEmailStatus: "PENDING" | "SKIPPED" | undefined;
+      if (action === "CANCELLED") {
+        const recipientId = live.direction === "PROJECT_TO_LECTURER" ? live.mentorUserId : liveProject.ownerId;
+        const originalKeys = [
+          `MENTORSHIP_REQUEST_RECEIVED:${live.id}:${recipientId}`,
+          `MENTORSHIP_TERMS_CHANGED:${live.id}:${recipientId}`,
+          `MENTORSHIP_OFFER_RECEIVED:${live.id}:${recipientId}`,
+        ];
+        // Cancel any unsent PENDING original invitation emails atomically so the worker never sends an obsolete invite.
+        await tx.notification.updateMany({
+          where: { eventKey: { in: originalKeys }, emailStatus: "PENDING" },
+          data: { emailStatus: "SKIPPED" },
+        });
+        // Send a short withdrawal email only when an original invitation email was already sent or possibly sent (SENT/SENDING/UNCERTAIN).
+        const originalEmails = await tx.notification.findMany({
+          where: { eventKey: { in: originalKeys } },
+          select: { emailStatus: true },
+        });
+        cancellationEmailStatus = originalEmails.some(row => Boolean(row.emailStatus && ["SENT", "SENDING", "UNCERTAIN"].includes(row.emailStatus)))
+          ? "PENDING"
+          : "SKIPPED";
+      }
       const event: MentorshipEvent = action === "CANCELLED" ? "MENTORSHIP_CANCELLED" : live.direction === "PROJECT_TO_LECTURER" ? (action === "ACCEPTED" ? "MENTORSHIP_REQUEST_ACCEPTED" : "MENTORSHIP_REQUEST_DECLINED") : (action === "ACCEPTED" ? "MENTORSHIP_OFFER_ACCEPTED" : "MENTORSHIP_OFFER_DECLINED");
       await record(tx, liveProject, a.id, event, live.id);
       const acceptedTeam = action === "ACCEPTED" ? (await tx.projectMember.findMany({ where: { projectId: p.id, status: "ACTIVE" }, select: { userId: true } })).map(member => member.userId) : [];
-      await mentorshipNotification(tx, { event, recordId: live.id, projectId: p.id, projectTitle: liveProject.title, actorId: a.id, recipients: [...(mentor ? [liveProject.ownerId, live.requestedBy] : [live.mentorUserId]), ...acceptedTeam] });
+      await mentorshipNotification(tx, {
+        event,
+        recordId: live.id,
+        projectId: p.id,
+        projectTitle: liveProject.title,
+        actorId: a.id,
+        recipients: [...(mentor ? [liveProject.ownerId, live.requestedBy] : [live.mentorUserId]), ...acceptedTeam],
+        ...(cancellationEmailStatus ? { emailStatus: cancellationEmailStatus } : {}),
+      });
       return tx.mentorshipRequest.findUniqueOrThrow({ where: { id: live.id } });
     }, { maxWait: 10_000, timeout: 15_000 });
     await dispatchMentorshipNotifications(); return (await present([updated], [], a.id)).requests[0];

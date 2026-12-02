@@ -5,17 +5,20 @@ import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/core/widgets/reload_after_web.dart';
 import 'package:flutter_mobile/features/community/data/communities_api.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/community_detail_parts.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_feed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 enum _Tab { discussions, members, about }
 
@@ -96,7 +99,12 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   Future<void> _newDiscussion(Community c) async {
     final created = await context.push<ForumPost>(Uri(
       path: '/forum/new',
-      queryParameters: {'communityId': c.id, 'communityName': c.name},
+      queryParameters: {
+        'communityId': c.id,
+        'communityName': c.name,
+        // Posting makes a non-member a member (backend joinInTx).
+        if (!c.isMember) 'joins': '1',
+      },
     ).toString());
     if (created == null || !mounted) return;
     // Posting joins the community (backend), so its state changed too.
@@ -113,7 +121,10 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       if (next.hasValue && _changed != null && !_busy) setState(() => _changed = null);
     });
     final community = _changed ?? query.value;
-    return Scaffold(
+    return ReloadAfterWeb(
+      // Back from the web page this screen opened: show what changed.
+      onReturn: () => ref.invalidate(communityProvider(widget.slug)),
+      child: LumiPageScaffold(
       appBar: AppBar(
         title: Text(community?.name ?? context.t('Community')),
         actions: [
@@ -121,7 +132,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             IconButton(
               tooltip: context.t('Manage'),
               onPressed: () => unawaited(openWebPage(context, ref, '/communities/${Uri.encodeComponent(community.slug)}/manage')),
-              icon: const Icon(Icons.settings_outlined),
+              icon: const Icon(LucideIcons.settings),
             ),
         ],
       ),
@@ -132,7 +143,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
           ? FloatingActionButton.extended(
               heroTag: 'fab-community-detail-new-discussion',
               onPressed: () => unawaited(_newDiscussion(community)),
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(LucideIcons.pencil),
               label: Text(context.t('New discussion')),
             )
           : null,
@@ -141,7 +152,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             ? _body(context, community)
             : query.hasError
                 ? LumiEmptyState(
-                    icon: Icons.groups_outlined,
+                    icon: LucideIcons.users,
                     title: context.t('Community unavailable'),
                     message: context.t('This community may not exist or may no longer be available.'),
                     actionLabel: context.t('Browse communities'),
@@ -149,6 +160,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                   )
                 : const LumiPageSkeleton(rows: 3, height: 120),
       ),
+    ),
     );
   }
 
@@ -233,7 +245,7 @@ class _Header extends ConsumerWidget {
     } else if (c.isMember) {
       action = OutlinedButton.icon(
         onPressed: busy ? null : onLeave,
-        icon: const Icon(Icons.check),
+        icon: const Icon(LucideIcons.check),
         label: Text('${context.t('Joined')} · ${context.t('Leave community')}'),
       );
     } else if (c.canJoin) {

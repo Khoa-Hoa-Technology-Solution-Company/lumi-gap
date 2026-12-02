@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/utils/haptics.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One tappable row of a list or menu, at least 56dp tall: icon, title,
 /// optional description, optional value, then a chevron when it navigates.
@@ -120,7 +121,7 @@ class LumiListRow extends StatelessWidget {
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             if (trailing == null && onTap != null && showChevron) ...[
               const SizedBox(width: 4),
-              Icon(Icons.chevron_right, size: 20, color: lumi.muted),
+              Icon(LucideIcons.chevronRight, size: 20, color: lumi.muted),
             ],
           ],
         ),

@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/features/conferences/data/conferences_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "28 Jan 2027" style date; a date without a time is that calendar day
 /// wherever the phone is (web `formatConferenceDate`).
@@ -213,7 +214,7 @@ class _ConferenceCardState extends ConsumerState<ConferenceCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
-                    Icons.warning_amber_outlined,
+                    LucideIcons.triangleAlert,
                     size: 16,
                     color: lumi.warning,
                   ),
@@ -308,13 +309,13 @@ class _ConferenceCardState extends ConsumerState<ConferenceCard> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _IconText(
-                  icon: Icons.place_outlined,
+                  icon: LucideIcons.mapPin,
                   text: c.location.isEmpty
                       ? context.t('Location to be announced')
                       : c.location,
                 ),
                 _IconText(
-                  icon: Icons.public,
+                  icon: LucideIcons.globe,
                   text: context.t(formatLabels[c.format] ?? c.format),
                 ),
                 for (final area in c.researchAreas.take(3))
@@ -328,13 +329,13 @@ class _ConferenceCardState extends ConsumerState<ConferenceCard> {
                   if (c.cfpUrl != null)
                     TextButton.icon(
                       onPressed: () => unawaited(_open(c.cfpUrl!)),
-                      icon: const Icon(Icons.open_in_new, size: 16),
+                      icon: const Icon(LucideIcons.arrowUpRight, size: 16),
                       label: Text(context.t('Call for papers')),
                     ),
                   if (c.websiteUrl != null)
                     TextButton.icon(
                       onPressed: () => unawaited(_open(c.websiteUrl!)),
-                      icon: const Icon(Icons.open_in_new, size: 16),
+                      icon: const Icon(LucideIcons.arrowUpRight, size: 16),
                       label: Text(context.t('Website')),
                     ),
                 ],

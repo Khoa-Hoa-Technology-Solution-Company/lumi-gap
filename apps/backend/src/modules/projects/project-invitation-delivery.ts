@@ -4,6 +4,7 @@ import type { Prisma, ProjectInvitation } from "../../generated/prisma/client.js
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
+import { notificationQueue } from "../../infrastructure/queue.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { classifySmtpFailure } from "../../infrastructure/mail/transactional-mail.js";
 import { sendProjectInvitationEmail } from "./project-invitation.mail.js";
@@ -38,6 +39,18 @@ export async function queueProjectInvitation(tx: Prisma.TransactionClient, invit
   }, tx);
 }
 
+/** Enqueue only after commit, including recipients who do not have a verified account.
+ * The durable outbox remains recoverable when Redis is unavailable. Never send SMTP
+ * in the HTTP transaction or make a committed invitation fail because enqueue failed. */
+export async function dispatchProjectInvitation(notificationId: string) {
+  try {
+    await notificationQueue.add("send-push", { notificationId }, { jobId: notificationId });
+    await getPrisma().notification.updateMany({ where: { id: notificationId }, data: { dispatchedAt: new Date() } });
+  } catch {
+    logger.warn({ notificationId }, "Project invitation persisted; worker will retry dispatch");
+  }
+}
+
 export async function deliverProjectInvitationEmail(notificationId: string) {
   const db = getPrisma();
   const notification = await db.notification.findUnique({ where: { id: notificationId } });
@@ -46,7 +59,7 @@ export async function deliverProjectInvitationEmail(notificationId: string) {
   if (!payload.success) return;
   const invite = await db.projectInvitation.findUnique({ where: { id: payload.data.invitationId } });
   const project = invite ? await db.project.findUnique({ where: { id: invite.projectId } }) : null;
-  if (!invite || !project || project.status === "ARCHIVED" || invite.status !== "PENDING" || invite.expiresAt <= new Date() || invite.tokenHash !== payload.data.tokenHash) {
+  if (!invite || !project || project.deletedAt || project.status === "ARCHIVED" || invite.status !== "PENDING" || invite.expiresAt <= new Date() || invite.tokenHash !== payload.data.tokenHash) {
     await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SKIPPED", emailPayload: {} } });
     return;
   }

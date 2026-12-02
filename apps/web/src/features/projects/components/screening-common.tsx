@@ -43,6 +43,7 @@ export function ScreeningStatus({ status, round, className = "" }: { status: Scr
 export function screeningProgressLabel(round: ScreeningRoundView) {
   if (round.legacyNeedsAudit) return `Dữ liệu cần rà soát: ${round.assigned} phân công, ${round.completed} phiếu đã gửi`;
   if (round.settings.reviewMode === "COLLABORATIVE") return `Quy trình cộng tác cũ · ${round.completed} ý kiến đã gửi`;
+  if (round.settings.reviewMode === "SIMPLE") return round.completed >= 1 ? "1/1 đánh giá đơn lẻ" : "0/1 chờ đánh giá đơn lẻ";
   return round.completed === round.settings.requiredReviewers ? `${round.completed}/${round.settings.requiredReviewers} đánh giá đã gửi${round.resolutionType === "ADJUDICATION" ? " · Đã phân xử" : ""}` : `${round.completed}/${round.settings.requiredReviewers} phiếu đã gửi · ${round.assigned} chỗ có người`;
 }
 export function ScreeningError({ error, retry }: { error: unknown; retry?: () => void }) {

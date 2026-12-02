@@ -19,7 +19,22 @@ export interface MentorAccessPolicy { id: string; requestId: string; relationshi
 export interface MentorPaperMetadata { authors: string[]; publicationYear: number; doi: string | null; source: string | null; originalUrl: string | null }
 export interface MentorSharedResource extends MentorShareInput { message?: string | null; paper?: MentorPaperMetadata | null; canUnshare?: boolean; hasPdf?: boolean; accessMode?: MentorPaperAccessMode | null; canComment?: boolean; id: string; createdAt: string; revokedAt: string | null }
 export type MentorResourceSummary = Omit<MentorSharedResource, "content">;
-export interface MentorFeedback { recommendedPaper?: { id: string; title: string; inProject: boolean } | null; guidance?: MentorGuidanceIntent; relatedTasks?: Array<{ id: string; title: string; status: string }>; id: string; authorId: string; authorName: string; mentor: boolean; shareId: string | null; replyToId: string | null; kind: "MESSAGE" | "COMMENT" | "SUGGESTION" | "REVIEW"; body: string; creditRoles: CreditRole[]; status: "PENDING" | "ACCEPTED" | "REJECTED" | "RESOLVED"; version: number; handledById: string | null; handledByName?: string; handledAt: string | null; response: string; resultingRevisionRef?: string | null; createdAt: string }
+export interface MentorRelatedTaskSummary {
+  id: string;
+  title: string;
+  status: string;
+  dueAt?: string | null;
+  completedAt?: string | null;
+  assigneeName?: string | null;
+}
+export interface MentorFeedbackResultEntry {
+  id: string;
+  authorId: string;
+  authorName: string;
+  createdAt: string;
+  report: MentorTaskResultReport;
+}
+export interface MentorFeedback { recommendedPaper?: { id: string; title: string; inProject: boolean } | null; guidance?: MentorGuidanceIntent; resultReport?: MentorTaskResultReport; relatedTasks?: MentorRelatedTaskSummary[]; linkedProposals?: MentorFeedback[]; resultReports?: MentorFeedbackResultEntry[]; id: string; authorId: string; authorName: string; mentor: boolean; shareId: string | null; replyToId: string | null; kind: "MESSAGE" | "COMMENT" | "SUGGESTION" | "REVIEW"; body: string; creditRoles: CreditRole[]; status: "PENDING" | "ACCEPTED" | "REJECTED" | "RESOLVED"; version: number; handledById: string | null; handledByName?: string; handledAt: string | null; response: string; resultingRevisionRef?: string | null; createdAt: string }
 export interface MentorAgreement { id: string; proposedById: string; creditRoles: CreditRole[]; acknowledgement: string; note: string; status: "PROPOSED" | "ACCEPTED" | "REJECTED" | "WITHDRAWN"; respondedById: string | null; createdAt: string }
 export interface MentorProjectTeamMember {
   id: string;
@@ -116,12 +131,83 @@ export interface MentorAssignedTask {
 }
 
 /** Explicit guidance intent is stored with the existing immutable FEEDBACK_CREATED event. */
+export type ProgressPeriodPreset = "SINCE_LAST" | "7D" | "14D" | "30D" | "CUSTOM";
+export interface ProgressMetricsCounts {
+  tasksCompleted: number;
+  tasksInProgress: number;
+  tasksBlocked: number;
+  milestonesCompleted: number;
+  milestonesTotal: number;
+  papersScreened: number;
+  papersIncluded: number;
+  papersTotal: number;
+  evidenceCount: number;
+  gapsCount: number;
+  manuscriptUpdates: number;
+}
+export interface ProgressPeriodSpec {
+  preset: ProgressPeriodPreset;
+  from?: string;
+  to?: string;
+  previousCheckInAt?: string | null;
+}
+export interface ProgressMetricsSnapshot {
+  period: ProgressPeriodSpec;
+  inPeriod: ProgressMetricsCounts;
+  cumulative: ProgressMetricsCounts;
+  computedAt: string;
+}
+export interface ProgressEvidenceRef {
+  kind: "SHARE" | "TASK" | "MILESTONE" | "GAP" | "MANUSCRIPT" | "PAPER";
+  id: string;
+  label: string;
+  shareId?: string;
+}
+export interface ProgressIncludedSections {
+  metrics: boolean;
+  tasks: boolean;
+  milestones: boolean;
+  screening: boolean;
+  evidence: boolean;
+  gaps: boolean;
+  manuscripts: boolean;
+}
+export interface ProgressReportProvenance {
+  computedAt: string;
+  senderId: string;
+  senderName: string;
+  recipientMentorId: string;
+  recipientMentorName: string;
+  accessId: string;
+}
+export interface MentorTaskProposal {
+  title: string;
+  expectedOutcome: string;
+  suggestedDueAt?: string | null;
+  sourceFeedbackId?: string | null;
+  sourceReportTitle?: string | null;
+  evidenceSummary?: string;
+}
+export interface MentorTaskResultReport {
+  taskId: string;
+  taskTitle: string;
+  taskStatus: "TODO" | "IN_PROGRESS" | "BLOCKED" | "DONE";
+  summary: string;
+  evidenceShareId?: string | null;
+  evidenceTitle?: string | null;
+  reportedAt: string;
+}
 export interface MentorCheckIn {
   completed: string;
   difficulties: string;
   questions: string;
   nextSteps: string;
   agreedFrequency?: string;
+  period?: ProgressPeriodSpec;
+  metrics?: ProgressMetricsSnapshot;
+  includedSections?: ProgressIncludedSections;
+  evidenceRefs?: ProgressEvidenceRef[];
+  provenance?: ProgressReportProvenance;
 }
 export interface MentorGuidanceIntent {
   type: "QUESTION" | "SUGGESTION" | "CHECK_IN";
@@ -129,4 +215,54 @@ export interface MentorGuidanceIntent {
   responseRequested: boolean;
   recommendedPaperId?: string;
   checkIn?: MentorCheckIn;
+  taskProposal?: MentorTaskProposal;
+  resultReport?: MentorTaskResultReport;
+}
+export interface ProgressMetricsPreview {
+  period: ProgressPeriodSpec;
+  inPeriod: ProgressMetricsCounts;
+  cumulative: ProgressMetricsCounts;
+  computedAt: string;
+  lastCheckInAt: string | null;
+  shareableEvidence: Array<{
+    shareId: string;
+    kind: MentorResourceKind;
+    resourceId: string;
+    title: string;
+  }>;
+  recentTasks: Array<{
+    id: string;
+    title: string;
+    status: "TODO" | "IN_PROGRESS" | "BLOCKED" | "DONE";
+    completedAt: string | null;
+    blockedReason?: string;
+  }>;
+}
+export interface AcceptMentorTaskProposalInput {
+  expectedVersion: number;
+  clientKey: string;
+  mode: "CREATE" | "LINK";
+  title?: string;
+  description?: string;
+  assigneeId?: string | null;
+  dueAt?: string | null;
+  priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+  milestoneId?: string | null;
+  existingTaskId?: string;
+  response: string;
+}
+export interface AcceptMentorTaskProposalResult {
+  feedbackId: string;
+  feedbackVersion: number;
+  status: "ACCEPTED";
+  taskId: string;
+  taskVersion: number;
+  taskTitle: string;
+  mode: "CREATE" | "LINK";
+}
+export interface ReportMentorTaskResultInput {
+  taskId: string;
+  summary: string;
+  evidenceShareId?: string | null;
+  clientKey: string;
 }

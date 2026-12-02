@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
@@ -12,6 +13,7 @@ import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/papers/domain/paper_request_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// The papers the user requested or uploaded, with where each one stands.
 /// Submitting a new one starts here: this is its one entry in the app.
@@ -30,7 +32,7 @@ class MyPapersScreen extends ConsumerWidget {
       final papers = query.requireValue;
       body = papers.isEmpty
           ? LumiEmptyState(
-              icon: Icons.description_outlined,
+              icon: LucideIcons.fileText,
               title: context.t('No papers yet'),
               message: context.t('Submit a paper request to start.'),
               actionLabel: context.t('Submit paper'),
@@ -72,14 +74,14 @@ class MyPapersScreen extends ConsumerWidget {
       body = const LumiPageSkeleton(height: 88);
     }
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('My papers'))),
       // The empty list carries the same action in its message.
       floatingActionButton: query.value?.isNotEmpty ?? false
           ? FloatingActionButton.extended(
               heroTag: 'fab-my-papers-submit',
               onPressed: submit,
-              icon: const Icon(Icons.add),
+              icon: const Icon(LucideIcons.plus),
               label: Text(context.t('Submit paper')),
             )
           : null,
@@ -162,7 +164,7 @@ class _PaperRequestRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 20, color: lumi.muted),
+            Icon(LucideIcons.chevronRight, size: 20, color: lumi.muted),
           ],
         ),
       ),

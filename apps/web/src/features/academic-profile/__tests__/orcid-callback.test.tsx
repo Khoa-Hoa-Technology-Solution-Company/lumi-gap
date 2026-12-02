@@ -52,7 +52,9 @@ it("routes a verified ownership conflict to actionable recovery without persisti
     reason: "ORCID_ALREADY_LINKED", orcid: "0000-0002-1825-0097", environment: "PRODUCTION", proofToken: "p".repeat(43), proofExpiresAt: "2099-01-01T00:00:00.000Z", email: "private@holder.invalid",
   } } } } });
   await mount(); expect(host.textContent).toContain("ORCID is already linked");
-  expect(host.textContent).toContain("I can still access my old account"); expect(host.textContent).toContain("I cannot access my old account");
+  expect(host.textContent).toContain("Sign in to the original account"); expect(host.textContent).toContain("Forgot the original account password");
+  expect(host.querySelector('form')).toBeNull();
+  expect(mocks.list).not.toHaveBeenCalled();
   expect(host.textContent).not.toMatch(/PRIVATE HOLDER|private@/); expect(host.innerHTML).not.toContain("p".repeat(43));
   expect(window.location.search).toBe(""); expect(sessionStorage.length).toBe(0); expect(mocks.complete).toHaveBeenCalledTimes(1);
 });

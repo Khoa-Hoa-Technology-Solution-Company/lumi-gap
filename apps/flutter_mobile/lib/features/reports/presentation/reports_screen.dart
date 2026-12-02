@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
+import 'package:flutter_mobile/core/errors/failure_snackbar.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
-import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/features/credits/data/credits_api.dart';
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_evidence_steps.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_setup_step.dart';
@@ -14,6 +16,7 @@ import 'package:flutter_mobile/features/reports/presentation/report_builder/repo
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// The reader's reports first; "New report" opens the four steps (setup,
 /// preview, edit the evidence pack, follow the generation). A link from
@@ -102,12 +105,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   void _showError(Object e) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.t(failureMessageKey(e))),
-        backgroundColor: context.lumi.error,
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(failureSnackBar(context, e));
   }
 
   Future<void> _fetchPreview() async {
@@ -285,6 +283,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           }),
           onBack: () => setState(() => _step = 2),
           onGenerate: () => unawaited(_createReport()),
+          creditCost: _deepAnalysis
+              ? aiCreditCosts.deepReport
+              : aiCreditCosts.standardReport,
         ),
       _ => ReportStatusStep(
           report: selected,
@@ -309,13 +310,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _closeSteps();
         },
-        child: Scaffold(
+        child: LumiPageScaffold(
           appBar: AppBar(
             title: Text(context.t('New report')),
             leading: backToList
                 ? IconButton(
                     tooltip: context.t('Close'),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(LucideIcons.x),
                     onPressed: _closeSteps,
                   )
                 : null,
@@ -343,7 +344,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       final items = reports.requireValue.reports;
       list = items.isEmpty
           ? LumiEmptyState(
-              icon: Icons.description_outlined,
+              icon: LucideIcons.fileText,
               title: context.t('No reports yet'),
               message: context.t(
                 'A report answers one question from papers you choose.',
@@ -375,14 +376,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       list = const LumiPageSkeleton(height: 88);
     }
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Reports'))),
       // The empty list carries the same action in its message.
       floatingActionButton: reports.value?.reports.isNotEmpty ?? false
           ? FloatingActionButton.extended(
               heroTag: 'fab-reports-new',
               onPressed: _newReport,
-              icon: const Icon(Icons.add),
+              icon: const Icon(LucideIcons.plus),
               label: Text(context.t('New report')),
             )
           : null,

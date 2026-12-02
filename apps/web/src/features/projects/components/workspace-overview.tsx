@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { IProject, ResearchStage } from "@trend/shared-types";
@@ -26,6 +27,7 @@ import {
   Flag,
   ShieldCheck,
   AlertCircle,
+  Send,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +41,7 @@ import { useWorkspaceCommand, useWorkspaceOverview } from "../hooks/use-workspac
 import { ProjectTrendEvidence } from "@/features/trends/components/project-trend-evidence";
 import { approachLabels, formatRelativeActivity, projectSectionHref, stageLabels, taskLabels, WorkspaceDate, WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import { LiteratureScreeningFunnel, ResearchStagePipeline } from "./workspace-overview-widgets";
+import { ResearchProgressUpdateDialog } from "./research-progress-update-dialog";
 
 export function WorkspaceStageSelector({ projectId }: { projectId: string }) {
   const { t } = useI18n();
@@ -154,6 +157,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
   const updateStage = useWorkspaceCommand(id, (stage: ResearchStage | null) =>
     workspaceApi.stage(id, { stage, expectedVersion: overview.data!.project.version }),
   );
+  const [progressDialogOpen, setProgressDialogOpen] = useState(false);
 
   if (overview.isLoading) return <WorkspaceLoading />;
   if (!overview.data) return <WorkspaceError error={overview.error} retry={() => void overview.refetch()} />;
@@ -261,7 +265,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
       <div className="coord-overview space-y-6" data-no-i18n>
         {/* Overview Page Header */}
         <div className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm relative">
-          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+          <div className="flex flex-col gap-4">
             <div className="space-y-2 min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground leading-tight break-words">
@@ -309,8 +313,20 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 flex-wrap lg:self-center shrink-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <WorkspaceStageSelector projectId={id} />
+              {data.mentors.length > 0 && data.capabilities.collaborate && !["ARCHIVED", "COMPLETED"].includes(project.status) ? (
+                <Button
+                  type="button"
+                  size="default"
+                  variant="outline"
+                  className="h-9 px-3.5 text-xs font-semibold border-primary/30 text-primary hover:bg-primary/5"
+                  onClick={() => setProgressDialogOpen(true)}
+                >
+                  <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  {t("mentorGuidance.progressCta")}
+                </Button>
+              ) : null}
               <Button asChild size="default" className="project-primary-action h-9 px-4 text-xs font-semibold shadow-sm">
                 <Link to={projectSectionHref(id, "plan")}>
                   {t(hasResearchDirectionContent ? "Open research plan" : "Build research plan")}
@@ -318,6 +334,7 @@ export function WorkspaceOverviewPanel({ project }: { project: IProject }) {
                 </Link>
               </Button>
             </div>
+            <ResearchProgressUpdateDialog projectId={id} open={progressDialogOpen} onOpenChange={setProgressDialogOpen} />
           </div>
 
           <ResearchStagePipeline

@@ -75,6 +75,15 @@ it.each([["STUDENT", "USER", false], ["LECTURER", "USER", true], ["STUDENT", "AD
   expect(document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0);
   expect([...document.querySelectorAll('[role="menuitem"]')].filter(item => item.textContent === "mentorWorkspace.title")).toHaveLength(mentorAccess ? 1 : 0);
 });
+it("keeps a Mentor registration entry in the avatar menu for a self-declared Lecturer", async () => {
+  auth.user = { id: "demo-lecturer", email: "demo@example.test", fullName: "Demo Lecturer", academicRole: "LECTURER", systemRole: "USER", accountStatus: "ACTIVE", emailVerifiedAt: "2026-11-01T00:00:00Z", lecturerWorkspaceEligible: false };
+  await render();
+  const account = host.querySelector<HTMLButtonElement>('button[aria-label="Account"]')!;
+  await act(async () => { account.focus(); account.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  const labels = [...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent);
+  expect(labels).toContain("identity.mentor.apply");
+  expect(labels).not.toContain("mentorWorkspace.title");
+});
 it("places the lecturer workspace only in the avatar menu and opens it", async () => {
   auth.user = { id: "lecturer", email: "lecturer@example.test", fullName: "Lecturer", academicRole: "LECTURER", systemRole: "USER", accountStatus: "ACTIVE", emailVerifiedAt: "2026-11-01T00:00:00Z", lecturerWorkspaceEligible: true };
   await render();

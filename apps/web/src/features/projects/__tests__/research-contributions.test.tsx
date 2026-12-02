@@ -9,7 +9,7 @@ import { ResearchContributionsPanel } from "../components/research-contributions
 import { ProjectContributionsWorkspace } from "../components/project-contributions-workspace";
 import { researchContributionEn, researchContributionVi } from "@/i18n/locales/research-contribution";
 
-const mocks=vi.hoisted(()=>({research:vi.fn(),statement:vi.fn(),artifact:vi.fn(),activity:vi.fn()}));
+const mocks=vi.hoisted(()=>({research:vi.fn(),statement:vi.fn(),artifact:vi.fn(),activity:vi.fn(),summary:vi.fn(),overview:vi.fn()}));
 vi.mock("../api/contributions.api",()=>({contributionsApi:mocks}));
 vi.mock("@/stores/auth-store",()=>({useAuthStore:(select:(state:unknown)=>unknown)=>select({user:{id:"me"}})}));
 vi.mock("@/i18n",()=>({useI18n:()=>({language:"en",t:(key:string,params:Record<string,string|number>={})=>{
@@ -18,6 +18,7 @@ vi.mock("@/i18n",()=>({useI18n:()=>({language:"en",t:(key:string,params:Record<s
 let root:Root,host:HTMLDivElement,client:QueryClient,data:ResearchContributionResult;
 beforeEach(()=>{
   vi.clearAllMocks();vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
+  mocks.summary.mockResolvedValue({totalRecords:0,independentlyAcknowledged:0,pendingForViewer:0}); mocks.overview.mockResolvedValue({people:[],distinctArtifactCount:0});
   data={items:[{id:"REVIEW:r1",projectId:"p",actor:{id:"mentor",name:"Actual mentor"},participantKind:"MENTOR",type:"MENTOR_REVIEW_SUBMITTED",category:"MANUSCRIPT",description:"Explain your methodology with a comparison group.",createdAt:"2026-11-17T09:00:00Z",provenance:"SYSTEM_RECORDED",sourceType:"HUMAN_REVIEW",sourceId:"r1",manuscriptKeys:["SUBMISSION:s1"],manuscriptVersionId:"v1",artifactVersion:1,link:null,suggestedRoles:["WRITING_REVIEW_EDITING"],declaredRoles:[],status:"RECORDED",evidence:""}],
     profiles:[{id:"mentor",name:"Actual mentor",participantKind:"MENTOR",recordCount:1,suggestedRoles:["WRITING_REVIEW_EDITING"]},{id:"me",name:"Actual student",participantKind:"MEMBER",recordCount:0,suggestedRoles:[]}],manuscripts:[{key:"SUBMISSION:s1",title:"Actual manuscript",kind:"SUBMISSION"}],currentActorId:"me",mentorScoped:false,total:1,page:1,pageSize:20,hasNext:false};
   mocks.research.mockImplementation(async()=>structuredClone(data));mocks.statement.mockResolvedValue({ready:false,statement:null,pendingCount:1,contributors:[],determinesAuthorship:false,scopeKey:"SUBMISSION:s1"});mocks.activity.mockResolvedValue({items:[],total:0,hasNext:false,days:[],members:[],timeZone:"UTC"});
@@ -26,10 +27,10 @@ beforeEach(()=>{
 afterEach(async()=>{await act(async()=>root.unmount());client.clear();host.remove();vi.unstubAllGlobals();});
 async function mount(element:React.ReactNode,url="/projects/p"){await act(async()=>root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]} future={{v7_startTransition:true,v7_relativeSplatPath:true}}>{element}</MemoryRouter></QueryClientProvider>));await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});}
 async function settle(){for(let i=0;i<3;i++)await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});}
-it("uses three evidence-based sections with no percentage allocation as the default",async()=>{
+it("uses the three contribution, integrity and credit sections",async()=>{
   await mount(<ProjectContributionsWorkspace projectId="p" currentUserId="me" isOwner readOnly={false}/>);
   const tabs=host.querySelector(".contribution-tabs")!;expect(tabs.querySelectorAll("button")).toHaveLength(3);expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe("Contributions");expect(tabs.textContent).not.toContain("allocation");
-  expect(tabs.textContent).toContain("Research integrity");expect(tabs.textContent).toContain("Contribution recognition");expect(host.textContent).not.toContain("100%");
+  expect(tabs.textContent).toContain("Research integrity");expect(tabs.textContent).toContain("Credit recognition");expect(tabs.textContent).not.toContain("Contribution recognition");expect(host.textContent).not.toContain("100%");
 });
 it("separates mentors and members, identifies source provenance, and labels suggestions as unconfirmed",async()=>{
   await mount(<ResearchContributionsPanel projectId="p"/>);
@@ -60,7 +61,7 @@ it("renders escaped evidence text and an honest empty state",async()=>{
   data.items=[];data.total=0;client.clear();await mount(<ResearchContributionsPanel projectId="other"/>);expect(host.textContent).toContain("No research contributions match this scope");
 });
 it("hides records after an access error and allows retry",async()=>{
-  mocks.research.mockRejectedValue(new Error("Access ended"));await mount(<ResearchContributionsPanel projectId="p"/>);expect(host.textContent).not.toContain("Actual mentor");expect(host.querySelector("button")).not.toBeNull();
+  mocks.research.mockRejectedValue(new Error("Access ended"));await mount(<ResearchContributionsPanel projectId="p"/>);await act(async()=>{await new Promise(resolve=>setTimeout(resolve,1200));});expect(host.textContent).not.toContain("Actual mentor");expect(host.querySelector('[role="alert"] button')).not.toBeNull();
 });
 it("removes cached private manuscript choices when a later refresh loses access",async()=>{
   await mount(<ResearchContributionsPanel projectId="p" manuscript/>);

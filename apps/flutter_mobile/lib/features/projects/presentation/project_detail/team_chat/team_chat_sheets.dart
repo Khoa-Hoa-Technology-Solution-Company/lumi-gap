@@ -4,6 +4,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/features/projects/data/team_chat_models.dart';
 import 'package:flutter_mobile/features/projects/presentation/project_detail/team_chat/team_chat_bubbles.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Who has read a message (the sender is not listed).
 Future<void> showTeamChatReaders(
@@ -62,7 +63,7 @@ Future<bool> showTeamChatMessageMenu(BuildContext context) async {
           children: [
             ListTile(
               minTileHeight: 56,
-              leading: Icon(Icons.delete_outline, color: lumi.error),
+              leading: Icon(LucideIcons.trash2, color: lumi.error),
               title: Text(
                 context.t('Delete message'),
                 style: Theme.of(

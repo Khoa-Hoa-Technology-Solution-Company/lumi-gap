@@ -143,6 +143,24 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     const settings = await service.settings(f.p.id, f.owner.id);
     return { mentorUserId: f.mentor.id, mentorRole: "UNASSIGNED" as const, message: "Please guide our clinical evaluation methods.", idempotencyKey: randomUUID(), expectedPreviewToken: settings.invitationContext.token, dossier: { presentation: "BRIEF" as const, researchSummary: "Study clinical AI.", sharingConfirmed: true as const, expectations: { supportAreas: [] } } };
   }
+  it("persists custom support in the invitation snapshot and saves only the invited lecturer's explicit response", async () => {
+    const f = await fixture(), body = await briefInput(f);
+    const custom = "Góp ý hồ sơ đạo đức nghiên cứu";
+    const parsed = requestMentorshipSchema.parse({ ...body, dossier: { ...body.dossier, expectations: { supportAreas: ["RESEARCH_METHODOLOGY", custom] } } });
+    const request = await service.request(f.p.id, f.owner.id, parsed);
+    const detail = await service.requestDetail(f.p.id, request.id, f.mentor.id);
+    expect(detail.dossier?.expectations.supportAreas).toEqual(["RESEARCH_METHODOLOGY", custom]);
+    const confirmations = [{ needId: `support-${custom.toLowerCase()}`, needTitle: custom, response: "NEEDS_DISCUSSION" as const }];
+    await expect(service.accept(f.p.id, request.id, f.other.id, undefined, undefined, undefined, undefined, confirmations)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(service.accept(f.p.id, request.id, f.mentor.id, undefined, undefined, undefined, undefined, [{ ...confirmations[0]!, needId: "support-unshared" }])).rejects.toMatchObject({ statusCode: 403 });
+    await service.accept(f.p.id, request.id, f.mentor.id, undefined, undefined, undefined, undefined, confirmations);
+    const saved = await service.requestDetail(f.p.id, request.id, f.owner.id);
+    expect(saved.dossier?.expectations.supportAreas).toEqual(["RESEARCH_METHODOLOGY", custom]);
+    expect(saved.terms?.needConfirmations).toEqual(confirmations);
+    const row = await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } });
+    await expect(db.mentorshipRequest.update({ where: { id: row.id }, data: { termsSnapshot: { ...(row.termsSnapshot as object), needConfirmations: [{ ...confirmations[0]!, response: "CAN_SUPPORT" }] } } })).rejects.toThrow("immutable");
+    await expect(db.mentorshipRequest.update({ where: { id: row.id }, data: { invitationSnapshot: {} } })).rejects.toThrow("immutable");
+  });
   it("freezes exactly the approved short introduction, representative and team size without hidden project/profile enrichment", async () => {
     const f = await fixture();
     await db.project.update({ where: { id: f.p.id }, data: { mentorshipNeeds: "PRIVATE NEEDS", mentorshipExpertise: ["PRIVATE TECHNOLOGY"], mentorshipResearchAreas: ["PRIVATE DISCOVERY TOPIC"] } });

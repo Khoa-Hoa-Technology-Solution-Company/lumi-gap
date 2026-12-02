@@ -4,18 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/credits/data/credits_api.dart';
+import 'package:flutter_mobile/features/credits/presentation/top_up_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// "Credits & Usage" (web Settings → Credits): the balance, totals and the
-/// ledger with the web filters. Topping up is a PayOS payment and opens the
-/// web page; the usage chart and top-up orders stay there too.
+/// ledger with the web filters. Topping up creates a PayOS order here and
+/// opens its payment page in a tab over the app; back here, the order is
+/// checked and the balance reloaded. The usage chart stays on the web.
 class CreditsScreen extends ConsumerStatefulWidget {
   const CreditsScreen({super.key});
 
@@ -23,7 +28,14 @@ class CreditsScreen extends ConsumerStatefulWidget {
   ConsumerState<CreditsScreen> createState() => _CreditsScreenState();
 }
 
-class _CreditsScreenState extends ConsumerState<CreditsScreen> {
+class _CreditsScreenState extends ConsumerState<CreditsScreen>
+    with WidgetsBindingObserver {
+  /// A PayOS order opened from here and not yet paid, cancelled or expired.
+  int? _pendingOrder;
+
+  /// Creating an order (not idempotent on the server: one at a time).
+  bool _creatingOrder = false;
+  bool _checkingOrder = false;
   CreditFilter _filter = CreditFilter.all;
   final List<CreditTransaction> _items = [];
   final Set<String> _ids = {};
@@ -38,7 +50,98 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_load(reset: true));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from the payment tab (or from anywhere else): check the order.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _pendingOrder != null) {
+      unawaited(_checkPendingOrder());
+    }
+  }
+
+  Future<void> _topUp() async {
+    if (_creatingOrder) return;
+    final amount = await showTopUpSheet(context);
+    if (amount == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final couldNotOpen = context.t('Could not open the payment page.');
+    setState(() => _creatingOrder = true);
+    try {
+      final order = await ref.read(creditsApiProvider).createTopUp(amount);
+      final url = Uri.tryParse(order.checkoutUrl ?? '');
+      if (!mounted) return;
+      _pendingOrder = order.orderCode;
+      final opened = url != null && await ref.read(urlOpenerProvider)(url);
+      if (!opened) {
+        messenger.showSnackBar(SnackBar(content: Text(couldNotOpen)));
+      }
+    } on Object catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            failureStatus(e) == 503
+                ? context.t(
+                    'The payment gateway is unavailable. Please try again later.',
+                  )
+                : context.t(failureMessageKey(e)),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _creatingOrder = false);
+    }
+  }
+
+  /// What became of the order opened from here. Credits are added by the
+  /// PayOS webhook on the server, never by this screen: a still pending
+  /// order stays watched and is checked again on the next return.
+  Future<void> _checkPendingOrder() async {
+    final code = _pendingOrder;
+    if (code == null || _checkingOrder) return;
+    _checkingOrder = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final texts = (
+      paid: context.t('Top-up complete. Your balance has been updated.'),
+      waiting: context.t(
+        'Waiting for PayOS to confirm the payment. Your balance updates as soon as it does.',
+      ),
+      notPaid: context.t('The payment was not completed.'),
+    );
+    try {
+      final orders = await ref.read(creditsApiProvider).orders();
+      if (!mounted || _pendingOrder != code) return;
+      final status = orders
+          .where((o) => o.orderCode == code)
+          .firstOrNull
+          ?.status;
+      final String text;
+      switch (status) {
+        case 'paid':
+          _pendingOrder = null;
+          text = texts.paid;
+        case 'cancelled' || 'expired':
+          _pendingOrder = null;
+          text = texts.notPaid;
+        default:
+          text = texts.waiting;
+      }
+      messenger.showSnackBar(SnackBar(content: Text(text)));
+      await _refresh();
+    } on Object catch (_) {
+      // Checked again on the next return or pull to refresh.
+    } finally {
+      _checkingOrder = false;
+    }
   }
 
   Future<void> _load({bool reset = false}) async {
@@ -83,6 +186,11 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
     await _load(reset: true);
   }
 
+  Future<void> _pullToRefresh() async {
+    if (_pendingOrder != null) return _checkPendingOrder();
+    return _refresh();
+  }
+
   void _setFilter(CreditFilter filter) {
     if (filter == _filter) return;
     setState(() => _filter = filter);
@@ -110,10 +218,10 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
       color: lumi.foregroundSecondary,
     );
 
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Credits & Usage'))),
       body: RefreshIndicator(
-        onRefresh: _refresh,
+        onRefresh: _pullToRefresh,
         child: NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
           child: ListView(
@@ -121,7 +229,11 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
             children: [
               switch (summary) {
-                AsyncValue(:final value?) => _SummaryCard(summary: value),
+                AsyncValue(:final value?) => _SummaryCard(
+                  summary: value,
+                  busy: _creatingOrder,
+                  onTopUp: () => unawaited(_topUp()),
+                ),
                 AsyncValue(hasError: true) => LumiErrorState(
                   inline: true,
                   retrying: summary.isLoading,
@@ -161,7 +273,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                 )
               else if (_items.isEmpty && !_hasMore)
                 LumiEmptyState(
-                  icon: Icons.toll_outlined,
+                  icon: LucideIcons.coins,
                   title: context.t('No credit transactions yet'),
                   message: context.t(
                     'Charges, refunds, top-ups, and rewards will appear here.',
@@ -201,32 +313,41 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
   }
 }
 
-class _SummaryCard extends ConsumerWidget {
-  const _SummaryCard({required this.summary});
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
+    required this.summary,
+    required this.busy,
+    required this.onTopUp,
+  });
   final CreditSummary summary;
+  final bool busy;
+  final VoidCallback onTopUp;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final lumi = context.lumi;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: lumi.foregroundSecondary,
-    );
+    final tints = context.tints;
+    // The balance is the screen's one highlight: the brand card (B+).
+    final muted = theme.textTheme.bodySmall?.copyWith(color: tints.onHeroSoft);
     Widget metric(String label, int value) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            formatNumber(value),
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              formatNumber(value),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: tints.onHero,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-          Text(context.t(label), style: muted),
-        ],
+            Text(context.t(label), style: muted),
+          ],
+        ),
       ),
     );
-    return LumiCard(
+    return LumiFeatureCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -239,13 +360,14 @@ class _SummaryCard extends ConsumerWidget {
                 TextSpan(
                   text: ' ${context.t('credits')}',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: lumi.foregroundSecondary,
+                    color: tints.onHeroSoft,
                   ),
                 ),
               ],
             ),
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+            style: theme.textTheme.displaySmall?.copyWith(
+              color: tints.onHero,
+              fontWeight: FontWeight.w800,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -260,13 +382,28 @@ class _SummaryCard extends ConsumerWidget {
               metric(tk('Rewards & refunds'), summary.rewardsAndRefunds),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: () =>
-                  unawaited(openWebPage(context, ref, '/settings/credits')),
-              icon: const Icon(Icons.open_in_new, size: 18),
+              // White on the brand card, the action in the brand colour.
+              style: FilledButton.styleFrom(
+                backgroundColor: tints.onHero,
+                foregroundColor: tints.hero,
+                disabledBackgroundColor: tints.onHeroSoft,
+                disabledForegroundColor: tints.hero,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: busy ? null : onTopUp,
+              icon: busy
+                  ? SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tints.hero,
+                      ),
+                    )
+                  : const Icon(LucideIcons.plus, size: 18),
               label: Text(context.t('Top up credits')),
             ),
           ),
@@ -289,9 +426,9 @@ class _TransactionRow extends StatelessWidget {
       color: lumi.foregroundSecondary,
     );
     final (icon, color) = switch (t.type) {
-      'charge' => (Icons.north_east, lumi.error),
-      'refund' => (Icons.undo, lumi.primary),
-      _ => (Icons.south_west, lumi.success),
+      'charge' => (LucideIcons.arrowUpRight, lumi.error),
+      'refund' => (LucideIcons.undo2, lumi.primary),
+      _ => (LucideIcons.arrowDownLeft, lumi.success),
     };
     final when = t.createdAt;
     final amountColor = t.isCharge ? lumi.error : lumi.success;

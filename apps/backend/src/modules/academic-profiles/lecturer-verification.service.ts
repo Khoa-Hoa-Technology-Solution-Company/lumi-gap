@@ -1,3 +1,4 @@
+import { assessLecturerApproval } from "./lecturer-approval.policy.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -167,39 +168,16 @@ export async function reviewLecturerEvidence(tx: Prisma.TransactionClient, reque
   const metadata = request.metadata as Prisma.JsonObject;
   if (request.status !== "PENDING") throw AppError.conflict("This request was already decided");
   if (input.decision !== "approve" && input.reason.trim().length < 10) throw AppError.badRequest("Explain the required changes or rejection reason in at least 10 characters.");
+  if (input.expectedRevision !== undefined && request.revision !== input.expectedRevision) throw AppError.conflict("The request revision changed; refresh before reviewing");
   if (input.decision === "approve") {
-    if (!request.institutionId || !["INSTITUTIONAL_EMAIL_AND_PROFILE", "MANUAL_INSTITUTIONAL_EVIDENCE"].includes(request.verificationMethod ?? "")) throw AppError.badRequest("This legacy Lecturer request needs updated evidence. Request more information and ask the applicant to resubmit.");
-    const [user, profile, affiliation] = await Promise.all([
-      tx.user.findUniqueOrThrow({ where: { id: request.userId } }),
-      tx.academicProfile.findUniqueOrThrow({ where: { userId: request.userId } }),
-      tx.affiliation.findFirst({ where: { userId: request.userId, isPrimary: true, isCurrent: true } }),
-    ]);
-    const institution = await tx.institution.findUnique({ where: { id: request.institutionId } });
-    if (!institution?.isActive || institution.status !== "ACTIVE") throw AppError.badRequest("The selected institution is no longer active");
-    if (!user.isActive || user.accountStatus !== "ACTIVE" || !user.emailVerifiedAt || user.fullName !== metadata.claimedName || affiliation?.institutionId !== request.institutionId || profile.positionTitle !== metadata.positionTitle || profile.primaryPosition !== metadata.primaryPosition || profile.academicRole !== "LECTURER") throw AppError.conflict("The account or academic claim changed; request updated evidence");
-    const checklist = input.checklist;
-    if (!checklist || !checklist.identityMatches || !checklist.institutionMatches || !checklist.currentPositionConfirmed || !checklist.institutionControlled || !checklist.noConflicts || !checklist.identityBound) throw AppError.badRequest("Complete every Lecturer review check before approval");
-    const standard = request.verificationMethod === "INSTITUTIONAL_EMAIL_AND_PROFILE";
-    const primary = request.sources.find(s => s.slot === 1), email = request.sources.find(s => s.slot === 0), evidence = request.sources.filter(s => s.slot !== 0);
-    if (standard) {
-      const identity = await verifiedInstitutionalIdentity(request.userId, request.institutionId, tx);
-      if (!identity || identity.email !== email?.reference || !primary || metadata.evidenceFormVersion !== 2 && (!primary.reference || !["OFFICIAL_FACULTY_PROFILE", "OFFICIAL_STAFF_DIRECTORY", "DEPARTMENT_DIRECTORY"].includes(primary.type))) throw AppError.badRequest("A current verified institutional identity and official profile are required");
-    } else if (!primary || !checklist.identityBound || (evidence.length > 1 ? !checklist.independentEvidence : (input.note?.trim().length ?? 0) < 20)) throw AppError.badRequest("Confirm identity binding and explain how the evidence establishes this account's current institutional position");
-    if (!standard && metadata.identityBindingPolicy === 2 && (!input.identityBindingMethod || (input.identityBindingReference?.trim().length ?? 0) < 10 || (input.note?.trim().length ?? 0) < 20)) throw AppError.badRequest("Record an independently established institution contact or trusted record and explain how it binds this account to the claimed person");
-    for (const source of request.sources) {
-      if (source.slot !== 0) {
-        if (source.reference) {
-          const assessed = await lecturerEvidenceUrl(source.reference, request.institutionId, tx);
-          if (assessed.urlTrustStatus === "PENDING_ADMIN_VALIDATION" && !input.evidenceChecks?.find(check => check.id === source.id)?.institutionDomainConfirmed) throw AppError.badRequest("Explicitly validate the unregistered institution website before approving");
-        } else if (!source.storageKey || !(documentTypes.has(source.type) || source.type === "OTHER_INSTITUTION_SOURCE" && source.sourceKind === "DOCUMENT")) throw AppError.badRequest("Required private institution evidence is unavailable");
-        if (metadata.evidenceFormVersion === 2 && source.type === "OTHER_INSTITUTION_SOURCE" && !source.customEvidenceName) throw AppError.badRequest("Custom evidence description is missing");
-      }
-      if (input.evidenceChecks?.find(check => check.id === source.id)?.status !== "VALID") throw AppError.badRequest("Review and mark each required evidence source VALID before approval");
-    }
+    const policy = await assessLecturerApproval(tx, requestId, input, adminId);
+    if (policy.blockers.some(b => b.code === "SUPPORTED_REQUEST")) throw AppError.badRequest("This legacy request needs updated evidence before approval", policy);
+    if (policy.blockers.some(b => ["CLAIM_UNCHANGED", "PENDING_CURRENT_REVISION", "ACTIVE_VERIFIED_ACCOUNT"].includes(b.code))) throw AppError.conflict("The account or submitted claim changed; refresh before deciding", policy);
+    if (!policy.eligible) throw AppError.badRequest("Lecturer approval requires reliable applicant linkage and current institutional position evidence", policy);
   }
   const checks = input.evidenceChecks ?? [];
   if (new Set(checks.map(c => c.id)).size !== checks.length || checks.some(check => !request.sources.some(s => s.id === check.id))) throw AppError.badRequest("Evidence checks must belong to this request and be unique");
   for (const check of checks) await tx.verificationEvidenceSource.update({ where: { id: check.id }, data: { status: check.status, checkedById: adminId, checkedAt: new Date(), reviewerNote: check.note ?? null, ...(input.decision === "approve" && check.institutionDomainConfirmed && request.sources.find(s => s.id === check.id)?.urlTrustStatus === "PENDING_ADMIN_VALIDATION" ? { urlTrustStatus: "ADMIN_VALIDATED" } : {}) } });
-  await tx.verificationEvidence.update({ where: { id: request.id }, data: { metadata: { ...metadata, ...(input.checklist ? { reviewChecklist: input.checklist } : {}), ...(input.identityBindingMethod ? { identityBindingMethod: input.identityBindingMethod, identityBindingReference: input.identityBindingReference } : {}), ...("note" in input && input.note ? { adminNote: input.note } : {}) } as Prisma.InputJsonObject } });
+  await tx.verificationEvidence.update({ where: { id: request.id }, data: { metadata: { ...metadata, ...(input.assessment ? { approvalAssessment: input.assessment } : {}), ...(input.checklist ? { reviewChecklist: input.checklist } : {}), ...(input.identityBindingMethod ? { identityBindingMethod: input.identityBindingMethod, identityBindingReference: input.identityBindingReference } : {}), ...("note" in input && input.note ? { adminNote: input.note } : {}) } as Prisma.InputJsonObject } });
   return request.verificationMethod;
 }

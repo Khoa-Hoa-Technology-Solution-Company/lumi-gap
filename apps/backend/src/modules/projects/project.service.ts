@@ -1,3 +1,4 @@
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
 import { initializePaperScreening } from "./screening-bootstrap.js";
 import { projectPaperWithDoi } from "./project-paper-identity.js";
@@ -13,7 +14,7 @@ import type {
   UpdateProjectPaperRequest,
   UpdateProjectRequest,
 } from "@trend/shared-types";
-import { PROJECT_TRASH_RETENTION_DAYS } from "@trend/shared-types";
+import { PROJECT_TRASH_RETENTION_DAYS, normalizeResearchTerm } from "@trend/shared-types";
 import { createHash } from "node:crypto";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -31,7 +32,7 @@ import {
   invitationBelongsToUser,
   trashDaysRemaining,
 } from "./project-workspace.rules.js";
-import { queueProjectInvitation } from "./project-invitation-delivery.js";
+import { dispatchProjectInvitation, queueProjectInvitation } from "./project-invitation-delivery.js";
 import { lockProjectAccounts, authorizeProjectTransaction, assertActiveProjectAccount } from "./project-transaction.js";
 import { purgeProjectRecord } from "./project-purge.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
@@ -90,13 +91,16 @@ function normalizeProjectAreas(researchAreas: readonly string[] | undefined, res
   const push = (raw?: string | null) => {
     const cleaned = raw?.trim().replace(/\s+/g, " ");
     if (!cleaned) return;
-    const key = cleaned.toLocaleLowerCase();
-    if (seen.has(key) || out.length >= 3) return;
+    const key = normalizeResearchTerm(cleaned);
+    if (cleaned.length > 120) throw AppError.badRequest("Keep research areas under 120 characters");
+    if (seen.has(key)) return;
     seen.add(key);
     out.push(cleaned);
   };
   if (researchField?.trim()) push(researchField);
   for (const area of researchAreas ?? []) push(area);
+  if (out.length > 3) throw AppError.badRequest("Choose up to 3 research areas");
+  if ((researchAreas !== undefined || researchField !== undefined) && out.length === 0) throw AppError.badRequest("Select a primary research area");
   return out;
 }
 
@@ -136,14 +140,7 @@ async function invitationByToken(token: string) {
 }
 
 async function verifiedEmailsForUser(userId: string, db: Prisma.TransactionClient = getPrisma()): Promise<string[]> {
-  const [rows, user] = await Promise.all([
-    db.userEmail.findMany({ where: { userId, verifiedAt: { not: null } }, select: { normalizedEmail: true } }),
-    db.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } }),
-  ]);
-  const emails = new Set(rows.map((row) => row.normalizedEmail));
-  // Accounts created before user_emails existed only carry the verified primary email on users.
-  if (user?.emailVerifiedAt && user.email) emails.add(user.email.trim().toLowerCase());
-  return [...emails];
+  return [...(await mailboxPolicyForUser(userId, db)).emails];
 }
 
 async function invitationPreview(invitation: Awaited<ReturnType<typeof invitationByToken>>, viewerId?: string): Promise<ProjectInvitationPreview> {
@@ -164,6 +161,9 @@ async function invitationPreview(invitation: Awaited<ReturnType<typeof invitatio
     : false;
   const viewerEmails = viewer ? await verifiedEmailsForUser(viewer.id) : [];
   const matches = viewer ? invitationBelongsToUser(invitation, { id: viewer.id, verifiedEmails: viewerEmails }) : false;
+  const needsVerification = Boolean(viewer?.isActive && viewer.accountStatus === ACTIVE && !matches
+    && (!invitation.invitedUserId || invitation.invitedUserId === viewer.id)
+    && viewer.email.trim().toLowerCase() === invitation.email.trim().toLowerCase());
   // A bearer link proves possession, not intended identity. No private description or email fallback.
   return {
     id: invitation.id,
@@ -177,6 +177,8 @@ async function invitationPreview(invitation: Awaited<ReturnType<typeof invitatio
     status: effectiveStatus as ProjectInvitationPreview["status"],
     expiresAt: invitation.expiresAt.toISOString(), createdAt: invitation.createdAt.toISOString(),
     authenticated: Boolean(viewer), emailMatches: matches, alreadyMember: matches && alreadyMember,
+    identityState: !viewer ? "ANONYMOUS" : matches ? "MATCHED" : needsVerification ? "EMAIL_VERIFICATION_REQUIRED" : "OTHER_ACCOUNT",
+    verificationEmail: needsVerification ? viewer!.email : undefined,
   };
 }
 
@@ -443,7 +445,7 @@ export class ProjectService {
         throw AppError.badRequest("Write a public description before publishing");
       }
       const areas = data.researchAreas !== undefined || data.researchField !== undefined
-        ? normalizeProjectAreas(data.researchAreas, data.researchField)
+        ? normalizeProjectAreas(data.researchAreas ?? project.researchAreas.slice(1), data.researchField)
         : undefined;
       const keywords = data.keywords !== undefined ? normalizeProjectKeywords(data.keywords) : undefined;
       const changesPlan = data.researchApproach !== undefined || data.inclusionCriteria !== undefined || data.exclusionCriteria !== undefined;
@@ -762,38 +764,40 @@ export class ProjectService {
     const invited = input.userId ? await resolveUser(input.userId)
       : linked?.verifiedAt ? await db.user.findUnique({ where: { id: linked.userId } })
       : emailInput ? await db.user.findFirst({ where: { email: { equals: emailInput, mode: "insensitive" }, emailVerifiedAt: { not: null } } }) : null;
-    const email = emailInput ?? invited?.email.toLowerCase();
-    if (!email) throw AppError.badRequest("A valid invitation email is required");
-    return db.$transaction(async tx => {
+    if (!emailInput && !invited?.email) throw AppError.badRequest("A valid invitation email is required");
+    const result = await db.$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id, ...(invited ? [invited.id] : [])], row.id);
       const { project } = await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
-      if (invited) {
-        await assertActiveProjectAccount(tx, invited.id);
-        const emails = await verifiedEmailsForUser(invited.id, tx);
-        if (!emails.includes(email)) throw AppError.conflict("The selected account no longer owns this verified email");
-      }
+      const recipient = invited ? await tx.user.findUnique({ where: { id: invited.id } }) : null;
+      if (invited && (!recipient?.isActive || recipient.accountStatus !== "ACTIVE")) throw AppError.conflict("The selected account is unavailable");
+      // Deliver to the current mailbox, but bind the invitation/in-app notification only
+      // after ownership is proven. Acceptance still requires verifiedEmailsForUser().
+      const email = emailInput ?? recipient!.email.trim().toLowerCase();
+      const recipientId = recipient && (await verifiedEmailsForUser(recipient.id, tx)).includes(email) ? recipient.id : undefined;
       if (invited?.id === actor.id || email === actor.email.toLowerCase()) throw AppError.conflict("You cannot invite yourself to a project");
       if (invited?.id === project.ownerId) throw AppError.conflict("This account already owns the project");
       if (invited && await tx.projectMember.findFirst({ where: { projectId: row.id, userId: invited.id, status: ACTIVE } })) throw AppError.conflict("This user is already a project member");
       const now = new Date();
       await tx.projectInvitation.updateMany({ where: { projectId: row.id, status: "PENDING", expiresAt: { lte: now } }, data: { status: "EXPIRED", respondedAt: now } });
       const pending = await tx.projectInvitation.findFirst({ where: { projectId: row.id, status: "PENDING", OR: [{ email: { equals: email, mode: "insensitive" } }, ...(invited ? [{ invitedUserId: invited.id }] : [])] } });
-      if (pending) throw AppError.conflict("A pending invitation already exists for this person. Use Resend instead");
+      if (pending) throw new AppError(409, "PROJECT_INVITATION_ALREADY_PENDING", "A pending invitation already exists for this person. Use Resend instead", { invitationId: pending.id });
       const token = createOpaqueToken();
       const invite = await tx.projectInvitation.create({ data: {
-        projectId: row.id, invitedUserId: invited?.id, email, message: input.message,
+        projectId: row.id, invitedUserId: recipientId, email, message: input.message,
         invitedById: actor.id, tokenHash: hashOpaqueToken(token),
         expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), lastSentAt: now,
       } });
-      await queueProjectInvitation(tx, invite, token);
+      const notification = await queueProjectInvitation(tx, invite, token);
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "MEMBER_INVITED", entityKind: "INVITATION", entityId: invite.id, metadata: { email } } });
-      return { id: invite.id, status: invite.status, expiresAt: invite.expiresAt.toISOString() };
+      return { invitation: { id: invite.id, status: invite.status, expiresAt: invite.expiresAt.toISOString() }, notificationId: notification.id };
     });
+    void dispatchProjectInvitation(result.notificationId);
+    return result.invitation;
   }
 
   async resendInvitation(projectId: string, invitationId: string, userId: string) {
     const [row, actor] = await Promise.all([resolveProject(projectId), resolveUser(userId)]);
-    return getPrisma().$transaction(async tx => {
+    const result = await getPrisma().$transaction(async tx => {
       await lockProjectAccounts(tx, [actor.id], row.id);
       await authorizeProjectTransaction(tx, row.id, actor.id, "MANAGE_MEMBERS");
       const invite = await tx.projectInvitation.findUnique({ where: { id: invitationId } });
@@ -806,10 +810,12 @@ export class ProjectService {
       if (otherPending) throw AppError.conflict("A newer invitation already exists for this person");
       const token = createOpaqueToken();
       const updated = await tx.projectInvitation.update({ where: { id: invite.id }, data: { status: "PENDING", tokenHash: hashOpaqueToken(token), lastSentAt: now, expiresAt: new Date(now.getTime() + INVITATION_DAYS * 86400000), respondedAt: null, invitedById: actor.id } });
-      await queueProjectInvitation(tx, updated, token);
+      const notification = await queueProjectInvitation(tx, updated, token);
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "INVITATION_RESENT", entityKind: "INVITATION", entityId: invite.id, metadata: {} } });
-      return { id: updated.id, expiresAt: updated.expiresAt.toISOString(), resendAvailableAt: new Date(now.getTime() + RESEND_COOLDOWN_MS).toISOString() };
+      return { invitation: { id: updated.id, expiresAt: updated.expiresAt.toISOString(), resendAvailableAt: new Date(now.getTime() + RESEND_COOLDOWN_MS).toISOString() }, notificationId: notification.id };
     });
+    void dispatchProjectInvitation(result.notificationId);
+    return result.invitation;
   }
 
   async team(projectId: string, userId: string, input: { page?: number; invitationPage?: number; pageSize?: number } = {}) {

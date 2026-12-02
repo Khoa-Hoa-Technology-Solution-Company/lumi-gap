@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
 import 'package:flutter_mobile/features/auth/data/onboarding_api.dart';
 import 'package:flutter_mobile/features/profile/presentation/email_verification_banner.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Pieces of the onboarding steps (role cards, institution list, chips, tags).
 /// [onboardingRoleQuestion] in the language on screen.
@@ -119,8 +120,8 @@ class OnboardingChoiceCard extends StatelessWidget {
                 ),
                 Icon(
                   selected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
+                      ? LucideIcons.circleDot
+                      : LucideIcons.circle,
                   color: selected ? lumi.primary : lumi.foregroundSecondary,
                 ),
               ],
@@ -333,7 +334,7 @@ class _OnboardingTagFieldState extends State<OnboardingTagField> {
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.add, size: 18),
+            leading: const Icon(LucideIcons.plus, size: 18),
             title: Text(suggestion),
             onTap: () => _add(suggestion),
           ),
@@ -408,7 +409,7 @@ class OnboardingFooter extends StatelessWidget {
           children: [
             TextButton.icon(
               onPressed: isFirst || saving ? null : onBack,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(LucideIcons.arrowLeft),
               label: Text(context.t('Back')),
             ),
             const SizedBox(width: 12),

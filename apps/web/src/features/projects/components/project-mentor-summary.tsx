@@ -14,6 +14,10 @@ export function ProjectMentorSummary({ projectId }: { projectId: string }) {
   if (!mentorships.data) return null;
   const activeRelationships = mentorships.data.relationships.filter(r => r.status === "ACTIVE");
   const pendingRequests = mentorships.data.requests.filter(r => r.status === "PENDING");
+  const pendingOutgoingCount = mentorships.data.capacity?.pendingOutgoing
+    ?? pendingRequests.filter(r => r.direction === "PROJECT_TO_LECTURER").length;
+  const remainingSlots = mentorships.data.capacity?.remaining
+    ?? Math.max(0, 2 - (activeRelationships.length + pendingOutgoingCount));
 
   return (
     <section className="project-mentor-showcase rounded-2xl border border-border/80 bg-[hsl(var(--content-bg))] p-6 shadow-xs relative overflow-hidden" data-no-i18n>
@@ -48,7 +52,21 @@ export function ProjectMentorSummary({ projectId }: { projectId: string }) {
         </Button>
       </div>
 
-      {activeRelationships.length > 0 && <p className="mt-4 text-sm text-muted-foreground">{activeRelationships.length >= 2 ? (language === "vi" ? "Đã đủ 2 người hướng dẫn. Các lời mời đang chờ được giữ nguyên." : "Two mentors are active. Pending requests are preserved.") : (language === "vi" ? "1/2 người hướng dẫn. Nhóm có thể kết nối thêm một người phù hợp." : "1/2 mentors. Your team can connect with one more mentor.")}</p>}
+      {(activeRelationships.length > 0 || pendingOutgoingCount > 0) && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          {activeRelationships.length >= 2
+            ? (language === "vi"
+                ? "Đã đủ 2 người hướng dẫn đang hoạt động."
+                : "Two mentors are active.")
+            : remainingSlots <= 0
+              ? (language === "vi"
+                  ? `Đã dùng hết 2/2 suất (${activeRelationships.length} đang hướng dẫn, ${pendingOutgoingCount} chờ phản hồi).`
+                  : `All 2/2 slots used (${activeRelationships.length} active, ${pendingOutgoingCount} pending).`)
+              : (language === "vi"
+                  ? `${activeRelationships.length}/2 người hướng dẫn${pendingOutgoingCount > 0 ? ` · ${pendingOutgoingCount} chờ phản hồi` : ""}. Nhóm có thể mời thêm ${remainingSlots} người.`
+                  : `${activeRelationships.length}/2 mentors${pendingOutgoingCount > 0 ? ` · ${pendingOutgoingCount} pending` : ""}. Your team can invite ${remainingSlots} more.`)}
+        </p>
+      )}
       {activeRelationships.length > 0 ? (
         <ul className="mt-5 space-y-3" role="list">
           {activeRelationships.map(r => {

@@ -2,10 +2,12 @@ import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import { taskQuerySchema, taskBoardQuerySchema } from "./dto/project-workspace.schema.js";
 import type { Prisma, ProjectTask } from "../../generated/prisma/client.js";
-import type { MoveWorkspaceTask, SaveWorkspaceTask, TaskChecklistItem, WorkspaceTaskBoard, WorkspaceTaskStatus, WorkspaceTask, WorkspacePerson, WorkspacePage, WorkspaceMilestone, WorkspaceComment, WorkspaceRevision, WorkspaceTaskDetail } from "@trend/shared-types";
+import type { MoveWorkspaceTask, SaveWorkspaceTask, TaskChecklistItem, WorkspaceTaskBoard, WorkspaceTaskMentorOrigin, WorkspaceTaskStatus, WorkspaceTask, WorkspacePerson, WorkspacePage, WorkspaceMilestone, WorkspaceComment, WorkspaceRevision, WorkspaceTaskDetail } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, workspacePeople, workspacePerson, assertWorkspaceAssignee, assertWorkspaceLink, assertWorkspaceRetry, expectWorkspaceVersion, workspaceEvent, workspaceNotify, workspaceRevision, type WorkspaceContext } from "./workspace-access.js";
 import { authorizedPlanRevision } from "./project-plan.service.js";
+import { effectiveMentorAccess } from "./mentor-access.service.js";
+import { parseStoredGuidance, parseStoredResultReport } from "./mentor-progress-guidance.js";
 
 type Page = { page: number; pageSize: number };
 const pageOf = <T>(items: T[], total: number, query: Page): WorkspacePage<T> => ({ items, total, page: query.page, pageSize: query.pageSize, hasNext: query.page * query.pageSize < total });
@@ -43,15 +45,90 @@ function taskWhere(context: WorkspaceContext, query: TaskQuery): Prisma.ProjectT
     ...(query.milestoneId ? { milestoneId: query.milestoneId } : {}), ...(query.parentTaskId ? { parentTaskId: query.parentTaskId } : {}),
     ...(query.mine === "1" ? { assigneeId: context.actorId } : query.unassigned === "1" ? { assigneeId: null } : query.assigneeId ? { assigneeId: query.assigneeId } : {}),
     ...(query.overdue === "1" ? { AND: [{ status: { not: "DONE" } }, { dueAt: { lt: new Date(new Date().toISOString().slice(0, 10)) } }] } : {}),
+    ...(query.mentorProposed === "1" ? { targetKind: "MENTOR_FEEDBACK" } : query.mentorProposed === "0" ? { OR: [{ targetKind: null }, { targetKind: { not: "MENTOR_FEEDBACK" } }] } : {}),
     ...(query.completedSince ? { completedAt: { gte: new Date(query.completedSince) } } : {}),
   };
 }
 export async function taskDtos(context: WorkspaceContext, rows: ProjectTask[]): Promise<WorkspaceTask[]> {
-  const [people, children] = await Promise.all([
+  const feedbackIds = [...new Set(rows.filter(row => row.targetKind === "MENTOR_FEEDBACK" && row.targetId).map(row => row.targetId!))];
+  const [people, children, feedbackRows] = await Promise.all([
     workspacePeople(context.tx, rows.flatMap(row => [row.createdById, ...[row.assigneeId, row.completedById].filter((id): id is string => Boolean(id))])),
     context.tx.projectTask.groupBy({ by: ["parentTaskId", "status"], where: { projectId: context.project.id, deletedAt: null, parentTaskId: { in: rows.map(row => row.id) } }, _count: true }),
+    feedbackIds.length
+      ? context.tx.mentorFeedback.findMany({ where: { id: { in: feedbackIds }, projectId: context.project.id }, select: { id: true, accessId: true, authorId: true, status: true, body: true } })
+      : Promise.resolve([]),
   ]);
-  return rows.map(row => ({ ...workspaceTaskDto(row, people), subtaskCount: children.filter(child => child.parentTaskId === row.id).reduce((n, child) => n + child._count, 0), completedSubtaskCount: children.filter(child => child.parentTaskId === row.id && child.status === "DONE").reduce((n, child) => n + child._count, 0) }));
+
+  const originByTaskFeedback = new Map<string, WorkspaceTaskMentorOrigin>();
+  if (feedbackRows.length) {
+    const accessIds = [...new Set(feedbackRows.map(f => f.accessId))];
+    const [accessRows, intentEvents, resultEvents] = await Promise.all([
+      context.tx.mentorAccess.findMany({ where: { id: { in: accessIds }, projectId: context.project.id } }),
+      context.tx.mentorAccessEvent.findMany({
+        where: { projectId: context.project.id, type: "FEEDBACK_CREATED", OR: feedbackRows.map(f => ({ details: { path: ["feedbackId"], equals: f.id } })) },
+        select: { details: true },
+      }),
+      context.tx.mentorAccessEvent.findMany({
+        where: { projectId: context.project.id, type: "FEEDBACK_CREATED", accessId: { in: accessIds } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 100,
+        select: { details: true, createdAt: true },
+      }),
+    ]);
+    const mentorIds = [...new Set(accessRows.map(a => a.mentorUserId))];
+    const [mentorPeople, effectiveEntries] = await Promise.all([
+      workspacePeople(context.tx, mentorIds),
+      Promise.all(accessRows.map(async a => [a.id, await effectiveMentorAccess(context.tx, a)] as const)),
+    ]);
+    const accessMap = new Map(accessRows.map(a => [a.id, a]));
+    const effectiveMap = new Map(effectiveEntries);
+    const intentMap = new Map<string, NonNullable<ReturnType<typeof parseStoredGuidance>>>();
+    for (const evt of intentEvents) {
+      const details = evt.details as { feedbackId?: string; guidance?: unknown };
+      const parsed = parseStoredGuidance(details.guidance);
+      if (parsed && details.feedbackId) intentMap.set(details.feedbackId, parsed);
+    }
+    const latestResultByKey = new Map<string, { at: string; summary: string }>();
+    for (const evt of resultEvents) {
+      const details = evt.details as { guidanceRootId?: string; resultReport?: unknown };
+      const parsed = parseStoredResultReport(details.resultReport);
+      if (!parsed || !details.guidanceRootId) continue;
+      const key = `${details.guidanceRootId}:${parsed.taskId}`;
+      if (!latestResultByKey.has(key)) {
+        latestResultByKey.set(key, { at: parsed.reportedAt || evt.createdAt.toISOString(), summary: parsed.summary });
+      }
+    }
+    for (const row of rows) {
+      if (row.targetKind !== "MENTOR_FEEDBACK" || !row.targetId) continue;
+      const fb = feedbackRows.find(f => f.id === row.targetId);
+      if (!fb) continue;
+      const accessRow = accessMap.get(fb.accessId);
+      if (!accessRow) continue;
+      const g = intentMap.get(fb.id);
+      const latestResult = latestResultByKey.get(`${fb.id}:${row.id}`);
+      originByTaskFeedback.set(row.id, {
+        feedbackId: fb.id,
+        accessId: fb.accessId,
+        mentorId: accessRow.mentorUserId,
+        mentorName: workspacePerson(mentorPeople, accessRow.mentorUserId).name,
+        proposalStatus: fb.status as WorkspaceTaskMentorOrigin["proposalStatus"],
+        proposalTitle: g?.taskProposal?.title ?? g?.title ?? fb.body.slice(0, 120),
+        suggestedDueAt: g?.taskProposal?.suggestedDueAt ?? null,
+        sourceReportId: g?.taskProposal?.sourceFeedbackId ?? null,
+        sourceReportTitle: g?.taskProposal?.sourceReportTitle ?? null,
+        latestResultAt: latestResult?.at ?? null,
+        latestResultSummary: latestResult?.summary ?? null,
+        mentorAccessEffective: Boolean(effectiveMap.get(fb.accessId)),
+      });
+    }
+  }
+
+  return rows.map(row => ({
+    ...workspaceTaskDto(row, people),
+    subtaskCount: children.filter(child => child.parentTaskId === row.id).reduce((n, child) => n + child._count, 0),
+    completedSubtaskCount: children.filter(child => child.parentTaskId === row.id && child.status === "DONE").reduce((n, child) => n + child._count, 0),
+    ...(originByTaskFeedback.has(row.id) ? { mentorOrigin: originByTaskFeedback.get(row.id)! } : {}),
+  }));
 }
 async function taskPage(context: WorkspaceContext, query: TaskQuery) {
   const where = taskWhere(context, query);

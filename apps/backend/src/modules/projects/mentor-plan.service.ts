@@ -3,7 +3,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
-import { assertAcceptingNewMentorships } from "./academic-relationship-access.js";
+import { assertAcceptingNewMentorships, assertMentorHasCapacity } from "./academic-relationship-access.js";
 import { mentorPositions, mentorCapacity } from "./mentorship-positions.js";
 import { dispatchMentorshipNotifications, mentorshipNotification } from "./mentorship-notifications.js";
 
@@ -18,7 +18,8 @@ export async function ensureMentorPlan(tx: Db, projectId: string, ownerId: strin
     tx.mentorInvitationPlan.create({ data: { projectId, createdById: ownerId } });
 }
 export async function checkCandidate(tx: Db, projectId: string, ownerId: string, mentorId: string) {
-  await assertAcceptingNewMentorships(tx, mentorId);
+  const profile = await assertAcceptingNewMentorships(tx, mentorId);
+  await assertMentorHasCapacity(tx, mentorId, { excludeProjectId: projectId, supportAvailability: profile.supportAvailability });
   if (ownerId === mentorId || await tx.projectMember.count({ where: { projectId, userId: mentorId, status: "ACTIVE" } }))
     throw AppError.conflict("Thành viên dự án không thể đồng thời làm mentor");
   if (await tx.mentorRelationship.count({ where: { projectId, mentorUserId: mentorId, status: "ACTIVE" } }))
@@ -66,8 +67,10 @@ export const mentorPlanService = {
         candidates: candidates.map(c => { const u = people.find(u => u.id === c.mentorUserId)!, request = requests.find(r => r.candidateId === c.id);
           const role = c.mentorRole as MentorRole;
           const ready = c.status === "PLANNED" && !unavailable.has(c.id) && capacity.remaining > 0 && !pending.some(r => r.mentorUserId === c.mentorUserId);
+          const unavailableMessage = unavailable.get(c.id);
+          const capacityUnavailable = Boolean(unavailableMessage && /capacity limit/i.test(unavailableMessage));
           return { id: c.id, mentorUserId: publicDatabaseId(u), fullName: u.fullName, mentorRole: role, priority: c.priority,
-            status: request?.status ?? (unavailable.has(c.id) ? "INELIGIBLE" : ready ? "READY" : "PLANNED"), unavailableReason: unavailable.has(c.id) ? "Giảng viên hiện không đủ điều kiện nhận hướng dẫn. Hãy kiểm tra hồ sơ, đổi thứ tự hoặc bỏ khỏi kế hoạch." : undefined, requestId: request?.id, canSend: Boolean(ready && !["ARCHIVED", "COMPLETED"].includes(live.status)) };
+            status: request?.status ?? (unavailable.has(c.id) ? "INELIGIBLE" : ready ? "READY" : "PLANNED"), unavailableReason: unavailable.has(c.id) ? (capacityUnavailable ? "Giảng viên hiện đã đủ chỉ tiêu nhận hướng dẫn. Bạn có thể giữ để tham khảo, đổi thứ tự hoặc bỏ khỏi kế hoạch." : "Giảng viên hiện không đủ điều kiện nhận hướng dẫn. Hãy kiểm tra hồ sơ, đổi thứ tự hoặc bỏ khỏi kế hoạch.") : undefined, requestId: request?.id, canSend: Boolean(ready && !["ARCHIVED", "COMPLETED"].includes(live.status)) };
         }) };
     }, { maxWait: 10_000, timeout: 15_000 });
   },

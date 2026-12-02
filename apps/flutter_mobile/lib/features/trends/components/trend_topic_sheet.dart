@@ -8,6 +8,7 @@ import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One topic: its verdict, papers per year, and what to do with it.
 ///
@@ -227,7 +228,7 @@ class _TopicSheet extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: onSearch,
-                  icon: const Icon(Icons.search, size: 18),
+                  icon: const Icon(LucideIcons.search, size: 18),
                   label: Text(context.t('Search papers')),
                 ),
               ),
@@ -235,7 +236,7 @@ class _TopicSheet extends StatelessWidget {
               Expanded(
                 child: FilledButton.icon(
                   onPressed: onReport,
-                  icon: const Icon(Icons.description_outlined, size: 18),
+                  icon: const Icon(LucideIcons.fileText, size: 18),
                   label: Text(context.t('Generate report')),
                 ),
               ),
@@ -246,7 +247,7 @@ class _TopicSheet extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: onExplain,
-              icon: const Icon(Icons.summarize_outlined, size: 18),
+              icon: const Icon(LucideIcons.notepadText, size: 18),
               label: Text(context.t('Explain trend with AI')),
             ),
           ),

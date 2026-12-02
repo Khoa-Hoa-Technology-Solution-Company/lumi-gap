@@ -725,6 +725,7 @@ export function ContributionDetailDrawer({
 
                   {/* 8. Sticky Footer — ONE clear contextual primary action + discreet overflow menu */}
                   <footer className="pcp-drawer-footer">
+                    {canSupplementProject && record.recordKind === "ACADEMIC_REVIEW" && record.canViewWorkspace && !record.projectDeleted && record.projectStatus !== "ARCHIVED" && <Button type="button" variant="outline" size="sm" onClick={() => onSupplementRecord(record)}>{isVi ? "Làm rõ vai trò từ phản biện" : "Clarify roles from this review"}</Button>}
                     <div className="pcp-overflow-wrap">
                       {record.canOpenReviewRequest ? (
                         <>

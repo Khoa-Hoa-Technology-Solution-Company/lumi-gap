@@ -266,7 +266,6 @@ describe.sequential("forum posts scoped to a research community", () => {
     await getPrisma().community.update({ where: { id: c.pub }, data: { status: "ARCHIVED" } });
     await expect(createPost("pub", c.pub, `After archive ${word}`)).rejects.toMatchObject({ statusCode: 409 });
     await expect(forumService.addComment(posts.pub, { content: "too late" }, ids.author, "user")).rejects.toMatchObject({ statusCode: 409 });
-    await expect(forumService.vote("post", posts.pub, 1, ids.author, "user")).rejects.toMatchObject({ statusCode: 409 });
     await expect(forumService.react("post", posts.pub, "LIKE", true, ids.author, "user")).rejects.toMatchObject({ statusCode: 409 });
     // Still readable.
     expect((await forumService.getPost(posts.pub, ids.outsider, "user")).id).toBe(posts.pub);

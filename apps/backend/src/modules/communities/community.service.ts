@@ -572,12 +572,15 @@ export const communityService = {
     await auditService.log("community.left", { userId, targetTableName: "community_memberships", targetRecordId: removed.id, details: { communityId: id } });
   },
 
-  /** Manager view: every membership with contact details. */
+  /**
+   * Manager view: every membership with its restrictions. Email addresses are personal data: only administrators
+   * see them; community owners and moderators manage members by name.
+   */
   async listMembers(communityId: string, actorId: string, actorRole?: UserRole) {
     const id = await resolveCommunityId(communityId);
     await assertCommunityModerator(id, actorId, actorRole);
     const memberships = await getPrisma().communityMembership.findMany({ where: { communityId: id }, orderBy: [{ createdAt: "asc" }] });
-    const users = await getPrisma().user.findMany({ where: { id: { in: memberships.map((membership) => membership.userId) } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true, role: true, institution: true } });
+    const users = await getPrisma().user.findMany({ where: { id: { in: memberships.map((membership) => membership.userId) } }, select: { id: true, legacyMongoId: true, fullName: true, email: actorRole === "admin", avatarUrl: true, role: true, institution: true } });
     const byId = new Map(users.map((user) => [user.id, { ...user, id: publicDatabaseId(user), _id: publicDatabaseId(user) }]));
     const now = new Date();
     const restrictions = await getPrisma().forumRestriction.findMany({
@@ -646,7 +649,9 @@ export const communityService = {
       const membership = await getPrisma().communityMembership.findUnique({ where: { communityId_userId: { communityId: id, userId: targetId } }, select: { role: true } });
       if (membership && membership.role !== "member") throw AppError.forbidden("Only the community owner or an administrator can lift a moderator's restriction");
     }
-    const lifted = await getPrisma().forumRestriction.updateMany({ where: { id: existing.id, revokedAt: null }, data: { revokedAt: new Date(), revokedBy: actorUserId } });
+    // A restriction that was already revoked or has run out is not lifted again, and the member is not told twice.
+    const now = new Date();
+    const lifted = await getPrisma().forumRestriction.updateMany({ where: { id: existing.id, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, data: { revokedAt: now, revokedBy: actorUserId } });
     if (!lifted.count) return { id: existing.id, lifted: false };
     await auditService.log("community.member.restriction_lifted", { userId: actorId, targetTableName: "forum_restrictions", targetRecordId: existing.id, details: { communityId: id, memberId: targetId } });
     const community = await getPrisma().community.findUniqueOrThrow({ where: { id }, select: { name: true } });
@@ -686,7 +691,7 @@ export const communityService = {
     // Fail fast outside the transaction; the rights are read again under the lock below.
     await assertCommunityModerator(id, actorId, actorRole);
     const actorUserId = await resolveUserId(actorId);
-    const { updated, target, communityName } = await getPrisma().$transaction(async (tx) => {
+    const { updated, target, communityName, roleChanged } = await getPrisma().$transaction(async (tx) => {
       await lockCommunity(tx, id);
       // The actor may have been banned or demoted since the check above: use their live role.
       let actorMemberRole: MembershipSummary["role"] = "owner"; // admins act as owner
@@ -706,16 +711,19 @@ export const communityService = {
       if (actorMemberRole === "moderator" && membership.role !== "member") throw AppError.forbidden("Community moderators can only manage regular members");
       const nextStatus = input.status ?? membership.status;
       if (input.role === "moderator" && nextStatus !== "active") throw AppError.badRequest("Only active members can become moderators");
-      const assignmentChanged = input.role !== undefined && input.role !== membership.role;
+      // A banned member keeps no moderator rights: banning a moderator also removes the moderator role.
+      const nextRole = nextStatus === "banned" && membership.role === "moderator" ? "member" : input.role ?? membership.role;
+      const assignmentChanged = nextRole !== membership.role;
       const now = new Date();
       const result = await tx.communityMembership.update({ where: { id: membership.id }, data: {
         ...input,
-        ...(assignmentChanged && input.role === "moderator" ? { assignedById: actorUserId, assignedAt: now, revokedAt: null } : {}),
-        ...(assignmentChanged && input.role === "member" ? { revokedAt: now } : {}),
+        role: nextRole,
+        ...(assignmentChanged && nextRole === "moderator" ? { assignedById: actorUserId, assignedAt: now, revokedAt: null } : {}),
+        ...(assignmentChanged && nextRole === "member" ? { revokedAt: now } : {}),
       } });
       await syncMemberCount(tx, id);
       const community = await tx.community.findUniqueOrThrow({ where: { id }, select: { name: true } });
-      return { updated: result, target: membership, communityName: community.name };
+      return { updated: result, target: membership, communityName: community.name, roleChanged: assignmentChanged ? nextRole : undefined };
     });
     await auditService.log("community.member.updated", { userId: actorId, targetTableName: "community_memberships", targetRecordId: target.id, details: input });
     if (input.status && input.status !== target.status) await invalidatePersonalizationProfile(resolvedTargetId);
@@ -726,8 +734,8 @@ export const communityService = {
       }[input.status as "active" | "banned"];
       await notifySafely({ userId: resolvedTargetId, ...copy, targetKind: "community", targetId: id });
     }
-    if (input.role !== undefined && input.role !== target.role) {
-      await auditService.log(input.role === "moderator" ? "ASSIGN_MODERATOR" : "REVOKE_MODERATOR", { userId: actorId, targetTableName: "community_memberships", targetRecordId: target.id, details: { communityId: id, moderatorId: resolvedTargetId } });
+    if (roleChanged) {
+      await auditService.log(roleChanged === "moderator" ? "ASSIGN_MODERATOR" : "REVOKE_MODERATOR", { userId: actorId, targetTableName: "community_memberships", targetRecordId: target.id, details: { communityId: id, moderatorId: resolvedTargetId } });
     }
     return updated;
   },

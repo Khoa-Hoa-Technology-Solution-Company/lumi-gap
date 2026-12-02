@@ -7,42 +7,59 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 
-type Option = { id: string; name: string; context: string; source: string; labelVi?: string | null };
+type Option = { id: string; name: string; context: string; contextVi?: string; source: string; labelVi?: string | null };
 export function ResearchClassificationFields({ value, onChange, mode = "full" }: { value?: ResearchClassificationInput; onChange: (value: ResearchClassificationInput) => void; mode?: "full" | "project" }) {
   const { t } = useI18n(), selected = classificationInput(value);
   return <section data-no-i18n className="min-w-0 space-y-4" aria-label={t("Shared research classification")}>
-    <p className="text-xs leading-5 text-muted-foreground">{t("Use the same research catalogue as projects and lecturers. Expertise is self-declared; selections do not verify qualifications.")}</p>
+    <p className="text-xs leading-5 text-muted-foreground">{t(mode === "project" ? "Link academic subjects and standardized keywords to help find literature and mentors. Parent fields are included automatically." : "Use the same research catalogue as projects and lecturers. Expertise is self-declared; selections do not verify qualifications.")}</p>
     <CataloguePicker
-      label={mode === "project" ? "Related subfields & topics" : "Research expertise"}
+      label={mode === "project" ? "Expertise catalogue" : "Research expertise"}
       ids={selected.nodeIds}
-      levels={mode === "project" ? ["subfield", "topic", "field"] : ["field", "subfield", "topic"]}
+      levels={["field", "subfield", "topic"]}
+      defaultOpen={mode === "project"}
       onChange={nodeIds => onChange({ ...selected, nodeIds })}
       max={20}
     />
     {mode === "full" ? (
       <CataloguePicker label="Technical skills and methods" ids={selected.skillIds} levels={["skill"]} onChange={skillIds => onChange({ ...selected, skillIds })} max={30} />
     ) : null}
-    <CataloguePicker label="Catalogue keywords" ids={selected.keywordIds} levels={["keyword"]} onChange={keywordIds => onChange({ ...selected, keywordIds })} max={30} />
+    <CataloguePicker label="Standardized keywords" ids={selected.keywordIds} levels={["keyword"]} onChange={keywordIds => onChange({ ...selected, keywordIds })} max={30} />
   </section>;
 }
-function CataloguePicker({ label, ids, levels, onChange, max }: { label: string; ids: string[]; levels: string[]; onChange: (ids: string[]) => void; max: number }) {
+function CataloguePicker({ label, ids, levels, onChange, max, defaultOpen = false }: { label: string; ids: string[]; levels: string[]; onChange: (ids: string[]) => void; max: number; defaultOpen?: boolean }) {
   const { t, language } = useI18n(), id = useId();
-  const [showOptions, setShowOptions] = useState(false);
+  const [showOptions, setShowOptions] = useState(defaultOpen);
   const [level, setLevel] = useState(levels[0]!), [search, setSearch] = useState(""), [query, setQuery] = useState("");
   useEffect(() => { const timer = window.setTimeout(() => setQuery(search.trim()), 250); return () => window.clearTimeout(timer); }, [search]);
   const options = useQuery({ queryKey: ["research-catalog", level, query], queryFn: async () => (await apiClient.get<{ data: Option[] }>("/research-catalog", { params: { level, q: query } })).data.data, enabled: showOptions, staleTime: 300_000 });
   const resolved = useQuery({ queryKey: ["research-catalog", "selected", levels[0], ids], queryFn: async () => levels[0] === "skill" ? TECHNICAL_SKILLS.map(skill => ({ id: skill.id, name: skill.label, context: skill.kind, source: "LUMIGAP" })) : (await apiClient.get<{ data: Option[] }>("/research-catalog", { params: { level: levels[0], ids: ids.join(",") } })).data.data, enabled: ids.length > 0, staleTime: 300_000 });
   const choices = new Map([...(resolved.data ?? []), ...(options.data ?? [])].map(option => [option.id, option]));
-  return <div className="min-w-0 space-y-2"><label className="text-sm font-medium" htmlFor={id}>{t(label)}</label>
-    {ids.length > 0 && <div className="flex flex-wrap gap-2" aria-label={t("Selected classifications")}>{ids.map(selected => <Button key={selected} type="button" variant="secondary" size="sm" className="h-auto max-w-full whitespace-normal text-left" aria-label={`${t("Remove")} ${choices.get(selected)?.name ?? selected}`} onClick={() => onChange(ids.filter(item => item !== selected))}>{choices.get(selected)?.name ?? t("Saved catalogue selection")} <span aria-hidden="true">×</span></Button>)}</div>}
-    <div className="flex flex-wrap gap-2">{levels.length > 1 && <select className="h-10 max-w-full rounded-md border bg-background px-2 text-sm" aria-label={t("Classification level")} value={level} onChange={event => { setLevel(event.target.value); setShowOptions(true); }}>{levels.map(item => <option key={item} value={item}>{t(item === "field" ? "Research field" : item === "subfield" ? "Research subfield" : "Research topic")}</option>)}</select>}<Input id={id} className="min-w-40 flex-1" value={search} onFocus={() => setShowOptions(true)} maxLength={120} placeholder={t("Search the research catalogue")} onChange={event => setSearch(event.target.value)} /><Button type="button" size="sm" variant="ghost" aria-expanded={showOptions} aria-controls={`${id}-options`} onClick={() => setShowOptions(!showOptions)}>{t(showOptions ? "Hide catalogue" : "Browse catalogue")}</Button></div>
-    {showOptions && <div id={`${id}-options`} className="max-h-44 overflow-y-auto rounded-md border" aria-live="polite">{options.isPending ? <p className="p-3 text-xs text-muted-foreground">{t("Loading…")}</p> : options.isError ? <div className="p-3 text-xs"><p>{t("Catalogue unavailable. Your saved and custom terms are kept.")}</p><Button type="button" variant="ghost" size="sm" onClick={() => void options.refetch()}>{t("Retry")}</Button></div> : options.data?.length ? options.data.filter(option => !ids.includes(option.id)).map(option => <button key={option.id} type="button" disabled={ids.length >= max} className="block w-full border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-muted focus-visible:bg-muted disabled:opacity-50" onClick={() => { onChange([...ids, option.id]); setSearch(""); setShowOptions(false); }}><span className="block break-words">{language === "vi" && option.labelVi ? option.labelVi : option.name}</span><span className="block text-xs text-muted-foreground">{t(option.context)} · {option.source === "OPENALEX" ? "OpenAlex" : t("Local catalogue")}</span></button>) : <p className="p-3 text-xs text-muted-foreground">{t("No catalogue results. Keep a custom term in the existing fields below.")}</p>}</div>}
+  const name = (option?: Option) => option ? language === "vi" && option.labelVi ? option.labelVi : option.name : t("Saved catalogue selection");
+  const available = (options.data ?? []).filter(option => !ids.includes(option.id));
+  const searching = search.trim() !== query;
+  return <div className="min-w-0 space-y-2">
+    <div className="flex items-center justify-between gap-3"><label className="text-sm font-medium" htmlFor={id}>{t(label)}</label><span className="text-xs tabular-nums text-muted-foreground">{ids.length}/{max}</span></div>
+    {ids.length > 0 && <div className="flex flex-wrap gap-2" aria-label={t("Selected classifications")}>{ids.map(selected => <Button key={selected} type="button" variant="secondary" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal px-3 py-1.5 text-left leading-5" aria-label={`${t("Remove")} ${name(choices.get(selected))}`} onClick={() => onChange(ids.filter(item => item !== selected))}>{name(choices.get(selected))} <span aria-hidden="true">×</span></Button>)}</div>}
+    {resolved.isError && <div role="alert" className="text-xs text-muted-foreground">{t("Saved selections could not be loaded. Their references are kept.")} <Button type="button" variant="link" size="sm" onClick={() => void resolved.refetch()}>{t("Retry")}</Button></div>}
+    <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+      {levels.length > 1 && <select className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground sm:max-w-48" aria-label={t("Classification level")} value={level} onChange={event => { setLevel(event.target.value); setSearch(""); setQuery(""); setShowOptions(true); }}>{levels.map(item => <option key={item} value={item}>{t(item === "field" ? "Research field" : item === "subfield" ? "Research subfield" : "Research topic")}</option>)}</select>}
+      <Input id={id} type="search" className="min-w-0 flex-1" value={search} onFocus={() => setShowOptions(true)} maxLength={120} placeholder={t(level === "keyword" ? "Search standardized keywords…" : level === "skill" ? "Search skills and methods…" : level === "field" ? "Search fields…" : level === "subfield" ? "Search subfields…" : "Search topics…")} aria-controls={showOptions ? `${id}-options` : undefined} onChange={event => { setSearch(event.target.value); setShowOptions(true); }} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape" && showOptions) { event.preventDefault(); event.stopPropagation(); setShowOptions(false); } }} />
+      <Button type="button" size="sm" variant="outline" className="h-10 shrink-0" aria-expanded={showOptions} aria-controls={`${id}-options`} onClick={() => setShowOptions(!showOptions)}>{t(showOptions ? "Hide catalogue" : "Browse catalogue")}</Button>
+    </div>
+    {showOptions && <div id={`${id}-options`} className="max-h-56 overflow-y-auto rounded-lg border bg-background" role="group" aria-label={t(label)} aria-live="polite" aria-busy={options.isFetching || searching}>
+      {options.isPending || searching ? <p role="status" className="p-3 text-sm text-muted-foreground">{t("Loading catalogue…")}</p>
+        : options.isError ? <div role="alert" className="space-y-2 p-3 text-sm"><p>{t("Catalogue unavailable. Your saved and custom terms are kept.")}</p><Button type="button" variant="outline" size="sm" onClick={() => void options.refetch()}>{t("Retry")}</Button></div>
+        : available.length ? available.map(option => <button key={option.id} type="button" disabled={ids.length >= max} className="block w-full border-b px-3 py-2.5 text-left text-sm last:border-0 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50" onClick={() => { onChange([...ids, option.id]); setSearch(""); setQuery(""); }}><span className="block break-words font-medium text-foreground">{name(option)}</span>{option.context ? <span className="mt-0.5 block break-words text-xs leading-5 text-muted-foreground">{language === "vi" ? option.contextVi || t(option.context) : t(option.context)}</span> : null}</button>)
+        : <p role="status" className="p-3 text-sm leading-6 text-muted-foreground">{t(options.data?.length ? "All results shown are already selected. Search for another entry." : query ? "No matching entries. Try another search or classification level." : level === "skill" ? "No matching skills or methods." : "No active catalogue entries yet. An administrator can sync the OpenAlex catalogue.")}</p>}
+    </div>}
+    {showOptions && !options.isPending && !options.isError && !options.data?.length && !searching && <Button type="button" variant="ghost" size="sm" disabled={options.isFetching} onClick={() => void options.refetch()}>{t("Refresh catalogue")}</Button>}
+    {ids.length >= max && <p role="status" className="text-xs text-muted-foreground">{t("Remove a selection before adding another.")}</p>}
   </div>;
 }
 export function ResearchClassificationSummary({ value }: { value?: ResearchClassification }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   if (!value?.nodes.length && !value?.skillIds.length && !value?.keywords.length) return null;
-  return <dl data-no-i18n className="space-y-2 text-sm">{(["field", "subfield", "topic"] as const).map(level => { const names = value?.nodes.filter(node => node.level === level).map(node => node.name); return names?.length ? <div key={level}><dt className="text-xs text-muted-foreground">{t(level === "field" ? "Research field" : level === "subfield" ? "Research subfield" : "Research topic")}</dt><dd className="break-words">{names.join(" · ")}</dd></div> : null; })}{Boolean(value?.skillIds.length) && <div><dt className="text-xs text-muted-foreground">{t("Technical skills and methods")}</dt><dd>{value?.skillIds.map(id => TECHNICAL_SKILLS.find(skill => skill.id === id)?.label ?? id).join(" · ")}</dd></div>}{Boolean(value?.keywords.length) && <div><dt className="text-xs text-muted-foreground">{t("Catalogue keywords")}</dt><dd>{value?.keywords.map(keyword => keyword.name).join(" · ")}</dd></div>}</dl>;
+  return <dl data-no-i18n className="space-y-2 text-sm">{(["field", "subfield", "topic"] as const).map(level => { const names = value?.nodes.filter(node => node.level === level).map(node => language === "vi" && node.labelVi ? node.labelVi : node.name); return names?.length ? <div key={level}><dt className="text-xs text-muted-foreground">{t(level === "field" ? "Research field" : level === "subfield" ? "Research subfield" : "Research topic")}</dt><dd className="break-words">{names.join(" · ")}</dd></div> : null; })}{Boolean(value?.skillIds.length) && <div><dt className="text-xs text-muted-foreground">{t("Technical skills and methods")}</dt><dd>{value?.skillIds.map(id => TECHNICAL_SKILLS.find(skill => skill.id === id)?.label ?? id).join(" · ")}</dd></div>}{Boolean(value?.keywords.length) && <div><dt className="text-xs text-muted-foreground">{t("Standardized keywords")}</dt><dd>{value?.keywords.map(keyword => keyword.name).join(" · ")}</dd></div>}</dl>;
 }
 export function MentoringSupportFields({ values, onChange }: { values: ResearchSupportType[]; onChange: (values: ResearchSupportType[]) => void }) {
   const { t } = useI18n();

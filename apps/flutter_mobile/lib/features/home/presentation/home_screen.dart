@@ -3,12 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
-import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
-import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
-import 'package:flutter_mobile/core/widgets/notification_bell.dart';
-import 'package:flutter_mobile/features/auth/data/auth_models.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/bookmarks/presentation/bookmark_toggle.dart';
 import 'package:flutter_mobile/features/home/data/home_api.dart';
@@ -16,19 +12,14 @@ import 'package:flutter_mobile/features/home/data/home_models.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_attention_list.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_community_list.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_continue_research.dart';
+import 'package:flutter_mobile/features/home/presentation/widgets/home_header.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_recommended_list.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_section_frame.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_trend_list.dart';
 import 'package:flutter_mobile/features/trends/data/trend_classification.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
-String? _roleLabel(AcademicProfileType? type) => switch (type) {
-  AcademicProfileType.student => tk('Student'),
-  AcademicProfileType.researcher => tk('Researcher'),
-  AcademicProfileType.lecturer => tk('Lecturer'),
-  null => null,
-};
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -138,7 +129,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final lumi = context.lumi;
     final user = ref.watch(currentUserProvider);
     final overview = ref.watch(homeOverviewProvider);
     final research = ref.watch(homeResearchProvider);
@@ -147,108 +137,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     void retryResearch() => ref.invalidate(homeResearchProvider);
 
     final name = research.value?.userName ?? user?.fullName;
-    final roleKey = _roleLabel(user?.academicProfileType);
 
     void go(String path) => unawaited(context.push(path));
 
-    final tints = context.tints;
-    // White status bar icons over the coloured header, in both themes.
+    final dark = theme.brightness == Brightness.dark;
+    // Status bar icons that contrast with the page (B+: no coloured band).
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-      body: RefreshIndicator(
+      body: Stack(
+        children: [
+          // The web's soft glow behind the top of the page.
+          const Positioned(top: 0, left: 0, right: 0, child: LumiAmbientGlow()),
+          RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            // The brand colour band: who is signed in, notifications and
-            // search, within thumb reach of nothing else.
-            ColoredBox(
-              color: tints.hero,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  MediaQuery.paddingOf(context).top + 16,
-                  20,
-                  16,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (roleKey != null)
-                                Text(
-                                  context.t(roleKey),
-                                  style: theme.textTheme.titleSmall
-                                      ?.copyWith(color: tints.onHeroSoft),
-                                ),
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  name == null
-                                      ? context.t('Hello')
-                                      : context.t('Hello, {{name}}', {'name': name}),
-                                  style: theme.textTheme.headlineMedium?.copyWith(
-                                    color: tints.onHero,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const NotificationBell(onHero: true),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    LumiSearchButton(
-                      hint: context.t('Search papers, keywords…'),
-                      onPressed: () => go('/search'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // The shortcut cards sit across the band's lower edge.
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [tints.hero, tints.hero, lumi.background, lumi.background],
-                  stops: const [0, 0.45, 0.45, 1],
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final (i, (icon, label, path)) in _shortcuts.indexed) ...[
-                      if (i > 0) const SizedBox(width: 10),
-                      Expanded(
-                        child: LumiShortcutTile(
-                          icon: icon,
-                          label: context.t(label),
-                          tint: tints.cycle[i % tints.cycle.length],
-                          onPressed: () => go(path),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            HomeHeader(name: name, go: go),
             _section<HomeResearchOverview, List<HomeAttentionItem>>(
               title: context.t('To do'),
               async: research,
@@ -256,7 +163,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               retry: retryResearch,
               isEmpty: (d) => d.isEmpty,
               emptyText: context.t('You have nothing to handle.'),
-              emptyIcon: Icons.task_alt,
+              emptyIcon: LucideIcons.circleCheckBig,
               show: _Show.whenFilled,
               builder: (items) => HomeAttentionList(
                 items: items.take(5).toList(),
@@ -272,7 +179,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               retry: retryOverview,
               isEmpty: (d) => d.isEmpty,
               emptyText: context.t('No trend data yet.'),
-              emptyIcon: Icons.show_chart,
+              emptyIcon: LucideIcons.chartLine,
               show: _Show.unlessEmpty,
               fullBleed: true,
               skeletonHeight: 160,
@@ -293,7 +200,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               retry: retryResearch,
               isEmpty: (d) => d.isEmpty,
               emptyText: context.t('No projects yet. Create or join a project to get started.'),
-              emptyIcon: Icons.folder_open,
+              emptyIcon: LucideIcons.folderOpen,
               emptyActionLabel: context.t('Go to projects'),
               onEmptyAction: () => context.go('/projects'),
               onAll: () => context.go('/projects'),
@@ -309,7 +216,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               retry: retryResearch,
               isEmpty: (d) => d.isEmpty,
               emptyText: context.t('No suggestions yet. Add topics you are interested in to get suggestions.'),
-              emptyIcon: Icons.topic_outlined,
+              emptyIcon: LucideIcons.bookOpen,
               skeletonHeight: 96,
               builder: (items) => HomeRecommendedList(
                 items: items,
@@ -326,7 +233,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               retry: retryResearch,
               isEmpty: (d) => d.isEmpty,
               emptyText: context.t('No community activity yet.'),
-              emptyIcon: Icons.forum_outlined,
+              emptyIcon: LucideIcons.messagesSquare,
               show: _Show.unlessEmpty,
               builder: (items) =>
                   HomeCommunityList(items: items, onOpen: _open),
@@ -334,19 +241,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
       ),
+        ],
+      ),
       ),
     );
   }
 }
-
-/// The four entry points under the search box, as on the mockup.
-final List<(IconData, String, String)> _shortcuts = [
-  // A chart, not an arrow: the arrows mean a verdict (rising, declining).
-  (Icons.show_chart, tk('Trends'), '/trends'),
-  (Icons.lightbulb_outline, tk('Gaps'), '/gaps'),
-  (Icons.description_outlined, tk('Reports'), '/reports'),
-  (Icons.emoji_events_outlined, tk('Rankings'), '/rankings'),
-];
 
 /// When an optional Home section takes room.
 enum _Show {

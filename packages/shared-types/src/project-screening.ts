@@ -20,6 +20,22 @@ export type ScreeningWorkflowKind = "TEAM_SCREENING" | "SYSTEMATIC_REVIEW";
 export type ScreeningOutcome = "WAITING_REVIEWS" | "WAITING_SECOND_REVIEW" | "FINAL_INCLUDED" | "EXCLUDED" | "CONFLICT" | "NEEDS_RESOLUTION" | "NEEDS_CLARIFICATION" | "ADVANCE_TO_FULLTEXT" | "WAITING_FULLTEXT" | "CLOSED_UNRESOLVED";
 export type ScreeningState = "CONSENSUS_REQUIRED" | "CONSENSUS_IN_PROGRESS" | "NOT_REVIEWED" | "IN_REVIEW" | "NEEDS_RESOLUTION" | "NEEDS_MORE_INFO" | "ADJUDICATING" | "AWAITING_FINALIZATION" | "INCLUDED" | "EXCLUDED" | "BACKGROUND" | "WAITING_FULLTEXT" | "CLOSED_UNRESOLVED";
 export type ScreeningConsensusPolicy = "UNANIMOUS" | "STRICT_MAJORITY";
+export interface ScreeningTeamWorkflowGuidance {
+  eligibleReviewerCount: number;
+  recommendedReviewMode: "SIMPLE" | "INDEPENDENT";
+  mismatchKind: null | "SOLO_WITH_TWO_REVIEWER_SETTINGS" | "TEAM_WITH_SIMPLE_SETTINGS" | "SYSTEMATIC_NEEDS_TWO_REVIEWERS";
+}
+export interface ScreeningRoundRecovery {
+  kind: "UNSUBMITTED_MISMATCH" | "SUBMITTED_UNDERSTAFFED" | "CONFLICT_MISSING_REVIEWER";
+  canReplaceUnsubmitted: boolean;
+  canOpenRecoveryRound: boolean;
+  canAdoptSoloWorkflow?: boolean;
+  unsubmittedMismatchCount?: number;
+  requiresConfigConfirmation: boolean;
+  eligibleReviewerCount: number;
+  requiredReviewers: number;
+  departedReviewerIds?: string[];
+}
 export interface ScreeningSettings {
   consensusWindowHours?: number;
   preferredAdjudicatorId?: string | null; adjudicationCoordinatorIds?: string[]; statementWindowHours?: number; adjudicationReminderHours?: number; adjudicationReassignHours?: number;
@@ -30,6 +46,7 @@ export interface ScreeningSettings {
   reviewMode: "COLLABORATIVE" | "SIMPLE" | "INDEPENDENT"; blindReview: boolean; resolutionPolicy: "CONSENSUS" | "ADJUDICATION";
   version: number; requiredReviewers: number; consensusPolicy: ScreeningConsensusPolicy;
   aiAssisted: boolean; inclusionCriteria: string[]; exclusionCriteria: string[]; researchQuestions: string[];
+  researchObjectives?: string[];
   stages?: ScreeningPhase[];
   claimDurationHours?: number;
   discussionWindowHours?: number;
@@ -260,6 +277,8 @@ export interface ScreeningRoundView {
   legacyNeedsAudit?: boolean;
   legacyOutcome?: boolean;
   canClaim?: boolean;
+  canSoloAutoClaim?: boolean;
+  roundRecovery?: ScreeningRoundRecovery | null;
   isProposer?: boolean;
   proposerExcluded?: boolean;
   proposerExceptionGranted?: boolean;
@@ -400,6 +419,7 @@ export interface ScreeningBoard extends WorkspacePage<ScreeningPaperRow> {
   canManage: boolean;
   people: WorkspacePerson[];
   settings: ScreeningSettings;
+  teamGuidance?: ScreeningTeamWorkflowGuidance;
   myProgress: { assigned: number; completed: number; pending: number; overdue: number };
 }
 export interface ScreeningPrismaSummary {

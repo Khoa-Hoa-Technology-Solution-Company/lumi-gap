@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/academic_profiles/data/public_profile_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// A member's public academic profile (web `/u/:handle`, `/academics/:userId`).
 /// Read only; the owner edits theirs from Profile, and the forum activity
@@ -35,7 +37,7 @@ class PublicProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final who = (userId: userId, handle: handle, preview: preview);
     final query = ref.watch(publicProfileProvider(who));
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Academic profile'))),
       body: RefreshIndicator(
         onRefresh: () async => ref.invalidate(publicProfileProvider(who)),
@@ -106,78 +108,86 @@ class _ProfileBody extends ConsumerWidget {
           _PreviewBanner(notice: p.previewNotice),
           const SizedBox(height: 12),
         ],
-        LumiCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  LumiAvatar(name: p.displayName, size: 64),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text.rich(
-                          TextSpan(
-                            text: p.displayName,
-                            children: [
-                              if (p.verifiedScopes.isNotEmpty)
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: _VerifiedBadge(profile: p),
-                                ),
-                            ],
-                          ),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        Text(
-                          [context.t(p.roleKey), ?p.roleDetail].join(' · '),
-                          style: muted,
-                        ),
-                        if (p.titleKey case final title?)
-                          Text(context.t(title), style: muted),
-                        if (place.isNotEmpty) Text(place, style: muted),
-                        if (p.publicHandle != null)
-                          Text(
-                            '@${p.publicHandle}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (p.reviewOpen || p.mentoringOpen) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+        // B+: the person is the page's header, on the page itself (as the
+        // paper title on Paper detail); the about text is the first card.
+        Column(
+          children: [
+            LumiAvatar(name: p.displayName, size: 84),
+            const SizedBox(height: 12),
+            Semantics(
+              header: true,
+              child: Text.rich(
+                TextSpan(
+                  text: p.displayName,
                   children: [
-                    if (p.reviewOpen)
-                      LumiChip(
-                        label: context.t('Open for peer review'),
-                        tone: LumiChipTone.success,
-                      ),
-                    if (p.mentoringOpen)
-                      LumiChip(
-                        label: context.t('Accepting mentoring teams'),
-                        tone: LumiChipTone.primary,
+                    if (p.verifiedScopes.isNotEmpty)
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: _VerifiedBadge(profile: p),
                       ),
                   ],
                 ),
-              ],
-              if (p.headline != null) ...[
-                const SizedBox(height: 12),
-                Text(p.headline!, style: theme.textTheme.titleSmall),
-              ],
-              if (p.biography != null) ...[
-                const SizedBox(height: 8),
-                _Expandable(text: p.biography!),
-              ],
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [context.t(p.roleKey), ?p.roleDetail].join(' · '),
+              textAlign: TextAlign.center,
+              style: muted,
+            ),
+            if (p.titleKey case final title?)
+              Text(context.t(title), textAlign: TextAlign.center, style: muted),
+            if (place.isNotEmpty)
+              Text(place, textAlign: TextAlign.center, style: muted),
+            if (p.publicHandle != null)
+              Text(
+                '@${p.publicHandle}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: context.lumi.primary,
+                ),
+              ),
+            if (p.reviewOpen || p.mentoringOpen) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (p.reviewOpen)
+                    LumiChip(
+                      label: context.t('Open for peer review'),
+                      tone: LumiChipTone.success,
+                    ),
+                  if (p.mentoringOpen)
+                    LumiChip(
+                      label: context.t('Accepting mentoring teams'),
+                      tone: LumiChipTone.primary,
+                    ),
+                ],
+              ),
             ],
-          ),
+          ],
         ),
+        if (p.headline != null || p.biography != null) ...[
+          const SizedBox(height: 20),
+          LumiCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (p.headline != null)
+                  Text(p.headline!, style: theme.textTheme.titleSmall),
+                if (p.headline != null && p.biography != null)
+                  const SizedBox(height: 8),
+                if (p.biography != null) _Expandable(text: p.biography!),
+              ],
+            ),
+          ),
+        ],
         if (p.researchAreas.isNotEmpty ||
             p.skills.isNotEmpty ||
             p.methods.isNotEmpty) ...[
@@ -228,7 +238,7 @@ class _ProfileBody extends ConsumerWidget {
             children: [
               for (final w in p.featuredWorks)
                 LumiListRow(
-                  icon: Icons.article_outlined,
+                  icon: LucideIcons.newspaper,
                   title: w.title,
                   subtitle: w.year?.toString(),
                   onTap: switch (w) {
@@ -257,7 +267,7 @@ class _ProfileBody extends ConsumerWidget {
             children: [
               for (final project in p.projects)
                 LumiListRow(
-                  icon: Icons.folder_outlined,
+                  icon: LucideIcons.folder,
                   title: project.title,
                   subtitle: context.t(
                     projectRoleLabels[project.role] ?? project.role,
@@ -279,7 +289,7 @@ class _ProfileBody extends ConsumerWidget {
             children: [
               for (final link in p.links)
                 LumiListRow(
-                  icon: Icons.link,
+                  icon: LucideIcons.link,
                   title:
                       identityProviderLabels[link.provider] ??
                       link.label ??
@@ -295,7 +305,7 @@ class _ProfileBody extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () =>
               unawaited(openWebPage(context, ref, '${p.webPath}/activity')),
-          icon: const Icon(Icons.open_in_new, size: 16),
+          icon: const Icon(LucideIcons.arrowUpRight, size: 16),
           label: Text(context.t('Forum activity')),
         ),
       ],
@@ -331,7 +341,7 @@ class _PreviewBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              restricted ? Icons.lock_outline : Icons.visibility_outlined,
+              restricted ? LucideIcons.lock : LucideIcons.eye,
               size: 20,
               color: restricted ? lumi.warning : lumi.primary,
             ),
@@ -411,7 +421,7 @@ class _VerifiedBadge extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: context.t('View verified academic information'),
     onPressed: () => unawaited(_show(context)),
-    icon: Icon(Icons.verified_outlined, color: context.lumi.primary),
+    icon: Icon(LucideIcons.badgeCheck, color: context.lumi.primary),
   );
 }
 

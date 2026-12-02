@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/app_loading.dart';
 import 'package:flutter_mobile/features/gaps/data/gaps_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Follows a gap analysis job over the page. The screen polls the status;
 /// this only shows it.
@@ -37,10 +38,10 @@ class GapAnalysisOverlay extends ConsumerWidget {
         children: [
           Icon(
             ready
-                ? Icons.check_circle_outline
+                ? LucideIcons.circleCheck
                 : failed
-                    ? Icons.error_outline
-                    : Icons.travel_explore,
+                    ? LucideIcons.circleAlert
+                    : LucideIcons.telescope,
             size: 40,
             color: failed ? lumi.error : lumi.primary,
           ),

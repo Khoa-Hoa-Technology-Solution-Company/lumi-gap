@@ -9,6 +9,7 @@ import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// A paged list of discussions for [query], with [header] above it (filters,
 /// a community's details). Loads the next page near the end, keeps ids
@@ -178,7 +179,7 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) {
     if (query.topic != null) {
       return LumiEmptyState(
-        icon: Icons.forum_outlined,
+        icon: LucideIcons.messagesSquare,
         message: context.t('No discussions in this community match this topic yet.'),
       );
     }
@@ -196,6 +197,6 @@ class _Empty extends StatelessWidget {
                 context.t('No discussions yet in this community.'),
                 context.t('Start an academic discussion with a question, paper, method, or research gap.'),
               );
-    return LumiEmptyState(icon: Icons.forum_outlined, title: title, message: message);
+    return LumiEmptyState(icon: LucideIcons.messagesSquare, title: title, message: message);
   }
 }

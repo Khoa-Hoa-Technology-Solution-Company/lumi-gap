@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/utils/relative_time.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 final FutureProvider<List<TrendExplanationHistoryItem>> explainHistoryProvider =
     FutureProvider.autoDispose<List<TrendExplanationHistoryItem>>(
@@ -54,7 +55,7 @@ class TrendExplainHistory extends ConsumerWidget {
                           ?_date(context, item.createdAt),
                         ].join(' · '),
                       ),
-                      trailing: Icon(Icons.chevron_right, color: lumi.muted),
+                      trailing: Icon(LucideIcons.chevronRight, color: lumi.muted),
                       onTap: () => onOpen(item),
                     ),
                   ),

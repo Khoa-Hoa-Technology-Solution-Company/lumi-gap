@@ -13,6 +13,8 @@ import { projectMentorshipService } from "../../projects/project-mentorship.serv
 import { cleanupVerificationEvidence } from "../../academic-profiles/verification-evidence-retention.service.js";
 import { affiliationService } from "../../verification/affiliation.service.js";
 
+import { recordMailboxOwnership } from "../../identity/email-ownership.service.js";
+
 const enabled = process.env.STUDENT_AFFILIATION_INTEGRATION === "1";
 if (enabled && !new URL(process.env.DATABASE_URL!).pathname.endsWith("_test")) throw new Error("Use an isolated test database");
 describe.skipIf(!enabled).sequential("open registration, onboarding and generic affiliation", () => {
@@ -82,7 +84,9 @@ describe.skipIf(!enabled).sequential("open registration, onboarding and generic 
       const current = await db.affiliation.findFirstOrThrow({ where: { userId: lecturer.id, isPrimary: true, isCurrent: true } });
       await academicProfileService.requestVerification(lecturer.id, { type: "POSITION", path: "MANUAL", institutionId: current.institutionId, evidenceType: "DOCUMENT", primarySourceType: "EMPLOYMENT_DOCUMENT", additionalSourceType: "APPOINTMENT_DOCUMENT" }, file, additional);
       const evidence = await db.verificationEvidence.findFirstOrThrow({ where: { userId: lecturer.id, verificationType: "POSITION", status: "PENDING" }, include: { sources: true } });
-      await academicProfileService.decideVerification(evidence.id, { decision: "approve", note: "Confirmed current employment and account binding independently.", identityBindingMethod: "INSTITUTION_CONTACT", identityBindingReference: "Independent institution contact channel", checklist: { identityMatches: true, institutionMatches: true, currentPositionConfirmed: true, institutionControlled: true, noConflicts: true, identityBound: true, independentEvidence: true }, evidenceChecks: evidence.sources.map(source => ({ id: source.id, status: "VALID" })) }, adminId);
+      const profile = await db.academicProfile.findUniqueOrThrow({ where: { userId: lecturer.id } });
+      const linkage = await db.academicVerificationEvidence.create({ data: { profileId: profile.id, type: "ADMIN_REVIEW", value: current.institutionId, source: "ADMIN", status: "VALIDATED", createdAt: new Date(), validatedAt: new Date() } });
+      await academicProfileService.decideVerification(evidence.id, { decision: "approve", expectedRevision: evidence.revision, assessment: { institutionSourceIds: evidence.sources.filter(source => source.slot !== 0).map(source => source.id), applicantLink: "EXISTING_TRUSTED_EVIDENCE", linkageSourceId: linkage.id, applicantLinked: true, currentLecturerClaimSupported: true, noMaterialContradiction: true, rationale: "The institution independently confirmed the current position and linked the account holder to the claimed person." }, evidenceChecks: evidence.sources.map(source => ({ id: source.id, status: "VALID" })) }, adminId);
     }
     await verifyLecturer();
     await assertPeerReviewer(lecturer.id);
@@ -135,6 +139,7 @@ describe.skipIf(!enabled).sequential("open registration, onboarding and generic 
     const evidence = await db.verificationEvidence.create({ data: { userId: id, academicProfileId: profile.id, verificationType: "POSITION", sourceType: "DOCUMENT", status: "VERIFIED" } });
     const email = `switch-${marker}@fpt.edu.vn`;
     await db.userEmail.create({ data: { userId: id, normalizedEmail: email, purpose: "INSTITUTIONAL", verifiedAt: new Date() } });
+    await db.$transaction(tx => recordMailboxOwnership(tx, id, email, "EMAIL_OTP"));
     await affiliationService.verifyFromEmail(id, email);
     const changed = await academicProfileService.getMine(id);
     expect(changed.affiliation.institutionId).toBe(hostId);

@@ -6,6 +6,7 @@ import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/notifications/data/push_messaging.dart';
+import 'package:flutter_mobile/features/notifications/domain/notification_destination.dart';
 import 'package:flutter_mobile/features/notifications/providers/push_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -153,12 +154,11 @@ void main() {
   });
 
   test('a push opens the screen of what it is about', () {
-    expect(
-      notificationRoute(const AppNotification(
-        id: 'n1', title: '', message: '', isRead: false, createdAt: '',
-        targetKind: 'review_request', targetId: 'r1',
-      )),
-      '/review-requests/r1',
+    const item = AppNotification(
+      id: 'n1', title: '', message: '', isRead: false, createdAt: '',
+      type: 'REVIEW_SUBMITTED', targetKind: 'review_request', targetId: 'r1',
     );
+    final destination = notificationDestination(item, isAdmin: false)!;
+    expect(notificationAppRoute(destination), '/review-requests/r1');
   });
 }

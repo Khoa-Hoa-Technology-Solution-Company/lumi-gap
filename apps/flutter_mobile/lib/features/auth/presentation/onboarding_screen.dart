@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/app_alert.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/data/onboarding_api.dart';
 import 'package:flutter_mobile/features/auth/presentation/onboarding/onboarding_details_step.dart';
@@ -12,6 +13,7 @@ import 'package:flutter_mobile/features/auth/presentation/onboarding/onboarding_
 import 'package:flutter_mobile/features/auth/presentation/onboarding/onboarding_widgets.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Account setup before the app, as the web `/onboarding/academic-profile`:
 /// first the account email is verified (the backend refuses onboarding
@@ -23,7 +25,7 @@ class OnboardingScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: Text(context.t('Set up your account')),
@@ -399,19 +401,19 @@ class _AcademicProfileFormState extends ConsumerState<_AcademicProfileForm> {
     final roles = [
       (
         AcademicRole.student,
-        Icons.school_outlined,
+        LucideIcons.graduationCap,
         tk('Student'),
         tk('Enrolled in an educational program'),
       ),
       (
         AcademicRole.lecturer,
-        Icons.co_present_outlined,
+        LucideIcons.presentation,
         tk('Lecturer'),
         tk('Teaching or academic staff'),
       ),
       (
         AcademicRole.researcher,
-        Icons.biotech_outlined,
+        LucideIcons.microscope,
         tk('Researcher'),
         tk('Research is my professional position'),
       ),

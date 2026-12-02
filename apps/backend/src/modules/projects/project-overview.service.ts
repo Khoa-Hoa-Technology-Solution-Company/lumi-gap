@@ -3,6 +3,7 @@ import { withWorkspace, workspacePeople, workspacePerson, workspaceEvent, expect
 import { planContent } from "./plan-history.js";
 import { taskDtos } from "./project-tasks.service.js";
 import { isVerifiedLecturer } from "./academic-relationship-access.js";
+import { mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
 
 export const projectOverviewService = {
   async get(projectId: string, actorId: string): Promise<WorkspaceOverview> {
@@ -54,11 +55,12 @@ export const projectOverviewService = {
 
       ]);
       const mentorIds = mentorRows.map(row => row.mentorUserId);
-      const [mentorUsers, mentorProfiles] = await Promise.all([
+      const [mentorUsers, mentorProfiles, mentorMailboxes] = await Promise.all([
         tx.user.findMany({ where: { id: { in: mentorIds } }, select: { id: true, isActive: true, accountStatus: true, emailVerifiedAt: true } }),
-        tx.academicProfile.findMany({ where: { userId: { in: mentorIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true } }),
+        tx.academicProfile.findMany({ where: { userId: { in: mentorIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } }),
+        mailboxPolicyForUsers(mentorIds, tx),
       ]);
-      const mentors = mentorRows.filter(row => isVerifiedLecturer(mentorUsers.find(user => user.id === row.mentorUserId) ?? null, mentorProfiles.find(profile => profile.userId === row.mentorUserId) ?? null));
+      const mentors = mentorRows.filter(row => mentorMailboxes.get(row.mentorUserId)?.primaryTrusted && isVerifiedLecturer(mentorUsers.find(user => user.id === row.mentorUserId) ?? null, mentorProfiles.find(profile => profile.userId === row.mentorUserId) ?? null));
       const people = await workspacePeople(tx, [
         ...members.map(row => row.userId),
         ...mentors.map(row => row.mentorUserId),

@@ -237,7 +237,7 @@ export function ProjectsListPage({ compact = false, invitationsOnly = false, tra
               </Button>
             </DialogTrigger>
             <DialogContent className="project-directory-create max-h-[90dvh] overflow-y-auto sm:max-w-[620px]" onInteractOutside={event => { if (createBusy) event.preventDefault(); }} onEscapeKeyDown={event => { if (createBusy) event.preventDefault(); }}>
-              <CreateProjectForm onClose={() => setIsDialogOpen(false)} onBusyChange={setCreateBusy} />
+              <CreateProjectForm onClose={() => setDialogOpen(false)} onBusyChange={setCreateBusy} />
             </DialogContent>
           </Dialog>
           </div>

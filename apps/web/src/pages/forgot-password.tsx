@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, CheckCircle2, Loader2, Mail, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Clock, Inbox, Loader2, Mail, MailCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +47,13 @@ export function ForgotPasswordPage() {
     }
   };
 
+  const resetToForm = () => {
+    setSubmitted(false);
+    setRequestMessage("");
+    setRequestFailed(false);
+    setResendCooldown(0);
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void requestResetLink();
@@ -55,44 +62,66 @@ export function ForgotPasswordPage() {
   return (
     <div className="w-full rounded-3xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-7 shadow-xl dark:border-white/10 sm:p-8">
       {submitted ? (
-        <div className="text-center">
-          <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${requestFailed ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400"}`}>
-            {requestFailed ? <Mail className="h-6 w-6" /> : <CheckCircle2 className="h-6 w-6" />}
+        <div>
+          <div className="text-center">
+            <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${requestFailed ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400"}`}>
+              {requestFailed ? <AlertTriangle className="h-7 w-7" /> : <MailCheck className="h-7 w-7" />}
+            </div>
+            <h1 className="mt-5 text-2xl font-black text-slate-900 dark:text-white">{requestFailed ? t("Request not completed") : t("Check your email")}</h1>
+            <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300" role="status" aria-live="polite">
+              {requestFailed ? requestMessage : t("We sent a password reset link to")}
+            </p>
           </div>
-          <h1 className="mt-5 text-2xl font-black text-slate-900 dark:text-white">{requestFailed ? t("Request not completed") : t("Check your email")}</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400" role="status" aria-live="polite">{requestMessage}</p>
-          <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-slate-400">{t("The link expires in 30 minutes. If you request another, older links stop working.")}</p>
-          <div className="mt-6 space-y-3">
-            <p className="text-sm text-slate-600 dark:text-slate-300">{t("Didn't receive the email? Check your spam folder or resend the link.")}</p>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={isSubmitting || resendCooldown > 0}
-              onClick={() => void requestResetLink()}
-            >
-              {isSubmitting
-                ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t("Sending...")}</>
-                : resendCooldown > 0
-                  ? resendCooldown >= 60
-                    ? t("Resend in {{minutes}}m", { minutes: Math.ceil(resendCooldown / 60) })
-                    : t("Resend in {{seconds}}s", { seconds: resendCooldown })
-                  : <><RefreshCw className="mr-2 h-4 w-4" />{t("Resend reset link")}</>}
-            </Button>
+
+          <div className="mt-4 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-white/5">
+            <Mail className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <span className="min-w-0 flex-1 break-all text-sm font-bold text-slate-900 dark:text-white" data-testid="reset-email-sent-to">{email.trim()}</span>
             <button
               type="button"
-              onClick={() => {
-                setSubmitted(false);
-                setRequestMessage("");
-                setRequestFailed(false);
-                setResendCooldown(0);
-              }}
-              className="w-full text-sm font-semibold text-primary hover:underline dark:text-primary"
+              onClick={resetToForm}
+              className="shrink-0 text-sm font-semibold text-primary hover:underline"
+              aria-label={t("Try another email")}
             >
-              {t("Try another email")}
+              {t("Change")}
             </button>
           </div>
-          <Button className="mt-4 w-full" variant="ghost" asChild><Link to="/login">{t("Back to sign in")}</Link></Button>
+          {!requestFailed && (
+            <p className="mt-2 text-center text-xs leading-5 text-slate-500 dark:text-slate-400">
+              {t("The email only arrives if this address belongs to an active LumiGap account.")}
+            </p>
+          )}
+
+          <ul className="mt-6 space-y-3 border-t border-slate-100 pt-5 text-sm leading-6 text-slate-600 dark:border-white/10 dark:text-slate-300">
+            <li className="flex gap-3">
+              <Clock className="mt-1 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span>{t("The link expires in 30 minutes and can only be used once.")}</span>
+            </li>
+            <li className="flex gap-3">
+              <ShieldCheck className="mt-1 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span>{t("Only the newest link works. Requesting a new one disables older links.")}</span>
+            </li>
+            <li className="flex gap-3">
+              <Inbox className="mt-1 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span>{t("Can't find it? Check your Spam or Promotions folder.")}</span>
+            </li>
+          </ul>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-6 w-full"
+            disabled={isSubmitting || resendCooldown > 0}
+            onClick={() => void requestResetLink()}
+          >
+            {isSubmitting
+              ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t("Sending...")}</>
+              : resendCooldown > 0
+                ? resendCooldown >= 60
+                  ? t("Resend in {{minutes}}m", { minutes: Math.ceil(resendCooldown / 60) })
+                  : t("Resend in {{seconds}}s", { seconds: resendCooldown })
+                : <><RefreshCw className="mr-2 h-4 w-4" />{t("Resend reset link")}</>}
+          </Button>
+          <Link to="/login" className="mt-5 flex items-center justify-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400"><ArrowLeft className="h-4 w-4" />{t("Back to sign in")}</Link>
         </div>
       ) : (
         <form onSubmit={submit}>

@@ -26,6 +26,7 @@ const screeningMocks = vi.hoisted(() => ({
   begin: vi.fn(),
   advanceConservatively: vi.fn(),
   resumeFullText: vi.fn(),
+  adoptSolo: vi.fn(),
 }));
 
 const researchMocks = vi.hoisted(() => ({
@@ -257,6 +258,7 @@ async function renderModal(node: ReactNode, path = "/projects/p1?tab=papers&view
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.resetAllMocks();
   screeningMocks.board.mockResolvedValue(makeBoard());
@@ -289,22 +291,24 @@ afterEach(async () => {
 });
 
 describe("Paper Reading & Assessment Workspace", () => {
-  it("shows honest landing-page status (never fake 'Có toàn văn'), visible frozen criteria, and Reviewer Claim CTA", async () => {
+  it("shows single minimal header, direct frozen criteria, Reviewer Claim CTA, and hides extraction until eligible", async () => {
     await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
 
-    const text = document.body.textContent ?? "";
-    expect(text).toContain("Trang nguồn ngoài (chưa có PDF)");
-    expect(text).not.toContain("Có toàn văn");
+    const headerText = document.querySelector(".library-dialog-header")?.textContent ?? "";
+    expect(headerText).toContain("Quay lại hàng đợi");
+    expect(headerText).toContain(basePaper.title);
+    expect(headerText).toContain(`DOI: ${basePaper.doi}`);
+    expect(document.body.textContent ?? "").not.toContain("Có toàn văn");
 
-    // Frozen criteria are prominently visible (never sr-only)
-    const criteria = document.querySelector('[data-screening-section="criteria"]') as HTMLDetailsElement | null;
+    // Frozen criteria are rendered directly (no collapsed accordion, no forced per-criterion checkboxes)
+    const criteria = document.querySelector('[data-screening-section="criteria"]');
     expect(criteria).not.toBeNull();
-    expect(criteria?.open).toBe(true);
     expect(criteria?.textContent).toContain("RQ1: Công cụ hỗ trợ đọc ảnh hưởng thế nào");
     expect(criteria?.textContent).toContain("Nghiên cứu thực nghiệm có đối chứng");
     expect(criteria?.textContent).toContain("Bài ý kiến không có dữ liệu thực nghiệm");
+    expect(criteria?.querySelector('input[type="checkbox"]')).toBeNull();
 
-    // Unassigned eligible reviewer sees explicit claim card & CTA
+    // Unassigned eligible reviewer sees explicit Claim CTA
     const claimBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
       b.textContent?.includes("Nhận lượt đánh giá"),
     );
@@ -313,11 +317,11 @@ describe("Paper Reading & Assessment Workspace", () => {
     await settle();
     expect(screeningMocks.claim).toHaveBeenCalledWith("p1", "round-1", expect.objectContaining({ clientKey: expect.any(String) }));
 
-    // Extraction CTA stays disabled prior to final inclusion
+    // Extraction CTA is hidden prior to final inclusion (no wasted footer warning space)
     const extractBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
-      b.textContent?.includes("Trích xuất vào ma trận minh chứng"),
+      b.textContent?.includes("Trích xuất minh chứng"),
     );
-    expect(extractBtn?.disabled).toBe(true);
+    expect(extractBtn).toBeUndefined();
   });
 
   it("supports explicit on-demand Vietnamese translation with provenance notice and never auto-translates on mount", async () => {
@@ -336,31 +340,36 @@ describe("Paper Reading & Assessment Workspace", () => {
     expect(papersMocks.translate).toHaveBeenCalledWith("paper-1", "vi");
     const text = document.body.textContent ?? "";
     expect(text).toContain("Bản dịch hỗ trợ đọc hiểu");
-    expect(text).toContain("đối chiếu nguyên văn khi sử dụng làm minh chứng.");
     expect(text).toContain("Sàng lọc tài liệu hệ thống đòi hỏi độ tin cậy mù cao");
     // Original abstract remains visible
     expect(text).toContain("Background: Literature screening requires blind reliability.");
   });
 
-  it("renders neutral AI understanding with source coverage, Research Paper Snapshot, and ZERO include/exclude recommendation", async () => {
+  it("renders unified neutral AI reading profile (no duplicate infographic), grouped missing fields, and ZERO include/exclude recommendation", async () => {
     await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
 
     const understandingTab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(t =>
-      t.textContent?.includes("Hỗ trợ đọc hiểu"),
+      t.textContent?.trim() === "Đọc hiểu",
     );
     expect(understandingTab).toBeDefined();
     await act(async () => understandingTab!.click());
     await settle();
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("Phân tích từ tiêu đề và tóm tắt — chưa bao gồm toàn văn bài báo.");
-    expect(text).toContain("Tổng quan trực quan");
+    expect(text).toContain("Phạm vi nguồn: Chỉ tiêu đề & tóm tắt");
+    expect(text).toContain("PDF chưa lập chỉ mục");
+    expect(text).not.toContain("Tổng quan trực quan");
     expect(text).toContain("Thử nghiệm chéo ngẫu nhiên có đối chứng");
-    expect(text).toContain("Chưa đủ căn cứ từ nguồn hiện có.");
-    // Must NEVER recommend include/exclude
+    // Missing fields grouped into ONE clean "Thông tin chưa xác định" section
+    const missingSection = document.querySelector('[data-reading-section="missing-fields"]');
+    expect(missingSection).not.toBeNull();
+    expect(missingSection?.textContent).toContain("Thông tin chưa xác định");
+    expect(missingSection?.textContent).toContain("Hướng nghiên cứu tiếp theo");
+    // Must NEVER recommend include/exclude or display AI Score
     expect(text).not.toContain("Khuyến nghị chọn");
     expect(text).not.toContain("Khuyến nghị loại");
     expect(text).not.toContain("Đề xuất AI");
+    expect(text).not.toContain("AI Score");
 
     // Clicking "Xem căn cứ" jumps back to Abstract tab with quote highlighted
     const jumpBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
@@ -375,7 +384,7 @@ describe("Paper Reading & Assessment Workspace", () => {
     expect(abstractTab?.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("explains proposer exclusion cleanly and keeps blind proposer context collapsed", async () => {
+  it("explains proposer exclusion cleanly and keeps blind proposal context protected inside single History dialog", async () => {
     const proposerRound: ScreeningRoundView = {
       ...baseRound,
       canClaim: false,
@@ -390,10 +399,20 @@ describe("Paper Reading & Assessment Workspace", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("Quy tắc độc lập với người đề xuất");
     expect(text).not.toContain("Nhận lượt đánh giá");
-    expect(text).toContain("Ngữ cảnh đề xuất (thu gọn trong vòng đánh giá mù để giảm thiên lệch)");
+    // Proposal reason is NOT leaked directly on the main screen during blind review
+    expect(text).not.toContain(basePaper.proposalReason);
+
+    // Single access point: clicking Lịch sử in footer opens History dialog with blind protection
+    const historyBtn = [...document.querySelectorAll<HTMLButtonElement>(".library-dialog-footer button")].find(b =>
+      b.textContent?.includes("Lịch sử"),
+    );
+    expect(historyBtn).toBeDefined();
+    await act(async () => historyBtn!.click());
+    await settle();
+    expect(document.body.textContent).toContain("Lý do đề xuất được bảo vệ trong vòng đánh giá mù");
   });
 
-  it("preserves unsaved ballot drafts when switching mobile panes and enables extraction after final inclusion", async () => {
+  it("preserves unsaved ballot drafts when switching mobile panes and expands optional note cleanly", async () => {
     const assignedRound: ScreeningRoundView = {
       ...baseRound,
       assigned: 2,
@@ -410,10 +429,16 @@ describe("Paper Reading & Assessment Workspace", () => {
 
     await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
 
-    // Select INCLUDE and enter draft rationale
+    // Select INCLUDE and open optional note
     const includeRadio = document.querySelector<HTMLInputElement>('input[type="radio"][value="INCLUDE"]')!;
     await act(async () => includeRadio.click());
     await settle();
+    const addNoteBtn = [...document.querySelectorAll<HTMLButtonElement>('[data-screening-section="review"] button')].find(b =>
+      b.textContent?.includes("Thêm ghi chú hoặc căn cứ"),
+    )!;
+    await act(async () => addNoteBtn.click());
+    await settle();
+
     const textarea = document.querySelector<HTMLTextAreaElement>('[data-screening-section="review"] textarea')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
@@ -447,11 +472,10 @@ describe("Paper Reading & Assessment Workspace", () => {
     await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("Bài báo chưa có tóm tắt trong kho dữ liệu.");
-    expect(text).toContain("Chỉ có metadata");
+    expect(text).toContain("Chưa có tóm tắt trong kho dữ liệu.");
   });
 
-  it("renders stage-aware labels, non-blocking overdue warning, adjacent footer notice, and submit-and-next continuous navigation", async () => {
+  it("renders unified sticky footer CTAs (Lưu đánh giá và đọc bài tiếp theo / Lưu đánh giá) and advances after submit", async () => {
     const assignedOverdueRound: ScreeningRoundView = {
       ...baseRound,
       assigned: 2,
@@ -489,22 +513,21 @@ describe("Paper Reading & Assessment Workspace", () => {
     );
 
     const text = document.body.textContent ?? "";
-    // Simplified header omits duplicated progress count
     const headerText = document.querySelector(".library-dialog-header")?.textContent ?? "";
     expect(headerText).not.toContain("0/2 phiếu");
     expect(headerText).toContain("1 / 2");
 
-    // Stage-aware two-stage Title & Abstract labels
-    expect(text).toContain("Đánh giá của bạn");
-    expect(text).toContain("Tiếp tục xem xét");
+    expect(text).toContain("Tài liệu có phù hợp không?");
     expect(text).toContain("Không phù hợp");
-    expect(text).toContain("Đã quá hạn đánh giá");
-    expect(text).toContain("Phiếu sẽ được khóa sau khi gửi.");
-    expect(text).toContain("Khả dụng sau khi tài liệu được lựa chọn chính thức.");
 
-    // Submit and advance to next paper only after confirmed backend success
+    // Select INCLUDE and optionally add note
     const includeRadio = document.querySelector<HTMLInputElement>('input[type="radio"][value="INCLUDE"]')!;
     await act(async () => includeRadio.click());
+    await settle();
+    const addNoteBtn = [...document.querySelectorAll<HTMLButtonElement>('[data-screening-section="review"] button')].find(b =>
+      b.textContent?.includes("Thêm ghi chú hoặc căn cứ"),
+    )!;
+    await act(async () => addNoteBtn.click());
     await settle();
     const textarea = document.querySelector<HTMLTextAreaElement>('[data-screening-section="review"] textarea')!;
     await act(async () => {
@@ -516,8 +539,8 @@ describe("Paper Reading & Assessment Workspace", () => {
     });
     await settle();
 
-    const submitNextBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
-      b.textContent?.includes("Gửi phiếu và đọc bài tiếp theo"),
+    const submitNextBtn = [...document.querySelectorAll<HTMLButtonElement>(".library-dialog-footer button")].find(b =>
+      b.textContent?.includes("Lưu đánh giá và đọc bài tiếp theo"),
     );
     expect(submitNextBtn).toBeDefined();
     expect(submitNextBtn?.disabled).toBe(false);
@@ -531,5 +554,190 @@ describe("Paper Reading & Assessment Workspace", () => {
       expect.objectContaining({ decision: "INCLUDE", comment: "Đáp ứng tiêu chí nghiên cứu thực nghiệm" }),
     );
     expect(onSelectPaper).toHaveBeenCalledWith("paper-2");
+  });
+
+  it("defaults to Toàn văn tab in FULL_TEXT stage, allows INCLUDE without comment, and supports EXCLUDE preset criterion without re-entry or custom 'Lý do khác'", async () => {
+    const fullTextRound: ScreeningRoundView = {
+      ...baseRound,
+      phase: "FULL_TEXT",
+      assigned: 2,
+      myAssignmentId: "asg-me",
+      canClaim: false,
+      canReview: true,
+      settings: {
+        ...baseRound.settings,
+        researchObjectives: ["Đánh giá công cụ đọc trong sàng lọc học thuật"],
+      },
+      assignments: [
+        ...baseRound.assignments,
+        { id: "asg-me", reviewerId: "user-me", name: "Tôi", revision: 1, completed: false, active: true, dueAt: null, overdue: false },
+      ],
+    };
+    screeningMocks.detail.mockResolvedValue(fullTextRound);
+    screeningMocks.board.mockResolvedValue(makeBoard({ ...basePaper, round: fullTextRound }));
+    screeningMocks.action.mockResolvedValue({ id: "rev-ft" });
+
+    await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
+
+    // Default tab follows stage (FULL_TEXT -> Toàn văn)
+    const fulltextTab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(t =>
+      t.textContent?.includes("Toàn văn"),
+    );
+    expect(fulltextTab?.getAttribute("aria-selected")).toBe("true");
+    // Objective shown directly in snapshot
+    expect(document.querySelector('[data-screening-section="criteria"]')?.textContent).toContain("Đánh giá công cụ đọc trong sàng lọc học thuật");
+
+    // INCLUDE works with NO comment once FULL_TEXT source reference is provided
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="INCLUDE"]')!.click());
+    await settle();
+    const submitBtn = () => [...document.querySelectorAll<HTMLButtonElement>(".library-dialog-footer button")].find(b => b.textContent === "Lưu đánh giá")!;
+    expect(submitBtn().disabled).toBe(true); // FULL_TEXT reference still required
+
+    const ftInput = document.querySelector<HTMLInputElement>(".assessment-fulltext-input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(ftInput, "PDF dự án trang 4, mục Methods");
+      ftInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+    expect(submitBtn().disabled).toBe(false); // No comment needed for INCLUDE!
+
+    // Switch to EXCLUDE: selecting a real criterion enables submit WITHOUT forcing re-entry
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="EXCLUDE"]')!.click());
+    await settle();
+    expect(submitBtn().disabled).toBe(true);
+    const select = document.querySelector<HTMLSelectElement>('[data-screening-section="review"] select')!;
+    await act(async () => {
+      select.value = "Bài ý kiến không có dữ liệu thực nghiệm";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(submitBtn().disabled).toBe(false);
+    await act(async () => submitBtn().click());
+    await settle();
+    expect(screeningMocks.action).toHaveBeenCalledWith(
+      "p1",
+      "round-1",
+      "reviews",
+      expect.objectContaining({
+        decision: "EXCLUDE",
+        exclusionReason: "Bài ý kiến không có dữ liệu thực nghiệm",
+        comment: "",
+        fullTextReference: "PDF dự án trang 4, mục Methods",
+      }),
+    );
+  });
+
+  it("renders clean Solo UI (no 0/2, no claim wall, no blind/team noise), allows direct submit, and reports unknown AI provenance honestly", async () => {
+    const soloRound: ScreeningRoundView = {
+      ...baseRound,
+      assigned: 0,
+      completed: 0,
+      assignments: [],
+      myAssignmentId: null,
+      canClaim: true,
+      canSoloAutoClaim: true,
+      canReview: true,
+      hiddenReviews: false,
+      settings: {
+        ...baseRound.settings,
+        reviewMode: "SIMPLE",
+        requiredReviewers: 1,
+        blindReview: false,
+        screeningMode: "SINGLE_STAGE",
+        workflowKind: "TEAM_SCREENING",
+      },
+    };
+    screeningMocks.detail.mockResolvedValue(soloRound);
+    screeningMocks.board.mockResolvedValue(makeBoard({ ...basePaper, round: soloRound }));
+    screeningMocks.action.mockResolvedValue({ roundId: "round-1", version: 2 });
+    researchMocks.paperAnalysis.mockResolvedValue({
+      ...baseAnalysis,
+      knowledge: { ...baseAnalysis.knowledge, sourceKind: undefined },
+      analysisProvenance: {
+        analysisSourceScope: "unknown",
+        indexedSourceKind: null,
+        knowledgeStatus: "ready",
+        pdfAvailable: false,
+        pdfIndexed: false,
+        bibliographicKind: "article",
+        studyTypeClassified: false,
+        findingsOriginNote: "UNCLASSIFIED_SOURCE_STATEMENTS",
+      },
+    });
+
+    await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
+
+    const panelText = document.querySelector(".paper-reading-assessment")?.textContent ?? "";
+    expect(panelText).toContain("Đánh giá cá nhân");
+    expect(panelText).not.toContain("0/2");
+    expect(panelText).not.toContain("Phiếu nhóm");
+    expect(panelText).not.toContain("Nhận lượt đánh giá");
+
+    // Submit INCLUDE directly without comment and without assignmentId
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="INCLUDE"]')!.click());
+    await settle();
+    const submitBtn = [...document.querySelectorAll<HTMLButtonElement>(".library-dialog-footer button")].find(b => b.textContent === "Lưu đánh giá")!;
+    expect(submitBtn.disabled).toBe(false);
+    await act(async () => submitBtn.click());
+    await settle();
+    expect(screeningMocks.action).toHaveBeenCalledWith(
+      "p1",
+      "round-1",
+      "reviews",
+      expect.objectContaining({ decision: "INCLUDE", comment: "", expectedRevision: 1 }),
+    );
+    expect(screeningMocks.action.mock.calls[0]?.[3]).not.toHaveProperty("assignmentId");
+
+    // Unknown provenance is NEVER faked as abstract
+    const understandingTab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(t => t.textContent?.trim() === "Đọc hiểu")!;
+    await act(async () => understandingTab.click());
+    await settle();
+    expect(document.body.textContent).toContain("Phạm vi nguồn: Chưa xác định");
+  });
+
+  it("offers one-step atomic solo recovery ('Sử dụng đánh giá cá nhân') on legacy 0/2 solo rounds without showing a deadlocked review form", async () => {
+    const legacySolo0of2: ScreeningRoundView = {
+      ...baseRound,
+      assigned: 0,
+      completed: 0,
+      assignments: [],
+      myAssignmentId: null,
+      canClaim: false,
+      canSoloAutoClaim: false,
+      canReview: false,
+      canManage: true,
+      roundRecovery: {
+        kind: "UNSUBMITTED_MISMATCH",
+        eligibleReviewerCount: 1,
+        requiredReviewers: 2,
+        requiresConfigConfirmation: true,
+        canReplaceUnsubmitted: false,
+        canOpenRecoveryRound: false,
+        canAdoptSoloWorkflow: true,
+        unsubmittedMismatchCount: 3,
+      },
+    };
+    screeningMocks.detail.mockResolvedValue(legacySolo0of2);
+    screeningMocks.board.mockResolvedValue(makeBoard({ ...basePaper, round: legacySolo0of2 }));
+    screeningMocks.adoptSolo.mockResolvedValue({ roundId: "round-solo-2", settingsVersion: 2, replacedCount: 3 });
+
+    await renderModal(<ReadingPaperModal projectId="p1" paperId="paper-1" readOnly={false} onClose={vi.fn()} />);
+
+    expect(document.querySelector('[data-screening-section="round-recovery"]')).not.toBeNull();
+    // Deadlocked submit form MUST NOT be displayed
+    expect(document.querySelector('input[type="radio"][value="INCLUDE"]')).toBeNull();
+
+    const adoptBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+      b.textContent?.includes("Sử dụng đánh giá cá nhân"),
+    );
+    expect(adoptBtn).toBeDefined();
+    await act(async () => adoptBtn!.click());
+    await settle();
+
+    expect(screeningMocks.adoptSolo).toHaveBeenCalledWith(
+      "p1",
+      "round-1",
+      expect.objectContaining({ expectedVersion: 1, applyToFutureRounds: true, replaceAllUnsubmitted: true }),
+    );
   });
 });

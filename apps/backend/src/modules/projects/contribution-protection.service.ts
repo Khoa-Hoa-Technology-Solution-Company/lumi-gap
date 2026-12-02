@@ -33,6 +33,8 @@ import {
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
+import { declarationSource, isMeaningfulResearchActivity } from "./research-contribution.rules.js";
+import { effectiveMentorAccess } from "./mentor-access.service.js";
 import { assertActiveProjectAccount, lockProjectAccounts } from "./project-transaction.js";
 import { workspaceId, workspacePeople } from "./workspace-access.js";
 import { meaningfulActivity, suggestedCreditRoles } from "./research-contribution.rules.js";
@@ -170,6 +172,7 @@ function safeExternalEvidence(raw: unknown): Array<{ kind: string; url: string; 
 }
 
 function isConfirmedContributionRecord(item: PersonalContributionRecord): boolean {
+  if (item.recordKind === "ADVISOR_AGREEMENT" || item.recordKind === "MANUSCRIPT_ATTRIBUTION") return false;
   if (
     item.confirmationScope === "INDEPENDENT_PEER" ||
     item.confirmationScope === "AGREEMENT_CONSENT" ||
@@ -426,7 +429,8 @@ export const contributionProtectionService = {
       const isActiveMentor =
         !projectDeleted &&
         !accountRestricted &&
-        mentorRelationships.some(r => r.status === "ACTIVE");
+        mentorRelationships.some(r => r.status === "ACTIVE") &&
+        (await Promise.all(mentorAccesses.filter(access => access.permissions.includes("CONTRIBUTIONS_VIEW")).map(access => effectiveMentorAccess(tx, access)))).some(Boolean);
 
       const hasHistoricalLink =
         isOwner ||
@@ -475,6 +479,8 @@ export const contributionProtectionService = {
       // Track artifact keys already linked in declared work contributions for clean deduplication
       const coveredArtifactKeys = new Set<string>();
       for (const row of myProposals) {
+        const origin = declarationSource(historyByProposal.get(row.id) ?? []);
+        if (origin) { coveredArtifactKeys.add(`${origin.kind}:${origin.id}`); continue; }
         for (const ref of safeEvidenceRefs(row.evidenceRefs)) {
           coveredArtifactKeys.add(`${ref.kind}:${ref.id}`);
         }
@@ -731,6 +737,7 @@ export const contributionProtectionService = {
       // Deduplicate system activities: group by (entityKind, entityId) AND skip artifacts already linked in workContributions
       const activityBuckets = new Map<string, { item: (typeof myActivities)[number]; count: number }>();
       for (const act of myActivities) {
+        if (!isMeaningfulResearchActivity(act)) continue;
         const entityKind = act.entityKind ?? "ACTIVITY";
         const entityId = act.entityId ?? act.id;
         const normalizedKind =
@@ -740,7 +747,7 @@ export const contributionProtectionService = {
               ? "RESEARCH_DECISION"
               : entityKind;
         const artifactKey = `${normalizedKind}:${entityId}`;
-        if (coveredArtifactKeys.has(artifactKey)) continue;
+        if (coveredArtifactKeys.has(`PROJECT_ACTIVITY:${act.id}`) || coveredArtifactKeys.has(artifactKey)) continue;
         const existing = activityBuckets.get(artifactKey);
         if (existing) {
           existing.count += 1;
@@ -911,6 +918,7 @@ export const contributionProtectionService = {
         unifiedRecords.push({
           id: `work:${row.id}`,
           sourceRecordId: row.id,
+          sourceRecord: declarationSource(historyRows),
           projectId: project.id,
           projectTitle: project.title,
           projectStatus: projectDeleted ? "DELETED" : project.status,
@@ -985,6 +993,7 @@ export const contributionProtectionService = {
       // 2. Advisor contributions (Agreements & Feedback)
       for (const adv of advisorContributions) {
         const isAgreement = adv.recordType === "AGREEMENT";
+        if (!isAgreement && coveredArtifactKeys.has(`MENTOR_FEEDBACK:${adv.id}`)) continue;
         const rawAgreement = isAgreement ? agreementById.get(adv.id) : undefined;
         const rawFeedback = !isAgreement ? feedbackById.get(adv.id) : undefined;
         const sharedResource = rawFeedback?.shareId ? mentorShareMap.get(rawFeedback.shareId) : undefined;
@@ -1105,6 +1114,7 @@ export const contributionProtectionService = {
         unifiedRecords.push({
           id: `advisor:${adv.recordType.toLowerCase()}:${adv.id}`,
           sourceRecordId: adv.id,
+          ...(!isAgreement ? { sourceRecord: { kind: "MENTOR_FEEDBACK" as const, id: adv.id } } : {}),
           projectId: project.id,
           projectTitle: project.title,
           projectStatus: projectDeleted ? "DELETED" : project.status,
@@ -1128,7 +1138,7 @@ export const contributionProtectionService = {
             rawFeedback?.handledAt?.toISOString() ??
             adv.createdAt,
           roles: adv.creditRoles,
-          suggestedRoles: !isAgreement && adv.creditRoles.length === 0 ? ["SUPERVISION"] : undefined,
+          suggestedRoles: undefined,
           sourceKind: "MENTOR_RECORDED",
           reconciliationState: state,
           rawStatus: adv.status,
@@ -1238,6 +1248,7 @@ export const contributionProtectionService = {
         unifiedRecords.push({
           id: `review:${rev.id}`,
           sourceRecordId: rev.id,
+          sourceRecord: { kind: "HUMAN_REVIEW", id: rev.id },
           projectId: project.id,
           projectTitle: project.title,
           projectStatus: projectDeleted ? "DELETED" : project.status,
@@ -1395,6 +1406,7 @@ export const contributionProtectionService = {
         unifiedRecords.push({
           id: `activity:${act.id}`,
           sourceRecordId: act.sourceId,
+          sourceRecord: { kind: "PROJECT_ACTIVITY", id: act.id },
           projectId: project.id,
           projectTitle: project.title,
           projectStatus: projectDeleted ? "DELETED" : project.status,

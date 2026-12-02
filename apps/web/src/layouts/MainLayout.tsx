@@ -30,6 +30,7 @@ import { formatCompactNumber, formatNumber } from "@/utils";
 import { LanguageSwitcher, useI18n } from "@/i18n";
 import { isAdminSystemRole } from "@trend/shared-types";
 import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-eligibility";
+import { lecturerWorkspaceEntry } from "@/features/auth/utils/lecturer-workspace-entry";
 import { storePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { AppNav, MobileNavDrawer, SidebarAccountCard, TopbarBreadcrumb, TopbarSearch } from "./main-layout-shell";
@@ -91,7 +92,6 @@ export function MainLayout() {
   const isAuthed = useAuthStore((s) => !!s.tokens?.accessToken);
   const user = useAuthStore((s) => s.user);
   const currentUserQuery = useCurrentUser();
-  const { data: bookmarks } = useBookmarks({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user });
   const { data: notifications, isLoading: notificationsLoading } = useNotifications({ enabled: isAuthed && !currentUserQuery.isFetching && !!currentUserQuery.data?.user });
   const currentUserData = currentUserQuery.data;
   const activeUser = currentUserData?.user ?? user;
@@ -100,12 +100,6 @@ export function MainLayout() {
   const creditBalanceLabel = `${t("Balance:")} ${credits === undefined ? "—" : formatNumber(credits)} ${t("credits")}`;
 
   const unreadCount = notifications?.filter((n) => !n.isRead).length || 0;
-
-  const validBookmarksCount = bookmarks?.filter((b) => {
-    if (b.targetKind === "paper") return !!b.paperDetail;
-    if (b.targetKind === "report") return !!b.reportDetail;
-    return false;
-  }).length || 0;
 
   if (isAuthed && (currentUserQuery.isLoading || currentUserQuery.isPlaceholderData)) {
     return <AppLoading />;
@@ -185,7 +179,7 @@ export function MainLayout() {
               )}
               <div className="hidden sm:block"><LanguageSwitcher /></div>
               <div className="hidden sm:block"><ThemeToggle /></div>
-              <UserMenu bookmarkCount={validBookmarksCount} credits={credits} />
+              <UserMenu credits={credits} />
             </div>
           </div>
         </header>
@@ -209,14 +203,22 @@ export function MainLayout() {
   );
 }
 
-function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?: number }) {
+function UserMenu({ credits }: { credits?: number }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
+  const [menuOpen, setMenuOpen] = useState(false);
   const isAuthed = useAuthStore((s) => !!s.tokens?.accessToken);
   const currentUserQuery = useCurrentUser();
   const data = currentUserQuery.data;
   const logout = useLogout();
+  // Defer fetching full bookmarks until the user actually opens the account menu.
+  const { data: bookmarks } = useBookmarks({ enabled: isAuthed && menuOpen && !currentUserQuery.isFetching && !!data?.user });
+  const bookmarkCount = bookmarks?.filter((b) => {
+    if (b.targetKind === "paper") return !!b.paperDetail;
+    if (b.targetKind === "report") return !!b.reportDetail;
+    return false;
+  }).length || 0;
 
   if (!isAuthed) {
     return (
@@ -237,9 +239,11 @@ function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?:
   const points = data?.user?.points ?? 0;
   const currentLevel = getLevel(points);
   const levelAvatar = avatars[currentLevel];
+  const mentorEntry = lecturerWorkspaceEntry({ academicRole: data?.user.academicRole, positionVerificationStatus: data?.user.positionVerificationStatus,
+    requiresEmailReverification: data?.user.requiresEmailReverification, eligible: isLecturerWorkspaceEligible(data?.user) });
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -293,13 +297,13 @@ function UserMenu({ bookmarkCount, credits }: { bookmarkCount: number; credits?:
           <User className="mr-2 h-4 w-4" />
           {t("Profile")}
         </DropdownMenuItem>
-        {isLecturerWorkspaceEligible(data?.user) && (
+        {mentorEntry && (
           <DropdownMenuItem
-            onMouseEnter={() => prefetchRouteChunk("/mentor-workspace")}
-            onFocus={() => prefetchRouteChunk("/mentor-workspace")}
-            onSelect={() => navigate("/mentor-workspace")}
+            onMouseEnter={() => prefetchRouteChunk(mentorEntry.to)}
+            onFocus={() => prefetchRouteChunk(mentorEntry.to)}
+            onSelect={() => navigate(mentorEntry.to)}
           >
-            <GraduationCap className="mr-2 h-4 w-4" />{t("mentorWorkspace.title")}
+            <GraduationCap className="mr-2 h-4 w-4" />{t(mentorEntry.label)}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => navigate("/settings/security")}>

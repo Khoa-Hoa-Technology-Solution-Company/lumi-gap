@@ -250,7 +250,8 @@ function MemberRow({ member, busy, canManageStaff, onChange, onDialog }: { membe
           <Badge variant="outline" className="font-normal">{t(member.role)}</Badge>
           <Badge variant="secondary" className="font-normal">{t(member.status)}</Badge>
         </div>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{member.user.email}{member.user.institution ? ` · ${member.user.institution}` : ""}</p>
+        {/* The API sends the email only to administrators. */}
+        {member.user.email || member.user.institution ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{[member.user.email, member.user.institution].filter(Boolean).join(" · ")}</p> : null}
         {restrictions.length ? <ul className="mt-2 flex flex-wrap gap-2">{restrictions.map((restriction) => <li key={restriction.id} className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 py-1 pl-3 pr-1 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           <span>{t(RESTRICTION_LABELS[restriction.type] ?? restriction.type)}{restriction.expiresAt ? ` · ${t("Restricted until")} ${new Date(restriction.expiresAt).toLocaleDateString()}` : ""}</span>
           {canActOn ? <Button size="sm" variant="ghost" className="h-8 min-h-11 px-2 text-xs sm:min-h-8" disabled={busy} onClick={() => onDialog({ kind: "lift", member, restriction })}>{t("Lift")}</Button> : null}

@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/router/app_router.dart';
+import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/notifications/data/push_messaging.dart';
 import 'package:flutter_mobile/features/notifications/data/push_registration.dart';
+import 'package:flutter_mobile/features/notifications/domain/notification_destination.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -76,7 +78,7 @@ class PushController extends Notifier<PushState> {
       ..add(_push.onForeground.listen(_showForeground))
       ..add(_push.onOpened.listen(openFromPush));
     final initial = await _push.initialOpened();
-    if (initial != null) openFromPush(initial);
+    if (initial != null) unawaited(openFromPush(initial));
   }
 
   /// Asks for permission (Android 13+), from the Notifications screen card.
@@ -103,17 +105,33 @@ class PushController extends Notifier<PushState> {
         createdAt: '',
         type: message.data['type'],
         targetKind: message.data['targetKind'],
-        targetId: message.data['targetId'] ?? message.data['paperId'],
+        targetId: message.data['targetId'],
+        paperId: message.data['paperId'],
       );
 
   /// Opens what the push is about (or the Notifications list) and marks it
   /// read. Signed out, the router sends the person to sign in first and
   /// brings them back here.
-  void openFromPush(PushMessage message) {
-    final item = _notificationOf(message);
-    final route = notificationRoute(item) ?? '/notifications';
+  ///
+  /// Same destination as the web (`notificationDestination`): the push only
+  /// carries the target, so the stored notification, with every id the rules
+  /// need, is looked up first when signed in. A web-only destination opens
+  /// the "continue on the web" page.
+  Future<void> openFromPush(PushMessage message) async {
+    var item = _notificationOf(message);
+    final user = ref.read(currentUserProvider);
+    if (item.id.isNotEmpty && user != null) {
+      try {
+        final stored = await ref.read(notificationsApiProvider).list();
+        item = stored.where((n) => n.id == item.id).firstOrNull ?? item;
+      } on Object catch (_) {
+        // Offline: the push data alone still leads somewhere sensible.
+      }
+    }
+    final destination = notificationDestination(item, isAdmin: user?.role == UserRole.admin);
+    final route = destination == null ? '/notifications' : notificationAppRoute(destination) ?? destination;
     unawaited(ref.read(routerProvider).push(route));
-    if (item.id.isNotEmpty && ref.read(currentUserProvider) != null) {
+    if (item.id.isNotEmpty && user != null) {
       unawaited(ref.read(notificationsApiProvider).markRead(item.id).then<void>((_) {}, onError: (_) {}));
     }
     ref.invalidate(notificationsProvider);
@@ -128,7 +146,7 @@ class PushController extends Notifier<PushState> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        action: SnackBarAction(label: context.t('View'), onPressed: () => openFromPush(message)),
+        action: SnackBarAction(label: context.t('View'), onPressed: () => unawaited(openFromPush(message))),
       ),
     );
   }

@@ -88,6 +88,7 @@ export function KeywordTagInput({
   required = false,
   label,
   placeholder,
+  hint,
   error,
   errorId,
   className = "",
@@ -103,6 +104,7 @@ export function KeywordTagInput({
   required?: boolean;
   label?: string;
   placeholder?: string;
+  hint?: string;
   error?: string;
   errorId?: string;
   className?: string;
@@ -260,9 +262,9 @@ export function KeywordTagInput({
       />
 
       <p className="text-xs text-muted-foreground">
-        {isVi
+        {hint ?? (isVi
           ? `Nhấn Enter hoặc dấu phẩy để thêm từng cụm từ. Tối đa ${max} từ khóa, mỗi từ khóa tối đa ${maxLength} ký tự.`
-          : `Press Enter or comma to add each phrase. Up to ${max} keywords, max ${maxLength} characters each.`}
+          : `Press Enter or comma to add each phrase. Up to ${max} keywords, max ${maxLength} characters each.`)}
       </p>
 
       {displayedError ? (

@@ -12,6 +12,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Emerging keyword signals (GET /trends/emerging): keywords that are new and
 /// growing fast inside the IT scope. Kept apart from the topic verdicts on
@@ -116,7 +117,7 @@ class _EmergingList extends StatelessWidget {
         const SizedBox(height: 16),
         if (data.dataSource == 'local')
           LumiEmptyState(
-            icon: Icons.cloud_off_outlined,
+            icon: LucideIcons.cloudOff,
             compact: true,
             message: context.t(
               'Emerging signals need OpenAlex keyword counts; the local corpus cannot compute them.',
@@ -124,7 +125,7 @@ class _EmergingList extends StatelessWidget {
           )
         else if (data.keywords.isEmpty)
           LumiEmptyState(
-            icon: Icons.search_off,
+            icon: LucideIcons.searchX,
             compact: true,
             message: context.t(
               'No keyword meets every criterion in this scope.',

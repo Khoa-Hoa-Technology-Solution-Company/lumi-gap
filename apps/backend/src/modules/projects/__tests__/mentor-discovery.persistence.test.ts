@@ -1,0 +1,467 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
+import { createProjectFixture } from "../../../test-utils/project-fixture.js";
+import { projectMentorshipService as service } from "../project-mentorship.service.js";
+import { mentorPlanService } from "../mentor-plan.service.js";
+import { HYBRID_RERANK_POOL_LIMIT } from "../mentorship-discovery.service.js";
+
+vi.mock("../../../infrastructure/queue.js", () => {
+  const queue = () => ({ add: vi.fn().mockResolvedValue({}), getJob: vi.fn().mockResolvedValue(null) });
+  return {
+    QUEUE_NAMES: {},
+    notificationQueue: queue(),
+    aiJobsQueue: queue(),
+    apiSyncQueue: queue(),
+    openAlexIngestQueue: queue(),
+    corpusValidationQueue: queue(),
+    embeddingQueue: queue(),
+    paperAnalysisQueue: queue(),
+    reportQueue: queue(),
+    gapsQueue: queue(),
+    taggingQueue: queue(),
+    topicBackfillQueue: queue(),
+    manuscriptCompileQueue: queue(),
+    communitySummaryQueue: queue(),
+    hasLiveJob: vi.fn().mockResolvedValue(false),
+  };
+});
+
+const enabled = process.env.MENTOR_DISCOVERY_INTEGRATION === "1" || process.env.MENTOR_WORKSPACE_INTEGRATION === "1";
+if (
+  enabled &&
+  !/^codex_mentor_(?:workspace|discovery)_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname.slice(1))
+) {
+  throw new Error("Isolated mentor discovery test database required");
+}
+
+describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pagination and live consistency", () => {
+  const db = getPrisma();
+  afterAll(disconnectPostgres);
+
+  async function createUserWithProfile(options: {
+    lecturer?: boolean;
+    name?: string;
+    isActive?: boolean;
+    accountStatus?: string;
+    emailVerified?: boolean;
+    roleVerificationStatus?: string;
+    positionStatus?: string;
+    profileVisibility?: string;
+    showInResearcherSearch?: boolean;
+    allowCollaborationRequests?: boolean;
+    supportEnabled?: boolean;
+    maxActiveProjects?: number | null;
+    academicRestrictionCaseId?: string | null;
+    expertiseAreas?: string[];
+    skills?: string[];
+    researchKeywords?: string[];
+    supportTypes?: string[];
+    institution?: string;
+  } = {}) {
+    const lecturer = options.lecturer ?? true;
+    const row = await db.user.create({
+      data: {
+        fullName: options.name ?? (lecturer ? `Dr. Mentor ${randomUUID().slice(0, 6)}` : `Student ${randomUUID().slice(0, 6)}`),
+        email: `${randomUUID()}@discovery.invalid`,
+        isActive: options.isActive ?? true,
+        accountStatus: options.accountStatus ?? "ACTIVE",
+        emailVerifiedAt: options.emailVerified === false ? null : new Date(),
+        onboardingCompletedAt: new Date(),
+        institution: options.institution ?? "LumiGap Research University",
+        researchInterests: options.expertiseAreas ?? ["Artificial Intelligence"],
+      },
+    });
+    await db.academicProfile.create({
+      data: {
+        userId: row.id,
+        academicRole: lecturer ? "LECTURER" : "STUDENT",
+        primaryPosition: lecturer ? "LECTURER" : "STUDENT",
+        roleVerificationStatus: options.roleVerificationStatus ?? (lecturer ? "VERIFIED" : "SELF_DECLARED"),
+        positionStatus: options.positionStatus ?? (lecturer ? "VERIFIED" : "NOT_SUBMITTED"),
+        positionTitle: lecturer ? "Lecturer" : "Student",
+        profileVisibility: options.profileVisibility ?? "PUBLIC",
+        showInResearcherSearch: options.showInResearcherSearch ?? true,
+        allowCollaborationRequests: options.allowCollaborationRequests ?? true,
+        academicRestrictionCaseId: options.academicRestrictionCaseId ?? null,
+        expertiseAreas: options.expertiseAreas ?? ["Artificial Intelligence"],
+        researchKeywords: options.researchKeywords ?? ["Research Methodology"],
+        skills: options.skills ?? ["PyTorch"],
+        supportAvailability: {
+          enabled: options.supportEnabled ?? lecturer,
+          ...(options.maxActiveProjects !== undefined && options.maxActiveProjects !== null
+            ? { maxActiveProjects: options.maxActiveProjects }
+            : {}),
+          ...(options.supportTypes?.length ? { types: options.supportTypes } : {}),
+        },
+      },
+    });
+    return row;
+  }
+
+  async function createActiveMentorshipOnOtherProject(mentorId: string, ownerId: string) {
+    const otherProject = await createProjectFixture({
+      data: {
+        ownerId,
+        title: `Other active project ${randomUUID().slice(0, 6)}`,
+        researchField: "Computer Science",
+        visibility: "PRIVATE",
+        status: "ACTIVE",
+      },
+    });
+    const req = await db.mentorshipRequest.create({
+      data: {
+        projectId: otherProject.id,
+        mentorUserId: mentorId,
+        requestedBy: ownerId,
+        direction: "PROJECT_TO_LECTURER",
+        mentorRole: "UNASSIGNED",
+        status: "ACCEPTED",
+        message: "Historical accepted mentorship",
+        respondedAt: new Date(),
+      },
+    });
+    await db.mentorRelationship.create({
+      data: {
+        projectId: otherProject.id,
+        mentorUserId: mentorId,
+        sourceRequestId: req.id,
+        mentorRole: "UNASSIGNED",
+        status: "ACTIVE",
+      },
+    });
+    return { otherProject, req };
+  }
+
+  const inviteInput = (mentorUserId: string) => ({
+    mentorUserId,
+    mentorRole: "UNASSIGNED" as const,
+    message: "We would appreciate your methodological guidance on our study design and evaluation.",
+    idempotencyKey: randomUUID(),
+    dossier: {
+      researchSummary: "Our team studies reproducible evaluation protocols for scientific literature synthesis and gap analysis.",
+      sharingConfirmed: true as const,
+      expectations: { supportAreas: ["RESEARCH_METHODOLOGY"] as const },
+      shareRepresentativeProfile: false,
+      shareRepresentativeLinks: false,
+      shareRepresentativeWorks: false,
+      shareTeamOverview: false,
+      shareCompetencies: false,
+    },
+  });
+
+  it("enforces strict eligibility across unverified, inactive, restricted, disabled and verified lecturers", async () => {
+    const tag = `elig-${randomUUID().slice(0, 8)}`;
+    const owner = await createUserWithProfile({ lecturer: false, name: `${tag} Owner` });
+    const member = await createUserWithProfile({ lecturer: true, name: `${tag} Member Lecturer` });
+    const project = await createProjectFixture({
+      data: {
+        ownerId: owner.id,
+        title: `${tag} Research Project`,
+        researchField: "Artificial Intelligence",
+        researchAreas: ["Artificial Intelligence"],
+        visibility: "PRIVATE",
+        status: "ACTIVE",
+      },
+    });
+    await db.projectMember.create({ data: { projectId: project.id, userId: member.id, status: "ACTIVE" } });
+
+    const eligible = await createUserWithProfile({ name: `${tag} Verified Accepting` });
+    const unverifiedRole = await createUserWithProfile({ name: `${tag} Unverified Role`, roleVerificationStatus: "SELF_DECLARED" });
+    const unverifiedPos = await createUserWithProfile({ name: `${tag} Unverified Pos`, positionStatus: "NOT_SUBMITTED" });
+    const inactive = await createUserWithProfile({ name: `${tag} Inactive`, isActive: false });
+    const suspended = await createUserWithProfile({ name: `${tag} Suspended`, accountStatus: "SUSPENDED" });
+    const mentoringOff = await createUserWithProfile({ name: `${tag} Mentoring Off`, supportEnabled: false });
+    const collabOff = await createUserWithProfile({ name: `${tag} Collab Off`, allowCollaborationRequests: false });
+    const privateProf = await createUserWithProfile({ name: `${tag} Private`, profileVisibility: "PRIVATE" });
+    const hiddenSearch = await createUserWithProfile({ name: `${tag} Hidden`, showInResearcherSearch: false });
+    const restricted = await createUserWithProfile({ name: `${tag} Restricted` });
+    const safetyReport = await db.academicProfileReport.create({
+      data: {
+        id: randomUUID(),
+        reporterId: owner.id,
+        targetUserId: restricted.id,
+        category: "IMPERSONATION",
+        claimScope: "PROFILE",
+        description: "Safety review hold for eligibility test",
+        status: "UNDER_REVIEW",
+        snapshot: {},
+      },
+    });
+    await db.academicProfile.update({
+      where: { userId: restricted.id },
+      data: { academicRestrictionCaseId: safetyReport.id },
+    });
+
+    const acceptingRes = await service.mentors(project.id, owner.id, { q: tag, availability: "accepting", pageSize: 30 });
+    const allRes = await service.mentors(project.id, owner.id, { q: tag, availability: "all", pageSize: 30 });
+
+    expect(acceptingRes.items.map(i => i._id)).toEqual([eligible.id]);
+    expect(acceptingRes.meta.total).toBe(1);
+    expect(allRes.items.map(i => i._id)).toEqual([eligible.id]);
+    expect(allRes.meta.total).toBe(1);
+
+    // Every excluded user is absent in both modes
+    for (const excluded of [member, unverifiedRole, unverifiedPos, inactive, suspended, mentoringOff, collabOff, privateProf, hiddenSearch, restricted]) {
+      expect(allRes.items.some(i => i._id === excluded.id)).toBe(false);
+    }
+
+    // Revoking verification removes the lecturer immediately from discovery
+    await db.academicProfile.update({
+      where: { userId: eligible.id },
+      data: { roleVerificationStatus: "REJECTED", positionStatus: "INVALIDATED" },
+    });
+    const afterRevoke = await service.mentors(project.id, owner.id, { q: tag, availability: "all", pageSize: 30 });
+    expect(afterRevoke.items).toEqual([]);
+    expect(afterRevoke.meta.total).toBe(0);
+  });
+
+  it("synchronizes capacity, pending/active status, live invite re-checks, shortlist and lifecycle preservation", async () => {
+    const tag = `cons-${randomUUID().slice(0, 8)}`;
+    const owner = await createUserWithProfile({ lecturer: false, name: `${tag} Owner` });
+    const member = await createUserWithProfile({ lecturer: false, name: `${tag} Member` });
+    const otherOwner = await createUserWithProfile({ lecturer: false, name: `${tag} Other Owner` });
+    const project = await createProjectFixture({
+      data: {
+        ownerId: owner.id,
+        title: `${tag} Consistency Project`,
+        researchField: "Artificial Intelligence",
+        researchAreas: ["Artificial Intelligence", "Natural Language Processing"],
+        visibility: "PRIVATE",
+        status: "ACTIVE",
+      },
+    });
+    await db.projectMember.create({ data: { projectId: project.id, userId: member.id, status: "ACTIVE" } });
+
+    const acceptingMentor = await createUserWithProfile({ name: `${tag} Accepting`, maxActiveProjects: 2, expertiseAreas: ["Artificial Intelligence"] });
+    const fullMentor = await createUserWithProfile({ name: `${tag} Capacity Full`, maxActiveProjects: 1, expertiseAreas: ["Artificial Intelligence"] });
+    const pendingMentor = await createUserWithProfile({ name: `${tag} Pending Mentor`, expertiseAreas: ["Artificial Intelligence"] });
+    const activeMentor = await createUserWithProfile({ name: `${tag} Active Mentor`, expertiseAreas: ["Artificial Intelligence"] });
+
+    // Fill fullMentor to 1/1 active project on another project
+    await createActiveMentorshipOnOtherProject(fullMentor.id, otherOwner.id);
+
+    // Create a real pending invitation and an active mentor on this project
+    const pendingReq = await service.request(project.id, owner.id, inviteInput(pendingMentor.id));
+    const activeReq = await service.request(project.id, owner.id, inviteInput(activeMentor.id));
+    await service.accept(project.id, activeReq.id, activeMentor.id);
+
+    // 1. Default accepting scope excludes full, pending, and active mentors — and reports exact total
+    const acceptingOnly = await service.mentors(project.id, owner.id, { q: tag, availability: "accepting", pageSize: 30 });
+    expect(acceptingOnly.items.map(i => i._id)).toEqual([acceptingMentor.id]);
+    expect(acceptingOnly.meta.total).toBe(1);
+    expect(acceptingOnly.items[0]?.recommendation?.eligibility.canInvite).toBe(true);
+    expect(acceptingOnly.items[0]?.remainingSlots).toBe(2);
+
+    // 2. All eligible scope includes all 4, placing invitable first and marking statuses accurately
+    const allEligible = await service.mentors(project.id, owner.id, { q: tag, availability: "all", pageSize: 30 });
+    expect(allEligible.meta.total).toBe(4);
+    expect(allEligible.items[0]?._id).toBe(acceptingMentor.id);
+    const fullDto = allEligible.items.find(i => i._id === fullMentor.id)!;
+    const pendingDto = allEligible.items.find(i => i._id === pendingMentor.id)!;
+    const activeDto = allEligible.items.find(i => i._id === activeMentor.id)!;
+    expect(fullDto.capacityReached).toBe(true);
+    expect(fullDto.remainingSlots).toBe(0);
+    expect(fullDto.recommendation?.eligibility.currentAvailability).toBe("CAPACITY_REACHED");
+    expect(fullDto.recommendation?.eligibility.canInvite).toBe(false);
+    expect(pendingDto.mentorshipStatus).toBe("PENDING");
+    expect(pendingDto.recommendation?.eligibility.canInvite).toBe(false);
+    expect(activeDto.mentorshipStatus).toBe("ACTIVE");
+    expect(activeDto.recommendation?.eligibility.canInvite).toBe(false);
+
+    // Never fabricate percentage scores in explanations
+    expect(JSON.stringify(allEligible.items)).not.toMatch(/\b\d{1,3}%\b/);
+
+    // 3. Backend blocks inviting or suggesting a capacity-reached mentor (even directly via API)
+    await expect(service.request(project.id, owner.id, inviteInput(fullMentor.id))).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.suggest(project.id, member.id, { mentorUserId: fullMentor.id, message: "Please consider this mentor" })).rejects.toMatchObject({ statusCode: 409 });
+
+    // 4. Status changes AFTER list load: add acceptingMentor to shortlist, then fill their capacity
+    await mentorPlanService.change(project.id, owner.id, { action: "add", mentorUserId: acceptingMentor.id, mentorRole: "UNASSIGNED", expectedVersion: 0 });
+    await createActiveMentorshipOnOtherProject(acceptingMentor.id, otherOwner.id);
+    await createActiveMentorshipOnOtherProject(acceptingMentor.id, otherOwner.id);
+
+    // Shortlist live check now marks candidate INELIGIBLE (canSend: false) while keeping the entry
+    const planAfterFull = await mentorPlanService.read(project.id, owner.id);
+    const shortlisted = planAfterFull.candidates.find(c => c.mentorUserId === acceptingMentor.id)!;
+    expect(shortlisted.status).toBe("INELIGIBLE");
+    expect(shortlisted.canSend).toBe(false);
+    expect(shortlisted.unavailableReason).toBeTruthy();
+
+    // Direct invite from stale UI state fails with 409
+    await expect(service.request(project.id, owner.id, inviteInput(acceptingMentor.id))).rejects.toMatchObject({ statusCode: 409 });
+
+    // 5. Mentor turns off mentoring or loses verification after list load:
+    // blocks new invitations while preserving existing pending request and active relationship!
+    await db.academicProfile.update({ where: { userId: pendingMentor.id }, data: { supportAvailability: { enabled: false } } });
+    await db.academicProfile.update({ where: { userId: activeMentor.id }, data: { positionStatus: "INVALIDATED" } });
+
+    const freshProject2 = await createProjectFixture({
+      data: { ownerId: owner.id, title: `${tag} Fresh Project 2`, researchField: "Artificial Intelligence", visibility: "PRIVATE", status: "ACTIVE" },
+    });
+    await expect(service.request(freshProject2.id, owner.id, inviteInput(pendingMentor.id))).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.request(freshProject2.id, owner.id, inviteInput(activeMentor.id))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(service.mentorEvidence(freshProject2.id, owner.id, pendingMentor.id)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.mentorEvidence(freshProject2.id, owner.id, activeMentor.id)).rejects.toMatchObject({ statusCode: 403 });
+
+    // Existing pending request and active relationship on the original project remain preserved!
+    expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: pendingReq.id } })).status).toBe("PENDING");
+    expect(await db.mentorRelationship.count({ where: { projectId: project.id, mentorUserId: activeMentor.id, status: "ACTIVE" } })).toBe(1);
+  });
+
+  it("paginates >120 candidates with zero duplicates, zero skips, exact totalCount, and stable order across page sizes and filters", async () => {
+    const tag = `pg120-${randomUUID().slice(0, 8)}`;
+    const owner = await createUserWithProfile({ lecturer: false, name: `${tag} Owner` });
+    const otherOwner = await createUserWithProfile({ lecturer: false, name: `${tag} Other Owner` });
+    const project = await createProjectFixture({
+      data: {
+        ownerId: owner.id,
+        title: `${tag} Large Scale Mentorship Study`,
+        researchField: "Computer Vision",
+        researchAreas: ["Computer Vision", "Medical Imaging"],
+        visibility: "PRIVATE",
+        status: "ACTIVE",
+      },
+    });
+
+    // Create 135 accepting + 25 capacity-reached = 160 eligible candidates (> HYBRID_RERANK_POOL_LIMIT = 120)
+    const acceptingCount = HYBRID_RERANK_POOL_LIMIT + 15; // 135
+    const fullCount = 25;
+    const totalEligible = acceptingCount + fullCount; // 160
+
+    const createdUsers = Array.from({ length: totalEligible }, (_, idx) => {
+      const id = randomUUID();
+      const isFull = idx >= acceptingCount;
+      const isStrongTopic = idx % 3 === 0;
+      const padded = String(idx + 1).padStart(3, "0");
+      return {
+        id,
+        isFull,
+        isStrongTopic,
+        fullName: `${tag} Mentor ${padded}`,
+        email: `${tag}-${padded}-${id.slice(0, 6)}@discovery.invalid`,
+      };
+    });
+
+    await db.user.createMany({
+      data: createdUsers.map(u => ({
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        isActive: true,
+        accountStatus: "ACTIVE",
+        emailVerifiedAt: new Date(),
+        onboardingCompletedAt: new Date(),
+        institution: "LumiGap Scale University",
+        researchInterests: u.isStrongTopic ? ["Computer Vision", "Medical Imaging"] : ["Applied Statistics"],
+      })),
+    });
+
+    await db.academicProfile.createMany({
+      data: createdUsers.map(u => ({
+        userId: u.id,
+        academicRole: "LECTURER",
+        primaryPosition: "LECTURER",
+        roleVerificationStatus: "VERIFIED",
+        positionStatus: "VERIFIED",
+        positionTitle: "Lecturer",
+        profileVisibility: "PUBLIC",
+        showInResearcherSearch: true,
+        allowCollaborationRequests: true,
+        expertiseAreas: u.isStrongTopic ? ["Computer Vision"] : ["Applied Statistics"],
+        researchKeywords: u.isStrongTopic ? ["Medical Imaging"] : ["Data Analysis"],
+        skills: ["PyTorch"],
+        supportAvailability: {
+          enabled: true,
+          maxActiveProjects: u.isFull ? 1 : 5,
+        },
+      })),
+    });
+
+    // Mark the 25 full mentors as capacity-reached via active relationships on live projects (<=2 mentors/project trigger)
+    const fullUsers = createdUsers.filter(u => u.isFull);
+    const fillerProjects = await Promise.all(
+      Array.from({ length: Math.ceil(fullUsers.length / 2) }, (_, idx) =>
+        createProjectFixture({
+          data: {
+            ownerId: otherOwner.id,
+            title: `${tag} External Active Project ${idx + 1}`,
+            researchField: "Computer Vision",
+            visibility: "PRIVATE",
+            status: "ACTIVE",
+          },
+        }),
+      ),
+    );
+    const fillerRequests = fullUsers.map((u, idx) => ({
+      id: randomUUID(),
+      projectId: fillerProjects[Math.floor(idx / 2)]!.id,
+      mentorUserId: u.id,
+      requestedBy: otherOwner.id,
+      direction: "PROJECT_TO_LECTURER",
+      mentorRole: "UNASSIGNED",
+      status: "ACCEPTED",
+      message: "Active mentorship",
+      respondedAt: new Date(),
+    }));
+    await db.mentorshipRequest.createMany({ data: fillerRequests });
+    await db.mentorRelationship.createMany({
+      data: fillerRequests.map(req => ({
+        projectId: req.projectId,
+        mentorUserId: req.mentorUserId,
+        sourceRequestId: req.id,
+        mentorRole: "UNASSIGNED",
+        status: "ACTIVE",
+      })),
+    });
+
+    // Helper to traverse every page and assert no empty pages / duplicates / skips
+    async function collectAllPages(query: Parameters<typeof service.mentors>[2]) {
+      const first = await service.mentors(project.id, owner.id, { ...query, page: 1 });
+      const items = [...first.items];
+      const total = first.meta.total;
+      const totalPages = first.meta.totalPages;
+      for (let page = 2; page <= totalPages; page += 1) {
+        const res = await service.mentors(project.id, owner.id, { ...query, page });
+        expect(res.meta.total).toBe(total);
+        expect(res.items.length).toBeGreaterThan(0);
+        items.push(...res.items);
+      }
+      const ids = items.map(item => item._id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids.length).toBe(total);
+      return { items, ids, total, totalPages };
+    }
+
+    // 1. Accepting scope with pageSize=25 (straddles the 120 boundary on page 5: items 100..124, page 6: 125..134)
+    const acc25 = await collectAllPages({ q: tag, availability: "accepting", pageSize: 25 });
+    expect(acc25.total).toBe(acceptingCount);
+    expect(acc25.totalPages).toBe(Math.ceil(acceptingCount / 25));
+    expect(acc25.items.every(item => !item.capacityReached && item.recommendation?.eligibility.canInvite === true)).toBe(true);
+
+    // 2. Accepting scope with pageSize=12 must produce the EXACT same full ordering (100% stable across page sizes!)
+    const acc12 = await collectAllPages({ q: tag, availability: "accepting", pageSize: 12 });
+    expect(acc12.total).toBe(acceptingCount);
+    expect(acc12.ids).toEqual(acc25.ids);
+
+    // 3. All-eligible scope with pageSize=25 returns all 160 with all 135 accepting BEFORE all 25 capacity-reached
+    const all25 = await collectAllPages({ q: tag, availability: "all", pageSize: 25 });
+    expect(all25.total).toBe(totalEligible);
+    expect(all25.items.slice(0, acceptingCount).every(item => item.recommendation?.eligibility.canInvite === true)).toBe(true);
+    expect(all25.items.slice(acceptingCount).every(item => item.capacityReached === true && item.recommendation?.eligibility.canInvite === false)).toBe(true);
+
+    // 4. Changing area filter updates counts accurately in both modes
+    const expectedStrongAccepting = createdUsers.filter(u => !u.isFull && u.isStrongTopic).length;
+    const expectedStrongAll = createdUsers.filter(u => u.isStrongTopic).length;
+    const areaAccepting = await service.mentors(project.id, owner.id, { q: tag, area: "Computer Vision", availability: "accepting", pageSize: 12 });
+    const areaAll = await service.mentors(project.id, owner.id, { q: tag, area: "Computer Vision", availability: "all", pageSize: 12 });
+    expect(areaAccepting.meta.total).toBe(expectedStrongAccepting);
+    expect(areaAll.meta.total).toBe(expectedStrongAll);
+
+    // 5. Non-project public endpoint (/academic-support/available-mentors) also filters & counts accepting in SQL
+    const pubAccepting = await service.availableMentors(owner.id, { q: tag, availability: "accepting", page: 1, pageSize: 10 });
+    expect(pubAccepting.meta.total).toBe(acceptingCount);
+    expect(pubAccepting.items).toHaveLength(10);
+    expect(pubAccepting.items.every(item => !item.capacityReached)).toBe(true);
+  }, 30_000);
+});

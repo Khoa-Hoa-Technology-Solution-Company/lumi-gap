@@ -6,11 +6,13 @@ import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
-import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Title, source line, badges and the first authors of a paper.
+/// Title, source line, badges and the first authors of a paper: B+ sets it
+/// open on the page (no card), under the paper's main topic as an eyebrow.
 class PaperHeaderCard extends StatelessWidget {
   const PaperHeaderCard({required this.paper, super.key});
 
@@ -28,11 +30,30 @@ class PaperHeaderCard extends StatelessWidget {
       if (paper.publicationYear > 0) '${paper.publicationYear}',
     ].join(' · ');
 
-    return LumiCard(
+    final topic = (paper.topics.where((t) => t.isPrimary ?? false).firstOrNull ??
+            paper.topics.firstOrNull)
+        ?.topicName;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(paper.title, style: theme.textTheme.titleLarge),
+          if (topic != null) ...[
+            LumiEyebrow(topic, color: lumi.primary),
+            const SizedBox(height: 10),
+          ],
+          Semantics(
+            header: true,
+            child: Text(
+              paper.title,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.4,
+                height: 1.2,
+              ),
+            ),
+          ),
           if (source.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
@@ -58,13 +79,13 @@ class PaperHeaderCard extends StatelessWidget {
               if (paper.isAiAnalyzable)
                 LumiChip(
                   label: context.t('AI analyzable'),
-                  icon: Icons.check_circle_outline,
+                  icon: LucideIcons.circleCheck,
                 ),
               if (paper.openAccessUrl != null)
                 LumiChip(
                   label: context.t('Open access'),
                   tone: LumiChipTone.success,
-                  icon: Icons.lock_open,
+                  icon: LucideIcons.lockOpen,
                 ),
             ],
           ),

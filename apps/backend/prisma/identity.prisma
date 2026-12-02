@@ -116,6 +116,8 @@ model AcademicProfile {
   roleVerificationMethod       String?   @map("role_verification_method") @db.VarChar(48)
   roleVerifiedAt               DateTime? @map("role_verified_at") @db.Timestamptz(6)
   roleVerifiedById             String?   @map("role_verified_by_id") @db.Uuid
+  // Safety hold is independent of the verified position and ordinary research access.
+  academicRestrictionCaseId    String?   @map("academic_restriction_case_id") @db.Uuid
   positionTitle                String?   @map("position_title") @db.VarChar(160)
   positionCategory             String    @default("UNCLASSIFIED") @map("position_category") @db.VarChar(32)
   positionSource               String    @default("PREDEFINED") @map("position_source") @db.VarChar(24)
@@ -558,7 +560,9 @@ model OrcidImportedRecord {
   roleTitle            String?   @map("role_title") @db.VarChar(240)
   publicationYear      Int?      @map("publication_year")
   startYear            Int?      @map("start_year")
+  startMonth           Int?      @map("start_month")
   endYear              Int?      @map("end_year")
+  endMonth             Int?      @map("end_month")
   workType             String?   @map("work_type") @db.VarChar(80)
   isPreprint           Boolean   @default(false) @map("is_preprint")
   journalTitle         String?   @map("journal_title") @db.VarChar(300)

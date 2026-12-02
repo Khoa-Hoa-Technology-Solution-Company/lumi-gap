@@ -5,6 +5,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_mobile/features/reports/data/reports_api.dart';
 import 'package:flutter_mobile/features/reports/presentation/report_builder/report_status.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One report: what it answers, its text, the papers it rests on and the
 /// gaps it found.
@@ -40,7 +42,7 @@ class ReportDetailScreen extends ConsumerWidget {
     } else {
       body = const LumiPageSkeleton(height: 140);
     }
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(
         title: Text(context.t('Report detail')),
         actions: [
@@ -141,7 +143,7 @@ class _ReportBody extends StatelessWidget {
                     subtitle: paper.publicationYear > 0
                         ? Text('${paper.publicationYear}')
                         : null,
-                    trailing: Icon(Icons.chevron_right, color: lumi.muted),
+                    trailing: Icon(LucideIcons.chevronRight, color: lumi.muted),
                     onTap: () => unawaited(context.push('/paper/${paper.id}')),
                   ),
               ],
@@ -245,7 +247,7 @@ class _ReportBookmarkButtonState extends ConsumerState<_ReportBookmarkButton> {
           : () => unawaited(_toggle(status)),
       // On the blue app bar: the filled icon says "saved", in the bar's
       // icon colour.
-      icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
+      icon: Icon(saved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark),
     );
   }
 }

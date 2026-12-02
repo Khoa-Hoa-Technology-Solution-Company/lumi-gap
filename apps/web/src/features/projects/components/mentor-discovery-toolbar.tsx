@@ -43,16 +43,20 @@ export function MentorDiscoveryToolbar({
     filters.position,
   ].filter(Boolean).length;
 
-  const activeFilterChips: Array<{ key: keyof AcademicSearch; label: string; value: string }> = [
+  const onlyAccepting = filters.availability !== "all";
+  const showingAllEligible = filters.availability === "all";
+
+  const activeFilterChips: Array<{ key: keyof AcademicSearch; label: string; value: string; resetValue?: string }> = [
     ...(filters.q?.trim()
       ? [{ key: "q" as const, label: isVi ? "Từ khóa" : "Keyword", value: filters.q.trim() }]
       : []),
-    ...(filters.availability === "accepting"
+    ...(showingAllEligible
       ? [
         {
           key: "availability" as const,
-          label: isVi ? "Trạng thái" : "Availability",
-          value: isVi ? "Đang nhận nhóm mới" : "Accepting teams",
+          label: isVi ? "Phạm vi" : "Scope",
+          value: isVi ? "Tất cả cố vấn đủ điều kiện" : "All eligible lecturers",
+          resetValue: "accepting",
         },
       ]
       : []),
@@ -83,7 +87,6 @@ export function MentorDiscoveryToolbar({
   ];
 
   const hasFilters = activeFilterChips.length > 0;
-  const onlyAccepting = filters.availability === "accepting";
 
   return (
     <div className="mentor-toolbar" role="search" aria-label={isVi ? "Tìm kiếm và lọc giảng viên" : "Search and filter lecturers"}>
@@ -125,14 +128,23 @@ export function MentorDiscoveryToolbar({
             variant={onlyAccepting ? "secondary" : "outline"}
             size="sm"
             aria-pressed={onlyAccepting}
+            title={
+              onlyAccepting
+                ? (isVi ? "Đang lọc cố vấn có thể nhận lời mời mới. Nhấn để xem tất cả cố vấn đủ điều kiện công khai." : "Showing lecturers who can accept new invitations. Click to view all publicly eligible lecturers.")
+                : (isVi ? "Đang hiển thị tất cả cố vấn đủ điều kiện công khai (kể cả người đã đủ chỉ tiêu). Nhấn để chỉ xem người đang nhận nhóm." : "Showing all publicly eligible lecturers (including capacity-reached). Click to show only those accepting teams.")
+            }
             className={`mentor-toolbar-pill ${onlyAccepting ? "is-accepting-active" : ""}`}
-            onClick={() => onChangeFilter("availability", onlyAccepting ? "" : "accepting")}
+            onClick={() => onChangeFilter("availability", onlyAccepting ? "all" : "accepting")}
           >
             <span
               className={`h-2 w-2 rounded-full ${onlyAccepting ? "bg-emerald-500" : "bg-muted-foreground/45"}`}
               aria-hidden="true"
             />
-            <span>{isVi ? "Đang nhận nhóm" : "Accepting teams"}</span>
+            <span>
+              {onlyAccepting
+                ? (isVi ? "Đang nhận nhóm" : "Accepting teams")
+                : (isVi ? "Tất cả đủ điều kiện" : "All eligible")}
+            </span>
           </Button>
 
           <Button
@@ -321,7 +333,7 @@ export function MentorDiscoveryToolbar({
               <button
                 key={chip.key}
                 type="button"
-                onClick={() => onChangeFilter(chip.key, "")}
+                onClick={() => onChangeFilter(chip.key, chip.resetValue ?? "")}
                 aria-label={`${t("Remove filter")}: ${chip.value}`}
                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:border-destructive/50 hover:text-destructive transition-colors"
               >

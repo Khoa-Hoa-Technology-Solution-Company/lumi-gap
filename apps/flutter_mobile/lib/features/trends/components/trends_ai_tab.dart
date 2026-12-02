@@ -9,6 +9,7 @@ import 'package:flutter_mobile/features/trends/components/trend_explain_history.
 import 'package:flutter_mobile/features/trends/components/trend_explanation_view.dart';
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'package:flutter_mobile/features/trends/components/trend_explain_history.dart'
     show explainHistoryProvider;
@@ -117,6 +118,7 @@ class _TrendsAiTabState extends ConsumerState<TrendsAiTab> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                icon: const Icon(LucideIcons.chevronDown, size: 20),
                 key: ValueKey(_topic),
                 isExpanded: true,
                 initialValue: _topic,
@@ -150,7 +152,7 @@ class _TrendsAiTabState extends ConsumerState<TrendsAiTab> {
                 onPressed: _loading || _topic == null
                     ? null
                     : () => _explain(language),
-                icon: const Icon(Icons.summarize_outlined, size: 18),
+                icon: const Icon(LucideIcons.notepadText, size: 18),
                 label: Text(context.t('Explain trend with AI')),
               ),
             ],

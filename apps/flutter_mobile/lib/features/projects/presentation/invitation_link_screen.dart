@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/relative_time.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
@@ -12,6 +13,7 @@ import 'package:flutter_mobile/features/projects/data/invitations_api.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 String invitationStatusLabel(String status) => switch (status) {
       'ACCEPTED' => tk('Accepted'),
@@ -74,13 +76,13 @@ class _InvitationLinkScreenState extends ConsumerState<InvitationLinkScreen> {
   @override
   Widget build(BuildContext context) {
     final preview = ref.watch(invitationPreviewProvider(widget.token));
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(title: Text(context.t('Project invitation'))),
       body: SafeArea(
         child: switch (preview) {
           AsyncValue(:final value?) => _body(context, value),
           AsyncValue(:final error?) => LumiEmptyState(
-              icon: Icons.mail_outline,
+              icon: LucideIcons.mail,
               title: context.t('This invitation could not be opened'),
               message: context.t('Check your connection and use the latest invitation link. It may have been replaced or cancelled.'),
               actionLabel: preview.isLoading ? null : context.t('Try again'),
@@ -174,7 +176,7 @@ class _InvitationLinkScreenState extends ConsumerState<InvitationLinkScreen> {
       return [
         FilledButton.icon(
           onPressed: () => unawaited(context.push('/project/${p.projectId}')),
-          icon: const Icon(Icons.check_circle_outline),
+          icon: const Icon(LucideIcons.circleCheck),
           label: Text(context.t('Open project')),
         ),
       ];

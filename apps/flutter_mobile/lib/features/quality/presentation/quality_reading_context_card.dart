@@ -5,6 +5,7 @@ import 'package:flutter_mobile/features/quality/presentation/quality_strings.dar
 import 'package:flutter_mobile/features/quality/presentation/quality_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Deterministic trend context + "Read next" list. Loads on page open (no LLM, no button).
 /// Stays silent on error or when the backend has nothing to show.
@@ -83,7 +84,7 @@ class QualityReadingContextCard extends ConsumerWidget {
                                   ],
                                 ),
                               ),
-                              const Icon(Icons.chevron_right, size: 20),
+                              const Icon(LucideIcons.chevronRight, size: 20),
                             ],
                           ),
                         ),

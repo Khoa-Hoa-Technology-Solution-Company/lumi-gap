@@ -333,6 +333,7 @@ PublicProfileScreen(
         builder: (context, state) => NewPostScreen(
           communityId: state.uri.queryParameters['communityId'],
           communityName: state.uri.queryParameters['communityName'],
+          joinsCommunity: state.uri.queryParameters['joins'] == '1',
         ),
       ),
       GoRoute(

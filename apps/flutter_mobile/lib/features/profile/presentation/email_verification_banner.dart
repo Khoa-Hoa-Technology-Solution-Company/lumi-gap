@@ -7,6 +7,7 @@ import 'package:flutter_mobile/features/auth/data/auth_api.dart';
 import 'package:flutter_mobile/features/auth/data/recovery_failure.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Seconds the resend button stays locked after a successful send. Keeps users
 /// from burning the shared `recoveryLimiter` (15 per hour in production).
@@ -105,18 +106,18 @@ class _EmailVerificationBannerState
   /// error for failures, a neutral info icon for "still unverified".
   ({IconData icon, Color color, String text})? _status(LumiColors lumi) {
     if (_problem != null) {
-      return (icon: Icons.error_outline, color: lumi.error, text: context.t(_problem!));
+      return (icon: LucideIcons.circleAlert, color: lumi.error, text: context.t(_problem!));
     }
     if (_success != null) {
       return (
-        icon: Icons.check_circle_outline,
+        icon: LucideIcons.circleCheck,
         color: lumi.success,
         text: context.t(_success!),
       );
     }
     if (_info != null) {
       return (
-        icon: Icons.info_outline,
+        icon: LucideIcons.info,
         color: lumi.foregroundSecondary,
         text: context.t(_info!),
       );
@@ -155,7 +156,7 @@ class _EmailVerificationBannerState
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.warning_amber_outlined,
+                      Icon(LucideIcons.triangleAlert,
                           size: 20, color: lumi.warning),
                       const SizedBox(width: 8),
                       Expanded(

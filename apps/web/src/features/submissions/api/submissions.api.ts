@@ -102,9 +102,24 @@ export interface AiPreReview {
 export const submissionsApi = {
   async mentorFeedbackContext(input: { projectId: string; manuscriptId?: string; submissionId?: string; snapshotId?: string; compilationId?: string; pages?: string; scope?: "FULL" | "FOCUSED" | "EXCERPT" }): Promise<MentorManuscriptContext> { return (await api.get("/submissions/mentor-feedback/context", { params: input, timeout: 20000 })).data.data; },
   async previewMentorArtifact(input: import("@trend/shared-types").MentorArtifactPreviewInput): Promise<{ blob: Blob; checksum: string }> {
-    const response = await api.post<Blob>("/submissions/mentor-feedback/preview", input, { responseType: "blob", timeout: 30000 });
-    const checksum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await response.data.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, "0")).join("");
-    return { blob: response.data, checksum };
+    try {
+      const response = await api.post<Blob>("/submissions/mentor-feedback/preview", input, { responseType: "blob", timeout: 30000 });
+      const checksum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await response.data.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      return { blob: response.data, checksum };
+    } catch (error) {
+      const err = error as { response?: { data?: unknown } };
+      if (err?.response?.data instanceof Blob) {
+        let message: string | undefined;
+        try {
+          const parsed = JSON.parse(await err.response.data.text()) as { error?: { message?: string }; message?: string };
+          message = parsed?.error?.message ?? parsed?.message;
+        } catch {
+          // Response body was not JSON; rethrow original error below.
+        }
+        if (message) throw new Error(message);
+      }
+      throw error;
+    }
   },
   async sendMentorFeedback(
     input: MentorManuscriptSendInput,

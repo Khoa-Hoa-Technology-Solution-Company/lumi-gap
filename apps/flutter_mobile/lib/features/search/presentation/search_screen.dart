@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/bookmarks/data/bookmarks_api.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/search/data/search_api.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_mobile/features/search/presentation/search_result_card.d
 import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({
@@ -101,8 +103,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ? _scopeFilters.providers.first
           : null;
     }
-    // Taken out of the scope once it has its own filter: see
-    // [withoutPromoted].
+    // Out of the scope once it has its own filter: [withoutPromoted].
     _scopeFilters = withoutPromoted(
       _scopeFilters,
       kind: _filters.paperKind != null,
@@ -403,7 +404,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           };
 
     final chips = _activeFilterChips(context);
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(
         title: Text(context.t('Search papers')),
         actions: [
@@ -411,7 +412,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             icon: Badge(
               isLabelVisible: chips.isNotEmpty,
               label: Text('${chips.length}'),
-              child: const Icon(Icons.filter_list),
+              child: const Icon(LucideIcons.listFilter),
             ),
             onPressed: () => unawaited(_openFilters()),
             tooltip: context.t('Filters'),
@@ -433,10 +434,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     autofocus: widget.initialQuery.trim().isEmpty,
                     decoration: InputDecoration(
                       hintText: context.t('Search term or query...'),
-                      prefixIcon: const Icon(Icons.search, size: 20),
+                      prefixIcon: const Icon(LucideIcons.search, size: 20),
                     ),
-                    // The keyboard's search key runs the search; there is no
-                    // separate button.
+                    // The keyboard's search key runs it: no separate button.
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => unawaited(_performSearch(reset: true)),
                   ),

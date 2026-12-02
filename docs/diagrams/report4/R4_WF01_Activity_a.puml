@@ -65,7 +65,7 @@ start
 :Preview evidence papers\n(optional);
 :Choose report type and\nsubmit;
 |LumiGap platform|
-if (Enough credits and under\nthe pending limit?) then ([no])
+if (Enough credits and under\nthe pending limit? (BR-03, BR-06)) then ([no])
   :Reject request;
   stop
 else ([yes])
@@ -75,7 +75,7 @@ endif
 |External AI provider|
 :Embed question;
 |LumiGap platform|
-if (Evidence found?) then ([no])
+if (Evidence found? (BR-07)) then ([no])
   :Mark failed and\nrefund credits;
   stop
 else ([yes])

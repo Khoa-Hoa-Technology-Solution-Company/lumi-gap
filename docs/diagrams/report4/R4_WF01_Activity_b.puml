@@ -64,7 +64,7 @@ start
 |External AI provider|
 :Write grounded report;
 |LumiGap platform|
-if (Valid citations?) then ([no])
+if (Valid citations? (BR-07)) then ([no])
   :Mark failed and\nrefund credits;
   stop
 else ([yes])

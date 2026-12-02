@@ -84,7 +84,7 @@ export type ForumQueueReport = {
   communityId?: string | null; version: number; createdAt: string; assignedToId?: string | null;
   claimExpiresAt?: string | null; contentSnapshot?: { title?: string; body?: string } | null;
 };
-export type ForumQueueAction = "DISMISS_REPORT" | "ESCALATE_REPORT" | "HIDE_CONTENT" | "RESTORE_CONTENT" | "REMOVE_CONTENT" | "LOCK_THREAD" | "UNLOCK_THREAD" | "PIN_THREAD" | "UNPIN_THREAD" | "MOVE_THREAD" | "RESTRICT_USER" | "LIFT_RESTRICTION";
+export type ForumQueueAction = "DISMISS_REPORT" | "ESCALATE_REPORT" | "HIDE_CONTENT" | "RESTORE_CONTENT" | "KEEP_HIDDEN" | "REMOVE_CONTENT" | "LOCK_THREAD" | "UNLOCK_THREAD" | "PIN_THREAD" | "UNPIN_THREAD" | "MOVE_THREAD" | "RESTRICT_USER" | "LIFT_RESTRICTION";
 export type ForumRestrictionView = { id: string; userId: string; user?: { id: string; fullName: string }; scope: string; communityId?: string | null; restrictionType: string; reason: string; expiresAt?: string | null; revokedAt?: string | null; createdAt: string };
 export type ForumAppealView = { id: string; reason: string; status: "SUBMITTED" | "UPHELD" | "OVERTURNED"; submittedAt: string; decisionReason?: string | null; appellant?: { id: string; fullName: string }; action?: { action: string; reason?: string | null; postId?: string | null; commentId?: string | null; actorId: string } };
 export type ForumMyAction = { id: string; action: string; reason?: string | null; createdAt: string; postId?: string | null; commentId?: string | null; canAppeal: boolean; deadline: string; appeal?: Pick<ForumAppealView, "id" | "status" | "reason" | "decisionReason" | "submittedAt"> | null };
@@ -232,8 +232,6 @@ export const forumApi = {
   async updateComment(commentId: string, input: { content: string; references?: ForumReferenceView[] }): Promise<ForumCommentView> { const response = await api.patch(API_ROUTES.forum.comment(commentId), writableForumInput(input)); return normalizeComment(response.data.data); },
   async commentRevisions(commentId: string): Promise<ForumCommentRevisionView[]> { const response = await api.get(API_ROUTES.forum.commentRevisions(commentId), { withCredentials: true }); return Array.isArray(response.data.data) ? response.data.data.map(normalizeCommentRevision) : []; },
   async deleteComment(commentId: string): Promise<void> { await api.delete(API_ROUTES.forum.comment(commentId)); },
-  async votePost(postId: string, value: -1 | 0 | 1) { const response = await api.post(API_ROUTES.forum.postVote(postId), { value }); return response.data.data; },
-  async voteComment(commentId: string, value: -1 | 0 | 1) { const response = await api.post(API_ROUTES.forum.commentVote(commentId), { value }); return response.data.data; },
   async react(kind: "post" | "comment", id: string, reaction: ForumReactionName, active: boolean): Promise<ForumReactionSummary & { subjectKind: "post" | "comment"; subjectId: string; reaction: ForumReactionName; active: boolean }> {
     const response = await api.post(kind === "post" ? API_ROUTES.forum.postReactions(id) : API_ROUTES.forum.commentReactions(id), { reaction, active });
     const row = record(response.data.data);

@@ -66,11 +66,11 @@ repeat
   |LumiGap platform|
   :Create request and\nassignment, notify reviewer;
   |Lecturer|
-  if (Accept the request?) then ([no])
+  if (Accept the request? (BR-12)) then ([no])
     :Decline;
   else ([yes])
   endif
-repeat while (Request declined?) is ([yes]) not ([no])
+repeat while (Request declined? (BR-12)) is ([yes]) not ([no])
 |Lecturer|
 stop
 note right

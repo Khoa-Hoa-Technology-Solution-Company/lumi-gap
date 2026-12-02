@@ -68,16 +68,16 @@ repeat
   :Pick a gap from the queue\n(no conflict of interest);
   :Record one action:\nVALIDATE, CHALLENGE,\nREQUEST_EVIDENCE,\nSUGGEST_EVIDENCE,\nREFINE_SCOPE or REJECT;
   |LumiGap platform|
-  if (REFINE_SCOPE?) then ([yes])
+  if (REFINE_SCOPE? (BR-09)) then ([yes])
     :REFINED;
-  elseif (REJECT quorum?) then ([yes])
+  elseif (REJECT quorum? (BR-09)) then ([yes])
     :REJECTED;
-  elseif (VALIDATE quorum,\nno blocking vote?) then ([yes])
+  elseif (VALIDATE quorum,\nno blocking vote? (BR-09)) then ([yes])
     :VALIDATED;
   else ([no])
     :No change;
   endif
-repeat while (Still\nUNDER_VALIDATION?) is ([yes]) not ([no])
+repeat while (Still\nUNDER_VALIDATION? (BR-09)) is ([yes]) not ([no])
 stop
 note right
   The gap owner (researcher) reads

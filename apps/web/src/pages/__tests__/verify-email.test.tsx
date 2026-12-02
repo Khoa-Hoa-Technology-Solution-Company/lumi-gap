@@ -139,6 +139,25 @@ afterEach(async () => {
 });
 
 describe("VerifyEmailPage security, states, and recovery workflows", () => {
+  it.each(["en", "vi"] as const)("offers Google confirmation and independent account recovery for weak pre-bound registration (%s)", async language => {
+    mocks.language = language;
+    mocks.verifyEmail.mockRejectedValueOnce({ response: { status: 403, data: { error: { code: "EMAIL_VERIFICATION_LOGIN_REQUIRED" } } } });
+    await mount("/verify-email?token=mailbox-proof");
+    const confirm = [...host.querySelectorAll("button")].find(node => node.textContent?.includes(language === "vi" ? "Xác nhận email" : "Confirm email"))!;
+    await act(async () => confirm.click()); await tick();
+    expect(host.textContent).toContain(language === "vi" ? "Xác nhận tài khoản Google trước" : "Confirm your Google account first");
+    expect(host.querySelector('a[href="/forgot-password"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/login"]')).not.toBeNull();
+    expect(host.textContent).not.toContain("Email verified successfully");
+  });
+  it("keeps the legacy re-verification completion screen reachable despite a historical timestamp", async () => {
+    const legacy = { ...unverifiedUser, emailVerifiedAt: new Date().toISOString(), requiresEmailReverification: true };
+    useAuthStore.getState().setAuth({ user: legacy, tokens });
+    mocks.me.mockResolvedValue({ user: legacy });
+    await mount("/verify-email");
+    expect(host.textContent).toContain("Check your inbox to verify your email");
+    expect(host.textContent).not.toContain("Onboarding Page");
+  });
   it("does NOT auto-consume ?token on mount (anti-scanner), sets no-referrer, and verifies only on explicit click", async () => {
     const replaceSpy = vi.spyOn(window.history, "replaceState");
     mocks.verifyEmail.mockResolvedValue({

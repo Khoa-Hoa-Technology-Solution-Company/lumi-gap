@@ -154,8 +154,11 @@ export const emailUrls = {
     return buildRoute(origin, "/academic-support", { view: "active" });
   },
 
-  mentorshipHistory(origin = getCanonicalWebOrigin()): string {
-    return buildRoute(origin, "/academic-support", { view: "history" });
+  mentorshipHistory(origin = getCanonicalWebOrigin(), projectId?: string, requestId?: string): string {
+    return buildRoute(origin, "/academic-support", {
+      view: "history",
+      ...(requestId && projectId ? { invitationProjectId: projectId, requestId } : {}),
+    });
   },
 
   projectSupport(projectId: string, origin = getCanonicalWebOrigin()): string {

@@ -2,7 +2,7 @@
 
 Companion to `OVERALL_LOGICAL_ERD.drawio` (Chen notation, drawing version 1.2; dictionary version 1.3).
 
-**Source of truth.** Entities, attributes and keys come from the Prisma schema in `apps/backend/prisma/*.prisma`. Foreign keys and UNIQUE constraints were replayed from the 168 SQL migrations in `apps/backend/prisma/migrations` on `main` 40b22ffc. Most relations are declared only in SQL, not in Prisma. Each entity was also checked for read/write use in `apps/backend/src` services.
+**Source of truth.** Entities, attributes and keys come from the Prisma schema in `apps/backend/prisma/*.prisma`. Foreign keys and UNIQUE constraints were replayed from the 186 SQL migrations in `apps/backend/prisma/migrations` on `main` 15d04066. Most relations are declared only in SQL, not in Prisma. Each entity was also checked for read/write use in `apps/backend/src` services.
 
 **Cardinality rule.** An FK without a UNIQUE constraint gives 1:N. An FK covered by a UNIQUE constraint gives 1:1. A join table with two FKs gives N:M, drawn as one relationship diamond that carries the join table's attributes.
 
@@ -13,6 +13,8 @@ Companion to `OVERALL_LOGICAL_ERD.drawio` (Chen notation, drawing version 1.2; d
 **Weak entities.** An entity is drawn as weak (double rectangle) only when it has no key of its own and its primary key is the owner's key plus a partial key (dashed underline), joined to the owner by an identifying relationship (double diamond). The 39 strong entities all have their own UUID `id`. Some of them depend on another record in business terms (for example SubmissionRevision, ReviewTemplateVersion, HumanReview), but they still have their own key, so they are strong. Only `paper_authors` and `paper_topics` meet the rule: PK (paperId, position), with no own id. Version 1.0 drew them as N:M relationships. That was not correct, because authorId and topicId are nullable, so a row can exist without the second participant. Version 1.1 draws them as weak entities of Paper. They are the same two tables, so the scope is unchanged.
 
 **Version 1.2 (baseline refresh).** Re-checked against `main` ca5280c. The newer code adds 6 models (ManuscriptAiAcceptance, ManuscriptIntegrityAcknowledgement, ManuscriptIntegrityRecord, MentorshipApplication, MentorshipApplicationEvent, MentorshipApplicationNote) and 20 FKs. None of the 41 drawn entities lost a field, key or FK, so every drawn element is still valid and the drawing itself is unchanged. Two drawn entities gained nullable FKs to new models outside the overview: `MentorshipRequest.applicationId` to MentorshipApplication and `SubmissionRevision.integrityReportId` to ManuscriptIntegrityRecord. They are listed under category F below. The new models are not added, to keep the 41-entity scope.
+
+**Version 1.4 (baseline refresh, 30/11/2026).** Re-checked against `main` 15d04066 (186 migrations, 251 models). Seven models were added outside the overview (Conference, PlatformApiKey, TagSuggestion, OrcidImportedRecord, OrcidSyncState, OrcidRecoveryRequest, MentorshipRequestMessage). The drawing is unchanged and all 849 checks still pass. Two drawn entities gained nullable foreign keys, listed below as not drawn (category D): `MentorshipRequest.previousRequestId` (the earlier version of a counter-proposed mentorship request) and `Submission.reviewSourceManuscriptId` to DraftWorkspace (the manuscript an excerpt review comes from). Project, ProjectMember, MentorshipRequest, Submission and User also gained plain columns (mentorship profile, research keywords, proposal version and terms, review scope key, welcome e-mail time).
 
 **Version 1.3 (baseline refresh, 25/11/2026).** Re-checked against `main` 40b22ffc (168 migrations, 244 models, no new model). The drawing is unchanged and all 849 checks still pass. Three drawn entities gained nullable foreign keys, listed below as not drawn: `Project.deletedById` to User (who moved the project to Trash; category A), `ReviewerAssignment.mentorAccessId` to MentorAccess (mentor review scope; category F) and `Submission.sourceManuscriptId` to DraftWorkspace (unique; the manuscript a mentor-feedback submission comes from; category D). Projects also gained deletedAt and purgeAt for the 30-day Trash.
 
@@ -363,6 +365,7 @@ Totals: **39 strong + 2 weak entities**, **75 relationships** (5 x 1:1, 64 x 1:N
   | `applicationId, projectId, mentorUserId` | MentorshipApplication | - | no | yes |
   | `candidateId` | MentorCandidate | - | yes | yes |
   | `mentorUserId` | User | RESTRICT | no | no |
+  | `previousRequestId` | MentorshipRequest | SET NULL | no | yes |
   | `projectId` | Project | CASCADE | no | no |
   | `requestedBy` | User | RESTRICT | no | no |
 
@@ -447,7 +450,7 @@ Totals: **39 strong + 2 weak entities**, **75 relationships** (5 x 1:1, 64 x 1:N
 - **Primary key:** `id` (UUID)
 - **Attributes on the diagram:** `id`, `projectId`, `sourceReportId`, `title`, `status`
 - **Other important attributes:** `createdById`
-- **Unique:** (sourceReportId); (sourceManuscriptId)
+- **Unique:** (sourceReportId); (sourceManuscriptId); (reviewScopeKey)
 - **Foreign keys (all, from the migrations):**
 
   | FK column | References | On delete | Unique | Nullable |
@@ -455,6 +458,7 @@ Totals: **39 strong + 2 weak entities**, **75 relationships** (5 x 1:1, 64 x 1:N
   | `createdById` | User | RESTRICT | no | no |
   | `currentRevisionId` | SubmissionRevision | SET NULL | no | yes |
   | `projectId` | Project | RESTRICT | no | no |
+  | `reviewSourceManuscriptId` | DraftWorkspace | - | no | yes |
   | `sourceManuscriptId` | DraftWorkspace | RESTRICT | yes | yes |
   | `sourceReportId` | Report | SET NULL | yes | yes |
 
@@ -850,16 +854,16 @@ Totals: **39 strong + 2 weak entities**, **75 relationships** (5 x 1:1, 64 x 1:N
 Total-participation lines (double): **39**; all other entity-relationship lines are single (partial).
 
 
-## Foreign keys not drawn (54 of 123 FK constraints held by the drawn entities)
+## Foreign keys not drawn (56 of 125 FK constraints held by the drawn entities)
 
-The diagram shows **69** of the **123** FK constraints that the 41 drawn entities hold. It also shows the FKs of the 6 join tables drawn as N:M diamonds. The FKs below are real and enforced in the database, but they are **not** drawn. This is a deliberate overview choice, so the diagram is **not** a 100% complete picture of the schema's FKs.
+The diagram shows **69** of the **125** FK constraints that the 41 drawn entities hold. It also shows the FKs of the 6 join tables drawn as N:M diamonds. The FKs below are real and enforced in the database, but they are **not** drawn. This is a deliberate overview choice, so the diagram is **not** a 100% complete picture of the schema's FKs.
 
 | Category | Meaning | Count |
 |---|---|---|
 | A | Actor / audit reference (who created, decided, reviewed, uploaded, assigned or updated the record) | 23 |
 | B | Ownership or assignment link to User, omitted only to keep the User hub readable | 6 |
 | C | Denormalised copy: the same fact is reachable through relationships already drawn | 8 |
-| D | Secondary or technical pointer (current-version pointer, lineage, legacy alias, second scope, context link) | 6 |
+| D | Secondary or technical pointer (current-version pointer, lineage, legacy alias, second scope, context link) | 8 |
 | F | Target model is outside the 41-entity overview | 11 |
 
 | Cat. | FK column | References | Nullable | Detail |
@@ -903,8 +907,10 @@ The diagram shows **69** of the **123** FK constraints that the 41 drawn entitie
 | C | `ReviewerAssignment.submissionId` | Submission | no |  |
 | D | `ForumPost.researchCommunityId` | Community | yes | optional research-community scope used for moderation, besides the drawn forum category |
 | D | `ForumPost.researchGapId` | ResearchGap | yes | legacy column; the API maps a `researchGapId` input onto `linkedResearchGapId`, which is drawn |
+| D | `MentorshipRequest.previousRequestId` | MentorshipRequest | yes | earlier version of a counter-proposed request (self-reference) |
 | D | `Notification.paperId` | Paper | yes | optional context link of a notification |
 | D | `ReviewTemplate.activeVersionId` | ReviewTemplateVersion | yes | pointer to the active version; the versions themselves are drawn through 'has version' |
+| D | `Submission.reviewSourceManuscriptId` | DraftWorkspace | yes | manuscript an excerpt review comes from; excerpt and full reviews use separate submissions |
 | D | `Submission.sourceManuscriptId` | DraftWorkspace | yes | 1:1 source link of a mentor-feedback submission to its manuscript (unique) |
 | D | `SubmissionRevision.sourceRevisionId` | SubmissionRevision | yes | revision lineage (self-reference) |
 | F | `DraftWorkspace.mainFileId` | ManuscriptFile | yes |  |
@@ -919,16 +925,17 @@ The diagram shows **69** of the **123** FK constraints that the 41 drawn entitie
 | F | `SubmissionRevision.integrityReportId, manuscriptSnapshotId` | ManuscriptIntegrityRecord | yes |  |
 | F | `SubmissionRevision.manuscriptSnapshotId` | ManuscriptSnapshot | yes |  |
 
-## Models not drawn on the overview (197 of 244)
+## Models not drawn on the overview (204 of 251)
 
 The overview shows the core entity of each business flow. The models below are implemented, but they are detail, history, audit or infrastructure tables. Report 4 (Physical ERD) covers them per module.
 
 | Prisma file | Models |
 |---|---|
-| `collaboration.prisma` | CopyrightClaim, DraftWorkspaceMember, ForumCommentRevision, ForumModerationAction, ForumPostDailyView, ForumPostGap, ForumPostPaper, ForumPostProject, ForumPostRevision, ForumPostTag, ForumPostView, ForumReaction, ForumReference, ForumRestriction, ForumTag, ForumThreadFollow, ForumVote, MentorCandidate, MentorInvitationPlan, MentorSuggestion, ModerationAppeal, ProjectActivity, ProjectChatCitation, ProjectChatMessage, ProjectContributionHistory, ProjectContributionProposal, ProjectInvitation, ProjectTeamMessage, ProjectTeamMessageRead, SectionRevision, UserTopicFollow, UserTopicMute, WorkspaceComment, WorkspaceSection |
+| `collaboration.prisma` | CopyrightClaim, DraftWorkspaceMember, ForumCommentRevision, ForumModerationAction, ForumPostDailyView, ForumPostGap, ForumPostPaper, ForumPostProject, ForumPostRevision, ForumPostTag, ForumPostView, ForumReaction, ForumReference, ForumRestriction, ForumTag, ForumThreadFollow, ForumVote, MentorCandidate, MentorInvitationPlan, MentorSuggestion, MentorshipRequestMessage, ModerationAppeal, ProjectActivity, ProjectChatCitation, ProjectChatMessage, ProjectContributionHistory, ProjectContributionProposal, ProjectInvitation, ProjectTeamMessage, ProjectTeamMessageRead, SectionRevision, UserTopicFollow, UserTopicMute, WorkspaceComment, WorkspaceSection |
+| `conference.prisma` | Conference |
 | `contribution-evaluation.prisma` | ContributionEvaluationDecision, ContributionEvaluationRule, ContributionEvaluationRun, ContributionEvaluationSnapshot, ContributionEvaluationState, ContributionOutcome, ContributionOutcomeEvaluation, ContributionOutcomeSource |
 | `github.prisma` | GithubConnection |
-| `identity.prisma` | AcademicEmailVerificationChallenge, AcademicFeaturedWork, AcademicIdentityLink, AcademicProfileHandle, AcademicProgram, AcademicVerificationEvidence, Campus, EmailVerificationToken, InstitutionDomain, OAuthAccount, PasswordResetToken, RefreshToken, UserCapability, UserDisplayNameChange, UserEmail, VerificationEvidenceDeletion, VerificationEvidenceSource, VerificationEvidenceUpload |
+| `identity.prisma` | AcademicEmailVerificationChallenge, AcademicFeaturedWork, AcademicIdentityLink, AcademicProfileHandle, AcademicProgram, AcademicVerificationEvidence, Campus, EmailVerificationToken, InstitutionDomain, OAuthAccount, OrcidImportedRecord, OrcidSyncState, PasswordResetToken, RefreshToken, UserCapability, UserDisplayNameChange, UserEmail, VerificationEvidenceDeletion, VerificationEvidenceSource, VerificationEvidenceUpload |
 | `knowledge.prisma` | KnowledgeEntity, KnowledgeRelation, PaperChunk, PaperDocument |
 | `manuscript-integrity.prisma` | ManuscriptAiAcceptance, ManuscriptIntegrityAcknowledgement, ManuscriptIntegrityRecord |
 | `manuscript.prisma` | ManuscriptAttributionCheck, ManuscriptAttributionDecision, ManuscriptCompilation, ManuscriptFile, ManuscriptRemoteBinding, ManuscriptSnapshot, ManuscriptSnapshotAsset, ManuscriptSuggestion, ManuscriptUpdate, ManuscriptWritingReport |
@@ -937,15 +944,16 @@ The overview shows the core entity of each business flow. The models below are i
 | `mentorship-content.prisma` | MentorshipAttachment, MentorshipDraft, MentorshipRequestAttachment |
 | `migration.prisma` | DataMigrationCheckpoint, DataMigrationFailure, DataMigrationIdMap, DataMigrationRun |
 | `operations.prisma` | ApiProvider, ApiSyncConfig, ApiSyncRun, CorpusValidationRun, DeviceToken, IngestDeadLetter, McpToolRun, NotificationRead, OpenAlexIngestCampaign, OpenAlexIngestPageAttempt, OpenAlexIngestPartition, OpenAlexRefreshWatermark, PaperCohortMembership, ProjectTrendSnapshot, SearchLog, TopicBackfillRun, TopicWatch, TrendExplanation, TrendTopicFollow |
+| `orcid-recovery.prisma` | OrcidRecoveryRequest |
 | `project-allocation.prisma` | AllocationApproval, AllocationPeriod, AllocationRevision, AllocationShare, ContributionParticipant, ContributionReview, ProjectMembershipPeriod, ResearchEvidenceEvent, ResearchIntegrityCase, ResearchIntegrityEvent |
 | `project-research.prisma` | ProjectEvidenceItem, ProjectFeasibilityAssessment, ProjectLimitation, ProjectLimitationSource, ProjectMatrixCriterion, ProjectPaperFile, ProjectScreeningDecision |
 | `project-screening.prisma` | ScreeningAdjudicationCase, ScreeningAdjudicationConflict, ScreeningAdjudicationInvitation, ScreeningAdjudicationStatement, ScreeningAiSuggestion, ScreeningAssignment, ScreeningAudit, ScreeningFinalDecision, ScreeningLegacyRecord, ScreeningReview, ScreeningRound, ScreeningSettings |
 | `project-workspace.prisma` | PlanRevision, PlanShare, ProjectDecision, ProjectDiscussion, ProjectMilestone, ProjectWorkspaceComment, ProjectWorkspaceRevision |
 | `research.prisma` | Bookmark, CalibrationQuestion, ClosureCalibration, CorpusPaper, CoverageCheck, CoverageCheckItem, GapClosureCheck, GapClosureDocument, GapDirectionItem, GapDirectionPaper, GapDirections, GapEvidenceRecord, LiteratureCorpus, QualityEvaluation, QualityProjectAssessment, RagQuery, RagQueryResult, UserRating |
 | `review.prisma` | AiRun, AiRunEvidence, ExternalReviewInvitation, ResearchContribution, ReviewConflict, ReviewCriterion, ReviewCriterionLevel, ReviewResponse, ReviewRevisionItem, ReviewRevisionResponse, SubmissionAuthor, SubmissionDeclaredConflict |
-| `scholarly.prisma` | AuthorAffiliation, JournalIssn, Keyword, PaperDownload, PaperFormatCheck, PaperIdentity, PaperKeyword, PaperQualityCheck, PaperReview, PaperSourceRecord, PaperTag, PaperTranslation, Tag, TagRule |
+| `scholarly.prisma` | AuthorAffiliation, JournalIssn, Keyword, PaperDownload, PaperFormatCheck, PaperIdentity, PaperKeyword, PaperQualityCheck, PaperReview, PaperSourceRecord, PaperTag, PaperTranslation, Tag, TagRule, TagSuggestion |
 | `screening-obligation.prisma` | ScreeningObligation, ScreeningObligationEvent |
-| `user-ai.prisma` | PlatformAiConnection, PlatformEmbeddingConnection, UserAiPreference |
+| `user-ai.prisma` | PlatformAiConnection, PlatformApiKey, PlatformEmbeddingConnection, UserAiPreference |
 
 ## Points to verify / not implemented
 

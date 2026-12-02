@@ -195,3 +195,27 @@
   padding-top: .4rem;
   border-top: 1px solid hsl(var(--border) / .6);
 }
+
+/* Minimal Academic Workspace: Sticky Review Footer & Unified Context */
+.screening-review-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding-top: 0.75rem;
+  padding-bottom: 0.25rem;
+  margin-top: 0.5rem;
+  border-top: 1px solid hsl(var(--border) / 0.75);
+  background: hsl(var(--background) / 0.96);
+  backdrop-filter: blur(6px);
+}
+.paper-criteria-snapshot ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.paper-context-unified .decision-history-panel {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin-top: 0.25rem;
+}

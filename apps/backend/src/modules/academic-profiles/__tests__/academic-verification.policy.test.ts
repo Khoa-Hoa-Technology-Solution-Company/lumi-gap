@@ -29,16 +29,19 @@ describe("deterministic Lecturer verification policy", () => {
   });
 
   it.each(["ORCID_AFFILIATION_MATCH", "TRUSTED_SSO_FACULTY", "INSTITUTION_EMPLOYMENT_API"] as const)(
-    "auto-verifies only when verified email is combined with validated %s",
+    "requires current-position and applicant-linkage review even with validated %s",
     (strongType) => {
       const result = evaluateLecturerVerificationEvidence({
         institutionalEmailVerified: true,
         evidence: [evidence("INSTITUTIONAL_EMAIL"), evidence(strongType)],
       });
-      expect(result.decision).toBe("AUTO_VERIFIED");
+      expect(result.decision).toBe("PENDING_REVIEW");
     },
   );
 
+  it("allows reliable institutional evidence to reach manual review without an institutional mailbox", () => {
+    expect(evaluateLecturerVerificationEvidence({ institutionalEmailVerified: false, evidence: [evidence("INSTITUTION_PROFILE")] }).decision).toBe("PENDING_REVIEW");
+  });
   it("honors the trusted institution's allowed methods", () => {
     const result = evaluateLecturerVerificationEvidence({
       institutionalEmailVerified: true,

@@ -39,6 +39,7 @@ vi.mock("../workspace-access.js", () => ({
 vi.mock("../../audit/research-ledger.service.js", () => ({
   researchLedgerService: { record: vi.fn().mockResolvedValue(undefined) },
 }));
+vi.mock("../mentor-access.service.js", () => ({ effectiveMentorAccess: vi.fn().mockResolvedValue(true) }));
 
 import { contributionProtectionService } from "../contribution-protection.service.js";
 
@@ -93,7 +94,7 @@ describe("contributionProtectionService personal contribution projection", () =>
       },
       allocationRevision: { findMany: vi.fn().mockResolvedValue([]) },
       mentorAccess: {
-        findMany: vi.fn().mockResolvedValue([{ id: "acc-1", projectId: "proj-1", mentorUserId: "mentor-1" }]),
+        findMany: vi.fn().mockResolvedValue([{ id: "acc-1", projectId: "proj-1", mentorUserId: "mentor-1", permissions: ["CONTRIBUTIONS_VIEW"] }]),
       },
       mentorRelationship: {
         findMany: vi.fn().mockResolvedValue([

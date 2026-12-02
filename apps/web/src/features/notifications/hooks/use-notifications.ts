@@ -7,8 +7,10 @@ export function useNotifications(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["notifications", actorId],
     queryFn: () => notificationsApi.list(),
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
+    staleTime: 30_000,
+    refetchInterval: 45_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
     ...options,
     enabled: Boolean(actorId) && options?.enabled !== false,
   });

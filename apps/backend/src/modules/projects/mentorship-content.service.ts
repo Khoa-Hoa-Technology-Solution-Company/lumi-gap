@@ -1,3 +1,4 @@
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { unzipSync } from "fflate";
@@ -138,10 +139,10 @@ export const mentorshipContentService = {
       ) {
         const viewerProfile = await tx.academicProfile.findUnique({
           where: { userId: user.id },
-          select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, supportAvailability: true, allowCollaborationRequests: true },
+          select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true, supportAvailability: true, allowCollaborationRequests: true },
         });
         const accepting = (viewerProfile?.supportAvailability as { enabled?: boolean } | null)?.enabled === true && viewerProfile?.allowCollaborationRequests !== false;
-        sharedViaDiscovery = isVerifiedLecturer(user, viewerProfile) && accepting;
+        sharedViaDiscovery = isVerifiedLecturer(user, viewerProfile) && accepting && (await mailboxPolicyForUser(user.id, tx)).primaryTrusted;
       }
       // Staged files are private to their author while authorized for this project.
       const authorMember = file.uploadedById === user.id && await tx.projectMember.count({ where: { projectId: file.projectId, userId: user.id, status: "ACTIVE" } });

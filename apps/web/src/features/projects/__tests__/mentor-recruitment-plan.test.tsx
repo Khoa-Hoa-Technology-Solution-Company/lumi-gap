@@ -42,7 +42,7 @@ it("reorders only planned candidates and sends the requested direction", async (
   expect(api.changePlan).toHaveBeenCalledWith("project", { action: "move", candidateId: "backup", offset: -1, expectedVersion: 3 });
 });
 it("preserves pending connections and hides sending when active capacity is full", async () => {
-  data.capacity = { active: 2, maximum: 2, remaining: 0 };
+  data.capacity = { active: 2, pendingOutgoing: 0, used: 2, maximum: 2, remaining: 0 };
   await mount(); expect(host.textContent).toContain("Đã đủ 2 người hướng dẫn");
   expect(buttons().some(b => b.textContent === "Xem trước và gửi lời mời")).toBe(false);
   expect(host.textContent).not.toContain("Mở đợt");

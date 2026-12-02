@@ -1,8 +1,8 @@
 import { ResearchAttribution } from "./research-attribution";
 import { lazy, Suspense, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { SaveWorkspaceTask, WorkspaceLink, WorkspaceTask, WorkspaceTaskStatus } from "@trend/shared-types";
-import { ArrowLeft, Check, CheckCheck, ChevronRight, MessagesSquare, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, ChevronRight, GraduationCap, MessagesSquare, Plus, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useI18n } from "@/i18n";
@@ -15,6 +15,7 @@ const TaskBoardView = lazy(() => import("./workspace-task-board").then(module =>
 import { WorkspaceTaskHistory } from "./workspace-task-history";
 import { ScreeningAdjudicationDialog } from "./screening-adjudication";
 import { isTaskArtifactPopupKind, type TaskArtifactPreview } from "./workspace-task-artifact-dialog";
+import { ReportTaskResultDialog } from "./report-task-result-dialog";
 
 const TaskArtifactPreviewDialog = lazy(() => import("./workspace-task-artifact-dialog").then(module => ({ default: module.TaskArtifactPreviewDialog })));
 import "../research-tasks.css";
@@ -39,7 +40,7 @@ export function WorkspaceTasksPanel({ projectId, readOnly }: { projectId: string
   </div>;
 }
 function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect, initialStatus, parentTaskId, initialLink }: { projectId: string; selected: string; readOnly: boolean; onClose: () => void; onSaved: (id: string) => void; onSelect: (id: string, status?: WorkspaceTaskStatus, parent?: string) => void; initialStatus: WorkspaceTaskStatus; parentTaskId: string | null; initialLink: WorkspaceLink | null }) {
-  const { t } = useI18n(); const [page, setPage] = useState(1); const [confirmDelete, setConfirmDelete] = useState(false); const [artifactPreview, setArtifactPreview] = useState<TaskArtifactPreview | null>(null);
+  const { t } = useI18n(); const [page, setPage] = useState(1); const [confirmDelete, setConfirmDelete] = useState(false); const [artifactPreview, setArtifactPreview] = useState<TaskArtifactPreview | null>(null); const [reportResultOpen, setReportResultOpen] = useState(false);
   const detail = useWorkspaceResource(projectId, "task", () => workspaceApi.task(projectId, selected, page), { selected, page }, selected !== "new");
   const remove = useWorkspaceCommand(projectId, () => workspaceApi.deleteTask(projectId, selected, detail.data!.task.version));
   if (selected !== "new" && detail.isLoading) return <WorkspaceLoading />;
@@ -60,6 +61,65 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
         <MessagesSquare className="mr-1 h-3.5 w-3.5" />
         {t("Trao đổi với nhóm")}
       </Button>
+    )}
+    {task?.mentorOrigin && (
+      <section className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 font-semibold text-primary">
+            <GraduationCap className="h-4 w-4 shrink-0" />
+            <span>{t("mentorGuidance.mentorProposedBadge")}</span>
+            <span className="text-muted-foreground font-normal">· {task.mentorOrigin.mentorName}</span>
+          </div>
+          <Link
+            to={`/projects/${projectId}?tab=chat&channel=mentors&guidance=1&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.feedbackId}`}
+            className="font-semibold text-primary hover:underline"
+          >
+            {t("mentorGuidance.thread")} →
+          </Link>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+          <span>{t("mentorGuidance.statusProposal")}: <strong className="text-foreground">{t(task.mentorOrigin.proposalStatus === "ACCEPTED" ? "mentorGuidance.accepted" : task.mentorOrigin.proposalStatus === "RESOLVED" ? "mentorGuidance.resolved" : task.mentorOrigin.proposalStatus === "REJECTED" ? "mentorGuidance.rejected" : "mentorGuidance.open")}</strong></span>
+          <span>{t("mentorGuidance.statusTask")}: <strong className="text-foreground">{t(taskLabels[task.status])}</strong></span>
+          {task.mentorOrigin.suggestedDueAt && <span>{t("mentorGuidance.proposalDueOptional")}: <strong className="text-foreground">{task.mentorOrigin.suggestedDueAt.slice(0, 10)}</strong></span>}
+        </div>
+        {task.mentorOrigin.sourceReportId && (
+          <p className="text-muted-foreground">
+            {t("mentorGuidance.fromReport")}:{" "}
+            <Link
+              to={`/projects/${projectId}?tab=chat&channel=mentors&guidance=1&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.sourceReportId}`}
+              className="text-primary underline underline-offset-2"
+            >
+              {task.mentorOrigin.sourceReportTitle ?? t("mentorGuidance.progressReportLabel")}
+            </Link>
+          </p>
+        )}
+        {task.mentorOrigin.latestResultSummary && (
+          <div className="rounded-lg border border-border/70 bg-background/80 p-2.5 space-y-0.5">
+            <span className="font-semibold text-foreground block">{t("mentorGuidance.submittedResults")}</span>
+            <p className="text-muted-foreground whitespace-pre-wrap">{task.mentorOrigin.latestResultSummary}</p>
+          </div>
+        )}
+        {!readOnly && task.mentorOrigin.mentorAccessEffective && task.mentorOrigin.proposalStatus !== "REJECTED" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-muted-foreground">{t("mentorGuidance.resultStatusNotice")}</span>
+            <Button type="button" size="sm" variant="outline" className="h-7 text-xs gap-1.5 border-primary/35 text-primary" onClick={() => setReportResultOpen(true)}>
+              <Send className="h-3 w-3" />
+              {t("mentorGuidance.sendResultToMentor")}
+            </Button>
+          </div>
+        )}
+        <ReportTaskResultDialog
+          projectId={projectId}
+          accessId={task.mentorOrigin.accessId}
+          feedbackId={task.mentorOrigin.feedbackId}
+          taskId={task.id}
+          taskTitle={task.title}
+          mentorName={task.mentorOrigin.mentorName}
+          open={reportResultOpen}
+          onOpenChange={setReportResultOpen}
+          onSubmitted={() => void detail.refetch()}
+        />
+      </section>
     )}
     <TaskEditor projectId={projectId} task={task} initialStatus={initialStatus} parentTaskId={parentTaskId} initialLink={initialLink} readOnly={readOnly} onRefresh={() => detail.refetch()} onSaved={onSaved} />
     {task && <><div className="task-provenance"><span>{t("Created by")} <strong>{task.creator.name}</strong> · <WorkspaceDate value={task.createdAt} /></span><span>{t("Updated")}: <WorkspaceDate value={task.updatedAt} /></span>{task.completedAt && <span>{t("Completed")}: <WorkspaceDate value={task.completedAt} />{task.completedBy ? ` · ${task.completedBy.name}` : ""}</span>}</div>

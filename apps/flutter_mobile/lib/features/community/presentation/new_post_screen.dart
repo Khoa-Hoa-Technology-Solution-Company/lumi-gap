@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_controls.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Error keys of a new discussion, by field (backend `postInputSchema`).
 ({String? category, String? title, String? body, String? tags}) newPostErrors({
@@ -48,9 +50,12 @@ import 'package:go_router/go_router.dart';
 /// optionally inside a research community. Paper and research-gap
 /// discussions need a linked paper or gap, which is done on the web.
 class NewPostScreen extends ConsumerStatefulWidget {
-  const NewPostScreen({this.communityId, this.communityName, this.editing, super.key});
+  const NewPostScreen({this.communityId, this.communityName, this.joinsCommunity = false, this.editing, super.key});
   final String? communityId;
   final String? communityName;
+
+  /// The author is not a member yet: publishing makes them one (web forum-new.tsx `willJoin`).
+  final bool joinsCommunity;
 
   /// The author's own discussion to edit: title, body and tags change; its
   /// type and category stay (moving category is a moderator action).
@@ -203,7 +208,7 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
           navigator.pop();
         }
       },
-      child: Scaffold(
+      child: LumiPageScaffold(
         appBar: AppBar(title: Text(editing != null ? context.t('Edit discussion') : context.t('New discussion'))),
         body: SafeArea(
           child: ListView(
@@ -214,6 +219,13 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
                   context.t('Posting in {{name}}', {'name': widget.communityName}),
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.lumi.foregroundSecondary),
                 ),
+                if (widget.joinsCommunity && editing == null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    context.t('Publishing will also make you a member of this community.'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.lumi.foregroundSecondary),
+                  ),
+                ],
                 const SizedBox(height: 12),
               ],
               if (blocked) ...[
@@ -252,6 +264,7 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
+                  icon: const Icon(LucideIcons.chevronDown, size: 20),
                   initialValue: _categoryId,
                   isExpanded: true,
                   decoration: InputDecoration(

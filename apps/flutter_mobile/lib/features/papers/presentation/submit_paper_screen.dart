@@ -7,12 +7,13 @@ import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
-import 'package:flutter_mobile/core/theme/lumi_tints.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
 import 'package:flutter_mobile/features/papers/domain/submit_paper_validation.dart';
 import 'package:flutter_mobile/features/papers/presentation/submit_paper_parts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class SubmitPaperScreen extends ConsumerStatefulWidget {
   const SubmitPaperScreen({super.key, this.editId});
@@ -172,7 +173,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
       'other',
     ];
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(
+    return LumiPageScaffold(
       appBar: AppBar(
         title: Text(widget.editId == null ? context.t('Submit paper') : context.t('Resubmit paper')),
         centerTitle: false,
@@ -185,13 +186,10 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
                 onPressed: _autoFillTestData,
-                icon: Icon(Icons.summarize_outlined, size: 16, color: context.tints.onHero),
+                icon: const Icon(LucideIcons.notepadText, size: 16),
                 label: Text(
                   context.t('Fill test'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: context.tints.onHero,
-                  ),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
             ),
@@ -218,7 +216,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    Icons.upload_file_rounded,
+                    LucideIcons.fileUp,
                     color: context.lumi.onPrimary,
                     size: 21,
                   ),
@@ -253,7 +251,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
           ),
           const SizedBox(height: 22),
           SubmitSectionTitle(
-            icon: Icons.description_outlined,
+            icon: LucideIcons.fileText,
             title: context.t('Paper information'),
             subtitle: context.t('Add the publication details'),
           ),
@@ -266,7 +264,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                 onChanged: _edited,
                 hint: context.t('Enter the full paper title'),
                 controller: title,
-                icon: Icons.title_rounded,
+                icon: LucideIcons.type,
               ),
               SubmitField(
                 label: context.t('DOI'),
@@ -274,7 +272,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                 onChanged: _edited,
                 hint: context.t('10.xxxx/xxxxx'),
                 controller: doi,
-                icon: Icons.fingerprint_rounded,
+                icon: LucideIcons.fingerprint,
               ),
               SubmitField(
                 label: context.t('Paper link'),
@@ -282,7 +280,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                 onChanged: _edited,
                 hint: context.t('https://…'),
                 controller: paperLink,
-                icon: Icons.link_rounded,
+                icon: LucideIcons.link,
                 keyboardType: TextInputType.url,
               ),
               SubmitField(
@@ -299,7 +297,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                 errorText: _errorOf('year'),
                 onChanged: _edited,
                 controller: year,
-                icon: Icons.calendar_today_outlined,
+                icon: LucideIcons.calendar,
                 keyboardType: TextInputType.number,
               ),
             ],
@@ -340,7 +338,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
           ),
           const SizedBox(height: 24),
           SubmitSectionTitle(
-            icon: Icons.hub_outlined,
+            icon: LucideIcons.network,
             title: context.t('Research metadata'),
             subtitle: context.t('Separate multiple values with commas'),
           ),
@@ -353,7 +351,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                 onChanged: _edited,
                 hint: context.t('Nguyen Van A, Tran Thi B'),
                 controller: authors,
-                icon: Icons.people_outline_rounded,
+                icon: LucideIcons.users,
               ),
               SubmitField(
                 label: context.t('Keywords'),
@@ -361,26 +359,26 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                 onChanged: _edited,
                 hint: context.t('machine learning, RAG, education'),
                 controller: keywords,
-                icon: Icons.tag_rounded,
+                icon: LucideIcons.tag,
               ),
               SubmitField(
                 label: context.t('Topics'),
                 hint: context.t('Academic search, Trend analysis'),
                 controller: topics,
-                icon: Icons.category_outlined,
+                icon: LucideIcons.shapes,
               ),
               SubmitField(
                 label: context.t('Open access URL'),
                 hint: context.t('https://…'),
                 controller: openAccessUrl,
-                icon: Icons.public_rounded,
+                icon: LucideIcons.globe,
                 keyboardType: TextInputType.url,
               ),
             ],
           ),
           const SizedBox(height: 24),
           SubmitSectionTitle(
-            icon: Icons.picture_as_pdf_outlined,
+            icon: LucideIcons.fileText,
             title: context.t('Paper file'),
             subtitle: context.t('Optional PDF, maximum 10 MB'),
           ),
@@ -409,7 +407,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
-                      Icons.picture_as_pdf_rounded,
+                      LucideIcons.fileText,
                       color: colors.error,
                     ),
                   ),
@@ -439,8 +437,8 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                   ),
                   Icon(
                     pdf == null
-                        ? Icons.add_circle_outline_rounded
-                        : Icons.check_circle_rounded,
+                        ? LucideIcons.circlePlus
+                        : LucideIcons.circleCheck,
                     color: pdf == null
                         ? colors.primary
                         : context.lumi.success,
@@ -466,7 +464,7 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
                       color: context.lumi.onPrimary,
                     ),
                   )
-                : const Icon(Icons.send_rounded, size: 20),
+                : const Icon(LucideIcons.send, size: 20),
             label: Text(
               widget.editId == null
                   ? context.t('Submit for review')

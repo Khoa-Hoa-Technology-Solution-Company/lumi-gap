@@ -1,3 +1,4 @@
+import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
@@ -14,7 +15,7 @@ export async function assertPeerReviewer(input: string) {
   const user = await prisma.user.findUnique({ where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value } });
   if (!user || !user.isActive || user.accountStatus !== "ACTIVE") throw AppError.forbidden("An active reviewer account is required");
   const profile = await prisma.academicProfile.findUnique({ where: { userId: user.id } });
-  if (!user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus)) {
+  if (profile?.academicRestrictionCaseId || !user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus)) {
     throw AppError.forbidden("Formal Academic Review requires a verified Lecturer position and an explicit assignment.");
   }
   let capabilities = await capabilityService.list(user.id);
@@ -35,7 +36,8 @@ export async function assertReviewerInTransaction(tx: Prisma.TransactionClient, 
     tx.user.findUnique({ where: { id: reviewerId } }),
     tx.academicProfile.findUnique({ where: { userId: reviewerId } }),
   ]);
-  if (!user?.isActive || user.accountStatus !== "ACTIVE" || (!user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus))) throw AppError.forbidden("An active, email-verified Lecturer with verified position is required");
+  if (profile?.academicRestrictionCaseId || !user?.isActive || user.accountStatus !== "ACTIVE" || (!user.emailVerifiedAt || profile?.positionStatus !== "VERIFIED" || !eligiblePeerReviewer(profile?.academicRole, profile?.roleVerificationStatus))) throw AppError.forbidden("An active, email-verified Lecturer with verified position is required");
+  if (!(await mailboxPolicyForUser(reviewerId, tx)).primaryTrusted) throw new AppError(403, "EMAIL_REVERIFICATION_REQUIRED", "Confirm your login mailbox before using formal academic capabilities.", { statusUrl: "/settings/security" });
   return profile!;
 }
 

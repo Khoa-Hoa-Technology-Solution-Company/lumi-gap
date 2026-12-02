@@ -65,14 +65,14 @@ void main() {
   }
 
   test(
-    'light muted on surfaceMuted stays below 4.5 (why the pair is banned)',
+    'light muted on surfaceMuted is readable since B+ darkened muted',
     () {
       final ratio = contrastRatio(
         LumiColors.light.muted,
         LumiColors.light.surfaceMuted,
       );
-      expect(ratio, lessThan(4.5));
-      expect(ratio, closeTo(4.35, 0.05));
+      expect(ratio, greaterThanOrEqualTo(4.5));
+      expect(ratio, closeTo(4.68, 0.05));
     },
   );
 

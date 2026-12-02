@@ -1,3 +1,4 @@
+import { ProfileReportMenu } from "@/features/academic-profile/components/profile-report-menu";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { IProject, IProjectMember } from "@trend/shared-types";
@@ -36,7 +37,16 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now);
   const resend = useResendProjectInvitation(projectId);
-  useEffect(() => { if (!pendingInvitations?.length) return; const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [pendingInvitations?.length]);
+  const hasActiveResendCooldown = Boolean(
+    pendingInvitations?.some(
+      (invitation) => invitation.resendAvailableAt && new Date(invitation.resendAvailableAt).getTime() > now,
+    ),
+  );
+  useEffect(() => {
+    if (!hasActiveResendCooldown) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveResendCooldown]);
   const cancel = useCancelProjectInvitation(projectId);
   const remove = useRemoveMemberFromProject(projectId);
   const transferOwnership = useTransferProjectOwnership(projectId);
@@ -106,7 +116,7 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <Link to={`/academics/${encodeURIComponent(id)}`} className="text-sm font-bold text-foreground hover:text-primary transition-colors hover:underline truncate">
+                <Link to={id === currentUserId ? "/settings/profile" : `/academics/${encodeURIComponent(id)}`} className="text-sm font-bold text-foreground hover:text-primary transition-colors hover:underline truncate">
                   {name}
                 </Link>
                 <Badge variant={primaryOwner ? "secondary" : "outline"} className={cn("font-semibold text-xs py-0.5 px-2.5 rounded-full inline-flex items-center gap-1 shrink-0", primaryOwner ? "border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300" : "border-border/80 bg-muted/50 text-muted-foreground")}>
@@ -121,10 +131,11 @@ export function ProjectMembersTab({ projectId, projectTitle, members, pendingInv
           </div>
           <div className="flex items-center gap-2 self-end sm:self-center">
             <Button asChild variant="ghost" size="sm" className="h-8 text-xs font-medium text-muted-foreground hover:text-foreground">
-              <Link to={`/academics/${encodeURIComponent(id)}`}>
-                {t("View profile")}
+              <Link to={id === currentUserId ? "/settings/profile" : `/academics/${encodeURIComponent(id)}`}>
+                {t(id === currentUserId ? "My profile" : "View profile")}
               </Link>
             </Button>
+            <ProfileReportMenu targetUserId={id} targetName={name} />
             {canManage && !primaryOwner && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground" aria-label={t("Member actions for {{name}}", { name })}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem disabled={transferOwnership.isPending} onSelect={() => setTransfer({ id, name })}>{t("Transfer ownership")}</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive font-medium" onSelect={() => setRemoveId(id)}>{t("Remove member")}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
           </div>
         </li>;

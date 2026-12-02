@@ -30,6 +30,23 @@ final Map<String, String> creditActionLabels = {
   'paper_format_check': tk('Paper Format Check'),
 };
 
+/// What paid AI actions cost, the web `AI_CREDIT_COSTS_CLIENT` (backend
+/// credit-policy.ts). Shown before spending; the server charges.
+const ({
+  int fastReport,
+  int standardReport,
+  int deepReport,
+  int gapAnalysis,
+  int projectChatMessage,
+})
+aiCreditCosts = (
+  fastReport: 20,
+  standardReport: 50,
+  deepReport: 100,
+  gapAnalysis: 30,
+  projectChatMessage: 1,
+);
+
 /// Ledger filters (web `FILTERS`); null is "All activity".
 enum CreditFilter {
   all(null),
@@ -109,6 +126,39 @@ class CreditTransaction {
   bool get isCharge => type == 'charge';
 }
 
+/// Top-up amounts offered (web PayOS dialog): 100 VND buys 1 credit and the
+/// server's minimum is 10,000 VND, so every choice is valid by construction.
+const topUpAmountsVnd = [10000, 20000, 50000, 100000];
+const creditPriceVnd = 100;
+
+/// A PayOS order: created here, paid on the PayOS page, and marked paid only
+/// by the PayOS webhook on the server (which also adds the credits).
+class TopUpOrder {
+  const TopUpOrder({
+    required this.orderCode,
+    required this.amountVnd,
+    required this.credits,
+    this.status = 'pending',
+    this.checkoutUrl,
+  });
+
+  factory TopUpOrder.fromJson(Json j) => TopUpOrder(
+    orderCode: jInt(j['orderCode']),
+    amountVnd: jInt(j['amount']),
+    credits: jInt(j['credits']),
+    status: jStr(j['status']) ?? 'pending',
+    checkoutUrl: jStr(j['checkoutUrl']),
+  );
+
+  final int orderCode;
+  final int amountVnd;
+  final int credits;
+
+  /// pending, paid, cancelled or expired.
+  final String status;
+  final String? checkoutUrl;
+}
+
 class CreditPage {
   const CreditPage(this.items, {required this.page, required this.totalPages});
   final List<CreditTransaction> items;
@@ -136,6 +186,24 @@ class CreditsApi {
   Future<CreditSummary> summary() async {
     final res = await _dio.get<Map<String, dynamic>>('/credits/summary');
     return CreditSummary.fromJson(jMap(res.data?['data']));
+  }
+
+  /// Creates a PayOS order for [amountVnd] (one of [topUpAmountsVnd]). Not
+  /// idempotent on the server: callers must not send it twice.
+  Future<TopUpOrder> createTopUp(int amountVnd) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/credits/payos/create-payment-link',
+      data: {'amountVnd': amountVnd},
+    );
+    return TopUpOrder.fromJson(jMap(res.data?['data']));
+  }
+
+  /// The member's latest PayOS orders (newest first, up to 50).
+  Future<List<TopUpOrder>> orders() async {
+    final res = await _dio.get<Map<String, dynamic>>('/credits/orders');
+    return [
+      for (final row in jMaps(res.data?['data'])) TopUpOrder.fromJson(row),
+    ];
   }
 
   Future<CreditPage> transactions(CreditFilter filter, int page) async {

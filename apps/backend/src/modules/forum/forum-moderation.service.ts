@@ -12,10 +12,14 @@ import { assertForumPinCapacity } from "./forum-locks.js";
 import { hideCommentInTx, hidePostInTx, wasAutoHidden } from "./forum-hide.js";
 import { normalizeForumPostType } from "./forum.rules.js";
 import { assertForumPostReadable, filterReportsByPostVisibility, syncResearchThreadCount } from "./forum-visibility.js";
+import { closeSiblingReportsInTx } from "./forum-report-closure.js";
+import { logger } from "../../infrastructure/logger.js";
 
 const REPORT_REASONS = ["SPAM", "HARASSMENT", "OFF_TOPIC", "PRIVACY", "PLAGIARISM_CONCERN", "COPYRIGHT_CONCERN", "INAPPROPRIATE_CONTENT", "OTHER"] as const;
 const APPEALABLE_ACTIONS = ["HIDE_CONTENT", "REMOVE_CONTENT", "LOCK_THREAD", "PIN_THREAD", "RESTRICT_USER", "THREAD_HIDDEN", "THREAD_LOCKED", "THREAD_PINNED", "RESPONSE_HIDDEN", "AUTO_HIDDEN"];
-const requiresAdminReview = (report: { status: string; reason: string; escalatedAt: Date | null }) => report.status === "escalated" || Boolean(report.escalatedAt) || report.reason === "COPYRIGHT_CONCERN";
+/** Report actions that decide whether the content is shown; each one also closes the other reports on that content. */
+const CONTENT_DECISIONS = ["HIDE_CONTENT", "RESTORE_CONTENT", "REMOVE_CONTENT", "KEEP_HIDDEN"];
+const requiresAdminReview =(report: { status: string; reason: string; escalatedAt: Date | null }) => report.status === "escalated" || Boolean(report.escalatedAt) || report.reason === "COPYRIGHT_CONCERN";
 type TargetType = "THREAD" | "RESPONSE";
 type Target = { type: TargetType; id: string; postId: string; authorId: string; communityId: string | null; researchCommunityId: string | null; title?: string; body: string; status: string; visibilityStatus: string };
 
@@ -89,9 +93,38 @@ function snapshot(row: Target, revisionId?: string | null) {
   return { title: row.title ?? null, body: row.body, revisionId: revisionId ?? null, createdAt: new Date().toISOString() };
 }
 
+/**
+ * Notifications are sent after the moderation change committed. A failing notification is logged and never turns
+ * a saved decision into an error response.
+ */
 async function notify(user: string | null | undefined, title: string, message: string, targetId?: string) {
   if (!user) return;
-  await notificationService.create({ userId: user, title, message, type: "FORUM_MODERATION", targetKind: targetId ? "forum_post" : undefined, targetId });
+  try {
+    await notificationService.create({ userId: user, title, message, type: "FORUM_MODERATION", targetKind: targetId ? "forum_post" : undefined, targetId });
+  } catch (err) {
+    logger.warn({ err, userId: user, title }, "Forum moderation notification failed; the decision is saved");
+  }
+}
+
+async function notifyAdmins(title: string, message: string, type: string) {
+  try {
+    await notificationService.create({ role: "admin", title, message, type });
+  } catch (err) {
+    logger.warn({ err, type }, "Forum admin notification failed; the decision is saved");
+  }
+}
+
+/** [rows] without the reports on content the actor wrote: a moderator never sees who reported their own content. */
+export async function withoutReportsOnOwnContent<T extends { postId: string | null; commentId: string | null }>(rows: T[], actor: string): Promise<T[]> {
+  const commentIds = [...new Set(rows.flatMap((row) => row.commentId ? [row.commentId] : []))];
+  const postIds = [...new Set(rows.flatMap((row) => !row.commentId && row.postId ? [row.postId] : []))];
+  if (!commentIds.length && !postIds.length) return rows;
+  const [ownComments, ownPosts] = await Promise.all([
+    commentIds.length ? getPrisma().forumComment.findMany({ where: { id: { in: commentIds }, authorId: actor }, select: { id: true } }) : [],
+    postIds.length ? getPrisma().forumPost.findMany({ where: { id: { in: postIds }, authorId: actor }, select: { id: true } }) : [],
+  ]);
+  const own = new Set([...ownComments, ...ownPosts].map((row) => row.id));
+  return rows.filter((row) => !own.has(row.commentId ?? row.postId ?? ""));
 }
 
 type AutoHideResult = { hidden: false } | { hidden: true; reportCount: number };
@@ -166,11 +199,14 @@ export const forumModerationService = {
       const parent = await getPrisma().forumPost.findUniqueOrThrow({ where: { id: row.postId }, select: { status: true, visibilityStatus: true } });
       if (!["active", "locked"].includes(parent.status) || parent.visibilityStatus !== "ACTIVE") throw AppError.notFound("Report target not found");
     }
-    const [author, authorMembership] = await Promise.all([
+    // A report on content by the staff of the category or of the research community goes to Admin, never to the
+    // queue the author moderates, where they would see who reported them.
+    const scopeIds = [row.communityId, row.researchCommunityId].filter((id): id is string => Boolean(id));
+    const [author, authorStaffRoles] = await Promise.all([
       getPrisma().user.findUniqueOrThrow({ where: { id: row.authorId }, select: { systemRole: true } }),
-      row.communityId ? getActiveCommunityMembership(row.communityId, row.authorId) : null,
+      scopeIds.length ? getPrisma().communityMembership.count({ where: { userId: row.authorId, communityId: { in: scopeIds }, status: "active", role: { in: ["owner", "moderator"] } } }) : 0,
     ]);
-    const status = input.reason === "COPYRIGHT_CONCERN" || author.systemRole !== "USER" || ["owner", "moderator"].includes(authorMembership?.role ?? "") ? "escalated" : "open";
+    const status = input.reason === "COPYRIGHT_CONCERN" || author.systemRole !== "USER" || authorStaffRoles > 0 ? "escalated" : "open";
     try {
       const outcome = await getPrisma().$transaction(async (tx) => {
         if (row.type === "RESPONSE") await tx.$queryRaw`SELECT id FROM forum_comments WHERE id = ${row.id}::uuid FOR UPDATE`;
@@ -187,10 +223,10 @@ export const forumModerationService = {
       });
       const created = outcome.report;
       await notify(reporterId, "Report received", "Your report has been received.", row.postId);
-      const scopeIds = [row.communityId, row.researchCommunityId].filter((id): id is string => Boolean(id));
-      const moderators = scopeIds.length && status !== "escalated" ? await getPrisma().communityMembership.findMany({ where: { communityId: { in: scopeIds }, status: "active", role: { in: ["owner", "moderator"] } }, select: { userId: true }, distinct: ["userId"] }) : [];
+      // Neither the author nor the reporter is told about the report as a moderator.
+      const moderators = scopeIds.length && status !== "escalated" ? await getPrisma().communityMembership.findMany({ where: { communityId: { in: scopeIds }, status: "active", role: { in: ["owner", "moderator"] }, userId: { notIn: [row.authorId, reporterId] } }, select: { userId: true }, distinct: ["userId"] }) : [];
       if (moderators.length) await Promise.all(moderators.map((moderator) => notify(moderator.userId, "New community report", "A forum report is waiting in your moderation queue.", row.postId)));
-      else await notificationService.create({ role: "admin", title: "Forum report needs review", message: "A forum report was routed to the Admin moderation queue.", type: "FORUM_REPORT_REVIEW" });
+      else await notifyAdmins("Forum report needs review", "A forum report was routed to the Admin moderation queue.", "FORUM_REPORT_REVIEW");
       await auditService.log("REPORT_CREATED", { userId: reporter, targetTableName: "forum_content_reports", targetRecordId: created.id, details: { targetType: row.type, targetId: row.id, reason: input.reason, routedTo: status === "escalated" ? "admin" : row.communityId ? "community" : "admin" } });
       if (outcome.autoHide.hidden) {
         await auditService.log("AUTO_HIDDEN", { userId: undefined, targetTableName: row.type === "THREAD" ? "forum_posts" : "forum_comments", targetRecordId: row.id, details: { reportCount: outcome.autoHide.reportCount, communityId: row.communityId, researchCommunityId: row.researchCommunityId } });
@@ -212,7 +248,8 @@ export const forumModerationService = {
     const scopeWhere = scopeId ? { OR: [{ communityId: scopeId }, { researchCommunityId: scopeId }] } : ids ? { OR: [{ communityId: { in: ids } }, { researchCommunityId: { in: ids } }] } : {};
     const where = { ...(status === "all" ? {} : { status }), ...scopeWhere };
     if (actorRole !== "admin" && !ids?.length) return [];
-    const rows = await filterReportsByPostVisibility(await getPrisma().contentReport.findMany({ where, orderBy: [{ createdAt: "asc" }], take: 200 }), { userId: actor, role: actorRole });
+    const visible = await filterReportsByPostVisibility(await getPrisma().contentReport.findMany({ where, orderBy: [{ createdAt: "asc" }], take: 200 }), { userId: actor, role: actorRole });
+    const rows = actorRole === "admin" ? visible : await withoutReportsOnOwnContent(visible, actor);
     const responses = await getPrisma().forumComment.findMany({ where: { id: { in: rows.flatMap((row) => row.commentId ? [row.commentId] : []) } }, select: { id: true, legacyMongoId: true, postId: true } });
     const responseById = new Map(responses.map((response) => [response.id, response]));
     const posts = await getPrisma().forumPost.findMany({ where: { id: { in: [...rows.flatMap((row) => row.postId ? [row.postId] : []), ...responses.map((response) => response.postId)] } }, select: { id: true, legacyMongoId: true } });
@@ -420,11 +457,24 @@ export const forumModerationService = {
         const scope = actorRole === "admin" ? (destination ? { communityId: destination.id } : {}) : { communityId: scopeId };
         const lifted = await tx.forumRestriction.updateMany({ where: { userId: row.authorId, revokedAt: null, ...scope }, data: { revokedAt: new Date(), revokedBy: actor } });
         if (!lifted.count) throw AppError.conflict("No active restriction exists in this scope");
-      } else if (action !== "DISMISS_REPORT" && action !== "ESCALATE_REPORT") throw AppError.badRequest("Unsupported moderation action");
+      } else if (action === "KEEP_HIDDEN") {
+        // Confirms a hide (usually the automatic one) without changing the content. The original hide stays the
+        // appealable decision.
+        if (contentIsVisible) throw AppError.conflict("This content is visible. Hide it instead");
+      } else if (action === "DISMISS_REPORT") {
+        // Dismissing says the report was wrong, which cannot leave the content hidden.
+        if (contentStatus === "hidden" || visibilityStatus === "HIDDEN") throw AppError.conflict("This content is hidden. Restore it or keep it hidden");
+      } else if (action !== "ESCALATE_REPORT") throw AppError.badRequest("Unsupported moderation action");
       const resolvedStatus = action === "DISMISS_REPORT" ? "dismissed" : action === "ESCALATE_REPORT" ? "escalated" : "resolved";
       await tx.contentReport.update({ where: { id: report.id }, data: { status: resolvedStatus, reviewedById: actor, reviewedAt: now, resolvedAt: resolvedStatus === "dismissed" || resolvedStatus === "resolved" ? now : null, resolutionNote: input.reason?.trim(), escalatedAt: resolvedStatus === "escalated" ? now : undefined, assignedToId: resolvedStatus === "escalated" ? null : undefined, assignedAt: resolvedStatus === "escalated" ? null : undefined, claimExpiresAt: resolvedStatus === "escalated" ? null : undefined, version: { increment: 1 } } });
-      return tx.forumModerationAction.create({ data: { actorId: actor, communityId: row.communityId, postId: row.type === "THREAD" ? row.id : row.postId, commentId: row.type === "RESPONSE" ? row.id : null, reportId: report.id, targetType: row.type, targetId: row.id, userId: action === "RESTRICT_USER" || action === "LIFT_RESTRICTION" ? row.authorId : null, action, reason: input.reason?.trim(), policyRuleCode: input.policyRuleCode, policyVersion: input.policyVersion, previousState } });
+      // A decision about the content answers every other report on it.
+      const closedReporters = CONTENT_DECISIONS.includes(action)
+        ? await closeSiblingReportsInTx(tx, { postId: row.postId, commentId: row.type === "RESPONSE" ? row.id : null }, { actorId: actor, isAdmin: actorRole === "admin", note: input.reason?.trim(), exceptReportId: report.id, now })
+        : [];
+      const moderationAction = await tx.forumModerationAction.create({ data: { actorId: actor, communityId: row.communityId, postId: row.type === "THREAD" ? row.id : row.postId, commentId: row.type === "RESPONSE" ? row.id : null, reportId: report.id, targetType: row.type, targetId: row.id, userId: action === "RESTRICT_USER" || action === "LIFT_RESTRICTION" ? row.authorId : null, action, reason: input.reason?.trim(), policyRuleCode: input.policyRuleCode, policyVersion: input.policyVersion, previousState } });
+      return { moderationAction, closedReporters };
     });
+    const { moderationAction, closedReporters } = result;
     await auditService.log(action, { userId: actorId, targetTableName: row.type === "THREAD" ? "forum_posts" : "forum_comments", targetRecordId: row.id, details: { reportId: report.id, communityId: row.communityId, destinationCommunityId: input.destinationCommunityId, policyRuleCode: input.policyRuleCode } });
     if (action === "MOVE_THREAD" && input.destinationCommunityId) {
       const destinationId = destination!.id;
@@ -433,11 +483,13 @@ export const forumModerationService = {
       await notify(row.authorId, "Discussion moved", "Your forum discussion was moved to another active community.", row.id);
     }
     if (["HIDE_CONTENT", "REMOVE_CONTENT", "LOCK_THREAD", "RESTRICT_USER"].includes(action) && row.authorId !== actor) await notify(row.authorId, "Forum moderation update", `Your ${row.type === "THREAD" ? "discussion" : "response"} was moderated under the Community Guidelines.`, row.postId);
+    if (action === "KEEP_HIDDEN" && row.authorId !== actor) await notify(row.authorId, "Forum moderation update", `A moderator reviewed your hidden ${row.type === "THREAD" ? "discussion" : "response"} and kept it hidden.`, row.postId);
     if (action === "ESCALATE_REPORT") {
-      await notificationService.create({ role: "admin", title: "Forum report escalated", message: "A community moderator forwarded a report for Admin review.", type: "FORUM_REPORT_ESCALATED" });
+      await notifyAdmins("Forum report escalated", "A community moderator forwarded a report for Admin review.", "FORUM_REPORT_ESCALATED");
       await notify(report.reporterId, "Report forwarded", "Your report was forwarded for Admin review.", row.postId);
     } else await notify(report.reporterId, "Report reviewed", "Your report has been reviewed.", row.postId);
-    return result;
+    await Promise.all(closedReporters.filter((reporter) => reporter !== report.reporterId).map((reporter) => notify(reporter, "Report reviewed", "Your report has been reviewed.", row.postId)));
+    return moderationAction;
   },
 
   async submitAppeal(actionId: string, reason: string, appellant: string) {
@@ -453,7 +505,7 @@ export const forumModerationService = {
     try { row = await getPrisma().moderationAppeal.create({ data: { moderationActionId: action.id, appellantId: actor, reason: reason.trim().slice(0, 5000), submitDeadlineAt: deadline } }); }
     catch (error) { if ((error as { code?: string }).code === "P2002") throw AppError.conflict("You already submitted an appeal for this decision"); throw error; }
     await auditService.log("APPEAL_SUBMITTED", { userId: appellant, targetTableName: "moderation_appeals", targetRecordId: row.id, details: { moderationActionId: action.id } });
-    await notificationService.create({ role: "admin", title: "Moderation appeal received", message: "A forum moderation decision is awaiting appeal review.", type: "FORUM_APPEAL_RECEIVED" });
+    await notifyAdmins("Moderation appeal received", "A forum moderation decision is awaiting appeal review.", "FORUM_APPEAL_RECEIVED");
     return row;
   },
 
@@ -509,7 +561,7 @@ export const forumModerationService = {
           const content = action.commentId ? await tx.forumComment.findUniqueOrThrow({ where: { id: action.commentId } }) : action.postId ? await tx.forumPost.findUniqueOrThrow({ where: { id: action.postId } }) : null;
           if (!content) throw AppError.notFound("Moderated content not found");
           if (typeof previous.moderationVersion === "number" && content.moderationVersion !== previous.moderationVersion + 1) throw AppError.conflict("Content has another moderation decision. Review that decision first");
-          const newer = await tx.forumModerationAction.findFirst({ where: { createdAt: { gt: action.createdAt }, ...(action.commentId ? { commentId: action.commentId } : { postId: action.postId, commentId: null }), action: { notIn: ["DISMISS_REPORT", "ESCALATE_REPORT", "RESTRICT_USER", "LIFT_RESTRICTION"] } }, select: { id: true } });
+          const newer = await tx.forumModerationAction.findFirst({ where: { createdAt: { gt: action.createdAt }, ...(action.commentId ? { commentId: action.commentId } : { postId: action.postId, commentId: null }), action: { notIn: ["DISMISS_REPORT", "ESCALATE_REPORT", "RESTRICT_USER", "LIFT_RESTRICTION", "KEEP_HIDDEN"] } }, select: { id: true } });
           if (newer) throw AppError.conflict("A later moderation decision must be reviewed first");
           if (inverse === "RESTORE_CONTENT") {
             const restoredStatus = typeof previous.status === "string" ? previous.status : content.isLocked ? "locked" : "active";
@@ -574,7 +626,7 @@ export const forumModerationService = {
     const changed = await getPrisma().copyrightClaim.updateMany({ where: { id: claim.id, emailVerificationTokenHash: hash, status: "PENDING_EMAIL_VERIFICATION", emailVerificationExpiresAt: { gt: new Date() } }, data: { status: "RECEIVED", emailVerifiedAt: new Date(), emailVerificationTokenHash: null } });
     if (!changed.count) throw AppError.badRequest("Verification token is invalid or expired");
     await auditService.log("COPYRIGHT_CLAIM_VERIFIED", { targetTableName: "copyright_claims", targetRecordId: claim.id, details: {} });
-    await notificationService.create({ role: "admin", title: "Copyright claim received", message: "A verified forum copyright claim is awaiting review.", type: "FORUM_COPYRIGHT_RECEIVED" });
+    await notifyAdmins("Copyright claim received", "A verified forum copyright claim is awaiting review.", "FORUM_COPYRIGHT_RECEIVED");
     return { accepted: true, id: publicDatabaseId(claim) };
   },
 

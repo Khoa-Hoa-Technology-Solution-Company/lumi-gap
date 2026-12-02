@@ -54,6 +54,20 @@ export interface PlanDraftUpdate {
 export interface PlanDraftResult { version: number; content: ResearchPlanContent }
 export interface PlanThreadContext { section: PlanSection; revisionId: string | null; draftVersion: number }
 export interface CreatePlanThread { section: PlanSection; revisionId?: string; body: string; clientKey: string; mentions: string[] }
+export interface WorkspaceTaskMentorOrigin {
+  feedbackId: string;
+  accessId: string;
+  mentorId: string;
+  mentorName: string;
+  proposalStatus: "PENDING" | "ACCEPTED" | "REJECTED" | "RESOLVED";
+  proposalTitle: string;
+  suggestedDueAt: string | null;
+  sourceReportId: string | null;
+  sourceReportTitle: string | null;
+  latestResultAt: string | null;
+  latestResultSummary: string | null;
+  mentorAccessEffective: boolean;
+}
 export interface WorkspaceTask {
   deletedAt: string | null;
   priority: WorkspaceTaskPriority; sortOrder: number; parentTaskId: string | null; checklist: TaskChecklistItem[];
@@ -61,6 +75,7 @@ export interface WorkspaceTask {
   id: string; title: string; description: string; status: WorkspaceTaskStatus; blockedReason: string;
   assignee: WorkspacePerson | null; creator: WorkspacePerson; milestoneId: string | null; dueAt: string | null;
   completedAt: string | null; link: WorkspaceLink | null; version: number; createdAt: string; updatedAt: string;
+  mentorOrigin?: WorkspaceTaskMentorOrigin | null;
 }
 export interface SaveWorkspaceTask {
   priority?: WorkspaceTaskPriority; parentTaskId?: string | null; checklist?: TaskChecklistItem[];

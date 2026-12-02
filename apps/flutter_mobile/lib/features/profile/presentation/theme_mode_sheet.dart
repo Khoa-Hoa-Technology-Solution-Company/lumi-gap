@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/theme/theme_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 String themeModeLabel(ThemeMode mode) => switch (mode) {
       ThemeMode.system => tk('System default'),
@@ -13,9 +14,9 @@ String themeModeLabel(ThemeMode mode) => switch (mode) {
     };
 
 IconData themeModeIcon(ThemeMode mode) => switch (mode) {
-      ThemeMode.system => Icons.brightness_auto_outlined,
-      ThemeMode.light => Icons.light_mode_outlined,
-      ThemeMode.dark => Icons.dark_mode_outlined,
+      ThemeMode.system => LucideIcons.sunMoon,
+      ThemeMode.light => LucideIcons.sun,
+      ThemeMode.dark => LucideIcons.moon,
     };
 
 /// Bottom sheet with the three theme choices; a choice applies immediately.

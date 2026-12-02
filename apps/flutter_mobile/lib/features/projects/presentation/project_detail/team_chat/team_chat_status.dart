@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/features/projects/providers/team_chat_controller.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Under the tabs: "Đang kết nối lại…" while the live connection is being
 /// restored, or why it was given up. Text plus an icon or spinner, never
@@ -39,7 +40,7 @@ class TeamChatConnectionBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.lock_outline, size: 20, color: lumi.error),
+              Icon(LucideIcons.lock, size: 20, color: lumi.error),
               const SizedBox(width: 8),
               Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
             ],
@@ -144,7 +145,7 @@ class TeamChatEmpty extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Icons.chat_bubble_outline,
+                LucideIcons.messageCircle,
                 size: 28,
                 color: lumi.foregroundSecondary,
               ),
@@ -179,7 +180,7 @@ class TeamChatLoadError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, size: 32, color: lumi.error),
+            Icon(LucideIcons.circleAlert, size: 32, color: lumi.error),
             const SizedBox(height: 12),
             Text(
               message,

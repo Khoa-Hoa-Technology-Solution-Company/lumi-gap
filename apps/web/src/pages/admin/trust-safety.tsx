@@ -1,3 +1,4 @@
+import { AcademicSafetyWorkspace } from "@/features/academic-profile/components/academic-safety-workspace";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,7 @@ const control = "w-full rounded-md border bg-background px-3 py-2 text-sm focus-
 const card = "rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass";
 const actionLabels: Record<ForumQueueAction, string> = {
   DISMISS_REPORT: "Dismiss report", ESCALATE_REPORT: "Escalate to Admin",
-  HIDE_CONTENT: "Hide content", RESTORE_CONTENT: "Restore content", REMOVE_CONTENT: "Remove content",
+  HIDE_CONTENT: "Hide content", RESTORE_CONTENT: "Restore content", KEEP_HIDDEN: "Keep content hidden", REMOVE_CONTENT: "Remove content",
   LOCK_THREAD: "Lock discussion", UNLOCK_THREAD: "Unlock discussion", PIN_THREAD: "Pin discussion",
   UNPIN_THREAD: "Unpin discussion", MOVE_THREAD: "Move discussion",
   RESTRICT_USER: "Restrict author posting", LIFT_RESTRICTION: "Lift author restrictions",
@@ -38,6 +39,13 @@ const humanize = (value: string) => { const words = value.replaceAll("_", " ").t
 const labelOf = (t: (key: string) => string, labels: Record<string, string>, value?: string | null) => value ? t(labels[value] ?? humanize(value)) : "";
 
 export function AdminTrustSafetyPage() {
+  const { language } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const academic = params.get("scope") === "academic";
+  return <div className="space-y-5"><nav className="flex flex-wrap gap-2" aria-label={language === "vi" ? "Phạm vi báo cáo" : "Report scope"}><Button variant={!academic ? "secondary" : "ghost"} onClick={() => setParams({ scope: "forum" })}>{language === "vi" ? "Nội dung diễn đàn" : "Forum content"}</Button><Button variant={academic ? "secondary" : "ghost"} onClick={() => setParams({ scope: "academic" })}>{language === "vi" ? "Hồ sơ học thuật" : "Academic profiles"}</Button></nav>{academic ? <AcademicSafetyWorkspace admin /> : <ForumTrustSafetyWorkspace />}</div>;
+}
+
+function ForumTrustSafetyWorkspace() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") ?? "reports";
