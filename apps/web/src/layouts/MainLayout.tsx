@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LogOut, User, Bookmark, Coins, GraduationCap, KeyRound, Menu, Trophy } from "lucide-react";
 
@@ -17,7 +17,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarBrand } from "@/components/layout/app-shell/sidebar";
+import { SidebarRailContext } from "@/components/layout/app-shell/sidebar";
+import { useAppSidebar } from "@/components/layout/app-shell/use-app-sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { pathMatches } from "@/components/layout/app-shell/nav-config";
 import { resolvePostAuthPath, useCurrentUser, useLogout } from "@/features/auth";
 import { useCreditBalance } from "@/features/credits";
@@ -33,7 +35,7 @@ import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-elig
 import { lecturerWorkspaceEntry } from "@/features/auth/utils/lecturer-workspace-entry";
 import { storePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
-import { AppNav, MobileNavDrawer, SidebarAccountCard, TopbarBreadcrumb, TopbarSearch } from "./main-layout-shell";
+import { AppNav, AppSidebarHeader, MobileNavDrawer, SidebarAccountCard, TopbarBreadcrumb, TopbarSearch } from "./main-layout-shell";
 import "./app-header.css";
 
 const NotificationMenu = lazy(() => import("@/features/notifications/components/notification-menu"));
@@ -45,7 +47,9 @@ function PageLoadingFallback() {
 /**
  * App shell: a 240px sidebar on the misted page ground, a thin top bar
  * (breadcrumb, quick search, notifications, preferences, account) and the
- * page workspace. Below 900px the sidebar becomes a drawer behind "Toggle Menu".
+ * page workspace. The sidebar folds to a 60px icon rail (button or Ctrl/Cmd+B,
+ * automatically on pages with their own section sidebar: use-app-sidebar.ts).
+ * Below 900px it becomes a drawer behind "Toggle Menu".
  */
 export function MainLayout() {
   const location = useLocation();
@@ -64,7 +68,23 @@ export function MainLayout() {
   const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const closeMobileMenu = useCallback(() => setIsMobileMenuOpen(false), []);
+  const sidebar = useAppSidebar(location.pathname);
+  const sidebarRef = useRef<HTMLElement>(null);
   const { t } = useI18n();
+
+  // A peeking sidebar (over a page with its own sidebar) closes on Escape or a click outside it.
+  const { overlay: isSidebarPeeking, closePeek } = sidebar;
+  useEffect(() => {
+    if (!isSidebarPeeking) return;
+    const onPointerDown = (event: PointerEvent) => { if (!sidebarRef.current?.contains(event.target as Node)) closePeek(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") closePeek(); };
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isSidebarPeeking, closePeek]);
 
   useEffect(() => {
     const updateHeader = () => setIsHeaderScrolled(window.scrollY > 8);
@@ -133,17 +153,27 @@ export function MainLayout() {
 
   return (
     <div
-      className={cn("lumi-app-shell min-h-screen", isForumSurface || isCommunitySurface ? "lumi-surface" : "lumi-glass-canvas", isForumSurface && "forum-app-shell", isForumSurface && isHeaderScrolled && "forum-app-shell--scrolled", isHomeSurface && "home-app-shell", isProjectsSurface && "projects-app-shell")}
+      className={cn("lumi-app-shell min-h-screen", (sidebar.collapsed || sidebar.overlay) && "lumi-app-shell--rail", isForumSurface || isCommunitySurface ? "lumi-surface" : "lumi-glass-canvas", isForumSurface && "forum-app-shell", isForumSurface && isHeaderScrolled && "forum-app-shell--scrolled", isHomeSurface && "home-app-shell", isProjectsSurface && "projects-app-shell")}
     >
-      <aside className="lumi-app-sidebar fixed inset-y-0 left-0 z-40 hidden w-[var(--app-sidebar-width)] flex-col border-r border-border/80 min-[900px]:flex">
-        <SidebarBrand />
-        <AppNav isItemActive={isNavItemActive} />
-        {accountCard}
+      <aside
+        ref={sidebarRef}
+        id="app-sidebar"
+        data-collapsed={sidebar.collapsed ? "true" : undefined}
+        data-overlay={sidebar.overlay ? "true" : undefined}
+        className="lumi-app-sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-border/80 min-[900px]:flex"
+      >
+        <TooltipProvider delayDuration={150} skipDelayDuration={300}>
+          <SidebarRailContext.Provider value={sidebar.collapsed}>
+            <AppSidebarHeader collapsed={sidebar.collapsed} onToggle={sidebar.toggle} />
+            <AppNav isItemActive={isNavItemActive} />
+            {accountCard}
+          </SidebarRailContext.Provider>
+        </TooltipProvider>
       </aside>
 
       {isMobileMenuOpen ? <MobileNavDrawer isItemActive={isNavItemActive} onClose={closeMobileMenu} footer={accountCard} /> : null}
 
-      <div className="lumi-app-column flex min-h-screen min-w-0 flex-col min-[900px]:pl-[var(--app-sidebar-width)]">
+      <div className="lumi-app-column flex min-h-screen min-w-0 flex-col">
         <header className={cn("lumi-app-header sticky top-0 z-30 h-[var(--app-header-height)] shrink-0", isAuthed && "lumi-app-header--authed", isForumSurface && "forum-app-header", isHeaderScrolled && "lumi-app-header--scrolled")}>
           <div className="lumi-app-nav-inner flex h-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6">
             <Button

@@ -75,6 +75,9 @@ function WorkspaceSidebar({
       !selectDirectoryProjects(projects ?? [], readProjectSearchFilters(params), userId, language).length
     ))
   );
+  // With no project open the list sits inside the sidebar; collapsed, only the icon
+  // shows and the list opens as the floating panel beside the rail.
+  const inlinePicker = directoryNeedsChoice && !collapsed;
   const active = resolveProjectTab(params.get("tab"));
   const rawTab = params.get("tab");
   useEffect(() => {
@@ -90,15 +93,16 @@ function WorkspaceSidebar({
   };
 
   useEffect(() => {
+    // Only the floating switcher closes on its own; the inline list (no project open) stays put.
+    const floatingOpen = () => Boolean(detailsRef.current?.open && !detailsRef.current.classList.contains("coord-project-picker--inline"));
     const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (detailsRef.current?.open && !detailsRef.current.contains(target)) {
-        detailsRef.current.removeAttribute("open");
+      if (floatingOpen() && !detailsRef.current!.contains(event.target as Node)) {
+        detailsRef.current!.removeAttribute("open");
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && detailsRef.current?.open) {
-        detailsRef.current.removeAttribute("open");
+      if (event.key === "Escape" && floatingOpen()) {
+        detailsRef.current!.removeAttribute("open");
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -133,10 +137,10 @@ function WorkspaceSidebar({
       currentProjectId={id}
       researchProjects={projects}
     >
-      <details ref={detailsRef} className="coord-project-picker" open={directoryNeedsChoice || undefined} key={id ? "selected" : "directory"}>
+      <details ref={detailsRef} className={cn("coord-project-picker", inlinePicker && "coord-project-picker--inline")} open={inlinePicker || undefined} key={`${id ? "selected" : "directory"}-${inlinePicker}`}>
         <summary className="group" title={`${project?.title ?? t("Projects")} · ${t("Switch project")}`} aria-label={t("Switch project")}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 flex items-center justify-center text-white shrink-0 shadow-xs">
+            <div className="h-9 w-9 rounded-lg bg-primary flex items-center justify-center text-primary-foreground shrink-0">
               <FolderOpen className="h-4.5 w-4.5" />
             </div>
             <div className="min-w-0 flex-1">

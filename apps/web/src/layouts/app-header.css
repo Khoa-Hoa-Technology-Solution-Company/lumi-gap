@@ -2,6 +2,7 @@
 :root:has(.lumi-app-shell) {
   scroll-padding-top: calc(var(--app-header-height) + 16px);
 }
+
 .lumi-app-shell {
   /* Older surfaces offset sticky content by this; the top bar is now flush. */
   --app-header-top: 0px;
@@ -15,6 +16,137 @@
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
+
+/*
+ * Collapsible sidebar (components/layout/app-shell/use-app-sidebar.ts): 240px or a
+ * 60px icon rail. Width and the column offset animate together; icons stay put
+ * (left-anchored) while labels fade out first on collapse and in last on expand.
+ * A peeking sidebar ([data-overlay]) floats over a page that keeps the rail offset.
+ */
+.lumi-app-shell {
+  --app-sidebar-rail: 60px;
+  --app-sidebar-offset: var(--app-sidebar-width);
+}
+
+.lumi-app-shell--rail {
+  --app-sidebar-offset: var(--app-sidebar-rail);
+}
+
+.lumi-app-sidebar {
+  width: var(--app-sidebar-width);
+  transition: width 260ms var(--ease-out-soft), box-shadow 260ms ease-out, background-color 260ms ease-out;
+  will-change: width;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] {
+  width: var(--app-sidebar-rail);
+}
+
+.lumi-app-sidebar[data-overlay="true"] {
+  background: hsl(var(--page) / 0.96);
+  box-shadow: 0 0 0 1px hsl(var(--border)), 0 16px 40px rgb(15 23 32 / 0.14);
+}
+
+.dark .lumi-app-sidebar[data-overlay="true"] {
+  box-shadow: 0 0 0 1px hsl(var(--border)), 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+@media (min-width: 900px) {
+  .lumi-app-column {
+    padding-left: var(--app-sidebar-offset);
+    transition: padding-left 260ms var(--ease-out-soft);
+  }
+}
+
+.lumi-app-sidebar .lumi-sidebar-fade {
+  transition: opacity 180ms ease-out 90ms;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-fade {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 90ms;
+  transition-delay: 0ms;
+}
+
+.lumi-app-sidebar .lumi-sidebar-divider {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-divider {
+  opacity: 1;
+  transition-delay: 120ms;
+}
+
+/* Head: the mark shows on the rail and gives way to the expand button on hover/focus. */
+.lumi-sidebar-mark {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.lumi-sidebar-toggle {
+  transition: opacity 160ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-mark {
+  opacity: 1;
+  transition-delay: 120ms;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-toggle {
+  opacity: 0;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-head:hover .lumi-sidebar-mark,
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-head:has(.lumi-sidebar-toggle:focus-visible) .lumi-sidebar-mark {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-head:hover .lumi-sidebar-toggle,
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-toggle:focus-visible {
+  opacity: 1;
+}
+
+/*
+ * Rail links: no scrollbar (it would eat the 60px and squeeze the icons; the
+ * list still scrolls with the wheel), 20px icons centred in a 36px chip.
+ */
+.lumi-app-sidebar nav a { transition-property: color, background-color, box-shadow, padding; transition-duration: 200ms; }
+.lumi-app-sidebar .lumi-sidebar-icon { transition: width 200ms var(--ease-out-soft), height 200ms var(--ease-out-soft); }
+.lumi-app-sidebar[data-collapsed="true"] nav { scrollbar-width: none; }
+.lumi-app-sidebar[data-collapsed="true"] nav::-webkit-scrollbar { display: none; }
+.lumi-app-sidebar[data-collapsed="true"] nav a { padding-inline: 8px; }
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-icon { width: 20px; height: 20px; min-width: 20px; }
+
+/* Account card shrinks to its avatar on the rail. */
+.lumi-sidebar-account {
+  transition: margin 260ms var(--ease-out-soft), padding 260ms var(--ease-out-soft), border-color 200ms ease-out, background-color 200ms ease-out;
+}
+
+.lumi-app-sidebar[data-collapsed="true"] .lumi-sidebar-account {
+  margin-inline: 8px;
+  padding: 5px;
+  border-color: transparent;
+  background-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .lumi-app-sidebar,
+  .lumi-app-column,
+  .lumi-sidebar-account,
+  .lumi-app-sidebar .lumi-sidebar-fade,
+  .lumi-app-sidebar .lumi-sidebar-divider,
+  .lumi-sidebar-mark,
+  .lumi-sidebar-toggle,
+  .lumi-app-sidebar nav a,
+  .lumi-app-sidebar .lumi-sidebar-icon {
+    transition: none !important;
+  }
+}
+
 .lumi-app-header {
   color: hsl(var(--foreground));
   background: hsl(var(--page) / 0.72);
@@ -23,36 +155,135 @@
   backdrop-filter: blur(12px);
   transition: border-color var(--dur-base) ease-out, background-color var(--dur-base) ease-out;
 }
-.lumi-app-header--scrolled { border-bottom-color: hsl(var(--border)); }
+
+.lumi-app-header--scrolled {
+  border-bottom-color: hsl(var(--border));
+}
+
 @media (prefers-reduced-transparency: reduce) {
-  .lumi-app-sidebar, .lumi-app-header { background: hsl(var(--page)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+  .lumi-app-sidebar,
+  .lumi-app-header {
+    background: hsl(var(--page));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* Credit pill (phones and tablets; the sidebar card shows it on desktop). */
-.lumi-app-header .forum-app-controls > .header-credit-balance { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; min-height: 32px; padding-inline: 10px; border: 1px solid hsl(var(--border)); border-radius: 999px; background: hsl(var(--card)); color: hsl(var(--foreground)); font-family: var(--mono-font); font-size: 12.5px; white-space: nowrap; transition: border-color 150ms ease-out; }
-@media (min-width: 900px) { .lumi-app-header .forum-app-controls > .header-credit-balance { display: none; } }
-.header-credit-balance > svg { width: 14px; height: 14px; color: hsl(var(--muted-foreground)); }
-.header-credit-label { color: hsl(var(--muted-foreground)); font-family: var(--app-font); font-weight: 400; }
-.header-credit-compact { display: none; }
-.lumi-app-header .header-credit-balance:hover { border-color: hsl(var(--border-strong)); }
-.header-credit-balance:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+.lumi-app-header .forum-app-controls>.header-credit-balance {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding-inline: 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-family: var(--mono-font);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: border-color 150ms ease-out;
+}
+
+@media (min-width: 900px) {
+  .lumi-app-header .forum-app-controls>.header-credit-balance {
+    display: none;
+  }
+}
+
+.header-credit-balance>svg {
+  width: 14px;
+  height: 14px;
+  color: hsl(var(--muted-foreground));
+}
+
+.header-credit-label {
+  color: hsl(var(--muted-foreground));
+  font-family: var(--app-font);
+  font-weight: 400;
+}
+
+.header-credit-compact {
+  display: none;
+}
+
+.lumi-app-header .header-credit-balance:hover {
+  border-color: hsl(var(--border-strong));
+}
+
+.header-credit-balance:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+
 @media (max-width: 639px) {
-  .header-credit-full, .header-credit-label { display: none; }
-  .header-credit-compact { display: inline; }
+
+  .header-credit-full,
+  .header-credit-label {
+    display: none;
+  }
+
+  .header-credit-compact {
+    display: inline;
+  }
 }
 
 /* Forum keeps its own reading tools inside the shell. */
-.lumi-app-shell.forum-app-shell { position: relative; }
-.forum-app-shell .forum-sidebar-shell { background: transparent; border: 0; padding: 0 16px 16px; }
-.forum-app-shell .forum-sidebar-panel { scrollbar-width: thin; scrollbar-color: var(--lumi-line) transparent; background: var(--lumi-surface); border: 1px solid hsl(var(--border)); border-radius: 12px; box-shadow: var(--shadow-glass); }
+.lumi-app-shell.forum-app-shell {
+  position: relative;
+}
+
+.forum-app-shell .forum-sidebar-shell {
+  background: transparent;
+  border: 0;
+  padding: 0 16px 16px;
+}
+
+.forum-app-shell .forum-sidebar-panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lumi-line) transparent;
+  background: var(--lumi-surface);
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  box-shadow: var(--shadow-glass);
+}
+
 .forum-app-shell .forum-feed-workspace:not(.forum-category-workspace),
-.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-feed-content { background: transparent; }
-.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-list-header p { max-width: 48ch; }
-.forum-app-shell .forum-feed-workspace .forum-topics.forum-surface { border: 1px solid var(--lumi-line); box-shadow: none; }
-.forum-app-shell main { padding-top: 12px; }
-.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-feed-content { padding-top: 1.25rem; }
-.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-list-header { padding-bottom: 1.5rem; }
+.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-feed-content {
+  background: transparent;
+}
+
+.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-list-header p {
+  max-width: 48ch;
+}
+
+.forum-app-shell .forum-feed-workspace .forum-topics.forum-surface {
+  border: 1px solid var(--lumi-line);
+  box-shadow: none;
+}
+
+.forum-app-shell main {
+  padding-top: 12px;
+}
+
+.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-feed-content {
+  padding-top: 1.25rem;
+}
+
+.forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-list-header {
+  padding-bottom: 1.5rem;
+}
+
 @media (max-width: 639px) {
-  .forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-feed-content { padding-top: .25rem; }
-  .forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-list-header { padding-top: .75rem; padding-bottom: 1rem; }
+  .forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-feed-content {
+    padding-top: .25rem;
+  }
+
+  .forum-app-shell .forum-feed-workspace:not(.forum-category-workspace) .forum-list-header {
+    padding-top: .75rem;
+    padding-bottom: 1rem;
+  }
 }
