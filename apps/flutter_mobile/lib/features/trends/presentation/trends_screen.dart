@@ -19,6 +19,16 @@ final int _defaultYearFrom = scopeDefaultYearFrom;
 final int _defaultYearTo = scopeDefaultYearTo;
 const int _defaultMinPapers = scopeDefaultMinPapers;
 
+/// The scope Trends opens with. Home lists the first topics of this same
+/// request, so both screens show the same papers, verdicts and order.
+final TrendsOverviewParams trendsDefaultParams = TrendsOverviewParams(
+  yearFrom: _defaultYearFrom,
+  yearTo: _defaultYearTo,
+  minPapers: _defaultMinPapers,
+  sortBy: 'trend',
+  limit: 30,
+);
+
 /// How many parts of [p] differ from the default scope: the badge on the
 /// Scope button.
 int trendScopeActiveCount(TrendsOverviewParams p) {

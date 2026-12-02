@@ -186,7 +186,9 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
     final active = [for (final c in categories.value ?? const <ForumCategory>[]) if (c.active) c];
     if (_categoryId == null && active.length == 1) _categoryId = active.single.id;
     final verified = ref.watch(currentUserProvider)?.emailVerifiedAt != null;
-    final blocked = editing == null && widget.communityId != null && !verified;
+    // Without an active category a new discussion cannot be published (as on the web): say so instead of an empty picker.
+    final noCategories = editing == null && categories.hasValue && active.isEmpty;
+    final blocked = editing == null && (widget.communityId != null && !verified || noCategories);
     final errors = _showErrors
         ? newPostErrors(
             categoryId: editing != null ? 'kept' : _categoryId,
@@ -228,7 +230,7 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
                 ],
                 const SizedBox(height: 12),
               ],
-              if (blocked) ...[
+              if (blocked && !noCategories) ...[
                 LumiCard(child: Text(context.t('Verify your email to start discussions in communities'))),
                 const SizedBox(height: 12),
               ],
@@ -253,6 +255,8 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
                   message: context.t('Could not load categories.'),
                   onRetry: () => ref.invalidate(forumCategoriesProvider),
                 )
+              else if (noCategories)
+                LumiCard(child: Text(context.t('No active categories are available. Please try again later.')))
               else ...[
                 // Label above the field, like every LumiTextField.
                 Text.rich(

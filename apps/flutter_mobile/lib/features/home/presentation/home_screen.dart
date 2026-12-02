@@ -16,7 +16,8 @@ import 'package:flutter_mobile/features/home/presentation/widgets/home_header.da
 import 'package:flutter_mobile/features/home/presentation/widgets/home_recommended_list.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_section_frame.dart';
 import 'package:flutter_mobile/features/home/presentation/widgets/home_trend_list.dart';
-import 'package:flutter_mobile/features/trends/data/trend_classification.dart';
+import 'package:flutter_mobile/features/trends/data/trends_api.dart';
+import 'package:flutter_mobile/features/trends/presentation/trends_screen.dart' show trendsDefaultParams;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -32,13 +33,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Pull to refresh: reload both requests independently and keep the
   /// spinner until both are done; say so if either failed.
   Future<void> _refresh() async {
+    final trendsProvider = trendsOverviewProvider(trendsDefaultParams);
     ref
-      ..invalidate(homeOverviewProvider)
+      ..invalidate(trendsProvider)
       ..invalidate(homeResearchProvider);
     Future<bool> settle(Future<Object?> f) =>
         f.then((_) => true, onError: (Object _) => false);
     final results = await Future.wait([
-      settle(ref.read(homeOverviewProvider.future)),
+      settle(ref.read(trendsProvider.future)),
       settle(ref.read(homeResearchProvider.future)),
     ]);
     if (!mounted || !results.contains(false)) return;
@@ -130,10 +132,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final user = ref.watch(currentUserProvider);
-    final overview = ref.watch(homeOverviewProvider);
+    // Trending topics come from the Trends request itself (not the library
+    // counts of /home/overview), so Home and Trends never disagree.
+    final trends = ref.watch(trendsOverviewProvider(trendsDefaultParams));
     final research = ref.watch(homeResearchProvider);
 
-    void retryOverview() => ref.invalidate(homeOverviewProvider);
+    void retryTrends() => ref.invalidate(trendsOverviewProvider(trendsDefaultParams));
     void retryResearch() => ref.invalidate(homeResearchProvider);
 
     final name = research.value?.userName ?? user?.fullName;
@@ -170,13 +174,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onOpen: _open,
               ),
             ),
-            _section<HomeOverview, List<HomeTrendTopic>>(
+            _section<TrendsOverview, List<HomeTrendTopic>>(
               title: context.t('Trending topics'),
-              async: overview,
-              pick: (o) => HomeSection.ready(
-                (o.topics.toList()..sort(_byTrend)).take(6).toList(),
-              ),
-              retry: retryOverview,
+              async: trends,
+              pick: (o) => HomeSection.ready([
+                for (final t in sortTopicsByTrend(o.topics).take(6))
+                  HomeTrendTopic(
+                    topic: t.topic,
+                    yearlyBreakdown: t.yearlyBreakdown,
+                    classification: t.classification,
+                    totalPapers: t.totalPapers,
+                  ),
+              ]),
+              retry: retryTrends,
               isEmpty: (d) => d.isEmpty,
               emptyText: context.t('No trend data yet.'),
               emptyIcon: LucideIcons.chartLine,
@@ -259,8 +269,3 @@ enum _Show {
   /// Only with something in it (no skeleton, no error of its own).
   whenFilled,
 }
-
-int _byTrend(HomeTrendTopic a, HomeTrendTopic b) => compareByTrend(
-      (classification: a.classification, totalPapers: a.totalPapers, topic: a.topic),
-      (classification: b.classification, totalPapers: b.totalPapers, topic: b.topic),
-    );

@@ -289,8 +289,8 @@ export function OrcidImportDialog({
                       </Badge>
                     )}
                   </div>
-                  <p className="line-clamp-3 rounded-lg bg-muted/30 p-2.5 text-xs leading-5 text-foreground/90">
-                    {preview.biography.value}
+                  <p className="rounded-lg bg-muted/30 p-2.5 text-xs leading-5 text-foreground/90">
+                    <span className="line-clamp-3">{preview.biography.value}</span>
                   </p>
                   <div className="flex flex-wrap gap-3 text-xs">
                     <label className="inline-flex items-center gap-1.5">

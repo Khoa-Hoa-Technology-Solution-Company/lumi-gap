@@ -222,9 +222,8 @@ export function MainLayout() {
           <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center justify-between gap-3 px-4 text-center text-xs text-muted-foreground sm:px-7 md:flex-row md:text-left">
             <p className="max-w-full break-words">&copy; {new Date().getFullYear()} {t("Tori Team. All rights reserved.")}</p>
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 md:justify-end">
-              <Link to="#" className="transition-colors hover:text-foreground">{t("Privacy Policy")}</Link>
-              <Link to="#" className="transition-colors hover:text-foreground">{t("Terms of Service")}</Link>
-              <Link to="#" className="transition-colors hover:text-foreground">{t("Contact Support")}</Link>
+              {/* Only pages that exist: there is no privacy, terms or support page yet. */}
+              <Link to="/docs" className="transition-colors hover:text-foreground">{t("Docs")}</Link>
             </div>
           </div>
         </footer> : null}

@@ -550,7 +550,9 @@ const Map<String, String> viTranslations = {
   'No discussions in this community match this topic yet.':
       'Chưa có thảo luận nào trong cộng đồng thuộc chủ đề này.',
   'No discussions match these filters.': 'Không có thảo luận nào khớp bộ lọc.',
-  'No discussions yet in this community.': 'Chưa có thảo luận nào ở đây.',
+  'No active categories are available. Please try again later.': 'Chưa có chuyên mục đang hoạt động. Vui lòng thử lại sau.',
+  'No discussions yet in this community.': 'Chưa có thảo luận trong cộng đồng này.',
+  'No discussions yet.': 'Chưa có thảo luận nào.',
   'No due date': 'Không có hạn',
   'No followed discussions yet.': 'Bạn chưa theo dõi thảo luận nào.',
   'No history saved yet.': 'Chưa có lịch sử nào được lưu.',
@@ -1215,7 +1217,6 @@ const Map<String, String> viTranslations = {
   'Your verification request has been recorded. LumiGap will notify you of a result or a request for additional information.':
       'Yêu cầu xác minh của bạn đã được ghi nhận. LumiGap sẽ báo cho bạn kết quả hoặc yêu cầu bổ sung thông tin.',
   'as': 'với vai trò',
-  'citations': 'trích dẫn',
   'e.g. LLM in education...': 'ví dụ: LLM trong giáo dục...',
   'e.g. Nature, IEEE': 'ví dụ: Nature, IEEE',
   'https://…': 'https://…',

@@ -69,4 +69,10 @@ describe("Community area shell", () => {
       expect(footer(path), path).not.toContain("--lumi-surface");
     }
   });
+
+  it("links the footer only to pages that exist", () => {
+    const footer = render("/trends").match(/<footer[\s\S]*<\/footer>/)?.[0] ?? "";
+    expect(footer).toContain('href="/docs"');
+    expect(footer).not.toMatch(/href="#"/);
+  });
 });

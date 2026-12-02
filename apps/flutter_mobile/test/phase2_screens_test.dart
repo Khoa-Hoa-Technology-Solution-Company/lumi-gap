@@ -22,6 +22,7 @@ import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_mobile/features/projects/presentation/create_project_sheet.dart';
 import 'package:flutter_mobile/features/projects/presentation/projects_screen.dart';
 import 'package:flutter_mobile/features/reports/data/reports_api.dart';
+import 'package:flutter_mobile/features/trends/data/trends_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -386,12 +387,13 @@ void main() {
       expect(find.text('Project a'), findsOneWidget);
     });
 
-    testWidgets('no projects: explains and offers to create one',
+    testWidgets('no projects: explains, with one create action (the floating button)',
         (tester) async {
       await _pumpProjects(tester);
       expect(find.byType(LumiEmptyState), findsOneWidget);
       expect(find.byType(SegmentedButton<ProjectFilter>), findsNothing);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create project'));
+      expect(find.text('Create project'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FloatingActionButton, 'Create project'));
       await tester.pumpAndSettle();
       expect(find.text('Project title'), findsOneWidget);
     });
@@ -417,7 +419,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Project a'), findsNothing);
       expect(find.text('You have not joined a project yet.'), findsOneWidget);
-      // Nothing to create from the "joined" list.
+      // The empty state never adds a second create button.
       expect(find.widgetWithText(FilledButton, 'Create project'), findsNothing);
 
       await tester.tap(find.text('Mine'));
@@ -715,6 +717,11 @@ void main() {
             bookmarksApiProvider.overrideWithValue(bookmarks),
             homeOverviewProvider
                 .overrideWith((ref) async => HomeOverview.fromJson(overview)),
+            trendsOverviewProvider.overrideWith(
+              (ref, p) async => TrendsOverview.fromJson(
+                (overview['trends'] as Map<String, dynamic>?) ?? const {},
+              ),
+            ),
             homeResearchProvider.overrideWith(
               (ref) async => HomeResearchOverview.fromJson({
                 'currentUser': {'id': 'u1', 'name': 'Minh Nguyen'},

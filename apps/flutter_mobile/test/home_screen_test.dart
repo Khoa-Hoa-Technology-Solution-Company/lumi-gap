@@ -14,6 +14,8 @@ import 'package:flutter_mobile/features/home/data/home_models.dart';
 import 'package:flutter_mobile/features/home/presentation/home_screen.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/trends/components/trend_verdict.dart';
+import 'package:flutter_mobile/features/trends/data/trends_api.dart';
+import 'package:flutter_mobile/features/trends/presentation/trends_screen.dart' show trendsDefaultParams;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -107,6 +109,10 @@ Map<String, dynamic> _research({
       },
 };
 
+/// The Trends answer Home reads: the `trends` part of the fixture.
+TrendsOverview _trendsOf(Map<String, dynamic> json) =>
+    TrendsOverview.fromJson(json['trends'] as Map<String, dynamic>);
+
 Map<String, dynamic> _overview({
   List<Object?>? topics,
   List<Object?>? papers,
@@ -147,13 +153,13 @@ Map<String, dynamic> _overview({
 
 class _Harness {
   _Harness({
-    Future<HomeOverview> Function()? overview,
+    Future<TrendsOverview> Function()? overview,
     Future<HomeResearchOverview> Function()? research,
-  }) : overview = overview ?? (() async => HomeOverview.fromJson(_overview())),
+  }) : overview = overview ?? (() async => _trendsOf(_overview())),
        research =
            research ?? (() async => HomeResearchOverview.fromJson(_research()));
 
-  final Future<HomeOverview> Function() overview;
+  final Future<TrendsOverview> Function() overview;
   final Future<HomeResearchOverview> Function() research;
   int overviewCalls = 0;
   int researchCalls = 0;
@@ -225,7 +231,9 @@ Future<void> _pump(
         bookmarkStatusProvider.overrideWith(
           (ref, target) async => const BookmarkStatus(bookmarked: false),
         ),
-        homeOverviewProvider.overrideWith((ref) {
+        // Home's trending topics are the Trends request in its default scope.
+        trendsOverviewProvider.overrideWith((ref, params) {
+          expect(params, trendsDefaultParams);
           h.overviewCalls++;
           return h.overview();
         }),
@@ -343,7 +351,7 @@ void main() {
         tester,
       ) async {
         final h = _Harness(
-          overview: () async => HomeOverview.fromJson(
+          overview: () async => _trendsOf(
             _overview(
               topics: [
                 // Growth contradicts the verdict on purpose: only the verdict counts.
@@ -401,7 +409,7 @@ void main() {
       tester,
     ) async {
       final h = _Harness(
-        overview: () async => HomeOverview.fromJson(
+        overview: () async => _trendsOf(
           _overview(
             topics: [
               topic('Chủ đề E', {'verdict': 'saturated'}, growth: -80),
@@ -450,7 +458,7 @@ void main() {
       // Rising topics are sorted first, so a lead that is not rising means
       // none is.
       final h = _Harness(
-        overview: () async => HomeOverview.fromJson(
+        overview: () async => _trendsOf(
           _overview(
             topics: [
               topic('Chủ đề G', {'verdict': 'declining'}),
@@ -471,7 +479,7 @@ void main() {
       'when no topic has a verdict the section says so once, no row label',
       (tester) async {
         final h = _Harness(
-          overview: () async => HomeOverview.fromJson(
+          overview: () async => _trendsOf(
             _overview(
               topics: [
                 // No classification at all, and an explicit "insufficient".
@@ -505,7 +513,7 @@ void main() {
       'one topic with a verdict brings the row labels back, caption gone',
       (tester) async {
         final h = _Harness(
-          overview: () async => HomeOverview.fromJson(
+          overview: () async => _trendsOf(
             _overview(
               topics: [
                 topic('Chủ đề E', null),
@@ -622,7 +630,7 @@ void main() {
     tester,
   ) async {
     final research = Completer<HomeResearchOverview>();
-    final overview = Completer<HomeOverview>();
+    final overview = Completer<TrendsOverview>();
     final h = _Harness(
       overview: () => overview.future,
       research: () => research.future,
@@ -639,7 +647,7 @@ void main() {
     expect(find.text('Việc cần làm'), findsNothing);
 
     research.complete(HomeResearchOverview.fromJson(_research()));
-    overview.complete(HomeOverview.fromJson(_overview()));
+    overview.complete(_trendsOf(_overview()));
     await tester.pumpAndSettle();
     expect(find.text('Sàng lọc bài báo đang chờ'), findsOneWidget);
   });
@@ -647,7 +655,7 @@ void main() {
   testWidgets('empty sections explain themselves', (tester) async {
     final h = _Harness(
       overview: () async =>
-          HomeOverview.fromJson(_overview(topics: [], papers: [])),
+          _trendsOf(_overview(topics: [], papers: [])),
       research: () async => HomeResearchOverview.fromJson(
         _research(
           workspace: {
@@ -853,7 +861,7 @@ void main() {
         'classification': {'verdict': verdict, 'relativeChangePct': pct},
       };
       final h = _Harness(
-        overview: () async => HomeOverview.fromJson(
+        overview: () async => _trendsOf(
           _overview(
             topics: [
               t('Chủ đề ổn định', 'stable', 0.4, 900),

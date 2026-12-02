@@ -124,7 +124,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             child: RefreshIndicator(
               onRefresh: _refresh,
               child: shown.isEmpty && !hasInvitations
-                  ? _EmptyProjects(filter: filter, onCreate: _openCreateSheet)
+                  ? _EmptyProjects(filter: filter)
                   : ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
@@ -133,7 +133,6 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                         if (shown.isEmpty)
                           _EmptyProjects(
                             filter: filter,
-                            onCreate: _openCreateSheet,
                             inline: true,
                           )
                         else
@@ -193,38 +192,23 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 class _EmptyProjects extends StatelessWidget {
   const _EmptyProjects({
     required this.filter,
-    required this.onCreate,
     this.inline = false,
   });
 
   final ProjectFilter filter;
-  final VoidCallback onCreate;
 
   /// Under the invitations, inside their list: no page of its own.
   final bool inline;
 
   @override
   Widget build(BuildContext context) {
-    final (String message, bool canCreate) = switch (filter) {
-      ProjectFilter.all => (
-          context.t('No projects yet. Create one to group papers and work with your team.'),
-          true,
-        ),
-      ProjectFilter.mine => (
-          context.t('You have not created a project yet.'),
-          true,
-        ),
-      ProjectFilter.joined => (
-          context.t('You have not joined a project yet.'),
-          false,
-        ),
+    // No create button here: the screen's floating "Create project" button is the one create action.
+    final message = switch (filter) {
+      ProjectFilter.all => context.t('No projects yet. Create one to group papers and work with your team.'),
+      ProjectFilter.mine => context.t('You have not created a project yet.'),
+      ProjectFilter.joined => context.t('You have not joined a project yet.'),
     };
-    final empty = LumiEmptyState(
-      icon: LucideIcons.folderOpen,
-      message: message,
-      actionLabel: canCreate ? context.t('Create project') : null,
-      onAction: canCreate ? onCreate : null,
-    );
+    final empty = LumiEmptyState(icon: LucideIcons.folderOpen, message: message);
     if (inline) return empty;
     // Scrollable so pull-to-refresh works on an empty list too.
     return LayoutBuilder(
