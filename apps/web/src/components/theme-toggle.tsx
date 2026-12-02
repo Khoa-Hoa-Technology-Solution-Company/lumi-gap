@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { prefersReducedMotion } from "@/utils/motion";
 import { isViewTransitionActive, supportsViewTransitions } from "@/utils/view-transition";
 
-type StartViewTransition = (update: () => void) => { ready: Promise<void> };
+type StartViewTransition = (update: () => void) => { ready: Promise<void>; finished: Promise<void> };
 
 /**
  * Light/dark switch. Where the browser supports View Transitions the new theme
@@ -37,14 +37,17 @@ export function ThemeToggle() {
     const root = document.documentElement;
     root.setAttribute("data-theme-transition", "");
     const transition = (document as Document & { startViewTransition: StartViewTransition }).startViewTransition(apply);
+    // Keep the attribute until the whole transition is torn down: removed earlier, the
+    // browser's default cross-fade would run on the still-present snapshots and flash.
+    void transition.finished.catch(() => undefined).finally(() => root.removeAttribute("data-theme-transition"));
     void transition.ready
       .then(() => {
         root.animate(
           { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
           { duration: 560, easing: "cubic-bezier(0.32, 0.72, 0, 1)", pseudoElement: "::view-transition-new(root)" },
-        ).finished.finally(() => root.removeAttribute("data-theme-transition"));
+        );
       })
-      .catch(() => root.removeAttribute("data-theme-transition"));
+      .catch(() => undefined);
   };
 
   return (
