@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, MessageSquare } from "lucide-react";
+import { ArrowDown, MessageSquare, Sparkles } from "lucide-react";
 import type { ScreeningRoundView, WorkspacePerson } from "@trend/shared-types";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
@@ -94,9 +94,22 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
     if (saved) setDraft("");
     textareaRef.current?.focus();
   };
+  const starterPrompts = [
+    "Đối chiếu tiêu chí chọn/loại với phần tóm tắt của bài báo.",
+    "Cần làm rõ phương pháp nghiên cứu trước khi cập nhật phiếu.",
+    "Đề xuất kiểm tra thêm toàn văn để thống nhất kết luận.",
+  ];
+  const applyStarter = (text: string) => {
+    setDraft(text);
+    if (command.isError) command.reset();
+    textareaRef.current?.focus();
+  };
   return <div className="screening-discussion project-chat-surface">
     <div className="screening-discussion-context">
-      <h4>{round.consensus ? `${query.data?.pages[0]?.total ?? 0} tin nhắn` : `Trao đổi (${query.data?.pages[0]?.total ?? 0})`}</h4>
+      <div className="screening-discussion-title">
+        <MessageSquare size={14} aria-hidden="true" />
+        <h4>{round.consensus ? `${query.data?.pages[0]?.total ?? 0} tin nhắn` : `Trao đổi (${query.data?.pages[0]?.total ?? 0})`}</h4>
+      </div>
       <span role="status" className="screening-discussion-connection" data-live={live && !query.isError && !round.finalDecision}>
         <i aria-hidden="true" />{query.isError ? "Chưa cập nhật được" : round.finalDecision ? "Đã lưu trao đổi" : live ? "Trực tiếp" : "Cập nhật tự động"}
       </span>
@@ -111,20 +124,35 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
           }}>{query.isFetchingNextPage ? "Đang tải..." : "Xem tin nhắn trước"}</Button>}
           {query.isLoading ? <div className="space-y-4 py-5" role="status" aria-label="Đang tải trao đổi"><Skeleton className="h-12 w-3/4" /><Skeleton className="ml-auto h-12 w-2/3" /></div> :
             query.isError && !query.data ? <ScreeningError error={query.error} retry={() => void query.refetch()} /> : messages.length === 0 ?
-              <div className="project-chat-empty"><MessageSquare size={24} aria-hidden="true" /><h4>Chưa có trao đổi</h4><p>Đối chiếu tiêu chí hoặc chia sẻ đoạn nguồn giúp làm rõ đánh giá của bạn.</p></div> :
+              <div className="project-chat-empty">
+                <span className="screening-chat-empty-badge" aria-hidden="true"><MessageSquare size={18} /></span>
+                <h4>Chưa có trao đổi</h4>
+                <p>Đối chiếu tiêu chí hoặc chia sẻ đoạn nguồn giúp làm rõ đánh giá của bạn.</p>
+                {canCompose && (
+                  <div className="screening-chat-starters" role="group" aria-label="Gợi ý mở đầu trao đổi">
+                    {starterPrompts.map(prompt => (
+                      <button key={prompt} type="button" onClick={() => applyStarter(prompt)}>
+                        <Sparkles size={13} aria-hidden="true" />
+                        <span>{prompt}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div> :
               messages.map((item, index) => {
                 const own = item.actorId === actorId;
                 const name = item.actorName ?? people.find(p => p.id === item.actorId)?.name ?? round.assignments.find(a => a.reviewerId === item.actorId)?.name ?? "Thành viên";
                 const date = new Date(item.createdAt);
                 const previous = messages[index - 1];
                 const newDay = !previous || date.toDateString() !== new Date(previous.createdAt).toDateString();
+                const grouped = Boolean(!newDay && previous && previous.actorId === item.actorId && date.getTime() - new Date(previous.createdAt).getTime() < 5 * 60_000);
                 return <div key={item.id} data-message-id={item.id}>
                   {newDay && <div className="project-chat-date"><time dateTime={item.createdAt}>{date.toLocaleDateString("vi-VN", { day: "numeric", month: "short", year: "numeric" })}</time></div>}
-                  <ProjectChatMessage showOwnAvatar={Boolean(round.consensus)} own={own} author={`${name}${own ? " (Bạn)" : ""}`} createdAt={item.createdAt} locale="vi-VN" content={typeof item.details?.comment === "string" ? item.details.comment : "Nội dung đang được ẩn theo quy tắc đánh giá độc lập."} />
+                  <ProjectChatMessage showOwnAvatar={false} grouped={grouped} own={own} author={`${name}${own ? " (Bạn)" : ""}`} createdAt={item.createdAt} locale="vi-VN" content={typeof item.details?.comment === "string" ? item.details.comment : "Nội dung đang được ẩn theo quy tắc đánh giá độc lập."} />
                 </div>;
               })}
         </div>
-        {!atBottom && <button type="button" className="project-chat-jump" onClick={jumpToLatest}><ArrowDown size={15} aria-hidden="true" />{hasNewMessages ? "Có tin nhắn mới" : "Về tin mới nhất"}</button>}
+        {!atBottom && <div className="project-chat-jump-bar"><button type="button" className="project-chat-jump" onClick={jumpToLatest}><ArrowDown size={14} aria-hidden="true" />{hasNewMessages ? "Có tin nhắn mới" : "Về tin mới nhất"}</button></div>}
       </div>
       {query.isError && query.data && <ScreeningError error={query.error} retry={() => void query.refetch()} />}
       <ScreeningError error={command.error} />

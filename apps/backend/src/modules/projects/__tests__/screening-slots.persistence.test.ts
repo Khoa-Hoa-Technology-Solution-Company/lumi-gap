@@ -47,6 +47,39 @@ describe.skipIf(!enabled).sequential("two-slot screening integrity on PostgreSQL
     expect((await service.config(p.id, owner)).settings).toMatchObject({ requiredReviewers: 2, reviewMode: "INDEPENDENT", version: 0 });
     expect(await db.screeningSettings.count({ where: { projectId: p.id } })).toBe(0);
   });
+  it("upgrades an empty single-reviewer round for exactly two members, preserves history and lets each member claim one slot", async () => {
+    const project = await createProjectFixture({ data: { title: "Two-person workflow upgrade", ownerId: owner, status: "ACTIVE" } });
+    await db.projectMember.create({ data: { projectId: project.id, userId: a } });
+    const policy = { consensusPolicy: "UNANIMOUS" as const, aiAssisted: false, inclusionCriteria: ["Relevant research population"], exclusionCriteria: [], researchQuestions: [], stages: ["TITLE_ABSTRACT" as const] };
+    await service.configure(project.id, owner, { ...policy, reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false, expectedVersion: 0, ...key() });
+    const addPaper = async (title: string) => {
+      const paper = await db.paper.create({ data: { title, publicationYear: 2026, primaryProvider: "user", dataStatus: "active" } });
+      await db.projectPaper.create({ data: { projectId: project.id, paperId: paper.id, addedById: owner } });
+      return paper;
+    };
+    const historicalPaper = await addPaper("Previously reviewed individual source");
+    const historicalRound = await service.begin(project.id, owner, historicalPaper.id, { confirmRescreen: false, ...key() });
+    await service.submit(project.id, owner, historicalRound.roundId!, { expectedRevision: 1, decision: "INCLUDE", exclusionReason: "", comment: "Preserve this previous individual assessment", confirmed: true, ...key() });
+    const historical = await db.screeningRound.findUniqueOrThrow({ where: { id: historicalRound.roundId! } });
+    const originalReviews = await db.screeningReview.findMany({ where: { projectId: project.id } });
+    const targetPaper = await addPaper("Source awaiting two independent reviewers");
+    const emptyRound = await service.begin(project.id, owner, targetPaper.id, { confirmRescreen: false, ...key() });
+    expect((await service.detail(project.id, owner, emptyRound.roundId!)).settings.requiredReviewers).toBe(1);
+    await service.configure(project.id, owner, { ...policy, reviewMode: "INDEPENDENT", requiredReviewers: 2, blindReview: true, screeningMode: "SINGLE_STAGE", expectedVersion: 1, ...key() });
+    const upgraded = await service.start(project.id, owner, { paperIds: [targetPaper.id], phase: "TITLE_ABSTRACT", confirmRescreen: true, ...key() });
+    const roundId = upgraded.roundIds[0]!;
+    expect(await service.detail(project.id, owner, roundId)).toMatchObject({ assigned: 0, completed: 0, canClaim: true, settings: { reviewMode: "INDEPENDENT", requiredReviewers: 2 } });
+    await service.claim(project.id, owner, roundId, key());
+    expect(await service.detail(project.id, a, roundId)).toMatchObject({ assigned: 1, completed: 0, canClaim: true });
+    await service.claim(project.id, a, roundId, key());
+    expect(await service.detail(project.id, a, roundId)).toMatchObject({ assigned: 2, completed: 0, canClaim: false, finalDecision: null });
+    expect(await db.screeningAssignment.count({ where: { roundId, active: true } })).toBe(2);
+    expect(await db.screeningRound.findUniqueOrThrow({ where: { id: emptyRound.roundId! } })).toMatchObject({ active: false, settings: { reviewMode: "SIMPLE", requiredReviewers: 1 } });
+    expect(await db.screeningRound.findUniqueOrThrow({ where: { id: historical.id } })).toEqual(historical);
+    expect(await db.screeningReview.findMany({ where: { projectId: project.id } })).toEqual(originalReviews);
+    expect(await db.screeningAudit.count({ where: { roundId, type: "ROUND_REPLACED_MISCONFIGURED" } })).toBe(1);
+  });
+
   it("starts with two free slots, claims are not submissions, and a full paper stays in Library", async () => {
     const f = await fixture();
     await db.paper.update({ where: { id: f.paperId }, data: { publicationYear: 0 } });

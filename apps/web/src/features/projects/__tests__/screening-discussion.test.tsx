@@ -188,3 +188,13 @@ it("falls back to polling after stream failure", async () => {
   expect(discussionHeading()).toBe("Trao đổi (4)");
   expect(view().textContent).toContain("Cập nhật tự động");
 });
+
+it("prefills the composer from a starter prompt in empty state without auto-sending", async () => {
+  messages = [];
+  await render();
+  const starter = view().querySelector<HTMLButtonElement>(".screening-chat-starters button");
+  expect(starter).not.toBeNull();
+  await act(async () => starter!.click());
+  expect(view().querySelector("textarea")!.value).toBe(starter!.textContent);
+  expect(api.action).not.toHaveBeenCalled();
+});

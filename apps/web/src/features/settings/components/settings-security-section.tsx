@@ -24,7 +24,7 @@ import {
 } from "./settings-primitives";
 
 export function SettingsSecuritySection({ user }: { user: User }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const navigate = useNavigate();
   const changePassword = useChangePassword();
   const logout = useLogout();
@@ -149,12 +149,14 @@ export function SettingsSecuritySection({ user }: { user: User }) {
             <Badge
               variant="outline"
               className={
-                user.emailVerifiedAt
+                user.emailVerifiedAt && !user.requiresEmailReverification
                   ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                   : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300"
               }
             >
-              {t(user.emailVerifiedAt ? "settings.security.emailVerified" : "settings.security.emailUnverified")}
+              {user.requiresEmailReverification
+                ? (language === "vi" ? "Cần xác nhận lại" : "Confirmation required")
+                : t(user.emailVerifiedAt ? "settings.security.emailVerified" : "settings.security.emailUnverified")}
             </Badge>
           }
         />

@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import { getPrisma } from "../../../infrastructure/database/prisma.js";
 import { academicProfileService as profiles } from "../academic-profile.service.js";
 import { assessLecturerApproval } from "../lecturer-approval.policy.js";
+import { buildLecturerVerificationMail } from "../lecturer-verification-delivery.service.js";
 import { VerificationRequestSchema } from "../dto/academic-profile.schema.js";
 import { verificationEvidenceStorage } from "../verification-evidence-storage.service.js";
 import { recordMailboxOwnership } from "../../identity/email-ownership.service.js";
@@ -242,9 +243,21 @@ describe.skipIf(!enabled).sequential("admin lecturer verification gate & cross-m
     orcidLink.assessment.linkageReference = "https://orcid.org/0000-0002-1825-0097";
     await expect(profiles.decideVerification(request.id, orcidLink, adminId)).rejects.toMatchObject({ statusCode: 400 });
 
-    // Unchecked or INVALID source cannot support approval
+    // Unchecked, INCONCLUSIVE, or INVALID source blocks approval even if another source is VALID
+    const inconclusiveDoc = fullValidApproval(request);
+    inconclusiveDoc.evidenceChecks = inconclusiveDoc.evidenceChecks.map((c, idx) =>
+      idx === 0 ? { ...c, status: "INCONCLUSIVE" as const } : c,
+    );
+    const inconclusivePolicy = await assessLecturerApproval(db, request.id, inconclusiveDoc, adminId);
+    expect(inconclusivePolicy.eligible).toBe(false);
+    expect(inconclusivePolicy.blockers).toEqual(expect.arrayContaining([expect.objectContaining({ code: "INCONCLUSIVE_EVIDENCE_PRESENT" })]));
+    await expect(profiles.decideVerification(request.id, inconclusiveDoc, adminId)).rejects.toMatchObject({ statusCode: 400 });
+
     const invalidDoc = fullValidApproval(request);
     invalidDoc.evidenceChecks = invalidDoc.evidenceChecks.map(c => ({ ...c, status: "INVALID" as const }));
+    const invalidPolicy = await assessLecturerApproval(db, request.id, invalidDoc, adminId);
+    expect(invalidPolicy.eligible).toBe(false);
+    expect(invalidPolicy.blockers).toEqual(expect.arrayContaining([expect.objectContaining({ code: "INVALID_EVIDENCE_PRESENT" })]));
     await expect(profiles.decideVerification(request.id, invalidDoc, adminId)).rejects.toMatchObject({ statusCode: 400 });
 
     // Expired/removed document -> EVIDENCE_AVAILABLE fails and blocks approval
@@ -293,14 +306,26 @@ describe.skipIf(!enabled).sequential("admin lecturer verification gate & cross-m
     expect(stdPolicy.eligible).toBe(true);
     expect(stdPolicy.technicalChecks.find(c => c.code === "INSTITUTION_MAILBOX_VERIFIED")?.passed).toBe(true);
 
-    // More info without completing approval checklist -> creates NEEDS_MORE_INFORMATION
+    // More info without completing approval checklist -> creates NEEDS_MORE_INFORMATION, exposes sanitized reviewOutcome & evidence status to lecturer
+    const req1SourceId = req1.sources!.find(s => s.slot !== 0)!.id;
     await profiles.decideVerification(
       req1.id,
-      { decision: "more_info", expectedRevision: 1, reason: "Vui lòng bổ sung quyết định bổ nhiệm hiện hành." },
+      {
+        decision: "more_info",
+        expectedRevision: 1,
+        reason: "Vui lòng bổ sung quyết định bổ nhiệm hiện hành.",
+        note: "PRIVATE INTERNAL ADMIN NOTE",
+        evidenceChecks: [{ id: req1SourceId, status: "INVALID", note: "PRIVATE SOURCE NOTE" }],
+        reviewOutcome: { identityStatus: "MISMATCH", positionStatus: "UNCHECKED", officialSourceIds: [] },
+      },
       adminId,
     );
     const tracking1 = (await profiles.getVerificationStatus(user.id)).lecturer;
     expect(tracking1?.status).toBe("NEEDS_MORE_INFORMATION");
+    expect(tracking1?.selectedRequest?.reviewOutcome).toEqual({ identityStatus: "MISMATCH", positionStatus: "UNCHECKED" });
+    expect(tracking1?.selectedRequest?.evidence[0]?.reviewStatus).toBe("INVALID");
+    expect(JSON.stringify(tracking1)).not.toContain("PRIVATE INTERNAL ADMIN NOTE");
+    expect(JSON.stringify(tracking1)).not.toContain("PRIVATE SOURCE NOTE");
 
     // Resubmit -> creates revision 2
     await profiles.requestVerification(
@@ -326,6 +351,21 @@ describe.skipIf(!enabled).sequential("admin lecturer verification gate & cross-m
     await db.user.update({ where: { id: user.id }, data: { fullName: "Tên đã bị đổi giữa chừng" } });
     await expect(profiles.decideVerification(req2.id, fullValidApproval(req2), adminId)).rejects.toMatchObject({ statusCode: 409 });
     await db.user.update({ where: { id: user.id }, data: { fullName: originalName } });
+
+    // Concurrent Admin review lock: Admin 1 claims -> Admin 2 sees read-only lock & cannot decide until explicit takeover
+    const claim1 = await profiles.claimVerificationReview(req2.id, adminId, false);
+    expect(claim1.acquired).toBe(true);
+    expect(claim1.claim?.isSelf).toBe(true);
+    const claim2Blocked = await profiles.claimVerificationReview(req2.id, admin2Id, false);
+    expect(claim2Blocked.acquired).toBe(false);
+    expect(claim2Blocked.claim?.isSelf).toBe(false);
+    await expect(
+      profiles.decideVerification(req2.id, { decision: "reject", expectedRevision: 2, reason: "Không thể duyệt khi admin khác đang giữ khóa." }, admin2Id),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    const takeover = await profiles.claimVerificationReview(req2.id, admin2Id, true);
+    expect(takeover.acquired).toBe(true);
+    expect(takeover.claim?.isSelf).toBe(true);
+    await profiles.releaseVerificationReview(req2.id, admin2Id);
 
     // Concurrent decisions -> exactly ONE succeeds
     const concurrent = await Promise.allSettled([
@@ -359,11 +399,29 @@ describe.skipIf(!enabled).sequential("admin lecturer verification gate & cross-m
     const before = await mentorshipDiscoveryService.mentors(null, studentOwner, { page: 1, pageSize: 20, availability: "all", q: lecturer.fullName });
     expect(before.items.some(m => m._id === lecturer.id)).toBe(false);
 
-    // 2. Approve: verified, but mentoring MUST NOT auto-enable!
-    await profiles.decideVerification(request.id, fullValidApproval(request), adminId);
+    // 2. Approve with an optional applicantMessage: verified, message persisted for tracking & email, mentoring MUST NOT auto-enable!
+    const approvalMessage = "Chào mừng thầy/cô tham gia LumiGap. Vui lòng bật nhận hướng dẫn trong Cài đặt khi sẵn sàng.";
+    await profiles.decideVerification(request.id, { ...fullValidApproval(request), applicantMessage: approvalMessage }, adminId);
     const verifiedProfile = await profiles.getMine(lecturer.id);
     expect(verifiedProfile.verificationStatuses.position).toBe("VERIFIED");
     expect(verifiedProfile.supportAvailability.enabled).toBe(false);
+    const trackingApproved = (await profiles.getVerificationStatus(lecturer.id)).lecturer;
+    expect(trackingApproved?.selectedRequest?.applicantMessage).toBe(approvalMessage);
+    const approvedNotif = await db.notification.findFirstOrThrow({
+      where: { userId: lecturer.id, type: "LECTURER_VERIFICATION_APPROVED" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(approvedNotif.message).toContain(approvalMessage);
+    const approvedMail = buildLecturerVerificationMail(
+      "LECTURER_VERIFICATION_APPROVED",
+      request.id,
+      lecturer.fullName,
+      "vi",
+      "https://lumigap.test",
+      { institutionName: "Đại học Kiểm định Gate", position: "Giảng viên", applicantMessage: approvalMessage },
+    );
+    expect(approvedMail.text).toContain(approvalMessage);
+    expect(approvedMail.html).toContain(approvalMessage);
     const afterApproveBeforeEnable = await mentorshipDiscoveryService.mentors(null, studentOwner, { page: 1, pageSize: 20, availability: "accepting", q: lecturer.fullName });
     expect(afterApproveBeforeEnable.items.some(m => m._id === lecturer.id)).toBe(false);
 

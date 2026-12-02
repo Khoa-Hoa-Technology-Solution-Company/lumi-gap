@@ -700,18 +700,19 @@ export const authService = {
     if (!user || !user.isActive || user.accountStatus !== "ACTIVE") throw AppError.unauthorized();
     const prisma = getPrisma();
     const normalized = normalizeEmail(user.email);
-    const [latestToken, rateStatus] = await Promise.all([
+    const [latestToken, rateStatus, mailboxPolicy] = await Promise.all([
       prisma.emailVerificationToken.findFirst({
         where: { userId: user.id, purpose: "PRIMARY_EMAIL_VERIFICATION" },
         orderBy: { createdAt: "desc" },
         select: { deliveryState: true },
       }),
       emailVerificationRateLimitService.inspect(normalized, user.id),
+      mailboxPolicyForUser(user.id),
     ]);
 
     return {
       email: user.email,
-      emailVerified: Boolean(user.emailVerifiedAt),
+      emailVerified: Boolean(user.emailVerifiedAt) && !mailboxPolicy.requiresReverification,
       emailVerifiedAt: user.emailVerifiedAt?.toISOString(),
       deliveryState: (latestToken?.deliveryState as EmailVerificationState["deliveryState"]) ?? "NONE",
       cooldownSecondsRemaining: rateStatus.retryAfterSeconds,

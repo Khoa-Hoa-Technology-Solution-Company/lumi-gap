@@ -65,7 +65,10 @@ export async function assessLecturerApproval(db: Prisma.TransactionClient, reque
   const checks = input.evidenceChecks ?? [];
   if (new Set(checks.map(c => c.id)).size !== checks.length || checks.some(c => !request.sources.some(s => s.id === c.id))) pushBlocker("EVIDENCE_SCOPE_MISMATCH");
   for (const source of nonEmailSources) {
-    if (!checks.some(c => c.id === source.id && c.status !== "UNCHECKED")) pushBlocker("SOURCE_REVIEW_REQUIRED", source.id);
+    const check = checks.find(c => c.id === source.id);
+    if (!check || check.status === "UNCHECKED") pushBlocker("SOURCE_REVIEW_REQUIRED", source.id);
+    else if (check.status === "INVALID") pushBlocker("INVALID_EVIDENCE_PRESENT", source.id);
+    else if (check.status === "INCONCLUSIVE") pushBlocker("INCONCLUSIVE_EVIDENCE_PRESENT", source.id);
   }
   const checklist = input.checklist;
   if (checklist) {

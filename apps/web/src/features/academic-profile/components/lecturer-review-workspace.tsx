@@ -3,29 +3,29 @@ import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   AlertTriangle,
-  Building2,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   ExternalLink,
   FileImage,
   FileText,
   Globe,
+  HelpCircle,
   History,
   Link2,
   Loader2,
+  Lock,
   Mail,
-  MinusCircle,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
+  User,
   XCircle,
 } from "lucide-react";
 import type {
   AcademicVerificationDecision,
   AcademicVerificationSource,
   AdminAcademicVerificationItem,
+  AdminVerificationReviewClaim,
   LecturerApprovalAssessment,
   LecturerReviewChecklist,
 } from "@trend/shared-types";
@@ -38,10 +38,12 @@ import {
   useDecideAcademicVerification,
   useRevokeAcademicVerification,
 } from "../hooks/use-academic-profile";
+import { LecturerApproveDialog, LecturerFeedbackDialog } from "./lecturer-review-dialogs";
 
 const PdfPreview = lazy(() => import("./private-evidence-pdf-preview"));
 
 type TriState = "unchecked" | "pass" | "fail";
+type SourceJudgment = "unchecked" | "official" | "inconclusive" | "invalid";
 
 interface PreviewEntry {
   blob: Blob;
@@ -52,31 +54,40 @@ interface PreviewEntry {
 const inputBase =
   "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
 
+/** Blockers that are ONLY resolved inside the Gate 2 Approve dialog. */
+const GATE_2_BLOCKER_CODES = new Set([
+  "RATIONALE_REQUIRED",
+  "INDEPENDENT_LINKAGE_REFERENCE_REQUIRED",
+  "EXISTING_LINKAGE_EVIDENCE_REQUIRED",
+]);
+
 const POLICY_LABELS: Record<string, [string, string]> = {
-  PENDING_CURRENT_REVISION: ["Đúng phiên bản đang chờ duyệt", "Pending, current revision"],
-  DIFFERENT_REVIEWER: ["Người duyệt khác người nộp", "Reviewer differs from applicant"],
-  ACTIVE_VERIFIED_ACCOUNT: ["Tài khoản hoạt động & email đã xác minh", "Active account with verified email"],
-  ACTIVE_INSTITUTION: ["Đơn vị công tác đang hoạt động", "Institution is active"],
-  INSTITUTION_MAILBOX_VERIFIED: ["Email tổ chức & tên miền hợp lệ", "Verified institutional email & domain"],
-  CLAIM_UNCHANGED: ["Hồ sơ khai báo chưa thay đổi", "Submitted claim is unchanged"],
-  SUPPORTED_REQUEST: ["Hồ sơ có dữ liệu & phương thức hợp lệ", "Supported verification method"],
-  EVIDENCE_AVAILABLE: ["Minh chứng còn khả dụng", "Submitted evidence is available"],
-  ASSESSMENT_REQUIRED: ["Hoàn thành xác minh và căn cứ phê duyệt", "Complete verification assessment"],
-  INSTITUTION_EVIDENCE_REQUIRED: ["Chọn ít nhất 1 nguồn chính thức đã đối chiếu", "Select at least one official source"],
-  INSTITUTION_SOURCE_UNCONFIRMED: ["Xác nhận nguồn minh chứng chính thức đạt yêu cầu", "Confirm official evidence source passes"],
-  RELIABLE_INSTITUTION_SOURCE_REQUIRED: ["Nguồn đã chọn cần được đánh giá Hợp lệ", "Selected source must be assessed as Valid"],
-  SOURCE_REVIEW_REQUIRED: ["Đánh giá từng nguồn minh chứng đã nộp", "Assess every submitted evidence source"],
-  SOURCE_UNAVAILABLE: ["Minh chứng không còn khả dụng để đối chiếu", "Evidence is unavailable"],
-  INSTITUTION_DOMAIN_UNCONFIRMED: ["Xác nhận tên miền trang web thuộc đơn vị", "Confirm institution controls website domain"],
-  INSTITUTION_SOURCE_INVALID: ["Liên kết không thuộc nguồn đơn vị hợp lệ", "Source URL is not a valid institutional link"],
-  APPLICANT_LINK_NOT_ESTABLISHED: ["Chưa xác minh danh tính người nộp", "Applicant identity is not verified"],
-  CURRENT_LECTURER_CLAIM_UNSUPPORTED: ["Chưa xác nhận vị trí giảng viên hiện tại", "Current Lecturer position is not confirmed"],
-  MATERIAL_CONTRADICTION_UNRESOLVED: ["Còn mâu thuẫn thông tin chưa được giải quyết", "Unresolved material contradiction"],
-  RATIONALE_REQUIRED: ["Nhập giải thích ngắn dựa trên minh chứng", "Provide a short evidence-based rationale"],
+  PENDING_CURRENT_REVISION: ["Hồ sơ không còn ở phiên bản chờ duyệt hiện tại", "Request is no longer on the pending revision"],
+  DIFFERENT_REVIEWER: ["Người xét duyệt không thể tự duyệt hồ sơ của mình", "Reviewer cannot approve their own request"],
+  ACTIVE_VERIFIED_ACCOUNT: ["Tài khoản chưa hoạt động hoặc chưa xác minh email", "Account must be active with a verified email"],
+  ACTIVE_INSTITUTION: ["Đơn vị công tác hiện không hoạt động", "Selected institution is inactive"],
+  INSTITUTION_MAILBOX_VERIFIED: ["Email tổ chức không còn hợp lệ với đơn vị khai báo", "Institutional email is no longer valid"],
   INSTITUTION_MAILBOX_REQUIRED: ["Email tổ chức trong yêu cầu phải còn hiệu lực", "Institutional email must remain verified"],
-  INDEPENDENT_LINKAGE_REFERENCE_REQUIRED: ["Nhập URL hồ sơ chính thức hoặc email đơn vị đã đối chiếu", "Provide an independently checked official URL or institution email"],
+  CLAIM_UNCHANGED: ["Thông tin khai báo trên hồ sơ đã thay đổi, cần tải lại", "Applicant claim changed; refresh before deciding"],
+  SUPPORTED_REQUEST: ["Hồ sơ theo định dạng cũ, cần yêu cầu bổ sung minh chứng mới", "Legacy request format requires updated evidence"],
+  EVIDENCE_AVAILABLE: ["Minh chứng đính kèm không còn khả dụng", "Submitted evidence is no longer available"],
+  SOURCE_UNAVAILABLE: ["Minh chứng đã chọn không còn khả dụng", "Selected evidence is unavailable"],
+  EVIDENCE_SCOPE_MISMATCH: ["Danh sách minh chứng không khớp phiên bản hiện tại", "Evidence scope mismatch"],
+  INSTITUTION_SOURCE_INVALID: ["Liên kết nguồn không thuộc tên miền đơn vị hợp lệ", "Source URL is not a valid institutional link"],
+  INSTITUTION_DOMAIN_UNCONFIRMED: ["Cần đối chiếu và đánh giá lại nguồn chính thức đã chọn", "Recheck and assess the selected official source"],
+  SOURCE_REVIEW_REQUIRED: ["Chưa đánh giá hết tất cả minh chứng đã nộp", "Assess every submitted evidence source"],
+  INVALID_EVIDENCE_PRESENT: ["Có minh chứng không hợp lệ — không thể phê duyệt", "An evidence source is marked invalid — cannot approve"],
+  INCONCLUSIVE_EVIDENCE_PRESENT: ["Có minh chứng không đủ căn cứ — không thể phê duyệt", "An evidence source is marked insufficient — cannot approve"],
+  INSTITUTION_EVIDENCE_REQUIRED: ["Chưa có minh chứng đủ căn cứ", "No sufficient official evidence source"],
+  RELIABLE_INSTITUTION_SOURCE_REQUIRED: ["Chưa có minh chứng đủ căn cứ", "Selected source is not marked sufficient"],
+  INSTITUTION_SOURCE_UNCONFIRMED: ["Chưa có minh chứng đủ căn cứ", "Official evidence source not confirmed"],
+  APPLICANT_LINK_NOT_ESTABLISHED: ["Chưa xác nhận danh tính", "Applicant identity not confirmed"],
+  CURRENT_LECTURER_CLAIM_UNSUPPORTED: ["Chưa xác nhận vị trí giảng viên", "Lecturer position not confirmed"],
+  MATERIAL_CONTRADICTION_UNRESOLVED: ["Chưa hoàn tất đối chiếu mâu thuẫn", "Contradiction check not completed"],
+  RATIONALE_REQUIRED: ["Nhập giải thích ngắn dựa trên minh chứng", "Provide a short evidence-based rationale"],
+  INDEPENDENT_LINKAGE_REFERENCE_REQUIRED: ["Nhập URL hồ sơ chính thức hoặc email đơn vị đã đối chiếu", "Provide a valid official URL or institution contact email"],
   EXISTING_LINKAGE_EVIDENCE_REQUIRED: ["Chọn minh chứng đáng tin cậy đã lưu của tài khoản", "Select an existing trusted linkage record"],
-  EVIDENCE_SCOPE_MISMATCH: ["Minh chứng không khớp phiên bản hiện tại", "Evidence scope mismatch"],
+  ASSESSMENT_REQUIRED: ["Hoàn thành xác minh hồ sơ", "Complete verification assessment"],
 };
 
 function safeHostname(reference?: string): string | null {
@@ -86,6 +97,68 @@ function safeHostname(reference?: string): string | null {
   } catch {
     return null;
   }
+}
+
+type InvalidReasonPreset =
+  | ""
+  | "NOT_OFFICIAL_DOCUMENT"
+  | "INFO_MISMATCH"
+  | "UNREADABLE_OR_CROPPED"
+  | "EXPIRED_OR_TAMPERED"
+  | "INVALID_OR_UNREACHABLE_LINK"
+  | "OTHER";
+
+const INVALID_REASON_PRESETS: Array<{ value: Exclude<InvalidReasonPreset, "">; vi: string; en: string }> = [
+  {
+    value: "NOT_OFFICIAL_DOCUMENT",
+    vi: "Tài liệu không phải minh chứng chính thức (VD: CV cá nhân)",
+    en: "Not an official institutional document (e.g. personal CV)",
+  },
+  {
+    value: "INFO_MISMATCH",
+    vi: "Thông tin trên minh chứng không khớp người nộp / đơn vị",
+    en: "Details do not match the applicant or declared institution",
+  },
+  {
+    value: "UNREADABLE_OR_CROPPED",
+    vi: "Tài liệu mờ, bị cắt xén hoặc không đọc được",
+    en: "Document is blurry, cropped, or unreadable",
+  },
+  {
+    value: "EXPIRED_OR_TAMPERED",
+    vi: "Tài liệu hết hạn hoặc có dấu hiệu chỉnh sửa",
+    en: "Document is expired or shows signs of alteration",
+  },
+  {
+    value: "INVALID_OR_UNREACHABLE_LINK",
+    vi: "Liên kết không thuộc trang chính thức của đơn vị hoặc không truy cập được",
+    en: "Link is not an official institutional page or is unreachable",
+  },
+  {
+    value: "OTHER",
+    vi: "Lý do khác…",
+    en: "Other reason…",
+  },
+];
+
+function judgmentToStatus(judgment: SourceJudgment): AcademicVerificationSource["status"] {
+  switch (judgment) {
+    case "official":
+      return "VALID";
+    case "inconclusive":
+      return "INCONCLUSIVE";
+    case "invalid":
+      return "INVALID";
+    default:
+      return "UNCHECKED";
+  }
+}
+
+function initialJudgment(source: AcademicVerificationSource, _reliedIds: string[]): SourceJudgment {
+  if (source.status === "VALID") return "official";
+  if (source.status === "INCONCLUSIVE") return "inconclusive";
+  if (source.status === "INVALID") return "invalid";
+  return "unchecked";
 }
 
 export function LecturerReviewWorkspace({
@@ -101,14 +174,13 @@ export function LecturerReviewWorkspace({
   const isVi = language === "vi";
   const L = useCallback((vi: string, en: string) => (isVi ? vi : en), [isVi]);
   const policyText = useCallback(
-    (code: string) => POLICY_LABELS[code]?.[isVi ? 0 : 1] ?? L("Cần tải lại để kiểm tra điều kiện", "Refresh to verify condition"),
+    (code: string) => POLICY_LABELS[code]?.[isVi ? 0 : 1] ?? L("Cần kiểm tra lại điều kiện phê duyệt", "Verify approval condition"),
     [isVi, L],
   );
 
   const { request, profile } = item;
   const tabsId = useId();
   const isInstitutionalEmailMethod = request.verificationMethod === "INSTITUTIONAL_EMAIL_AND_PROFILE";
-  const isManualMethod = request.verificationMethod === "MANUAL_INSTITUTIONAL_EVIDENCE";
 
   const statusMeta = useCallback(
     (status: string) => {
@@ -121,12 +193,12 @@ export function LecturerReviewWorkspace({
         case "PENDING":
           return {
             label: L("Chờ xét duyệt", "Pending review"),
-            tone: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+            tone: "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300",
           };
         case "NEEDS_MORE_INFORMATION":
           return {
             label: L("Cần bổ sung", "Needs info"),
-            tone: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+            tone: "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300",
           };
         case "REJECTED":
           return {
@@ -135,7 +207,7 @@ export function LecturerReviewWorkspace({
           };
         case "INVALIDATED":
           return {
-            label: L("Đã thu hồi / Hết hiệu lực", "Invalidated"),
+            label: L("Đã thu hồi", "Revoked"),
             tone: "border-border bg-muted text-muted-foreground",
           };
         case "EXPIRED":
@@ -169,12 +241,6 @@ export function LecturerReviewWorkspace({
     [L],
   );
 
-  const methodLabel = useMemo(() => {
-    if (isInstitutionalEmailMethod) return L("Email tổ chức & hồ sơ chính thức", "Institutional email & official profile");
-    if (isManualMethod) return L("Minh chứng tổ chức thủ công", "Manual institutional evidence");
-    return request.verificationMethod?.replaceAll("_", " ") ?? L("Hồ sơ lịch sử", "Legacy request");
-  }, [isInstitutionalEmailMethod, isManualMethod, request.verificationMethod, L]);
-
   const lecturer =
     request.type === "POSITION" &&
     (request.metadata?.academicRole === "LECTURER" ||
@@ -190,7 +256,7 @@ export function LecturerReviewWorkspace({
   const positionTitle = String(request.metadata?.positionTitle ?? request.targetValue ?? profile.positionTitle ?? "");
   const mailboxSource = useMemo(() => (request.sources ?? []).find(s => s.slot === 0), [request.sources]);
   const institutionalEmail = String(
-    mailboxSource?.reference ?? request.metadata?.institutionalEmail ?? profile.affiliation?.institutionalEmail ?? "",
+    mailboxSource?.reference ?? (isInstitutionalEmailMethod ? request.metadata?.institutionalEmail ?? "" : ""),
   );
   const additionalNote = typeof request.metadata?.additionalNote === "string" ? request.metadata.additionalNote.trim() : "";
 
@@ -199,46 +265,106 @@ export function LecturerReviewWorkspace({
     [request.sources],
   );
 
-  const [tab, setTab] = useState<"review" | "history">("review");
+  const [tab, setTab] = useState<"review" | "profile" | "history">("review");
+  const publicProfilePath = profile.publicHandle
+    ? `/u/${encodeURIComponent(profile.publicHandle)}`
+    : profile.userId
+      ? `/academics/${encodeURIComponent(profile.userId)}`
+      : null;
   const [activeSourceIdx, setActiveSourceIdx] = useState(0);
   const activeSource = reviewableSources[activeSourceIdx] ?? reviewableSources[0] ?? null;
 
-  // Verification 4-row table state (tri-state, NEVER defaults to pass)
-  const [tableState, setTableState] = useState<{
-    source: TriState;
-    identity: TriState;
-    position: TriState;
-    conflicts: TriState;
-  }>({
-    source: "unchecked",
-    identity: "unchecked",
-    position: "unchecked",
-    conflicts: "unchecked",
-  });
+  // Source-level 5-state evaluation (separates validity from institutional reliance)
+  const storedReliedIds = useMemo(() => {
+    const saved = (request.metadata?.approvalAssessment as { institutionSourceIds?: string[] } | undefined)?.institutionSourceIds;
+    return Array.isArray(saved) ? saved : [];
+  }, [request.metadata?.approvalAssessment]);
 
-  // Verification basis & evidence checks
-  const [institutionSourceIds, setInstitutionSourceIds] = useState<string[]>([]);
+  const [sourceJudgments, setSourceJudgments] = useState<Record<string, SourceJudgment>>(() =>
+    Object.fromEntries(reviewableSources.map(s => [s.id, initialJudgment(s, storedReliedIds)])),
+  );
+  const [sourceNotes, setSourceNotes] = useState<Record<string, string>>(() =>
+    Object.fromEntries(reviewableSources.map(s => [s.id, s.reviewerNote ?? ""])),
+  );
+  const [invalidReasonPresets, setInvalidReasonPresets] = useState<Record<string, InvalidReasonPreset>>(() =>
+    Object.fromEntries(
+      reviewableSources.map(s => [s.id, s.status === "INVALID" && s.reviewerNote ? ("OTHER" as const) : ("" as const)]),
+    ),
+  );
+  const [savedSourceNotes, setSavedSourceNotes] = useState<Record<string, string>>(() =>
+    Object.fromEntries(reviewableSources.filter(s => Boolean(s.reviewerNote?.trim())).map(s => [s.id, s.reviewerNote!.trim()])),
+  );
+
+  // Right column — Simple human verification judgments (NEVER defaults to pass!)
+  const [identityState, setIdentityState] = useState<TriState>("unchecked");
+  const [positionState, setPositionState] = useState<TriState>("unchecked");
+  const [applicantMessage, setApplicantMessage] = useState("");
+
+  // Gate 2 Approval dialog state (draft preserved if Gate 1 changes)
   const [applicantLink, setApplicantLink] = useState<LecturerApprovalAssessment["applicantLink"]>(
     isInstitutionalEmailMethod ? "VERIFIED_INSTITUTIONAL_MAILBOX" : "TRUSTED_INSTITUTION_RECORD",
   );
+  const [applicantLinkTouched, setApplicantLinkTouched] = useState(false);
   const [linkageReference, setLinkageReference] = useState("");
+  const [linkageReferenceTouched, setLinkageReferenceTouched] = useState(false);
   const [linkageSourceId, setLinkageSourceId] = useState<string | undefined>(undefined);
-  const [rationale, setRationale] = useState("");
-  const [checks, setChecks] = useState<NonNullable<AcademicVerificationDecision["evidenceChecks"]>>(() =>
-    (request.sources ?? []).map(s => ({
-      id: s.id,
-      status: s.status,
-      note: s.reviewerNote ?? undefined,
-      institutionDomainConfirmed: s.urlTrustStatus === "ADMIN_VALIDATED" ? true : undefined,
-    })),
+
+  // Active dialog: null | "approve" | "more_info" | "reject"
+  const [activeDialog, setActiveDialog] = useState<"approve" | "more_info" | "reject" | null>(null);
+  const [moreInfoReason, setMoreInfoReason] = useState("");
+  const [rejectReason, setRejectReason] = useState("");
+  const [internalNote, setInternalNote] = useState("");
+  const [revokeReason, setRevokeReason] = useState("");
+  const [revokeNote, setRevokeNote] = useState("");
+  const [submitError, setSubmitError] = useState("");
+
+  // Concurrent Admin review soft-lock (prevents duplicate review / conflicting decisions)
+  const [activeClaim, setActiveClaim] = useState<AdminVerificationReviewClaim | null>(item.activeReview ?? null);
+  const [externallyDecided, setExternallyDecided] = useState(false);
+  const [takingOver, setTakingOver] = useState(false);
+  const heldSelfClaimRef = useRef(Boolean(item.activeReview?.isSelf));
+  const decidedBySelfRef = useRef(false);
+
+  const syncReviewClaim = useCallback(
+    async (force = false) => {
+      if (!pending || typeof academicProfileApi.claimReview !== "function") return;
+      if (force) setTakingOver(true);
+      try {
+        const res = await academicProfileApi.claimReview(request.id, force);
+        if (res.requestStatus !== "PENDING") {
+          setExternallyDecided(true);
+          setActiveClaim(null);
+          heldSelfClaimRef.current = false;
+          setActiveDialog(null);
+          return;
+        }
+        setActiveClaim(res.claim);
+        heldSelfClaimRef.current = Boolean(res.acquired && res.claim?.isSelf);
+      } catch {
+        // Backend commit lock remains authoritative if heartbeat fails transiently.
+      } finally {
+        if (force) setTakingOver(false);
+      }
+    },
+    [pending, request.id],
   );
 
-  // Decision state — NEVER pre-select Approve!
-  const [mode, setMode] = useState<AcademicVerificationDecision["decision"] | null>(null);
-  const [approveConfirmed, setApproveConfirmed] = useState(false);
-  const [reason, setReason] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!pending || typeof academicProfileApi.claimReview !== "function") return;
+    void syncReviewClaim(false);
+    const heartbeat = window.setInterval(() => {
+      void syncReviewClaim(false);
+    }, 30_000);
+    return () => {
+      window.clearInterval(heartbeat);
+      if (heldSelfClaimRef.current && !decidedBySelfRef.current && typeof academicProfileApi.releaseReview === "function") {
+        void academicProfileApi.releaseReview(request.id).catch(() => undefined);
+      }
+    };
+  }, [pending, request.id, syncReviewClaim]);
+
+  const lockedByOther = Boolean(pending && activeClaim && !activeClaim.isSelf);
+  const canEditReview = pending && !lockedByOther && !externallyDecided;
 
   // Private evidence preview cache (direct inline preview without forced download)
   const evidenceMutation = useAcademicVerificationEvidenceFile();
@@ -278,7 +404,7 @@ export function LecturerReviewWorkspace({
       } catch {
         setPreviewErrors(prev => ({
           ...prev,
-          [cacheKey]: L("Không thể tải bản xem trước minh chứng. Thử tải lại.", "Could not load private evidence preview. Retry."),
+          [cacheKey]: L("Không thể tải bản xem trước tài liệu. Thử tải lại.", "Could not load private evidence preview. Retry."),
         }));
       } finally {
         setLoadingPreviews(prev => ({ ...prev, [cacheKey]: false }));
@@ -287,7 +413,6 @@ export function LecturerReviewWorkspace({
     [request.id, request.evidenceMimeType, L],
   );
 
-  // Auto-load document preview for active source (or legacy file) when viewing review tab
   useEffect(() => {
     if (tab !== "review") return;
     if (activeSource?.documentAvailable) {
@@ -297,31 +422,132 @@ export function LecturerReviewWorkspace({
     }
   }, [tab, activeSource, request.sources?.length, request.evidenceFileName, loadEvidencePreview]);
 
-  // Build authoritative approval draft (synced 1:1 with both assessment & checklist)
+  const invalidPresetLabel = useCallback(
+    (preset: InvalidReasonPreset) => {
+      if (!preset || preset === "OTHER") return "";
+      const found = INVALID_REASON_PRESETS.find(item => item.value === preset);
+      return found ? (isVi ? found.vi : found.en) : "";
+    },
+    [isVi],
+  );
+
+  const effectiveSourceNote = useCallback(
+    (sourceId: string): string => {
+      const judgment = sourceJudgments[sourceId] ?? "unchecked";
+      const customNote = (sourceNotes[sourceId] ?? "").trim();
+      if (judgment === "invalid") {
+        const preset = invalidReasonPresets[sourceId] ?? "";
+        const presetText = invalidPresetLabel(preset);
+        if (presetText) {
+          return customNote ? `${presetText} — ${customNote}`.slice(0, 500) : presetText;
+        }
+        return customNote;
+      }
+      return customNote;
+    },
+    [sourceJudgments, sourceNotes, invalidReasonPresets, invalidPresetLabel],
+  );
+
+  const saveSourceNote = useCallback(
+    (sourceId: string, overrideText?: string) => {
+      const text = (overrideText ?? effectiveSourceNote(sourceId)).trim();
+      setSubmitError("");
+      setSavedSourceNotes(prev => {
+        if (!text) {
+          const next = { ...prev };
+          delete next[sourceId];
+          return next;
+        }
+        return { ...prev, [sourceId]: text };
+      });
+    },
+    [effectiveSourceNote],
+  );
+
+  const sourceDisplayName = useCallback(
+    (src: AcademicVerificationSource) => src.customEvidenceName ?? src.fileName ?? evidenceTypeLabel(src.type),
+    [evidenceTypeLabel],
+  );
+
+  // Derived official sources & checks from 3-state per-source judgment
+  const officialSourceIds = useMemo(
+    () => reviewableSources.filter(s => sourceJudgments[s.id] === "official").map(s => s.id),
+    [reviewableSources, sourceJudgments],
+  );
+
+  // Auto-reuse a verified official URL source as identity linkage when untouched so confirmation needs no redundant typing
+  useEffect(() => {
+    if (isInstitutionalEmailMethod || applicantLink !== "TRUSTED_INSTITUTION_RECORD" || linkageReferenceTouched) return;
+    const reliedUrl = reviewableSources.find(s => officialSourceIds.includes(s.id) && s.reference)?.reference ?? "";
+    if (reliedUrl !== linkageReference) {
+      setLinkageReference(reliedUrl);
+    }
+  }, [isInstitutionalEmailMethod, applicantLink, linkageReferenceTouched, reviewableSources, officialSourceIds, linkageReference]);
+
+  // Auto-compose factual evidence-grounded audit rationale from the admin's completed review checks
+  const autoApprovalRationale = useMemo(() => {
+    const verifiedSources = reviewableSources.filter(s => officialSourceIds.includes(s.id));
+    if (verifiedSources.length === 0) return "";
+    const summary = verifiedSources
+      .map(src => {
+        const name = sourceDisplayName(src);
+        const noteText = effectiveSourceNote(src.id);
+        return noteText ? `${name} (${noteText})` : name;
+      })
+      .join(", ");
+    return L(
+      `Đã đối chiếu và xác nhận đủ căn cứ: ${summary}. Xác nhận đúng người nộp hồ sơ và đang là giảng viên tại ${institutionName || "đơn vị khai báo"}.`,
+      `Reviewed and confirmed sufficient evidence: ${summary}. Confirmed applicant identity and current Lecturer position at ${institutionName || "declared institution"}.`,
+    ).slice(0, 2000);
+  }, [reviewableSources, officialSourceIds, sourceDisplayName, effectiveSourceNote, institutionName, L]);
+
+  const evidenceChecks = useMemo<NonNullable<AcademicVerificationDecision["evidenceChecks"]>>(
+    () =>
+      (request.sources ?? []).map(s => {
+        if (s.slot === 0) {
+          return { id: s.id, status: s.status };
+        }
+        const judgment = sourceJudgments[s.id] ?? "unchecked";
+        const noteText = effectiveSourceNote(s.id);
+        return {
+          id: s.id,
+          status: judgmentToStatus(judgment),
+          ...(noteText ? { note: noteText } : {}),
+          // Choosing Sufficient evidence on a pending URL explicitly confirms institutional control.
+          ...(judgment === "official" && s.reference &&
+            (s.urlTrustStatus === "PENDING_ADMIN_VALIDATION" || s.urlTrustStatus === "ADMIN_VALIDATED")
+            ? { institutionDomainConfirmed: true } : {}),
+        };
+      }),
+    [request.sources, sourceJudgments, effectiveSourceNote],
+  );
+
+  // Build authoritative approval draft synced 1:1 with backend policy
   const approvalDraft: AcademicVerificationDecision = useMemo(() => {
+    const coreChecksPassed = identityState === "pass" && positionState === "pass";
     const assessment: LecturerApprovalAssessment = {
-      institutionSourceIds,
+      institutionSourceIds: officialSourceIds,
       applicantLink,
       linkageSourceId: applicantLink === "EXISTING_TRUSTED_EVIDENCE" ? linkageSourceId : undefined,
       linkageReference:
         applicantLink === "TRUSTED_INSTITUTION_RECORD" || applicantLink === "INSTITUTION_CONTACT"
           ? linkageReference.trim() || undefined
           : undefined,
-      applicantLinked: tableState.identity === "pass",
-      currentLecturerClaimSupported: tableState.position === "pass",
-      noMaterialContradiction: tableState.conflicts === "pass",
-      rationale: rationale.trim(),
+      applicantLinked: identityState === "pass",
+      currentLecturerClaimSupported: positionState === "pass",
+      noMaterialContradiction: coreChecksPassed,
+      rationale: autoApprovalRationale,
     };
     const checklist: LecturerReviewChecklist = {
-      institutionControlled: tableState.source === "pass",
-      identityMatches: tableState.identity === "pass",
-      identityBound: tableState.identity === "pass",
-      institutionMatches: tableState.position === "pass",
-      currentPositionConfirmed: tableState.position === "pass",
-      noConflicts: tableState.conflicts === "pass",
+      institutionControlled: officialSourceIds.length > 0,
+      identityMatches: identityState === "pass",
+      identityBound: identityState === "pass",
+      institutionMatches: positionState === "pass",
+      currentPositionConfirmed: positionState === "pass",
+      noConflicts: coreChecksPassed,
       independentEvidence: isInstitutionalEmailMethod
-        ? tableState.source === "pass" && tableState.identity === "pass"
-        : tableState.identity === "pass" &&
+        ? officialSourceIds.length > 0 && identityState === "pass"
+        : identityState === "pass" &&
           (applicantLink === "EXISTING_TRUSTED_EVIDENCE"
             ? Boolean(linkageSourceId)
             : Boolean(linkageReference.trim())),
@@ -331,29 +557,25 @@ export function LecturerReviewWorkspace({
       expectedRevision: request.revision ?? 1,
       assessment,
       checklist,
-      evidenceChecks: checks.map(c => ({
-        id: c.id,
-        status: c.status,
-        ...(c.note?.trim() ? { note: c.note.trim() } : {}),
-        ...(c.institutionDomainConfirmed ? { institutionDomainConfirmed: true } : {}),
-      })),
+      evidenceChecks,
     };
   }, [
-    institutionSourceIds,
+    officialSourceIds,
     applicantLink,
     linkageSourceId,
     linkageReference,
-    tableState,
-    rationale,
+    identityState,
+    positionState,
+    autoApprovalRationale,
     isInstitutionalEmailMethod,
     request.revision,
-    checks,
+    evidenceChecks,
   ]);
 
   const serializedDraft = JSON.stringify(approvalDraft);
   const [settledDraft, setSettledDraft] = useState(serializedDraft);
   useEffect(() => {
-    const timer = window.setTimeout(() => setSettledDraft(serializedDraft), 250);
+    const timer = window.setTimeout(() => setSettledDraft(serializedDraft), 200);
     return () => window.clearTimeout(timer);
   }, [serializedDraft]);
 
@@ -364,68 +586,313 @@ export function LecturerReviewWorkspace({
     retry: false,
   });
 
-  // Reset confirmation whenever approval eligibility changes or mode changes
+  // Auto-select existing trusted linkage evidence on manual requests if available and untouched
+  const existingLinkage = useMemo(
+    () => policy.data?.existingLinkageEvidence ?? [],
+    [policy.data?.existingLinkageEvidence],
+  );
   useEffect(() => {
-    if (!policy.data?.eligible || mode !== "approve") {
-      setApproveConfirmed(false);
+    if (!isInstitutionalEmailMethod && !applicantLinkTouched && existingLinkage.length > 0) {
+      setApplicantLink("EXISTING_TRUSTED_EVIDENCE");
+      setLinkageSourceId(existingLinkage[0]!.id);
     }
-  }, [policy.data?.eligible, mode]);
+  }, [isInstitutionalEmailMethod, applicantLinkTouched, existingLinkage]);
+
+  const policySyncing = settledDraft !== serializedDraft || policy.isFetching;
+  const failedTechnicalChecks = useMemo(
+    () => (policy.data?.technicalChecks ?? []).filter(c => !c.passed),
+    [policy.data?.technicalChecks],
+  );
+  const mailboxCheckFailed =
+    isInstitutionalEmailMethod &&
+    failedTechnicalChecks.some(c => c.code === "INSTITUTION_MAILBOX_VERIFIED");
+
+  const gate1BlockersFromBackend = useMemo(
+    () => (policy.data?.blockers ?? []).filter(b => !GATE_2_BLOCKER_CODES.has(b.code)),
+    [policy.data?.blockers],
+  );
+  const gate2BlockersFromBackend = useMemo(
+    () => (policy.data?.blockers ?? []).filter(b => GATE_2_BLOCKER_CODES.has(b.code)),
+    [policy.data?.blockers],
+  );
+
+  const uncheckedSourceCount = useMemo(
+    () => reviewableSources.filter(s => (sourceJudgments[s.id] ?? "unchecked") === "unchecked").length,
+    [reviewableSources, sourceJudgments],
+  );
+  const inconclusiveSources = useMemo(
+    () => reviewableSources.filter(s => sourceJudgments[s.id] === "inconclusive"),
+    [reviewableSources, sourceJudgments],
+  );
+  const invalidSources = useMemo(
+    () => reviewableSources.filter(s => sourceJudgments[s.id] === "invalid"),
+    [reviewableSources, sourceJudgments],
+  );
+  const missingInvalidReasonSources = useMemo(
+    () => invalidSources.filter(s => effectiveSourceNote(s.id).length < 5),
+    [invalidSources, effectiveSourceNote],
+  );
+  const hasInvalidSource = invalidSources.length > 0;
+  const hasInconclusiveSource = inconclusiveSources.length > 0;
+
+  // Gate 1: Strict fail-closed check — EVERY submitted source must be Sufficient ("official") with zero Invalid/Inconclusive/Unchecked
+  const localGate1Ready =
+    canEditReview &&
+    reviewableSources.length > 0 &&
+    officialSourceIds.length === reviewableSources.length &&
+    uncheckedSourceCount === 0 &&
+    !hasInconclusiveSource &&
+    !hasInvalidSource &&
+    identityState === "pass" &&
+    positionState === "pass";
+
+  const gate1Eligible =
+    localGate1Ready &&
+    Boolean(policy.data) &&
+    !policy.isError &&
+    !policySyncing &&
+    failedTechnicalChecks.length === 0 &&
+    gate1BlockersFromBackend.length === 0;
+
+  // Gate 2: Full backend eligibility on current draft
+  const approveEligible =
+    gate1Eligible &&
+    Boolean(policy.data?.eligible) &&
+    !policySyncing &&
+    !policy.isError;
+
+  // Concise Gate 1 missing reasons (human-readable, shown cleanly in right panel & near footer)
+  const gate1MissingReasons = useMemo(() => {
+    if (!pending) return [];
+    const reasons: string[] = [];
+    const push = (msg: string) => {
+      if (!reasons.includes(msg)) reasons.push(msg);
+    };
+    if (policy.isError) {
+      push(L("Chưa kiểm tra được điều kiện từ máy chủ", "Could not verify server eligibility"));
+      return reasons;
+    }
+    for (const check of failedTechnicalChecks) {
+      push(policyText(check.code));
+    }
+    if (invalidSources.length > 0) {
+      const names = invalidSources.map(sourceDisplayName).join(", ");
+      push(
+        L(
+          `Có minh chứng không hợp lệ (${names}) — không thể phê duyệt`,
+          `Invalid evidence (${names}) — cannot approve`,
+        ),
+      );
+    }
+    if (missingInvalidReasonSources.length > 0) {
+      push(
+        L(
+          "Chưa chọn hoặc nhập lý do cho minh chứng không hợp lệ",
+          "Reason is required for invalid evidence",
+        ),
+      );
+    }
+    if (inconclusiveSources.length > 0) {
+      const names = inconclusiveSources.map(sourceDisplayName).join(", ");
+      push(
+        L(
+          `Có minh chứng không đủ căn cứ (${names}) — không thể phê duyệt`,
+          `Insufficient evidence (${names}) — cannot approve`,
+        ),
+      );
+    }
+    if (uncheckedSourceCount > 0) {
+      push(
+        reviewableSources.length > 1
+          ? L(`Còn ${uncheckedSourceCount} minh chứng chưa kiểm tra`, `${uncheckedSourceCount} evidence source(s) unchecked`)
+          : L("Chưa kiểm tra minh chứng", "Evidence source not yet checked"),
+      );
+    }
+    if (officialSourceIds.length === 0 && invalidSources.length === 0 && inconclusiveSources.length === 0) {
+      push(L("Chưa có minh chứng đủ căn cứ", "No sufficient evidence source"));
+    } else if (officialSourceIds.length > 0) {
+      for (const b of gate1BlockersFromBackend) {
+        if (["INSTITUTION_DOMAIN_UNCONFIRMED", "INSTITUTION_SOURCE_INVALID", "SOURCE_UNAVAILABLE", "RELIABLE_INSTITUTION_SOURCE_REQUIRED"].includes(b.code)) {
+          push(policyText(b.code));
+        }
+      }
+    }
+    if (identityState === "fail") {
+      push(L("Thông tin danh tính không khớp", "Applicant identity does not match"));
+    } else if (identityState !== "pass") {
+      push(L("Chưa xác nhận danh tính", "Identity not yet confirmed"));
+    }
+    if (positionState === "fail") {
+      push(L("Vị trí giảng viên không khớp", "Lecturer position does not match"));
+    } else if (positionState !== "pass") {
+      push(L("Chưa xác nhận vị trí giảng viên", "Lecturer position not yet confirmed"));
+    }
+    return reasons;
+  }, [
+    pending,
+    policy.isError,
+    failedTechnicalChecks,
+    invalidSources,
+    missingInvalidReasonSources.length,
+    inconclusiveSources,
+    uncheckedSourceCount,
+    reviewableSources.length,
+    officialSourceIds.length,
+    gate1BlockersFromBackend,
+    identityState,
+    positionState,
+    sourceDisplayName,
+    policyText,
+    L,
+  ]);
 
   const decide = useDecideAcademicVerification();
   const revoke = useRevokeAcademicVerification();
 
-  const updateCheck = (
-    id: string,
-    patch: Partial<NonNullable<AcademicVerificationDecision["evidenceChecks"]>[number]>,
-  ) => {
-    setChecks(rows => rows.map(row => (row.id === id ? { ...row, ...patch } : row)));
-    if (patch.status && patch.status !== "VALID") {
-      setInstitutionSourceIds(ids => ids.filter(existing => existing !== id));
+  // Smart editable feedback suggestion for "Yêu cầu bổ sung" / "Từ chối"
+  const buildSuggestedMoreInfoFeedback = useCallback(() => {
+    const parts: string[] = [];
+    for (const src of invalidSources) {
+      const note = effectiveSourceNote(src.id);
+      const label = sourceDisplayName(src);
+      parts.push(
+        note
+          ? L(`Minh chứng "${label}" không hợp lệ: ${note}.`, `Evidence "${label}" is invalid: ${note}.`)
+          : L(
+              `Minh chứng "${label}" không hợp lệ. Vui lòng thay thế bằng quyết định bổ nhiệm, xác nhận công tác hoặc liên kết hồ sơ giảng viên chính thức.`,
+              `Evidence "${label}" is invalid. Please replace it with an appointment letter, employment confirmation, or official faculty profile link.`,
+            ),
+      );
     }
-  };
+    for (const src of inconclusiveSources) {
+      const note = effectiveSourceNote(src.id);
+      const label = sourceDisplayName(src);
+      parts.push(
+        note
+          ? L(`Minh chứng "${label}" chưa đủ căn cứ: ${note}.`, `Evidence "${label}" is insufficient: ${note}.`)
+          : L(
+              `Minh chứng "${label}" chưa đủ căn cứ để xác nhận. Vui lòng bổ sung minh chứng chính thức do đơn vị công tác cấp hoặc trang danh bạ giảng viên trên tên miền chính thức của đơn vị.`,
+              `Evidence "${label}" is insufficient. Please provide official institutional proof or a faculty directory link on your institution's official domain.`,
+            ),
+      );
+    }
+    if (officialSourceIds.length === 0 && invalidSources.length === 0 && inconclusiveSources.length === 0) {
+      parts.push(
+        L(
+          "Vui lòng bổ sung minh chứng chính thức do đơn vị công tác cấp hoặc trang danh bạ giảng viên trên tên miền chính thức của đơn vị.",
+          "Please provide official institutional evidence or a faculty directory link on your institution's official domain.",
+        ),
+      );
+    }
+    if (identityState === "fail") {
+      parts.push(
+        L(
+          "Thông tin cá nhân trên minh chứng chưa khớp với tên/tài khoản đăng ký. Vui lòng làm rõ hoặc cung cấp tài liệu thể hiện đúng họ tên.",
+          "The name/details on the evidence do not match the account profile. Please clarify or provide matching official documentation.",
+        ),
+      );
+    }
+    if (positionState === "fail") {
+      parts.push(
+        L(
+          "Minh chứng hiện tại chưa thể hiện rõ vị trí giảng viên đang công tác tại đơn vị khai báo. Vui lòng bổ sung minh chứng cập nhật.",
+          "Current evidence does not clearly confirm an active Lecturer position at the declared institution. Please upload updated proof.",
+        ),
+      );
+    }
+    return parts.join("\n\n");
+  }, [
+    invalidSources,
+    inconclusiveSources,
+    officialSourceIds.length,
+    identityState,
+    positionState,
+    effectiveSourceNote,
+    sourceDisplayName,
+    L,
+  ]);
 
-  const toggleReliedSource = (sourceId: string, checked: boolean) => {
-    setInstitutionSourceIds(prev =>
-      checked ? (prev.includes(sourceId) ? prev : [...prev, sourceId]) : prev.filter(id => id !== sourceId),
+  const ensureInvalidReasonsComplete = useCallback(() => {
+    if (missingInvalidReasonSources.length === 0) return true;
+    const firstMissing = missingInvalidReasonSources[0]!;
+    const idx = reviewableSources.findIndex(s => s.id === firstMissing.id);
+    if (idx >= 0) setActiveSourceIdx(idx);
+    setSubmitError(
+      L(
+        `Vui lòng chọn hoặc nhập lý do không hợp lệ (tối thiểu 5 ký tự) cho minh chứng "${sourceDisplayName(firstMissing)}" trước khi tiếp tục.`,
+        `Please select or enter an invalid reason (at least 5 characters) for "${sourceDisplayName(firstMissing)}" before continuing.`,
+      ),
     );
+    return false;
+  }, [missingInvalidReasonSources, reviewableSources, sourceDisplayName, L]);
+
+  const openApproveDialog = () => {
+    if (!gate1Eligible) return;
+    setSubmitError("");
+    // Auto-reuse relied official URL source as linkage reference on manual requests if admin hasn't typed one
+    if (!isInstitutionalEmailMethod && applicantLink === "TRUSTED_INSTITUTION_RECORD" && !linkageReferenceTouched && !linkageReference.trim()) {
+      const reliedUrl = reviewableSources.find(s => officialSourceIds.includes(s.id) && s.reference)?.reference;
+      if (reliedUrl) setLinkageReference(reliedUrl);
+    }
+    setActiveDialog("approve");
   };
 
-  const uniqueBlockerCodes = useMemo(
-    () => [...new Set((policy.data?.blockers ?? []).map(b => b.code))],
-    [policy.data?.blockers],
-  );
+  const openMoreInfoDialog = () => {
+    if (!ensureInvalidReasonsComplete()) return;
+    setSubmitError("");
+    const customMsg = applicantMessage.trim();
+    if (customMsg) {
+      setMoreInfoReason(customMsg);
+    } else {
+      setMoreInfoReason(buildSuggestedMoreInfoFeedback());
+    }
+    setActiveDialog("more_info");
+  };
 
-  const policySyncing = settledDraft !== serializedDraft || policy.isFetching;
-  const approveEligible = Boolean(policy.data?.eligible) && !policySyncing && !policy.isError;
+  const openRejectDialog = () => {
+    if (!ensureInvalidReasonsComplete()) return;
+    setSubmitError("");
+    const customMsg = applicantMessage.trim();
+    if (customMsg) {
+      setRejectReason(customMsg);
+    } else if (!rejectReason.trim()) {
+      setRejectReason(buildSuggestedMoreInfoFeedback());
+    }
+    setActiveDialog("reject");
+  };
 
-  const canSubmit = useMemo(() => {
-    if (!pending || decide.isPending || !mode) return false;
-    if (mode === "approve") return approveEligible && approveConfirmed;
-    return reason.trim().length >= 10;
-  }, [pending, decide.isPending, mode, approveEligible, approveConfirmed, reason]);
-
-  async function handleSubmit() {
-    if (!mode || !canSubmit) return;
-    setError("");
+  async function submitDecision(decision: "approve" | "more_info" | "reject") {
+    if (decide.isPending || (decision === "approve" && (!approveEligible || activeDialog !== "approve"))) return;
+    setSubmitError("");
     try {
+      const decisionReason = decision === "more_info" ? moreInfoReason.trim() : rejectReason.trim();
+      const reviewOutcome = {
+        identityStatus: identityState === "pass" ? ("CONFIRMED" as const) : identityState === "fail" ? ("MISMATCH" as const) : ("UNCHECKED" as const),
+        positionStatus: positionState === "pass" ? ("CONFIRMED" as const) : positionState === "fail" ? ("MISMATCH" as const) : ("UNCHECKED" as const),
+        officialSourceIds,
+      };
       const payload: AcademicVerificationDecision =
-        mode === "approve"
+        decision === "approve"
           ? {
               ...approvalDraft,
               decision: "approve",
-              note: note.trim() || undefined,
+              applicantMessage: applicantMessage.trim() || undefined,
+              note: internalNote.trim() || undefined,
             }
           : {
-              decision: mode,
+              decision,
               expectedRevision: request.revision ?? 1,
-              reason: reason.trim(),
-              note: note.trim() || undefined,
-              evidenceChecks: approvalDraft.evidenceChecks,
+              reason: decisionReason,
+              note: internalNote.trim() || undefined,
+              evidenceChecks,
+              reviewOutcome,
             };
       await decide.mutateAsync({ requestId: request.id, input: payload });
+      decidedBySelfRef.current = true;
+      setActiveDialog(null);
       onDone();
     } catch (failure) {
-      setError(
+      setSubmitError(
         (failure as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ??
           L("Không thể lưu quyết định. Tải lại nếu hồ sơ đã thay đổi.", "Could not save decision. Refresh if the claim changed."),
       );
@@ -433,138 +900,131 @@ export function LecturerReviewWorkspace({
   }
 
   async function handleRevoke() {
-    if (!canRevoke || revoke.isPending || reason.trim().length < 10) return;
-    setError("");
+    if (!canRevoke || revoke.isPending || revokeReason.trim().length < 10) return;
+    setSubmitError("");
     try {
       await revoke.mutateAsync({
         requestId: request.id,
-        input: { reason: reason.trim(), note: note.trim() || undefined },
+        input: { reason: revokeReason.trim(), note: revokeNote.trim() || undefined },
       });
       onDone();
     } catch (failure) {
-      setError(
+      setSubmitError(
         (failure as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ??
           L("Không thể thu hồi xác minh. Thử lại.", "Could not revoke verification. Try again."),
       );
     }
   }
 
-  // Automated technical checks view model (never fakes PASS)
-  const automatedRows = useMemo(() => {
-    const checkMap = new Map((policy.data?.technicalChecks ?? []).map(c => [c.code, c.passed]));
-    const hasLoaded = Boolean(policy.data) && !policy.isError;
-    const stateOf = (code: string): "pass" | "fail" | "loading" => {
-      if (!hasLoaded) return "loading";
-      return checkMap.get(code) === true ? "pass" : "fail";
-    };
-    const pendingAndDiff =
-      !hasLoaded
-        ? "loading"
-        : checkMap.get("PENDING_CURRENT_REVISION") === true && checkMap.get("DIFFERENT_REVIEWER") === true
-          ? "pass"
-          : "fail";
-
-    return [
-      {
-        key: "account",
-        label: L("Tài khoản hoạt động & email xác minh", "Active account & verified email"),
-        detail: item.accountEmail ?? "—",
-        state: pending ? stateOf("ACTIVE_VERIFIED_ACCOUNT") : item.accountActive !== false && item.accountEmailVerified ? "pass" : "fail",
-      },
-      {
-        key: "inst-email",
-        label: L("Email tổ chức & tên miền", "Institutional email & domain"),
-        detail: isInstitutionalEmailMethod
-          ? institutionalEmail || L("Thiếu email tổ chức", "Missing institutional email")
-          : L("Không áp dụng (minh chứng thủ công)", "Not applicable (manual evidence)"),
-        state: !isInstitutionalEmailMethod
-          ? ("na" as const)
-          : pending
-            ? stateOf("INSTITUTION_MAILBOX_VERIFIED")
-            : institutionalEmail
-              ? ("pass" as const)
-              : ("fail" as const),
-      },
-      {
-        key: "claim",
-        label: L("Hồ sơ khai báo chưa thay đổi", "Submitted claim unchanged"),
-        detail: `${positionTitle} · ${institutionName}`,
-        state: pending ? stateOf("CLAIM_UNCHANGED") : ("na" as const),
-      },
-      {
-        key: "evidence",
-        label: L("Minh chứng còn khả dụng", "Evidence still available"),
-        detail:
-          reviewableSources.length > 0
-            ? L(`${reviewableSources.length} nguồn đính kèm`, `${reviewableSources.length} submitted source(s)`)
-            : L("Không có nguồn minh chứng chuẩn", "No standard evidence sources"),
-        state: pending
-          ? stateOf("EVIDENCE_AVAILABLE")
-          : reviewableSources.some(s => Boolean(s.reference || s.documentAvailable))
-            ? ("pass" as const)
-            : ("fail" as const),
-      },
-      ...(pending
-        ? [
-            {
-              key: "integrity",
-              label: L("Đúng phiên bản & người duyệt hợp lệ", "Current revision & valid reviewer"),
-              detail: L(`Phiên bản ${request.revision ?? 1}`, `Revision ${request.revision ?? 1}`),
-              state: pendingAndDiff,
-            },
-          ]
-        : []),
-    ];
-  }, [
-    policy.data,
-    policy.isError,
-    pending,
-    item.accountEmail,
-    item.accountActive,
-    item.accountEmailVerified,
-    isInstitutionalEmailMethod,
-    institutionalEmail,
-    positionTitle,
-    institutionName,
-    reviewableSources,
-    request.revision,
-    L,
-  ]);
-
-  const mailboxCheckFailed =
-    isInstitutionalEmailMethod &&
-    Boolean(policy.data) &&
-    policy.data?.technicalChecks.some(c => c.code === "INSTITUTION_MAILBOX_VERIFIED" && !c.passed);
-
-  const activeCheck = activeSource ? checks.find(c => c.id === activeSource.id) : undefined;
   const activePreviewKey = activeSource?.id ?? "legacy";
   const activePreview = previews[activePreviewKey];
   const activePreviewLoading = Boolean(loadingPreviews[activePreviewKey]);
   const activePreviewError = previewErrors[activePreviewKey];
   const reqStatus = statusMeta(request.status);
 
-  const sourceStatusTone = (s?: AcademicVerificationSource["status"]) => {
-    if (s === "VALID") return "bg-emerald-500";
-    if (s === "INVALID") return "bg-rose-500";
-    if (s === "INCONCLUSIVE") return "bg-amber-500";
-    return "bg-muted-foreground/40";
+  const submittedDateShort = useMemo(() => {
+    const d = new Date(request.submittedAt);
+    return Number.isNaN(d.getTime())
+      ? ""
+      : d.toLocaleDateString(isVi ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+  }, [request.submittedAt, isVi]);
+
+  const sourceDotTone = (j: SourceJudgment) => {
+    if (j === "official") return "bg-emerald-500";
+    if (j === "inconclusive") return "bg-amber-500";
+    if (j === "invalid") return "bg-rose-500";
+    return "bg-muted-foreground/35";
   };
 
-  const sourceStatusLabel = (s?: AcademicVerificationSource["status"]) => {
-    if (s === "VALID") return L("Hợp lệ", "Valid");
-    if (s === "INVALID") return L("Không hợp lệ", "Invalid");
-    if (s === "INCONCLUSIVE") return L("Chưa đủ", "Inconclusive");
-    return L("Chưa kiểm tra", "Unchecked");
-  };
+  // Official evidence read-only summary in right column
+  const officialSummary = useMemo(() => {
+    const names = reviewableSources
+      .filter(s => officialSourceIds.includes(s.id))
+      .map(sourceDisplayName);
+    const domainPending = gate1BlockersFromBackend.some(b => b.code === "INSTITUTION_DOMAIN_UNCONFIRMED");
+    const sourceInvalid = gate1BlockersFromBackend.some(b => b.code === "INSTITUTION_SOURCE_INVALID");
+
+    if (invalidSources.length > 0) {
+      const invalidNames = invalidSources.map(sourceDisplayName).join(", ");
+      return {
+        tone: "fail" as const,
+        text: L(
+          `Có minh chứng không hợp lệ (${invalidNames}) — không thể phê duyệt.`,
+          `Invalid evidence flagged (${invalidNames}) — cannot approve.`,
+        ),
+      };
+    }
+    if (inconclusiveSources.length > 0) {
+      const inconclusiveNames = inconclusiveSources.map(sourceDisplayName).join(", ");
+      return {
+        tone: "fail" as const,
+        text: L(
+          `Có minh chứng không đủ căn cứ (${inconclusiveNames}) — cần yêu cầu bổ sung hoặc từ chối.`,
+          `Insufficient evidence (${inconclusiveNames}) — request more info or reject.`,
+        ),
+      };
+    }
+    if (names.length > 0 && names.length === reviewableSources.length && !domainPending && !sourceInvalid && uncheckedSourceCount === 0) {
+      return {
+        tone: "pass" as const,
+        text: L(
+          `Đủ căn cứ (${names.length}/${reviewableSources.length}): ${names.join(", ")}.`,
+          `Sufficient evidence (${names.length}/${reviewableSources.length}): ${names.join(", ")}.`,
+        ),
+      };
+    }
+    if (names.length > 0 && domainPending) {
+      return {
+        tone: "warn" as const,
+        text: L(
+          `Đã chọn ${names.join(", ")} · cần đối chiếu lại tên miền chính thức ở cột trái.`,
+          `Selected ${names.join(", ")} · recheck the official domain on the left.`,
+        ),
+      };
+    }
+    if (names.length > 0 && uncheckedSourceCount > 0) {
+      return {
+        tone: "warn" as const,
+        text: L(
+          `Đã xác nhận ${names.join(", ")} · còn ${uncheckedSourceCount} minh chứng chưa kiểm tra.`,
+          `Confirmed ${names.join(", ")} · ${uncheckedSourceCount} source(s) still unchecked.`,
+        ),
+      };
+    }
+    return {
+      tone: "neutral" as const,
+      text: L("Chưa có minh chứng đủ căn cứ.", "No sufficient evidence confirmed yet."),
+    };
+  }, [
+    reviewableSources,
+    officialSourceIds,
+    invalidSources,
+    inconclusiveSources,
+    gate1BlockersFromBackend,
+    uncheckedSourceCount,
+    sourceDisplayName,
+    L,
+  ]);
+
+  const sourceJudgmentOptions: Array<{ value: Exclude<SourceJudgment, "unchecked">; label: string }> = [
+    { value: "official", label: L("Đủ căn cứ", "Sufficient evidence") },
+    { value: "inconclusive", label: L("Không đủ căn cứ", "Insufficient evidence") },
+    { value: "invalid", label: L("Không hợp lệ", "Invalid") },
+  ];
+
+  const remainingGate2Messages = useMemo(
+    () => [...new Set(gate2BlockersFromBackend.map(b => policyText(b.code)))],
+    [gate2BlockersFromBackend, policyText],
+  );
 
   return (
     <div data-no-i18n className="flex min-h-0 flex-1 flex-col bg-background text-foreground">
-      {/* HEADER — Compact, appears once */}
-      <header className="shrink-0 border-b border-border bg-background px-5 pt-4 pr-14 sm:px-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-            {claimedName}
-          </h2>
+      {/* HEADER — Fixed, clean, single source of applicant title/role/institution/status */}
+      <header className="shrink-0 border-b border-border bg-background px-6 pt-4 pr-14">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs font-medium text-muted-foreground">
+            {L("Xác minh giảng viên", "Lecturer verification")}
+          </span>
           <span
             className={cn(
               "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
@@ -573,25 +1033,31 @@ export function LecturerReviewWorkspace({
           >
             {reqStatus.label}
           </span>
-          {(request.revision ?? 1) > 1 && (
-            <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {L(`Lần nộp ${request.revision}`, `Revision ${request.revision}`)}
-            </span>
+        </div>
+
+        <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">
+          {claimedName}
+        </h2>
+        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {positionTitle || L("Giảng viên", "Lecturer")} · {institutionName || L("Chưa khai báo đơn vị", "No institution")}
+          </p>
+          {publicProfilePath && (
+            <a
+              href={publicProfilePath}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-verification-link="public-profile"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
+            >
+              <User className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>{L("Xem trang cá nhân", "Open profile")}</span>
+              <ExternalLink className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+            </a>
           )}
         </div>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground sm:text-[13px]">
-          <span className="font-medium text-foreground">{positionTitle || L("Giảng viên", "Lecturer")}</span>
-          <span aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1">
-            <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {institutionName || L("Chưa khai báo đơn vị", "No institution")}
-            {department ? ` (${department})` : ""}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{methodLabel}</span>
-        </p>
 
-        {/* Two flat underline tabs: Xét duyệt | Lịch sử */}
+        {/* Three clean underline tabs: Xét duyệt | Hồ sơ cá nhân | Lịch sử */}
         <div
           className="mt-3 flex items-center gap-6"
           role="tablist"
@@ -600,6 +1066,7 @@ export function LecturerReviewWorkspace({
           {(
             [
               ["review", L("Xét duyệt", "Review")],
+              ["profile", L("Hồ sơ cá nhân", "Profile")],
               [
                 "history",
                 item.history.length > 1
@@ -651,12 +1118,61 @@ export function LecturerReviewWorkspace({
       {item.accountActive === false && (
         <div
           role="status"
-          className="shrink-0 border-b border-border bg-muted/50 px-5 py-2 text-xs text-muted-foreground sm:px-6"
+          className="shrink-0 border-b border-border bg-muted/50 px-6 py-2 text-xs text-muted-foreground"
         >
           {L(
             "Tài khoản hiện không hoạt động. Hồ sơ chỉ hiển thị ở chế độ tra cứu lịch sử.",
             "This account is inactive. The request is retained as read-only history.",
           )}
+        </div>
+      )}
+
+      {lockedByOther && activeClaim && (
+        <div
+          role="status"
+          data-verification-lock="other"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-6 py-2.5 text-xs text-amber-950 dark:text-amber-200"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span>
+              {L(
+                `${activeClaim.reviewerName} đang xét duyệt hồ sơ này. Bạn đang xem ở chế độ chỉ đọc để tránh xung đột quyết định.`,
+                `${activeClaim.reviewerName} is currently reviewing this request. Controls are locked in read-only mode to prevent duplicate decisions.`,
+              )}
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={takingOver}
+            onClick={() => void syncReviewClaim(true)}
+            className="h-7 shrink-0 border-amber-600/40 bg-background text-xs font-medium hover:bg-amber-500/15"
+          >
+            {takingOver ? L("Đang tiếp quản…", "Taking over…") : L("Tiếp quản xét duyệt", "Take over review")}
+          </Button>
+        </div>
+      )}
+
+      {externallyDecided && (
+        <div
+          role="alert"
+          data-verification-lock="decided"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-500/10 px-6 py-2.5 text-xs text-rose-800 dark:text-rose-200"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {L(
+                "Hồ sơ này vừa được quản trị viên khác xử lý. Đóng hộp thoại để tải lại trạng thái mới nhất.",
+                "Another administrator has just decided this request. Close to refresh the latest status.",
+              )}
+            </span>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={onDone} className="h-7 shrink-0 text-xs">
+            {L("Đóng & tải lại", "Close & refresh")}
+          </Button>
         </div>
       )}
 
@@ -667,8 +1183,297 @@ export function LecturerReviewWorkspace({
         aria-labelledby={`${tabsId}-${tab}`}
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
-        {tab === "history" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        {tab === "profile" ? (
+          <div
+            data-verification-section="applicant-profile"
+            className="min-h-0 flex-1 overflow-y-auto px-6 py-5"
+          >
+            {(() => {
+              const biography = (profile.biography ?? profile.bio ?? "").trim();
+              const expertise = profile.expertiseAreas ?? [];
+              const specializations = profile.researchSpecializations ?? [];
+              const interests = profile.researchInterests ?? [];
+              const methods = profile.researchMethods ?? [];
+              const skills = profile.skills ?? [];
+              const hasResearchFields =
+                expertise.length > 0 ||
+                specializations.length > 0 ||
+                interests.length > 0 ||
+                methods.length > 0 ||
+                skills.length > 0;
+              const identityLinks = profile.academicIdentityLinks ?? [];
+              const externalLinks = profile.externalIdentities ?? [];
+              const affiliationHistory = profile.affiliationHistory ?? [];
+              const visibilityLabel =
+                profile.profileVisibility === "PUBLIC"
+                  ? L("Công khai", "Public")
+                  : profile.profileVisibility === "MEMBERS_ONLY"
+                    ? L("Chỉ thành viên", "Members only")
+                    : profile.profileVisibility === "PRIVATE"
+                      ? L("Riêng tư", "Private")
+                      : null;
+              const safeLinkUrl = (raw?: string) => {
+                if (!raw) return null;
+                try {
+                  const u = new URL(raw);
+                  return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+                } catch {
+                  return null;
+                }
+              };
+              return (
+                <div className="mx-auto max-w-3xl space-y-5">
+                  {/* Profile header card */}
+                  <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-muted/15 p-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-semibold text-foreground">
+                          {profile.displayName || claimedName}
+                        </h3>
+                        {profile.publicHandle && (
+                          <span className="text-xs font-mono text-muted-foreground">@{profile.publicHandle}</span>
+                        )}
+                        {visibilityLabel && (
+                          <span className="inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {visibilityLabel}
+                          </span>
+                        )}
+                      </div>
+                      {profile.headline && (
+                        <p className="text-sm text-foreground/90">{profile.headline}</p>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        {[
+                          profile.academicTitle,
+                          profile.positionTitle || positionTitle,
+                          profile.affiliation?.department,
+                          profile.affiliation?.institutionName || institutionName,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    {publicProfilePath && (
+                      <a
+                        href={publicProfilePath}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-primary hover:bg-muted/60"
+                      >
+                        <span>{L("Mở trang cá nhân", "Open full profile")}</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
+
+                  {/* Academic & contact details */}
+                  <section className="space-y-2.5">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {L("Thông tin học thuật & liên hệ", "Academic & contact details")}
+                    </h4>
+                    <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-background p-4 text-sm sm:grid-cols-2">
+                      <div>
+                        <dt className="text-xs text-muted-foreground">{L("Đơn vị công tác", "Institution")}</dt>
+                        <dd className="mt-0.5 font-medium text-foreground">
+                          {profile.affiliation?.institutionName || institutionName || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">{L("Khoa / Bộ môn", "Department / Faculty")}</dt>
+                        <dd className="mt-0.5 font-medium text-foreground">
+                          {profile.affiliation?.department || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">{L("Chức danh / Học vị", "Position / Title")}</dt>
+                        <dd className="mt-0.5 font-medium text-foreground">
+                          {[profile.academicTitle, profile.positionTitle || positionTitle].filter(Boolean).join(" · ") || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">{L("Email tài khoản", "Account email")}</dt>
+                        <dd className="mt-0.5 font-medium text-foreground [overflow-wrap:anywhere]">
+                          {item.accountEmail ?? "—"}
+                        </dd>
+                      </div>
+                      {institutionalEmail && (
+                        <div className="sm:col-span-2">
+                          <dt className="text-xs text-muted-foreground">{L("Email tổ chức", "Institutional email")}</dt>
+                          <dd className="mt-0.5 font-medium text-foreground [overflow-wrap:anywhere]">
+                            {institutionalEmail}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </section>
+
+                  {/* Biography */}
+                  <section className="space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {L("Giới thiệu", "Biography")}
+                    </h4>
+                    <div className="rounded-xl border border-border bg-background p-4 text-sm leading-relaxed text-foreground">
+                      {biography ? (
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{biography}</p>
+                      ) : (
+                        <p className="text-xs italic text-muted-foreground">
+                          {L("Giảng viên chưa cập nhật phần giới thiệu.", "No biography provided yet.")}
+                        </p>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* Research areas, expertise & methods */}
+                  <section className="space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {L("Chuyên môn & hướng nghiên cứu", "Expertise & research focus")}
+                    </h4>
+                    <div className="space-y-3 rounded-xl border border-border bg-background p-4">
+                      {!hasResearchFields ? (
+                        <p className="text-xs italic text-muted-foreground">
+                          {L("Chưa cập nhật lĩnh vực chuyên môn hoặc hướng nghiên cứu.", "No expertise or research interests listed yet.")}
+                        </p>
+                      ) : (
+                        <>
+                          {(
+                            [
+                              [L("Lĩnh vực chuyên môn", "Expertise areas"), expertise],
+                              [L("Chuyên ngành sâu", "Specializations"), specializations],
+                              [L("Hướng nghiên cứu", "Research interests"), interests],
+                              [L("Phương pháp nghiên cứu", "Research methods"), methods],
+                              [L("Kỹ năng", "Skills"), skills],
+                            ] as const
+                          ).map(([groupLabel, tags]) =>
+                            tags.length > 0 ? (
+                              <div key={groupLabel} className="space-y-1.5">
+                                <p className="text-xs font-medium text-muted-foreground">{groupLabel}</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {tags.map(tag => (
+                                    <span
+                                      key={tag}
+                                      className="inline-flex items-center rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs text-foreground"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : null,
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* Academic identities & external links */}
+                  {(identityLinks.length > 0 || externalLinks.length > 0) && (
+                    <section className="space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        {L("Liên kết định danh học thuật", "Academic identity links")}
+                      </h4>
+                      <ul className="divide-y divide-border rounded-xl border border-border bg-background">
+                        {identityLinks.map(link => {
+                          const href = safeLinkUrl(link.profileUrl);
+                          return (
+                            <li key={link.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                              <div className="min-w-0">
+                                <p className="font-medium text-foreground">
+                                  {link.label || link.provider}
+                                  {link.identifier ? <span className="ml-2 font-mono text-muted-foreground">{link.identifier}</span> : null}
+                                </p>
+                              </div>
+                              {href && (
+                                <a
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                >
+                                  <span>{L("Mở liên kết", "Open link")}</span>
+                                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                </a>
+                              )}
+                            </li>
+                          );
+                        })}
+                        {identityLinks.length === 0 &&
+                          externalLinks.map((ext, i) => {
+                            const href = safeLinkUrl(ext.profileUrl);
+                            return (
+                              <li key={`${ext.provider}-${i}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                                <p className="font-medium text-foreground">
+                                  {ext.provider}
+                                  {ext.externalId ? <span className="ml-2 font-mono text-muted-foreground">{ext.externalId}</span> : null}
+                                </p>
+                                {href && (
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                  >
+                                    <span>{L("Mở liên kết", "Open link")}</span>
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  </a>
+                                )}
+                              </li>
+                            );
+                          })}
+                      </ul>
+                    </section>
+                  )}
+
+                  {/* Mentoring & Review availability */}
+                  {(profile.supportAvailability || profile.reviewAvailability) && (
+                    <section className="space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        {L("Trạng thái hoạt động học thuật", "Academic availability")}
+                      </h4>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border border-border bg-background p-3.5 text-xs">
+                          <p className="text-muted-foreground">{L("Nhận hướng dẫn nghiên cứu", "Mentoring availability")}</p>
+                          <p className="mt-1 font-medium text-foreground">
+                            {profile.supportAvailability?.enabled
+                              ? L("Đang bật", "Enabled")
+                              : L("Chưa bật", "Disabled")}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-border bg-background p-3.5 text-xs">
+                          <p className="text-muted-foreground">{L("Nhận phản biện học thuật", "Formal review availability")}</p>
+                          <p className="mt-1 font-medium text-foreground">
+                            {profile.reviewAvailability?.enabled
+                              ? L("Đang bật", "Enabled")
+                              : L("Chưa bật", "Disabled")}
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Affiliation history */}
+                  {affiliationHistory.length > 0 && (
+                    <section className="space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        {L("Lịch sử công tác", "Affiliation history")}
+                      </h4>
+                      <ul className="divide-y divide-border rounded-xl border border-border bg-background text-xs">
+                        {affiliationHistory.map((aff, idx) => (
+                          <li key={aff.id ?? idx} className="px-4 py-2.5">
+                            <p className="font-medium text-foreground">{aff.institutionName || "—"}</p>
+                            <p className="text-muted-foreground">
+                              {[aff.department, aff.positionTitle].filter(Boolean).join(" · ") || "—"}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        ) : tab === "history" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <div className="mx-auto max-w-3xl space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <History className="h-3.5 w-3.5" aria-hidden="true" />
@@ -688,7 +1493,7 @@ export function LecturerReviewWorkspace({
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-medium text-foreground">
-                              {L(`Lần nộp ${entry.revision ?? 1}`, `Revision ${entry.revision ?? 1}`)}
+                              {L(`Phiên bản ${entry.revision ?? 1}`, `Revision ${entry.revision ?? 1}`)}
                             </span>
                             <span
                               className={cn(
@@ -727,7 +1532,7 @@ export function LecturerReviewWorkspace({
                               setTab("review");
                             }}
                           >
-                            {L("Xem lần gửi này", "Inspect revision")}
+                            {L("Xem phiên bản này", "Inspect revision")}
                           </Button>
                         )}
                       </li>
@@ -738,79 +1543,63 @@ export function LecturerReviewWorkspace({
             </div>
           </div>
         ) : (
-          /* TWO-COLUMN 55/45 SPLIT WORKSPACE — Independent scrolling on desktop */
-          <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:overflow-hidden">
-            {/* LEFT COLUMN (55%) — Hồ sơ & Minh chứng */}
+          /* TWO-COLUMN 60/40 MINIMAL ADMIN REVIEW WORKSPACE */
+          <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,60fr)_minmax(0,40fr)] lg:overflow-hidden">
+            {/* LEFT COLUMN (60%) — Hồ sơ & Minh chứng */}
             <section
-              aria-label={L("Hồ sơ và minh chứng", "Applicant dossier and evidence")}
-              className="min-w-0 space-y-5 border-b border-border px-5 py-5 sm:px-6 lg:overflow-y-auto lg:border-r lg:border-b-0"
+              aria-label={L("Thông tin người nộp và minh chứng", "Applicant dossier and evidence")}
+              className="min-w-0 space-y-5 border-b border-border px-6 py-5 lg:overflow-y-auto lg:border-r lg:border-b-0"
             >
-              {/* Declared Contact & Submission Details — Flat key-value, zero header duplication */}
+              {/* Applicant compact summary — ZERO header duplication */}
               <div className="space-y-2.5 border-b border-border pb-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {L("Thông tin liên hệ & hồ sơ nộp", "Contact & submission details")}
+                <h3 className="text-[15px] font-semibold text-foreground">
+                  {L("Thông tin người nộp", "Applicant details")}
                 </h3>
-                <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">{L("Email tài khoản", "Account email")}</dt>
-                    <dd className="mt-0.5 flex flex-wrap items-center gap-1.5 font-medium text-foreground [overflow-wrap:anywhere]">
-                      <span>{item.accountEmail ?? "—"}</span>
-                      {item.accountEmailVerified ? (
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                          {L("Đã xác minh", "Verified")}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-400">
-                          <XCircle className="h-3 w-3" aria-hidden="true" />
-                          {L("Chưa xác minh", "Unverified")}
-                        </span>
-                      )}
-                    </dd>
+                <div className="space-y-1 text-sm">
+                  <p className="text-xs text-muted-foreground">{L("Email liên hệ", "Contact email")}</p>
+                  <p className="font-medium text-foreground [overflow-wrap:anywhere]">{item.accountEmail ?? "—"}</p>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    {item.accountEmailVerified ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {L("Đã xác minh email", "Email verified")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-400">
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        {L("Chưa xác minh email", "Email unverified")}
+                      </span>
+                    )}
+                  </p>
+                </div>
+
+                {/* Only render Institutional Email when genuinely present & applicable */}
+                {institutionalEmail && (
+                  <div className="space-y-0.5 pt-1 text-sm">
+                    <p className="text-xs text-muted-foreground">{L("Email tổ chức", "Institutional email")}</p>
+                    <p className="inline-flex items-center gap-1.5 font-medium text-foreground [overflow-wrap:anywhere]">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span>{institutionalEmail}</span>
+                    </p>
                   </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">{L("Email tổ chức", "Institutional email")}</dt>
-                    <dd className="mt-0.5 font-medium text-foreground [overflow-wrap:anywhere]">
-                      {institutionalEmail ? (
-                        <span className="inline-flex items-start gap-1.5">
-                          <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          <span>{institutionalEmail}</span>
-                        </span>
-                      ) : (
-                        <span className="font-normal text-muted-foreground">
-                          {L("Không sử dụng trong hồ sơ này", "Not provided for this request")}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">{L("Thời điểm nộp", "Submitted at")}</dt>
-                    <dd className="mt-0.5 font-medium text-foreground tabular-nums">
-                      {new Date(request.submittedAt).toLocaleString(language)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">{L("Khoa / Bộ môn & phiên bản", "Department & revision")}</dt>
-                    <dd className="mt-0.5 font-medium text-foreground">
-                      {department ? `${department} · ` : ""}
-                      {L(`Phiên bản ${request.revision ?? 1}`, `Revision ${request.revision ?? 1}`)}
-                    </dd>
-                  </div>
-                </dl>
+                )}
+
+                <p className="pt-0.5 text-xs text-muted-foreground tabular-nums">
+                  {[department, submittedDateShort, `v${request.revision ?? 1}`].filter(Boolean).join(" · ")}
+                </p>
+
                 {additionalNote && (
                   <p className="border-l-2 border-border pl-3 text-xs leading-relaxed text-muted-foreground">
-                    <span className="font-medium text-foreground">{L("Ghi chú người nộp:", "Applicant note:")}</span>{" "}
-                    {additionalNote}
+                    <span className="font-medium text-foreground">{L("Ghi chú:", "Note:")}</span> {additionalNote}
                   </p>
                 )}
               </div>
 
-              {/* Evidence List & Direct Preview */}
-              <div className="space-y-3">
+              {/* Evidence Section */}
+              <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {L("Minh chứng đính kèm", "Submitted evidence")}
-                    {reviewableSources.length > 0 ? ` (${reviewableSources.length})` : ""}
+                  <h3 className="text-[15px] font-semibold text-foreground">
+                    {L("Minh chứng", "Evidence")}
                   </h3>
                   {reviewableSources.length > 1 && (
                     <div className="flex items-center gap-1.5">
@@ -843,12 +1632,12 @@ export function LecturerReviewWorkspace({
                   )}
                 </div>
 
-                {/* Multi-source selector strip */}
+                {/* Multi-source switcher when 2+ sources */}
                 {reviewableSources.length > 1 && (
                   <div className="flex flex-wrap gap-1.5" role="list" aria-label={L("Danh sách minh chứng", "Evidence list")}>
                     {reviewableSources.map((src, idx) => {
                       const isSelected = idx === activeSourceIdx;
-                      const srcCheck = checks.find(c => c.id === src.id);
+                      const judgment = sourceJudgments[src.id] ?? "unchecked";
                       const Icon =
                         src.sourceKind === "URL"
                           ? Globe
@@ -868,78 +1657,64 @@ export function LecturerReviewWorkspace({
                           )}
                         >
                           <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span className="max-w-[180px] truncate">
+                          <span className="max-w-[200px] truncate">
                             {src.customEvidenceName ?? src.fileName ?? evidenceTypeLabel(src.type)}
                           </span>
-                          <span
-                            className={cn("h-2 w-2 shrink-0 rounded-full", sourceStatusTone(srcCheck?.status ?? src.status))}
-                            title={sourceStatusLabel(srcCheck?.status ?? src.status)}
-                          />
+                          <span className={cn("h-2 w-2 shrink-0 rounded-full", sourceDotTone(judgment))} />
                         </button>
                       );
                     })}
                   </div>
                 )}
 
-                {/* Active Evidence Surface */}
                 {activeSource ? (
-                  <div className="space-y-3" data-verification-evidence={activeSource.id}>
-                    {/* Compact source header bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-2.5">
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-foreground break-words">
+                  <div className="space-y-4" data-verification-evidence={activeSource.id}>
+                    {/* Source header line */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        {activeSource.sourceKind === "URL" ? (
+                          <Globe className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        ) : activeSource.mimeType?.startsWith("image/") ? (
+                          <FileImage className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        ) : (
+                          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-foreground break-words">
                             {activeSource.customEvidenceName ?? activeSource.fileName ?? evidenceTypeLabel(activeSource.type)}
-                          </span>
-                          {(activeSource.customEvidenceName || activeSource.fileName) && (
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                              {evidenceTypeLabel(activeSource.type)}
-                            </span>
-                          )}
-                          {activeSource.urlTrustStatus && (
-                            <span
-                              className={cn(
-                                "rounded px-1.5 py-0.5 text-[11px] font-medium",
-                                activeSource.urlTrustStatus === "PENDING_ADMIN_VALIDATION"
-                                  ? "bg-amber-500/12 text-amber-800 dark:text-amber-300"
-                                  : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
-                              )}
-                            >
-                              {activeSource.urlTrustStatus === "PENDING_ADMIN_VALIDATION"
-                                ? L("Cần xác nhận tên miền", "Domain needs validation")
-                                : L("Tên miền đã đăng ký", "Approved domain")}
-                            </span>
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {evidenceTypeLabel(activeSource.type)}
+                            {activeSource.documentAvailable ? ` · ${L("Tài liệu riêng tư", "Private document")}` : ""}
+                          </p>
+                          {activeSource.additionalExplanation && (
+                            <p className="mt-1 text-xs text-muted-foreground">{activeSource.additionalExplanation}</p>
                           )}
                         </div>
-                        {activeSource.additionalExplanation && (
-                          <p className="text-xs text-muted-foreground">{activeSource.additionalExplanation}</p>
-                        )}
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {activeSource.reference && (
-                          <a
-                            href={activeSource.reference}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-primary hover:bg-muted/50"
-                          >
-                            <span>{L("Mở nguồn chính thức", "Open official source")}</span>
-                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                          </a>
-                        )}
-                      </div>
+                      {activeSource.reference && (
+                        <a
+                          href={activeSource.reference}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-primary hover:bg-muted/50"
+                        >
+                          <span>{L("Mở nguồn", "Open source")}</span>
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        </a>
+                      )}
                     </div>
 
-                    {/* Direct Preview Area (PDF / Image / Official URL) */}
+                    {/* Large Direct Preview Surface */}
                     {activeSource.documentAvailable ? (
-                      <div className="min-h-[300px] overflow-hidden rounded-lg border border-border bg-muted/20 p-3">
+                      <div className="min-h-[420px] overflow-hidden rounded-xl border border-border bg-muted/25 p-3">
                         {activePreviewLoading && !activePreview ? (
-                          <div className="flex h-[300px] flex-col items-center justify-center gap-2 text-xs text-muted-foreground" role="status">
+                          <div className="flex h-[390px] flex-col items-center justify-center gap-2 text-xs text-muted-foreground" role="status">
                             <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
-                            <span>{L("Đang tải bản xem trước tài liệu riêng tư…", "Loading private document preview…")}</span>
+                            <span>{L("Đang tải bản xem trước tài liệu…", "Loading document preview…")}</span>
                           </div>
                         ) : activePreviewError ? (
-                          <div className="flex h-[240px] flex-col items-center justify-center gap-3 text-center">
+                          <div className="flex h-[320px] flex-col items-center justify-center gap-3 text-center">
                             <AlertTriangle className="h-6 w-6 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                             <p role="alert" className="max-w-sm text-xs text-destructive">
                               {activePreviewError}
@@ -961,13 +1736,13 @@ export function LecturerReviewWorkspace({
                               <img
                                 src={activePreview.url}
                                 alt={L("Minh chứng riêng tư", "Private evidence")}
-                                className="max-h-[480px] max-w-full rounded object-contain"
+                                className="max-h-[540px] max-w-full rounded object-contain"
                               />
                             </div>
                           ) : (
                             <Suspense
                               fallback={
-                                <p role="status" className="py-12 text-center text-xs text-muted-foreground">
+                                <p role="status" className="py-16 text-center text-xs text-muted-foreground">
                                   {t("Loading…")}
                                 </p>
                               }
@@ -976,7 +1751,7 @@ export function LecturerReviewWorkspace({
                             </Suspense>
                           )
                         ) : (
-                          <div className="flex h-[240px] items-center justify-center">
+                          <div className="flex h-[320px] items-center justify-center">
                             <Button
                               type="button"
                               variant="outline"
@@ -989,12 +1764,12 @@ export function LecturerReviewWorkspace({
                         )}
                       </div>
                     ) : activeSource.reference ? (
-                      <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+                      <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
                         <div className="flex items-start gap-2.5">
                           <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                           <div className="min-w-0 space-y-1">
-                            <p className="text-xs font-medium text-muted-foreground">
-                              {L("Tên miền nguồn:", "Source domain:")}{" "}
+                            <p className="text-xs text-muted-foreground">
+                              {L("Tên miền:", "Domain:")}{" "}
                               <span className="font-semibold text-foreground">{safeHostname(activeSource.reference) ?? "—"}</span>
                             </p>
                             <a
@@ -1007,92 +1782,235 @@ export function LecturerReviewWorkspace({
                             </a>
                           </div>
                         </div>
-                        {pending && activeSource.urlTrustStatus === "PENDING_ADMIN_VALIDATION" && (
-                          <label className="flex items-start gap-2 border-t border-border pt-3 text-xs text-foreground">
-                            <input
-                              type="checkbox"
-                              className="mt-0.5 h-3.5 w-3.5 accent-primary"
-                              checked={Boolean(activeCheck?.institutionDomainConfirmed)}
-                              onChange={e =>
-                                updateCheck(activeSource.id, { institutionDomainConfirmed: e.target.checked })
-                              }
-                            />
-                            <span>
-                              {L(
-                                "Tôi đã kiểm tra độc lập tên miền này thuộc quyền quản lý chính thức của đơn vị.",
-                                "I independently confirmed the institution controls this website domain.",
-                              )}
-                            </span>
-                          </label>
-                        )}
                       </div>
                     ) : (
                       <div
                         role="status"
-                        className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/8 p-4 text-xs text-amber-900 dark:text-amber-300"
+                        className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/8 p-4 text-xs text-amber-900 dark:text-amber-300"
                       >
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                         <p>
                           {L(
-                            "Tệp minh chứng này không còn khả dụng trên hệ thống (có thể đã hết thời hạn lưu trữ hoặc bị gỡ). Cần yêu cầu người nộp bổ sung nếu muốn phê duyệt.",
-                            "This evidence document is no longer available (expired or removed). Request updated evidence before approving.",
+                            "Tài liệu này không còn khả dụng trên hệ thống. Hãy yêu cầu người nộp bổ sung nếu cần đối chiếu.",
+                            "This evidence document is no longer available. Request updated evidence before approving.",
                           )}
                         </p>
                       </div>
                     )}
 
-                    {/* Compact Inline Source Assessment Strip */}
-                    {pending && (
-                      <div className="space-y-2 border-t border-border pt-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-muted-foreground">
-                            {L("Kết quả kiểm tra nguồn này:", "Assessment for this source:")}
-                          </span>
-                          <div className="inline-flex flex-wrap rounded-lg border border-border bg-muted/30 p-0.5" role="group" aria-label={L("Đánh giá nguồn", "Source assessment")}>
-                            {(
-                              [
-                                ["UNCHECKED", L("Chưa kiểm tra", "Unchecked"), "default"],
-                                ["VALID", L("Hợp lệ", "Valid"), "pass"],
-                                ["INCONCLUSIVE", L("Chưa đủ", "Inconclusive"), "warn"],
-                                ["INVALID", L("Không hợp lệ", "Invalid"), "fail"],
-                              ] as const
-                            ).map(([val, lbl, tone]) => {
-                              const selected = (activeCheck?.status ?? "UNCHECKED") === val;
-                              return (
-                                <button
-                                  key={val}
-                                  type="button"
-                                  aria-pressed={selected}
-                                  onClick={() => updateCheck(activeSource.id, { status: val })}
+                    {/* 3-Option Radio Source Evaluation + Required Invalid Reason / Optional Comment */}
+                    {pending && (() => {
+                      const activeJudgment = sourceJudgments[activeSource.id] ?? "unchecked";
+                      const activePreset = invalidReasonPresets[activeSource.id] ?? "";
+                      const activeRawNote = sourceNotes[activeSource.id] ?? "";
+                      const activeEffectiveNote = effectiveSourceNote(activeSource.id);
+                      const activeSavedNote = savedSourceNotes[activeSource.id] ?? "";
+                      const isInvalid = activeJudgment === "invalid";
+                      const invalidReasonValid = activeEffectiveNote.length >= 5;
+                      const hasUnsavedNote = activeEffectiveNote !== activeSavedNote;
+                      return (
+                      <div className="space-y-3 pt-1" data-source-evaluation={activeSource.id}>
+                        <h4 className="text-[15px] font-semibold text-foreground">
+                          {L("Đánh giá minh chứng", "Evidence evaluation")}
+                        </h4>
+                        {activeSource.urlTrustStatus === "PENDING_ADMIN_VALIDATION" && (
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            {L(
+                              "Chỉ chọn Đủ căn cứ sau khi đã đối chiếu tên miền thuộc đơn vị khai báo.",
+                              "Select Sufficient evidence only after checking that the domain belongs to the declared institution.",
+                            )}
+                          </p>
+                        )}
+                        <div
+                          className="space-y-2"
+                          role="radiogroup"
+                          aria-label={L("Đánh giá minh chứng", "Evidence evaluation")}
+                        >
+                          {sourceJudgmentOptions.map(opt => {
+                            const selected = activeJudgment === opt.value;
+                            return (
+                              <label
+                                key={opt.value}
+                                className="flex cursor-pointer items-center gap-3 py-0.5 text-sm text-foreground"
+                              >
+                                <input
+                                  type="radio"
+                                  name={`source-judgment-${activeSource.id}`}
+                                  className="h-4 w-4 shrink-0 accent-foreground"
+                                  disabled={!canEditReview}
+                                  checked={selected}
+                                  onChange={() => {
+                                    setSubmitError("");
+                                    setSourceJudgments(prev => ({ ...prev, [activeSource.id]: opt.value }));
+                                  }}
+                                />
+                                <span
                                   className={cn(
-                                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                                    selected
-                                      ? tone === "pass"
-                                        ? "bg-emerald-600 text-white"
-                                        : tone === "fail"
-                                          ? "bg-rose-600 text-white"
-                                          : tone === "warn"
-                                            ? "bg-amber-600 text-white"
-                                            : "bg-background text-foreground shadow-2xs"
-                                      : "text-muted-foreground hover:text-foreground",
+                                    selected ? "font-medium" : "font-normal",
+                                    selected && opt.value === "official" && "text-emerald-700 dark:text-emerald-400",
+                                    selected && opt.value === "inconclusive" && "text-amber-700 dark:text-amber-400",
+                                    selected && opt.value === "invalid" && "text-rose-700 dark:text-rose-400",
                                   )}
                                 >
-                                  {lbl}
-                                </button>
-                              );
-                            })}
-                          </div>
+                                  {opt.label}
+                                </span>
+                              </label>
+                            );
+                          })}
                         </div>
-                        <input
-                          type="text"
-                          value={activeCheck?.note ?? ""}
-                          maxLength={500}
-                          onChange={e => updateCheck(activeSource.id, { note: e.target.value })}
-                          placeholder={L("Ghi chú ngắn cho nguồn này (nội bộ, tùy chọn)…", "Short internal note for this source (optional)…")}
-                          className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        />
+
+                        {isInvalid ? (
+                          <div
+                            data-invalid-reason-panel={activeSource.id}
+                            className="space-y-2.5 rounded-xl border border-rose-500/30 bg-rose-500/[0.04] p-3.5"
+                          >
+                            <div className="space-y-1.5">
+                              <label
+                                htmlFor={`invalid-reason-select-${activeSource.id}`}
+                                className="block text-xs font-semibold text-foreground"
+                              >
+                                {L("Lý do không hợp lệ", "Reason for invalidity")}{" "}
+                                <span className="text-rose-600 dark:text-rose-400">*</span>
+                              </label>
+                              <select
+                                id={`invalid-reason-select-${activeSource.id}`}
+                                disabled={!canEditReview}
+                                value={activePreset}
+                                onChange={e => {
+                                  const nextPreset = e.target.value as InvalidReasonPreset;
+                                  setSubmitError("");
+                                  setInvalidReasonPresets(prev => ({ ...prev, [activeSource.id]: nextPreset }));
+                                  if (nextPreset && nextPreset !== "OTHER") {
+                                    const label = invalidPresetLabel(nextPreset);
+                                    const extra = activeRawNote.trim();
+                                    saveSourceNote(activeSource.id, extra ? `${label} — ${extra}`.slice(0, 500) : label);
+                                  }
+                                }}
+                                className={cn(inputBase, "h-9 py-1 text-xs")}
+                              >
+                                <option value="">{L("— Chọn lý do không hợp lệ —", "— Select an invalid reason —")}</option>
+                                {INVALID_REASON_PRESETS.map(preset => (
+                                  <option key={preset.value} value={preset.value}>
+                                    {isVi ? preset.vi : preset.en}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {(activePreset === "OTHER" || (activePreset !== "" && activePreset !== undefined)) && (
+                              <div className="space-y-1.5">
+                                <label
+                                  htmlFor={`source-note-${activeSource.id}`}
+                                  className="block text-xs font-medium text-muted-foreground"
+                                >
+                                  {activePreset === "OTHER"
+                                    ? L("Nhập lý do khác *", "Specify other reason *")
+                                    : L("Chi tiết bổ sung (tùy chọn)", "Additional detail (optional)")}
+                                </label>
+                                <textarea
+                                  id={`source-note-${activeSource.id}`}
+                                  rows={2}
+                                  disabled={!canEditReview}
+                                  value={activeRawNote}
+                                  maxLength={500}
+                                  onChange={e => {
+                                    setSubmitError("");
+                                    setSourceNotes(prev => ({ ...prev, [activeSource.id]: e.target.value }));
+                                  }}
+                                  placeholder={
+                                    activePreset === "OTHER"
+                                      ? L("Mô tả rõ lý do minh chứng không hợp lệ (tối thiểu 5 ký tự)…", "Describe why this evidence is invalid (at least 5 characters)…")
+                                      : L("Ghi thêm chi tiết nếu cần làm rõ cho giảng viên…", "Add extra details if needed…")
+                                  }
+                                  className={cn(inputBase, "resize-y text-xs")}
+                                />
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                              {invalidReasonValid ? (
+                                <span
+                                  data-saved-source-note={activeSource.id}
+                                  className="inline-flex min-w-0 items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span className="truncate">
+                                    {hasUnsavedNote
+                                      ? L("Có thay đổi chưa lưu — bấm Lưu lý do để ghi nhận.", "Unsaved edits — click Save reason to record.")
+                                      : L("Đã lưu lý do cho minh chứng này.", "Reason saved for this evidence.")}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span role="alert" className="text-xs text-rose-700 dark:text-rose-400">
+                                  {L(
+                                    "Vui lòng chọn lý do hoặc nhập lý do khác (tối thiểu 5 ký tự).",
+                                    "Select a reason or enter another reason (at least 5 characters).",
+                                  )}
+                                </span>
+                              )}
+
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={hasUnsavedNote && invalidReasonValid ? "default" : "outline"}
+                                disabled={!canEditReview || !invalidReasonValid || !hasUnsavedNote}
+                                onClick={() => saveSourceNote(activeSource.id)}
+                                className="h-7 shrink-0 px-3 text-xs"
+                              >
+                                {L("Lưu lý do", "Save reason")}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <label
+                                htmlFor={`source-note-${activeSource.id}`}
+                                className="block text-xs font-medium text-muted-foreground"
+                              >
+                                {L("Nhận xét (tùy chọn)", "Comment (optional)")}
+                              </label>
+                              {activeSavedNote && !hasUnsavedNote && (
+                                <span
+                                  data-saved-source-note={activeSource.id}
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+                                >
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  {L("Đã lưu nhận xét", "Comment saved")}
+                                </span>
+                              )}
+                            </div>
+                            <textarea
+                              id={`source-note-${activeSource.id}`}
+                              rows={2}
+                              disabled={!canEditReview}
+                              value={activeRawNote}
+                              maxLength={500}
+                              onChange={e =>
+                                setSourceNotes(prev => ({ ...prev, [activeSource.id]: e.target.value }))
+                              }
+                              placeholder={L("Nhập nhận xét cho minh chứng này…", "Add an optional comment for this evidence…")}
+                              className={cn(inputBase, "resize-y text-xs")}
+                            />
+                            {hasUnsavedNote && (
+                              <div className="flex justify-end">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={!canEditReview}
+                                  onClick={() => saveSourceNote(activeSource.id)}
+                                  className="h-7 px-3 text-xs"
+                                >
+                                  {L("Lưu nhận xét", "Save comment")}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 ) : (
                   /* Legacy request without structured sources */
@@ -1115,7 +2033,7 @@ export function LecturerReviewWorkspace({
                       </p>
                     )}
                     {request.evidenceFileName && (
-                      <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                      <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
                         <p className="text-xs font-medium text-foreground">{request.evidenceFileName}</p>
                         {activePreviewLoading && !activePreview ? (
                           <p role="status" className="text-xs text-muted-foreground">
@@ -1123,7 +2041,7 @@ export function LecturerReviewWorkspace({
                           </p>
                         ) : activePreview ? (
                           activePreview.mime.startsWith("image/") ? (
-                            <img src={activePreview.url} alt={L("Minh chứng riêng tư", "Private evidence")} className="max-h-[400px] max-w-full rounded" />
+                            <img src={activePreview.url} alt={L("Minh chứng riêng tư", "Private evidence")} className="max-h-[420px] max-w-full rounded" />
                           ) : (
                             <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
                               <PdfPreview blob={activePreview.blob} compact zoomable />
@@ -1135,12 +2053,12 @@ export function LecturerReviewWorkspace({
                     <p className="rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-300">
                       {lecturer
                         ? L(
-                            "Hồ sơ theo định dạng cũ. Yêu cầu người nộp bổ sung minh chứng mới trước khi phê duyệt.",
+                            "Hồ sơ theo định dạng cũ. Hãy yêu cầu người nộp bổ sung minh chứng mới trước khi phê duyệt.",
                             "Legacy request format. Request updated evidence before approval.",
                           )
                         : L(
-                            "Hồ sơ lịch sử chỉ đọc. Thông tin đơn vị và vai trò được cập nhật trực tiếp trên hồ sơ cá nhân.",
-                            "Historical read-only request. Role and affiliation are managed on the academic profile.",
+                            "Hồ sơ lịch sử chỉ đọc.",
+                            "Read-only historical record.",
                           )}
                     </p>
                   </div>
@@ -1148,493 +2066,217 @@ export function LecturerReviewWorkspace({
               </div>
             </section>
 
-            {/* RIGHT COLUMN (45%) — Xác minh & Quyết định */}
+            {/* RIGHT COLUMN (40%) — Xác minh hồ sơ */}
             <section
-              aria-label={L("Xác minh và quyết định", "Verification and decision")}
-              className="min-w-0 space-y-6 px-5 py-5 sm:px-6 lg:overflow-y-auto"
+              aria-label={L("Xác minh hồ sơ", "Profile verification")}
+              className="min-w-0 px-6 py-4 lg:overflow-y-auto"
             >
-              {/* A. Automated Checks — Always visible, Read-only */}
-              <div className="space-y-2.5" data-verification-section="automated-checks">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {L("A. Kiểm tra tự động", "A. Automated checks")}
-                  </h3>
-                  <span className="text-[11px] text-muted-foreground">
-                    {L("Chỉ đọc · Dữ liệu hệ thống", "Read-only · Live system")}
-                  </span>
-                </div>
-                {pending && policy.isError ? (
-                  <div
-                    role="alert"
-                    className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/8 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
-                  >
-                    <span>{L("Không thể kiểm tra điều kiện hệ thống.", "Could not check approval eligibility.")}</span>
-                    <button type="button" className="font-semibold underline" onClick={() => void policy.refetch()}>
-                      {t("Retry")}
-                    </button>
-                  </div>
-                ) : (
-                  <ul className="divide-y divide-border rounded-lg border border-border bg-muted/15 text-xs">
-                    {automatedRows.map(row => (
-                      <li key={row.key} className="flex items-center justify-between gap-3 px-3 py-2">
-                        <div className="min-w-0">
-                          <p className="font-medium text-foreground">{row.label}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">{row.detail}</p>
-                        </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 font-medium">
-                          {row.state === "pass" ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              {L("Đạt", "Pass")}
-                            </span>
-                          ) : row.state === "fail" ? (
-                            <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-400">
-                              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              {L("Không đạt", "Fail")}
-                            </span>
-                          ) : row.state === "na" ? (
-                            <span className="inline-flex items-center gap-1 text-muted-foreground">
-                              <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              {L("Không áp dụng", "N/A")}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-muted-foreground">
-                              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                              {L("Đang kiểm tra", "Checking")}
-                            </span>
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* Pending Lecturer Review Sections B, C, D */}
               {pending ? (
-                <>
-                  {/* B. Admin Verification Table (4 compact rows, direct tri-state controls) */}
-                  <div className="space-y-2.5" data-verification-section="admin-table">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        {L("B. Nội dung cần admin xác minh", "B. Admin verification checks")}
-                      </h3>
-                      {(mode === "more_info" || mode === "reject") && (
-                        <span className="text-[11px] text-muted-foreground">
-                          {L("Không bắt buộc cho quyết định này", "Not required for this decision")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="overflow-x-auto rounded-lg border border-border">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead className="border-b border-border bg-muted/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                          <tr>
-                            <th className="px-3 py-2">{L("Điều kiện", "Condition")}</th>
-                            <th className="px-3 py-2 text-right">{L("Kết quả", "Result")}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                          {(
-                            [
-                              {
-                                key: "source" as const,
-                                title: L("Nguồn minh chứng chính thức", "Official evidence source"),
-                                desc: L("Thuộc đơn vị quản lý, hợp lệ và còn hiệu lực", "Institution-controlled, valid and current"),
-                                labels: [L("Chưa kiểm tra", "Unchecked"), L("Đạt", "Pass"), L("Không đạt", "Fail")] as const,
-                              },
-                              {
-                                key: "identity" as const,
-                                title: L("Danh tính người nộp", "Applicant identity"),
-                                desc: L("Tài khoản gắn đúng với cá nhân trong minh chứng", "Account matches and binds to the named person"),
-                                labels: [L("Chưa xác minh", "Unverified"), L("Đạt", "Pass"), L("Không đạt", "Fail")] as const,
-                              },
-                              {
-                                key: "position" as const,
-                                title: L("Vị trí giảng viên hiện tại", "Current Lecturer position"),
-                                desc: L("Đang giữ vị trí giảng viên tại đúng đơn vị khai báo", "Current Lecturer role at the declared institution"),
-                                labels: [L("Chưa xác minh", "Unverified"), L("Đạt", "Pass"), L("Không đạt", "Fail")] as const,
-                              },
-                              {
-                                key: "conflicts" as const,
-                                title: L("Mâu thuẫn thông tin", "Information conflicts"),
-                                desc: L("Không có dữ liệu trái ngược chưa giải quyết", "No unresolved contradictory evidence"),
-                                labels: [L("Chưa kiểm tra", "Unchecked"), L("Không có", "None"), L("Chưa giải quyết", "Unresolved")] as const,
-                              },
-                            ] as const
-                          ).map(row => {
-                            const current = tableState[row.key];
-                            return (
-                              <tr key={row.key} data-verification-row={row.key} className="align-middle">
-                                <td className="px-3 py-2.5 pr-2">
-                                  <p className="font-medium text-foreground">{row.title}</p>
-                                  <p className="mt-0.5 text-[11px] text-muted-foreground">{row.desc}</p>
-                                </td>
-                                <td className="px-3 py-2.5 pl-2 text-right">
-                                  <div
-                                    className="inline-flex rounded-md border border-border bg-muted/30 p-0.5"
-                                    role="group"
-                                    aria-label={row.title}
-                                  >
-                                    {(
-                                      [
-                                        ["unchecked", row.labels[0]],
-                                        ["pass", row.labels[1]],
-                                        ["fail", row.labels[2]],
-                                      ] as const
-                                    ).map(([val, lbl]) => {
-                                      const active = current === val;
-                                      return (
-                                        <button
-                                          key={val}
-                                          type="button"
-                                          aria-pressed={active}
-                                          onClick={() => setTableState(prev => ({ ...prev, [row.key]: val }))}
-                                          className={cn(
-                                            "whitespace-nowrap rounded px-2 py-1 text-[11px] font-medium transition-colors",
-                                            active
-                                              ? val === "pass"
-                                                ? "bg-emerald-600 text-white"
-                                                : val === "fail"
-                                                  ? "bg-rose-600 text-white"
-                                                  : "bg-background text-foreground shadow-2xs"
-                                              : "text-muted-foreground hover:text-foreground",
-                                          )}
-                                        >
-                                          {lbl}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                <div className="space-y-4" data-verification-section="profile-review">
+                  <h3 className="text-[15px] font-semibold text-foreground">
+                    {L("Xác minh hồ sơ", "Profile verification")}
+                  </h3>
 
-                  {/* C. Verification Basis — Adaptive to verification method, hidden when More Info / Reject selected */}
-                  {mode !== "more_info" && mode !== "reject" && (
-                    <div className="space-y-3.5 border-t border-border pt-4" data-verification-section="verification-basis">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        {L("C. Căn cứ xác minh", "C. Verification basis")}
-                      </h3>
-
-                      {/* 1. Official sources relied upon */}
-                      <div className="space-y-1.5">
-                        <span className="block text-xs font-medium text-foreground">
-                          {L("Nguồn chính thức đã đối chiếu", "Official sources relied upon")}
-                        </span>
-                        {reviewableSources.length === 0 ? (
-                          <p className="text-xs text-amber-700 dark:text-amber-300">
-                            {L("Không có nguồn minh chứng chính thức để chọn.", "No official sources available to select.")}
-                          </p>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {reviewableSources.map(src => {
-                              const checked = institutionSourceIds.includes(src.id);
-                              const srcStatus = checks.find(c => c.id === src.id)?.status ?? src.status;
-                              return (
-                                <label
-                                  key={src.id}
-                                  className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-xs hover:bg-muted/30"
-                                >
-                                  <span className="flex min-w-0 items-center gap-2">
-                                    <input
-                                      type="checkbox"
-                                      className="h-3.5 w-3.5 accent-primary"
-                                      checked={checked}
-                                      onChange={e => toggleReliedSource(src.id, e.target.checked)}
-                                    />
-                                    <span className="truncate font-medium text-foreground">
-                                      {src.customEvidenceName ?? src.fileName ?? evidenceTypeLabel(src.type)}
-                                    </span>
-                                  </span>
-                                  <span
-                                    className={cn(
-                                      "shrink-0 text-[11px] font-medium",
-                                      srcStatus === "VALID"
-                                        ? "text-emerald-700 dark:text-emerald-400"
-                                        : srcStatus === "INVALID"
-                                          ? "text-rose-700 dark:text-rose-400"
-                                          : srcStatus === "INCONCLUSIVE"
-                                            ? "text-amber-700 dark:text-amber-400"
-                                            : "text-muted-foreground",
-                                    )}
-                                  >
-                                    {sourceStatusLabel(srcStatus)}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 2. Adaptive Applicant Identity Linkage */}
-                      <div className="space-y-2">
-                        <span className="block text-xs font-medium text-foreground">
-                          {L("Cách xác nhận tài khoản thuộc đúng cá nhân", "How account linkage to the person is confirmed")}
-                        </span>
-                        {isInstitutionalEmailMethod && !mailboxCheckFailed ? (
-                          <div className="flex items-center gap-2 rounded-md border border-emerald-500/25 bg-emerald-500/8 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
-                            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>
-                              {L(
-                                `Đã liên kết qua email tổ chức xác minh (${institutionalEmail}). Không cần liên hệ đơn vị nếu hồ sơ chính thức đã khớp.`,
-                                `Linked via verified institutional email (${institutionalEmail}). No extra institution contact required when official profile matches.`,
-                              )}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="space-y-2.5">
-                            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={L("Phương thức liên kết danh tính", "Identity linkage method")}>
-                              {(
-                                [
-                                  ...(policy.data?.existingLinkageEvidence?.length
-                                    ? [["EXISTING_TRUSTED_EVIDENCE", L("Minh chứng đã đối chiếu", "Existing trusted record")] as const]
-                                    : []),
-                                  ["TRUSTED_INSTITUTION_RECORD", L("Hồ sơ chính thức đã đối chiếu", "Checked official record")] as const,
-                                  ["INSTITUTION_CONTACT", L("Liên hệ đơn vị", "Institution contact")] as const,
-                                ]
-                              ).map(([val, lbl]) => {
-                                const selected = applicantLink === val;
-                                return (
-                                  <button
-                                    key={val}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={selected}
-                                    onClick={() => setApplicantLink(val)}
-                                    className={cn(
-                                      "rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
-                                      selected
-                                        ? "border-primary bg-primary/10 text-primary"
-                                        : "border-border bg-background text-muted-foreground hover:text-foreground",
-                                    )}
-                                  >
-                                    {lbl}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            {applicantLink === "EXISTING_TRUSTED_EVIDENCE" ? (
-                              <select
-                                aria-label={L("Chọn minh chứng đáng tin cậy đã có", "Select existing trusted record")}
-                                className={inputBase}
-                                value={linkageSourceId ?? ""}
-                                onChange={e => setLinkageSourceId(e.target.value || undefined)}
-                              >
-                                <option value="">{L("Chọn bản ghi đã đối chiếu…", "Choose existing record…")}</option>
-                                {policy.data?.existingLinkageEvidence?.map(src => (
-                                  <option key={src.id} value={src.id}>
-                                    {src.type === "TRUSTED_SSO_FACULTY"
-                                      ? L("Định danh giảng viên qua SSO đơn vị", "Institution faculty SSO identity")
-                                      : src.type === "INSTITUTION_EMPLOYMENT_API"
-                                        ? L("Hồ sơ công tác từ hệ thống đơn vị", "Institution employment record")
-                                        : L("Đối chiếu đơn vị đã được admin xác nhận", "Previously admin-validated linkage")}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                type="text"
-                                className={inputBase}
-                                maxLength={500}
-                                value={linkageReference}
-                                onChange={e => setLinkageReference(e.target.value)}
-                                placeholder={
-                                  applicantLink === "INSTITUTION_CONTACT"
-                                    ? L("Email đơn vị đã đối chiếu (vd: phongdaotao@university.edu.vn)", "Institution contact email (e.g. hr@university.edu)")
-                                    : L("URL trang hồ sơ chính thức thuộc tên miền đơn vị (https://…)", "Official institutional record URL (https://…)")
-                                }
-                              />
-                            )}
-                            <p className="text-[11px] text-muted-foreground">
-                              {L(
-                                "CV, ORCID tự khai báo, bằng cấp, tên tệp hoặc tên trùng khớp không đủ làm căn cứ xác minh.",
-                                "CVs, self-declared ORCID, degrees, filenames or name similarity alone are not sufficient.",
-                              )}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 3. Short evidence-based rationale */}
-                      <label className="block space-y-1">
-                        <span className="text-xs font-medium text-foreground">
-                          {L("Giải thích ngắn dựa trên minh chứng", "Short evidence-based rationale")}
-                        </span>
-                        <textarea
-                          rows={2}
-                          maxLength={2000}
-                          className={inputBase}
-                          value={rationale}
-                          onChange={e => setRationale(e.target.value)}
-                          placeholder={L(
-                            "Tóm tắt ngắn nguồn chính thức nào xác nhận đúng người và vị trí giảng viên hiện tại…",
-                            "Briefly note which official source confirms the person and current Lecturer position…",
-                          )}
-                        />
-                      </label>
+                  {/* Show technical blockers ONLY when something actually failed (never show PASS / N/A table) */}
+                  {policy.isError && (
+                    <div
+                      role="alert"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/8 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300"
+                    >
+                      <span>{L("Không thể kiểm tra điều kiện hệ thống.", "Could not check approval eligibility.")}</span>
+                      <button type="button" className="font-semibold underline" onClick={() => void policy.refetch()}>
+                        {t("Retry")}
+                      </button>
                     </div>
                   )}
 
-                  {/* D. Decision — Direct 3-choice selector, NO default pre-selection */}
-                  <div className="space-y-3 border-t border-border pt-4" data-verification-section="decision">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      {L("D. Quyết định", "D. Decision")}
-                    </h3>
-                    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={L("Chọn quyết định xét duyệt", "Select verification decision")}>
+                  {!policy.isError && failedTechnicalChecks.length > 0 && (
+                    <div
+                      role="alert"
+                      className="space-y-1 rounded-lg border border-rose-500/30 bg-rose-500/8 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300"
+                    >
+                      <p className="font-semibold">{L("Vấn đề kỹ thuật cần xử lý:", "Technical issue blocking approval:")}</p>
+                      <ul className="list-disc pl-4 space-y-0.5">
+                        {failedTechnicalChecks.map(c => (
+                          <li key={c.code}>{policyText(c.code)}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Read-only Official Evidence Summary */}
+                  <div className="flex items-start gap-2.5 border-b border-border pb-3.5" data-verification-summary="official-evidence">
+                    {officialSummary.tone === "pass" ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    ) : officialSummary.tone === "fail" ? (
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                    ) : (
+                      <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-semibold text-foreground">
+                        {L("Minh chứng chính thức", "Official evidence")}
+                      </p>
+                      <p
+                        className={cn(
+                          "text-xs leading-relaxed",
+                          officialSummary.tone === "pass"
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : officialSummary.tone === "fail"
+                              ? "text-rose-700 dark:text-rose-400"
+                              : "text-muted-foreground",
+                        )}
+                      >
+                        {officialSummary.text}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Question 1: Identity */}
+                  <fieldset className="space-y-2 border-b border-border pb-4" data-verification-question="identity">
+                    <legend className="text-sm font-semibold leading-snug text-foreground">
+                      {L("1. Có xác nhận được đúng người nộp hồ sơ không?", "1. Can you confirm this is the right applicant?")}
+                    </legend>
+                    <div className="space-y-1.5 pt-0.5" role="radiogroup">
                       {(
                         [
-                          {
-                            value: "approve" as const,
-                            label: L("Phê duyệt", "Approve"),
-                            icon: CheckCircle2,
-                            activeClass: "border-emerald-600 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
-                          },
-                          {
-                            value: "more_info" as const,
-                            label: L("Yêu cầu bổ sung", "Request info"),
-                            icon: AlertCircle,
-                            activeClass: "border-amber-600 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-                          },
-                          {
-                            value: "reject" as const,
-                            label: L("Từ chối", "Reject"),
-                            icon: XCircle,
-                            activeClass: "border-rose-600 bg-rose-500/10 text-rose-800 dark:text-rose-300",
-                          },
+                          ["unchecked", L("Chưa xác nhận được", "Cannot confirm yet")],
+                          ["pass", L("Đúng người", "Confirmed right person")],
+                          ["fail", L("Thông tin không khớp", "Information does not match")],
                         ] as const
-                      ).map(option => {
-                        const Icon = option.icon;
-                        const selected = mode === option.value;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            data-decision-option={option.value}
-                            onClick={() => {
-                              setMode(option.value);
-                              setError("");
-                            }}
+                      ).map(([val, lbl]) => (
+                        <label key={val} className="flex cursor-pointer items-center gap-3 py-0.5 text-sm text-foreground">
+                          <input
+                            type="radio"
+                            name="verify-identity"
+                            className="h-4 w-4 shrink-0 accent-foreground"
+                            disabled={!canEditReview}
+                            checked={identityState === val}
+                            onChange={() => setIdentityState(val)}
+                          />
+                          <span
                             className={cn(
-                              "flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-xs font-semibold transition-colors",
-                              selected
-                                ? option.activeClass
-                                : "border-border bg-background text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+                              identityState === val && "font-medium",
+                              identityState === val && val === "pass" && "text-emerald-700 dark:text-emerald-400",
+                              identityState === val && val === "fail" && "text-rose-700 dark:text-rose-400",
                             )}
                           >
-                            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{option.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Contextual fields based on decision — zero duplicate entry */}
-                    {mode === "more_info" && (
-                      <label className="block space-y-1">
-                        <span className="text-xs font-medium text-foreground">
-                          {L("Phản hồi cần bổ sung gửi người nộp", "Applicant-facing feedback (required)")}
-                        </span>
-                        <textarea
-                          rows={3}
-                          maxLength={1000}
-                          className={inputBase}
-                          value={reason}
-                          onChange={e => setReason(e.target.value)}
-                          placeholder={L(
-                            "Nêu cụ thể tài liệu hoặc thông tin cần cập nhật (tối thiểu 10 ký tự)…",
-                            "Specify the evidence or detail needed (at least 10 characters)…",
-                          )}
-                        />
-                        <span className="block text-[11px] text-muted-foreground">
-                          {L(
-                            "Người nộp sẽ cập nhật hồ sơ thành phiên bản mới và quay lại hàng đợi xét duyệt.",
-                            "Applicant can supplement evidence as a new revision and return to the review queue.",
-                          )}
-                        </span>
-                      </label>
-                    )}
-
-                    {mode === "reject" && (
-                      <label className="block space-y-1">
-                        <span className="text-xs font-medium text-foreground">
-                          {L("Lý do từ chối gửi người nộp", "Applicant-facing rejection reason (required)")}
-                        </span>
-                        <textarea
-                          rows={3}
-                          maxLength={1000}
-                          className={inputBase}
-                          value={reason}
-                          onChange={e => setReason(e.target.value)}
-                          placeholder={L(
-                            "Giải thích rõ tiêu chí chưa đáp ứng theo minh chứng hiện có (tối thiểu 10 ký tự)…",
-                            "Explain objectively which requirement is not met (at least 10 characters)…",
-                          )}
-                        />
-                        <span className="block text-[11px] text-muted-foreground">
-                          {L(
-                            "Kết thúc yêu cầu hiện tại mà không quy kết gian lận; người dùng vẫn sử dụng công cụ nghiên cứu bình thường.",
-                            "Closes this request objectively without accusing fraud; ordinary research access remains intact.",
-                          )}
-                        </span>
-                      </label>
-                    )}
-
-                    {mode === "approve" && (
-                      <div className="space-y-2.5">
-                        <label
-                          className={cn(
-                            "flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs transition-colors",
-                            approveEligible
-                              ? "cursor-pointer border-emerald-500/30 bg-emerald-500/6 text-foreground"
-                              : "cursor-not-allowed border-border bg-muted/30 text-muted-foreground",
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
-                            disabled={!approveEligible}
-                            checked={approveConfirmed}
-                            onChange={e => setApproveConfirmed(e.target.checked)}
-                          />
-                          <span>
-                            {L(
-                              "Xác nhận phê duyệt tư cách giảng viên dựa trên minh chứng đã kiểm tra. Trạng thái nhận hướng dẫn sẽ không tự động bật.",
-                              "Confirm Lecturer verification approval based on checked evidence. Mentoring availability will not be auto-enabled.",
-                            )}
+                            {lbl}
                           </span>
                         </label>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  {/* Question 2: Current Lecturer Position */}
+                  <fieldset className="space-y-2 border-b border-border pb-4" data-verification-question="position">
+                    <legend className="text-sm font-semibold leading-snug text-foreground">
+                      {L("2. Đang là giảng viên tại đơn vị khai báo?", "2. Currently a Lecturer at the declared institution?")}
+                    </legend>
+                    <div className="space-y-1.5 pt-0.5" role="radiogroup">
+                      {(
+                        [
+                          ["unchecked", L("Chưa xác nhận được", "Cannot confirm yet")],
+                          ["pass", L("Đã xác nhận", "Confirmed")],
+                          ["fail", L("Thông tin không khớp", "Information does not match")],
+                        ] as const
+                      ).map(([val, lbl]) => (
+                        <label key={val} className="flex cursor-pointer items-center gap-3 py-0.5 text-sm text-foreground">
+                          <input
+                            type="radio"
+                            name="verify-position"
+                            className="h-4 w-4 shrink-0 accent-foreground"
+                            disabled={!canEditReview}
+                            checked={positionState === val}
+                            onChange={() => setPositionState(val)}
+                          />
+                          <span
+                            className={cn(
+                              positionState === val && "font-medium",
+                              positionState === val && val === "pass" && "text-emerald-700 dark:text-emerald-400",
+                              positionState === val && val === "fail" && "text-rose-700 dark:text-rose-400",
+                            )}
+                          >
+                            {lbl}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  {/* Optional Message to Lecturer / Mentor (shared across Approve email, More info, Reject) */}
+                  <div className="space-y-1.5 border-b border-border pb-4" data-verification-field="applicant-message">
+                    <label className="block space-y-1.5">
+                      <span className="text-sm font-semibold text-foreground">
+                        {L("Lời nhắn gửi giảng viên", "Message to lecturer")}{" "}
+                        <span className="font-normal text-muted-foreground">{L("(tùy chọn)", "(optional)")}</span>
+                      </span>
+                      <textarea
+                        rows={2}
+                        maxLength={1000}
+                        className={inputBase}
+                        disabled={!canEditReview}
+                        value={applicantMessage}
+                        onChange={e => setApplicantMessage(e.target.value)}
+                        placeholder={L(
+                          "Gửi kèm email khi phê duyệt, hoặc nhập sẵn nội dung khi yêu cầu bổ sung / từ chối…",
+                          "Included in the approval email, or pre-filled when requesting info or rejecting…",
+                        )}
+                      />
+                    </label>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      {L(
+                        "Hiển thị trong email và thông báo gửi tới giảng viên.",
+                        "Sent to the lecturer via email and in-app notification.",
+                      )}
+                    </p>
+                  </div>
+
+                  {/* Gate 1 Readiness Summary */}
+                  <div className="space-y-1.5" data-verification-gate="gate-1" aria-live="polite">
+                    {gate1Eligible ? (
+                      <div className="space-y-1">
+                        <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{L("Đủ điều kiện mở phê duyệt", "Ready to open approval")}</span>
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {L(
+                            "Nhấn \"Phê duyệt\" bên dưới để hoàn thiện căn cứ và xác nhận.",
+                            "Click \"Approve\" below to complete the basis and confirm.",
+                          )}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span>{L("Chưa thể phê duyệt", "Cannot approve yet")}</span>
+                        </p>
+                        {policySyncing && gate1MissingReasons.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            {L("Đang kiểm tra điều kiện…", "Checking eligibility…")}
+                          </p>
+                        ) : (
+                          <ul className="space-y-1 text-xs text-muted-foreground">
+                            {gate1MissingReasons.map(reasonMsg => (
+                              <li key={reasonMsg} className="flex items-start gap-1.5">
+                                <span aria-hidden="true">–</span>
+                                <span>{reasonMsg}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     )}
-
-                    {mode !== null && (
-                      <label className="block space-y-1">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {L("Ghi chú nội bộ (chỉ admin xem · tùy chọn)", "Internal admin note (private · optional)")}
-                        </span>
-                        <textarea
-                          rows={2}
-                          maxLength={1000}
-                          className={inputBase}
-                          value={note}
-                          onChange={e => setNote(e.target.value)}
-                          placeholder={L("Ghi chú riêng cho đội ngũ quản trị nếu cần…", "Optional private note for administrators…")}
-                        />
-                      </label>
-                    )}
                   </div>
-                </>
+                </div>
               ) : (
                 /* Non-pending / Historical / Revocation View */
-                <div className="space-y-4 border-t border-border pt-4">
+                <div className="space-y-4">
+                  <h3 className="text-[15px] font-semibold text-foreground">
+                    {L("Kết quả xét duyệt", "Review record")}
+                  </h3>
                   {Boolean(request.metadata?.approvalAssessment) && (
                     <div className="space-y-1">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1645,15 +2287,20 @@ export function LecturerReviewWorkspace({
                       </p>
                     </div>
                   )}
-                  {request.rejectionReason && (
+                  {(request.rejectionReason || typeof request.metadata?.applicantMessage === "string") && (
                     <div className="space-y-1">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        {L("Phản hồi đã gửi người nộp", "Recorded applicant-facing message")}
+                        {L("Lời nhắn đã gửi giảng viên", "Recorded message sent to lecturer")}
                       </h4>
                       <p className="whitespace-pre-wrap rounded-lg border border-border bg-muted/20 p-3 text-sm text-foreground">
-                        {request.rejectionReason}
+                        {request.rejectionReason ?? String(request.metadata?.applicantMessage ?? "")}
                       </p>
                     </div>
+                  )}
+                  {!canRevoke && !request.rejectionReason && typeof request.metadata?.applicantMessage !== "string" && !request.metadata?.approvalAssessment && (
+                    <p className="text-sm text-muted-foreground">
+                      {L("Hồ sơ lịch sử chỉ đọc.", "Read-only historical record.")}
+                    </p>
                   )}
                   {canRevoke && (
                     <div className="space-y-3 border-t border-border pt-4" data-verification-section="revoke">
@@ -1667,6 +2314,12 @@ export function LecturerReviewWorkspace({
                           "Revocation immediately disables mentoring availability and Lecturer privileges while preserving prior history.",
                         )}
                       </p>
+                      {submitError && (
+                        <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-rose-700 dark:text-rose-400">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{submitError}</span>
+                        </p>
+                      )}
                       <label className="block space-y-1">
                         <span className="text-xs font-medium text-foreground">
                           {L("Lý do thu hồi gửi người nộp", "Revocation reason (required)")}
@@ -1675,8 +2328,8 @@ export function LecturerReviewWorkspace({
                           rows={3}
                           maxLength={1000}
                           className={inputBase}
-                          value={reason}
-                          onChange={e => setReason(e.target.value)}
+                          value={revokeReason}
+                          onChange={e => setRevokeReason(e.target.value)}
                           placeholder={L("Nêu rõ lý do thu hồi xác minh (tối thiểu 10 ký tự)…", "State clear revocation reason (at least 10 characters)…")}
                         />
                       </label>
@@ -1688,8 +2341,8 @@ export function LecturerReviewWorkspace({
                           rows={2}
                           maxLength={1000}
                           className={inputBase}
-                          value={note}
-                          onChange={e => setNote(e.target.value)}
+                          value={revokeNote}
+                          onChange={e => setRevokeNote(e.target.value)}
                         />
                       </label>
                     </div>
@@ -1700,137 +2353,159 @@ export function LecturerReviewWorkspace({
           </div>
         )}
 
-        {/* STICKY FOOTER — Always accessible on Review tab */}
+        {/* STICKY FOOTER — Three direct actions: Từ chối | Yêu cầu bổ sung | Phê duyệt */}
         {tab === "review" && (
           <footer
             data-verification-section="sticky-footer"
-            className="shrink-0 border-t border-border bg-background/95 px-5 py-3 backdrop-blur-xs sm:px-6"
+            className="shrink-0 border-t border-border bg-background/95 px-6 py-3 backdrop-blur-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* Left: Live missing conditions / status */}
-              <div className="min-w-0 flex-1 text-xs" aria-live="polite">
-                {error ? (
-                  <p role="alert" className="flex items-center gap-1.5 font-medium text-rose-700 dark:text-rose-400">
-                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{error}</span>
-                  </p>
+              <div className="min-w-0 flex-1 text-xs text-muted-foreground" aria-live="polite">
+                {pending && submitError ? (
+                  <span role="alert" className="inline-flex items-center gap-1.5 font-medium text-rose-700 dark:text-rose-400">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{submitError}</span>
+                  </span>
                 ) : pending ? (
-                  mode === null ? (
-                    <p className="text-muted-foreground">
-                      {L("Chọn quyết định (Phê duyệt, Yêu cầu bổ sung hoặc Từ chối) để tiếp tục.", "Select a decision (Approve, Request info, or Reject) to continue.")}
-                    </p>
-                  ) : mode === "approve" ? (
-                    policy.isError ? (
-                      <p role="alert" className="font-medium text-rose-700 dark:text-rose-400">
-                        {L("Chưa kiểm tra được điều kiện duyệt từ máy chủ.", "Could not check approval eligibility.")}{" "}
-                        <button type="button" className="underline" onClick={() => void policy.refetch()}>
-                          {t("Retry")}
-                        </button>
-                      </p>
-                    ) : policySyncing ? (
-                      <p className="text-muted-foreground">
-                        {L("Đang kiểm tra điều kiện phê duyệt…", "Checking approval requirements…")}
-                      </p>
-                    ) : uniqueBlockerCodes.length > 0 ? (
-                      <div className="space-y-0.5 text-amber-800 dark:text-amber-300">
-                        <p className="font-medium">
-                          {L(`Còn ${uniqueBlockerCodes.length} điều kiện chưa đạt để phê duyệt:`, `${uniqueBlockerCodes.length} requirement(s) remaining for approval:`)}
-                        </p>
-                        <p className="truncate text-[11px]" title={uniqueBlockerCodes.map(policyText).join(" · ")}>
-                          {uniqueBlockerCodes.slice(0, 2).map(policyText).join(" · ")}
-                          {uniqueBlockerCodes.length > 2 ? ` (+${uniqueBlockerCodes.length - 2})` : ""}
-                        </p>
-                      </div>
-                    ) : !approveConfirmed ? (
-                      <p className="font-medium text-emerald-700 dark:text-emerald-400">
-                        {L("Đủ điều kiện phê duyệt · Tích xác nhận ở trên để hoàn tất.", "All approval conditions met · Check confirmation above to proceed.")}
-                      </p>
-                    ) : (
-                      <p className="font-medium text-emerald-700 dark:text-emerald-400">
-                        {L("Sẵn sàng phê duyệt tư cách giảng viên.", "Ready to approve Lecturer verification.")}
-                      </p>
-                    )
-                  ) : mode === "more_info" ? (
-                    reason.trim().length < 10 ? (
-                      <p className="text-amber-800 dark:text-amber-300">
-                        {L("Nhập nội dung cần người nộp bổ sung (tối thiểu 10 ký tự).", "Enter applicant feedback (at least 10 characters).")}
-                      </p>
-                    ) : (
-                      <p className="font-medium text-foreground">
-                        {L("Sẵn sàng gửi yêu cầu bổ sung (không bắt buộc checklist phê duyệt).", "Ready to request more information.")}
-                      </p>
-                    )
-                  ) : reason.trim().length < 10 ? (
-                    <p className="text-amber-800 dark:text-amber-300">
-                      {L("Nhập lý do từ chối hợp lệ gửi người nộp (tối thiểu 10 ký tự).", "Enter a valid rejection reason (at least 10 characters).")}
-                    </p>
+                  gate1Eligible ? (
+                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                      {L("Đủ điều kiện mở phê duyệt.", "Ready to open approval.")}
+                    </span>
                   ) : (
-                    <p className="font-medium text-rose-700 dark:text-rose-400">
-                      {L("Sẵn sàng từ chối yêu cầu xác minh hiện tại.", "Ready to reject this verification request.")}
-                    </p>
+                    <span className="block truncate" title={gate1MissingReasons.join(" · ")}>
+                      {gate1MissingReasons[0] ?? L("Hoàn tất kiểm tra để mở phê duyệt.", "Complete checks to enable approval.")}
+                    </span>
                   )
                 ) : canRevoke ? (
-                  reason.trim().length < 10 ? (
-                    <p className="text-muted-foreground">
-                      {L("Nhập lý do tối thiểu 10 ký tự nếu cần thu hồi xác minh này.", "Enter at least 10 characters to revoke this verification.")}
-                    </p>
-                  ) : (
-                    <p className="font-medium text-rose-700 dark:text-rose-400">
-                      {L("Sẵn sàng thu hồi xác minh tư cách giảng viên.", "Ready to revoke Lecturer verification.")}
-                    </p>
-                  )
+                  <span>
+                    {revokeReason.trim().length < 10
+                      ? L("Nhập lý do tối thiểu 10 ký tự để thu hồi.", "Enter at least 10 characters to revoke.")
+                      : L("Sẵn sàng thu hồi xác minh.", "Ready to revoke verification.")}
+                  </span>
                 ) : (
-                  <p className="text-muted-foreground">
-                    {L("Hồ sơ ở chế độ chỉ đọc.", "Read-only historical record.")}
-                  </p>
+                  <span>{L("Hồ sơ ở chế độ chỉ đọc.", "Read-only historical record.")}</span>
                 )}
               </div>
 
-              {/* Right: Cancel + Decision CTA */}
-              <div className="flex shrink-0 items-center gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={onDone}>
-                  {L("Đóng", "Close")}
-                </Button>
+              <div className="flex shrink-0 items-center gap-2.5">
                 {pending ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={mode === "reject" ? "destructive" : "default"}
-                    disabled={!canSubmit}
-                    onClick={() => void handleSubmit()}
-                    className={cn(
-                      mode === "approve" && "bg-emerald-600 text-white hover:bg-emerald-700",
-                      mode === "more_info" && "bg-amber-600 text-white hover:bg-amber-700",
-                    )}
-                  >
-                    {decide.isPending
-                      ? L("Đang lưu…", "Saving…")
-                      : mode === "approve"
-                        ? L("Phê duyệt giảng viên", "Approve Lecturer")
-                        : mode === "more_info"
-                          ? L("Gửi yêu cầu bổ sung", "Request more info")
-                          : mode === "reject"
-                            ? L("Xác nhận từ chối", "Confirm rejection")
-                            : L("Chọn quyết định", "Select a decision")}
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={!canEditReview || decide.isPending}
+                      onClick={openRejectDialog}
+                      className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+                    >
+                      {L("Từ chối", "Reject")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!canEditReview || decide.isPending}
+                      onClick={openMoreInfoDialog}
+                      className="rounded-full px-4"
+                    >
+                      {L("Yêu cầu bổ sung", "Request info")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={gate1Eligible ? "default" : "secondary"}
+                      disabled={!canEditReview || !gate1Eligible || decide.isPending}
+                      onClick={openApproveDialog}
+                      title={!gate1Eligible ? gate1MissingReasons.join(" · ") : undefined}
+                      className={cn(
+                        "gap-1.5 rounded-full px-4",
+                        gate1Eligible
+                          ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                          : "border border-border bg-muted text-muted-foreground opacity-90",
+                      )}
+                    >
+                      {!gate1Eligible && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
+                      <span>{L("Phê duyệt", "Approve")}</span>
+                    </Button>
+                  </>
                 ) : canRevoke ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={revoke.isPending || reason.trim().length < 10}
-                    onClick={() => void handleRevoke()}
-                  >
-                    {revoke.isPending
-                      ? L("Đang thu hồi…", "Revoking…")
-                      : L("Thu hồi xác minh", "Revoke verification")}
+                  <>
+                    <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+                      {L("Đóng", "Close")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      disabled={revoke.isPending || revokeReason.trim().length < 10}
+                      onClick={() => void handleRevoke()}
+                    >
+                      {revoke.isPending
+                        ? L("Đang thu hồi…", "Revoking…")
+                        : L("Thu hồi xác minh", "Revoke verification")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+                    {L("Đóng", "Close")}
                   </Button>
-                ) : null}
+                )}
               </div>
             </div>
           </footer>
         )}
       </div>
+
+      {/* Gate 2 Approve Dialog */}
+      <LecturerApproveDialog
+        open={activeDialog === "approve"}
+        onOpenChange={open => { if (!open) setActiveDialog(null); }}
+        isVi={isVi}
+        applicantName={claimedName}
+        institutionName={institutionName}
+        positionTitle={positionTitle}
+        officialSources={reviewableSources.filter(source => officialSourceIds.includes(source.id)).map(source => ({
+          id: source.id, label: source.fileName || evidenceTypeLabel(source.type), reference: source.reference,
+        }))}
+        isInstitutionalEmailMethod={isInstitutionalEmailMethod}
+        mailboxCheckFailed={mailboxCheckFailed}
+        institutionalEmail={institutionalEmail}
+        applicantLink={applicantLink}
+        onApplicantLinkChange={val => { setApplicantLinkTouched(true); setApplicantLink(val); }}
+        linkageReference={linkageReference}
+        onLinkageReferenceChange={val => { setLinkageReferenceTouched(true); setLinkageReference(val); }}
+        linkageSourceId={linkageSourceId}
+        onLinkageSourceIdChange={setLinkageSourceId}
+        applicantMessage={applicantMessage}
+        note={internalNote}
+        existingLinkageEvidence={existingLinkage}
+        gate1Eligible={gate1Eligible}
+        approveEligible={approveEligible}
+        policySyncing={policySyncing}
+        policyError={policy.isError}
+        onRetryPolicy={() => void policy.refetch()}
+        remainingBlockerMessages={remainingGate2Messages}
+        submitError={submitError}
+        isSubmitting={decide.isPending}
+        onConfirmApprove={() => void submitDecision("approve")}
+      />
+
+      {/* Request More Info / Reject Dialog */}
+      {(activeDialog === "more_info" || activeDialog === "reject") && (
+        <LecturerFeedbackDialog
+          mode={activeDialog}
+          open
+          onOpenChange={open => { if (!open) setActiveDialog(null); }}
+          isVi={isVi}
+          reason={activeDialog === "more_info" ? moreInfoReason : rejectReason}
+          onReasonChange={activeDialog === "more_info" ? setMoreInfoReason : setRejectReason}
+          note={internalNote}
+          onNoteChange={setInternalNote}
+          submitError={submitError}
+          isSubmitting={decide.isPending}
+          onSubmit={() => void submitDecision(activeDialog)}
+        />
+      )}
     </div>
   );
 }

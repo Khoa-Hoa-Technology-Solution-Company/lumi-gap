@@ -28,11 +28,21 @@ function open(envelope: string, invitationId: string) {
 }
 
 /** Durable outbox and in-app notification commit together with the invitation. */
-export async function queueProjectInvitation(tx: Prisma.TransactionClient, invite: ProjectInvitation, token: string) {
+export async function queueProjectInvitation(tx: Prisma.TransactionClient, invite: ProjectInvitation, token: string, recipient?: { userId: string; emailVerified: boolean }) {
+  const userId = recipient?.userId ?? invite.invitedUserId ?? undefined;
+  const needsVerification = recipient?.emailVerified === false;
+  const profile = userId ? await tx.academicProfile.findUnique({ where: { userId }, select: { notificationLocale: true } }) : null;
+  const vi = profile?.notificationLocale !== "en";
   return notificationService.create({
-    userId: invite.invitedUserId ?? undefined,
-    title: "Project invitation", message: "You have a project invitation. Sign in to review it.",
-    type: "project_invitation", targetKind: "project", targetId: invite.projectId,
+    userId,
+    title: needsVerification
+      ? vi ? "Xác minh email để nhận lời mời" : "Verify email to view your invitation"
+      : vi ? "Lời mời tham gia dự án" : "Project invitation",
+    message: needsVerification
+      ? vi ? "Bạn có lời mời tham gia dự án. Xác minh email để xem và trả lời lời mời." : "You have a project invitation. Verify your email to view and respond to it."
+      : vi ? "Bạn có lời mời tham gia dự án. Mở danh sách lời mời để xem và trả lời." : "You have a project invitation. Open your invitations to review and respond.",
+    type: needsVerification ? "project_invitation_email_verification" : "project_invitation",
+    ...(!needsVerification ? { targetKind: "project" as const, targetId: invite.projectId } : {}),
     eventKey: `PROJECT_INVITATION_${invite.id}_${invite.tokenHash}`,
     emailStatus: "PENDING",
     emailPayload: { invitationId: invite.id, tokenHash: invite.tokenHash!, envelope: seal(token, invite.id) },

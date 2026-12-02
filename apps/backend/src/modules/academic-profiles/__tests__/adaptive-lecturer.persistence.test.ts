@@ -447,6 +447,40 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
     await db.verificationEvidence.update({ where: { id: request.id }, data: { evidenceStorageKey: null, evidenceFileName: null } });
     expect((await profiles.getVerificationStatus(owner.id, undefined, request.id)).lecturer.selectedRequest!.evidence).toMatchObject([{ sourceKind: "DOCUMENT", isAvailable: false }]);
   });
+  it("lists only current supplement revisions before pagination and status counts while preserving history", async () => {
+    const user = await account();
+    const options = { search: user.email, verificationType: "POSITION" as const };
+    await profiles.requestVerification(user.id, manual(), undefined, pdf());
+    const first = await pending(user.id);
+    await profiles.decideVerification(first.id, { decision: "more_info", reason: "Add a current employment record" }, admin);
+    const awaiting = await profiles.listVerificationRequests("NEEDS_MORE_INFORMATION", 1, 1, options);
+    expect(awaiting.data.map(item => item.request.id)).toEqual([first.id]);
+    const tracking = (await profiles.getVerificationStatus(user.id)).lecturer;
+    await profiles.requestVerification(user.id, VerificationRequestSchema.parse({
+      type: "POSITION", path: "MANUAL", institutionId, evidenceType: "INSTITUTIONAL_PROFILE",
+      submissionKey: randomUUID(), supplementsRequestId: first.id,
+      expectedReviewedAt: tracking.selectedRequest!.reviewedAt,
+      sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://${domain}/updated-appointment` }],
+    }));
+    const second = await pending(user.id);
+    const all = await profiles.listVerificationRequests("ALL", 1, 1, options);
+    expect(all.data.map(item => item.request.id)).toEqual([second.id]);
+    expect(all.meta).toMatchObject({ total: 1, totalPages: 1, statusCounts: { ALL: 1, PENDING: 1 } });
+    expect(all.meta.statusCounts.NEEDS_MORE_INFORMATION ?? 0).toBe(0);
+    expect(all.data[0].history.map(item => item.id)).toEqual(expect.arrayContaining([first.id, second.id]));
+    expect((await profiles.listVerificationRequests("ALL", 2, 1, options)).data).toEqual([]);
+    expect((await profiles.listVerificationRequests("ALL", 1, 1, { ...options, sortOrder: "asc" })).data.map(item => item.request.id)).toEqual([second.id]);
+    expect((await profiles.listVerificationRequests("PENDING", 1, 1, options)).meta.total).toBe(1);
+    const oldStatus = await profiles.listVerificationRequests("NEEDS_MORE_INFORMATION", 1, 1, options);
+    expect(oldStatus.data).toEqual([]);
+    expect(oldStatus.meta).toMatchObject({ total: 0, statusCounts: { ALL: 1, PENDING: 1 } });
+    expect((await profiles.getVerificationDetails(first.id, admin)).request).toMatchObject({ id: first.id, status: "NEEDS_MORE_INFORMATION" });
+    expect((await db.verificationEvidence.findUniqueOrThrow({ where: { id: first.id } })).supersededAt).not.toBeNull();
+    await profiles.decideVerification(second.id, { decision: "more_info", reason: "Clarify the appointment period" }, admin);
+    const current = await profiles.listVerificationRequests("NEEDS_MORE_INFORMATION", 1, 1, options);
+    expect(current.data.map(item => item.request.id)).toEqual([second.id]);
+    expect(current.meta).toMatchObject({ total: 1, statusCounts: { ALL: 1, NEEDS_MORE_INFORMATION: 1 } });
+  });
   it("tracks all states and multiple supplement versions from persisted data", async () => {
     const user = await account("ACCOUNT");
     expect((await profiles.getVerificationStatus(user.id)).lecturer).toMatchObject({ status: "NOT_SUBMITTED", allowedActions: ["START"], timeline: [], selectedRequest: null });

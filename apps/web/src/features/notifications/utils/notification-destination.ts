@@ -85,6 +85,7 @@ export function getNotificationDestination(
     return `/settings/submit-paper?edit=${encodeURIComponent(notification.targetId)}`;
   }
   // Keep invitations visible instead of auto-opening an unrelated recent project.
+  if (notification.type === "project_invitation_email_verification") return "/verify-email?returnTo=%2Fprojects%3Fview%3Dinvitations";
   if (notification.type === "project_invitation") return "/projects?view=invitations";
   if (notification.targetId) {
     const routeByKind: Record<NonNullable<NotificationItem["targetKind"]>, string> = {

@@ -48,7 +48,8 @@ const STATUS_FILTERS = [
 ] as const;
 
 function VerificationStatusCell({ item }: { item: AdminAcademicVerificationItem }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isVi = language === "vi";
   const { request } = item;
   const statusConf = getStatusBadgeConfig(request.status);
   const StatusIcon = statusConf.icon;
@@ -133,6 +134,29 @@ function VerificationStatusCell({ item }: { item: AdminAcademicVerificationItem 
           {completedCount}/5
         </span>
       </div>
+      {request.status === "PENDING" && item.activeReview && (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium",
+            item.activeReview.isSelf
+              ? "border-primary/25 bg-primary/10 text-primary"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+          )}
+        >
+          <span
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              item.activeReview.isSelf ? "bg-primary" : "bg-amber-500 animate-pulse",
+            )}
+            aria-hidden="true"
+          />
+          <span>
+            {item.activeReview.isSelf
+              ? (isVi ? "Bạn đang xét duyệt" : "You are reviewing")
+              : (isVi ? `Đang xét duyệt: ${item.activeReview.reviewerName}` : `Reviewing: ${item.activeReview.reviewerName}`)}
+          </span>
+        </span>
+      )}
     </div>
   );
 }
@@ -595,7 +619,11 @@ export function AdminAcademicVerificationsPage() {
       >
         <DialogContent
           aria-describedby={undefined}
-          className="flex h-[94dvh] max-h-[94dvh] w-[96vw] max-w-[1520px] flex-col overflow-hidden overscroll-contain rounded-xl border border-border bg-background p-0 shadow-2xl max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:w-screen max-sm:max-w-none max-sm:rounded-none"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement | null)?.focus?.();
+          }}
+          className="flex h-[94dvh] max-h-[94dvh] w-[96vw] max-w-[1520px] flex-col overflow-hidden overscroll-contain rounded-xl border border-border bg-background p-0 shadow-2xl focus:outline-none max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:w-screen max-sm:max-w-none max-sm:rounded-none"
           overlayClassName="bg-slate-950/50 backdrop-blur-[2px]"
         >
           <DialogTitle className="sr-only">{t("Academic Verification Dossier")}</DialogTitle>

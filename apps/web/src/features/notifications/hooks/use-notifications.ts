@@ -10,7 +10,7 @@ export function useNotifications(options?: { enabled?: boolean }) {
     staleTime: 30_000,
     refetchInterval: 45_000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: "always",
     ...options,
     enabled: Boolean(actorId) && options?.enabled !== false,
   });

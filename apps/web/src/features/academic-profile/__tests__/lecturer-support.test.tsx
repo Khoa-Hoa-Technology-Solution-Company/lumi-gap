@@ -359,4 +359,49 @@ describe("Lecturer verification and consent controls", () => {
     expect(delivery.enqueue).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ supplementsRequestId: original.id, expectedReviewedAt: original.reviewedAt }), sources: [expect.objectContaining({ type: "STAFF_ID", retainedSourceId: "existing-document" }), expect.objectContaining({ reference: "https://university.edu/current-position" })] }));
     expect(container.querySelector('[data-testid="route"]')!.textContent).toBe("/");
   });
+  it("never auto-submits when uploading a replacement image in supplement mode, on implicit form submit, or on Enter", async () => {
+    const close = vi.fn();
+    const original = {
+      id: "original-manual-request",
+      revision: 1,
+      status: "NEEDS_MORE_INFORMATION" as const,
+      verificationMethod: "MANUAL_INSTITUTIONAL_EVIDENCE",
+      institutionName: "University X",
+      position: "Lecturer",
+      submittedAt: "2026-10-08T12:00:00Z",
+      reviewedAt: "2026-10-08T13:00:00Z",
+      applicantMessage: "Upload a clearer staff ID image",
+      evidence: [{ id: "existing-pdf", type: "STAFF_ID", sourceKind: "DOCUMENT", displayName: "old.pdf", isAvailable: true, replaced: false, submittedAt: "2026-10-08T12:00:00Z" }],
+    };
+    await render(<PositionVerificationPanel trackingMode profile={profile("NEEDS_MORE_INFORMATION")} supplement={original} editable open onOpenChange={close} />);
+    expect(dialogButton("Submit for manual review").disabled).toBe(true);
+    const fileInput = document.querySelector<HTMLInputElement>("#lecturer-primary-evidence")!;
+    const image = new File(["png-bytes"], "replacement.png", { type: "image/png" });
+    await act(async () => {
+      Object.defineProperty(fileInput, "files", { value: [image], configurable: true });
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(delivery.enqueue).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("replacement.png");
+    expect(dialogButton("Submit for manual review").disabled).toBe(false);
+    // Implicit form submission and Enter key on file/select controls must never commit the upload.
+    const form = document.querySelector<HTMLFormElement>('[role="dialog"] form')!;
+    const enterOnFile = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => {
+      fileInput.dispatchEvent(enterOnFile);
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(enterOnFile.defaultPrevented).toBe(true);
+    expect(delivery.enqueue).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    // Explicit submit click is the only action that commits.
+    await act(async () => dialogButton("Submit for manual review").click());
+    expect(delivery.enqueue).toHaveBeenCalledTimes(1);
+    expect(delivery.enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      input: expect.objectContaining({ path: "MANUAL", supplementsRequestId: original.id, expectedReviewedAt: original.reviewedAt }),
+      sources: [expect.objectContaining({ type: "STAFF_ID", file: image, retainedSourceId: undefined })],
+    }));
+    expect(close).toHaveBeenCalledWith(false);
+  });
 });

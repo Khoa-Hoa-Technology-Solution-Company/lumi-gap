@@ -1,5 +1,5 @@
 import { InstitutionalEmailPanel } from "./institutional-email-panel";
-import { useEffect, useRef, useState, type FormEvent, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, Mail, ShieldCheck, UserCheck } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
@@ -106,6 +106,7 @@ function LecturerForm({
   const dirty = sources.some(source => Boolean(source.file)) || JSON.stringify(sources) !== JSON.stringify(initialSources.current);
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   const sending = useRef(false);
+  const lastTrustedFilePickAt = useRef(0);
   const userId = useAuthStore((state) => state.user?.id);
   const [submitting, setSubmitting] = useState(false);
   useEffect(() => {
@@ -123,19 +124,21 @@ function LecturerForm({
   const institutionName = profile.affiliation.institutionName || t("your institution");
   const claimReady = Boolean(profile.affiliation.institutionId && profile.positionTitle);
   const evidenceComplete = sources.length > 0 && sources.every((source) => !evidenceDraftIssue(source));
-  const canSubmit = !busy && ready && evidenceComplete && Boolean(status?.accountEmailVerified) && !identity.isLoading && !identity.isError && claimReady;
+  const supplementNeedsChange = Boolean(supplement) && !dirty;
+  const canSubmit = !busy && ready && evidenceComplete && !supplementNeedsChange && Boolean(status?.accountEmailVerified) && !identity.isLoading && !identity.isError && claimReady;
 
   function chooseEmailPath() {
     setError("");
     setChoice("EMAIL");
   }
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: MouseEvent<HTMLButtonElement>) {
+    e?.preventDefault();
+    if (e?.nativeEvent.isTrusted && Date.now() - lastTrustedFilePickAt.current < 450) return;
     setError("");
     if (busy || sending.current) return;
     if (!ready) return setError(t("Verify your institutional email before submitting, or choose manual verification."));
-    if (!claimReady || !evidenceComplete || !status?.accountEmailVerified) return;
+    if (!claimReady || !evidenceComplete || supplementNeedsChange || !status?.accountEmailVerified) return;
     if (!userId) return setError(t("Your session has expired. Sign in again before submitting."));
     sending.current = true;
     setSubmitting(true);
@@ -169,11 +172,21 @@ function LecturerForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4" onKeyDown={event => {
-      // Enter in a text field must not commit private evidence while the user is still editing.
-      if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement
-        && !["submit", "button", "checkbox", "radio"].includes(event.target.type)) event.preventDefault();
-    }}>
+    <form
+      onSubmit={(event) => event.preventDefault()}
+      className="space-y-4"
+      onKeyDown={(event) => {
+        // Never allow Enter inside form fields or file pickers to implicitly submit private evidence.
+        if (
+          event.key === "Enter" &&
+          !event.nativeEvent.isComposing &&
+          (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) &&
+          !["submit", "button"].includes(event.target.type)
+        ) {
+          event.preventDefault();
+        }
+      }}
+    >
       {supplement && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
           <p className="font-medium">{t("Admin feedback")}</p>
@@ -335,6 +348,9 @@ function LecturerForm({
                     disabled={Boolean(busy)}
                     removable={sources.length > 1}
                     requestId={supplement?.id}
+                    onFilePicked={() => {
+                      lastTrustedFilePickAt.current = Date.now();
+                    }}
                     onChange={(value) => {
                       setError("");
                       setSources((previous) => previous.map((item) => (item.id === value.id ? value : item)));
@@ -394,11 +410,18 @@ function LecturerForm({
           return issue ? <li key={source.id}>{t("Evidence {{number}}", { number: index + 1 })}: {t(issue)}</li> : null;
         })}
       </ul>}
+      {ready && evidenceComplete && supplementNeedsChange && (
+        <p className="text-xs leading-5 text-muted-foreground" aria-live="polite">
+          {isVi
+            ? "Hãy tải tệp thay thế, thêm minh chứng mới hoặc bổ sung giải thích trước khi gửi lại."
+            : "Replace a file, add new evidence, or add an explanation before resubmitting."}
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2 border-t pt-3">
         <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={() => void onDone()}>
           {t("Cancel")}
         </Button>
-        <Button type="submit" size="sm" disabled={!canSubmit}>
+        <Button type="button" size="sm" disabled={!canSubmit} onClick={(event) => void submit(event)}>
           {t(submitting ? "Saving evidence…" : manual ? "Submit for manual review" : "Submit verification")}
         </Button>
       </div>

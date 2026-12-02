@@ -23,6 +23,7 @@ export function ScreeningQueueCard({ paper, disabled, claiming, readOnly, onPrev
       <Button type="button" size="sm" variant="outline" onClick={onPreview} title={t("Preview without claiming a slot")}><Eye size={14} aria-hidden="true" />{t("Preview")}</Button>
       {!readOnly && <Button className="queue-claim-button" type="button" size="sm" disabled={disabled || remaining === 0 || round.canClaim === false} onClick={onClaim}>{round.canSoloAutoClaim ? t("Review now") : t(claiming ? "Claiming…" : "Claim review")}<ArrowRight size={14} aria-hidden="true" /></Button>}
     </>}>
+    <p className="text-xs text-muted-foreground">{t(round.settings.reviewMode === "SIMPLE" ? "Single-reviewer assessment" : "Independent assessment")}</p>
     {paper.doi && <p className="queue-doi">DOI: {paper.doi}</p>}
     {paper.abstractText && <p className="queue-abstract-preview">{paper.abstractText}</p>}
     {paper.proposalReason && <p className="queue-proposal-reason"><strong>{t("Proposal reason")}: </strong>{paper.proposalReason}</p>}

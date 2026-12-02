@@ -18,6 +18,8 @@ COPY tests/fixtures tests/fixtures
 
 ARG VITE_API_BASE=/api/v1
 ENV VITE_API_BASE=${VITE_API_BASE}
+ARG VITE_GOOGLE_OAUTH_BASE=
+ENV VITE_GOOGLE_OAUTH_BASE=${VITE_GOOGLE_OAUTH_BASE}
 
 RUN pnpm --filter @trend/shared-types build && pnpm --filter web build
 

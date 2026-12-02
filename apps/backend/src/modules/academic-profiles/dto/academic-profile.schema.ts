@@ -378,6 +378,11 @@ export const LecturerListQuerySchema = paginationSchema.extend({
 export const VerificationDecisionParamsSchema = z.object({ requestId: objectIdSchema }).strict();
 const reviewFields = {
   expectedRevision: z.number().int().positive().optional(),
+  reviewOutcome: z.object({
+    identityStatus: z.enum(["UNCHECKED", "CONFIRMED", "MISMATCH"]),
+    positionStatus: z.enum(["UNCHECKED", "CONFIRMED", "MISMATCH"]),
+    officialSourceIds: z.array(z.string().uuid()).max(6).optional(),
+  }).strict().optional(),
   assessment: z.object({
     institutionSourceIds: z.array(z.string().uuid()).max(6),
     applicantLink: z.enum(["VERIFIED_INSTITUTIONAL_MAILBOX", "EXISTING_TRUSTED_EVIDENCE", "TRUSTED_INSTITUTION_RECORD", "INSTITUTION_CONTACT"]),
@@ -394,7 +399,7 @@ const reviewFields = {
   evidenceChecks: z.array(z.object({ id: z.string().uuid(), status: z.enum(["UNCHECKED", "VALID", "INVALID", "INCONCLUSIVE"]), note: optionalText(1000), institutionDomainConfirmed: z.boolean().optional() }).strict()).max(7).optional(),
 };
 export const VerificationDecisionSchema = z.discriminatedUnion("decision", [
-  z.object({ decision: z.literal("approve"), method: optionalText(120), note: optionalText(1000), ...reviewFields }).strict(),
+  z.object({ decision: z.literal("approve"), method: optionalText(120), note: optionalText(1000), applicantMessage: optionalText(1000), ...reviewFields }).strict(),
   z.object({ decision: z.literal("reject"), reason: z.string().trim().min(1).max(1000), note: optionalText(1000), ...reviewFields }).strict(),
   z.object({ decision: z.literal("more_info"), reason: z.string().trim().min(1).max(1000), note: optionalText(1000), ...reviewFields }).strict(),
 ]);
@@ -402,6 +407,10 @@ export const VerificationDecisionSchema = z.discriminatedUnion("decision", [
 export const RevokeVerificationSchema = z.object({
   reason: z.string().trim().min(10, "Provide a clear revocation reason of at least 10 characters").max(1000),
   note: optionalText(1000),
+}).strict();
+
+export const ReviewClaimSchema = z.object({
+  force: z.boolean().optional(),
 }).strict();
 
 export const OrcidConnectStartSchema = z.object({
