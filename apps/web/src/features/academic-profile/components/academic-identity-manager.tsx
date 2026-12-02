@@ -101,7 +101,7 @@ function providerTone(provider: AcademicIdentityProvider): string {
   if (provider === "ORCID") return "bg-[#e8f6f4] text-[#0f7b83] dark:bg-teal-950/50 dark:text-teal-300";
   if (provider === "OPENALEX") return "bg-[#fff0dc] text-[#b2642c] dark:bg-amber-950/50 dark:text-amber-300";
   if (provider === "GOOGLE_SCHOLAR") return "bg-[#e7effb] text-[#365d97] dark:bg-blue-950/50 dark:text-blue-300";
-  if (provider === "SEMANTIC_SCHOLAR") return "bg-[#eee8fb] text-[#6949a4] dark:bg-violet-950/50 dark:text-violet-300";
+  if (provider === "SEMANTIC_SCHOLAR") return "bg-teal-soft text-teal";
   return "bg-[#fdeee8] text-[#b34e38] dark:bg-rose-950/50 dark:text-rose-300";
 }
 

@@ -49,17 +49,17 @@ export function TrendEvidencePanel({ statistics }: { statistics: TopicTrendStati
     <section className="mb-8 space-y-6">
       {/* The method in its order: steps 1–4 explore the data (TrendEdaSection), step 5 concludes. */}
       <div>
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t("Exploratory analysis")}</h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        <h2 className="text-lg font-medium text-foreground">{t("Exploratory analysis")}</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           {t("The trend is read in five steps: check the data, describe it, draw it, look for anomalous years, then conclude with a statistical test.")}
         </p>
       </div>
       <TrendEdaSection statistics={statistics} baselineLabel={baselineLabel} />
 
       {/* 5. Conclusion: badge, one number, one sentence, link to the docs */}
-      <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
-        <h3 className="mb-4 flex items-center gap-2.5 text-[15px] font-bold text-slate-900 dark:text-white">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white" aria-hidden="true">5</span>
+      <div className="rounded-xl border border-border bg-card p-5 shadow-sm ">
+        <h3 className="mb-4 flex items-center gap-2.5 text-[15px] font-medium text-foreground">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-white" aria-hidden="true">5</span>
           {t("Conclusion")}
         </h3>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -71,7 +71,7 @@ export function TrendEvidencePanel({ statistics }: { statistics: TopicTrendStati
         </div>
         <TrendReasons classification={classification} className="mt-2" />
         {statistics.eda.outlierYears.length > 0 && (
-          <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/30 dark:text-amber-200">
+          <p className="mt-3 rounded-lg border border-border bg-apricot-soft px-3 py-2 text-xs leading-relaxed text-foreground-2 dark:border-amber-700/70 dark:bg-amber-950/30 dark:text-amber-200">
             {t("Read with care: {{years}} stand out from the trend line (step 4). The conclusion is the same with or without this note.", { years: statistics.eda.outlierYears.join(", ") })}
           </p>
         )}
@@ -81,9 +81,9 @@ export function TrendEvidencePanel({ statistics }: { statistics: TopicTrendStati
       <Collapsible heading={t("Statistical details")}>
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
           {rows.map((row) => (
-            <div key={row.label} className="flex justify-between gap-3 border-b border-slate-100 py-1.5 dark:border-slate-800">
-              <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
-              <dd className="text-right font-mono text-slate-900 dark:text-white">{row.value}</dd>
+            <div key={row.label} className="flex justify-between gap-3 border-b border-border py-1.5">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className="text-right font-mono text-foreground">{row.value}</dd>
             </div>
           ))}
         </dl>
@@ -109,7 +109,7 @@ export function TrendEvidencePanel({ statistics }: { statistics: TopicTrendStati
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <p className="flex h-full items-center justify-center text-xs italic text-slate-500">{t("No citation percentile data for these papers.")}</p>
+              <p className="flex h-full items-center justify-center text-xs italic text-muted-foreground">{t("No citation percentile data for these papers.")}</p>
             )}
           </ChartCard>
           <TermShiftSection statistics={statistics} />
@@ -122,10 +122,10 @@ export function TrendEvidencePanel({ statistics }: { statistics: TopicTrendStati
 
 function Collapsible({ heading, children }: { heading: string; children: ReactNode }) {
   return (
-    <details className="group rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-slate-800 dark:text-slate-200">
+    <details className="group rounded-xl border border-border bg-card p-5 shadow-sm ">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-foreground">
         {heading}
-        <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+        <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
       <div className="mt-4">{children}</div>
     </details>
@@ -136,11 +136,11 @@ function TermShiftSection({ statistics }: { statistics: TopicTrendStatistics }) 
   const { t } = useI18n();
   const shift = statistics.termShift;
   return (
-    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
-      <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">{t("What is changing inside the topic")}</h3>
+    <div className="rounded-xl border border-border bg-card p-5 shadow-sm ">
+      <h3 className="text-[15px] font-medium text-foreground">{t("What is changing inside the topic")}</h3>
       {shift ? (
         <>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-muted-foreground">
             {t("Share of the topic's papers carrying each keyword: period A ({{a1}}–{{a2}}, {{pa}} papers) versus period B ({{b1}}–{{b2}}, {{pb}} papers). {{n}} frequent keywords tested.", {
               a1: shift.periodA.yearFrom, a2: shift.periodA.yearTo, pa: shift.periodA.papers,
               b1: shift.periodB.yearFrom, b2: shift.periodB.yearTo, pb: shift.periodB.papers,
@@ -151,10 +151,10 @@ function TermShiftSection({ statistics }: { statistics: TopicTrendStatistics }) 
             <TermTable heading={t("Used more in period B")} rows={shift.rising} alpha={statistics.significanceLevel} tone="rising" />
             <TermTable heading={t("Used less in period B")} rows={shift.falling} alpha={statistics.significanceLevel} tone="falling" />
           </div>
-          <p className="mt-3 text-[11px] text-slate-500">{t("Grey rows are not significant after the Benjamini–Hochberg correction (q ≥ α).")}</p>
+          <p className="mt-3 text-[11px] text-muted-foreground">{t("Grey rows are not significant after the Benjamini–Hochberg correction (q ≥ α).")}</p>
         </>
       ) : (
-        <p className="mt-2 text-xs italic text-slate-500">{t("Not enough keyword data to compare two periods (at least 4 complete years with keywords are needed).")}</p>
+        <p className="mt-2 text-xs italic text-muted-foreground">{t("Not enough keyword data to compare two periods (at least 4 complete years with keywords are needed).")}</p>
       )}
     </div>
   );
@@ -162,17 +162,17 @@ function TermShiftSection({ statistics }: { statistics: TopicTrendStatistics }) 
 
 function TermTable({ heading, rows, alpha, tone }: { heading: string; rows: TrendTermShift[]; alpha: number; tone: "rising" | "falling" }) {
   const { t } = useI18n();
-  const accent = tone === "rising" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400";
+  const accent = tone === "rising" ? "text-verdict-rising" : "text-verdict-declining";
   return (
     <div>
-      <h4 className={`mb-2 text-xs font-extrabold uppercase tracking-wider ${accent}`}>{heading}</h4>
+      <h4 className={`mb-2 text-xs font-semibold uppercase tracking-wider ${accent}`}>{heading}</h4>
       {rows.length === 0 ? (
-        <p className="text-xs italic text-slate-500">{t("No keywords in this direction.")}</p>
+        <p className="text-xs italic text-muted-foreground">{t("No keywords in this direction.")}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-b border-slate-100 text-left text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800">
+              <tr className="border-b border-border text-left text-[10px] uppercase tracking-wider text-muted-foreground">
                 <th className="py-1.5 pr-2 font-semibold">{t("Keyword")}</th>
                 <th className="px-2 py-1.5 text-right font-semibold">A</th>
                 <th className="px-2 py-1.5 text-right font-semibold">B</th>
@@ -184,8 +184,8 @@ function TermTable({ heading, rows, alpha, tone }: { heading: string; rows: Tren
               {rows.map((row) => {
                 const significant = row.qValue < alpha;
                 return (
-                  <tr key={row.term} className={`border-b border-slate-50 dark:border-slate-900 ${significant ? "" : "text-slate-400 dark:text-slate-600"}`}>
-                    <td className={`py-1.5 pr-2 font-semibold capitalize ${significant ? "text-slate-800 dark:text-slate-200" : ""}`}>{row.term}</td>
+                  <tr key={row.term} className={`border-b border-slate-50 ${significant ? "" : "text-muted-foreground"}`}>
+                    <td className={`py-1.5 pr-2 font-semibold capitalize ${significant ? "text-foreground" : ""}`}>{row.term}</td>
                     <td className="px-2 py-1.5 text-right font-mono">{row.papersA.toLocaleString()}</td>
                     <td className="px-2 py-1.5 text-right font-mono">{row.papersB.toLocaleString()}</td>
                     <td className={`px-2 py-1.5 text-right font-mono ${significant ? accent : ""}`}>{row.z.toFixed(2)}</td>
@@ -203,10 +203,10 @@ function TermTable({ heading, rows, alpha, tone }: { heading: string; rows: Tren
 
 function ChartCard({ heading, note, children }: { heading: string; note: string; children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
+    <div className="rounded-xl border border-border bg-card p-5 shadow-sm ">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">{heading}</h3>
-        <span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500 dark:bg-slate-800">{note}</span>
+        <h3 className="text-[15px] font-medium text-foreground">{heading}</h3>
+        <span className="rounded bg-surface-2 px-2 py-1 text-[10px] font-medium text-muted-foreground">{note}</span>
       </div>
       <div className="h-[260px] w-full">{children}</div>
     </div>

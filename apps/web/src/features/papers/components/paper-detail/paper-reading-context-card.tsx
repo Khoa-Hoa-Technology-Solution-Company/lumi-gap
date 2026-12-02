@@ -31,7 +31,7 @@ export function PaperReadingContextCard({ paperId }: { paperId: string }) {
     staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false,
   });
   if (isError) return null;
-  if (isPending) return <p role="status" className="text-sm text-slate-500 dark:text-slate-400">{t("Loading reading context...")}</p>;
+  if (isPending) return <p role="status" className="text-sm text-muted-foreground">{t("Loading reading context...")}</p>;
   const { trend, related } = data;
   if (!trend && related.length === 0) return null;
   const linkSearch = topic ? `?topic=${encodeURIComponent(topic)}` : query ? `?q=${encodeURIComponent(query)}` : "";
@@ -42,30 +42,30 @@ export function PaperReadingContextCard({ paperId }: { paperId: string }) {
   ].filter(Boolean) as string[] : [];
   const partialPoint = trend?.partialYear == null ? undefined : trend.yearlyBreakdown.find((item) => item.year === trend.partialYear);
   const paperPoint = trend?.paperYear == null ? undefined : trend.yearlyBreakdown.find((item) => item.year === trend.paperYear);
-  return <section aria-labelledby="reading-context-title" className="min-w-0 space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xs dark:border-white/10 sm:p-6">
-    <h3 id="reading-context-title" className="text-base font-bold tracking-tight text-slate-900 dark:text-white">{t("Where this paper sits")}</h3>
+  return <section aria-labelledby="reading-context-title" className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 shadow-[0_1px_2px_rgb(15_23_32/0.04)]">
+    <h3 id="reading-context-title" className="font-display text-[0.9375rem] font-semibold tracking-[-0.015em] text-foreground">{t("Where this paper sits")}</h3>
     {trend && <div className="space-y-2">
       <p className="text-sm font-semibold [overflow-wrap:anywhere]"><span data-no-i18n>{t("Topic: {{topic}}", { topic: trend.topic })}</span></p>
-      <p className="text-xs text-slate-500 dark:text-slate-400">{t(trend.source === "requested" ? "Topic you opened this paper from" : "This paper's strongest topic")} · {t("{{count}} papers", { count: trend.totalPapers.toLocaleString(language) })}</p>
+      <p className="text-xs text-muted-foreground">{t(trend.source === "requested" ? "Topic you opened this paper from" : "This paper's strongest topic")} · {t("{{count}} papers", { count: trend.totalPapers.toLocaleString(language) })}</p>
       {trend.yearlyBreakdown.length > 1 && <div role="img" aria-label={`${t("Papers per year")}${trend.paperYear ? `. ${t("Paper published in {{year}}", { year: trend.paperYear })}` : ""}${trend.partialYear != null ? `. ${t("Data for {{year}} is still incomplete", { year: trend.partialYear })}` : ""}`} className="h-36 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%"><AreaChart data={trend.yearlyBreakdown} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
-          <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#64748b" }} minTickGap={16} />
-          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#64748b" }} />
-          <Area type="monotone" dataKey="count" stroke="#2563eb" strokeWidth={2} fill="#2563eb" fillOpacity={0.08} isAnimationActive={false} />
-          {partialPoint && <ReferenceDot x={partialPoint.year} y={partialPoint.count} r={4} fill="#ffffff" stroke="#64748b" strokeWidth={2} strokeDasharray="2 2" />}
-          {paperPoint && <ReferenceDot x={paperPoint.year} y={paperPoint.count} r={5} fill="#c2410c" stroke="#fff" strokeWidth={2} />}
+          <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} minTickGap={16} />
+          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
+          <Area type="monotone" dataKey="count" stroke="hsl(var(--primary))" strokeWidth={2} fill="hsl(var(--primary))" fillOpacity={0.08} isAnimationActive={false} />
+          {partialPoint && <ReferenceDot x={partialPoint.year} y={partialPoint.count} r={4} fill="hsl(var(--card))" stroke="hsl(var(--muted-foreground))" strokeWidth={2} strokeDasharray="2 2" />}
+          {paperPoint && <ReferenceDot x={paperPoint.year} y={paperPoint.count} r={5} fill="hsl(var(--apricot))" stroke="hsl(var(--card))" strokeWidth={2} />}
         </AreaChart></ResponsiveContainer>
       </div>}
-      {trend.paperYear !== null && <p className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400"><span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-orange-700" />{t("Paper published in {{year}}", { year: trend.paperYear })}</p>}
-      {trend.partialYear != null && <p className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400"><span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full border-2 border-dashed border-slate-500" />{t("Data for {{year}} is still incomplete", { year: trend.partialYear })}</p>}
-      {figures.length > 0 && <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">{figures.map((item) => <li key={item}>{item}</li>)}</ul>}
+      {trend.paperYear !== null && <p className="flex items-center gap-2 text-xs text-foreground-2"><span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-apricot" />{t("Paper published in {{year}}", { year: trend.paperYear })}</p>}
+      {trend.partialYear != null && <p className="flex items-center gap-2 text-xs text-foreground-2"><span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full border-2 border-dashed border-muted-foreground" />{t("Data for {{year}} is still incomplete", { year: trend.partialYear })}</p>}
+      {figures.length > 0 && <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-foreground-2">{figures.map((item) => <li key={item}>{item}</li>)}</ul>}
     </div>}
     {related.length > 0 && <div className="space-y-2">
       <h4 className="text-sm font-semibold">{t("Keep reading")}</h4>
-      <ul className="divide-y divide-slate-200 dark:divide-slate-800">{related.map((item) => <li key={item.id} className="py-2.5">
-        <Link to={`/papers/${encodeURIComponent(item.id)}${linkSearch}`} className="block min-h-6 rounded-sm text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-indigo-300 [overflow-wrap:anywhere]" data-no-i18n>{item.title}</Link>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t(REASON_LABEL[item.reason])}{item.publicationYear ? ` · ${item.publicationYear}` : ""}{item.citationCount !== null ? ` · ${t("{{count}} citations", { count: item.citationCount.toLocaleString(language) })}` : ""}</p>
-        {item.sharedTopics.length > 0 && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere]" data-no-i18n>{item.sharedTopics.join(", ")}</p>}
+      <ul className="divide-y divide-border">{related.map((item) => <li key={item.id} className="py-2.5">
+        <Link to={`/papers/${encodeURIComponent(item.id)}${linkSearch}`} className="block min-h-6 rounded-sm text-sm font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [overflow-wrap:anywhere]" data-no-i18n>{item.title}</Link>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t(REASON_LABEL[item.reason])}{item.publicationYear ? ` · ${item.publicationYear}` : ""}{item.citationCount !== null ? ` · ${t("{{count}} citations", { count: item.citationCount.toLocaleString(language) })}` : ""}</p>
+        {item.sharedTopics.length > 0 && <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]" data-no-i18n>{item.sharedTopics.join(", ")}</p>}
       </li>)}</ul>
     </div>}
   </section>;

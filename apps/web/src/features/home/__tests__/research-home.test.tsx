@@ -8,9 +8,11 @@ import { ResearchEntry } from "@/pages/home";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mocks = vi.hoisted(() => ({ query: { data: undefined as HomeOverview | undefined, isLoading: false, isError: false, refetch: vi.fn() } }));
-vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: unknown) => unknown) => select({ tokens: { accessToken: "local-test" } }) }));
+vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: unknown) => unknown) => select({ tokens: { accessToken: "local-test" }, user: { fullName: "Test Researcher" } }) }));
 vi.mock("@/features/home/hooks/use-home-overview", () => ({ useHomeOverview: () => mocks.query }));
-vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({ useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }) }));
+vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({
+  useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }),
+}));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, unknown>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 
 let root: Root | undefined;
@@ -101,20 +103,22 @@ describe("Focused research home", () => {
     expect(container.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe("Large Language Models");
     expect(document.activeElement).toBe(container.querySelector('input[type="search"]'));
   });
-  it("keeps search available when library data fails and replaces the personal greeting with useful discovery content", async () => {
+  it("keeps search available when library data fails and greets the signed-in researcher", async () => {
     mocks.query.data = undefined; mocks.query.isError = true;
     await render();
     expect(container.querySelector("h1")?.textContent).toBe("What are you researching today?");
+    expect(container.textContent).toContain("Good to see you, Test Researcher");
     expect(container.querySelector('form[role="search"] input[type="search"]')).not.toBeNull();
-    expect(container.querySelector("img:not(.home-scholar-portrait)")).toBeNull();
-    expect(container.querySelectorAll(".home-scholar-portrait")).toHaveLength(8);
     expect(container.querySelector("#home-featured-heading")).not.toBeNull();
-    expect(container.querySelector("#home-research-bridge-heading")).not.toBeNull();
-    expect(container.querySelector("#home-question-space-heading")).not.toBeNull();
-    expect(container.textContent).not.toMatch(/Welcome back|Test Researcher|Continue your research|Needs your attention|Recommended for you|From your research communities|Start your first research workflow/);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("The library is taking a moment.");
     await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Retry")!.click());
     expect(mocks.query.refetch).toHaveBeenCalledOnce();
+  });
+  it("shows compact workspace overview counts when signed in", async () => {
+    mocks.query.data = { ...overview, workspace: { bookmarkCount: 3, reportCount: 2, projectCount: 1, recentSearches: [], latestReports: [], latestProjects: [] } };
+    await render();
+    const tiles = Array.from(container.querySelectorAll("dl > div")).map((tile) => tile.textContent);
+    expect(tiles).toEqual(["12Papers in library", "3Saved papers", "2Reports", "1Projects"]);
   });
   it("passes selected paper types and opt-in AI reranking, and clears reranking in keyword mode", async () => {
     await render();
@@ -137,11 +141,19 @@ describe("Focused research home", () => {
     await submit();
     expect(container.querySelector("[data-location]")?.textContent).toBe("/literature?q=deep%20learning&mode=keyword&type=article&type=preprint");
   });
-  it("shows a useful featured empty state and preserves research tools", async () => {
+  it("shows a useful featured empty state, interactive reading lens, and preserves research tools", async () => {
     await render();
-    expect(container.querySelector('.home-featured-empty')?.textContent).toContain('Your next read will appear as the library grows.');
-    expect(container.querySelector('.home-featured-empty a')?.getAttribute('href')).toBe('/literature');
-    for (const route of ["/trends", "/papers/review", "/papers/format-check", "/reports", "/communities", "/forum"]) {
+    expect(container.querySelector(".home-featured-empty")?.textContent).toContain("Your next read will appear as the library grows.");
+    expect(container.querySelector(".home-featured-empty a")?.getAttribute("href")).toBe("/literature");
+    expect(container.querySelector("#home-research-bridge")).not.toBeNull();
+    expect(container.querySelector("#home-question-space")).not.toBeNull();
+    const evidenceTab = Array.from(container.querySelectorAll<HTMLButtonElement>('#home-reading [role="group"] button')).find((btn) =>
+      btn.textContent?.includes("Read the evidence"),
+    );
+    expect(evidenceTab).toBeDefined();
+    await act(async () => evidenceTab!.click());
+    expect(container.querySelector("#home-reading-note blockquote")?.textContent).toContain("datasets, methods");
+    for (const route of ["/research-gaps", "/trends", "/papers/review", "/papers/format-check", "/reports", "/communities", "/forum"]) {
       expect(container.querySelector(`a[href="${route}"]`)).not.toBeNull();
     }
   });
@@ -150,22 +162,8 @@ describe("Focused research home", () => {
     expect(container.querySelector(".home-chart-selection")?.textContent).toBe("5papers published in 2026");
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="2025: 7 papers"]')!.click());
     expect(container.querySelector(".home-chart-selection")?.textContent).toBe("7papers published in 2025");
-    expect(container.querySelector('.home-chart-footer a')?.getAttribute("href")).toBe("/literature?yearFrom=2025&yearTo=2025");
+    expect(container.querySelector(".home-chart-footer a")?.getAttribute("href")).toBe("/literature?yearFrom=2025&yearTo=2025");
     await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Citations")!.click());
     expect(container.querySelector(".home-chart-selection")?.textContent).toBe("20citations to papers published in 2025");
-  });
-  it("changes the reading prompt and keeps the example clearly labelled", async () => {
-    await render();
-    const controls = container.querySelectorAll<HTMLButtonElement>(".home-lens-controls button");
-    await act(async () => controls[2]!.click());
-    expect(controls[2]!.getAttribute("aria-pressed")).toBe("true");
-    expect(controls[0]!.getAttribute("aria-pressed")).toBe("false");
-    expect(container.querySelector(".home-note-annotation")?.textContent).toContain("A direction to validate");
-    expect(container.querySelector(".home-note-prompts .is-focused")?.textContent).toContain("different real-world context");
-    expect(container.querySelector(".home-reading-example-note")?.textContent).toContain("not a summary of a published paper");
-    expect(container.querySelector(".home-explore-nav")).toBeNull();
-    for (const sectionId of ["home-workflow", "home-reading", "home-landscape", "home-toolkit"]) {
-      expect(container.querySelector(`#${sectionId}`)).not.toBeNull();
-    }
   });
 });

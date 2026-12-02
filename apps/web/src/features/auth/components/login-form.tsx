@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -22,6 +23,7 @@ import { googleAuthOutcome } from "../utils/google-auth-outcome";
 import { storeAuthReturnTo } from "@/features/auth/utils/auth-return";
 import { consumePostLogoutProjectPath } from "@/features/projects/utils/project-workspace-navigation";
 import { useI18n } from "@/i18n";
+import { runLoginLightTransition, type LightTransitionOrigin } from "@/utils/login-light-transition";
 
 interface LoginFormProps {
   redirectTo?: string;
@@ -36,6 +38,8 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
   const location = useLocation();
   const login = useLogin();
   const { t } = useI18n();
+  const submitOriginRef = useRef<LightTransitionOrigin | null>(null);
+  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
   const googleOutcome = googleAuthOutcome(new URLSearchParams(location.search).get("error"));
 
   const form = useForm<LoginFormValues>({
@@ -62,9 +66,19 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
           ? `${previousLocation.pathname}${previousLocation.search ?? ""}${previousLocation.hash ?? ""}`
           : redirectTo ?? (data.user.academicRole === "LECTURER" ? undefined : previousProject);
         const target = resolvePostAuthPath(data.user, requestedPath);
-        navigate(target, { state: { from: requestedPath }, replace: true });
+        const origin = submitOriginRef.current ?? (() => {
+          const rect = submitButtonRef.current?.getBoundingClientRect();
+          return rect && (rect.width > 0 || rect.height > 0)
+            ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+            : null;
+        })();
+        submitOriginRef.current = null;
+        runLoginLightTransition(origin, () => {
+          navigate(target, { state: { from: requestedPath }, replace: true });
+        });
       },
       onError: (err) => {
+        submitOriginRef.current = null;
         const axiosErr = err as AxiosError<{ error?: { message?: string }; message?: string }>;
         const status = axiosErr?.response?.status;
         if (status === 401) {
@@ -212,7 +226,15 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
               </Link>
             </div>
 
-            <Button type="submit" className="mt-2 h-12 w-full text-base font-bold" disabled={login.isPending}>
+            <Button
+              ref={submitButtonRef}
+              type="submit"
+              className="mt-2 h-12 w-full text-base font-bold"
+              disabled={login.isPending}
+              onPointerDown={(event) => {
+                submitOriginRef.current = { x: event.clientX, y: event.clientY };
+              }}
+            >
               {login.isPending ? "Logging in..." : "Login"}
             </Button>
           </form>

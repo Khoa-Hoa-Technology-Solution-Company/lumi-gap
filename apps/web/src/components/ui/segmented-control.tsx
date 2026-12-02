@@ -70,13 +70,13 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={aria["aria-label"]}
       onKeyDown={onKeyDown}
-      className={cn("relative inline-flex max-w-full items-center gap-0.5 rounded-pill bg-foreground/[0.06] p-1 dark:bg-white/[0.08]", className)}
+      className={cn("relative inline-flex max-w-full items-center gap-0.5 rounded-md bg-surface-3 p-0.5 dark:bg-white/[0.06]", className)}
     >
       {lens ? (
         <span
           aria-hidden="true"
           data-testid="segmented-lens"
-          className="absolute inset-y-1 left-0 rounded-pill bg-[hsl(var(--glass-bg-strong))] shadow-[0_4px_14px_-4px_rgb(15_23_42/0.3),inset_0_1px_0_hsl(var(--glass-highlight))] transition-[transform,width] duration-slow ease-spring motion-reduce:transition-none dark:bg-white/15"
+          className="absolute inset-y-0.5 left-0 rounded-[6px] bg-card shadow-[0_1px_2px_rgb(15_23_32/0.08),0_0_0_1px_hsl(var(--border))] transition-[transform,width] duration-base ease-out-soft motion-reduce:transition-none dark:bg-white/10"
           style={{ width: lens.width, transform: `translateX(${lens.left}px)` }}
         />
       ) : null}
@@ -96,8 +96,8 @@ export function SegmentedControl<T extends string>({
             disabled={option.disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-pill font-semibold transition-colors duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
-              size === "sm" ? "h-8 px-3 text-xs" : "h-10 px-4 text-sm sm:h-9",
+              "relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] font-medium transition-colors duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+              size === "sm" ? "h-7 px-2.5 text-xs" : "h-10 px-3.5 text-sm sm:h-8",
               selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

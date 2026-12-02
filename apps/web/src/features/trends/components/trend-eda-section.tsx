@@ -63,7 +63,7 @@ export function TrendEdaSection({ statistics, baselineLabel }: { statistics: Top
         {eda.share && eda.papers ? (
           <>
             <DescriptiveTable share={eda.share} papers={eda.papers} t={t} />
-            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+            <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
               {t("Skewness and kurtosis are shown for description only: on a series this short they vary a lot, and they do not take part in the conclusion.")}
             </p>
           </>
@@ -133,12 +133,12 @@ export function TrendEdaSection({ statistics, baselineLabel }: { statistics: Top
 
       <Step number={4} heading={t("Anomalous years")}>
         {eda.outlierYears.length === 0 ? (
-          <p className="text-xs text-slate-600 dark:text-slate-400">{t("No year stands out from the trend line.")}</p>
+          <p className="text-xs text-foreground-2 dark:text-muted-foreground">{t("No year stands out from the trend line.")}</p>
         ) : (
-          <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+          <ul className="space-y-1 text-xs text-foreground-2">
             {eda.years.filter((row) => row.outlier).map((row) => (
               <li key={row.year}>
-                <span className="font-bold text-red-700 dark:text-red-400">{row.year}</span>
+                <span className="font-medium text-verdict-declining">{row.year}</span>
                 {": "}
                 {t("share {{share}}%, {{residual}} percentage points from the trend line (score {{score}}).", {
                   share: fixed(row.sharePct, 3),
@@ -149,7 +149,7 @@ export function TrendEdaSection({ statistics, baselineLabel }: { statistics: Top
             ))}
           </ul>
         )}
-        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
           {t("A year is anomalous when its residual lies more than 2.5 median absolute deviations from the median residual. Anomalous years are a caution when reading the conclusion; they never change it.")}
         </p>
         {classification.peakRatio !== null && (
@@ -180,7 +180,7 @@ function DescriptiveTable({ share, papers, t }: { share: DescriptiveStats; paper
     <div className="overflow-x-auto">
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-slate-200 text-left text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800">
+          <tr className="border-b border-border text-left text-[10px] uppercase tracking-wider text-muted-foreground">
             <th className="py-1.5 pr-2 font-semibold">{t("Statistic")}</th>
             <th className="px-2 py-1.5 text-right font-semibold">{t("Share (%)")}</th>
             <th className="py-1.5 pl-2 text-right font-semibold">{t("Papers per year")}</th>
@@ -188,10 +188,10 @@ function DescriptiveTable({ share, papers, t }: { share: DescriptiveStats; paper
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.label} className="border-b border-slate-50 dark:border-slate-900">
-              <td className="py-1.5 pr-2 text-slate-600 dark:text-slate-400">{row.label}</td>
-              <td className="px-2 py-1.5 text-right font-mono text-slate-900 dark:text-white">{row.share}</td>
-              <td className="py-1.5 pl-2 text-right font-mono text-slate-900 dark:text-white">{row.papers}</td>
+            <tr key={row.label} className="border-b border-slate-50">
+              <td className="py-1.5 pr-2 text-foreground-2 dark:text-muted-foreground">{row.label}</td>
+              <td className="px-2 py-1.5 text-right font-mono text-foreground">{row.share}</td>
+              <td className="py-1.5 pl-2 text-right font-mono text-foreground">{row.papers}</td>
             </tr>
           ))}
         </tbody>
@@ -220,7 +220,7 @@ function BoxPlot({ stats, values }: { stats: DescriptiveStats; values: Array<{ v
         </circle>
       ))}
       <text x={left} y={134} fontSize={11} fill="#64748b" textAnchor="start">{`${fixed(stats.min, 3)}%`}</text>
-      <text x={x(stats.median)} y={30} fontSize={11} fill="currentColor" className="text-slate-700 dark:text-slate-200" textAnchor="middle">{`${fixed(stats.median, 3)}%`}</text>
+      <text x={x(stats.median)} y={30} fontSize={11} fill="currentColor" className="text-foreground-2" textAnchor="middle">{`${fixed(stats.median, 3)}%`}</text>
       <text x={right} y={134} fontSize={11} fill="#64748b" textAnchor="end">{`${fixed(stats.max, 3)}%`}</text>
     </svg>
   );
@@ -228,9 +228,9 @@ function BoxPlot({ stats, values }: { stats: DescriptiveStats; values: Array<{ v
 
 function Step({ number, heading, children }: { number: number; heading: string; children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
-      <h3 className="mb-4 flex items-center gap-2.5 text-[15px] font-bold text-slate-900 dark:text-white">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white" aria-hidden="true">{number}</span>
+    <div className="rounded-xl border border-border bg-card p-5 shadow-sm ">
+      <h3 className="mb-4 flex items-center gap-2.5 text-[15px] font-medium text-foreground">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-white" aria-hidden="true">{number}</span>
         {heading}
       </h3>
       {children}
@@ -241,8 +241,8 @@ function Step({ number, heading, children }: { number: number; heading: string; 
 function Chart({ heading, note, children }: { heading: string; note: string; children: ReactNode }) {
   return (
     <div>
-      <h4 className="text-[13px] font-bold text-slate-800 dark:text-slate-200">{heading}</h4>
-      <p className="mb-3 mt-0.5 text-[11px] leading-relaxed text-slate-500">{note}</p>
+      <h4 className="text-[13px] font-medium text-foreground">{heading}</h4>
+      <p className="mb-3 mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{note}</p>
       <div className="h-[240px] w-full">{children}</div>
     </div>
   );
@@ -250,13 +250,13 @@ function Chart({ heading, note, children }: { heading: string; note: string; chi
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-3 border-b border-slate-100 py-1.5 dark:border-slate-800">
-      <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="text-right font-mono text-slate-900 dark:text-white">{value}</dd>
+    <div className="flex justify-between gap-3 border-b border-border py-1.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-mono text-foreground">{value}</dd>
     </div>
   );
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="flex h-full items-center justify-center text-xs italic text-slate-500">{children}</p>;
+  return <p className="flex h-full items-center justify-center text-xs italic text-muted-foreground">{children}</p>;
 }

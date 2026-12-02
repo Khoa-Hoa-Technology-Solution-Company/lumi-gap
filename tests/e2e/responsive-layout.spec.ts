@@ -37,5 +37,5 @@ test("small mobile navigation exposes hidden preferences and route groups", asyn
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("button", { name: "Change language" })).toBeVisible();
   await expect(menu.getByRole("link", { name: "Trends" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Forum" })).toBeVisible();
+  await expect(menu.locator("a[href='/forum']")).toBeVisible();
 });

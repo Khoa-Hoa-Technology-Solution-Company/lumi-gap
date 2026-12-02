@@ -153,15 +153,15 @@ export function DatasetTab({
       <div className="space-y-5">
         {/* Header & Explanation */}
         <div className="flex items-center gap-3 select-none">
-          <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 text-blue-650 dark:text-blue-400 rounded-xl shrink-0">
+          <div className="p-2.5 bg-primary-soft text-foreground-2 rounded-xl shrink-0">
             <SlidersHorizontal className="w-5 h-5" />
           </div>
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white leading-none">Dataset Scope Builder</h2>
+              <h2 className="text-lg font-semibold text-foreground leading-none">Dataset Scope Builder</h2>
               <DataSourceBadge source={data.dataSource} />
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold leading-relaxed animate-fadeIn">
+            <p className="text-xs text-muted-foreground font-semibold leading-relaxed animate-fadeIn">
               Choose the paper dataset used by every Trends tab. Then continue to signals, comparison, search, or reports with the same scope.
             </p>
           </div>
@@ -251,7 +251,7 @@ export function DatasetTab({
         </div>
 
         {/* Technical footer notes */}
-        <div className="px-4 py-3 bg-slate-50/50 dark:bg-slate-900/10 border-l-2 border-slate-300 dark:border-slate-700 rounded-r-xl text-[11px] text-slate-555 dark:text-slate-400 select-none">
+        <div className="px-4 py-3 bg-surface-2 border-l-2 border-border rounded-r-xl text-[11px] text-slate-555 dark:text-muted-foreground select-none">
           {data.dataSource === "openalex" ? (
             <p className="leading-relaxed">
               <strong>Dataset Scope Basis:</strong> Paper counts come from OpenAlex aggregate queries over its whole database, filtered by the year range and the Data Scope. {t("Subfield and topic names follow the OpenAlex taxonomy.")}

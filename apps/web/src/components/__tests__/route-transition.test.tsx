@@ -60,16 +60,15 @@ describe("Route transitions", () => {
     expect(container.textContent).toBe("Destination ready");
   });
 
-  it("rises from below on forward navigation and settles from above on back, without blur", async () => {
+  it("fades in flat on forward and back navigation", async () => {
     function Page() { const navigate = useNavigate(); return <div><Link to="/next">Next</Link><button onClick={() => navigate(-1)}>Back</button></div>; }
     await act(async () => root.render(<MemoryRouter initialEntries={["/start"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RouteTransition><Routes><Route path="*" element={<Page />} /></Routes></RouteTransition></MemoryRouter>));
     await act(async () => container.querySelector<HTMLAnchorElement>("a")!.click());
     const keyframesOf = (call: number) => (animate.mock.calls[call] as unknown as [Keyframe[]])[0];
-    // Compositor-only keyframes (opacity + translate3d): no blur or 3D layers that rasterize the page.
-    expect(keyframesOf(1)[0]).toEqual({ opacity: 0, transform: "translate3d(0, 10px, 0)" });
-    expect(keyframesOf(1)[1]).toEqual({ opacity: 1, transform: "translate3d(0, 0, 0)" });
+    expect(keyframesOf(1)[0]).toMatchObject({ opacity: 0, transform: "translate3d(0, 4px, 0)" });
+    expect(keyframesOf(1)[0]!.filter).toBeUndefined();
     await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
-    expect(keyframesOf(2)[0]).toEqual({ opacity: 0, transform: "translate3d(0, -8px, 0)" });
+    expect(keyframesOf(2)[0]).toMatchObject({ opacity: 0, transform: "translate3d(0, 4px, 0)" });
   });
 
   it("honors reduced motion", async () => {

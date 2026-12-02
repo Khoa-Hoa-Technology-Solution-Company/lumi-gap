@@ -159,6 +159,7 @@ Ghi chú:
 
 - `CORS_ORIGIN` và `GOOGLE_CALLBACK_URL` được override sinh ra từ `LUMIGAP_DOMAIN` / `API_DOMAIN`.
 - Google OAuth: thêm redirect URI `https://api.lumigap.io.vn/api/v1/auth/google/callback`.
+- Web build tự nhận `VITE_GOOGLE_OAUTH_BASE=https://${API_DOMAIN}/api/v1` từ Compose để bắt đầu đăng nhập và liên kết Google trên cùng host với callback. Cookie OAuth vẫn là host-only; các API khác tiếp tục dùng `/api/v1`. Khi cập nhật bản sửa này cần build lại image web; không cần đổi redirect URI Google đang dùng ở trên.
 - Gói free của Gemini giới hạn số request mỗi ngày. Nếu bị lỗi quota, giảm `PAPER_ANALYSIS_MAX_PAPERS_PER_RUN`
   và `TOPIC_WATCH_DAILY_MAX_PAPERS`.
 - Không commit `.env` và không gửi file này qua chat.

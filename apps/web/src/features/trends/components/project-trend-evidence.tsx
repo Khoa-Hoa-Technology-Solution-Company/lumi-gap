@@ -33,23 +33,23 @@ export function ProjectTrendEvidence({ projectId, currentUserId, ownerId }: { pr
   };
 
   return (
-    <section className="bg-[hsl(var(--content-bg))] rounded-2xl border border-border/80 p-6 sm:p-7 shadow-xs" aria-labelledby="project-trend-evidence">
+    <section className="bg-card rounded-xl border border-border/80 p-6 sm:p-7 shadow-xs" aria-labelledby="project-trend-evidence">
       <div className="mb-4 flex items-center gap-3">
-        <TrendingUp className="h-5 w-5 text-emerald-600" />
+        <TrendingUp className="h-5 w-5 text-verdict-rising" />
         <div>
-          <h3 id="project-trend-evidence" className="font-bold text-lg text-foreground leading-snug">{t("Trend evidence")}</h3>
+          <h3 id="project-trend-evidence" className="font-medium text-lg text-foreground leading-snug">{t("Trend evidence")}</h3>
           <p className="text-xs text-muted-foreground">{t("Topic trends saved from the Trends page, with the verdict at the time they were added.")}</p>
         </div>
       </div>
       <ul className="divide-y divide-border">
         {snapshots.data.map((snapshot) => (
-          <li key={snapshot.id} id={`trend-${snapshot.id}`} className={`flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between ${highlighted === snapshot.id ? "rounded-lg bg-blue-50/60 px-2 dark:bg-blue-950/20" : ""}`}>
+          <li key={snapshot.id} id={`trend-${snapshot.id}`} className={`flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between ${highlighted === snapshot.id ? "rounded-lg bg-primary-soft px-2" : ""}`}>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <Link to={getTopicTrendTarget(snapshot.topic, snapshot.openalexTopicId, { yearFrom: snapshot.yearFrom, yearTo: snapshot.yearTo })} className="font-semibold text-foreground hover:text-blue-600">{snapshot.topic}</Link>
+                <Link to={getTopicTrendTarget(snapshot.topic, snapshot.openalexTopicId, { yearFrom: snapshot.yearFrom, yearTo: snapshot.yearTo })} className="font-semibold text-foreground hover:text-primary">{snapshot.topic}</Link>
                 {snapshot.classification && <TrendVerdictBadge classification={snapshot.classification} size="sm" />}
                 {snapshot.baseline?.level !== "scope" && (
-                  <span className="rounded-full border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300" title={t("This verdict was computed against the topic's own field, not the Information Technology scope used today, so it cannot be compared directly with current verdicts.")}>
+                  <span className="rounded-full border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-foreground-2 dark:text-foreground-2" title={t("This verdict was computed against the topic's own field, not the Information Technology scope used today, so it cannot be compared directly with current verdicts.")}>
                     {t("Field-based verdict")}
                   </span>
                 )}

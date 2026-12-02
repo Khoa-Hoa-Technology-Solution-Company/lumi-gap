@@ -1,11 +1,16 @@
-import React, { useMemo, useState, useEffect } from "react";
-import { Sparkles, Search, Loader2, ChevronDown, ChevronRight, AlertCircle, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useMemo, useState, useEffect, type Dispatch, type SetStateAction } from "react";
+import { Sparkles, Loader2, AlertCircle } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { TREND_CITATION_BANDS, type TrendCitationBand, type TrendSizeBand } from "@trend/shared-types";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/page-header";
+import { FacetChip } from "@/components/ui/pill";
+import { Panel } from "@/components/ui/panel";
+import { Tabs, TabPanel } from "@/components/ui/tabs";
 import { useTrendsOverview, useTrendCompare, useTrendRelationships, useExplainTrend, useTrendExplainHistory } from "@/features/trends/hooks/use-trends";
 import { getRisingKeywordTarget, getTopicTrendTarget } from "@/features/trends/trend-navigation";
-import { FilterChip, type RisingKeywordRow, type TrendBarChartDatum } from "@/features/trends/components/trends-shared.components";
+import { buildTopicRows, summarizeVerdicts } from "@/features/trends/trend-workspace";
+import { type RisingKeywordRow, type TrendBarChartDatum } from "@/features/trends/components/trends-shared.components";
 import { OverviewTab } from "@/features/trends/components/overview-tab";
 import { TopicsTab } from "@/features/trends/components/topics-tab";
 import { DatasetTab } from "@/features/trends/components/dataset-tab";
@@ -14,13 +19,15 @@ import { EmergingTab } from "@/features/trends/components/emerging-tab";
 import { AITab } from "@/features/trends/components/ai-tab";
 import { PeriodsTab } from "@/features/trends/components/periods-tab";
 import { parseSizeBands } from "@/features/trends/cross-topic";
-import { isVerdictFilter, type VerdictFilter } from "@/features/trends/components/verdict-filter";
+import { isVerdictFilter, VerdictFilterChips, type VerdictFilter } from "@/features/trends/components/verdict-filter";
 import type { TrendsOverviewParams } from "@/features/trends/api/trends.api";
 import { DataSourceBadge, ScopeNotice } from "@/features/trends/components/trend-data-source";
 import { StaleDataNotice } from "@/features/trends/components/stale-data-notice";
+import { TrendsFilterPopover } from "@/features/trends/components/trends-filter-popover";
 import { resolveMetricMode, type TimelinePoint, type TrendMetricMode } from "@/features/trends/trend-impact";
 import {
   formatMetricValue,
+  formatSigned,
   getFastestKeyword,
   getTopRisingTopic,
   getTopicMetric,
@@ -88,9 +95,6 @@ export function TrendsPage() {
   // ?sort= is the older name of ?sortBy=; unknown values fall back to the verdict ranking.
   const [sortBy, setSortBy] = useState<TrendSortKey>(() => parseTrendSortKey(searchParams.get("sortBy") ?? searchParams.get("sort")));
   const [minPapers, setMinPapers] = useState<number>(() => parseNumberParam(searchParams, "minPapers", DEFAULT_TREND_MIN_PAPERS, { min: 1 }));
-  const [yearFromInput, setYearFromInput] = useState(() => String(yearFrom));
-  const [yearToInput, setYearToInput] = useState(() => String(yearTo));
-  const [minPapersInput, setMinPapersInput] = useState(() => String(minPapers));
 
   // Taxonomy name-based filters. The page always covers the Information Technology scope, so there is no
   // domain or field filter; old links that still carry ?domainIds= or ?fieldIds= are ignored.
@@ -123,38 +127,6 @@ export function TrendsPage() {
     const raw = searchParams.get("verdict");
     return isVerdictFilter(raw) ? raw : "all";
   });
-
-  useEffect(() => {
-    setYearFromInput(String(yearFrom));
-  }, [yearFrom]);
-
-  useEffect(() => {
-    setYearToInput(String(yearTo));
-  }, [yearTo]);
-
-  useEffect(() => {
-    setMinPapersInput(String(minPapers));
-  }, [minPapers]);
-
-  const commitNumericInput = (
-    rawValue: string,
-    fallback: number,
-    min: number,
-    setNumericValue: (value: number) => void,
-    setInputValue: (value: string) => void,
-  ) => {
-    const parsed = parseInt(rawValue, 10);
-    const nextValue = Number.isFinite(parsed) ? Math.max(min, parsed) : fallback;
-    setNumericValue(nextValue);
-    setInputValue(String(nextValue));
-  };
-
-  const handleNumericInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>, commit: () => void) => {
-    if (event.key === "Enter") {
-      commit();
-      event.currentTarget.blur();
-    }
-  };
 
   // Synchronize state changes back to searchParams
   useEffect(() => {
@@ -197,13 +169,6 @@ export function TrendsPage() {
   const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams);
   // keepPreviousData shows the last result while new filters load; it must not pass for the new answer.
   const showingStaleData = Boolean(data) && isPlaceholderData && isFetching;
-
-  /** A verdict count was clicked: open the topic table filtered to it. */
-  const openVerdictList = (verdict: VerdictFilter) => {
-    setVerdictFilter(verdict);
-    setActiveTab("topics");
-    window.setTimeout(() => document.getElementById("trend-topic-table")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-  };
 
   const [datasetMode, setDatasetMode] = useState<"corpus" | "displayed">("corpus");
   const [metricMode, setMetricMode] = useState<TrendMetricMode>("papers");
@@ -368,7 +333,7 @@ export function TrendsPage() {
 
 
   // Taxonomy selector clear and toggle actions
-  const toggleFilter = <T extends string>(list: T[], setList: React.Dispatch<React.SetStateAction<T[]>>, val: T) => {
+  const toggleFilter = <T extends string>(list: T[], setList: Dispatch<SetStateAction<T[]>>, val: T) => {
     setList(prev => prev.includes(val) ? prev.filter(x => x !== val) : [...prev, val]);
   };
 
@@ -465,589 +430,311 @@ export function TrendsPage() {
     return `${path}?${params.toString()}`;
   };
 
-  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
+  const topicRows = useMemo(() => buildTopicRows(data?.topics ?? [], data?.yearlyTotalPapers, data?.lastCompleteYear), [data]);
+  const lede = useMemo(() => {
+    if (!data?.topics?.length) return undefined;
+    const summary = summarizeVerdicts(topicRows, data.verdictCounts);
+    const tested = data.testedTopicCount ?? data.topics.length;
+    const counts = t("{{rising}} of {{tested}} topics are rising and {{falling}} are falling or past their peak.", {
+      rising: formatNumber(summary.rising),
+      tested: formatNumber(tested),
+      falling: formatNumber(summary.falling),
+    });
+    return summary.fastest
+      ? `${counts} ${t("{{topic}} grows fastest, adding {{slope}} percentage points a year.", { topic: summary.fastest.topic, slope: formatSigned(summary.fastest.slope, 2) })}`
+      : counts;
+  }, [data, topicRows, t]);
 
-    const currentIndex = TREND_TABS.findIndex((tab) => tab.id === activeTab);
-    const direction = event.key === "ArrowRight" ? 1 : -1;
-    const nextIndex = (currentIndex + direction + TREND_TABS.length) % TREND_TABS.length;
-    const nextTab = TREND_TABS[nextIndex];
-    if (nextTab) {
-      setActiveTab(nextTab.id);
-      window.requestAnimationFrame(() => {
-        document.getElementById(`trends-tab-${nextTab.id}`)?.focus();
-      });
-    }
+  const facetName = (list: Array<{ id: string; name: string; openalexId?: string }> | undefined, id: string) =>
+    list?.find((bucket) => bucket.openalexId === id || bucket.id === id)?.name ?? id;
+  const facetChips: Array<{ key: string; label: string; value: string; onRemove?: () => void }> = [
+    {
+      key: "years",
+      label: t("Years"),
+      value: `${yearFrom}–${yearTo}`,
+      onRemove: yearFrom !== DEFAULT_TREND_YEAR_FROM || yearTo !== DEFAULT_TREND_YEAR_TO
+        ? () => { setYearFrom(DEFAULT_TREND_YEAR_FROM); setYearTo(DEFAULT_TREND_YEAR_TO); }
+        : undefined,
+    },
+    ...subfieldIds.map((x) => ({ key: `subfieldId:${x}`, label: t("Subfield"), value: facetName(data?.facets?.subfields, x), onRemove: () => toggleFilter(subfieldIds, setSubfieldIds, x) })),
+    ...topicIds.map((x) => ({ key: `topicId:${x}`, label: t("Topic"), value: facetName(data?.facets?.topics, x), onRemove: () => toggleFilter(topicIds, setTopicIds, x) })),
+    ...subfields.map((x) => ({ key: `subfield:${x}`, label: t("Subfield"), value: x, onRemove: () => toggleFilter(subfields, setSubfields, x) })),
+    ...topicsFilter.map((x) => ({ key: `topic:${x}`, label: t("Topic"), value: x, onRemove: () => toggleFilter(topicsFilter, setTopicsFilter, x) })),
+    ...paperKinds.map((x) => ({ key: `kind:${x}`, label: t("Type"), value: x, onRemove: () => toggleFilter(paperKinds, setPaperKinds, x) })),
+    ...openAccessStatuses.map((x) => ({ key: `oa:${x}`, label: t("Open Access"), value: x, onRemove: () => toggleFilter(openAccessStatuses, setOpenAccessStatuses, x) })),
+    ...providers.map((x) => ({ key: `provider:${x}`, label: t("Providers"), value: x, onRemove: () => toggleFilter(providers, setProviders, x) })),
+    ...sources.map((x) => ({ key: `source:${x}`, label: t("Source"), value: facetName(data?.facets?.topSources, x), onRemove: () => toggleFilter(sources, setSources, x) })),
+    ...languages.map((x) => ({ key: `language:${x}`, label: t("Language"), value: formatLanguageName(x), onRemove: () => toggleFilter(languages, setLanguages, x) })),
+    ...citationBands.map((x) => ({ key: `band:${x}`, label: t("Citations"), value: x, onRemove: () => toggleFilter<CitationBand>(citationBands, setCitationBands, x) })),
+  ];
+
+  const scopeParams = {
+    yearFrom,
+    yearTo,
+    subfieldIds,
+    subfields,
+    topicIds,
+    topicsFilter,
+    paperKinds,
+    openAccessStatuses,
+    providers,
+    sources,
+    languages,
+    citationBands,
   };
+
+  const tabItems = TREND_TABS.map((tab) => ({ value: tab.id, label: t(tab.label) }));
 
   if (isLoading && !data) {
     return (
-      <div className="w-full h-96 flex flex-col items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-4" />
-        <p className="text-slate-500">Loading trends data...</p>
+      <div className="flex h-96 w-full flex-col items-center justify-center gap-3">
+        <Loader2 className="size-7 animate-spin text-primary" aria-hidden="true" />
+        <p className="text-sm text-muted-foreground">{t("Loading trends data...")}</p>
       </div>
     );
   }
 
+  const header = (
+    <PageHeader
+      title="Research Trend Workbench"
+      description="Find rising research topics, validate whether the signal is reliable, and move from trend to papers, reports, or AI explanation."
+      lede={lede}
+      eyebrow={
+        <>
+          <span>{scopeString}</span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono">{yearFrom}–{yearTo}</span>
+          <DataSourceBadge source={data?.dataSource} />
+        </>
+      }
+      actions={
+        <Button
+          type="button"
+          onClick={() => navigate(buildScopedUrl("/reports", {
+            create: "true",
+            topic: scopeString,
+            query: `Analyze research trends, research gaps, and future directions within ${scopeString}.`,
+          }))}
+        >
+          <Sparkles /> {t("Generate AI Report")}
+        </Button>
+      }
+      facets={
+        <>
+          {facetChips.map((chip) => (
+            <FacetChip key={chip.key} label={chip.label} onRemove={chip.onRemove} removeLabel={t("Remove filter")}>{chip.value}</FacetChip>
+          ))}
+          {hasAnyFilter ? (
+            <button type="button" onClick={clearAllFilters} className="h-8 rounded-pill px-2.5 text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+              {t("Clear all")}
+            </button>
+          ) : null}
+          <TrendsFilterPopover
+            yearFrom={yearFrom}
+            yearTo={yearTo}
+            onYearFrom={setYearFrom}
+            onYearTo={setYearTo}
+            minPapers={minPapers}
+            onMinPapers={setMinPapers}
+            sortBy={sortBy}
+            onSortBy={setSortBy}
+            subfields={data?.facets?.subfields}
+            topics={data?.facets?.topics}
+            subfieldId={subfieldIds[0] ?? ""}
+            topicId={topicIds[0] ?? ""}
+            onPickSubfield={(id, name) => handleBucketClick("Subfields", name, id)}
+            onPickTopic={(id, name) => handleBucketClick("Topics", name, id)}
+            onOpenTopic={(topic) => navigate(openTopicTarget(topic))}
+          />
+        </>
+      }
+    />
+  );
+
   return (
     <div className="w-full">
-      {/* 1. Page Intro */}
-      <div className="mb-6 select-none space-y-2.5">
-        <div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white leading-tight">Research Trend Workbench</h1>
-            <DataSourceBadge source={data?.dataSource} />
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Find rising research topics, validate whether the signal is reliable, and move from trend to papers, reports, or AI explanation.</p>
-        </div>
+      {header}
+      <ScopeNotice notice={data?.scopeNotice} className="mb-4" />
 
-        {/* Unified Workflow mini guide (Premium UI) */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400 pt-1 select-none">
-          <span className="font-extrabold text-[#001b69] dark:text-blue-400 uppercase tracking-widest text-[8px] bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded border border-slate-200/40 dark:border-slate-700/30">
-            Workflow Guide
-          </span>
-          <span className="font-bold text-slate-700 dark:text-slate-350">1. Choose research area</span>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" aria-hidden="true" />
-          <span className="font-bold text-slate-700 dark:text-slate-350">2. Read trend signals</span>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" aria-hidden="true" />
-          <span className="font-bold text-slate-700 dark:text-slate-350">3. Act on findings (papers, compare, report, AI)</span>
-        </div>
-      </div>
-
-      {/* 2. Trend Control Center */}
-      <div className="bg-[hsl(var(--content-bg))] p-5 rounded-xl border border-[hsl(var(--glass-border))] dark:border-white/10 shadow-sm mb-6 w-full space-y-4">
-        {/* Row 1: Search, Year range, Sort, Min papers, AI report */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-start gap-4 flex-wrap w-full">
-          <div className="flex-1 w-full md:w-auto min-w-[200px] relative">
-            <div className="relative">
-              <button
-                type="button"
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary z-10"
-                onClick={(e) => {
-                  const input = e.currentTarget.nextElementSibling as HTMLInputElement;
-                  const val = input.value.trim();
-                  if (val) navigate(openTopicTarget(val));
-                }}
-              >
-                <Search className="w-4 h-4" />
-              </button>
-              <input
-                type="text"
-                placeholder="Search a topic to open detail..."
-                className="w-full h-10 pl-10 pr-4 bg-background/60 border border-input rounded-lg text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-600 transition-shadow"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    const val = e.currentTarget.value.trim();
-                    if (val) navigate(openTopicTarget(val));
-                  }
-                }}
-              />
-            </div>
-            <span className="text-[10px] text-slate-550 dark:text-slate-400 block mt-1 pl-1">
-              Opens a topic page. Dashboard cards and charts update from year range, OpenAlex scope, and active filters.
-            </span>
-          </div>
-
-          {/* Year Range */}
-          <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
-            <input
-              type="number"
-              value={yearFromInput}
-              onChange={(e) => setYearFromInput(e.target.value)}
-              onBlur={() => commitNumericInput(yearFromInput, DEFAULT_TREND_YEAR_FROM, 1900, setYearFrom, setYearFromInput)}
-              onKeyDown={(e) => handleNumericInputKeyDown(e, () => commitNumericInput(yearFromInput, DEFAULT_TREND_YEAR_FROM, 1900, setYearFrom, setYearFromInput))}
-              placeholder={t("From")}
-              className="w-full md:w-20 h-10 border border-input bg-background/60 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
-            />
-            <span className="text-slate-400">-</span>
-            <input
-              type="number"
-              value={yearToInput}
-              onChange={(e) => setYearToInput(e.target.value)}
-              onBlur={() => commitNumericInput(yearToInput, DEFAULT_TREND_YEAR_TO, 1900, setYearTo, setYearToInput)}
-              onKeyDown={(e) => handleNumericInputKeyDown(e, () => commitNumericInput(yearToInput, DEFAULT_TREND_YEAR_TO, 1900, setYearTo, setYearToInput))}
-              placeholder={t("To")}
-              className="w-full md:w-20 h-10 border border-input bg-background/60 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
-            />
-          </div>
-
-          {/* Sort By */}
-          <div className="relative shrink-0 w-full md:w-auto">
-            <select
-              value={sortBy}
-              aria-label={t("Sort topics by")}
-              onChange={(e) => {
-                setSortBy(parseTrendSortKey(e.target.value));
-              }}
-              className="w-full md:w-auto h-10 pl-3 pr-8 bg-background/60 border border-input rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600 appearance-none cursor-pointer"
-            >
-              <option value="trend">{t("Trend (default)")}</option>
-              <option value="total">{t("Total papers")}</option>
-            </select>
-            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
-          </div>
-
-          {/* Min Papers */}
-          <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
-            <span className="text-xs text-slate-500 font-medium whitespace-nowrap" title="Hide noisy topics with fewer than this many papers in the selected window.">Min Papers:</span>
-            <input
-              type="number"
-              value={minPapersInput}
-              min="1"
-              onChange={(e) => setMinPapersInput(e.target.value)}
-              onBlur={() => commitNumericInput(minPapersInput, 2, 1, setMinPapers, setMinPapersInput)}
-              onKeyDown={(e) => handleNumericInputKeyDown(e, () => commitNumericInput(minPapersInput, 2, 1, setMinPapers, setMinPapersInput))}
-              className="w-full md:w-16 h-10 border border-input bg-background/60 rounded-lg text-center text-sm font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
-              title="Hide noisy topics with fewer than this many papers in the selected window."
-            />
-          </div>
-
-          <div className="flex w-full md:w-auto gap-3 shrink-0 ml-auto justify-end">
-            <Button
-              className="flex-1 md:flex-none h-10 px-6 bg-[#001b69] hover:bg-[#001040] text-white font-bold rounded-lg gap-2 shadow-md transition-colors"
-              onClick={() => navigate(buildScopedUrl("/reports", {
-                create: "true",
-                topic: scopeString,
-                query: `Analyze research trends, research gaps, and future directions within ${scopeString}.`,
-              }))}
-            >
-              <Sparkles className="w-4 h-4" fill="currentColor" /> Generate AI Report
-            </Button>
-          </div>
-        </div>
-
-        {/* Row 2: OpenAlex Scope Taxonomy Selector (P2 Request) */}
-        {data?.facets && (
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800/60 select-none space-y-3">
-            <div className="flex flex-col">
-              <span className="text-xs font-bold text-slate-900 dark:text-white">{t("Information Technology scope")}</span>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {t("This page covers the Information Technology scope. Choose a subfield or a topic to narrow the list.")}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3 w-full">
-              {/* Subfield Dropdown */}
-              <div className="relative w-full">
-                <select
-                  value={subfieldIds[0] || ""}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    const name = data.facets.subfields?.find(s => s.openalexId === id || s.id === id)?.name || "";
-                    handleBucketClick("Subfields", name, id);
-                  }}
-                  className="h-9 w-full px-3 pr-8 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer appearance-none"
-                  disabled={!data.facets.subfields || data.facets.subfields.length === 0}
-                  style={{ backgroundImage: `url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E")`, backgroundPosition: 'right 0.5rem center', backgroundSize: '1.5em 1.5em', backgroundRepeat: 'no-repeat' }}
-                >
-                  <option value="">{t("All subfields")}</option>
-                  {data.facets.subfields?.map(s => (
-                    <option key={s.openalexId ?? s.id} value={s.openalexId ?? s.id}>{s.name} ({s.count})</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Topic Dropdown */}
-              <div className="relative w-full">
-                <select
-                  value={topicIds[0] || ""}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    const name = data.facets.topics?.find(t => t.openalexId === id || t.id === id)?.name || "";
-                    handleBucketClick("Topics", name, id);
-                  }}
-                  className="h-9 w-full px-3 pr-8 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer appearance-none"
-                  disabled={!data.facets.topics || data.facets.topics.length === 0}
-                  style={{ backgroundImage: `url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E")`, backgroundPosition: 'right 0.5rem center', backgroundSize: '1.5em 1.5em', backgroundRepeat: 'no-repeat' }}
-                >
-                  <option value="">{t("All topics")}</option>
-                  {data.facets.topics?.map(t => (
-                    <option key={t.openalexId ?? t.id} value={t.openalexId ?? t.id}>{t.name} ({t.count})</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <ScopeNotice notice={data?.scopeNotice} />
-      </div>
-
-      {/* 3. Current Scope Summary */}
-      {/* Active Scope Breadcrumb */}
-      {(subfieldIds.length > 0 || topicIds.length > 0) && (
-        <div className="flex items-center gap-2 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/10 px-4 py-2.5 rounded-xl border border-blue-100/50 dark:border-blue-900/30 mb-4 overflow-x-auto whitespace-nowrap">
-          <span className="text-slate-550 dark:text-slate-400 font-extrabold uppercase text-[10px] tracking-wider mr-1 select-none">Scope:</span>
-          {subfieldIds.length > 0 && (
-            <span className="capitalize">{data?.facets?.subfields?.find(s => s.openalexId === subfieldIds[0] || s.id === subfieldIds[0])?.name ?? subfieldIds[0]}</span>
-          )}
-          {topicIds.length > 0 && (
-            <>
-              {subfieldIds.length > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
-              <span className="capitalize">{data?.facets?.topics?.find(t => t.openalexId === topicIds[0] || t.id === topicIds[0])?.name ?? topicIds[0]}</span>
-            </>
-          )}
-          <button
-            onClick={() => {
-              setSubfieldIds([]);
-              setTopicIds([]);
-            }}
-            className="ml-auto text-destructive hover:text-destructive font-extrabold flex items-center gap-1 pl-4 border-l border-slate-200 dark:border-slate-800"
-          >
-            <X className="w-3 h-3" /> Clear scope
-          </button>
-        </div>
-      )}
-
-      {/* Active Filter Chips */}
-      {hasAnyFilter && (
-        <div className="flex flex-wrap items-center gap-2 mb-6 p-3 bg-slate-50 dark:bg-slate-900/10 border border-slate-200/50 dark:border-slate-800/40 rounded-xl">
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1 select-none">Active Filters:</span>
-          {paperKinds.map((x) => (
-            <FilterChip key={x} label={`Type: ${x}`} onRemove={() => toggleFilter(paperKinds, setPaperKinds, x)} />
-          ))}
-          {openAccessStatuses.map((x) => (
-            <FilterChip key={x} label={`OA: ${x}`} onRemove={() => toggleFilter(openAccessStatuses, setOpenAccessStatuses, x)} />
-          ))}
-          {providers.map((x) => (
-            <FilterChip key={x} label={`Provider: ${x}`} onRemove={() => toggleFilter(providers, setProviders, x)} />
-          ))}
-          {sources.map((x) => (
-            <FilterChip
-              key={x}
-              label={`Source: ${data?.facets?.topSources?.find((b) => b.id === x || b.name === x)?.name ?? x}`}
-              onRemove={() => toggleFilter(sources, setSources, x)}
-            />
-          ))}
-          {languages.map((x) => (
-            <FilterChip
-              key={x}
-              label={`Language: ${formatLanguageName(x)}`}
-              onRemove={() => toggleFilter(languages, setLanguages, x)}
-            />
-          ))}
-          {citationBands.map((x) => (
-            <FilterChip key={x} label={`Citations: ${x}`} onRemove={() => toggleFilter<CitationBand>(citationBands, setCitationBands, x)} />
-          ))}
-          {subfields.map((x) => (
-            <FilterChip key={x} label={`Subfield: ${x}`} onRemove={() => toggleFilter(subfields, setSubfields, x)} />
-          ))}
-          {topicsFilter.map((x) => (
-            <FilterChip key={x} label={`Topic: ${x}`} onRemove={() => toggleFilter(topicsFilter, setTopicsFilter, x)} />
-          ))}
-
-          {subfieldIds.map((x) => {
-            const name = data?.facets?.subfields?.find(b => b.openalexId === x || b.id === x)?.name ?? x;
-            return (
-              <FilterChip key={x} label={`Subfield: ${name}`} onRemove={() => toggleFilter(subfieldIds, setSubfieldIds, x)} />
-            );
-          })}
-          {topicIds.map((x) => {
-            const name = data?.facets?.topics?.find(b => b.openalexId === x || b.id === x)?.name ?? x;
-            return (
-              <FilterChip key={x} label={`Topic: ${name}`} onRemove={() => toggleFilter(topicIds, setTopicIds, x)} />
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="text-xs font-bold text-destructive hover:text-destructive transition-colors ml-auto px-2 py-1 rounded hover:bg-destructive/15 dark:hover:bg-destructive/15"
-          >
-            Clear all
-          </button>
-        </div>
-      )}
-
-      {/* Empty / Error States or Tabs Content */}
       {isError ? (
-        <div className="w-full min-h-[350px] flex flex-col items-center justify-center text-center bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-8 shadow-sm">
-          <p className="text-lg font-bold text-slate-900 dark:text-white">Failed to load trends data.</p>
-          <p className="text-sm text-slate-500 mt-2">Please check your network connection or adjust your filters and try again.</p>
-        </div>
+        <Panel className="flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+          <p className="font-display text-lg font-semibold text-foreground">{t("Failed to load trends data.")}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t("Please check your network connection or adjust your filters and try again.")}</p>
+        </Panel>
       ) : !data?.topics?.length ? (
-        <div className="w-full min-h-[350px] flex flex-col items-center justify-center text-center bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-8 shadow-sm select-none">
-          <AlertCircle className="w-10 h-10 text-amber-500 mb-4 animate-bounce" />
-          <p className="text-lg font-bold text-slate-900 dark:text-white">No trends found for this scope.</p>
-
-          {/* Active scope details */}
-          {(subfieldIds.length > 0 || topicIds.length > 0) && (
-            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 px-4 py-2 rounded-xl mt-3 mb-4 max-w-md border border-slate-200/50 dark:border-slate-800/40">
-              Active Scope: {" "}
-              {topicIds.length > 0 ? "Topic Filter" : "Subfield Filter"}
-            </div>
-          )}
-
-          <p className="text-sm text-slate-500 max-w-md leading-relaxed">
-            Try clearing the deepest filter first (e.g. Topic or Subfield) to broaden your scope, lowering "Min Papers", or expanding the year range.
+        <Panel className="flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+          <AlertCircle className="mb-4 size-9 text-verdict-insufficient" aria-hidden="true" />
+          <p className="font-display text-lg font-semibold text-foreground">{t("No trends found for this scope.")}</p>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+            {t("Try clearing the deepest filter first (e.g. Topic or Subfield) to broaden your scope, lowering \"Min Papers\", or expanding the year range.")}
           </p>
-
-          <div className="flex gap-3 mt-6">
+          <div className="mt-6 flex gap-3">
             <Button
               type="button"
               variant="outline"
-              className="h-9 px-4 font-bold text-xs rounded-lg"
               onClick={() => {
                 if (topicIds.length > 0) setTopicIds([]);
                 else if (subfieldIds.length > 0) setSubfieldIds([]);
               }}
               disabled={!(subfieldIds.length > 0 || topicIds.length > 0)}
             >
-              Clear deepest filter
+              {t("Clear deepest filter")}
             </Button>
-            <Button
-              type="button"
-              className="h-9 px-4 font-bold text-xs rounded-lg bg-destructive hover:bg-destructive/90 text-destructive-foreground"
-              onClick={() => {
-                setSubfieldIds([]);
-                setTopicIds([]);
-              }}
-            >
-              Clear taxonomy filters
+            <Button type="button" variant="destructive" onClick={() => { setSubfieldIds([]); setTopicIds([]); }}>
+              {t("Clear taxonomy filters")}
             </Button>
           </div>
-        </div>
+        </Panel>
       ) : (
-        <>
+        <div className="space-y-6">
           {showingStaleData && data && <StaleDataNotice requested={{ yearFrom, yearTo }} shown={{ yearFrom: data.yearFrom, yearTo: data.yearTo }} />}
-          <div aria-busy={showingStaleData} className={`transition-opacity duration-200 ${showingStaleData ? "pointer-events-none select-none opacity-40" : ""}`}>
-          {/* Current analysis dataset strip (Guided UX) */}
-          {data && (
-            <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 mb-6 text-xs text-slate-600 dark:text-slate-400 select-none">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="font-bold text-slate-900 dark:text-slate-200">Current analysis dataset basis</p>
-                  <p className="font-medium text-slate-650 dark:text-slate-350">
-                    Analyzing <strong className="text-blue-600 dark:text-blue-400 font-extrabold">{formatNumber(data.totalPapersInWindow)}</strong> active papers across <strong className="text-blue-600 dark:text-blue-400 font-extrabold">{formatNumber(data.uniqueTopicsInScope ?? data.topics.length)}</strong> unique topics. Trend metrics use complete years through <strong className="text-slate-900 dark:text-slate-100 font-extrabold">{data.lastCompleteYear}</strong>; {yearTo > data.lastCompleteYear ? `${yearTo} is shown as YTD.` : ""}.
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-450">
-                    Scope: <strong className="text-slate-800 dark:text-slate-200 font-semibold">{scopeString}</strong>
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2 shrink-0 md:ml-auto">
-                  <span className="text-[9px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/50 dark:border-emerald-800/30">
-                    Affected by: Year range
-                  </span>
-                  <span className="text-[9px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/50 dark:border-emerald-800/30">
-                    Affected by: OpenAlex scope
-                  </span>
-                  <span className="text-[9px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/50 dark:border-emerald-800/30">
-                    Affected by: Facets
-                  </span>
-                  <span className="text-[9px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-450 font-bold border border-slate-200/50 dark:border-slate-800/30">
-                    Not affected by: Topic detail search
-                  </span>
-                </div>
-              </div>
+
+          {activeTab === "overview" && (
+            <div aria-busy={showingStaleData} className={`space-y-2 transition-opacity duration-200 ${showingStaleData ? "pointer-events-none select-none opacity-40" : ""}`}>
+              <p className="text-[13px] text-muted-foreground">
+                {t("Verdicts for {{count}} topics: Mann-Kendall test on the yearly share. Metrics use complete years through {{year}}.", {
+                  count: formatNumber(data.testedTopicCount ?? data.topics.length),
+                  year: data.lastCompleteYear,
+                })}
+              </p>
+              <VerdictFilterChips value={verdictFilter} onChange={setVerdictFilter} counts={data.verdictCounts} tested={data.testedTopicCount ?? data.topics.length} />
             </div>
           )}
-          </div>
 
-          {/* 4. Tabs Navigation (Premium Segmented Control) */}
-          <div
-            role="tablist"
-            aria-label="Trend analysis sections"
-            onKeyDown={handleTabKeyDown}
-            className="mb-6 flex h-10 w-full max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap rounded-xl border border-blue-100/70 bg-blue-50/40 p-1 shadow-sm [scrollbar-width:none] dark:border-slate-800 dark:bg-slate-900 [&::-webkit-scrollbar]:hidden"
-          >
-            {TREND_TABS.map((tab) => {
-              const selected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  id={`trends-tab-${tab.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-controls={`trends-panel-${tab.id}`}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`h-8 px-4 inline-flex items-center justify-center text-xs font-bold rounded-lg transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring dark:focus-visible:ring-offset-slate-950 ${
-                    selected
-                      ? "bg-primary text-primary-foreground shadow-md font-extrabold border border-primary/30"
-                      : "text-slate-650 dark:text-slate-400 hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/90"
-                  }`}
-                >
-                  {t(tab.label)}
-                </button>
-              );
-            })}
-          </div>
+          <Tabs items={tabItems} value={activeTab} onValueChange={setActiveTab} label={t("Trend analysis sections")} idBase="trends" />
 
-          {/* 5. Tab Panels (Senior Component Split) */}
           <div id="trends-tab-panels" aria-busy={showingStaleData} className={`w-full scroll-mt-24 transition-opacity duration-200 ${showingStaleData ? "pointer-events-none select-none opacity-40" : ""}`}>
-            {activeTab === "overview" && (
-              <OverviewTab
-                data={data}
-                metricMode={resolvedMetricMode}
-                setMetricMode={setMetricMode}
-                datasetMode={datasetMode}
-                setDatasetMode={setDatasetMode}
-                peakYear={peakYear}
-                timelineChartData={timelineChartData}
-                topRisingTopic={topRisingTopic}
-                fastestKeyword={fastestKeyword}
-                navigate={navigate}
-                setActiveTab={setActiveTab}
-                getTopicTrendTarget={openTopicTarget}
-                setYearFrom={setYearFrom}
-                setYearTo={setYearTo}
-                onSelectVerdict={openVerdictList}
-                scopeParams={{
-                  yearFrom,
-                  yearTo,
-                  subfieldIds,
-                  subfields,
-                  topicIds,
-                  topicsFilter,
-                  paperKinds,
-                  openAccessStatuses,
-                  providers,
-                  sources,
-                  languages,
-                  citationBands,
-                }}
-              />
-            )}
+            <TabPanel idBase="trends" value={activeTab}>
+              {activeTab === "overview" && (
+                <OverviewTab
+                  data={data}
+                  overviewParams={overviewParams}
+                  metricMode={resolvedMetricMode}
+                  setMetricMode={setMetricMode}
+                  datasetMode={datasetMode}
+                  setDatasetMode={setDatasetMode}
+                  peakYear={peakYear}
+                  timelineChartData={timelineChartData}
+                  fastestKeyword={fastestKeyword}
+                  navigate={navigate}
+                  getTopicTrendTarget={openTopicTarget}
+                  verdictFilter={verdictFilter}
+                  onClearVerdict={() => setVerdictFilter("all")}
+                  scopeParams={scopeParams}
+                />
+              )}
 
-            {activeTab === "topics" && (
-              <TopicsTab
-                data={data}
-                barChartData={barChartData}
-                keywordsData={keywordsData}
-                sortBy={sortBy}
-                navigate={navigate}
-                getTopicTrendTarget={openTopicTarget}
-                getRisingKeywordTarget={getRisingKeywordTarget}
-                selectedTopics={selectedTopics}
-                setSelectedTopics={setSelectedTopics}
-                setActiveTab={setActiveTab}
-                setFocusTopic={chooseFocusTopic}
-                verdictFilter={verdictFilter}
-                setVerdictFilter={setVerdictFilter}
-                sizeBands={sizeBands}
-                setSizeBands={setSizeBands}
-                overviewParams={overviewParams}
-                scopeParams={{
-                  yearFrom,
-                  yearTo,
-                  subfieldIds,
-                  subfields,
-                  topicIds,
-                  topicsFilter,
-                  paperKinds,
-                  openAccessStatuses,
-                  providers,
-                  sources,
-                  languages,
-                  citationBands,
-                }}
-              />
-            )}
+              {activeTab === "topics" && (
+                <TopicsTab
+                  data={data}
+                  barChartData={barChartData}
+                  keywordsData={keywordsData}
+                  sortBy={sortBy}
+                  navigate={navigate}
+                  getTopicTrendTarget={openTopicTarget}
+                  getRisingKeywordTarget={getRisingKeywordTarget}
+                  selectedTopics={selectedTopics}
+                  setSelectedTopics={setSelectedTopics}
+                  setActiveTab={setActiveTab}
+                  setFocusTopic={chooseFocusTopic}
+                  verdictFilter={verdictFilter}
+                  setVerdictFilter={setVerdictFilter}
+                  sizeBands={sizeBands}
+                  setSizeBands={setSizeBands}
+                  overviewParams={overviewParams}
+                  scopeParams={scopeParams}
+                />
+              )}
 
-            {activeTab === "periods" && (
-              <PeriodsTab
-                onOpenTopic={(topic, openalexTopicId) => navigate(openTopicTarget(topic, openalexTopicId))}
-                scope={{
-                  sortBy,
-                  minPapers,
-                  subfields,
-                  topics: topicsFilter,
-                  subfieldIds,
-                  topicIds,
-                  paperKinds,
-                  openAccessStatuses,
-                  providers,
-                  sources,
-                  languages,
-                  citationBands,
-                }}
-              />
-            )}
+              {activeTab === "periods" && (
+                <PeriodsTab
+                  onOpenTopic={(topic, openalexTopicId) => navigate(openTopicTarget(topic, openalexTopicId))}
+                  scope={{
+                    sortBy,
+                    minPapers,
+                    subfields,
+                    topics: topicsFilter,
+                    subfieldIds,
+                    topicIds,
+                    paperKinds,
+                    openAccessStatuses,
+                    providers,
+                    sources,
+                    languages,
+                    citationBands,
+                  }}
+                />
+              )}
 
-            {activeTab === "dataset" && (
-              <DatasetTab
-                data={data}
-                yearFrom={yearFrom}
-                yearTo={yearTo}
-                subfieldIds={subfieldIds}
-                subfields={subfields}
-                topicIds={topicIds}
-                topicsFilter={topicsFilter}
-                paperKinds={paperKinds}
-                openAccessStatuses={openAccessStatuses}
-                providers={providers}
-                sources={sources}
-                languages={languages}
-                citationBands={citationBands}
-                handleBucketClick={handleBucketClick}
-                setActiveTab={setActiveTab}
-                navigate={navigate}
-                clearAllFilters={clearAllFilters}
-                hasAnyFilter={hasAnyFilter}
-                isUpdating={isFetching}
-              />
-            )}
+              {activeTab === "dataset" && (
+                <DatasetTab
+                  data={data}
+                  yearFrom={yearFrom}
+                  yearTo={yearTo}
+                  subfieldIds={subfieldIds}
+                  subfields={subfields}
+                  topicIds={topicIds}
+                  topicsFilter={topicsFilter}
+                  paperKinds={paperKinds}
+                  openAccessStatuses={openAccessStatuses}
+                  providers={providers}
+                  sources={sources}
+                  languages={languages}
+                  citationBands={citationBands}
+                  handleBucketClick={handleBucketClick}
+                  setActiveTab={setActiveTab}
+                  navigate={navigate}
+                  clearAllFilters={clearAllFilters}
+                  hasAnyFilter={hasAnyFilter}
+                  isUpdating={isFetching}
+                />
+              )}
 
-            {activeTab === "compare" && (
-              <CompareTab
-                data={data}
-                selectedTopics={selectedTopics}
-                setSelectedTopics={setSelectedTopics}
-                compareQuery={compareQuery}
-                yearFrom={yearFrom}
-                yearTo={yearTo}
-                sortBy={sortBy}
-                setFocusTopic={chooseFocusTopic}
-                setActiveTab={setActiveTab}
-                clearAllFilters={clearAllFilters}
-                scopeParams={{
-                  yearFrom,
-                  yearTo,
-                  subfieldIds,
-                  subfields,
-                  topicIds,
-                  topicsFilter,
-                  paperKinds,
-                  openAccessStatuses,
-                  providers,
-                  sources,
-                  languages,
-                  citationBands,
-                }}
-              />
-            )}
+              {activeTab === "compare" && (
+                <CompareTab
+                  data={data}
+                  selectedTopics={selectedTopics}
+                  setSelectedTopics={setSelectedTopics}
+                  compareQuery={compareQuery}
+                  yearFrom={yearFrom}
+                  yearTo={yearTo}
+                  sortBy={sortBy}
+                  setFocusTopic={chooseFocusTopic}
+                  setActiveTab={setActiveTab}
+                  clearAllFilters={clearAllFilters}
+                  scopeParams={scopeParams}
+                />
+              )}
 
-            {activeTab === "emerging" && <EmergingTab subfieldIds={subfieldIds} topicIds={topicIds} />}
+              {activeTab === "emerging" && <EmergingTab subfieldIds={subfieldIds} topicIds={topicIds} />}
 
-            {activeTab === "ai" && (
-              <AITab
-                data={data}
-                activeFocusTopic={activeFocusTopic}
-                activeFocusTopicId={activeFocusTopicId}
-                setFocusTopic={chooseFocusTopic}
-                relationshipsQuery={relationshipsQuery}
-                explainMutation={explainMutation}
-                explainHistoryQuery={explainHistoryQuery}
-                yearFrom={yearFrom}
-                yearTo={yearTo}
-                subfields={subfields}
-                topicsFilter={topicsFilter}
-                subfieldIds={subfieldIds}
-                topicIds={topicIds}
-                paperKinds={paperKinds}
-                openAccessStatuses={openAccessStatuses}
-                providers={providers}
-                sources={sources}
-                languages={languages}
-                citationBands={citationBands}
-                minPapers={minPapers}
-              />
-            )}
+              {activeTab === "ai" && (
+                <AITab
+                  data={data}
+                  activeFocusTopic={activeFocusTopic}
+                  activeFocusTopicId={activeFocusTopicId}
+                  setFocusTopic={chooseFocusTopic}
+                  relationshipsQuery={relationshipsQuery}
+                  explainMutation={explainMutation}
+                  explainHistoryQuery={explainHistoryQuery}
+                  yearFrom={yearFrom}
+                  yearTo={yearTo}
+                  subfields={subfields}
+                  topicsFilter={topicsFilter}
+                  subfieldIds={subfieldIds}
+                  topicIds={topicIds}
+                  paperKinds={paperKinds}
+                  openAccessStatuses={openAccessStatuses}
+                  providers={providers}
+                  sources={sources}
+                  languages={languages}
+                  citationBands={citationBands}
+                  minPapers={minPapers}
+                />
+              )}
+            </TabPanel>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

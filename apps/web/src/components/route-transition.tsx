@@ -4,9 +4,8 @@ import { DURATION, EASE_SPRING, pageEnterKeyframes, prefersReducedMotion } from 
 import { isViewTransitionActive } from "@/utils/view-transition";
 
 /**
- * LumiGlass page entrance. The new page rises slightly from below on forward
- * navigation and settles from above on browser back (opacity and translate
- * only), without remounting forms or moving the app header.
+ * Short, flat page entrance (opacity plus a 4px settle) on forward and back
+ * navigation, without remounting forms or moving the app chrome.
  */
 export function RouteTransition({ children }: { children: ReactNode }) {
   const { pathname, hash } = useLocation();

@@ -109,6 +109,7 @@ Ghi chú:
 
 - `CORS_ORIGIN` và `GOOGLE_CALLBACK_URL` của service backend được override sinh ra từ
   `LUMIGAP_DOMAIN` / `API_DOMAIN`, nên không cần sửa trong `.env`.
+- Compose truyền `VITE_GOOGLE_OAUTH_BASE=https://${API_DOMAIN}/api/v1` khi build web. Đăng nhập và liên kết Google phải bắt đầu trên host API để cookie host-only được gửi về callback; các API khác vẫn dùng proxy `/api/v1`.
 - Google OAuth: trong Google Cloud Console, thêm Authorized redirect URI
   `https://api.lumigap.uk/api/v1/auth/google/callback`.
 - File PDF và ảnh được lưu trên volume `backend-uploads` (`STORAGE_PROVIDER=local`). Muốn tách

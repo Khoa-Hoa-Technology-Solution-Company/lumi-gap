@@ -223,7 +223,7 @@
 }
 
 .workspace-switcher-icon-mentor {
-  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
+  background: hsl(var(--teal));
   color: #ffffff;
 }
 

@@ -23,7 +23,7 @@ export function SizeBandFilter({
   };
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
-      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400" title={t("Size group: tertiles of the topics' total papers in the window, over the whole scope.")}>{t("Size group")}</span>
+      <span className="text-[11px] font-semibold text-muted-foreground" title={t("Size group: tertiles of the topics' total papers in the window, over the whole scope.")}>{t("Size group")}</span>
       <div role="group" aria-label={t("Filter topics by size group")} className="flex flex-wrap gap-1.5">
         {TREND_SIZE_BANDS.map((band) => {
           const selected = value.includes(band);
@@ -34,10 +34,10 @@ export function SizeBandFilter({
               aria-pressed={selected}
               title={cutoffs ? bandCutoffText(band, cutoffs, formatNumber, t) : undefined}
               onClick={() => toggle(band)}
-              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                 selected
                   ? "border-primary/30 bg-primary text-primary-foreground"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-primary/30 hover:text-primary dark:border-slate-800 dark:bg-primary dark:text-slate-300"
+                  : "border-border bg-white text-foreground-2 hover:border-primary/30 hover:text-primary dark:bg-primary dark:text-foreground-2"
               }`}
             >
               {sizeBandLabel(band, t)}
@@ -57,13 +57,13 @@ export function TopicCrossLabels({ labels }: { labels: { sizeBand: TrendSizeBand
     <span className="inline-flex items-center gap-1.5">
       {labels.clear && (
         <span
-          className="cursor-help rounded-full border border-violet-300 bg-violet-50 px-1.5 py-px text-[10px] font-bold text-violet-800 dark:border-violet-800/70 dark:bg-violet-950/30 dark:text-violet-300"
+          className="cursor-help rounded-full border border-border bg-teal-soft px-1.5 py-px text-[10px] font-medium text-teal dark:border-border dark:bg-teal/30 dark:text-teal"
           title={t("Its change is anomalous for topics of its size (Tukey fences)")}
         >
           {t("Clear change")}
         </span>
       )}
-      <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">{sizeBandLabel(labels.sizeBand, t)}</span>
+      <span className="text-[10px] font-medium text-muted-foreground">{sizeBandLabel(labels.sizeBand, t)}</span>
     </span>
   );
 }
