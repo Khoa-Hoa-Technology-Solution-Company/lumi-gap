@@ -130,17 +130,21 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
   it("returns the same request for concurrent idempotent retries and writes one durable notification per event", async () => {
     const user = await account("ACCOUNT"), upload = await stageLecturerEvidence(user.id, institutionId, pdf());
     const input = VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "APPOINTMENT_DOCUMENT", sourceKind: "DOCUMENT", uploadId: upload.uploadId }] });
-    const mail = vi.spyOn(authMailService, "sendLecturerVerification"); const dispatch = vi.spyOn(notificationService, "dispatch");
+    const mail = vi.spyOn(authMailService, "sendLecturerVerification");
+    let finishDispatch: (() => void) | undefined;
+    const dispatch = vi.spyOn(notificationService, "dispatch").mockImplementation(() => new Promise<void>(resolve => { finishDispatch = resolve; }));
     try {
       const results = await Promise.all([profiles.requestVerification(user.id, input), profiles.requestVerification(user.id, input)]);
       expect(results[0]).toEqual(results[1]); expect(await db.verificationEvidence.count({ where: { userId: user.id } })).toBe(1);
-      expect(mail).not.toHaveBeenCalled(); expect(dispatch).not.toHaveBeenCalled();
+      expect(mail).not.toHaveBeenCalled();
+      // Acknowledgement returns while post-commit dispatch is still pending; retries do not enqueue twice.
+      expect(dispatch).toHaveBeenCalledTimes(1);
       const request = await pending(user.id);
       expect(await db.notification.count({ where: { userId: user.id, eventKey: { startsWith: `LECTURER_VERIFICATION_SUBMITTED:${request.id}` } } })).toBe(1);
       expect(await db.notification.findFirst({ where: { userId: user.id, type: "LECTURER_VERIFICATION_SUBMITTED" } })).toMatchObject({ emailStatus: "PENDING", dispatchedAt: null });
       await expect(profiles.requestVerification(user.id, { ...input, additionalNote: "Changed evidence" })).rejects.toMatchObject({ statusCode: 409 });
       await expect(profiles.requestVerification(user.id, { ...input, submissionKey: randomUUID() })).rejects.toMatchObject({ statusCode: 409 });
-    } finally { mail.mockRestore(); dispatch.mockRestore(); }
+    } finally { finishDispatch?.(); mail.mockRestore(); dispatch.mockRestore(); }
   });
   it("rolls back request and evidence consumption if durable outbox persistence fails", async () => {
     const user = await account("ACCOUNT"), uploaded = await stageLecturerEvidence(user.id, institutionId, pdf());
@@ -653,7 +657,12 @@ describe.skipIf(!enabled).sequential("adaptive Lecturer verification with Postgr
       eventKey: `LECTURER_VERIFICATION_REVIEW_REQUESTED:fixture:${user.id}:${index}`,
       createdAt: new Date(Date.now() - 60_000),
     })) });
-    await profiles.requestVerification(user.id, VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://staff.${domain}/worker-test` }] }));
+    // Exercise actual outbox recovery after immediate enqueue fails, rather than racing that fast path.
+    const unavailableQueue = vi.spyOn(notificationService, "dispatch").mockRejectedValueOnce(new Error("Queue unavailable"));
+    try {
+      await profiles.requestVerification(user.id, VerificationRequestSchema.parse({ type: "POSITION", path: "STANDARD", institutionId, evidenceType: "DOCUMENT", submissionKey: randomUUID(), sources: [{ type: "OFFICIAL_FACULTY_PROFILE", sourceKind: "URL", reference: `https://staff.${domain}/worker-test` }] }));
+    } finally { unavailableQueue.mockRestore(); }
+
     const notification = await db.notification.findFirstOrThrow({ where: { userId: user.id, type: "LECTURER_VERIFICATION_SUBMITTED" } });
     expect(notification.dispatchedAt).toBeNull();
     const worker = spawn(process.execPath, ["--import", "tsx", "src/workers/notification.worker.ts"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, EMAIL_DELIVERY_MODE: "disabled", LOG_LEVEL: "info" } });

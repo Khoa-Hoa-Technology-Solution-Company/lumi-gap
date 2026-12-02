@@ -38,7 +38,8 @@ vi.mock("@/features/projects/api/mentorship-applications.api", () => ({ mentorsh
 vi.mock("@/features/projects/api/mentor-access.api", () => ({ mentorAccessApi: accessMocks }));
 vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOptions: async () => ({ researchAreas: ["Artificial Intelligence", "Education"] }) } }));
 vi.mock("@/features/projects/components/mentor-discovery-settings", () => ({
-  MentorDiscoverySettings: () => <div data-testid="mock-discovery-settings">Discovery Settings Editor</div>,
+  // The discovery editor now owns the owner's personal-consent control.
+  MentorDiscoverySettings: () => <div data-testid="mock-discovery-settings">Discovery Settings Editor<div data-testid="mock-member-consent">Personal Consent Card</div></div>,
 }));
 vi.mock("@/features/projects/components/member-profile-consent-card", () => ({
   MemberProfileConsentCard: () => <div data-testid="mock-member-consent">Personal Consent Card</div>,

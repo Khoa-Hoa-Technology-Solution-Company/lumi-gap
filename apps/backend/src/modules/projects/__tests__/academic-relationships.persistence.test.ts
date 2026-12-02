@@ -66,7 +66,7 @@ describe.skipIf(!enabled).sequential("academic relationship consent (PostgreSQL)
     const previews = (await service.discovery(lecturer)).items;
     const preview = previews.find(p => p.id === project)!;
     expect(preview.summary).toContain("evaluation");
-    expect(Object.keys(preview).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "researchAreas", "researchField", "stage", "summary", "teamMemberCount", "title"].sort());
+    expect(Object.keys(preview).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "teamMemberCount", "title"].sort());
     expect(JSON.stringify(preview)).not.toContain("CONFIDENTIAL");
     await expect(service.discovery(unverified)).rejects.toMatchObject({ statusCode: 403 });
     // An offer is now a mentorship application: only the owner can act on it, and shortlisting is not

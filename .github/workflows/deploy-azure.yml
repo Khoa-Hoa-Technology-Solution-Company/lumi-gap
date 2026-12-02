@@ -116,14 +116,23 @@ jobs:
           WEB_URL: ${{ vars.AZURE_WEB_URL }}
         run: |
           for i in $(seq 1 30); do
+            echo "Checking API and web readiness (attempt $i/30)"
+            api_ready=false
+            web_ready=false
             if curl -fsS --max-time 10 "$API_URL/ready"; then
               echo
-              curl -fsS --max-time 10 -o /dev/null -w "web %{http_code}\n" "$WEB_URL/"
+              api_ready=true
+            fi
+            if curl -fsS --max-time 10 -o /dev/null -w "web %{http_code}\n" "$WEB_URL/"; then
+              web_ready=true
+            fi
+            if [ "$api_ready" = true ] && [ "$web_ready" = true ]; then
+              echo "API and web are ready."
               exit 0
             fi
-            sleep 10
+            if [ "$i" -lt 30 ]; then sleep 10; fi
           done
-          echo "::error::API did not become ready within 5 minutes"
+          echo "::error::API or web did not become ready after 30 attempts"
           exit 1
 
       - name: Remove SSH key

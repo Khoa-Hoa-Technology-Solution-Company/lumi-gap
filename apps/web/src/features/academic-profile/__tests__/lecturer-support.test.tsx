@@ -155,15 +155,16 @@ describe("Lecturer verification and consent controls", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(container.querySelector('[data-testid="route"]')!.textContent).toBe("/profile?tab=affiliation");
   });
-  it("withholds mentorship acceptance from unverified Lecturer but allows owner acceptance of an offer", async () => {
+  it("requires Lecturer invitation review and keeps owner approval independent of Lecturer verification", async () => {
     const item = { kind: "REQUEST", id: "request", projectId: "project", mentorUser: { _id: "lecturer", fullName: "Lecturer" }, requestedBy: { _id: "owner", fullName: "Owner" }, direction: "PROJECT_TO_LECTURER", status: "PENDING", actions: { accept: false, decline: true, cancel: false, end: false, openProject: false }, createdAt: "2026-10-01", updatedAt: "2026-10-01" } as MentorshipRequest;
-    await render(<MentorshipList items={[item]} />);
+    await render(<MentorshipList currentProjectId="project" items={[item]} />);
     expect([...container.querySelectorAll("button")].some(b => b.textContent === "Accept")).toBe(false);
     mocks.verified = true;
-    await render(<MentorshipList items={[{ ...item, actions: { ...item.actions, accept: true } }]} />);
-    expect([...container.querySelectorAll("button")].some(b => b.textContent === "Accept")).toBe(true);
+    await render(<MentorshipList currentProjectId="project" items={[{ ...item, actions: { ...item.actions, accept: true } }]} />);
+    expect([...container.querySelectorAll("button")].some(b => b.textContent === "Accept")).toBe(false);
+    expect([...container.querySelectorAll("button")].some(b => b.textContent === "supervisor.viewInvitation")).toBe(true);
     mocks.verified = false; mocks.id = "owner";
-    await render(<MentorshipList items={[{ ...item, direction: "LECTURER_TO_PROJECT", actions: { ...item.actions, accept: true } }]} />);
+    await render(<MentorshipList currentProjectId="project" items={[{ ...item, direction: "LECTURER_TO_PROJECT", actions: { ...item.actions, accept: true } }]} />);
     expect([...container.querySelectorAll("button")].some(b => b.textContent === "Accept")).toBe(true);
   });
   it("does not show consent or cancellation controls to an ordinary project member", async () => {
