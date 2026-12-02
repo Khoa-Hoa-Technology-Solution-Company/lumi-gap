@@ -221,7 +221,7 @@ describe.sequential("research forum persistence and authorization", () => {
     const discussion = await forumService.createPost({ communityId, type: "RESEARCH_GAP_DISCUSSION", title: "Could a newer paper challenge this gap?", content: "Please review newer literature before changing the gap.", linkedResearchGapId: gapId }, authorId);
     postIds.push(discussion.id);
     const response = await forumService.addComment(discussion.id, { content: "This paper may be relevant, but it needs formal screening.", references: [{ paperId }] }, responderId);
-    await forumService.vote("post", discussion.id, 1, responderId, "user");
+    await forumService.react("post", discussion.id, "LIKE", true, responderId, "user");
 
     const activity = await forumService.gapDiscussionContext(gapId, authorId, "user");
     expect(activity.summary.threadCount).toBeGreaterThanOrEqual(1);
@@ -407,9 +407,11 @@ describe.sequential("research forum persistence and authorization", () => {
     const question = await forumService.createPost({ communityId, type: "QUESTION", title: "Question lifecycle", content: "Please cite evidence" }, authorId);
     postIds.push(question.id);
     const response = await forumService.addComment(question.id, { content: "A focused answer" }, responderId);
-    await forumService.vote("comment", response.id, 1, authorId, "user");
-    await forumService.vote("comment", response.id, 1, authorId, "user");
-    expect(await getPrisma().forumVote.count({ where: { commentId: response.id, userId: authorId } })).toBe(1);
+    // A repeated LIKE is one reaction, and the stored Helpful count follows it.
+    await forumService.react("comment", response.id, "LIKE", true, authorId, "user");
+    await forumService.react("comment", response.id, "LIKE", true, authorId, "user");
+    expect(await getPrisma().forumReaction.count({ where: { targetType: "comment", targetId: response.id, userId: authorId } })).toBe(1);
+    expect((await getPrisma().forumComment.findUniqueOrThrow({ where: { id: response.id } })).voteScore).toBe(1);
     await forumService.react("comment", response.id, "INSIGHTFUL", true, authorId, "user");
     const reacted = await forumService.getPost(question.id, authorId, "user");
     const listedResponse = (await forumService.listComments(question.id, 1, 20, authorId, "user")).data.find((item) => item.id === response.id);
@@ -458,7 +460,10 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(await prisma.notification.findFirst({ where: { targetUuid: topic.id, userId: authorId }, orderBy: { createdAt: "desc" } })).toMatchObject({ type: "FORUM_REPLY_CREATED" });
     const listed = await forumService.listComments(topic.id, 1, 100, authorId, "user");
     expect(listed.data.map((comment) => comment.id)).toEqual([parent.id, child.id, reply.id]);
-    await forumService.vote("comment", reply.id, 1, authorId, "user");
+    await forumService.react("comment", reply.id, "LIKE", true, authorId, "user");
+    expect((await forumService.listComments(topic.id, 1, 100)).data[2].helpfulCount).toBe(1);
+    // The author's own LIKE never raises the count.
+    await forumService.react("comment", reply.id, "LIKE", true, responderId, "user");
     expect((await forumService.listComments(topic.id, 1, 100)).data[2].helpfulCount).toBe(1);
     expect((await forumService.getPost(topic.id)).helpfulCount).toBe(0);
   });
@@ -533,8 +538,8 @@ describe.sequential("research forum persistence and authorization", () => {
     await forumService.addComment(discussion.id, { content: "Second response" }, adminId);
     const third = await forumService.addComment(discussion.id, { content: "Additional methodological point" }, responderId);
     await forumService.moderateComment(third.id, "RESPONSE_HIDDEN", "Repeated argument", adminId, "admin");
-    await forumService.vote("post", discussion.id, 1, responderId, "user");
-    await forumService.vote("comment", (await forumService.listComments(discussion.id, 1, 20, responderId, "user")).data[0].id, 1, adminId, "admin");
+    await forumService.react("post", discussion.id, "LIKE", true, responderId, "user");
+    await forumService.react("comment", (await forumService.listComments(discussion.id, 1, 20, responderId, "user")).data[0].id, "LIKE", true, adminId, "admin");
 
     const first = await forumService.getPost(discussion.id, responderId, "user", "test-viewer");
     const second = await forumService.getPost(discussion.id, responderId, "user", "test-viewer");
@@ -549,7 +554,7 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(listed.content).toBe(content.slice(0, 240));
     expect(first.content).toBe(content);
     const activityBeforeVote = listed.lastActivityAt;
-    await forumService.vote("post", discussion.id, 1, adminId, "admin");
+    await forumService.react("post", discussion.id, "LIKE", true, adminId, "admin");
     const afterVote = (await forumService.listPosts({ query: "Metrics semantics" }, 1, 10, authorId, "user")).data[0];
     expect(afterVote.lastActivityAt).toEqual(activityBeforeVote);
   });
@@ -655,7 +660,7 @@ describe.sequential("research forum persistence and authorization", () => {
     const list = () => forumService.listPosts({ query: `Activity sorting ${marker}` }, 1, 10);
     const before = (await list()).data;
     expect(before[0].id).toBe(old.id);
-    await forumService.vote("comment", reply.id, 1, authorId, "user");
+    await forumService.react("comment", reply.id, "LIKE", true, authorId, "user");
     const after = (await list()).data;
     expect(after.map((post) => post.id)).toEqual(before.map((post) => post.id));
     expect(after[0].lastActivityAt).toEqual(before[0].lastActivityAt);

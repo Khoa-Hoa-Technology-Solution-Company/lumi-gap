@@ -19,6 +19,7 @@ import { assertForumPostReadable, filterReportsByPostVisibility, forumPostVisibi
 export { forumPostVisibilityWhere };
 import { resolveForumCategory } from "./forum-category.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { closeSiblingReportsInTx } from "./forum-report-closure.js";
 import {
   canExposeForumGap,
   canExposeForumProject,
@@ -37,7 +38,7 @@ import { forumDiscoveryTags, forumDiscoveryTerms, forumRelatedReason, type Forum
 import { env } from "../../config/env.js";
 import { allocateForumSlug, withSlugRetry } from "./forum-slugs.js";
 import { hideCommentInTx, hidePostInTx, latestDate, wasAutoHidden } from "./forum-hide.js";
-import { forumModerationService } from "./forum-moderation.service.js";
+import { forumModerationService, withoutReportsOnOwnContent } from "./forum-moderation.service.js";
 import { assertForumPinCapacity } from "./forum-locks.js";
 export { forumPublicSlug } from "./forum-slugs.js";
 
@@ -200,6 +201,16 @@ async function assertResearchCommunityWritable(post: { researchCommunityId: stri
   if (!community || community.status !== "ACTIVE") throw AppError.conflict("This community is archived, so its discussions are read-only");
   const membership = await getPrisma().communityMembership.findUnique({ where: { communityId_userId: { communityId: post.researchCommunityId, userId } }, select: { status: true } });
   if (membership?.status === "banned" && role !== "admin") throw AppError.forbidden("You are banned from this community");
+}
+
+/** Notifications after commit are best-effort: a failure is logged and never fails the saved change. */
+async function notifySafely(input: Parameters<typeof notificationService.create>[0]): Promise<void> {
+  try { await notificationService.create(input); }
+  catch (err) { logger.warn({ err, type: input.type }, "Forum notification failed; the change is saved"); }
+}
+/** Tells the reporters whose report a moderation decision closed. */
+async function notifyReportsReviewed(reporterIds: string[], postId: string): Promise<void> {
+  await Promise.all(reporterIds.map((reporterId) => notifySafely({ userId: reporterId, title: "Report reviewed", message: "Your report has been reviewed.", type: "FORUM_MODERATION", targetKind: "forum_post", targetId: postId })));
 }
 
 async function projectAccess(projectId: string, actorId: string) {
@@ -424,11 +435,19 @@ async function forumReactionMetrics(targetType: "post" | "comment", targetIds: s
   return result;
 }
 
+/**
+ * The "Helpful" count shown on posts and responses: LIKE reactions from members other than the author. The old
+ * Helpful votes became LIKE reactions (migration 20261002000300); `react` keeps `voteScore` equal to this count.
+ */
+function likeScore(row: { voteScore: number }): number {
+  return Math.max(0, row.voteScore);
+}
+
 async function forumPostMetrics(posts: Array<Awaited<ReturnType<typeof resolvePost>>>) {
   if (!posts.length) return new Map<string, ForumPostMetric>();
   const prisma = getPrisma();
   const postIds = posts.map((post) => post.id);
-  const [replyStats, recentParticipants, helpfulVotes, readingStats] = await Promise.all([
+  const [replyStats, recentParticipants, readingStats] = await Promise.all([
     prisma.forumComment.groupBy({ by: ["postId"], where: { postId: { in: postIds }, status: "active", visibilityStatus: "ACTIVE" }, _count: { _all: true }, _max: { createdAt: true, editedAt: true } }),
     prisma.$queryRaw<Array<{ postId: string; authorId: string }>>`
       SELECT "postId", "authorId" FROM (
@@ -439,7 +458,6 @@ async function forumPostMetrics(posts: Array<Awaited<ReturnType<typeof resolvePo
           AND comment.author_id <> post.author_id
         GROUP BY comment.post_id, comment.author_id
       ) AS ranked WHERE rank <= 4 ORDER BY "postId", rank`,
-    prisma.forumVote.groupBy({ by: ["postId"], where: { postId: { in: postIds }, value: 1 }, _count: { _all: true } }),
     prisma.$queryRaw<Array<{ postId: string; words: number; likes: number; reactions: number; participants: number; links: number }>>`
       SELECT post.id AS "postId",
         (cardinality(regexp_split_to_array(trim(post.body), '\\s+')) +
@@ -477,7 +495,6 @@ async function forumPostMetrics(posts: Array<Awaited<ReturnType<typeof resolvePo
     participantsByPost.set(participant.postId, list);
   }
   const replyByPost = new Map(replyStats.map((stat) => [stat.postId, stat]));
-  const helpfulByPost = new Map(helpfulVotes.flatMap((vote) => vote.postId ? [[vote.postId, vote._count._all]] : []));
   const readingByPost = new Map(readingStats.map((row) => [row.postId, row]));
   return new Map(posts.map((post) => {
     const reply = replyByPost.get(post.id);
@@ -485,7 +502,7 @@ async function forumPostMetrics(posts: Array<Awaited<ReturnType<typeof resolvePo
     const lastActivityAt = latestDate(post.createdAt, post.editedAt, reply?._max.createdAt, reply?._max.editedAt)!;
     return [post.id, {
       replyCount: reply?._count._all ?? 0,
-      helpfulCount: helpfulByPost.get(post.id) ?? 0,
+      helpfulCount: likeScore(post),
       viewCount: post.viewCount,
       lastActivityAt,
       participants,
@@ -610,7 +627,7 @@ async function presentTopicRows(posts: TopicListRow[], viewerInput?: string) {
   const prisma = getPrisma();
   const ids = posts.map((post) => post.id);
   const viewerId = viewerInput ? await resolveUserId(viewerInput) : undefined;
-  const [categories, participants, helpful, follows, excerpts, acceptedIds] = await Promise.all([
+  const [categories, participants, follows, excerpts, acceptedIds] = await Promise.all([
     prisma.community.findMany({ where: { id: { in: posts.flatMap((post) => [post.communityId, post.researchCommunityId].filter((id): id is string => Boolean(id))) } }, select: { id: true, legacyMongoId: true, name: true, slug: true, visibility: true } }),
     prisma.$queryRaw<Array<{ postId: string; authorId: string; participantCount: number }>>`
       WITH participants AS (
@@ -625,7 +642,6 @@ async function presentTopicRows(posts: TopicListRow[], viewerInput?: string) {
         SELECT post_id, author_id, COUNT(*) OVER (PARTITION BY post_id)::integer AS total,
           ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY activity DESC, author_id) AS rank FROM distinct_authors
       ) SELECT post_id AS "postId", author_id AS "authorId", total AS "participantCount" FROM ranked WHERE rank <= 4 ORDER BY post_id, rank`,
-    prisma.forumVote.groupBy({ by: ["postId"], where: { postId: { in: ids }, value: 1 }, _count: { _all: true } }),
     viewerId ? prisma.forumThreadFollow.findMany({ where: { userId: viewerId, postId: { in: ids } }, select: { postId: true, notificationLevel: true } }) : [],
     prisma.$queryRaw<Array<{ id: string; excerpt: string }>>`SELECT id, LEFT(body, 240) AS excerpt FROM forum_posts WHERE id = ANY(${ids}::uuid[])`,
     publicIdsFor("comment", posts.map((post) => post.acceptedCommentId)),
@@ -633,7 +649,6 @@ async function presentTopicRows(posts: TopicListRow[], viewerInput?: string) {
   const authors = await academicAuthors([...posts.map((post) => post.authorId), ...participants.map((row) => row.authorId)], viewerId);
   const categoryMap = new Map(categories.map((row) => [row.id, { id: publicDatabaseId(row), name: row.name, slug: row.slug }]));
   const scopeMap = new Map(categories.map((row) => [row.id, { id: publicDatabaseId(row), name: row.name, slug: row.slug, visibility: narrowVisibility(row.visibility) }]));
-  const helpfulMap = new Map(helpful.map((row) => [row.postId, row._count._all]));
   const followMap = new Map(follows.map((row) => [row.postId, row.notificationLevel]));
   const excerptMap = new Map(excerpts.map((row) => [row.id, row.excerpt]));
   const participantMap = new Map<string, typeof participants>();
@@ -649,7 +664,7 @@ async function presentTopicRows(posts: TopicListRow[], viewerInput?: string) {
       researchCommunity: post.researchCommunityId ? scopeMap.get(post.researchCommunityId) : undefined,
       acceptedCommentId: post.acceptedCommentId ? acceptedIds.get(post.acceptedCommentId) : undefined,
       voteScore: post.voteScore, replyCount: post.commentCount, commentCount: post.commentCount,
-      viewCount: post.viewCount, helpfulCount: helpfulMap.get(post.id) ?? 0, lastActivityAt: post.lastActivityAt,
+      viewCount: post.viewCount, helpfulCount: likeScore(post), lastActivityAt: post.lastActivityAt,
       participantCount: people[0]?.participantCount ?? 1, participants: people.map((row) => authors.get(row.authorId)).filter(Boolean),
       isFollowing: level === "WATCHING" || level === "TRACKING", notificationLevel: level,
     };
@@ -662,11 +677,10 @@ async function presentComments(comments: Array<Awaited<ReturnType<typeof resolve
   const viewerId = viewerInput ? await resolveUserId(viewerInput) : undefined;
   const ids = comments.map((comment) => comment.id);
   const parents = await prisma.forumComment.findMany({ where: { id: { in: comments.flatMap((comment) => comment.parentCommentId ? [comment.parentCommentId] : []) }, postId: { in: [...new Set(comments.map((comment) => comment.postId))] } }, select: { id: true, legacyMongoId: true, postId: true, postNumber: true, authorId: true, status: true } });
-  const [authors, references, viewerVotes, helpful, reactions] = await Promise.all([
+  const [authors, references, viewerVotes, reactions] = await Promise.all([
     academicAuthors([...comments.map((comment) => comment.authorId), ...parents.filter((parent) => parent.status === "active").map((parent) => parent.authorId)], viewerId, transaction),
     prisma.forumReference.findMany({ where: { commentId: { in: comments.filter((comment) => comment.status === "active").map((comment) => comment.id) } }, orderBy: { position: "asc" } }),
     viewerId ? prisma.forumVote.findMany({ where: { userId: viewerId, commentId: { in: ids } } }) : [],
-    prisma.forumVote.groupBy({ by: ["commentId"], where: { commentId: { in: ids }, value: 1 }, _count: { _all: true } }),
     forumReactionMetrics("comment", ids, viewerId, transaction),
   ]);
   const safePaperRows = await prisma.paper.findMany({
@@ -678,7 +692,6 @@ async function presentComments(comments: Array<Awaited<ReturnType<typeof resolve
   const refsByComment = new Map<string, typeof references>();
   for (const reference of references) { const list = refsByComment.get(reference.commentId!) ?? []; list.push(reference); refsByComment.set(reference.commentId!, list); }
   const voteByComment = new Map(viewerVotes.flatMap((vote) => vote.commentId ? [[vote.commentId, vote.value]] : []));
-  const helpfulByComment = new Map(helpful.flatMap((vote) => vote.commentId ? [[vote.commentId, vote._count._all]] : []));
   return comments.map((comment) => {
     const id = publicDatabaseId(comment);
     const parent = comment.parentCommentId ? parentsById.get(comment.parentCommentId) : undefined;
@@ -689,7 +702,7 @@ async function presentComments(comments: Array<Awaited<ReturnType<typeof resolve
       parentCommentId: parent ? publicDatabaseId(parent) : undefined,
       parentComment: parent && parent.postId === comment.postId ? { id: publicDatabaseId(parent), postNumber: parent.postNumber, status: parent.status, author: parent.status === "active" ? authors.get(parent.authorId) : undefined } : undefined,
       viewerVote: (voteByComment.get(comment.id) ?? 0) as -1 | 0 | 1,
-      helpfulCount: helpfulByComment.get(comment.id) ?? 0,
+      helpfulCount: likeScore(comment),
       reactionCounts: reactionMetric.counts, viewerReactions: reactionMetric.viewerReactions, reactionUsers: reactionMetric.reactors,
       isAccepted: comment.status === "active" && acceptedCommentId === comment.id,
       references: (refsByComment.get(comment.id) ?? []).map(({ postId: _postId, commentId: _commentId, position: _position, ...reference }) => ({ ...reference, id: publicDatabaseId(reference), paperId: reference.paperId ? safePaperIds.get(reference.paperId) : undefined, venue: safePaperRows.find((paper) => paper.id === reference.paperId)?.journalName ?? undefined })),
@@ -1001,7 +1014,7 @@ export const forumService = {
       ] });
     }
     if (conditions.length) where.AND = conditions;
-    // Existing discovery ranking: helpful votes, visible replies, activity, then unique ID.
+    // Existing discovery ranking: LIKE reactions on the opening post (`voteScore`), visible replies, activity, then unique ID.
     // No research confidence, evidence, validation or author credentials participate.
     const orderBy = filter.sort === "popular"
       ? [{ isPinned: "desc" as const }, { voteScore: "desc" as const }, { commentCount: "desc" as const }, { lastActivityAt: "desc" as const }, { id: "desc" as const }]
@@ -1414,6 +1427,9 @@ export const forumService = {
         ? prepareReferences(input.references ?? (await getPrisma().forumReference.findMany({ where: { postId: post.id } })).map((reference) => ({ ...reference, paperId: reference.paperId ?? undefined, doi: reference.doi ?? undefined, url: reference.url ?? undefined, title: reference.title ?? undefined, year: reference.year ?? undefined })), input.content ?? post.body, post.body)
         : undefined,
     ]);
+    // An edit follows the rules of a new discussion.
+    if (input.tags !== undefined && input.tags.length > 5) throw AppError.badRequest("Use up to 5 tags");
+    if (input.content !== undefined) await assertLinkLimitForNewAccount(actorId, cleanForumText(input.content));
     const tags = input.tags !== undefined ? normalizeForumTags(input.tags) : undefined;
     const topicContext = await tryLoadTopicContext();
     const updated = await getPrisma().$transaction(async (tx) => {
@@ -1485,8 +1501,10 @@ export const forumService = {
               : {};
     const actor = await resolveUserId(actorId);
     const cleanReason = reason ? cleanForumText(reason) : undefined;
-    const updated = await getPrisma().$transaction(async (tx) => {
-      if (action === "THREAD_HIDDEN") return hidePostInTx(tx, post, { actorId: actor, action, reason: cleanReason });
+    const { updated, closedReporters } = await getPrisma().$transaction(async (tx) => {
+      // Hiding or restoring decides the content, which answers every open report on it.
+      const closeReports = () => closeSiblingReportsInTx(tx, { postId: post.id, commentId: null }, { actorId: actor, isAdmin: actorRole === "admin", note: cleanReason, now: new Date() });
+      if (action === "THREAD_HIDDEN") { const hidden = await hidePostInTx(tx, post, { actorId: actor, action, reason: cleanReason }); return { updated: hidden, closedReporters: await closeReports() }; }
       await tx.$queryRaw`SELECT id FROM forum_posts WHERE id = ${post.id}::uuid FOR UPDATE`;
       if (action === "THREAD_PINNED") await assertForumPinCapacity(tx, post.communityId, post.id);
       // A moderator who restores auto-hidden content exempts it from being auto-hidden again.
@@ -1497,10 +1515,11 @@ export const forumService = {
       if (post.communityId && action === "THREAD_RESTORED") await tx.community.update({ where: { id: post.communityId }, data: { threadCount: { increment: 1 } } });
       if (action === "THREAD_RESTORED") await syncResearchThreadCount(tx, post.researchCommunityId);
       await tx.forumModerationAction.create({ data: { actorId: actor, communityId: post.communityId, postId: post.id, action, reason: cleanReason, previousState: { status: post.status, visibilityStatus: post.visibilityStatus, isLocked: post.isLocked, isPinned: post.isPinned, pinnedAt: post.pinnedAt?.toISOString() ?? null, moderationVersion: post.moderationVersion } } });
-      return row;
+      return { updated: row, closedReporters: action === "THREAD_RESTORED" ? await closeReports() : [] };
     });
     await auditService.log(action, { userId: actorId, targetTableName: "forum_posts", targetRecordId: post.id, details: { reason, communityId: post.communityId } });
-    if (post.authorId !== actor) await notificationService.create({ userId: post.authorId, title: "Forum moderation update", message: `A moderator updated “${post.title}”.`, type: "FORUM_MODERATION", targetKind: "forum_post", targetId: post.id });
+    if (post.authorId !== actor) await notifySafely({ userId: post.authorId, title: "Forum moderation update", message: `A moderator updated “${post.title}”.`, type: "FORUM_MODERATION", targetKind: "forum_post", targetId: post.id });
+    await notifyReportsReviewed(closedReporters, post.id);
     return (await presentPosts([updated], actorId, actorRole))[0];
   },
 
@@ -1604,6 +1623,10 @@ export const forumService = {
     if (comment.authorId !== actorId) throw AppError.forbidden("Only the author can edit this comment");
     await assertResearchCommunityWritable(post, actorId);
     if (post.status === "locked") throw AppError.conflict("Responses in a locked discussion cannot be edited");
+    // An edit follows the rules of a new response.
+    const body = cleanForumText(input.content);
+    if (!body || body.length > 10000) throw AppError.badRequest("Response content must contain 1 to 10000 characters");
+    await assertLinkLimitForNewAccount(actorId, body);
     const references = await prepareReferences(input.references ?? (await getPrisma().forumReference.findMany({ where: { commentId: comment.id } })).map((reference) => ({ ...reference, paperId: reference.paperId ?? undefined, doi: reference.doi ?? undefined, url: reference.url ?? undefined, title: reference.title ?? undefined, year: reference.year ?? undefined })), input.content, comment.body);
     const updated = await getPrisma().$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM forum_comments WHERE id = ${comment.id}::uuid FOR UPDATE`;
@@ -1621,7 +1644,7 @@ export const forumService = {
         editedById: actorId,
       } });
       await assertReferencePapersAvailable(tx, references);
-      const result = await tx.forumComment.update({ where: { id: comment.id }, data: { body: cleanForumText(input.content), editedAt: new Date() } });
+      const result = await tx.forumComment.update({ where: { id: comment.id }, data: { body, editedAt: new Date() } });
       if (current.status === "active") await tx.forumPost.update({ where: { id: post.id }, data: { lastActivityAt: result.editedAt! } });
       if (references !== undefined) { await tx.forumReference.deleteMany({ where: { commentId: comment.id } }); if (references.length) await tx.forumReference.createMany({ data: references.map((reference) => ({ ...reference, commentId: comment.id, createdById: comment.authorId })) }); } return result; });
     return (await presentComments([updated], userId, post.acceptedCommentId))[0];
@@ -1651,8 +1674,10 @@ export const forumService = {
     if (action === "RESPONSE_RESTORED" && comment.status !== "hidden") throw AppError.conflict("Only a hidden response can be restored");
     const actor = await resolveUserId(actorId);
     const cleanReason = reason ? cleanForumText(reason) : undefined;
-    const updated = await getPrisma().$transaction(async (tx) => {
-      if (action === "RESPONSE_HIDDEN") return hideCommentInTx(tx, comment, post, { actorId: actor, action, reason: cleanReason });
+    const { updated, closedReporters } = await getPrisma().$transaction(async (tx) => {
+      // Hiding or restoring decides the content, which answers every open report on it.
+      const closeReports = () => closeSiblingReportsInTx(tx, { postId: post.id, commentId: comment.id }, { actorId: actor, isAdmin: actorRole === "admin", note: cleanReason, now: new Date() });
+      if (action === "RESPONSE_HIDDEN") { const hidden = await hideCommentInTx(tx, comment, post, { actorId: actor, action, reason: cleanReason }); return { updated: hidden, closedReporters: await closeReports() }; }
       await tx.$queryRaw`SELECT id FROM forum_comments WHERE id = ${comment.id}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM forum_posts WHERE id = ${post.id}::uuid FOR UPDATE`;
       const root = await tx.forumPost.findUniqueOrThrow({ where: { id: post.id } });
@@ -1666,9 +1691,10 @@ export const forumService = {
       const latestReply = await tx.forumComment.aggregate({ where: { postId: post.id, status: "active" }, _max: { createdAt: true, editedAt: true } });
       await tx.forumPost.update({ where: { id: post.id }, data: { lastActivityAt: latestDate(post.editedAt, post.createdAt, latestReply._max.createdAt, latestReply._max.editedAt)! } });
       await tx.forumModerationAction.create({ data: { actorId: actor, communityId: post.communityId, postId: post.id, commentId: comment.id, targetType: "RESPONSE", targetId: comment.id, action, reason: cleanReason, previousState: { status: comment.status, visibilityStatus: comment.visibilityStatus, moderationVersion: comment.moderationVersion, acceptedCommentId: root.acceptedCommentId } } });
-      return row;
+      return { updated: row, closedReporters: await closeReports() };
     });
     await auditService.log(action, { userId: actorId, targetTableName: "forum_comments", targetRecordId: comment.id, details: { reason, communityId: post.communityId } });
+    await notifyReportsReviewed(closedReporters, post.id);
     return (await presentComments([updated], actorId, action === "RESPONSE_HIDDEN" && post.acceptedCommentId === comment.id ? undefined : post.acceptedCommentId))[0];
   },
   async acceptAnswer(postId: string, commentId: string | undefined, userId: string, actorRole?: UserRole) {
@@ -1695,23 +1721,6 @@ export const forumService = {
     return (await presentPosts([result.updated], userId))[0];
   },
 
-  async vote(subjectKind: "post" | "comment", subjectId: string, value: -1 | 0 | 1, userId: string, actorRole: UserRole) {
-    const prisma = getPrisma(); const resolvedUserId = await resolveUserId(userId); const subject = subjectKind === "post" ? await resolvePost(subjectId) : await resolveComment(subjectId);
-    const post = subjectKind === "post" ? subject as Awaited<ReturnType<typeof resolvePost>> : await prisma.forumPost.findUnique({ where: { id: (subject as Awaited<ReturnType<typeof resolveComment>>).postId } });
-    if (!post || !["active", "locked"].includes(post.status) || (subjectKind === "comment" && subject.status !== "active")) throw AppError.notFound(`${subjectKind === "post" ? "Post" : "Response"} not found`); await assertCanViewPost(post, userId, actorRole);
-    await assertResearchCommunityWritable(post, resolvedUserId, actorRole);
-    const target = subjectKind === "post" ? { postId: subject.id, commentId: null } : { postId: null, commentId: subject.id };
-    let score: number;
-    try {
-      score = await prisma.$transaction(async (tx) => { const existing = await tx.forumVote.findFirst({ where: { userId: resolvedUserId, ...target } }); if (value === 0) { if (existing) await tx.forumVote.delete({ where: { id: existing.id } }); } else if (existing) await tx.forumVote.update({ where: { id: existing.id }, data: { value } }); else await tx.forumVote.create({ data: { userId: resolvedUserId, value, ...target } });
-        const aggregate = await tx.forumVote.aggregate({ where: target, _sum: { value: true } }); const nextScore = aggregate._sum.value ?? 0; if (subjectKind === "post") await tx.forumPost.update({ where: { id: subject.id }, data: { score: nextScore, voteScore: nextScore } }); else await tx.forumComment.update({ where: { id: subject.id }, data: { score: nextScore, voteScore: nextScore } }); return nextScore; });
-    } catch (error) {
-      if (isUniqueViolation(error)) throw AppError.conflict("Your vote was updated by another request. Please try again");
-      throw error;
-    }
-    return { subjectKind, subjectId: publicDatabaseId(subject), value, score };
-  },
-
   async react(subjectKind: "post" | "comment", subjectId: string, reaction: ForumReactionName, active: boolean, userId: string, actorRole: UserRole) {
     const prisma = getPrisma();
     const resolvedUserId = await resolveUserId(userId);
@@ -1723,6 +1732,9 @@ export const forumService = {
     await assertCanViewPost(post, userId, actorRole);
     await assertResearchCommunityWritable(post, resolvedUserId, actorRole);
     const metric = await prisma.$transaction(async (tx) => {
+      // The subject row lock serializes reactions on the same content, so the stored LIKE count stays exact.
+      if (subjectKind === "post") await tx.$queryRaw`SELECT id FROM forum_posts WHERE id = ${subject.id}::uuid FOR UPDATE`;
+      else await tx.$queryRaw`SELECT id FROM forum_comments WHERE id = ${subject.id}::uuid FOR UPDATE`;
       const target = { targetType: subjectKind, targetId: subject.id, userId: resolvedUserId };
       if (active) {
         await tx.forumReaction.upsert({
@@ -1734,6 +1746,11 @@ export const forumService = {
         // A delayed removal of an old choice must not clear a newer reaction.
         await tx.forumReaction.deleteMany({ where: { ...target, reaction } });
       }
+      // `voteScore` (and `score`) ranks the Popular feed and feeds the For you quality signal: LIKE reactions from
+      // members other than the author, so nobody raises their own content.
+      const likes = await tx.forumReaction.count({ where: { targetType: subjectKind, targetId: subject.id, reaction: "LIKE", userId: { not: subject.authorId } } });
+      if (subjectKind === "post") await tx.forumPost.update({ where: { id: subject.id }, data: { voteScore: likes, score: likes } });
+      else await tx.forumComment.update({ where: { id: subject.id }, data: { voteScore: likes, score: likes } });
       return (await forumReactionMetrics(subjectKind, [subject.id], resolvedUserId, tx)).get(subject.id) ?? { counts: EMPTY_REACTION_COUNTS(), viewerReactions: [], reactors: {} };
     });
     return { subjectKind, subjectId: publicDatabaseId(subject), reaction, active, ...metric };
@@ -1822,7 +1839,9 @@ export const forumService = {
       where: { ...(resolvedCommunityId ? { OR: [{ communityId: resolvedCommunityId }, { researchCommunityId: resolvedCommunityId }] } : {}), ...(status === "all" ? {} : { status }) },
       orderBy: { createdAt: status === "open" ? "asc" : "desc" }, take: 200,
     });
-    return presentReports(await filterReportsByPostVisibility(reports as ReportRecord[], { userId: actorId, role: actorRole }));
+    const visible = await filterReportsByPostVisibility(reports as ReportRecord[], { userId: actorId, role: actorRole });
+    // A moderator never sees who reported their own content; such reports go to Admin.
+    return presentReports(actorRole === "admin" ? visible : await withoutReportsOnOwnContent(visible, await resolveUserId(actorId)));
   },
   async listModerationActions(communityId: string | undefined, actorId: string, actorRole: UserRole) {
     let resolvedCommunityId: string | undefined;
@@ -1836,7 +1855,7 @@ export const forumService = {
     return presentModerationActions(actions);
   },
   async reviewReport(reportId: string, input: { status: "reviewed" | "resolved" | "dismissed"; moderationNote?: string }, actorId: string, actorRole: UserRole) {
-    const report = await getPrisma().contentReport.findUnique({ where: idWhere(reportId) }); if (!report) throw AppError.notFound("Content report not found"); if (!(await canModerate(report.communityId, actorId, actorRole))) throw AppError.forbidden();
+    const report = await getPrisma().contentReport.findUnique({ where: idWhere(reportId) }); if (!report) throw AppError.notFound("Content report not found"); if (!(await canModerateScoped(report, actorId, actorRole))) throw AppError.forbidden();
     const actor = await resolveUserId(actorId); const action = input.status === "dismissed" ? "REPORT_DISMISSED" : "REPORT_RESOLVED";
     if ((report.status === "escalated" || report.escalatedAt || report.reason === "COPYRIGHT_CONCERN") && actorRole !== "admin") throw AppError.forbidden("Escalated reports require Admin review");
     if (actorRole !== "admin") {
@@ -1852,7 +1871,7 @@ export const forumService = {
       return row;
     });
     await auditService.log(action, { userId: actorId, targetTableName: "forum_content_reports", targetRecordId: report.id, details: input });
-    await notificationService.create({ userId: report.reporterId, title: "Report reviewed", message: "Your report has been reviewed.", type: "FORUM_MODERATION", targetKind: report.postId ? "forum_post" : undefined, targetId: report.postId ?? undefined });
+    await notifySafely({ userId: report.reporterId, title: "Report reviewed", message: "Your report has been reviewed.", type: "FORUM_MODERATION", targetKind: report.postId ? "forum_post" : undefined, targetId: report.postId ?? undefined });
     return (await presentReports([updated as ReportRecord]))[0];
   },
 };
