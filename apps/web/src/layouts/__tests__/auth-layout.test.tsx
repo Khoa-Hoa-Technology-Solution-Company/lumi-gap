@@ -5,9 +5,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { AuthLayout } from "../AuthLayout";
 
-it("keeps the login route visible when WebGL2 is unavailable", async () => {
+it("renders the auth form immediately on the flat page ground, without a WebGL canvas", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   const container = document.createElement("div");
   const root = createRoot(container);
 
@@ -24,18 +23,10 @@ it("keeps the login route visible when WebGL2 is unavailable", async () => {
       );
     });
 
-    // Auth forms are immediate while the decorative background loads independently.
-    expect(container.querySelector('form[aria-label="Sign in"]')).not.toBeNull();
-    await act(async () => { await import("@/components/ui/three-background-particle"); });
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-      expect(getContext).toHaveBeenCalledWith("webgl2", expect.any(Object));
-    }, { timeout: 10_000 });
     expect(container.querySelector('form[aria-label="Sign in"]')).not.toBeNull();
     expect(container.querySelector("canvas")).toBeNull();
   } finally {
     act(() => root.unmount());
-    getContext.mockRestore();
     vi.unstubAllGlobals();
   }
 });

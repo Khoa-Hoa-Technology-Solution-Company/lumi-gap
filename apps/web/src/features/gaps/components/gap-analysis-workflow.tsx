@@ -267,7 +267,7 @@ export function GapAnalysisWorkflow({
   };
 
   return (
-    <section className="relative overflow-visible rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-sm transition-all duration-300 dark:border-white/10">
+    <section className="relative overflow-visible rounded-2xl border border-border bg-card shadow-sm transition-all duration-300 dark:border-white/10">
       <div className="border-b border-slate-100/80 px-4 py-4 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20 sm:px-6 sm:py-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-3.5">
@@ -398,7 +398,7 @@ export function GapAnalysisWorkflow({
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline" className={cn(
                         "text-[10px] uppercase",
-                        paper.source === "selected" ? "border-purple-200 text-purple-700" : "border-blue-200 text-blue-700",
+                        paper.source === "selected" ? "border-teal/30 text-teal" : "border-primary/30 text-primary",
                       )}>
                         {paper.source === "selected" ? t("Added by you") : t("Retrieved")}
                       </Badge>
@@ -529,7 +529,7 @@ export function GapAnalysisWorkflow({
                   </Button>
 
                   {paperFilterOpen && (
-                    <div className="absolute right-0 top-12 z-50 w-[min(300px,calc(100vw-4rem))] rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-xl dark:border-white/10">
+                    <div className="absolute right-0 top-12 z-50 w-[min(300px,calc(100vw-4rem))] rounded-xl border border-border bg-card p-4 shadow-xl dark:border-white/10">
                       <div className="mb-4 flex items-center justify-between">
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                           {t("Refine Evidence")}
@@ -667,7 +667,7 @@ export function GapAnalysisWorkflow({
                 </p>
               )}
               {visibleResults.length > 0 && (
-                <div ref={paperResultsRef} className="max-h-72 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:divide-slate-800 dark:border-white/10">
+                <div ref={paperResultsRef} className="max-h-72 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:divide-slate-800 dark:border-white/10">
                   {paginatedSearchResults.map((paper) => {
                     const added = selectedIds.includes(paper.id);
                     const meta = [

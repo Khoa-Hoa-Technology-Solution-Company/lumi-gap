@@ -1,0 +1,166 @@
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ChevronRight, Coins, Search, X } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { prefetchRouteChunk } from "@/routes/route-prefetch";
+import { APP_NAV_GROUPS, resolveCrumbs } from "@/components/layout/app-shell/nav-config";
+import { SidebarBrand, SidebarLink, SidebarSection } from "@/components/layout/app-shell/sidebar";
+import { LanguageSwitcher, useI18n } from "@/i18n";
+import { formatNumber } from "@/utils";
+import { avatars, getLevel } from "@/utils/level";
+
+/** Grouped app navigation used by the desktop sidebar and the mobile drawer. */
+export function AppNav({ isItemActive, onNavigate, withDescriptions = false }: { isItemActive: (to: string) => boolean; onNavigate?: () => void; withDescriptions?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t("Primary navigation")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
+      {APP_NAV_GROUPS.map((group) => (
+        <SidebarSection key={group.label ?? "top"} title={group.label ? t(group.label) : undefined}>
+          {group.items.map((item) => (
+            <SidebarLink
+              key={item.to}
+              to={item.to}
+              icon={item.icon}
+              active={isItemActive(item.to)}
+              description={withDescriptions && item.description ? t(item.description) : undefined}
+              onNavigate={onNavigate}
+              onPrefetch={() => prefetchRouteChunk(item.to)}
+            >
+              {t(item.label)}
+            </SidebarLink>
+          ))}
+        </SidebarSection>
+      ))}
+    </nav>
+  );
+}
+
+/** Sidebar footer: level avatar and credit balance, linking to the wallet. */
+export function SidebarAccountCard({ points, credits, onNavigate }: { points?: number; credits?: number; onNavigate?: () => void }) {
+  const { t } = useI18n();
+  const level = getLevel(points ?? 0);
+  return (
+    <Link
+      to="/settings/credits"
+      onClick={onNavigate}
+      title={t("Wallet & credit history")}
+      className="mx-3 mb-3 flex items-center gap-2.5 rounded-lg border border-border bg-card/80 p-2.5 transition-colors hover:border-border-strong hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      <img src={avatars[level]} alt="" className="h-8 w-8 shrink-0 rounded-full border border-border bg-card object-contain p-0.5" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[13px] font-medium text-foreground">{t("Level")} {level}</span>
+        <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+          <Coins className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="font-mono">{credits === undefined ? "—" : formatNumber(credits)}</span> {t("credits")}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** Mobile drawer (below 900px): brand, preferences, the same navigation. */
+export function MobileNavDrawer({ isItemActive, onClose, footer }: { isItemActive: (to: string) => boolean; onClose: () => void; footer?: React.ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div aria-hidden="true" className="lumi-menu-scrim fixed inset-0 z-40 bg-slate-950/25 animate-in fade-in-0 duration-fast dark:bg-black/50 min-[900px]:hidden" onClick={onClose} />
+      <div
+        id="primary-navigation-menu"
+        className="lumi-mobile-menu fixed inset-y-0 left-0 z-50 flex w-[min(18rem,86vw)] flex-col border-r border-border bg-background pb-[env(safe-area-inset-bottom)] shadow-float animate-in slide-in-from-left-4 fade-in-0 duration-base motion-reduce:animate-none min-[900px]:hidden"
+      >
+        <div className="flex items-center justify-between pr-2">
+          <SidebarBrand onNavigate={onClose} />
+          <button type="button" onClick={onClose} aria-label={t("Close navigation")} className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-3 hover:text-foreground">
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="mx-3 mb-2 flex min-h-11 items-center justify-between gap-3 rounded-lg bg-surface-3 px-3">
+          <span className="text-[13px] font-medium text-muted-foreground">{t("Preferences")}</span>
+          <div className="flex items-center gap-1">
+            <LanguageSwitcher />
+            <ThemeToggle />
+          </div>
+        </div>
+        <AppNav isItemActive={isItemActive} onNavigate={onClose} withDescriptions />
+        {footer}
+      </div>
+    </>
+  );
+}
+
+/** "Group / Page" trail for the top bar. */
+export function TopbarBreadcrumb({ isItemActive }: { isItemActive: (to: string) => boolean }) {
+  const { pathname } = useLocation();
+  const { t } = useI18n();
+  const crumbs = resolveCrumbs(pathname, isItemActive);
+  if (crumbs.length === 0) return null;
+  return (
+    <nav aria-label={t("Breadcrumb")} className="hidden min-w-0 items-center gap-1.5 text-[13px] sm:flex">
+      {crumbs.map((crumb, index) => {
+        const last = index === crumbs.length - 1;
+        return (
+          <Fragment key={`${crumb.label}-${index}`}>
+            {index > 0 ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" /> : null}
+            {crumb.to ? (
+              <Link to={crumb.to} className="truncate text-muted-foreground hover:text-foreground">{t(crumb.label)}</Link>
+            ) : (
+              <span className={last ? "truncate font-medium text-foreground" : "truncate text-muted-foreground"} aria-current={last ? "page" : undefined}>{t(crumb.label)}</span>
+            )}
+          </Fragment>
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
+ * Quick paper search in the top bar. Enter opens Search papers with the query;
+ * Ctrl/Cmd + K focuses it (or the page's own search box where this is hidden).
+ */
+export function TopbarSearch({ hidden }: { hidden: boolean }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      const target = hidden ? document.querySelector<HTMLInputElement>('form[role="search"] input') : input.current;
+      if (!target) return;
+      event.preventDefault();
+      target.focus();
+      target.select();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hidden]);
+
+  if (hidden) return null;
+  return (
+    <form
+      className="hidden w-full max-w-[22rem] md:block"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = query.trim();
+        navigate(value ? `/literature?q=${encodeURIComponent(value)}` : "/literature");
+        setQuery("");
+        input.current?.blur();
+      }}
+    >
+      <label className="relative flex items-center">
+        <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+        <input
+          ref={input}
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label={t("Search papers")}
+          placeholder={t("Search papers, topics, authors…")}
+          className="h-8 w-full rounded-md border border-border bg-card/85 pl-8 pr-14 text-[13px] text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] hover:border-border-strong focus-visible:border-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15"
+        />
+        <kbd className="pointer-events-none absolute right-2 rounded border border-border bg-surface-2 px-1.5 font-mono text-[10.5px] leading-[18px] text-muted-foreground" aria-hidden="true">{t("Ctrl K")}</kbd>
+      </label>
+    </form>
+  );
+}

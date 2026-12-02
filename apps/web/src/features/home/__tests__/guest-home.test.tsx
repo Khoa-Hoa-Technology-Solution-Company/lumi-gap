@@ -8,6 +8,7 @@ import { GuestHomePage } from "@/pages/home-guest";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mocks = vi.hoisted(() => ({ query: { data: undefined as HomeOverview | undefined, isLoading: false, isError: false, refetch: vi.fn() } }));
+vi.mock("@/components/paper-card", () => ({ PaperCard: ({ id, title, citationCount }: { id: string; title: string; citationCount?: number }) => <a data-testid="paper-card" href={"/papers/" + id}>{title} {citationCount} citations</a> }));
 vi.mock("@/features/home/hooks/use-home-overview", () => ({ useHomeOverview: () => mocks.query }));
 vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({ useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, unknown>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
@@ -69,14 +70,14 @@ describe("Guest research home", () => {
     expect(container.querySelector('button[aria-label="Research source: All sources"]')).not.toBeNull();
     expect(container.querySelector("textarea")).toBeNull();
   });
-  it("links featured literature to the real paper without the old introduction", async () => {
+  it("lists featured literature as paper rows linking to the real paper", async () => {
     await render();
-    expect(container.querySelector('.home-featured-paper')?.getAttribute('href')).toBe('/papers/paper-1');
-    expect(container.querySelector('.home-featured-paper')?.textContent).toContain('Retrieval quality across languages');
-    expect(container.querySelector('.home-featured-paper')?.textContent).toContain('12 citations');
-    expect(container.querySelector('[role="tablist"]')).toBeNull();
-    expect(container.querySelector('img:not(.home-scholar-portrait)')).toBeNull();
-    expect(container.querySelectorAll('.home-scholar-portrait')).toHaveLength(8);
+    const row = container.querySelector('[data-testid="paper-card"]');
+    expect(row?.getAttribute("href")).toBe("/papers/paper-1");
+    expect(row?.textContent).toContain("Retrieval quality across languages");
+    expect(row?.textContent).toContain("12 citations");
+    expect(container.querySelector("#home-followed-heading")).toBeNull();
+    expect(Array.from(container.querySelectorAll("dl dt")).map((term) => term.textContent)).toEqual(["Papers in library", "Searches run", "Researchers", "Papers in 2025–2026"]);
   });
   it("shows an actionable empty chart without inventing publications", async () => {
     mocks.query.data = { ...overview, trends: { ...overview.trends, yearlyTotalPapers: [] } };

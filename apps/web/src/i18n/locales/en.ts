@@ -46,6 +46,14 @@ import { trendScopeStrings } from "./trend-scope";
 import { trendVerdictStrings } from "./trend-verdict";
 import { trendResearchLinkStrings } from "./trend-research-links";
 import { trendPeriodsStrings } from "./trend-periods";
+import { redesignShellStrings } from "./redesign-shell";
+import { redesignTrendsStrings } from "./redesign-trends";
+import { redesignPaperStrings } from "./redesign-paper";
+import { redesignLiteratureStrings } from "./redesign-literature";
+import { redesignHomeStrings } from "./redesign-home";
+import { redesignGapsStrings } from "./redesign-gaps";
+import { redesignReportsStrings } from "./redesign-reports";
+import { redesignLibraryStrings } from "./redesign-library";
 import { qualityEvaluationEn } from "./quality-evaluation";
 import { adminCatalogEn } from "./admin-catalog";
 import { adminApiKeysEn } from "./admin-api-keys";
@@ -100,6 +108,14 @@ export const en = {
   ...trendScopeStrings,
   ...trendResearchLinkStrings,
   ...trendPeriodsStrings,
+  ...redesignShellStrings,
+  ...redesignTrendsStrings,
+  ...redesignPaperStrings,
+  ...redesignLiteratureStrings,
+  ...redesignHomeStrings,
+  ...redesignGapsStrings,
+  ...redesignReportsStrings,
+  ...redesignLibraryStrings,
   "-day period.": "-day period.",
   "— whereas": "— whereas",
   "; the next sync or PDF update will publish the full breakdown.": "; the next sync or PDF update will publish the full breakdown.",

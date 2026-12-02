@@ -78,21 +78,11 @@ it.each([["STUDENT", "USER", false], ["LECTURER", "USER", true], ["STUDENT", "AD
 it("places the lecturer workspace only in the avatar menu and opens it", async () => {
   auth.user = { id: "lecturer", email: "lecturer@example.test", fullName: "Lecturer", academicRole: "LECTURER", systemRole: "USER", accountStatus: "ACTIVE", emailVerifiedAt: "2026-11-01T00:00:00Z", lecturerWorkspaceEligible: true };
   await render();
-  const workspace = [...host.querySelectorAll<HTMLButtonElement>('nav[aria-label="Primary navigation"] button')].find(button => button.textContent === "Workspace")!;
-  await act(async () => { workspace.focus(); workspace.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-  expect(document.querySelector('[role="menu"] a[href="/mentor-workspace"]')).toBeNull();
-  expect(document.querySelector('[role="menu"] a[href="/academic-support"]')).toBeNull();
-  expect([...document.querySelectorAll('[role="menu"] a')].map(link => link.getAttribute("href")))
-    .toEqual(["/reports", "/projects"]);
-  expect(document.querySelector('[role="menu"] a[href="/mentor-workspace?view=research-projects"]')).toBeNull();
-  expect(document.querySelector('[role="menu"] a[href="/projects"]')).not.toBeNull();
-  // Close the Workspace menu from inside it (Radix listens on the open content), then open the avatar menu.
-  await act(async () => { document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-  await vi.waitFor(async () => {
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(document.querySelector('[role="menu"]')).toBeNull();
-    expect(document.activeElement).toBe(workspace);
-  });
+  const sidebar = host.querySelector('aside nav[aria-label="Primary navigation"]')!;
+  expect(sidebar.querySelector('a[href="/mentor-workspace"]')).toBeNull();
+  expect(sidebar.querySelector('a[href="/academic-support"]')).toBeNull();
+  expect(sidebar.querySelector('a[href="/mentor-workspace?view=research-projects"]')).toBeNull();
+  expect(sidebar.querySelector('a[href="/projects"]')).not.toBeNull();
   const account = host.querySelector<HTMLButtonElement>('button[aria-label="Account"]')!;
   await act(async () => { account.focus(); account.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
   await vi.waitFor(async () => {
@@ -103,13 +93,12 @@ it("places the lecturer workspace only in the avatar menu and opens it", async (
   await act(async () => mentorItem.click());
   expect(host.textContent).toBe("Mentor workspace");
 });
-it("removes the retired academic support page from the student workspace menu", async () => {
+it("removes the retired academic support page from the student sidebar", async () => {
   auth.user = { id: "student", email: "student@example.test", fullName: "Student", academicRole: "STUDENT", systemRole: "USER" };
   await render();
-  const workspace = [...host.querySelectorAll<HTMLButtonElement>('nav[aria-label="Primary navigation"] button')].find(button => button.textContent === "Workspace")!;
-  await act(async () => { workspace.focus(); workspace.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-  expect(document.querySelector('[role="menu"] a[href="/academic-support"]')).toBeNull();
-  expect(document.querySelector('[role="menu"] a[href="/projects"]')).not.toBeNull();
+  const sidebar = host.querySelector('aside nav[aria-label="Primary navigation"]')!;
+  expect(sidebar.querySelector('a[href="/academic-support"]')).toBeNull();
+  expect(sidebar.querySelector('a[href="/projects"]')).not.toBeNull();
 });
 it("keeps signed-in home visible while the current-user response is loading", async () => {
   auth.user = undefined; await render();

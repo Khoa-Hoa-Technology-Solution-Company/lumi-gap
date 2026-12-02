@@ -62,14 +62,14 @@ export function PeriodsTab({ scope, onOpenTopic }: { scope: TrendPeriodsScope; o
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
+      <section className="rounded-xl border border-border bg-card p-5 shadow-sm ">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
-            <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-blue-600 dark:text-blue-400">
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-primary">
               <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
               {t("Trends by month and quarter")}
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {t("The same test as the yearly verdict (the topic's share of publications), run on months or quarters so this year and recent months can be judged. The running period is shown but not tested.")}{" "}
               <TrendHowLink className="whitespace-nowrap" />
             </p>
@@ -86,10 +86,10 @@ export function PeriodsTab({ scope, onOpenTopic }: { scope: TrendPeriodsScope; o
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setPresetId(item.id)}
-                className={`h-9 rounded-lg border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                className={`h-9 rounded-lg border px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                   selected
                     ? "border-primary/30 bg-primary text-primary-foreground shadow-sm"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-primary/30 hover:text-primary dark:border-slate-800 dark:bg-primary dark:text-slate-300"
+                    : "border-border bg-white text-foreground-2 hover:border-primary/30 hover:text-primary dark:bg-primary dark:text-foreground-2"
                 }`}
               >
                 {t(item.label)}
@@ -101,11 +101,11 @@ export function PeriodsTab({ scope, onOpenTopic }: { scope: TrendPeriodsScope; o
       </section>
 
       {isError ? (
-        <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+        <p className="rounded-xl border border-border bg-destructive/10 p-4 text-sm text-verdict-declining dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
           {t("Could not load the trends by period. Please try again.")}
         </p>
       ) : isLoading && !data ? (
-        <div className="h-64 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-900" aria-busy="true" />
+        <div className="h-64 animate-pulse rounded-xl bg-surface-2" aria-busy="true" />
       ) : data ? (
         <PeriodsContent
           data={data}
@@ -161,7 +161,7 @@ function PeriodsContent({
   return (
     <div className={`space-y-5 transition-opacity ${isFetching ? "opacity-70" : ""}`}>
       {completePeriods < MIN_PERIODS && (
-        <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <p className="flex items-start gap-2 rounded-xl border border-border bg-apricot-soft p-3 text-xs font-medium text-foreground-2 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {t("Only {{count}} complete {{unit}} so far: a verdict needs at least 5. Pick a rolling window to judge recent trends now.", { count: completePeriods, unit })}
         </p>
@@ -176,15 +176,15 @@ function PeriodsContent({
             verdict={verdict}
             count={data.verdictCounts[verdict]}
             onSelect={openVerdict}
-            className="rounded-xl border-slate-200/70 bg-white p-3 dark:bg-[#121212]"
+            className="rounded-xl border-border bg-white p-3 dark:bg-[#121212]"
           />
         ))}
       </div>
 
-      <section className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t("Papers per period in this scope")}</h3>
+      <section className="rounded-xl border border-border bg-card p-5 shadow-sm ">
+        <h3 className="text-sm font-medium text-foreground">{t("Papers per period in this scope")}</h3>
         {running && (
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             {t("{{period}} is still running and still being indexed; it is not tested.", { period: formatPeriodKey(running.key) })}
           </p>
         )}
@@ -201,10 +201,10 @@ function PeriodsContent({
         </div>
       </section>
 
-      <section id="trend-period-topics" className="scroll-mt-24 overflow-hidden rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-sm dark:border-white/10">
-        <div className="border-b border-slate-100 p-5 pb-4 dark:border-slate-800/50">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t("Topics by trend")}</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+      <section id="trend-period-topics" className="scroll-mt-24 overflow-hidden rounded-xl border border-border bg-card shadow-sm ">
+        <div className="border-b border-border p-5 pb-4">
+          <h3 className="text-sm font-medium text-foreground">{t("Topics by trend")}</h3>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             {verdictCaption(topics.length, data.matchedTopicCount ?? topics.length, verdictFilter)}
             {". "}
             {data.candidateStrata
@@ -219,7 +219,7 @@ function PeriodsContent({
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="border-b border-slate-100 bg-slate-50/50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-900/20">
+            <thead className="border-b border-border bg-surface-2 text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="w-12 py-3 pl-5 pr-2 text-center font-semibold">#</th>
                 <th className="min-w-[240px] px-3 py-3 font-semibold">{t("Topic")}</th>
@@ -230,22 +230,22 @@ function PeriodsContent({
                 <th className="py-3 pl-2 pr-5" aria-label={t("Actions")} />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-border">
               {topics.map((topic, index) => {
                 const classification = topic.classification;
                 const change = relativeChangePerPeriod(classification.relativeChangePct, data.granularity, t);
                 const changeColor = classification.verdict === "rising"
-                  ? "text-emerald-700 dark:text-emerald-400"
+                  ? "text-verdict-rising"
                   : classification.verdict === "declining"
-                    ? "text-red-600 dark:text-red-400"
-                    : "text-slate-600 dark:text-slate-400";
+                    ? "text-verdict-declining"
+                    : "text-foreground-2 dark:text-muted-foreground";
                 return (
-                  <tr key={topic.taxonomy?.openalexTopicId ?? topic.topic} className="hover:bg-slate-50/55 dark:hover:bg-slate-800/10">
-                    <td className="py-3 pl-5 pr-2 text-center font-mono text-xs font-bold text-slate-400">{index + 1}</td>
+                  <tr key={topic.taxonomy?.openalexTopicId ?? topic.topic} className="hover:bg-surface-2 dark:hover:bg-slate-800/10">
+                    <td className="py-3 pl-5 pr-2 text-center font-mono text-xs font-medium text-muted-foreground">{index + 1}</td>
                     <td className="px-3 py-3">
-                      <span className="block text-sm font-bold leading-snug text-slate-900 dark:text-white">{topic.topic}</span>
+                      <span className="block text-sm font-medium leading-snug text-foreground">{topic.topic}</span>
                       {topic.taxonomy?.fieldName && (
-                        <span className="block max-w-[260px] truncate text-[10.5px] font-semibold text-slate-400 dark:text-slate-500">
+                        <span className="block max-w-[260px] truncate text-[10.5px] font-semibold text-muted-foreground">
                           {topic.taxonomy.domainName} / {topic.taxonomy.fieldName}
                         </span>
                       )}
@@ -258,19 +258,19 @@ function PeriodsContent({
                     </td>
                     <td className="px-3 py-3">
                       {classification.verdict === "insufficient" ? (
-                        <span className="text-[11px] font-semibold text-slate-400">—</span>
+                        <span className="text-[11px] font-semibold text-muted-foreground">—</span>
                       ) : (
-                        <span className={`whitespace-nowrap font-mono text-sm font-extrabold ${changeColor}`}>{change ?? "—"}</span>
+                        <span className={`whitespace-nowrap font-mono text-sm font-semibold ${changeColor}`}>{change ?? "—"}</span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">{formatNumber(topic.totalPapers)}</td>
+                    <td className="px-3 py-3 text-right font-mono text-xs font-semibold text-foreground-2">{formatNumber(topic.totalPapers)}</td>
                     <td className="py-3 pl-2 pr-5 text-center">
                       <button
                         type="button"
                         onClick={() => onOpenTopic(topic.topic, topic.taxonomy?.openalexTopicId)}
                         title={t("Open the yearly trend of this topic")}
                         aria-label={t("Open the yearly trend of this topic")}
-                        className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-primary dark:hover:bg-slate-800 dark:hover:text-primary"
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-primary dark:hover:bg-slate-800 dark:hover:text-primary"
                       >
                         <LineChart className="h-3.5 w-3.5" />
                       </button>
@@ -281,18 +281,18 @@ function PeriodsContent({
             </tbody>
           </table>
           {topics.length === 0 && (
-            <p className="p-5 text-sm text-slate-500">
+            <p className="p-5 text-sm text-muted-foreground">
               {verdictFilter === "all" ? t("No topic has enough papers in this window.") : t("No tested topic has this verdict in this scope.")}
             </p>
           )}
         </div>
         {hasMore && (
-          <div className="border-t border-slate-100 p-3 text-center dark:border-slate-800">
+          <div className="border-t border-border p-3 text-center">
             <button
               type="button"
               onClick={onLoadMore}
               disabled={loadingMore}
-              className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-bold text-primary transition-colors hover:border-primary/30 hover:bg-primary/15 disabled:opacity-60 dark:border-slate-800 dark:text-primary dark:hover:bg-primary/15"
+              className="h-9 rounded-lg border border-border px-4 text-xs font-medium text-primary transition-colors hover:border-primary/30 hover:bg-primary/15 disabled:opacity-60 dark:text-primary dark:hover:bg-primary/15"
             >
               {loadingMore ? t("Loading...") : t("Show more topics")}
             </button>
@@ -300,7 +300,7 @@ function PeriodsContent({
         )}
       </section>
 
-      <p className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+      <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {t("Works dated only by year are filed under January, and the latest months are still being indexed. The test uses the share of publications, which cancels most of both, but read January and the last complete month with care. Short periods are noisier than years: a monthly verdict describes recent movement, not a lasting trend.")}
       </p>
@@ -310,9 +310,9 @@ function PeriodsContent({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-3 dark:border-white/10 shadow-glass">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</p>
-      <p className="mt-1 text-lg font-black text-slate-900 dark:text-white">{value}</p>
+    <div className="rounded-xl border border-border bg-card p-3 ">
+      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
     </div>
   );
 }

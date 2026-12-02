@@ -35,18 +35,9 @@ async function render(path: string) {
   });
 }
 
-const desktopNav = () => container.querySelectorAll("nav[aria-label='Primary navigation']")[0]!;
-const trigger = () => Array.from(desktopNav().querySelectorAll("button")).find((button) => button.textContent === "Community")!;
+const sidebarNav = () => container.querySelector("aside nav[aria-label='Primary navigation']")!;
+const sidebarSection = (title: string) => Array.from(sidebarNav().children).find((section) => section.querySelector("p")?.textContent === title)!;
 const where = () => container.querySelector("[data-testid='where']")!.textContent;
-
-/** Radix opens a closed menu on Enter at the trigger; the hover path is pointer-only and not available in jsdom. */
-async function openCommunityMenu() {
-  await act(async () => {
-    trigger().focus();
-    trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  });
-  return Array.from(document.body.querySelectorAll<HTMLAnchorElement>("[role='menu'] a"));
-}
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -61,58 +52,45 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("Community navigation", () => {
-  it("3. the desktop Community item is a dropdown with exactly Research Forum and Research Communities", async () => {
+describe("Sidebar navigation", () => {
+  it("lists the Community group with exactly Research Forum and Research Communities", async () => {
     await render("/home");
-    expect(trigger().tagName).toBe("BUTTON");
-    expect(desktopNav().querySelector("a[href='/forum']")).toBeNull();
-    const links = await openCommunityMenu();
+    const links = Array.from(sidebarSection("Community").querySelectorAll("a"));
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["/forum", "/communities"]);
-    expect(links[0]!.textContent).toBe(`Research Forum${FORUM_TEXT}`);
-    expect(links[1]!.textContent).toBe(`Research Communities${COMMUNITIES_TEXT}`);
-    // Icon tile, then a text column that stacks the label over the description.
-    for (const [link, label, text] of [[links[0]!, "Research Forum", FORUM_TEXT], [links[1]!, "Research Communities", COMMUNITIES_TEXT]] as const) {
-      const [icon, column, ...rest] = Array.from(link.children);
-      expect(rest).toHaveLength(0);
-      expect(icon!.getAttribute("aria-hidden")).toBe("true");
-      expect(column!.className).toContain("flex-col");
-      const [first, second, ...more] = Array.from(column!.children);
-      expect(more).toHaveLength(0);
-      expect(first!.textContent).toBe(label);
-      expect(second!.textContent).toBe(text);
-      expect(first!.compareDocumentPosition(second!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
+    // The desktop sidebar keeps rows on one line; descriptions appear in the mobile drawer.
+    expect(links.map((link) => link.textContent)).toEqual(["Research Forum", "Research Communities"]);
+    for (const link of links) expect(link.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("3. a dropdown item without a description keeps the plain single-line layout", async () => {
+  it("groups the research pages under Explore and Workspace", async () => {
     await render("/home");
-    await act(async () => {
-      Array.from(desktopNav().querySelectorAll("button")).find((button) => button.textContent === "Explore")!.focus();
-      Array.from(desktopNav().querySelectorAll("button")).find((button) => button.textContent === "Explore")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    const link = document.body.querySelector<HTMLAnchorElement>("[role='menu'] a[href='/trends']")!;
-    // Icon tile plus a text column holding only the label.
-    expect(link.children).toHaveLength(2);
-    expect(link.children[1]!.children).toHaveLength(1);
-    expect(link.textContent).toBe("Trends");
+    expect(Array.from(sidebarSection("Explore").querySelectorAll("a")).map((link) => link.getAttribute("href")))
+      .toEqual(["/trends", "/research-gaps", "/research-gap/discover", "/conferences", "/docs"]);
+    expect(Array.from(sidebarSection("Workspace").querySelectorAll("a")).map((link) => link.getAttribute("href")))
+      .toEqual(["/reports", "/projects", "/bookmarks"]);
   });
 
-  it("3. the trigger is active on forum, activity and community pages, and only the matching item is", async () => {
-    const cases: Array<[string, string | null]> = [["/forum", "/forum"], ["/u/x/activity", "/forum"], ["/communities", "/communities"], ["/communities/data-science", "/communities"], ["/trends", null]];
+  it("marks only the matching item as current on forum, activity and community pages", async () => {
+    const cases: Array<[string, string | null]> = [["/forum", "/forum"], ["/u/x/activity", "/forum"], ["/communities", "/communities"], ["/communities/data-science", "/communities"], ["/trends", "/trends"], ["/trends/llm", "/trends"]];
     for (const [path, activeHref] of cases) {
       await render(path);
-      expect(trigger().getAttribute("data-active") === "true", path).toBe(activeHref !== null);
-      const links = await openCommunityMenu();
-      const current = links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.getAttribute("href"));
+      const current = Array.from(sidebarNav().querySelectorAll("a[aria-current='page']")).map((link) => link.getAttribute("href"));
       expect(current, path).toEqual(activeHref ? [activeHref] : []);
-      await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
       act(() => root.unmount());
       root = createRoot(container);
     }
   });
 
-  it("4. the mobile menu lists both items with descriptions, and Research Communities navigates to /communities", async () => {
+  it("shows a Group / Page breadcrumb in the top bar", async () => {
+    await render("/trends");
+    const crumbs = container.querySelector("header nav[aria-label='Breadcrumb']")!;
+    expect(crumbs.textContent).toBe("ExploreTrends");
+    expect(crumbs.querySelector("[aria-current='page']")!.textContent).toBe("Trends");
+  });
+
+  it("the mobile drawer lists both community items with descriptions, and navigating closes it", async () => {
     await render("/home");
+    expect(container.querySelector("#primary-navigation-menu")).toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>("button[aria-label='Toggle Menu']")!.click());
     const menu = container.querySelector("#primary-navigation-menu")!;
     const forum = menu.querySelector<HTMLAnchorElement>("a[href='/forum']")!;
@@ -121,11 +99,10 @@ describe("Community navigation", () => {
     expect(communities.textContent).toBe(`Research Communities${COMMUNITIES_TEXT}`);
     await act(async () => communities.click());
     expect(where()).toBe("/communities");
-    // the menu closes after navigating
     expect(container.querySelector("#primary-navigation-menu")).toBeNull();
   });
 
-  it("4. on /communities only the Communities entry of the mobile menu is current", async () => {
+  it("on /communities only the Communities entry of the mobile drawer is current", async () => {
     await render("/communities");
     await act(async () => container.querySelector<HTMLButtonElement>("button[aria-label='Toggle Menu']")!.click());
     const menu = container.querySelector("#primary-navigation-menu")!;

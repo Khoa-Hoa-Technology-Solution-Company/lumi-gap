@@ -6,31 +6,32 @@ import { Loader2 } from "lucide-react"
 import { cn } from "@/utils/cn"
 
 const buttonVariants = cva(
-  // LumiGlass: pill geometry, bold label, spring press feedback.
-  "inline-flex touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-pill text-sm font-semibold transition-[color,background-color,border-color,box-shadow,transform,filter,scale] duration-base ease-spring motion-safe:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  // Modern academic: 8px radius, medium label, flat fills, quiet hover.
+  "inline-flex touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,background-color,border-color,box-shadow,opacity] duration-fast ease-out-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[0_8px_20px_-8px_hsl(var(--primary)/0.7),inset_0_1px_0_rgb(255_255_255/0.3)] hover:brightness-110 hover:shadow-[0_12px_24px_-8px_hsl(var(--primary)/0.75),inset_0_1px_0_rgb(255_255_255/0.3)]",
+          "bg-primary text-primary-foreground hover:bg-primary/90",
         discussion:
           "forum-discussion-button shadow-sm focus-visible:ring-2 focus-visible:ring-[var(--discussion-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-[0_8px_20px_-8px_hsl(var(--destructive)/0.7),inset_0_1px_0_rgb(255_255_255/0.25)] hover:brightness-110",
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
-          "border border-[hsl(var(--glass-border))] bg-[hsl(var(--glass-bg-strong))] shadow-[0_2px_8px_-2px_rgb(15_23_42/0.12),inset_0_1px_0_hsl(var(--glass-highlight))] backdrop-blur-md hover:bg-accent hover:text-accent-foreground dark:border-white/10",
+          "border border-border bg-card text-foreground shadow-[0_1px_2px_rgb(15_23_32/0.04)] hover:border-border-strong hover:bg-surface-2",
         secondary:
-          "bg-secondary/80 text-secondary-foreground backdrop-blur-md hover:bg-secondary",
+          "bg-surface-3 text-secondary-foreground hover:bg-surface-3/70",
         glass:
-          "glass-strong text-foreground hover:brightness-[1.03]",
-        ghost: "hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-white/[0.08]",
+          "border border-border bg-card text-foreground hover:bg-surface-2",
+        ghost: "text-foreground-2 hover:bg-foreground/[0.05] hover:text-foreground dark:hover:bg-white/[0.06]",
         link: "text-primary underline-offset-4 hover:underline",
+        ai: "bg-teal-soft text-foreground hover:ring-1 hover:ring-teal [&_svg]:text-teal",
       },
       size: {
-        default: "h-11 px-4 py-2 sm:h-9",
-        sm: "h-10 px-3.5 text-xs sm:h-8",
-        lg: "h-12 px-8 text-[0.9375rem] sm:h-11",
-        icon: "h-11 w-11 rounded-full sm:h-9 sm:w-9",
+        default: "h-11 px-3.5 sm:h-9",
+        sm: "h-10 px-3 text-[13px] sm:h-8",
+        lg: "h-12 px-6 text-[0.9375rem] sm:h-10",
+        icon: "h-11 w-11 sm:h-9 sm:w-9",
       },
     },
     defaultVariants: {
@@ -39,9 +40,6 @@ const buttonVariants = cva(
     },
   }
 )
-
-/** Variants that get the liquid light (rim + specular) and the squash-on-press. */
-const LIQUID_VARIANTS = new Set(["default", "destructive", "outline", "glass", undefined, null]);
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
@@ -56,8 +54,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     if (asChild) {
       return (
         <Slot
-          className={cn(buttonVariants({ variant, size, className }), LIQUID_VARIANTS.has(variant) && "lumi-liquid-press")}
-          data-liquid={LIQUID_VARIANTS.has(variant) ? "" : undefined}
+          className={cn(buttonVariants({ variant, size, className }))}
           ref={ref}
           aria-busy={loading || undefined}
           {...props}
@@ -69,8 +66,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     return (
       <button
-        className={cn(buttonVariants({ variant, size, className }), LIQUID_VARIANTS.has(variant) && "lumi-liquid-press")}
-        data-liquid={LIQUID_VARIANTS.has(variant) ? "" : undefined}
+        className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         disabled={Boolean(disabled || loading)}
         aria-busy={loading || undefined}

@@ -42,15 +42,15 @@ export function FollowTopicButton({ topic, openalexTopicId }: { topic: string; o
   };
 
   return (
-    <Button variant="outline" size="sm" className="h-9 px-3 rounded-lg font-bold gap-1.5 text-xs shadow-sm" onClick={onClick} disabled={toggle.isPending || (signedIn && status.isLoading)} aria-pressed={following}>
-      {toggle.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : following ? <BellOff className="w-3.5 h-3.5 text-slate-500" /> : <Bell className="w-3.5 h-3.5 text-blue-600" />}
+    <Button variant="outline" onClick={onClick} disabled={toggle.isPending || (signedIn && status.isLoading)} aria-pressed={following}>
+      {toggle.isPending ? <Loader2 className="animate-spin" /> : following ? <BellOff /> : <Bell />}
       {following ? t("Unfollow") : t("Follow topic")}
     </Button>
   );
 }
 
 /** Freeze the topic's current trend verdict into one of the user's projects as evidence. */
-export function AddTrendToProjectButton({ topic, openalexTopicId, yearFrom, yearTo }: { topic: string; openalexTopicId?: string; yearFrom?: number; yearTo?: number }) {
+export function AddTrendToProjectButton({ topic, openalexTopicId, yearFrom, yearTo, className }: { topic: string; openalexTopicId?: string; yearFrom?: number; yearTo?: number; className?: string }) {
   const { t } = useI18n();
   const signedIn = useAuthStore((state) => Boolean(state.user));
   const [open, setOpen] = useState(false);
@@ -79,11 +79,10 @@ export function AddTrendToProjectButton({ topic, openalexTopicId, yearFrom, year
     <>
       <Button
         variant="outline"
-        size="sm"
-        className="h-9 px-3 rounded-lg font-bold gap-1.5 text-xs shadow-sm"
+        className={className}
         onClick={() => (signedIn ? setOpen(true) : toast.info(t("Sign in to add trends to a project.")))}
       >
-        <FolderPlus className="w-3.5 h-3.5 text-emerald-600" /> {t("Add to project")}
+        <FolderPlus /> {t("Add to project")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
@@ -97,7 +96,7 @@ export function AddTrendToProjectButton({ topic, openalexTopicId, yearFrom, year
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> {t("Loading projects...")}</div>
           ) : choices.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {t("You have no active project yet.")} <Link className="font-semibold text-blue-600 hover:underline" to="/projects?create=1">{t("Create a project")}</Link>
+              {t("You have no active project yet.")} <Link className="font-medium text-primary hover:underline" to="/projects?create=1">{t("Create a project")}</Link>
             </p>
           ) : (
             <div className="space-y-3">
