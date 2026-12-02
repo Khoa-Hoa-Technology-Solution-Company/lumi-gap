@@ -46,11 +46,35 @@ describe("community report escalation", () => {
     expect(mocks.action).not.toHaveBeenCalled();
     expect(mocks.error).toHaveBeenCalledWith("Could not update this report.");
   });
+  it("shows why the API refused the action", async () => {
+    mocks.claim.mockRejectedValue(Object.assign(new Error("Request failed"), { isAxiosError: true, response: { data: { error: { message: "Moderators cannot take action on their own content" } } } }));
+    await render(); await escalate();
+    expect(mocks.error).toHaveBeenCalledWith("Moderators cannot take action on their own content");
+  });
   it("keeps reports requiring Admin review out of community decisions after they are claimed", async () => {
     mocks.reports.mockReturnValue({ data: [{ ...report, status: "claimed", requiresAdminReview: true }] });
     await render();
     expect(container.textContent).toContain("Moderation queue is clear");
     expect(container.querySelector("textarea")).toBeNull();
+  });
+});
+
+describe("deciding on the reported content", () => {
+  const buttons = () => Array.from(container.querySelectorAll("button")).map((button) => button.textContent);
+  it("offers Hide or Dismiss while the content is visible", async () => {
+    await render();
+    expect(buttons()).toEqual(expect.arrayContaining(["Hide and resolve", "Dismiss report"]));
+    expect(buttons()).not.toContain("Keep hidden and resolve");
+  });
+  it("offers Restore or Keep hidden, never Dismiss, once the content is hidden", async () => {
+    mocks.reports.mockReturnValue({ data: [{ ...report, target: { ...report.target, status: "hidden" } }] });
+    await render();
+    expect(buttons()).toEqual(expect.arrayContaining(["Restore and resolve", "Keep hidden and resolve"]));
+    expect(buttons()).not.toContain("Dismiss report");
+    expect(buttons()).not.toContain("Hide and resolve");
+    await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Keep hidden and resolve")!.click());
+    expect(mocks.action).toHaveBeenCalledWith("report", "KEEP_HIDDEN", { expectedVersion: 8, reason: "OTHER" });
+    expect(mocks.success).toHaveBeenCalledWith("Content kept hidden and report resolved");
   });
 });
 

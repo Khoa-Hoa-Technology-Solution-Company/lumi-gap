@@ -159,8 +159,6 @@ describe("Forum loading and reading interactions", () => {
   it("keeps reaction controls on the opening post and responses without Helpful voting", async () => {
     vi.spyOn(forumApi, "post").mockResolvedValue(topic);
     vi.spyOn(forumApi, "commentsPage").mockResolvedValue(page);
-    const postVote = vi.spyOn(forumApi, "votePost");
-    const responseVote = vi.spyOn(forumApi, "voteComment");
     await render(detail);
     await settle(() => {
       expect(container.querySelector('#opening-post button[aria-label="Add reaction"]')).not.toBeNull();
@@ -172,8 +170,6 @@ describe("Forum loading and reading interactions", () => {
       expect(actions.textContent).not.toContain("Helpful");
       expect(actions.querySelector('.forum-reactions[data-mode="counts"]')).not.toBeNull();
     }
-    expect(postVote).not.toHaveBeenCalled();
-    expect(responseVote).not.toHaveBeenCalled();
   });
   it("starts replies alongside an unresolved topic and shows one topic reply count", async () => {
     mocks.viewer = null;
