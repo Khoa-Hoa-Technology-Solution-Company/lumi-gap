@@ -1,6 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, Coins, Search, X } from "lucide-react";
+import { ChevronRight, Coins, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import logoImage from "@/assets/logo.png";
+import logoDarkImage from "@/assets/logo-dark.png";
+import iconImage from "@/assets/icon.png";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { prefetchRouteChunk } from "@/routes/route-prefetch";
 import { APP_NAV_GROUPS, resolveCrumbs } from "@/components/layout/app-shell/nav-config";
@@ -13,7 +17,7 @@ import { avatars, getLevel } from "@/utils/level";
 export function AppNav({ isItemActive, onNavigate, withDescriptions = false }: { isItemActive: (to: string) => boolean; onNavigate?: () => void; withDescriptions?: boolean }) {
   const { t } = useI18n();
   return (
-    <nav aria-label={t("Primary navigation")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
+    <nav aria-label={t("Primary navigation")} className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">
       {APP_NAV_GROUPS.map((group) => (
         <SidebarSection key={group.label ?? "top"} title={group.label ? t(group.label) : undefined}>
           {group.items.map((item) => (
@@ -44,10 +48,10 @@ export function SidebarAccountCard({ points, credits, onNavigate }: { points?: n
       to="/settings/credits"
       onClick={onNavigate}
       title={t("Wallet & credit history")}
-      className="mx-3 mb-3 flex items-center gap-2.5 rounded-lg border border-border bg-card/80 p-2.5 transition-colors hover:border-border-strong hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="lumi-sidebar-account mx-3 mb-3 flex items-center gap-2.5 overflow-hidden rounded-lg border border-border bg-card/80 p-2.5 hover:border-border-strong hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <img src={avatars[level]} alt="" className="h-8 w-8 shrink-0 rounded-full border border-border bg-card object-contain p-0.5" />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="lumi-sidebar-fade flex min-w-0 flex-1 flex-col whitespace-nowrap">
         <span className="truncate text-[13px] font-medium text-foreground">{t("Level")} {level}</span>
         <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
           <Coins className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -55,6 +59,49 @@ export function SidebarAccountCard({ points, credits, onNavigate }: { points?: n
         </span>
       </span>
     </Link>
+  );
+}
+
+/**
+ * Desktop sidebar head: the wordmark and the collapse button. On the icon rail
+ * the LumiGap mark takes the wordmark's place and turns into the expand button
+ * on hover or keyboard focus (styles in layouts/app-header.css).
+ */
+export function AppSidebarHeader({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { t } = useI18n();
+  const label = t(collapsed ? "Expand sidebar" : "Collapse sidebar");
+  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  return (
+    <div className="lumi-sidebar-head relative flex h-[var(--app-header-height)] shrink-0 items-center px-4">
+      <Link
+        to="/"
+        tabIndex={collapsed ? -1 : undefined}
+        aria-hidden={collapsed || undefined}
+        className="lumi-sidebar-fade forum-app-brand flex min-w-0 select-none items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <img src={logoImage} alt="LumiGap" className="h-8 w-auto max-w-[8.5rem] object-contain dark:hidden" />
+        <img src={logoDarkImage} alt="LumiGap" className="hidden h-8 w-auto max-w-[8.5rem] object-contain dark:block" />
+      </Link>
+      <img src={iconImage} alt="" aria-hidden="true" className="lumi-sidebar-mark pointer-events-none absolute left-[14px] top-1/2 h-8 w-8 -translate-y-1/2 object-contain" />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={label}
+            aria-expanded={!collapsed}
+            aria-controls="app-sidebar"
+            className="lumi-sidebar-toggle absolute right-[14px] top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:bg-white/[0.06]"
+          >
+            <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={10} className="flex items-center gap-2">
+          {label}
+          <kbd className="rounded border border-white/20 px-1 font-mono text-[10.5px] opacity-80 dark:border-black/20">{t("Ctrl B")}</kbd>
+        </TooltipContent>
+      </Tooltip>
+    </div>
   );
 }
 

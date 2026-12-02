@@ -1,9 +1,16 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import logoImage from "@/assets/logo.png";
 import logoDarkImage from "@/assets/logo-dark.png";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/utils/cn";
+
+/**
+ * True while the desktop app sidebar shows only icons (MainLayout). Links then
+ * name themselves in a tooltip; the fading of labels is CSS (layouts/app-header.css).
+ */
+export const SidebarRailContext = createContext(false);
 
 /**
  * Building blocks of the app sidebar (MainLayout and AdminLayout): a 240px
@@ -33,7 +40,12 @@ export function SidebarBrand({ to = "/", badge, className, onNavigate }: { to?: 
 export function SidebarSection({ title, children }: { title?: ReactNode; children: ReactNode }) {
   return (
     <div className="space-y-0.5">
-      {title ? <p className="px-2.5 pb-1 pt-3 text-[11px] font-medium text-muted-foreground">{title}</p> : null}
+      {title ? (
+        <div className="relative">
+          <p className="lumi-sidebar-fade truncate whitespace-nowrap px-2.5 pb-1 pt-3 text-[11px] font-medium text-muted-foreground">{title}</p>
+          <span aria-hidden="true" className="lumi-sidebar-divider absolute inset-x-2 top-[calc(50%+4px)] h-px bg-border" />
+        </div>
+      ) : null}
       {children}
     </div>
   );
@@ -62,11 +74,12 @@ export function sidebarLinkClass(active: boolean) {
 }
 
 export function SidebarIcon({ icon: Icon, active }: { icon: LucideIcon; active: boolean }) {
-  return <Icon aria-hidden="true" className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover/nav:text-foreground")} strokeWidth={1.9} />;
+  return <Icon aria-hidden="true" className={cn("lumi-sidebar-icon h-4 w-4 min-w-4 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover/nav:text-foreground")} strokeWidth={1.9} />;
 }
 
 export function SidebarLink({ to, icon, active, children, description, trailing, onNavigate, onPrefetch }: SidebarLinkProps) {
-  return (
+  const rail = useContext(SidebarRailContext);
+  const link = (
     <Link
       to={to}
       aria-current={active ? "page" : undefined}
@@ -76,11 +89,18 @@ export function SidebarLink({ to, icon, active, children, description, trailing,
       className={sidebarLinkClass(active)}
     >
       <SidebarIcon icon={icon} active={active} />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="lumi-sidebar-fade flex min-w-0 flex-1 flex-col whitespace-nowrap">
         <span className="truncate">{children}</span>
         {description ? <span className="truncate text-xs font-normal text-muted-foreground">{description}</span> : null}
       </span>
       {trailing}
     </Link>
+  );
+  if (!rail) return link;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={10}>{children}</TooltipContent>
+    </Tooltip>
   );
 }

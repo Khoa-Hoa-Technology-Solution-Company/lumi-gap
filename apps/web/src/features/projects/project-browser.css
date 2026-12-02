@@ -130,9 +130,17 @@
 .project-switcher-counts > span { white-space: nowrap; }
 .project-switcher .project-directory-results { font-size: 13px; flex-wrap: wrap; gap: 0; padding-top: 10px; }
 .project-switcher .project-directory-results button { min-height: 36px; }
-.project-switcher .project-directory-empty { padding: 24px 8px; min-height: 180px; border: 0; }
-.project-switcher .project-directory-empty h2 { font-size: 18px; }
-.project-switcher .project-directory-empty p { font-size: 14px; }
+/* Compact, flat empty state inside the sidebar switcher. */
+.project-switcher .project-directory-empty { padding: 20px 8px 8px; min-height: 0; border: 0; }
+.project-switcher .project-directory-empty::before { content: none; }
+.project-switcher .project-directory-empty > svg { width: 40px; height: 40px; margin-bottom: 8px; animation: none; filter: none; }
+.project-switcher .project-directory-empty h2 { font-size: 15px; background: none; -webkit-text-fill-color: currentColor; color: hsl(var(--foreground)); }
+.project-switcher .project-directory-empty p { margin-top: 4px; font-size: 13px; line-height: 1.55; }
+.project-switcher .project-directory-empty .project-primary-action {
+  width: auto; height: 36px; margin-top: 14px; padding-inline: 14px;
+  border-radius: 8px; font-size: 13.5px; box-shadow: none;
+}
+.project-switcher .project-directory-empty .project-primary-action:hover { transform: none; box-shadow: none; }
 .project-switcher .project-switcher-no-matches { padding: 12px 0 20px; min-height: 0; align-items: flex-start; text-align: left; }
 .project-switcher .project-switcher-no-matches > svg { display: none; }
 .project-switcher .project-switcher-no-matches h2 { font-size: 16px; }

@@ -111,3 +111,12 @@ export function resolveCrumbs(pathname: string, isItemActive: (to: string) => bo
   if (extra) return extra.group ? [{ label: extra.group, to: "/literature" }, { label: extra.label }] : [{ label: extra.label }];
   return [];
 }
+
+/**
+ * Pages that bring their own section sidebar (project library, forum
+ * categories, settings sections, docs contents). There the app sidebar folds
+ * to its icon rail so the two columns do not compete for width.
+ */
+export function hasSectionSidebar(pathname: string) {
+  return /^\/(?:projects|forum|settings|docs)(?:\/|$)/.test(pathname);
+}

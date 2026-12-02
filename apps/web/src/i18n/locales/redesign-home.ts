@@ -12,12 +12,18 @@ const redesignHomeKeys = [
   "Researchers",
   "Papers in {{from}}–{{to}}",
   "Research tools",
+  "Field momentum",
+  "Guided reading",
+  "Quick guide",
 ] as const;
 
 // Typed loosely: listing every key in `en`'s inferred type overflows the compiler (TS7056).
 export const redesignHomeStrings: Record<string, string> = Object.fromEntries(redesignHomeKeys.map((key) => [key, key]));
 
 export const redesignHomeViStrings: Record<(typeof redesignHomeKeys)[number], string> = {
+  "Field momentum": "Đà phát triển của lĩnh vực",
+  "Guided reading": "Đọc có hướng dẫn",
+  "Quick guide": "Hướng dẫn nhanh",
   "Good to see you, {{name}}": "Rất vui được gặp lại, {{name}}",
   "Good questions. Great discoveries.": "Câu hỏi hay. Khám phá lớn.",
   "Library context": "Bối cảnh thư viện",

@@ -50,6 +50,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 describe("Sidebar navigation", () => {
@@ -108,5 +109,53 @@ describe("Sidebar navigation", () => {
     const menu = container.querySelector("#primary-navigation-menu")!;
     expect(menu.querySelector("a[href='/communities']")!.getAttribute("aria-current")).toBe("page");
     expect(menu.querySelector("a[href='/forum']")!.getAttribute("aria-current")).toBeNull();
+  });
+});
+
+describe("Collapsible sidebar", () => {
+  const sidebar = () => container.querySelector<HTMLElement>("aside#app-sidebar")!;
+  const toggle = () => sidebar().querySelector<HTMLButtonElement>("button[aria-controls='app-sidebar']")!;
+
+  it("folds to the icon rail and back, and remembers the choice", async () => {
+    await render("/trends");
+    expect(sidebar().dataset.collapsed).toBeUndefined();
+    expect(toggle().getAttribute("aria-label")).toBe("Collapse sidebar");
+    await act(async () => toggle().click());
+    expect(sidebar().dataset.collapsed).toBe("true");
+    expect(toggle().getAttribute("aria-label")).toBe("Expand sidebar");
+    expect(container.querySelector(".lumi-app-shell")!.classList.contains("lumi-app-shell--rail")).toBe(true);
+    expect(localStorage.getItem("lumigap.appSidebar.collapsed")).toBe("true");
+    // Links keep their names for screen readers while only the icons show.
+    expect(sidebarNav().querySelector("a[href='/trends']")!.textContent).toBe("Trends");
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render("/trends");
+    expect(sidebar().dataset.collapsed).toBe("true");
+  });
+
+  it("uses the rail on pages with their own sidebar and peeks over them without changing the preference", async () => {
+    await render("/settings/profile");
+    expect(sidebar().dataset.collapsed).toBe("true");
+    await act(async () => toggle().click());
+    expect(sidebar().dataset.collapsed).toBeUndefined();
+    expect(sidebar().dataset.overlay).toBe("true");
+    // The page keeps the rail offset underneath the floating sidebar.
+    expect(container.querySelector(".lumi-app-shell")!.classList.contains("lumi-app-shell--rail")).toBe(true);
+    expect(localStorage.getItem("lumigap.appSidebar.collapsed")).toBeNull();
+
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(sidebar().dataset.collapsed).toBe("true");
+    expect(sidebar().dataset.overlay).toBeUndefined();
+  });
+
+  it("closes the peek when navigating", async () => {
+    await render("/docs");
+    await act(async () => toggle().click());
+    expect(sidebar().dataset.overlay).toBe("true");
+    await act(async () => sidebarNav().querySelector<HTMLAnchorElement>("a[href='/projects']")!.click());
+    expect(where()).toBe("/projects");
+    expect(sidebar().dataset.overlay).toBeUndefined();
+    expect(sidebar().dataset.collapsed).toBe("true");
   });
 });

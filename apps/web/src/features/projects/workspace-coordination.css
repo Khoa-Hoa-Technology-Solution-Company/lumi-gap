@@ -77,6 +77,20 @@
   }
 }
 
+.coord-project-picker--inline .coord-project-picker-popover {
+  position: static;
+  min-width: 0;
+  max-height: none;
+  overflow: visible;
+  margin-top: 12px;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--coord-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
 .coord-project-picker .project-switcher { margin-top: 4px; }
 .coord-project-picker .project-switcher-list {
   max-height: 230px;
@@ -602,7 +616,13 @@
     max-height: 100dvh;
     overflow: hidden;
   }
-  .projects-app-shell > main {
+  /* The app shell nests main in .lumi-app-column (layouts/MainLayout.tsx): pin that
+     column to the viewport so the workspace below can size itself to the screen. */
+  .projects-app-shell .lumi-app-column {
+    height: 100dvh;
+    min-height: 0;
+  }
+  .projects-app-shell .lumi-app-column > main {
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -664,6 +684,18 @@
   }
   .projects-app-shell .coord-project-picker {
     flex-shrink: 0;
+  }
+  /* No project open yet: the switcher list is part of the sidebar (not a floating
+     popover) and scrolls inside it. */
+  .projects-app-shell .coord-project-picker--inline {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
   }
   .projects-app-shell .coord-workspace-nav {
     flex: 1;
