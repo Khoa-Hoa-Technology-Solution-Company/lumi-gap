@@ -1529,8 +1529,9 @@ export function AcademicProfileView({
                           {externalGroupCount !== null ? (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span>{language === "vi"
-                                ? `Nhóm bên ngoài: ${externalGroupCount}`
+                              {/* The lecturer enters this number; both languages say it is self-declared. */}
+                              <span className="tabular-nums">{language === "vi"
+                                ? `Nhóm bên ngoài (tự khai báo): ${externalGroupCount}`
                                 : `External groups (self-declared): ${externalGroupCount}`}</span>
                             </>
                           ) : null}
