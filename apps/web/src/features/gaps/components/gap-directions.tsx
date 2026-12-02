@@ -3,7 +3,6 @@ import { Lightbulb, Loader2, ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { gapsApi } from "@/features/gaps/api/gaps.api";
 import type { GapDirections, GapSupportingPaper } from "@trend/shared-types";
 import { toast } from "sonner";
@@ -115,7 +114,7 @@ export function GapDirectionsPanel({
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{d.rationale}</p>
               )}
               {d.suggestedApproach && (
-                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed bg-[hsl(var(--content-bg))] p-2.5 rounded-lg border border-[hsl(var(--glass-border))] dark:border-white/10">
+                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed bg-card p-2.5 rounded-lg border border-border dark:border-white/10">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">{t("Approach:")} </span>
                   {d.suggestedApproach}
                 </p>

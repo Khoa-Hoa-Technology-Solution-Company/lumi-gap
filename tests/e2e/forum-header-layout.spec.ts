@@ -27,57 +27,38 @@ async function fixture(page: Page) {
   return errors;
 }
 
-test("keeps the shared floating header clear of the sticky forum sidebar", async ({ page }) => {
+test("keeps the app top bar and sidebar clear of the sticky forum sidebar", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const errors = await fixture(page);
   const header = page.locator(".lumi-app-header"), panel = page.locator(".forum-sidebar-panel");
   const shellNode = page.locator(".forum-app-shell");
-  const initialBackground = await shellNode.evaluate(node => {
-    const style = getComputedStyle(node, "::before");
-    return { image: style.backgroundImage, size: style.backgroundSize, position: style.backgroundPosition };
-  });
-  const initialMenuColor = await header.evaluate(node => getComputedStyle(node).backgroundColor);
-  // The Community area shares one flat surface: no illustration behind the header, and 12px panels.
-  expect(initialBackground.image).toBe("none");
+  const appSidebar = page.locator("aside.lumi-app-sidebar");
+  // The Community area shares one flat surface: no illustration behind the shell, and 12px panels.
+  expect(await shellNode.evaluate(node => getComputedStyle(node, "::before").backgroundImage)).toBe("none");
   expect(await panel.evaluate(node => parseFloat(getComputedStyle(node).borderTopLeftRadius))).toBe(12);
-  expect(await shellNode.evaluate(node => getComputedStyle(node, "::after").opacity)).toBe("0");
   expect((await page.getByRole("heading", { name: "Research Forum", exact: true }).boundingBox())!.y).toBeLessThan(155);
   expect((await page.locator(".forum-topic-toolbar").boundingBox())!.y).toBeLessThan(290);
   await page.screenshot({ path: "artifacts/forum-header/desktop.png", fullPage: false });
-  const bounds = await header.boundingBox();
-  expect(bounds!.x).toBeGreaterThan(0); expect(bounds!.y).toBe(20);
-  const shell = (await page.locator(".lumi-app-shell").boundingBox())!;
-  expect(bounds!.x).toBeCloseTo((shell.width - bounds!.width) / 2, 0);
-  expect(bounds!.width).toBeLessThanOrEqual(1280);
-  expect(await header.evaluate(node => parseFloat(getComputedStyle(node).borderRadius))).toBeGreaterThanOrEqual(bounds!.height / 2);
+  const side = (await appSidebar.boundingBox())!;
+  expect(side.x).toBe(0); expect(side.width).toBe(240); expect(side.height).toBe(1080);
+  const bounds = (await header.boundingBox())!;
+  expect(bounds.y).toBe(0); expect(bounds.x).toBeGreaterThanOrEqual(240);
   const content = await page.locator(".forum-workspace").boundingBox();
-  expect(content!.y).toBeGreaterThanOrEqual(bounds!.y + bounds!.height + 12);
+  expect(content!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+  expect(content!.x).toBeGreaterThanOrEqual(240);
   await page.evaluate(() => window.scrollTo(0, 500));
-  await expect.poll(async () => (await header.boundingBox())!.y).toBe(20);
+  await expect.poll(async () => (await header.boundingBox())!.y).toBe(0);
   await expect(shellNode).toHaveClass(/forum-app-shell--scrolled/);
-  const backdrop = await shellNode.evaluate(node => {
-    const style = getComputedStyle(node, "::after");
-    return { opacity: style.opacity, height: parseFloat(style.height), position: style.position, zIndex: Number(style.zIndex) };
-  });
-  expect(backdrop.opacity).toBe("1");
-  expect(backdrop.height).toBeGreaterThanOrEqual(bounds!.y + bounds!.height);
-  expect(backdrop.position).toBe("fixed");
-  expect(backdrop.zIndex).toBeGreaterThan(10);
-  expect(await shellNode.evaluate(node => {
-    const style = getComputedStyle(node, "::after");
-    return { image: style.backgroundImage, size: style.backgroundSize, position: style.backgroundPosition };
-  })).toEqual(initialBackground);
-  expect(await header.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(initialMenuColor);
   const sidebar = await panel.boundingBox();
-  expect(sidebar!.y).toBeGreaterThanOrEqual(bounds!.y + bounds!.height + 12);
+  expect(sidebar!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
   expect(sidebar!.y + sidebar!.height).toBeLessThanOrEqual(1080);
   await panel.evaluate(element => { element.scrollTop = element.scrollHeight; });
   const lastItem = await panel.getByRole("link", { name: "Submit a copyright claim", exact: true }).boundingBox();
   expect(lastItem!.y + lastItem!.height).toBeLessThanOrEqual(1080);
   await page.screenshot({ path: "artifacts/forum-header/desktop-scrolled.png", fullPage: false });
-  await page.getByRole("button", { name: "Explore", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Trends", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  const primary = page.getByRole("navigation", { name: "Primary navigation", exact: true });
+  await expect(primary.getByRole("link", { name: "Trends", exact: true })).toBeVisible();
+  await expect(primary.locator("a[aria-current='page']")).toHaveAttribute("href", "/forum");
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(shellNode).not.toHaveClass(/forum-app-shell--scrolled/);
   expect(errors).toEqual([]);
@@ -85,15 +66,15 @@ test("keeps the shared floating header clear of the sticky forum sidebar", async
 
 test("keeps navigation and content usable across desktop, tablet and mobile widths", async ({ page }) => {
   await fixture(page);
-  for (const width of [1440, 1280, 1180, 1024, 768, 640, 420, 390, 360, 320]) {
+  for (const width of [1440, 1280, 1180, 1024, 900, 899, 768, 640, 420, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => window.scrollTo(0, 0));
     const header = await page.locator(".lumi-app-header").boundingBox();
-    expect(header!.y).toBe(width < 768 ? 12 : 20); expect(header!.x).toBeGreaterThan(0);
+    expect(header!.y).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const brand = await page.locator(".forum-app-brand").boundingBox(), controls = await page.locator(".forum-app-controls").boundingBox();
-    expect(brand!.x + brand!.width).toBeLessThanOrEqual(controls!.x);
-    if (width >= 1280) {
+    const controls = await page.locator(".forum-app-controls").boundingBox();
+    expect(controls!.x + controls!.width).toBeLessThanOrEqual(width);
+    if (width >= 900) {
       await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Toggle Menu", exact: true })).toBeHidden();
     } else {
@@ -101,10 +82,10 @@ test("keeps navigation and content usable across desktop, tablet and mobile widt
       const menu = page.locator("#primary-navigation-menu");
       await expect(menu).toBeVisible();
       const menuBounds = await menu.boundingBox();
-      expect(menuBounds!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+      expect(menuBounds!.x).toBe(0);
       expect(menuBounds!.y + menuBounds!.height).toBeLessThanOrEqual(900);
       expect(menuBounds!.x + menuBounds!.width).toBeLessThanOrEqual(width);
-      await menu.getByRole("link", { name: "Forum", exact: true }).click();
+      await menu.locator("a[href='/forum']").click();
       await expect(menu).toHaveCount(0);
     }
     if (width === 390) {
@@ -126,8 +107,6 @@ test("preserves navigation in dark mode", async ({ page }) => {
   await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.screenshot({ path: "artifacts/forum-header/dark.png", fullPage: false });
-  await page.getByRole("button", { name: "Explore", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Trends", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true }).getByRole("link", { name: "Trends", exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

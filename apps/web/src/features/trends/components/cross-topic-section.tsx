@@ -40,12 +40,12 @@ function CrossTopicContent({ analysis, getTopicTrendTarget }: { analysis: TrendC
   const anomalous = analysis.points.filter((point) => point.outlier).length;
 
   return (
-    <section aria-labelledby="cross-topic-heading" data-testid="cross-topic-section" className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 shadow-sm dark:border-white/10">
-      <h3 id="cross-topic-heading" className="text-base font-bold text-slate-900 dark:text-white">{t("Topics compared with each other")}</h3>
-      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+    <section aria-labelledby="cross-topic-heading" data-testid="cross-topic-section" className="rounded-xl border border-border bg-card p-5 shadow-sm ">
+      <h3 id="cross-topic-heading" className="text-base font-medium text-foreground">{t("Topics compared with each other")}</h3>
+      <p className="mt-1 text-xs leading-relaxed text-foreground-2 dark:text-muted-foreground">
         {t("This compares the {{count}} topics of the whole Information Technology scope, whatever the filters above. It is descriptive: it never changes a topic's verdict.", { count: formatNumber(analysis.population) })}
       </p>
-      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+      <p className="mt-1 text-xs leading-relaxed text-foreground-2 dark:text-muted-foreground">
         {t("r is the relative change of a topic's share per year. Topics are grouped by size (tertiles of total papers); a topic is anomalous when its r lies outside the Tukey fences of its group, and clear when it is rising above the upper fence or declining below the lower fence.")}
         {" "}
         {t("{{anomalous}} anomalous topics, {{clear}} clear.", { anomalous: formatNumber(anomalous), clear: formatNumber(clear.rising.length + clear.declining.length) })}
@@ -81,8 +81,8 @@ function CrossTopicContent({ analysis, getTopicTrendTarget }: { analysis: TrendC
 function Block({ heading, note, children }: { heading: string; note: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <h4 className="text-[13px] font-bold text-slate-800 dark:text-slate-200">{heading}</h4>
-      <p className="mb-3 mt-0.5 text-[11px] leading-relaxed text-slate-500">{note}</p>
+      <h4 className="text-[13px] font-medium text-foreground">{heading}</h4>
+      <p className="mb-3 mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{note}</p>
       {children}
     </div>
   );
@@ -108,7 +108,7 @@ function StatsTable({ analysis }: { analysis: TrendCrossTopicAnalysis }) {
     <div className="overflow-x-auto">
       <table className="w-full min-w-[420px] text-xs">
         <thead>
-          <tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800">
+          <tr className="border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground">
             <th className="py-1.5 pr-2 text-left font-semibold">{t("Statistic")}</th>
             {columns.map((c) => (
               <th key={c.id} className="px-2 py-1.5 text-right font-semibold" title={c.id === "all" ? undefined : bandCutoffText(c.id as TrendSizeBand, analysis.bandCutoffs, formatNumber, t)}>{c.label}</th>
@@ -117,10 +117,10 @@ function StatsTable({ analysis }: { analysis: TrendCrossTopicAnalysis }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.label} className="border-b border-slate-50 dark:border-slate-900">
-              <td className="py-1.5 pr-2 text-slate-600 dark:text-slate-400">{row.label}</td>
+            <tr key={row.label} className="border-b border-slate-50">
+              <td className="py-1.5 pr-2 text-foreground-2 dark:text-muted-foreground">{row.label}</td>
               {columns.map((c) => (
-                <td key={c.id} className="px-2 py-1.5 text-right font-mono text-slate-900 dark:text-white">{row.cell(c)}</td>
+                <td key={c.id} className="px-2 py-1.5 text-right font-mono text-foreground">{row.cell(c)}</td>
               ))}
             </tr>
           ))}
@@ -139,7 +139,7 @@ function HistogramChart({ points }: { points: TrendCrossTopicPoint[] }) {
     ...Object.fromEntries(VERDICT_ORDER.map((verdict) => [verdict, bin.counts[verdict] ?? 0])),
   }));
   return (
-    <div className="h-[240px] w-full text-slate-500 dark:text-slate-400">
+    <div className="h-[240px] w-full text-muted-foreground">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94a3b8" strokeOpacity={0.3} />
@@ -174,7 +174,7 @@ function BandBoxPlot({ boxes }: { boxes: BandBox[] }) {
   const x = (value: number) => left + ((symlog(value) - sMin) / span) * (right - left);
   const ticks = symlogTicks(min, max);
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full text-slate-600 dark:text-slate-300" role="img" aria-label={t("Box plots of r per size group")}>
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full text-foreground-2" role="img" aria-label={t("Box plots of r per size group")}>
       {ticks.map((tick) => (
         <g key={tick}>
           <line x1={x(tick)} x2={x(tick)} y1={4} y2={height - 24} stroke="currentColor" strokeOpacity={tick === 0 ? 0.5 : 0.15} />
@@ -215,7 +215,7 @@ function ScatterPlot({ analysis }: { analysis: TrendCrossTopicAnalysis }) {
   const xMax = Math.ceil(Math.max(...xs) * 10) / 10;
   const xTicks = [2, 3, 4, 5, 6, 7].filter((tick) => tick >= xMin && tick <= xMax);
   return (
-    <div className="w-full text-slate-500 dark:text-slate-400">
+    <div className="w-full text-muted-foreground">
       <div className="h-[300px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 10, right: 14, left: -6, bottom: 4 }}>
@@ -249,7 +249,7 @@ function ScatterPlot({ analysis }: { analysis: TrendCrossTopicAnalysis }) {
           </ScatterChart>
         </ResponsiveContainer>
       </div>
-      <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+      <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-foreground-2">
         {VERDICT_ORDER.map((verdict) => (
           <li key={verdict} className="inline-flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: VERDICT_COLORS[verdict] }} aria-hidden="true" />
@@ -278,8 +278,8 @@ function ScatterTooltip({ active, payload }: { active?: boolean; payload?: Array
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   return (
-    <div className="max-w-[240px] rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-2.5 text-xs text-slate-700 shadow-md dark:border-white/10 dark:text-slate-200">
-      <p className="font-bold text-slate-900 dark:text-white">{point.topic}</p>
+    <div className="max-w-[240px] rounded-lg border border-border bg-card p-2.5 text-xs text-foreground-2 shadow-md">
+      <p className="font-medium text-foreground">{point.topic}</p>
       <p>{t("Papers")}: {formatNumber(point.totalPapers)}</p>
       <p>r: {formatSigned(point.r, 1)}% {t("per year")}</p>
       <p>{t("Size group")}: {sizeBandLabel(point.sizeBand, t)}</p>
@@ -292,16 +292,16 @@ function ClearList({ heading, topics, getTopicTrendTarget }: { heading: string; 
   const { t } = useI18n();
   return (
     <div className="min-w-0">
-      <h4 className="text-[13px] font-bold text-slate-800 dark:text-slate-200">{heading} <span className="font-mono text-slate-400">({topics.length})</span></h4>
+      <h4 className="text-[13px] font-medium text-foreground">{heading} <span className="font-mono text-muted-foreground">({topics.length})</span></h4>
       {topics.length === 0 ? (
-        <p className="mt-2 text-xs italic text-slate-500">{t("None")}</p>
+        <p className="mt-2 text-xs italic text-muted-foreground">{t("None")}</p>
       ) : (
         <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto pr-1 text-xs">
           {topics.map((point) => (
-            <li key={point.topic} className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-1 dark:border-slate-800">
-              <Link to={getTopicTrendTarget(point.topic)} className="min-w-0 truncate font-semibold text-blue-700 hover:underline dark:text-blue-400" title={point.topic}>{point.topic}</Link>
-              <span className="shrink-0 whitespace-nowrap font-mono text-slate-600 dark:text-slate-300">
-                {formatSigned(point.r, 1)}% <span className="text-[10px] text-slate-400">· {sizeBandLabel(point.sizeBand, t)}</span>
+            <li key={point.topic} className="flex items-baseline justify-between gap-3 border-b border-border py-1">
+              <Link to={getTopicTrendTarget(point.topic)} className="min-w-0 truncate font-semibold text-primary hover:underline" title={point.topic}>{point.topic}</Link>
+              <span className="shrink-0 whitespace-nowrap font-mono text-foreground-2">
+                {formatSigned(point.r, 1)}% <span className="text-[10px] text-muted-foreground">· {sizeBandLabel(point.sizeBand, t)}</span>
               </span>
             </li>
           ))}

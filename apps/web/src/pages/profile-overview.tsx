@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Panel } from "@/components/ui/panel";
 import { PageSkeleton, SectionErrorState } from "@/components/loading";
 import { useCurrentUser } from "@/features/auth";
 import { AcademicProfileView, useAcademicProfile } from "@/features/academic-profile";
@@ -53,13 +54,13 @@ export function ProfilePage() {
   if (!hasAcademicProfile) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-12">
-        <div className="rounded-[18px] border border-slate-200 bg-white p-7 dark:border-slate-800 dark:bg-[#101923]">
-          <h1 className="text-2xl font-semibold text-slate-950 dark:text-white">{user.fullName}</h1>
-          <p className="mt-2 text-sm text-slate-500">{t("Your account does not have an academic profile yet.")}</p>
+        <Panel className="p-7">
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-foreground">{user.fullName}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{t("Your account does not have an academic profile yet.")}</p>
           <Button asChild variant="outline" className="mt-5 gap-2">
             <Link to="/settings/profile"><Settings2 className="h-4 w-4" />{t("Account settings")}</Link>
           </Button>
-        </div>
+        </Panel>
       </main>
     );
   }

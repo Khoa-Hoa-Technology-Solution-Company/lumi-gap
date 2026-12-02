@@ -4,19 +4,25 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/utils/cn"
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-pill border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
   {
     variants: {
       variant: {
         default:
-          "border-transparent bg-primary text-primary-foreground shadow-sm hover:bg-primary/85",
+          "border-transparent bg-primary text-primary-foreground hover:bg-primary/85",
         secondary:
-          "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+          "border-transparent bg-surface-3 text-foreground-2 hover:bg-surface-3/80",
         soft:
-          "border-transparent bg-primary/[0.12] text-primary dark:bg-primary/20",
+          "border-transparent bg-primary-soft text-primary",
+        teal:
+          "border-transparent bg-teal-soft text-teal",
+        apricot:
+          "border-transparent bg-apricot-soft text-[hsl(24_70%_38%)] dark:text-apricot",
+        sage:
+          "border-transparent bg-sage-soft text-[hsl(144_30%_32%)] dark:text-sage",
         destructive:
-          "border-transparent bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/85",
-        outline: "border-border/80 bg-background/85 text-foreground",
+          "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/85",
+        outline: "border-border bg-card text-foreground-2",
       },
     },
     defaultVariants: {

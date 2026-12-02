@@ -1,42 +1,16 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  ExternalLink,
-  GitBranch,
-  Layers,
-  Link2,
-  Loader2,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { AddToProjectDropdown } from "@/features/projects/components/add-to-project-dropdown";
+import { useI18n } from "@/i18n";
+import { formatNumber } from "@/utils";
 import type { Paper, PaperRef } from "@trend/shared-types";
+import { stripDoiPrefix, stripOpenAlexPrefix } from "./paper-detail-utils";
 
-export interface PaperRelationshipsSectionProps {
-  paper: Paper;
-  // D1. References
-  references?: (PaperRef | Paper)[];
-  totalReferenced?: number;
-  inCorpusReferences?: number;
-  isRefsLoading?: boolean;
-  isRefsError?: boolean;
-  onRetryReferences?: () => void;
-  // D2. OpenAlex Related
-  openAlexRelatedResponse?: {
-    relatedWorks?: (PaperRef | Paper)[];
-    totalRelated?: number;
-    inCorpus?: number;
-  };
-  isOpenAlexRelatedLoading?: boolean;
-  isOpenAlexRelatedError?: boolean;
-  onRetryOpenAlexRelated?: () => void;
-  // D3. Semantically Similar
-  relatedPapers?: (PaperRef | Paper | (Paper & { score?: number }))[];
-  isRelatedLoading?: boolean;
-  isRelatedError?: boolean;
-  onRetryRelated?: () => void;
-}
+type RelatedItem = PaperRef | Paper | (Paper & { score?: number });
 
 export function formatIndexedCitationCoverage(
   inCorpus: number,
@@ -50,14 +24,163 @@ export function formatIndexedCitationCoverage(
   return `${inCorpus} of ${totalReferenced} citations indexed (${pct}%)`;
 }
 
-export function PaperRelationshipsSection({
-  paper,
+interface LoadState {
+  isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
+}
+
+/** Loading / error / empty / list states shared by every relationship block. */
+function BlockBody({
+  isLoading,
+  isError,
+  onRetry,
+  loadingLabel,
+  errorLabel,
+  emptyLabel,
+  items,
+  showSemanticSimilarity,
+}: LoadState & {
+  loadingLabel: string;
+  errorLabel: string;
+  emptyLabel: string;
+  items: RelatedItem[];
+  showSemanticSimilarity?: boolean;
+}) {
+  const { t } = useI18n();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 py-4 text-xs font-medium text-muted-foreground" role="status">
+        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+        {loadingLabel}
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-destructive/10 p-3.5 text-xs text-destructive">
+        <span>{errorLabel}</span>
+        {onRetry && (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            <RefreshCw /> {t("Try again")}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+        {emptyLabel}
+      </div>
+    );
+  }
+
+  return (
+    <ol className="divide-y divide-border">
+      {items.map((item) => (
+        <PaperReferenceRow key={item.id} paper={item} showSemanticSimilarity={showSemanticSimilarity} />
+      ))}
+    </ol>
+  );
+}
+
+function BlockPanel({ title, description, actions, children }: { title: string; description: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <Panel>
+      <PanelHeader title={title} description={description} actions={actions} />
+      <PanelBody>{children}</PanelBody>
+    </Panel>
+  );
+}
+
+/** "Cited by": the page does not load citing papers, so show the count and point to OpenAlex. */
+export function PaperCitedByPanel({ paper }: { paper: Paper }) {
+  const { t } = useI18n();
+  const openAlexId = paper.externalIds?.openalexId ? stripOpenAlexPrefix(paper.externalIds.openalexId) : undefined;
+
+  return (
+    <BlockPanel
+      title={t("Cited by")}
+      description={t("Works that cite this paper.")}
+      actions={<Badge variant="soft" className="font-mono">{formatNumber(paper.citationCount)}</Badge>}
+    >
+      <div className="space-y-3 rounded-lg bg-surface-2 p-4 text-sm text-foreground-2">
+        <p>{t("{{count}} works cite this paper according to OpenAlex. LumiGap does not list the citing papers yet.", { count: formatNumber(paper.citationCount) })}</p>
+        {openAlexId && (
+          <Button asChild variant="outline" size="sm">
+            <a href={`https://openalex.org/works?filter=cites:${encodeURIComponent(openAlexId)}`} target="_blank" rel="noopener noreferrer">
+              {t("See citing works on OpenAlex")} <ExternalLink />
+            </a>
+          </Button>
+        )}
+      </div>
+    </BlockPanel>
+  );
+}
+
+/** Works cited by this paper that are indexed in LumiGap. */
+export function PaperReferencesPanel({
   references,
   totalReferenced,
-  inCorpusReferences,
-  isRefsLoading,
-  isRefsError,
-  onRetryReferences,
+  inCorpus,
+  isLoading,
+  isError,
+  onRetry,
+}: LoadState & {
+  references?: RelatedItem[];
+  totalReferenced?: number;
+  inCorpus?: number;
+}) {
+  const { t } = useI18n();
+  const hasTotal = totalReferenced !== undefined && totalReferenced !== null && totalReferenced > 0;
+  const inCorpusCount = inCorpus ?? (references ? references.length : 0);
+
+  return (
+    <BlockPanel
+      title={t("Cited papers indexed in LumiGap")}
+      description={t("These are works cited by this paper. Only papers already indexed in LumiGap can be opened here.")}
+      actions={hasTotal ? (
+        <Badge variant="secondary">{formatIndexedCitationCoverage(inCorpusCount, totalReferenced)}</Badge>
+      ) : (
+        <span className="text-xs italic text-muted-foreground">{t("OpenAlex did not provide a reference count for this work.")}</span>
+      )}
+    >
+      <BlockBody
+        isLoading={isLoading}
+        isError={isError}
+        onRetry={onRetry}
+        loadingLabel={t("Loading cited papers...")}
+        errorLabel={t("Failed to load references.")}
+        emptyLabel={hasTotal
+          ? t("This work cites {{count}} papers, but none are currently indexed in LumiGap.", { count: totalReferenced })
+          : t("No cited paper references supplied for this work.")}
+        items={references ?? []}
+      />
+    </BlockPanel>
+  );
+}
+
+export interface PaperRelatedPanelProps {
+  openAlexRelatedResponse?: {
+    relatedWorks?: RelatedItem[];
+    totalRelated?: number;
+    inCorpus?: number;
+  };
+  isOpenAlexRelatedLoading?: boolean;
+  isOpenAlexRelatedError?: boolean;
+  onRetryOpenAlexRelated?: () => void;
+  relatedPapers?: RelatedItem[];
+  isRelatedLoading?: boolean;
+  isRelatedError?: boolean;
+  onRetryRelated?: () => void;
+}
+
+/** OpenAlex related works and LumiGap's semantically similar papers. */
+export function PaperRelatedPanel({
   openAlexRelatedResponse,
   isOpenAlexRelatedLoading,
   isOpenAlexRelatedError,
@@ -66,301 +189,86 @@ export function PaperRelationshipsSection({
   isRelatedLoading,
   isRelatedError,
   onRetryRelated,
-}: PaperRelationshipsSectionProps) {
-  return (
-    <section aria-labelledby="evidence-section-title" className="space-y-6">
-      <div className="flex items-center justify-between border-b border-slate-200/80 pb-3 dark:border-slate-800">
-        <h2
-          id="evidence-section-title"
-          className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2"
-        >
-          <Layers className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-          Evidence and related literature
-        </h2>
-      </div>
-
-      {/* D1. Cited papers indexed in LumiGap */}
-      <CitedPapersBlock
-        references={references}
-        totalReferenced={totalReferenced}
-        inCorpus={inCorpusReferences}
-        isLoading={isRefsLoading}
-        isError={isRefsError}
-        onRetry={onRetryReferences}
-      />
-
-      {/* D2. OpenAlex related works */}
-      <OpenAlexRelatedWorksBlock
-        openAlexRelatedResponse={openAlexRelatedResponse}
-        isLoading={isOpenAlexRelatedLoading}
-        isError={isOpenAlexRelatedError}
-        onRetry={onRetryOpenAlexRelated}
-      />
-
-      {/* D3. Semantically similar papers */}
-      <SemanticallySimilarPapersBlock
-        relatedPapers={relatedPapers}
-        isLoading={isRelatedLoading}
-        isError={isRelatedError}
-        onRetry={onRetryRelated}
-      />
-    </section>
-  );
-}
-
-function CitedPapersBlock({
-  references,
-  totalReferenced,
-  inCorpus,
-  isLoading,
-  isError,
-  onRetry,
-}: {
-  references?: (PaperRef | Paper)[];
-  totalReferenced?: number;
-  inCorpus?: number;
-  isLoading?: boolean;
-  isError?: boolean;
-  onRetry?: () => void;
-}) {
-  const hasTotal = totalReferenced !== undefined && totalReferenced !== null && totalReferenced > 0;
-  const inCorpusCount = inCorpus ?? (references ? references.length : 0);
-
-  return (
-    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-            <Link2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-            Cited papers indexed in LumiGap
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            These are works cited by this paper. Only papers already indexed in LumiGap can be opened here.
-          </p>
-        </div>
-
-        {/* Coverage Label */}
-        {hasTotal ? (
-          <Badge variant="secondary" className="font-semibold text-xs shrink-0">
-            {formatIndexedCitationCoverage(inCorpusCount, totalReferenced)}
-          </Badge>
-        ) : (
-          <span className="text-xs text-slate-400 italic shrink-0">
-            OpenAlex did not provide a reference count for this work.
-          </span>
-        )}
-      </div>
-
-      {isLoading && (
-        <div className="flex items-center gap-2 py-4 text-xs font-semibold text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-          Loading cited papers...
-        </div>
-      )}
-
-      {isError && (
-        <div role="alert" className="flex items-center justify-between rounded-xl bg-red-50 p-3.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
-          <span>Failed to load references.</span>
-          {onRetry && (
-            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-destructive/30 bg-white dark:bg-slate-900">
-              <RefreshCw className="mr-1 h-3 w-3" /> Try again
-            </Button>
-          )}
-        </div>
-      )}
-
-      {!isLoading && !isError && references && references.length > 0 && (
-        <div className="grid gap-3">
-          {references.map((refPaper) => (
-            <PaperReferenceCard key={refPaper.id} paper={refPaper} />
-          ))}
-        </div>
-      )}
-
-      {!isLoading && !isError && (!references || references.length === 0) && (
-        <div className="rounded-xl border border-dashed border-slate-200/80 bg-slate-50/50 p-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/30">
-          {hasTotal
-            ? `This work cites ${totalReferenced} papers, but none are currently indexed in LumiGap.`
-            : "No cited paper references supplied for this work."}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function OpenAlexRelatedWorksBlock({
-  openAlexRelatedResponse,
-  isLoading,
-  isError,
-  onRetry,
-}: {
-  openAlexRelatedResponse?: {
-    relatedWorks?: (PaperRef | Paper)[];
-    totalRelated?: number;
-    inCorpus?: number;
-  };
-  isLoading?: boolean;
-  isError?: boolean;
-  onRetry?: () => void;
-}) {
+}: PaperRelatedPanelProps) {
+  const { t } = useI18n();
   const works = openAlexRelatedResponse?.relatedWorks ?? [];
   const totalRelated = openAlexRelatedResponse?.totalRelated;
-  const inCorpus = openAlexRelatedResponse?.inCorpus;
 
   return (
-    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-            <GitBranch className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            OpenAlex related works
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            OpenAlex identifies these works as related through its scholarly graph. They are not necessarily cited by this paper.
-          </p>
-        </div>
-
-        {totalRelated !== undefined && (
-          <Badge variant="secondary" className="font-semibold text-xs shrink-0">
-            {inCorpus ?? works.length} of {totalRelated} in LumiGap
+    <div className="space-y-5">
+      <BlockPanel
+        title={t("OpenAlex related works")}
+        description={t("OpenAlex identifies these works as related through its scholarly graph. They are not necessarily cited by this paper.")}
+        actions={totalRelated !== undefined ? (
+          <Badge variant="secondary">
+            {t("{{indexed}} of {{total}} in LumiGap", { indexed: openAlexRelatedResponse?.inCorpus ?? works.length, total: totalRelated })}
           </Badge>
-        )}
-      </div>
+        ) : undefined}
+      >
+        <BlockBody
+          isLoading={isOpenAlexRelatedLoading}
+          isError={isOpenAlexRelatedError}
+          onRetry={onRetryOpenAlexRelated}
+          loadingLabel={t("Loading OpenAlex related works...")}
+          errorLabel={t("Failed to load OpenAlex related works.")}
+          emptyLabel={t("OpenAlex has not supplied related-work links for this paper.")}
+          items={works}
+        />
+      </BlockPanel>
 
-      {isLoading && (
-        <div className="flex items-center gap-2 py-4 text-xs font-semibold text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-          Loading OpenAlex related works...
-        </div>
-      )}
-
-      {isError && (
-        <div role="alert" className="flex items-center justify-between rounded-xl bg-red-50 p-3.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
-          <span>Failed to load OpenAlex related works.</span>
-          {onRetry && (
-            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-destructive/30 bg-white dark:bg-slate-900">
-              <RefreshCw className="mr-1 h-3 w-3" /> Try again
-            </Button>
-          )}
-        </div>
-      )}
-
-      {!isLoading && !isError && works.length > 0 && (
-        <div className="grid gap-3">
-          {works.map((work) => (
-            <PaperReferenceCard key={work.id} paper={work} />
-          ))}
-        </div>
-      )}
-
-      {!isLoading && !isError && works.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-200/80 bg-slate-50/50 p-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/30">
-          OpenAlex has not supplied related-work links for this paper.
-        </div>
-      )}
+      <BlockPanel
+        title={t("Semantically similar papers")}
+        description={t("LumiGap matches title and abstract meaning. This is independent of citations and OpenAlex relations.")}
+      >
+        <BlockBody
+          isLoading={isRelatedLoading}
+          isError={isRelatedError}
+          onRetry={onRetryRelated}
+          loadingLabel={t("Finding semantically similar papers...")}
+          errorLabel={t("Failed to search for semantically similar papers.")}
+          emptyLabel={t("No semantically similar papers found in the corpus.")}
+          items={relatedPapers ?? []}
+          showSemanticSimilarity
+        />
+      </BlockPanel>
     </div>
   );
 }
 
-function SemanticallySimilarPapersBlock({
-  relatedPapers,
-  isLoading,
-  isError,
-  onRetry,
-}: {
-  relatedPapers?: (PaperRef | Paper | (Paper & { score?: number }))[];
-  isLoading?: boolean;
-  isError?: boolean;
-  onRetry?: () => void;
-}) {
-  const papers = relatedPapers ?? [];
-
-  return (
-    <div className="rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-6 shadow-xs dark:border-white/10 space-y-4">
-      <div>
-        <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-          Semantically similar papers
-        </h3>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          LumiGap matches title and abstract meaning. This is independent of citations and OpenAlex relations.
-        </p>
-      </div>
-
-      {isLoading && (
-        <div className="flex items-center gap-2 py-4 text-xs font-semibold text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin text-purple-600" />
-          Finding semantically similar papers...
-        </div>
-      )}
-
-      {isError && (
-        <div role="alert" className="flex items-center justify-between rounded-xl bg-red-50 p-3.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
-          <span>Failed to search for semantically similar papers.</span>
-          {onRetry && (
-            <Button variant="outline" size="sm" onClick={onRetry} className="h-7 text-xs font-bold border-destructive/30 bg-white dark:bg-slate-900">
-              <RefreshCw className="mr-1 h-3 w-3" /> Try again
-            </Button>
-          )}
-        </div>
-      )}
-
-      {!isLoading && !isError && papers.length > 0 && (
-        <div className="grid gap-3">
-          {papers.map((similarPaper) => (
-            <PaperReferenceCard key={similarPaper.id} paper={similarPaper} showSemanticSimilarity />
-          ))}
-        </div>
-      )}
-
-      {!isLoading && !isError && papers.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-200/80 bg-slate-50/50 p-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/30">
-          No semantically similar papers found in the corpus.
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PaperReferenceCard({
+function PaperReferenceRow({
   paper,
   showSemanticSimilarity,
 }: {
-  paper: PaperRef | Paper | (Paper & { score?: number });
+  paper: RelatedItem;
   showSemanticSimilarity?: boolean;
 }) {
+  const { t } = useI18n();
   const authorSummary =
     paper.authors && paper.authors.length > 0
       ? paper.authors.slice(0, 3).map((a) => a.displayName).join(", ") +
-        (paper.authors.length > 3 ? ` et al.` : "")
-      : "Unknown authors";
+        (paper.authors.length > 3 ? " et al." : "")
+      : t("Unknown authors");
 
-  // Check DOI either on doi property directly (PaperRef) or externalIds.doi (Paper)
+  // DOI is on `doi` for a PaperRef and on `externalIds.doi` for a Paper.
   const doi = "doi" in paper && paper.doi ? paper.doi : "externalIds" in paper ? paper.externalIds?.doi : undefined;
   const journalName = "journalName" in paper ? paper.journalName : undefined;
 
   return (
-    <div className="group rounded-xl border border-slate-200/70 bg-slate-50/40 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/20 dark:border-slate-800/70 dark:bg-slate-900/40 dark:hover:border-blue-800 space-y-1.5">
+    <li className="space-y-1 py-3 first:pt-0 last:pb-0">
       <div className="flex items-start justify-between gap-2">
         <Link
           to={`/papers/${paper.id}`}
-          className="text-xs font-bold text-slate-900 hover:text-blue-600 dark:text-slate-100 dark:hover:text-blue-400 line-clamp-2 leading-snug flex-1"
+          className="line-clamp-2 flex-1 text-sm font-medium leading-snug text-foreground hover:text-primary"
         >
           {paper.title}
         </Link>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {showSemanticSimilarity && (
-            <Badge variant="outline" className="text-[10px] font-semibold text-purple-700 border-purple-200 bg-purple-50 dark:border-purple-900 dark:bg-purple-950 dark:text-purple-300">
-              Semantic similarity
-            </Badge>
-          )}
-          {paper.id && (
-            <AddToProjectDropdown paperId={paper.id} paper={paper as any} />
-          )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {showSemanticSimilarity && <Badge variant="teal" className="text-[10px]">{t("Semantic similarity")}</Badge>}
+          {paper.id && <AddToProjectDropdown paperId={paper.id} paper={paper} />}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>{authorSummary}</span>
         {paper.publicationYear && <span>• {paper.publicationYear}</span>}
         {journalName && <span>• {journalName}</span>}
@@ -371,12 +279,12 @@ function PaperReferenceCard({
           href={doi.startsWith("http") ? doi : `https://doi.org/${doi}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:underline dark:text-blue-400 pt-0.5"
+          className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-primary"
         >
-          DOI: {doi.replace(/^https?:\/\/doi\.org\//i, "")}
+          DOI: {stripDoiPrefix(doi)}
           <ExternalLink className="h-3 w-3" />
         </a>
       )}
-    </div>
+    </li>
   );
 }

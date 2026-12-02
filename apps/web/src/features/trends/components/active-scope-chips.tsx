@@ -52,20 +52,20 @@ export function ActiveScopeChips({ activeChips, handleBucketClick }: ActiveScope
     if (chips.length === 0) return null;
     return (
       <div className="space-y-1.5">
-        <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
+        <span className="text-[9px] font-semibold text-muted-foreground uppercase tracking-wider block">
           {title}
         </span>
         <div className="flex flex-wrap gap-1.5">
           {chips.map((chip, idx) => (
             <span
               key={`${chip.facet}:${chip.val}:${idx}`}
-              className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800 text-slate-700 dark:text-slate-350 pl-2.5 pr-1 py-0.5 rounded-lg text-[10.5px] font-extrabold shadow-sm transition-all"
+              className="inline-flex items-center gap-1.5 bg-surface-2 border border-border text-foreground-2 pl-2.5 pr-1 py-0.5 rounded-lg text-[10.5px] font-semibold shadow-sm transition-all"
             >
               <span className="truncate max-w-[150px] capitalize">{getDisplayLabel(chip)}</span>
               <button
                 type="button"
                 onClick={() => handleBucketClick(chip.facet, chip.val, chip.openalexId)}
-                className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-855 rounded-full text-slate-400 hover:text-destructive transition-colors shrink-0"
+                className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-855 rounded-full text-muted-foreground hover:text-destructive transition-colors shrink-0"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -77,9 +77,9 @@ export function ActiveScopeChips({ activeChips, handleBucketClick }: ActiveScope
   };
 
   return (
-    <div className="pt-4 border-t border-slate-100 dark:border-slate-800/50 space-y-3 select-none">
+    <div className="pt-4 border-t border-border space-y-3 select-none">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-extrabold text-slate-455 dark:text-slate-500 uppercase tracking-wider block">
+        <span className="text-[10px] font-semibold text-slate-455 dark:text-muted-foreground uppercase tracking-wider block">
           Active Filters ({activeChips.length})
         </span>
       </div>
