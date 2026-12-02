@@ -28,7 +28,7 @@ vi.mock("@/stores/auth-store", () => ({
   useAuthStore: (select: (s: { user: { id: string } }) => unknown) => select({ user: { id: "student-1" } }),
 }));
 vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({
-  default: ({ blob, onError, onValidation }: { blob: Blob; onError?: () => void; onValidation?: (valid: boolean) => void }) => {
+  default: function MockPdfPreview({ blob, onError, onValidation }: { blob: Blob; onError?: () => void; onValidation?: (valid: boolean) => void }) {
     useEffect(() => {
       onValidation?.(false); // Existing viewer reports "not validated yet" during loading.
       if (mocks.invalidPreview) onError?.();

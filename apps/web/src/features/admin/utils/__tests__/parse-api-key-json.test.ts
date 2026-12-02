@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { parseApiKeyJson } from "../parse-api-key-json";
 
 describe("parseApiKeyJson", () => {
+  it("accepts 8 to 4096 visible characters and rejects whitespace and control characters", () => {
+    const keys = ["a".repeat(8), "a".repeat(4096), "a".repeat(7), "a".repeat(4097), "fake-key\u0000zero", "fake-key\u001funit", "fake-key\u007fdel", "fake-key\tx", "fake-key\u00a0nbsp", "fake-key-ü-ok"];
+    const result = parseApiKeyJson(JSON.stringify(keys));
+    expect(result.keys.map((key) => key.apiKey)).toEqual(["a".repeat(8), "a".repeat(4096), "fake-key-ü-ok"]);
+    expect(result.invalidEntries).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  });
+
   it("reads the Google Cloud key export and labels each key with its name and project", () => {
     const file = JSON.stringify([
       { projectId: "project-a", projectNumber: "1", keyName: "Gemini Key Batch", apiKey: "fake-key-aaaa1111" },
