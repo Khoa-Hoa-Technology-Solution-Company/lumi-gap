@@ -8,9 +8,10 @@ import { GuestHomePage } from "@/pages/home-guest";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mocks = vi.hoisted(() => ({ query: { data: undefined as HomeOverview | undefined, isLoading: false, isError: false, refetch: vi.fn() } }));
-vi.mock("@/components/paper-card", () => ({ PaperCard: ({ id, title, citationCount }: { id: string; title: string; citationCount?: number }) => <a data-testid="paper-card" href={"/papers/" + id}>{title} {citationCount} citations</a> }));
 vi.mock("@/features/home/hooks/use-home-overview", () => ({ useHomeOverview: () => mocks.query }));
-vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({ useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }) }));
+vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({
+  useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }),
+}));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, unknown>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 
 const overview: HomeOverview = {
@@ -70,20 +71,31 @@ describe("Guest research home", () => {
     expect(container.querySelector('button[aria-label="Research source: All sources"]')).not.toBeNull();
     expect(container.querySelector("textarea")).toBeNull();
   });
-  it("lists featured literature as paper rows linking to the real paper", async () => {
+  it("renders featured literature rail, editorial bridge, orbital question space, reading lens, and toolkit", async () => {
     await render();
-    const row = container.querySelector('[data-testid="paper-card"]');
-    expect(row?.getAttribute("href")).toBe("/papers/paper-1");
-    expect(row?.textContent).toContain("Retrieval quality across languages");
-    expect(row?.textContent).toContain("12 citations");
-    expect(container.querySelector("#home-followed-heading")).toBeNull();
-    expect(Array.from(container.querySelectorAll("dl dt")).map((term) => term.textContent)).toEqual(["Papers in library", "Searches run", "Researchers", "Papers in 2025–2026"]);
+    expect(Array.from(container.querySelectorAll("dl dt")).map((term) => term.textContent)).toEqual([
+      "Papers in library",
+      "Searches run",
+      "Researchers",
+    ]);
+    const paperLink = container.querySelector('a[href="/papers/paper-1"]');
+    expect(paperLink?.textContent).toContain("Retrieval quality across languages");
+    expect(container.querySelector("#home-research-bridge")).not.toBeNull();
+    expect(container.querySelector("#home-question-space")).not.toBeNull();
+    expect(container.querySelector("#home-reading")).not.toBeNull();
+    expect(container.querySelector("#home-toolkit")).not.toBeNull();
+    expect(container.querySelector("#home-faq")).not.toBeNull();
+    expect(container.querySelector(".home-hero-stage")).not.toBeNull();
+    expect(container.querySelectorAll('img:not([aria-hidden="true"])')).toHaveLength(2);
+    for (const route of ["/research-gaps", "/trends", "/reports", "/papers/review", "/papers/format-check", "/communities", "/forum", "#home-research-heading"]) {
+      expect(container.querySelector(`a[href="${route}"]`)).not.toBeNull();
+    }
   });
   it("shows an actionable empty chart without inventing publications", async () => {
     mocks.query.data = { ...overview, trends: { ...overview.trends, yearlyTotalPapers: [] } };
     await render();
-    expect(container.querySelector('.home-library-insights')?.textContent).toContain("Publication trends will appear as the library grows.");
-    expect(container.querySelectorAll('.home-chart-bars button')).toHaveLength(0);
+    expect(container.querySelector(".home-library-insights")?.textContent).toContain("Publication trends will appear as the library grows.");
+    expect(container.querySelectorAll(".home-chart-bars button")).toHaveLength(0);
     expect(container.querySelector('a[href="#home-research-heading"]')).not.toBeNull();
   });
 });

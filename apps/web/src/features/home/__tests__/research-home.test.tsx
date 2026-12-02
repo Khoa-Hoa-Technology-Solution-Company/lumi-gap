@@ -7,12 +7,12 @@ import type { HomeOverview } from "@trend/shared-types";
 import { ResearchEntry } from "@/pages/home";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const mocks = vi.hoisted(() => ({ follows: [] as Array<Record<string, unknown>>, query: { data: undefined as HomeOverview | undefined, isLoading: false, isError: false, refetch: vi.fn() } }));
+const mocks = vi.hoisted(() => ({ query: { data: undefined as HomeOverview | undefined, isLoading: false, isError: false, refetch: vi.fn() } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: unknown) => unknown) => select({ tokens: { accessToken: "local-test" }, user: { fullName: "Test Researcher" } }) }));
-vi.mock("@/features/trends/hooks/use-trends", () => ({ useTrendFollows: () => ({ data: mocks.follows, isLoading: false }) }));
-vi.mock("@/components/paper-card", () => ({ PaperCard: ({ title }: { title: string }) => <p data-testid="paper-card">{title}</p> }));
 vi.mock("@/features/home/hooks/use-home-overview", () => ({ useHomeOverview: () => mocks.query }));
-vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({ useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }) }));
+vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({
+  useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }),
+}));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, unknown>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 
 let root: Root | undefined;
@@ -46,7 +46,7 @@ const overview: HomeOverview = {
   summary: { totalPapers: 12, totalSearches: 4, uniqueUsers: 2 }, recentPapers: [],
   trends: { yearFrom: 2025, yearTo: 2026, lastCompleteYear: 2025, totalPapersInWindow: 12, yearlyTotalPapers: [{ year: 2025, count: 7 }, { year: 2026, count: 5 }], citationTrend: [{ year: 2025, count: 7, totalCitations: 20, avgCitations: 20 / 7 }, { year: 2026, count: 5, totalCitations: 10, avgCitations: 2 }], topics: [], risingKeywords: [], computedAt: "2026-10-02T00:00:00Z" },
 };
-beforeEach(() => { mocks.follows = []; mocks.query.data = overview; mocks.query.isLoading = false; mocks.query.isError = false; });
+beforeEach(() => { mocks.query.data = overview; mocks.query.isLoading = false; mocks.query.isError = false; });
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; container?.remove(); vi.clearAllMocks(); });
 
 describe("Focused research home", () => {
@@ -110,24 +110,15 @@ describe("Focused research home", () => {
     expect(container.textContent).toContain("Good to see you, Test Researcher");
     expect(container.querySelector('form[role="search"] input[type="search"]')).not.toBeNull();
     expect(container.querySelector("#home-featured-heading")).not.toBeNull();
-    expect(container.querySelector("#home-followed-heading")).not.toBeNull();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("The library is taking a moment.");
     await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Retry")!.click());
     expect(mocks.query.refetch).toHaveBeenCalledOnce();
   });
-  it("shows workspace counts as colour-blocked tiles", async () => {
+  it("shows compact workspace overview counts when signed in", async () => {
     mocks.query.data = { ...overview, workspace: { bookmarkCount: 3, reportCount: 2, projectCount: 1, recentSearches: [], latestReports: [], latestProjects: [] } };
     await render();
     const tiles = Array.from(container.querySelectorAll("dl > div")).map((tile) => tile.textContent);
-    expect(tiles).toEqual(["Papers in library12", "Saved papers3", "Reports2", "Projects1"]);
-  });
-  it("lists followed topics with their latest verdict", async () => {
-    mocks.follows = [{ id: "f1", topic: "Graph neural networks", lastVerdict: "rising" }, { id: "f2", topic: "Quantum ML", lastVerdict: null }];
-    await render();
-    const link = container.querySelector<HTMLAnchorElement>('a[href^="/trends/Graph%20neural%20networks"]');
-    expect(link?.textContent).toBe("Graph neural networksRising");
-    expect(container.querySelector('[data-verdict="rising"]')).not.toBeNull();
-    expect(container.textContent).toContain("Not checked yet");
+    expect(tiles).toEqual(["12Papers in library", "3Saved papers", "2Reports", "1Projects"]);
   });
   it("passes selected paper types and opt-in AI reranking, and clears reranking in keyword mode", async () => {
     await render();
@@ -150,11 +141,19 @@ describe("Focused research home", () => {
     await submit();
     expect(container.querySelector("[data-location]")?.textContent).toBe("/literature?q=deep%20learning&mode=keyword&type=article&type=preprint");
   });
-  it("shows a useful featured empty state and preserves research tools", async () => {
+  it("shows a useful featured empty state, interactive reading lens, and preserves research tools", async () => {
     await render();
-    expect(container.querySelector('.home-featured-empty')?.textContent).toContain('Your next read will appear as the library grows.');
-    expect(container.querySelector('.home-featured-empty a')?.getAttribute('href')).toBe('/literature');
-    for (const route of ["/trends", "/papers/review", "/papers/format-check", "/reports", "/communities", "/forum"]) {
+    expect(container.querySelector(".home-featured-empty")?.textContent).toContain("Your next read will appear as the library grows.");
+    expect(container.querySelector(".home-featured-empty a")?.getAttribute("href")).toBe("/literature");
+    expect(container.querySelector("#home-research-bridge")).not.toBeNull();
+    expect(container.querySelector("#home-question-space")).not.toBeNull();
+    const evidenceTab = Array.from(container.querySelectorAll<HTMLButtonElement>('#home-reading [role="group"] button')).find((btn) =>
+      btn.textContent?.includes("Read the evidence"),
+    );
+    expect(evidenceTab).toBeDefined();
+    await act(async () => evidenceTab!.click());
+    expect(container.querySelector("#home-reading-note blockquote")?.textContent).toContain("datasets, methods");
+    for (const route of ["/research-gaps", "/trends", "/papers/review", "/papers/format-check", "/reports", "/communities", "/forum"]) {
       expect(container.querySelector(`a[href="${route}"]`)).not.toBeNull();
     }
   });
@@ -163,7 +162,7 @@ describe("Focused research home", () => {
     expect(container.querySelector(".home-chart-selection")?.textContent).toBe("5papers published in 2026");
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="2025: 7 papers"]')!.click());
     expect(container.querySelector(".home-chart-selection")?.textContent).toBe("7papers published in 2025");
-    expect(container.querySelector('.home-chart-footer a')?.getAttribute("href")).toBe("/literature?yearFrom=2025&yearTo=2025");
+    expect(container.querySelector(".home-chart-footer a")?.getAttribute("href")).toBe("/literature?yearFrom=2025&yearTo=2025");
     await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Citations")!.click());
     expect(container.querySelector(".home-chart-selection")?.textContent).toBe("20citations to papers published in 2025");
   });
