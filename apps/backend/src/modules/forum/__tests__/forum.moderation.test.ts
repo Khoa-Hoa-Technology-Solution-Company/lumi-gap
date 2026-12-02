@@ -87,13 +87,27 @@ describe.sequential("forum report decisions, restrictions and appeals", () => {
     expect(rows.find((row) => row.id === item.id)).toMatchObject({ targetType: "comment", targetId: response.id, postId: post.id, version: 0, target: { excerpt: response.body } });
   });
 
-  it("does not decrement counts twice when two reports concern the same content", async () => {
+  it("closes every report on the content with one decision and decrements counts once", async () => {
     const post = await topic(); const a = await report(post.id); const b = await report(post.id, "OTHER", outsider);
     const before = (await prisma.community.findUniqueOrThrow({ where: { id: community } })).threadCount;
     await moderation.applyAction(a.id, "HIDE_CONTENT", admin, "admin", { expectedVersion: 0, reason: "Confirmed issue" });
     await expect(moderation.applyAction(b.id, "HIDE_CONTENT", admin, "admin", { expectedVersion: 0, reason: "Second report" })).rejects.toMatchObject({ statusCode: 409 });
     expect((await prisma.community.findUniqueOrThrow({ where: { id: community } })).threadCount).toBe(before - 1);
-    expect((await prisma.contentReport.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("open");
+    // The second report is answered by the first decision, so the queue cannot offer an opposite one on it.
+    expect(await prisma.contentReport.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ status: "resolved", reviewedById: admin });
+  });
+
+  it("keeps hidden content hidden on request and refuses to dismiss a report while the content is hidden", async () => {
+    // A copyright report waits for Admin, so the moderator's hide leaves it open for the Admin decision.
+    const post = await topic(); const pending = await report(post.id, "COPYRIGHT_CONCERN"); const answered = await report(post.id, "OTHER", outsider);
+    await forumService.moderatePost(post.id, "THREAD_HIDDEN", "Hidden before review", moderator, "user");
+    expect((await prisma.contentReport.findUniqueOrThrow({ where: { id: answered.id } })).status).toBe("resolved");
+    await expect(moderation.applyAction(pending.id, "DISMISS_REPORT", admin, "admin", { expectedVersion: 0 })).rejects.toMatchObject({ statusCode: 409 });
+    await moderation.applyAction(pending.id, "KEEP_HIDDEN", admin, "admin", { expectedVersion: 0, reason: "Confirmed after review" });
+    expect(await prisma.forumPost.findUniqueOrThrow({ where: { id: post.id } })).toMatchObject({ status: "hidden", visibilityStatus: "HIDDEN" });
+    expect((await prisma.contentReport.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe("resolved");
+    const visible = await topic(); const onVisible = await report(visible.id);
+    await expect(moderation.applyAction(onVisible.id, "KEEP_HIDDEN", admin, "admin", { expectedVersion: 0 })).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it("restores only the response when its appeal is overturned", async () => {
@@ -225,8 +239,10 @@ describe.sequential("forum report decisions, restrictions and appeals", () => {
   });
 
   it("does not restore content deleted by its author or relabel it as moderation removal", async () => {
-    const post = await topic(); const item = await report(post.id);
-    await forumService.moderatePost(post.id, "THREAD_HIDDEN", "Review pending", admin, "admin");
+    // A copyright report waits for Admin, so the moderator's direct hide leaves it open.
+    const post = await topic(); const item = await report(post.id, "COPYRIGHT_CONCERN");
+    await forumService.moderatePost(post.id, "THREAD_HIDDEN", "Review pending", moderator, "user");
+    expect((await prisma.contentReport.findUniqueOrThrow({ where: { id: item.id } })).status).toBe("escalated");
     await forumService.deletePost(post.id, author, "user");
     await expect(moderation.applyAction(item.id, "RESTORE_CONTENT", admin, "admin", { expectedVersion: 0 })).rejects.toMatchObject({ statusCode: 409 });
     await expect(moderation.applyAction(item.id, "REMOVE_CONTENT", admin, "admin", { expectedVersion: 0 })).rejects.toMatchObject({ statusCode: 409 });
@@ -236,10 +252,12 @@ describe.sequential("forum report decisions, restrictions and appeals", () => {
     await expect(moderation.applyAction(responseReport.id, "RESTORE_CONTENT", admin, "admin", { expectedVersion: 0 })).rejects.toMatchObject({ statusCode: 409 });
   });
 
-  it("allows Admin to restore a recorded moderation removal", async () => {
-    const post = await topic(); const removal = await report(post.id); const restore = await report(post.id, "OTHER", outsider);
-    await moderation.applyAction(removal.id, "REMOVE_CONTENT", admin, "admin", { expectedVersion: 0, reason: "Removal decision" });
-    await moderation.applyAction(restore.id, "RESTORE_CONTENT", reviewer, "admin", { expectedVersion: 0, reason: "Removal reconsidered" });
+  it("allows Admin to restore a recorded moderation removal on appeal", async () => {
+    const post = await topic(); const removal = await report(post.id); const other = await report(post.id, "OTHER", outsider);
+    const action = await moderation.applyAction(removal.id, "REMOVE_CONTENT", admin, "admin", { expectedVersion: 0, reason: "Removal decision" });
+    expect((await prisma.contentReport.findUniqueOrThrow({ where: { id: other.id } })).status).toBe("resolved");
+    const appeal = await moderation.submitAppeal(action.id, "The removal missed the context", author);
+    await moderation.reviewAppeal(appeal.id, "OVERTURNED", "Removal reconsidered", reviewer, "admin");
     expect(await prisma.forumPost.findUniqueOrThrow({ where: { id: post.id } })).toMatchObject({ status: "active", visibilityStatus: "ACTIVE" });
   });
 
