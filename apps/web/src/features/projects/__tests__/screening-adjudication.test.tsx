@@ -180,10 +180,16 @@ it("also offers full reading for long unbroken comments and many short lines", a
   expect(container.querySelectorAll("button")).toHaveLength(2);
   for (const article of container.querySelectorAll("article")) expect(article.className).toContain("[overflow-wrap:anywhere]");
 });
-it("limits owners of case-based rounds to reopening a submitted ballot with history", async () => {
+it("allows reopening a case-based ballot only after a matching final inclusion or exclusion decision", async () => {
   const round = { id: "r", paperId: "paper", version: 5, active: true, status: "NEEDS_RESOLUTION", finalizer: { id: "", name: "Chưa chỉ định" }, canManage: true, canFinalize: false, myAssignmentId: null, settings: { reviewMode: "SIMPLE", workflowVersion: 5, requiredReviewers: 2, resolutionPolicy: "ADJUDICATION" }, reviews: [], assignments: [], assigned: 2, completed: 2, discussionReady: true, finalDecision: null, adjudicators: [{ id: "lecturer", name: "Lecturer", mentor: true, proposer: false }] } as unknown as ScreeningRoundView;
   await render(<OwnerActions projectId="p" round={round} people={[]} readOnly={false} />);
-  expect(container.querySelector("summary")?.textContent).toBe("Mở lại phiếu có lưu lịch sử");
+  expect(container.querySelector("summary")).toBeNull();
+  for (const status of ["INCLUDED", "EXCLUDED"] as const) {
+    await render(<OwnerActions projectId="p" round={{ ...round, status, finalDecision: { decision: status } } as ScreeningRoundView} people={[]} readOnly={false} />);
+    expect(container.querySelector("summary")?.textContent).toBe("Mở lại phiếu có lưu lịch sử");
+  }
+  await render(<OwnerActions projectId="p" round={{ ...round, status: "INCLUDED", finalDecision: { decision: "EXCLUDED" } } as ScreeningRoundView} people={[]} readOnly={false} />);
+  expect(container.querySelector("summary")).toBeNull();
   expect(container.textContent).not.toContain("Giao người chốt");
   expect(container.querySelector('[aria-label="Gói phân xử được chia sẻ"]')).toBeNull();
 });

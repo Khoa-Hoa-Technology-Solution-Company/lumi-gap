@@ -316,17 +316,23 @@ describe("Lecturer Workspace UX, Contributions & Mentorship Refinement", () => {
       />,
     );
 
-    const bodyText = document.body.textContent ?? "";
-    expect(bodyText).toContain("Tổng quan nghiên cứu");
-    expect(bodyText).toContain("Thành viên nghiên cứu");
-    expect(bodyText).toContain("Nhu cầu hướng dẫn và kỳ vọng hợp tác");
-    expect(bodyText).toContain("Tài liệu giới thiệu & Quyền truy cập dự kiến");
-    // No broken numbering jumps like "1.", "2.", "4.", "5."
-    expect(bodyText).not.toContain("4. Nhu cầu hướng dẫn");
-    expect(bodyText).not.toContain("5. Tài liệu giới thiệu");
-    // Single consolidated unshared-member message (no duplicate second notice)
-    expect(bodyText).toContain("Nhóm gồm 2 thành viên. Hồ sơ học thuật cá nhân chưa được chia sẻ trong ngữ cảnh tìm cố vấn.");
-    expect(bodyText).not.toContain("2 thành viên khác giữ hồ sơ ở chế độ không chia sẻ");
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
+    expect(document.body.textContent).toContain("Tóm tắt nghiên cứu");
+    expect(document.body.textContent).not.toContain("Tiến độ hiện tại");
+    const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs.map(tab => tab.textContent)).toEqual(["Tổng quan", "Hồ sơ nhóm", "Nhu cầu hướng dẫn", "Tài liệu"]);
+    await act(async () => tabs[1]!.click());
+    expect(document.body.textContent).toContain("0/2 thành viên chia sẻ hồ sơ học thuật");
+    expect(document.body.textContent?.match(/2 thành viên chưa chia sẻ hồ sơ/g)).toHaveLength(1);
+    expect(document.querySelector('[data-testid="team-dossier-member"]')).toBeNull();
+    await act(async () => tabs[2]!.click());
+    expect(document.body.textContent).toContain("Nội dung cần hỗ trợ");
+    expect(document.body.textContent).not.toContain("4. Nhu cầu hướng dẫn");
+    await act(async () => tabs[3]!.click());
+    expect(document.body.textContent).toContain("Tài liệu giới thiệu được chia sẻ");
+    expect(document.body.textContent).toContain("Quyền truy cập sau khi đồng thuận");
+
   });
 
   it("separates historical accepted invitation from ended mentoring relationship and hides Open project when access is revoked", async () => {

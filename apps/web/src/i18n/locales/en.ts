@@ -1,3 +1,4 @@
+import { mentorWorkspaceUpdatesEn } from "./mentor-workspace-updates";
 import { authIdentityEn } from "./auth-identity";
 import { mentorResearchIdentityEn } from "./mentor-research-identity";
 import { workflowConsistencyEn } from "./workflow-consistency";
@@ -64,6 +65,7 @@ import { settingsRedesignEn } from "./settings-redesign";
 
 // Preserve inferred translation keys without serializing every text as a literal type.
 export const en = {
+  ...mentorWorkspaceUpdatesEn,
   ...authIdentityEn,
   ...sourceUpdatesEn,
   ...mentorResearchIdentityEn,

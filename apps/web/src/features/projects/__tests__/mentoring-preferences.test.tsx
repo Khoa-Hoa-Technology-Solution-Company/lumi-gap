@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.resetAllMocks();
   pref = {canEnable: true, acceptingMentorships: true, emailEnabled: false, locale: "en", emailDelivery: {status: "READY", recipient: "mentor@university.edu"}};
   mocks.preferences.mockImplementation(async () => structuredClone(pref));
-  mocks.savePreferences.mockImplementation(async (input: Partial<MentoringPreferences>) => ({...pref, ...input}));
+  mocks.savePreferences.mockImplementation(async (input: Partial<MentoringPreferences>) => { pref = {...pref, ...input}; return structuredClone(pref); });
   client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -31,11 +31,13 @@ it("persists the email opt-in independently of mentoring availability and displa
   const toggle = host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Email for mentorship invitations and decisions"]')!;
   await act(async () => toggle.click());
   expect(mocks.savePreferences).toHaveBeenCalledWith({emailEnabled: true, locale: "en"});
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  await vi.waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
   expect(host.textContent).toContain("New mentorship invitations and decisions will be emailed to mentor@university.edu");
   expect(host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Open to mentoring new teams"]')?.getAttribute("aria-checked")).toBe("true");
   await act(async () => toggle.click());
   expect(mocks.savePreferences).toHaveBeenLastCalledWith({emailEnabled: false, locale: "en"});
+  await vi.waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
+  expect(pref.acceptingMentorships).toBe(true);
 });
 it.each([
   ["TEST_ADDRESS", "cannot receive messages in a real inbox"],
