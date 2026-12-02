@@ -683,6 +683,7 @@ export const forumRefinementVi = {
   "Proposed by": "Đề xuất bởi",
   // TORI-82: report decisions on hidden content and the API reasons the moderation queue shows.
   "Keep hidden and resolve": "Giữ ẩn và xử lý",
+  "Keep content hidden": "Giữ ẩn nội dung",
   "Content kept hidden and report resolved": "Đã giữ ẩn nội dung và xử lý báo cáo",
   "This content is hidden. Restore it if the report was wrong, or keep it hidden.": "Nội dung này đang bị ẩn. Khôi phục nếu báo cáo không đúng, hoặc giữ ẩn.",
   "KEEP_HIDDEN": "Giữ ẩn nội dung",

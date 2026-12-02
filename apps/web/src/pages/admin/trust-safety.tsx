@@ -18,7 +18,7 @@ const control = "w-full rounded-md border bg-background px-3 py-2 text-sm focus-
 const card = "rounded-xl border bg-[hsl(var(--content-bg))] p-5 shadow-glass";
 const actionLabels: Record<ForumQueueAction, string> = {
   DISMISS_REPORT: "Dismiss report", ESCALATE_REPORT: "Escalate to Admin",
-  HIDE_CONTENT: "Hide content", RESTORE_CONTENT: "Restore content", REMOVE_CONTENT: "Remove content",
+  HIDE_CONTENT: "Hide content", RESTORE_CONTENT: "Restore content", KEEP_HIDDEN: "Keep content hidden", REMOVE_CONTENT: "Remove content",
   LOCK_THREAD: "Lock discussion", UNLOCK_THREAD: "Unlock discussion", PIN_THREAD: "Pin discussion",
   UNPIN_THREAD: "Unpin discussion", MOVE_THREAD: "Move discussion",
   RESTRICT_USER: "Restrict author posting", LIFT_RESTRICTION: "Lift author restrictions",
