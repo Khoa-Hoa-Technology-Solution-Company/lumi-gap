@@ -153,8 +153,9 @@ describe.sequential("Contribution Matrix + Supporting Evidence + Member Confirma
 
     expect(ev.category).toBe("EXECUTION_VALIDATION");
     expect(ev.evidenceRefs).toHaveLength(1);
+    // A member sees the linked task by name once its project access is checked.
     expect(ev.evidenceRefDetails).toEqual([
-      { kind: "TASK", id: task.id, available: true, label: null },
+      { kind: "TASK", id: task.id, available: true, label: "Run ablation experiments" },
     ]);
 
     // Soft-delete the underlying task and verify evidence inspection handles unavailable artifact gracefully

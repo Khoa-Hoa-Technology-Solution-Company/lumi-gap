@@ -8,7 +8,8 @@ const { USER_ID, EMAIL, DOMAIN, INSTITUTION } = vi.hoisted(() => ({
 }));
 
 type Row = Record<string, any>;
-const db = vi.hoisted(() => ({ affiliations: [] as Row[], evidence: [] as Row[], profile: null as Row | null }));
+// `mailboxProof`: the user proved the mailbox with a consumed verification link (email-ownership.service).
+const db = vi.hoisted(() => ({ affiliations: [] as Row[], evidence: [] as Row[], profile: null as Row | null, mailboxProof: true }));
 const auditLog = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: auditLog } }));
@@ -28,7 +29,12 @@ vi.mock("../../../infrastructure/database/prisma.js", () => {
     academicProfile: {
       findUnique: async () => db.profile,
       upsert: async ({ create }: Row) => (db.profile = { id: "profile-1", ...create, affiliationStatus: "VERIFIED" }),
+      findMany: async () => (db.profile ? [{ id: db.profile.id, userId: USER_ID }] : []),
     },
+    emailVerificationToken: {
+      findMany: async () => (db.mailboxProof ? [{ userId: USER_ID, email: EMAIL, consumedAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 60_000) }] : []),
+    },
+    academicVerificationEvidence: { findMany: async () => [] },
     affiliation: {
       findFirst: async () => db.affiliations.find(a => a.isPrimary && a.isCurrent) ?? null,
       update: async ({ where, data }: Row) => Object.assign(db.affiliations.find(a => a.id === where.id)!, data),
@@ -57,6 +63,7 @@ describe("affiliationService.verifyFromEmail idempotency", () => {
     db.affiliations = [];
     db.evidence = [];
     db.profile = null;
+    db.mailboxProof = true;
     auditLog.mockClear();
   });
 
@@ -84,6 +91,13 @@ describe("affiliationService.verifyFromEmail idempotency", () => {
     expect(db.affiliations[0]).toMatchObject({ institutionId: "other-institution", isPrimary: true, isCurrent: true, positionStatus: "VERIFIED" });
     expect(db.profile.positionStatus).toBe("VERIFIED");
     expect(db.evidence).toHaveLength(0); expect(auditLog).not.toHaveBeenCalled();
+  });
+  it("refuses to verify an institutional email whose mailbox ownership was never proven", async () => {
+    db.mailboxProof = false;
+    await expect(affiliationService.verifyFromEmail(USER_ID, EMAIL)).rejects.toMatchObject({ statusCode: 400, message: "Verify ownership of the institutional email first" });
+    expect(db.affiliations).toHaveLength(0);
+    expect(db.evidence).toHaveLength(0);
+    expect(auditLog).not.toHaveBeenCalled();
   });
   it("issues a fresh verification when the previous evidence is invalidated", async () => {
     await affiliationService.verifyFromEmail(USER_ID, EMAIL);
