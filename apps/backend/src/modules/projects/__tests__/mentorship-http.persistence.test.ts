@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
 import { Queue } from "bullmq";
-import type { MentorshipAttachment, MentorshipCollection, MentorshipDraft, MentorshipRequest } from "@trend/shared-types";
+import type { MentorshipAttachment, MentorshipCollection, MentorshipDraft, MentorshipRequest, ResearchTeamDossier } from "@trend/shared-types";
 import { createApp } from "../../../app.js";
 import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
 import { disconnectRedis } from "../../../infrastructure/redis.js";
@@ -49,8 +49,13 @@ describe.skipIf(!enabled).sequential("two-way mentorship through authenticated H
   }
   const dossier = { researchSummary: "Our team studies reproducible evaluation methods with documented baselines and seeks guidance on the planned controlled experiment.", sharingConfirmed: true, expectations: { supportAreas: ["RESEARCH_METHODOLOGY"] } };
   async function openDiscovery() {
-    const settings = await request(owner, `/projects/${project}/mentorship-discovery`, "PUT", { discovery: "SEEKING_MENTOR", summary: "Study design for a controlled experiment", researchAreas: ["Software Engineering"], expertise: ["Evaluation"], mentoringNeeds: "Help design the experiment" });
+    const settings = await request(owner, `/projects/${project}/mentorship-discovery`, "PUT", { discovery: "SEEKING_MENTOR", summary: "Study design for a controlled experiment", researchAreas: ["Software Engineering"], expertise: ["Evaluation"], mentoringNeeds: "Help design the experiment", mentorshipProfile: { prospectiveAccess: { preset: "ADVISOR", permissions: ["OVERVIEW_VIEW", "MENTOR_CHAT"], expiresAt: null } } });
     expect(settings.status).toBe(200);
+  }
+  async function proposalInput() {
+    const preview = await request<ResearchTeamDossier>(lecturer, `/projects/academic-support/opportunities/${project}`);
+    expect(preview.status).toBe(200);
+    return { message: "I can discuss the study design and experimental evaluation with your group.", supportAreas: ["RESEARCH_METHODOLOGY"], consentConfirmed: true, expectedDiscoveryVersion: preview.data.discoveryVersion, expectedPolicyHash: preview.data.collaborationTerms.prospectiveAccess!.policyHash, idempotencyKey: crypto.randomUUID() };
   }
   it("protects multipart files and versioned drafts until explicitly shared in an invitation", async () => {
     const base = "/projects/academic-support/content", context = { projectId: project, direction: "PROJECT_TO_LECTURER" };
@@ -89,12 +94,12 @@ describe.skipIf(!enabled).sequential("two-way mentorship through authenticated H
     expect((await request(member, `/projects/${project}/mentorships`, "POST", { mentorUserId: lecturer, message: "Forged invitation by member", dossier })).status).toBe(403);
     const discovery = await request(lecturer, "/projects/academic-support/opportunities?area=Software%20Engineering");
     expect(discovery.status).toBe(200); expect(JSON.stringify(discovery.data)).not.toContain("CONFIDENTIAL");
-    const path = `/projects/${project}/${direction === "PROJECT_TO_LECTURER" ? "mentorships" : "mentorship-offers"}`;
+    const path = `/projects/${project}/${direction === "PROJECT_TO_LECTURER" ? "mentorships" : "mentorship-proposals"}`;
     const sender = direction === "PROJECT_TO_LECTURER" ? owner : lecturer, receiver = direction === "PROJECT_TO_LECTURER" ? lecturer : owner;
-    const input = { message: "Help design research methods", ...(direction === "PROJECT_TO_LECTURER" ? { mentorUserId: lecturer, dossier } : {}) };
+    const input = direction === "PROJECT_TO_LECTURER" ? { message: "Help design research methods", mentorUserId: lecturer, dossier } : await proposalInput();
     const pending = await request<MentorshipRequest>(sender, path, "POST", input);
     expect(pending.status).toBe(201); expect(JSON.stringify(pending.data)).not.toContain("CONFIDENTIAL");
-    expect((await request(sender, path, "POST", input)).status).toBe(409);
+    expect((await request(sender, path, "POST", { ...input, idempotencyKey: crypto.randomUUID() })).status).toBe(409);
     expect((await request(lecturer, `/projects/${project}/academic-support`)).status).toBe(403);
     for (const suffix of ["", "/manuscripts", "/discussions", "/research/papers", "/research/evidence"]) expect([403, 404]).toContain((await request(lecturer, `/projects/${project}${suffix}`)).status);
     const incoming = await request<MentorshipCollection>(receiver, "/projects/academic-support/mine?view=incoming");
@@ -123,7 +128,7 @@ describe.skipIf(!enabled).sequential("two-way mentorship through authenticated H
     const dismissedHistory = await request<{ items: Array<{ id: string; status: string; dismissReason?: string }> }>(member, `/projects/${project}/mentor-suggestions?scope=mine`);
     expect(dismissedHistory.data.items[0]).toMatchObject({ status: "DISMISSED", dismissReason: "Priority shift" });
     await openDiscovery();
-    const offer = await request<MentorshipRequest>(lecturer, `/projects/${project}/mentorship-offers`, "POST", { message: "Offer guidance" });
+    const offer = await request<MentorshipRequest>(lecturer, `/projects/${project}/mentorship-proposals`, "POST", await proposalInput());
     expect((await request(member, `/projects/${project}/mentorships/${offer.data.id}/accept`, "POST", {})).status).toBe(403);
     expect((await request(owner, `/projects/${project}/mentorships/${offer.data.id}/decline`, "POST", { note: "Different expertise needed" })).status).toBe(200);
     expect((await request(owner, `/projects/${project}/mentorships/${offer.data.id}/accept`, "POST", {})).status).toBe(409);

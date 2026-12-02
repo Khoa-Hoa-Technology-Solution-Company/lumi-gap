@@ -15,6 +15,7 @@ import {
   type ProjectRecommendationInput,
   type RecommendationCandidateProfile,
 } from "../mentor-recommendation.engine.js";
+import { LlmUnavailableError, LlmQuotaError } from "../../llm/gemini.client.js";
 import * as llmRun from "../../llm/llm.run.js";
 
 function makeProject(overrides: Partial<Project> = {}): Project {
@@ -670,7 +671,7 @@ describe("Hybrid Mentor Recommendation Engine", () => {
       expect(rejectedFallback.needNotes).toEqual([]);
       expect(spy.mock.calls[0]![0].options?.system).toContain("sinh viên chưa từng nghiên cứu");
       expect(spy.mock.calls[0]![0].options?.system).toContain("đúng needId");
-      expect(spy.mock.calls[0]![0].promptVersion).toBe("mentor-assessment-v3.1-source-grounding");
+      expect(spy.mock.calls[0]![0].promptVersion).toBe("mentor-assessment-v4.1-source-attribution");
     } finally {
       spy.mockRestore();
     }
@@ -864,6 +865,69 @@ describe("inline mentor evidence interpretation", () => {
       expect(request.validate?.(raw)).toEqual(raw);
       expect(() => request.validate?.({ ...raw, evidenceNotes: [{ evidenceId: "invented", note: "invented explanation", uncertainty: "Not grounded" }] })).toThrow();
     } finally { spy.mockRestore(); }
+  });
+
+  it("validates the paid profile, exact recipient, project, draft length and private-context boundary", async () => {
+    const scored = score();
+    const paidContext = { ...context, mentor: { name: "Dr Synthetic Mentor", supportTypes: [], conditions: [] }, researchContext: "Internal confidential recruitment disagreement remains unresolved among project members" };
+    const text = "Dear Dr Synthetic Mentor, our team is exploring Evidence-grounded scientific synthesis. We would like to discuss the scope of possible guidance at the discovery stage. Your declared interests may provide context for discussing source traceability. We would appreciate your feedback on the questions we should clarify before choosing a method. We are still preparing our research direction and would like to confirm which tasks you might be willing to discuss. Could you let us know what materials we should bring to an introductory conversation? This is a request to discuss potential support, without assuming agreement or availability. We can revise the scope after hearing your view. Thank you for considering a conversation with our student research team about these open questions.";
+    const valid = { ...rawFor(scored), needNotes: rawFor(scored).needNotes.map(note => ({ ...note, supportRequest: "Discuss a source traceability table and the unresolved questions." })), provisionalScope: "Discuss source traceability, subject to scope confirmation.", summary: "Related sources inform a discussion; scope needs confirmation.", discussionQuestions: ["What source table should the group prepare?", "Which task could we discuss with you?"], researchProfile: [{ text: "The linked publication concerns scientific synthesis; mentoring scope is unconfirmed.", evidenceIds: ["ev-pub-paper-a"] }], invitationDraft: { text, requiresUserReview: true } };
+    const validate = (value: unknown) => validateMentorAiExplanation(value, scored, { projectContext: paidContext });
+    expect(validate(valid)?.invitationDraft?.text).toBe(text);
+    expect(validate({ ...valid, invitationDraft: { ...valid.invitationDraft, text: "Dear mentor, please support us." } })).toBeNull();
+    expect(validate({ ...valid, invitationDraft: { ...valid.invitationDraft, text: text.replace("Dr Synthetic Mentor", "Dr Other Lecturer") } })).toBeNull();
+    expect(validate({ ...valid, invitationDraft: { ...valid.invitationDraft, text: text.replace(paidContext.title, "Another project") } })).toBeNull();
+    expect(validate({ ...valid, researchProfile: [{ ...valid.researchProfile[0], evidenceIds: ["invented-publication"] }] })).toBeNull();
+    expect(validate({ ...valid, invitationDraft: { ...valid.invitationDraft, text: text.replace("source traceability", "Internal confidential recruitment disagreement remains unresolved") } })).toBeNull();
+    const provider = vi.spyOn(llmRun, "cachedGenerateJSON").mockResolvedValue(valid);
+    try {
+      for (const generationKey of ["generation-a", "generation-b"]) {
+        expect((await generateValidatedMentorExplanation(scored, { actorId: "u1", aiPolicyAllowed: true, projectContext: paidContext, generationKey })).source).toBe("AI_VALIDATED");
+      }
+      expect(provider.mock.calls.map(call => call[0].keyParts.generationKey)).toEqual(["generation-a", "generation-b"]);
+      expect(provider.mock.calls[0]![0].options?.system).toContain("internal assessment context");
+      expect(() => provider.mock.calls[0]![0].validate?.(rawFor(scored))).toThrow("Incomplete paid assessment");
+    } finally { provider.mockRestore(); }
+  });
+
+  it.each([
+    "Mô tả ngắn ý tưởng của bạn. Chưa cần xác định khoảng trống hoặc phương pháp nghiên cứu.",
+    "Briefly describe your idea. You do not need to identify a research gap or methodology yet.",
+  ])("excludes legacy form instructions from AI and invitation context: %s", async instruction => {
+    const scored = score(), provider = vi.spyOn(llmRun, "cachedGenerateJSON").mockResolvedValue(rawFor(scored));
+    try {
+      await generateValidatedMentorExplanation(scored, { actorId: "u1", aiPolicyAllowed: true, projectContext: { ...context, researchContext: instruction, problem: instruction, methodology: instruction, scope: instruction, objectives: [instruction], researchQuestions: [instruction] } });
+      const request = provider.mock.calls[0]![0];
+      expect(request.prompt).not.toContain(instruction);
+      expect(request.prompt).toContain(context.title);
+    } finally { provider.mockRestore(); }
+  });
+
+  it.each([
+    new LlmUnavailableError("configured-model", 504),
+    new LlmQuotaError("Configured provider quota exhausted"),
+  ])("preserves actionable provider failures for paid assessment without masking them as invalid output", async error => {
+    const provider = vi.spyOn(llmRun, "cachedGenerateJSON").mockRejectedValue(error);
+    try {
+      await expect(generateValidatedMentorExplanation(score(), { actorId: "u1", aiPolicyAllowed: true, projectContext: context, generationKey: "attempt" })).rejects.toBe(error);
+      expect((await generateValidatedMentorExplanation(score(), { actorId: "u1", aiPolicyAllowed: true, projectContext: context })).source).toBe("DETERMINISTIC_TEMPLATE");
+    } finally { provider.mockRestore(); }
+  });
+
+  it("accepts a Vietnamese self-declaration caveat without treating its metadata as an expertise claim", () => {
+    const scored = score(), raw = { ...rawFor(scored), researchProfile: [{ text: "Chuyên môn khai báo là thông tin tự xác nhận, chưa chứng minh kinh nghiệm hướng dẫn cho nhóm.", evidenceIds: [scored.evidenceItems.find(item => item.source === "PROFILE_DECLARATION")!.id] }] };
+    expect(validateMentorAiExplanation(raw, scored)?.validated).toBe(true);
+    raw.researchProfile[0]!.text += " Chuyên môn khai báo về Bayesian Inference.";
+    expect(validateMentorAiExplanation(raw, scored)).toBeNull();
+  });
+  it("does not turn a declared preference into lecturer-confirmed support", () => {
+    const scored = score();
+    const item = scored.evidenceItems.find(source => source.source === "PROFILE_DECLARATION")!;
+    item.source = "MENTORING_PREFERENCE";
+    const raw = { ...rawFor(scored), researchProfile: [{ text: "Giảng viên xác nhận phạm vi hỗ trợ bao gồm định hướng đề tài nghiên cứu.", evidenceIds: [item.id] }] };
+    expect(validateMentorAiExplanation(raw, scored)).toBeNull();
+    raw.researchProfile[0]!.text = "Giảng viên tự khai phạm vi hỗ trợ định hướng đề tài, chưa phải xác nhận cho nhóm.";
+    expect(validateMentorAiExplanation(raw, scored)?.validated).toBe(true);
   });
 
 });

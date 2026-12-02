@@ -138,18 +138,19 @@ export function ProjectGapDiscovery({
     }
   }, [running, analyze.isPending, latest?.status, latest?.gapIds?.length, latest?.errorMessage, t]);
 
+  const latestId = latest?.id, latestStatus = latest?.status;
   useEffect(() => {
     if (
-      !latest ||
-      (latest.status !== "ready" && latest.status !== "failed") ||
-      lastFinished.current === latest.id
+      !latestId ||
+      (latestStatus !== "ready" && latestStatus !== "failed") ||
+      lastFinished.current === latestId
     )
       return;
-    lastFinished.current = latest.id;
+    lastFinished.current = latestId;
     void client.invalidateQueries({ queryKey: ["gaps"] });
     void client.invalidateQueries({ queryKey: ["project-research"] });
     void client.invalidateQueries({ queryKey: ["credits"] });
-  }, [latest?.id, latest?.status, client, projectId]);
+  }, [latestId, latestStatus, client, projectId]);
 
   async function start() {
     if (running || analyze.isPending) return;
@@ -789,7 +790,6 @@ export function ProjectGapDiscovery({
 
 /** The [n] numbering is shared with the stored synthesis and never changes on sorting. */
 export function DiscoveryResults({
-  projectId,
   result,
 }: {
   projectId: string;
@@ -828,7 +828,7 @@ export function DiscoveryResults({
           <div className="gap-discovery-extraction">
             <Link
               className="research-source-link"
-              to={`/projects/${projectId}?tab=papers&source=${paper.id}`}
+              to={`/papers/${encodeURIComponent(paper.id)}`}
             >
               {t("Open source paper")}
             </Link>

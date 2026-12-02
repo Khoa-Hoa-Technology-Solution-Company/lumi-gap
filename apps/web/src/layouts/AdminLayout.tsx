@@ -47,6 +47,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { isAdminSystemRole } from "@trend/shared-types";
+import { sidebarLinkClass } from "@/components/layout/app-shell/sidebar";
 import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-eligibility";
 
 interface NavItem {
@@ -104,7 +105,7 @@ export function AdminLayout() {
           labelEn: "Academic Verification",
           icon: BadgeCheck,
           badge: pendingVerificationsCount > 0 ? pendingVerificationsCount : undefined,
-          badgeColor: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
+          badgeColor: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
         },
       ],
     },
@@ -119,7 +120,7 @@ export function AdminLayout() {
           labelEn: "OpenAlex Sync",
           icon: RefreshCw,
           badge: isSyncRunning ? (isVi ? "Đang chạy" : "Running") : undefined,
-          badgeColor: "bg-blue-500/20 text-blue-300 border border-blue-500/30",
+          badgeColor: "bg-primary-soft text-primary",
         },
         { to: "/admin/pipeline", labelVi: "Ingestion Pipeline", labelEn: "Ingestion Pipeline", icon: Activity },
         { to: "/admin/corpus-validation", labelVi: "Kiểm định Corpus", labelEn: "Corpus Validation", icon: CheckCircle },
@@ -146,7 +147,7 @@ export function AdminLayout() {
           labelEn: "Trust & Safety",
           icon: ShieldCheck,
           badge: openReportsCount > 0 ? openReportsCount : undefined,
-          badgeColor: "bg-rose-500/20 text-rose-300 border border-rose-500/30",
+          badgeColor: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
         },
       ],
     },
@@ -169,7 +170,7 @@ export function AdminLayout() {
           labelEn: "Workers & Fleet",
           icon: Server,
           badge: unhealthyWorkersCount > 0 ? unhealthyWorkersCount : undefined,
-          badgeColor: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
+          badgeColor: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
         },
         { to: "/admin/api-keys", labelVi: "API Keys", labelEn: "API Keys", icon: KeyRound },
         { to: "/admin/settings", labelVi: "Cài đặt nền tảng", labelEn: "Platform Settings", icon: Settings },
@@ -180,11 +181,11 @@ export function AdminLayout() {
   if (authData?.user && authData.user.role !== "admin" && !isAdminSystemRole(authData.user.systemRole)) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-transparent p-4">
-        <div className="max-w-md w-full space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-8 text-center shadow-lg dark:border-white/10">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500 ring-8 ring-rose-500/5">
+        <div className="w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-8 text-center shadow-[0_1px_2px_rgb(15_23_32/0.04)]">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-rose-500/10 text-rose-500">
             <ShieldAlert className="h-8 w-8" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.025em] text-foreground">
             {isVi ? "Quyền quản trị bị hạn chế" : "Admin Access Restricted"}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -195,7 +196,7 @@ export function AdminLayout() {
           <div className="pt-2 flex flex-col gap-2">
             <Link
               to="/home"
-              className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+              className="inline-flex items-center justify-center rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
               {isVi ? "Quay lại Trang chủ" : "Back to Home"}
             </Link>
@@ -284,7 +285,7 @@ export function AdminLayout() {
       {/* Mobile Backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/25 md:hidden"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -293,12 +294,12 @@ export function AdminLayout() {
       {/* Fixed Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(18rem,calc(100vw-2rem))] shrink-0 select-none flex-col overflow-hidden border-r border-white/10 bg-slate-900/90 pb-[env(safe-area-inset-bottom)] text-slate-300 shadow-float backdrop-blur-2xl transition-transform duration-slow ease-spring md:static md:m-3 md:h-[calc(100%-1.5rem)] md:w-64 md:translate-x-0 md:z-20 md:rounded-3xl md:border",
+          "fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(18rem,calc(100vw-2rem))] shrink-0 select-none flex-col overflow-hidden border-r border-border bg-background pb-[env(safe-area-inset-bottom)] text-foreground-2 shadow-float transition-transform duration-base ease-out-soft md:static md:w-60 md:translate-x-0 md:z-20 md:bg-[hsl(var(--page)/0.72)] md:shadow-none md:backdrop-blur-md",
           mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
         )}
       >
         {/* Brand Header */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-700/60 px-3">
+        <div className="flex h-[var(--app-header-height)] shrink-0 items-center justify-between px-3">
           <Link
             to="/home"
             onClick={() => setMobileOpen(false)}
@@ -306,13 +307,13 @@ export function AdminLayout() {
             title={isVi ? "Về trang chủ LumiGap" : "Back to LumiGap Home"}
             aria-label={isVi ? "LumiGap Admin — Về trang chủ" : "LumiGap Admin — Back to Home"}
           >
-            <div className="flex items-center justify-between w-full rounded-xl bg-white px-2.5 py-1.5 shadow-sm transition-all group-hover:bg-slate-50">
+            <div className="flex w-full items-center justify-between gap-2 rounded-md px-1.5 py-1">
               <img
                 src={logoImage}
                 alt="LumiGap Admin"
-                className="h-7 w-auto max-w-[130px] object-contain"
+                className="h-7 w-auto max-w-[130px] object-contain dark:brightness-[1.15]"
               />
-              <span className="rounded-md bg-blue-600 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs shrink-0">
+              <span className="shrink-0 rounded-pill bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
                 Admin
               </span>
             </div>
@@ -320,7 +321,7 @@ export function AdminLayout() {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white md:hidden"
+            className="ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-3 hover:text-foreground md:hidden"
             aria-label={t("Close navigation")}
           >
             <X className="h-5 w-5" />
@@ -330,11 +331,11 @@ export function AdminLayout() {
         {/* Admin Navigation Categories */}
         <nav
           aria-label={isVi ? "Điều hướng quản trị" : "Admin navigation"}
-          className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
+          className="flex-1 space-y-1 overflow-y-auto px-3 pb-4"
         >
           {NAVIGATION.map((section) => (
             <div key={section.titleEn} className="space-y-1">
-              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <p className="px-2.5 pb-1 pt-3 text-[11px] font-medium text-muted-foreground">
                 {isVi ? section.titleVi : section.titleEn}
               </p>
               <div className="mt-1 space-y-0.5">
@@ -344,21 +345,14 @@ export function AdminLayout() {
                     to={to}
                     end={end}
                     onClick={() => setMobileOpen(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        "group flex min-h-9 items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-[background-color,color,transform] duration-base ease-spring active:scale-[0.98]",
-                        isActive
-                          ? "bg-white/[0.12] text-white shadow-[0_4px_14px_-6px_rgb(0_0_0/0.5),inset_0_1px_0_rgb(255_255_255/0.14)] ring-1 ring-white/10"
-                          : "text-slate-300 hover:bg-white/[0.06] hover:text-white",
-                      )
-                    }
+                    className={({ isActive }) => cn(sidebarLinkClass(isActive), "justify-between [&.active_svg]:text-primary")}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="h-4 w-4 shrink-0 transition-colors group-hover:text-blue-400" aria-hidden="true" />
+                      <Icon className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover/nav:text-foreground" strokeWidth={1.9} aria-hidden="true" />
                       <span className="truncate">{isVi ? labelVi : labelEn}</span>
                     </div>
                     {badge !== undefined && (
-                      <span className={cn("ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold leading-none tabular-nums", badgeColor || "bg-blue-600 text-white")}>
+                      <span className={cn("ml-2 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium leading-none", badgeColor || "bg-primary text-primary-foreground")}>
                         {badge}
                       </span>
                     )}
@@ -369,14 +363,14 @@ export function AdminLayout() {
           ))}
 
           {/* Clearly Separated User-Facing Workspace Links (Not Admin Modules) */}
-          <div className="border-t border-slate-700/60 pt-4 space-y-1">
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="mt-3 space-y-1 border-t border-border pt-3">
+            <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground">
               {isVi ? "Không gian người dùng (ngoài quản trị)" : "User Workspaces (Non-Admin)"}
             </p>
             <div className="mt-1 space-y-0.5">
               <Link
                 to="/projects"
-                className="flex min-h-9 items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-slate-400 hover:bg-white/[0.06] hover:text-white"
+                className="flex min-h-9 items-center justify-between rounded-md px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-card hover:text-foreground"
               >
                 <span className="flex items-center gap-2.5 truncate">
                   <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -387,7 +381,7 @@ export function AdminLayout() {
               {isLecturerWorkspaceEligible(authData?.user) ? (
                 <Link
                   to="/mentor-workspace"
-                  className="flex min-h-9 items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-400 hover:bg-[#333A48]/40 hover:text-white"
+                  className="flex min-h-9 items-center justify-between rounded-md px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-card hover:text-foreground"
                 >
                   <span className="flex items-center gap-2.5 truncate">
                     <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -401,24 +395,24 @@ export function AdminLayout() {
         </nav>
 
         {/* Sidebar Footer User Identity */}
-        <div className="border-t border-slate-700/60 p-3 shrink-0 bg-[#1C2434] space-y-2">
-          <div className="mb-1 flex min-h-11 items-center justify-between rounded-lg border border-slate-700/70 bg-slate-800/60 px-2.5 min-[420px]:hidden md:hidden">
-            <span className="text-xs font-semibold text-slate-300">{isVi ? "Ngôn ngữ" : "Language"}</span>
+        <div className="shrink-0 space-y-2 border-t border-border p-3">
+          <div className="mb-1 flex min-h-11 items-center justify-between rounded-lg bg-surface-3 px-2.5 min-[420px]:hidden md:hidden">
+            <span className="text-xs font-medium text-muted-foreground">{isVi ? "Ngôn ngữ" : "Language"}</span>
             <LanguageSwitcher />
           </div>
-          <div className="flex items-center gap-3 rounded-xl bg-slate-800/60 p-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/20 text-blue-300 font-bold text-xs ring-1 ring-blue-500/30 shrink-0">
+          <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card/80 p-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
               {userInitial}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-white">{userDisplayName}</p>
-              {userEmail ? <p className="truncate text-[10px] text-slate-400">{userEmail}</p> : null}
+              <p className="truncate text-[13px] font-medium text-foreground">{userDisplayName}</p>
+              {userEmail ? <p className="truncate text-[11px] text-muted-foreground">{userEmail}</p> : null}
             </div>
             <Link
               to="/home"
               title={isVi ? "Về nền tảng chính" : "Return to Main Platform"}
               aria-label={isVi ? "Về nền tảng chính" : "Return to Main Platform"}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-700 hover:text-white shrink-0"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-surface-3 hover:text-foreground"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
@@ -427,7 +421,7 @@ export function AdminLayout() {
             type="button"
             onClick={() => logout.mutate()}
             disabled={logout.isPending}
-            className="flex w-full min-h-9 items-center justify-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive/15 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full min-h-9 items-center justify-center gap-2 rounded-md border border-destructive/25 bg-destructive/[0.06] px-3 py-2 text-xs font-medium text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive/15 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-60"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{logout.isPending ? (isVi ? "Đang đăng xuất…" : "Logging out…") : (isVi ? "Đăng xuất" : "Log Out")}</span>
@@ -437,30 +431,30 @@ export function AdminLayout() {
 
       {/* Main Content Area */}
       <div className="flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto">
-        <header className="glass-strong sticky top-3 z-30 mx-3 mt-3 flex h-14 min-w-0 shrink-0 items-center justify-between gap-2 rounded-pill px-3 sm:px-4 md:mx-6 md:px-5">
+        <header className="lumi-app-header lumi-app-header--scrolled sticky top-0 z-30 flex h-[var(--app-header-height)] min-w-0 shrink-0 items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/[0.06] md:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-3 md:hidden"
               aria-label={t("Open navigation")}
               aria-expanded={mobileOpen}
             >
               <Menu className="h-5 w-5" />
             </button>
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-              <Link to="/admin" className="hidden hover:text-slate-900 sm:inline dark:hover:text-white">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
+              <Link to="/admin" className="hidden hover:text-foreground sm:inline">
                 Admin
               </Link>
               {breadcrumbs.map((crumb, idx) => (
                 <span key={`${crumb.label}-${idx}`} className="flex min-w-0 items-center gap-1.5">
                   <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 sm:block" aria-hidden="true" />
                   {crumb.to ? (
-                    <Link to={crumb.to} className="truncate hover:text-slate-900 dark:hover:text-white">
+                    <Link to={crumb.to} className="truncate hover:text-foreground">
                       {crumb.label}
                     </Link>
                   ) : (
-                    <span className="truncate font-bold text-slate-900 dark:text-white">{crumb.label}</span>
+                    <span className="truncate font-medium text-foreground">{crumb.label}</span>
                   )}
                 </span>
               ))}
@@ -472,7 +466,7 @@ export function AdminLayout() {
               to="/admin/workers"
               title={healthUi.title}
               className={cn(
-                "hidden lg:inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold transition-opacity hover:opacity-90",
+                "hidden lg:inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition-opacity hover:opacity-90",
                 healthUi.tone,
               )}
             >
@@ -485,7 +479,7 @@ export function AdminLayout() {
 
             <Link
               to="/home"
-              className="hidden lg:inline-flex items-center gap-1.5 rounded-pill bg-foreground/[0.06] px-3 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:bg-foreground/[0.1] hover:text-foreground dark:bg-white/[0.08]"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground-2 transition-colors hover:border-border-strong hover:text-foreground"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{isVi ? "Trang chính" : "Main Site"}</span>
@@ -496,16 +490,16 @@ export function AdminLayout() {
                 <button
                   type="button"
                   aria-label={isVi ? "Tài khoản quản trị" : "Admin account menu"}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs ring-1 ring-slate-200 dark:ring-slate-700 hover:ring-ring transition-all"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary ring-1 ring-border transition-shadow hover:ring-ring"
                 >
                   {userInitial}
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56 p-1.5">
                 <DropdownMenuLabel className="font-normal px-2 py-1.5">
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">{userDisplayName}</p>
-                  {userEmail ? <p className="text-[11px] text-slate-400">{userEmail}</p> : null}
-                  <span className="inline-block mt-1 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 text-[9px] font-bold uppercase">
+                  <p className="text-xs font-medium text-foreground">{userDisplayName}</p>
+                  {userEmail ? <p className="text-[11px] text-muted-foreground">{userEmail}</p> : null}
+                  <span className="mt-1 inline-block rounded-pill bg-primary-soft px-2 py-0.5 text-[10px] font-medium text-primary">
                     {isVi ? "Quản trị viên" : "Administrator"}
                   </span>
                 </DropdownMenuLabel>
@@ -531,7 +525,7 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-5 sm:px-7 sm:py-7">
           <Suspense fallback={<RouteAwarePageSkeleton variant="table" />}>
             <Outlet />
           </Suspense>

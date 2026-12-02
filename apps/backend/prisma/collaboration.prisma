@@ -470,6 +470,7 @@ model ForumPost {
   moderationVersion   Int       @default(0) @map("moderation_version")
   acceptedCommentId   String?   @map("accepted_comment_id") @db.Uuid
   score               Int       @default(0)
+  /// LIKE reactions from members other than the author; ranks the Popular feed (forum.service `react`).
   voteScore           Int       @default(0) @map("vote_score")
   commentCount        Int       @default(0) @map("comment_count")
   viewCount           Int       @default(0) @map("view_count")
@@ -527,6 +528,7 @@ model ForumComment {
   isLocked          Boolean   @default(false) @map("is_locked")
   moderationVersion Int       @default(0) @map("moderation_version")
   score             Int       @default(0)
+  /// LIKE reactions from members other than the author (forum.service `react`).
   voteScore         Int       @default(0) @map("vote_score")
   editedAt          DateTime? @map("edited_at") @db.Timestamptz(6)
   autoHideExemptAt  DateTime? @map("auto_hide_exempt_at") @db.Timestamptz(6)

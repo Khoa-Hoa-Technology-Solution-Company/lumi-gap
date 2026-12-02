@@ -390,18 +390,20 @@ function TaskCard({ task, index, readOnly, onSelect, onMove }: { task: Workspace
     <div className="task-card-top">
       {isDone ? (
         <span className="task-done-badge">
-          <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
+          <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
           <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">{t("Completed")}</span>
         </span>
       ) : (
         <TaskPriority priority={task.priority ?? "MEDIUM"} />
       )}
-      <button ref={handleRef} type="button" disabled={readOnly} className="task-drag-handle" aria-label={t("Move task: {{title}}", { title: task.title })}><GripVertical size={16} /></button>
+      <span className="task-card-top-actions">
+        {!readOnly && <select className="task-card-status" aria-label={t("Status for {{title}}", { title: task.title })} value={task.status} onChange={e => onMove(task, e.target.value as WorkspaceTaskStatus)}>{taskStatuses.map(value => <option key={value} value={value}>{t(taskLabels[value])}</option>)}</select>}
+        <button ref={handleRef} type="button" disabled={readOnly} className="task-drag-handle" aria-label={t("Move task: {{title}}", { title: task.title })}><GripVertical size={14} /></button>
+      </span>
     </div>
-    <button type="button" className="task-card-title" onClick={() => onSelect(task.id)}>{task.title}</button>
-    {task.status === "BLOCKED" && <p className="task-blocked-reason"><AlertCircle size={13} />{task.blockedReason}</p>}
-    {(subtaskCount > 0 || task.link || task.parentTaskId || task.mentorOrigin) && <div className="task-card-context">{task.mentorOrigin && <span className="text-primary font-medium" title={`${t("mentorGuidance.mentorProposedBadge")} · ${task.mentorOrigin.mentorName}`}><GraduationCap size={13} />{t("mentorGuidance.mentorProposedBadge")}</span>}{subtaskCount > 0 && <span title={t("Subtasks")}><CheckCheck size={13} />{done}/{subtaskCount}</span>}{task.parentTaskId && <span>{t("Subtask")}</span>}{task.link && !task.mentorOrigin && <span title={t("Linked research artifact")}><Link2 size={13} />{t("Research link")}</span>}</div>}
+    <button type="button" className="task-card-title" title={task.title} onClick={() => onSelect(task.id)}>{task.title}</button>
+    {task.status === "BLOCKED" && <p className="task-blocked-reason" title={task.blockedReason}><AlertCircle size={12} />{task.blockedReason}</p>}
+    {(subtaskCount > 0 || task.link || task.parentTaskId || task.mentorOrigin) && <div className="task-card-context">{task.mentorOrigin && <span className="text-primary font-medium" title={`${t("mentorGuidance.mentorProposedBadge")} · ${task.mentorOrigin.mentorName}`}><GraduationCap size={12} />{t("mentorGuidance.mentorProposedBadge")}</span>}{subtaskCount > 0 && <span title={t("Subtasks")}><CheckCheck size={12} />{done}/{subtaskCount}</span>}{task.parentTaskId && <span>{t("Subtask")}</span>}{task.link && !task.mentorOrigin && <span title={t("Linked research artifact")}><Link2 size={12} />{t("Research link")}</span>}</div>}
     <div className="task-card-footer"><TaskDueDate task={task} /><Person task={task} /></div>
-    {!readOnly && <select className="task-card-status" aria-label={t("Status for {{title}}", { title: task.title })} value={task.status} onChange={e => onMove(task, e.target.value as WorkspaceTaskStatus)}>{taskStatuses.map(value => <option key={value} value={value}>{t(taskLabels[value])}</option>)}</select>}
   </article>;
 }

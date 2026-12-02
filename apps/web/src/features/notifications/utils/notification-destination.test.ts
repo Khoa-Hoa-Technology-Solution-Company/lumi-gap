@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { getNotificationDestination } from "./notification-destination";
 
+it("opens private invitation messages at the exact request's conversation tab", () => {
+  expect(getNotificationDestination({ type: "MENTORSHIP_INFO_REQUESTED", targetKind: "project", targetId: "project/one", mentorshipRequestId: "request/one" }, false)).toBe("/academic-support?view=incoming&invitationProjectId=project%2Fone&requestId=request%2Fone&invitationTab=conversation");
+});
+
 it("opens the exact guidance thread and mentor across both role interfaces", () => {
   const href = getNotificationDestination({ type: "MENTOR_GUIDANCE_UPDATED", targetKind: "project", targetId: "project/a", mentorAccessId: "access/b", mentorFeedbackId: "feedback/c" }, false)!;
   const url = new URL(href, "http://localhost");

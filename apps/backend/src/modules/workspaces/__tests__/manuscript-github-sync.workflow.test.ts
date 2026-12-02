@@ -8,7 +8,6 @@ import { manuscriptSync } from "../manuscript-sync.js";
 import { sourceDocument, sourceText, sourceState, hashBytes } from "../manuscript-source.js";
 import { githubService } from "../../github/github.service.js";
 import { manuscriptEvents } from "../manuscript-events.js";
-import { AppError } from "../../../common/exceptions/app-error.js";
 import { sealGithubToken } from "../../github/github.crypto.js";
 
 function gitHash(content: string) {

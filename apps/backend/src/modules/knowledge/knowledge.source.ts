@@ -88,6 +88,18 @@ export async function readStoredPdf(uri: string): Promise<Buffer> {
   return downloadPublicPdf(url);
 }
 
+/** Marks an index built from the abstract by the fast backlog mode, though the paper links an open-access PDF. */
+export const FAST_BACKLOG_ABSTRACT_WARNING = "Indexed from the abstract only (fast backlog mode); run the analysis again to include the open-access PDF.";
+
+/**
+ * True when a ready index skipped the paper's open-access PDF only because of the fast backlog mode, so an explicit
+ * user action (project gap discovery) should read the full text once. The new index is shared by every project and
+ * user. A PDF that failed to download leaves a different warning, so a broken link is not retried on every run.
+ */
+export function isFastBacklogAbstractIndex(document: { sourceKind: string; warnings: string[] } | null | undefined): boolean {
+  return document?.sourceKind === "abstract" && document.warnings.includes(FAST_BACKLOG_ABSTRACT_WARNING);
+}
+
 export async function loadPaperSource(
   paper: { pdfPath: string | null; openAccessUrl: string | null; abstractText: string | null },
   options: { abstractOnly?: boolean } = {},
@@ -98,7 +110,7 @@ export async function loadPaperSource(
   const warnings: string[] = [];
   // Fast backlog mode: skip the open-access download when there is an abstract to index.
   if (options.abstractOnly && paper.abstractText?.trim()) {
-    if (paper.openAccessUrl) warnings.push("Indexed from the abstract only (fast backlog mode); run the analysis again to include the open-access PDF.");
+    if (paper.openAccessUrl) warnings.push(FAST_BACKLOG_ABSTRACT_WARNING);
   } else if (paper.openAccessUrl) {
     try { return { ...await extractPdfPages(await downloadPublicPdf(paper.openAccessUrl)), sourceKind: "open_access_pdf" }; }
     catch { warnings.push("Open-access PDF could not be indexed; analysis covers only the abstract. Upload a text PDF to index full text."); }

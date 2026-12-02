@@ -99,7 +99,12 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   Future<void> _newDiscussion(Community c) async {
     final created = await context.push<ForumPost>(Uri(
       path: '/forum/new',
-      queryParameters: {'communityId': c.id, 'communityName': c.name},
+      queryParameters: {
+        'communityId': c.id,
+        'communityName': c.name,
+        // Posting makes a non-member a member (backend joinInTx).
+        if (!c.isMember) 'joins': '1',
+      },
     ).toString());
     if (created == null || !mounted) return;
     // Posting joins the community (backend), so its state changed too.

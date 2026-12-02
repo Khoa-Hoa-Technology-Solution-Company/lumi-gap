@@ -18,15 +18,15 @@ export function TrendContextCard({ topic, topicId, yearFrom, yearTo }: { topic: 
   const from = yearFrom ?? years[0]?.year, to = yearTo ?? years.at(-1)?.year;
 
   return (
-    <aside className="mb-6 flex flex-col gap-2 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between shadow-glass" aria-label={t("Trend context")}>
+    <aside className="mb-6 flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between " aria-label={t("Trend context")}>
       <div className="flex flex-wrap items-center gap-2">
-        <TrendingUp className="h-4 w-4 text-blue-600" aria-hidden="true" />
+        <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
         <span className="font-semibold text-foreground">{t("Trend context")}:</span>
         <span className="text-foreground">{topic}</span>
         <TrendVerdictBadge classification={classification} size="sm" />
         {from && to && <span className="text-xs text-muted-foreground">{from}–{to}</span>}
       </div>
-      <Link to={getTopicTrendTarget(topic, topicId ?? data.taxonomy?.openalexTopicId, { yearFrom, yearTo })} className="text-xs font-bold text-blue-600 hover:underline">{t("Open trend")}</Link>
+      <Link to={getTopicTrendTarget(topic, topicId ?? data.taxonomy?.openalexTopicId, { yearFrom, yearTo })} className="text-xs font-medium text-primary hover:underline">{t("Open trend")}</Link>
     </aside>
   );
 }

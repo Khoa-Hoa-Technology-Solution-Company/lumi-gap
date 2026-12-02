@@ -264,7 +264,7 @@ describe("MentorshipHistorySection & redesigned historical MentorshipInvitationV
 
     // Strictly TWO top-level tabs: Tổng quan & Lịch sử
     const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(tabs.map(tab => tab.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Tổng quan", "Lịch sử (3)"]);
+    expect(tabs.map(tab => tab.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Tổng quan", "Hồ sơ nhóm", "Trao đổi", "Lịch sử (3)"]);
 
     // Unified access disclosure expands effective permissions
     const scopeToggle = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(b =>
@@ -289,7 +289,7 @@ describe("MentorshipHistorySection & redesigned historical MentorshipInvitationV
     await act(async () => viewOriginalBtn.click());
     await tick();
 
-    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(tabs[tabs.length - 1]!.getAttribute("aria-selected")).toBe("true");
     expect(dialog.textContent).toContain("Vai trò hướng dẫn thay đổi");
     expect(dialog.textContent).toContain("Cố vấn chính → Cố vấn phụ");
     const agreementPanel = dialog.querySelector('[data-testid="dossier-original-agreement"]')!;
@@ -299,7 +299,7 @@ describe("MentorshipHistorySection & redesigned historical MentorshipInvitationV
     expect(agreementPanel.textContent).toContain("Ghi chú bản ghi cũ");
   });
 
-  it("renders structured support scope, ended relationship status without workspace CTA, and read-only archived clarifications inside History tab (strictly 2 tabs)", async () => {
+  it("renders structured support scope, ended relationship status without workspace CTA, and read-only archived clarifications inside History tab with a separate conversation tab", async () => {
     const structuredEnded: MentorshipRequest = {
       ...structuredClone(baseAcceptedDemo),
       legacyPreview: false,
@@ -374,8 +374,8 @@ describe("MentorshipHistorySection & redesigned historical MentorshipInvitationV
 
     // Strictly 2 tabs (no 3rd Communication tab!)
     const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(tabs).toHaveLength(2);
-    await act(async () => tabs[1]!.click());
+    expect(tabs).toHaveLength(4);
+    await act(async () => tabs[tabs.length - 1]!.click());
     await tick();
 
     // Expand Original Agreement in History -> preserves historical ACCEPTED outcome
@@ -477,8 +477,8 @@ describe("MentorshipHistorySection & redesigned historical MentorshipInvitationV
 
     const dialog = document.querySelector('[role="dialog"]')!;
     const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(tabs).toHaveLength(2);
-    await act(async () => tabs[1]!.click());
+    expect(tabs).toHaveLength(3);
+    await act(async () => tabs[tabs.length - 1]!.click());
     await tick();
     expect(dialog.querySelector("#miv-clarification-heading")).toBeNull();
     expect(dialog.textContent).not.toContain("Trao đổi làm rõ trước khi chốt");

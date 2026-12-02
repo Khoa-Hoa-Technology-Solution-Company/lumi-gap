@@ -711,7 +711,7 @@ function RoundContentInner({
 
               {/* Team-only compact viewer status + claim button (NEVER rendered for Solo) */}
               {!isSoloMode && !deadlockedUnsubmitted && (
-                <div className="space-y-2">
+                <div className="space-y-2" data-screening-section="claim-slot">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>
                       {myAssignment

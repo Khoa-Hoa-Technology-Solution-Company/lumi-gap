@@ -6,6 +6,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { indexPaper } from "../knowledge/knowledge.ingest.js";
 import { knowledgeService } from "../knowledge/knowledge.service.js";
+import { isFastBacklogAbstractIndex } from "../knowledge/knowledge.source.js";
 import { sourceFingerprint } from "../knowledge/knowledge.text.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
 import { aiModel } from "../user-ai/user-ai.runtime.js";
@@ -58,8 +59,12 @@ export async function prepareDiscovery(projectId: string, actorId: string, analy
   for (const source of input.sources) {
     await withWorkspace(projectId, actorId, { write: true }, context => assertDiscoverySources(context, input));
     const before = await getPrisma().paper.findUniqueOrThrow({ where: { id: source.id } });
-    // Older indexes without research-question extraction can be refreshed on this explicit user action.
-    await indexPaper(source.id, !Array.isArray((before.aiAnalysis as { researchQuestions?: unknown } | null)?.researchQuestions));
+    const indexed = await getPrisma().paperDocument.findUnique({ where: { paperId: source.id }, select: { sourceKind: true, warnings: true } });
+    // This explicit user action refreshes older indexes without research-question extraction, and reads the
+    // open-access PDF of a paper the backlog indexed from its abstract only. The index is per paper, so later
+    // projects and users reuse it.
+    const refresh = !Array.isArray((before.aiAnalysis as { researchQuestions?: unknown } | null)?.researchQuestions) || isFastBacklogAbstractIndex(indexed);
+    await indexPaper(source.id, refresh);
     const [paper, knowledge] = await Promise.all([getPrisma().paper.findUniqueOrThrow({ where: { id: source.id } }), knowledgeService.get(source.id)]);
     if (knowledge.status !== "ready" || !paper.aiAnalysis) throw AppError.conflict("A selected paper could not be analyzed. Retry when its source is available");
     const doc = await getPrisma().paperDocument.findUniqueOrThrow({ where: { paperId: paper.id } });

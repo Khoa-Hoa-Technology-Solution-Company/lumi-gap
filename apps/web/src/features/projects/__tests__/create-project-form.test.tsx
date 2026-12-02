@@ -317,3 +317,10 @@ it("keeps excess legacy draft areas until the user explicitly removes them", asy
   await act(async () => { submit(); }); await act(async () => { submit(); });
   expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ researchAreas: ["Education", "Medicine", "Biology"] }));
 });
+
+it.each(["Mô tả ngắn ý tưởng của bạn. Chưa cần xác định khoảng trống hoặc phương pháp nghiên cứu.", "Briefly describe your idea. You do not need to identify a research gap or methodology yet."])("does not submit form instructions as a project description: %s", async description => {
+  await render(); await fillStep1("Water quality research", description);
+  await act(async () => { submit(); });
+  expect(document.getElementById("project-description-error")?.textContent).toBe("Enter your initial research idea.");
+  expect(mocks.create).not.toHaveBeenCalled();
+});

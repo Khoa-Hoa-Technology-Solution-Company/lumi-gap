@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { legacyAcademicSupportDestination, mentorWorkspaceDestination, researchProjectDirectoryDestination, resolveManuscriptDestination, safeMentorWorkReturn, withMentorWorkReturn } from "../utils/mentor-workspace-navigation";
 
+it("preserves the exact conversation selector through lecturer and student invitation redirects", () => {
+  const params = new URLSearchParams({ view: "incoming", invitationProjectId: "project-a", requestId: "request-a", invitationTab: "conversation" });
+  expect(legacyAcademicSupportDestination(params, true)).toBe("/mentor-workspace?view=incoming&invitationProjectId=project-a&requestId=request-a&invitationTab=conversation");
+  expect(legacyAcademicSupportDestination(params, false)).toBe("/projects/project-a?tab=support&view=requests&requestId=request-a&invitationTab=conversation");
+});
+
 it.each([
   ["/projects", ""],
   ["/projects/?q=education&scope=OWNED&status=ACTIVE&sort=NAME&create=1#list", ""],

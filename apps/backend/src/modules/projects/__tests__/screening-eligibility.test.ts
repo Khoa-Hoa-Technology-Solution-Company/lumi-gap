@@ -9,7 +9,6 @@ describe("checkProposerEligibility — Proposer-Aware Reviewer Eligibility", () 
   const proposerId = randomUUID();
   const reviewerB = randomUUID();
   const reviewerC = randomUUID();
-  const mentorId = randomUUID();
 
   function mockContext(auditException: Record<string, unknown> | null = null): WorkspaceContext {
     return {

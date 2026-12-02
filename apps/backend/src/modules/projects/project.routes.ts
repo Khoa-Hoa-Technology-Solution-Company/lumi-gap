@@ -1,3 +1,4 @@
+import { clarificationPageSchema } from "./mentorship-two-way.js";
 import { mentorResourceInboxSchema } from "./dto/mentor-access.schema.js";
 import { mentorAccessController } from "./mentor-access.controller.js";
 import { researchClassificationSchema } from "../taxonomy/research-classification.schema.js";
@@ -238,6 +239,7 @@ projectRouter.get("/:id/mentor-recommendation/needs", validate(paramIdSchema, "p
 projectRouter.post("/:id/mentor-recommendation/needs/analyze", mentorRecommendationAiLimiter, validate(paramIdSchema, "params"), validate(analyzeResearchNeedsInputSchema, "body"), projectMentorshipController.analyzeResearchNeeds);
 projectRouter.put("/:id/mentor-recommendation/needs", validate(paramIdSchema, "params"), validate(saveResearchNeedsInputSchema, "body"), projectMentorshipController.saveResearchNeeds);
 projectRouter.post("/:id/available-mentors/:mentorId/explanation", mentorRecommendationAiLimiter, validate(z.object({ id: databaseIdSchema, mentorId: databaseIdSchema }), "params"), validate(explainMentorSchema, "body"), projectMentorshipController.explainMentor);
+projectRouter.get("/:id/available-mentors/:mentorId/explanation", validate(z.object({ id: databaseIdSchema, mentorId: databaseIdSchema }), "params"), projectMentorshipController.savedMentorAssessment);
 projectRouter.get("/:id/available-mentors/:mentorId/evidence", validate(z.object({ id: databaseIdSchema, mentorId: databaseIdSchema }), "params"), projectMentorshipController.mentorEvidence);
 projectRouter.get("/:id/available-mentors", validate(paramIdSchema, "params"), validate(academicSearchSchema, "query"), async (req, res) => {
   res.json({ success: true, data: await projectMentorshipService.mentors(String(req.params.id), req.user!.sub, academicSearchSchema.parse(req.query)) });
@@ -285,6 +287,7 @@ projectRouter.post(
 projectRouter.get(
   "/:id/mentorships/:relationshipId/messages",
   validate(mentorshipParamsSchema, "params"),
+  validate(clarificationPageSchema, "query"),
   projectMentorshipController.listMessages,
 );
 projectRouter.post(

@@ -217,7 +217,7 @@ afterEach(async () => {
 });
 
 describe("Academic Profile Collaboration Tab Redesign", () => {
-  it.each(["Thiết lập hướng dẫn", "Thiết lập phản biện"])("keeps the unsaved draft in %s until the popup explicitly discards it", async label => {
+  it.each(["Thiết lập hướng dẫn"])("keeps the unsaved draft in %s until the popup explicitly discards it", async label => {
     const p = makeProfile();
     await renderView(<AcademicProfileView profile={p} editableProfile={p} />);
     const trigger = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes(label))!;
@@ -243,13 +243,15 @@ describe("Academic Profile Collaboration Tab Redesign", () => {
     expect(mocks.saveProfile).not.toHaveBeenCalled();
     expect(mocks.saveMentoring).not.toHaveBeenCalled();
   });
-  it("renders three independent accessible switches, zero raw checkboxes, clean tab labels, and no operational project dump or giant privacy card", async () => {
+  it("renders two independent accessible switches (Collaboration & Mentoring), hides Peer review section, zero raw checkboxes, clean tab labels, and no operational project dump or giant privacy card", async () => {
     const p = makeProfile();
     await renderView(<AcademicProfileView profile={p} editableProfile={p} />);
 
     const switches = container.querySelectorAll<HTMLButtonElement>('button[role="switch"]');
-    expect(switches).toHaveLength(3);
+    expect(switches).toHaveLength(2);
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+    expect(container.textContent).not.toContain("Phản biện học thuật");
+    expect(container.textContent).not.toContain("Thiết lập phản biện");
 
     // Tab terminology clarity
     const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map(el => el.textContent);
@@ -267,13 +269,6 @@ describe("Academic Profile Collaboration Tab Redesign", () => {
 
     await act(async () => switches[1]!.click());
     expect(mocks.saveMentoring).toHaveBeenCalledWith({ acceptingMentorships: false });
-
-    await act(async () => switches[2]!.click());
-    expect(mocks.saveProfile).toHaveBeenCalledWith(
-      expect.objectContaining({
-        reviewAvailability: expect.objectContaining({ enabled: false }),
-      }),
-    );
   });
 
   it("shows configured-vs-effective availability when mentoring capacity is reached and hides false active header badge", async () => {
@@ -432,27 +427,5 @@ describe("Academic Profile Collaboration Tab Redesign", () => {
     await renderView(<AcademicProfileView profile={fullLecturer} />);
     expect(container.textContent).toContain("Hiện đã đạt giới hạn tiếp nhận nhóm mới");
     expect(container.textContent).not.toContain("Mời giảng viên hướng dẫn");
-  });
-
-  it("opens Peer review settings drawer and persists review types", async () => {
-    const p = makeProfile();
-    await renderView(<AcademicProfileView profile={p} editableProfile={p} />);
-    const openReviewBtn = Array.from(container.querySelectorAll("button")).find(b =>
-      b.textContent?.includes("Thiết lập phản biện"),
-    )!;
-    await act(async () => openReviewBtn.click());
-    expect(document.body.textContent).toContain("Thiết lập phản biện học thuật");
-    const saveBtn = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(b =>
-      b.textContent?.includes("Lưu thiết lập"),
-    )!;
-    await act(async () => saveBtn.click());
-    expect(mocks.saveProfile).toHaveBeenCalledWith(
-      expect.objectContaining({
-        reviewAvailability: expect.objectContaining({
-          enabled: true,
-          types: ["RESEARCH_PAPER"],
-        }),
-      }),
-    );
   });
 });

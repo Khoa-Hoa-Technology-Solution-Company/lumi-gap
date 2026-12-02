@@ -47,7 +47,7 @@ import {
   Ban,
   Database,
   Activity,
-  FileText} from "lucide-react";
+} from "lucide-react";
 import { formatNumber } from "@/utils";
 import { useI18n } from "@/i18n";
 import { isAdminSystemRole } from "@trend/shared-types";

@@ -1,3 +1,4 @@
+import { researchContextText } from "@trend/shared-types";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -103,6 +104,7 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
       setError(t("Select one primary research area and up to two distinct related areas."));
       return;
     }
+    if (draft.description !== original.description && draft.description.trim() && !researchContextText(draft.description)) { setError(t("Enter your initial research idea.")); return; }
     if (draft.description !== original.description && draft.description.trim().length > 5000) {
       setError(t("Keep the description under 5000 characters."));
       return;

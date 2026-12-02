@@ -38,7 +38,7 @@ export function useCreateBookmark() {
 export function useDeleteBookmark() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, targetKind, targetId }: { id: string; targetKind: "paper" | "report"; targetId: string }) =>
+    mutationFn: ({ id }: { id: string; targetKind: "paper" | "report"; targetId: string }) =>
       bookmarksApi.delete(id),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["bookmarks"] });

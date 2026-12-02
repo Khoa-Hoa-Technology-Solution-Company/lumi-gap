@@ -3581,3 +3581,13 @@
   .research-needs-dialog-footer { padding: 12px 16px; }
   .research-needs-dialog-footer > div > button { height: auto; min-height: 36px; white-space: normal; }
 }
+
+/* Optional paid interpretation uses the same reading surface and primary scroll. */
+.mentor-assessment-paid { padding: 22px 24px 28px; }
+.mentor-assessment-paid h3 { font-size: 16px; font-weight: 650; line-height: 1.5; }
+.mentor-assessment-ai-workspace section > p { max-width: 72ch; font-size: 14px; }
+.mentor-assessment-paid .mentor-assessment-needs { margin-top: 14px; }
+.mentor-assessment-paid button { height: auto; min-height: 36px; white-space: normal; }
+@media (max-width: 639px) { .mentor-assessment-paid { padding: 18px 16px 22px; } }
+
+.mentor-assessment-paid .mentor-assessment-need { border-left-width: 1px; }

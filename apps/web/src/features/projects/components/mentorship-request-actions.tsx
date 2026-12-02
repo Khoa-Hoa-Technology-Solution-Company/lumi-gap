@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   MENTOR_SUPPORT_AREAS,
   mentorRoleLabelKeys,
@@ -8,14 +8,13 @@ import {
   type MentorshipRequest,
   type ResearchSupportType,
 } from "@trend/shared-types";
-import { AlertCircle, History, Loader2, MessageSquare, RefreshCw, Send } from "lucide-react";
+import { AlertCircle, History, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/i18n";
-import { useAuthStore } from "@/stores/auth-store";
 import { academicSupportApi } from "../api/academic-support.api";
 import { defaultMentorPolicy, MentorPolicyFields } from "./mentor-access-workspace";
 import { mentorshipError } from "./mentoring-preferences";
@@ -58,114 +57,7 @@ export function MentorshipRevisionHistory({ history }: { history?: MentorshipPro
   );
 }
 
-export function MentorshipClarificationPanel({
-  item,
-}: {
-  item: MentorshipRequest;
-}) {
-  const { t, language } = useI18n();
-  const isVi = language === "vi";
-  const userId = useAuthStore(s => s.user?.id);
-  const cache = useQueryClient();
-  const [body, setBody] = useState("");
-  const [clientKey, setClientKey] = useState(() => crypto.randomUUID());
-
-  const messagesQuery = useQuery({
-    queryKey: ["academic-support", userId, "request-messages", item.projectId, item.id],
-    queryFn: () => academicSupportApi.messages(item.projectId, item.id),
-    initialData: item.clarificationMessages,
-    enabled: Boolean(userId && (item.viewer === "SENDER" || item.viewer === "RECIPIENT")),
-    retry: false,
-  });
-
-  const sendMutation = useMutation({
-    mutationFn: () => academicSupportApi.sendMessage(item.projectId, item.id, { body: body.trim(), clientKey }),
-    onSuccess: async () => {
-      setBody("");
-      setClientKey(crypto.randomUUID());
-      await Promise.all([
-        cache.invalidateQueries({ queryKey: ["academic-support", userId, "request-messages", item.projectId, item.id] }),
-        cache.invalidateQueries({ queryKey: ["academic-support", userId, "invitation-detail", item.projectId, item.id] }),
-      ]);
-      toast.success(isVi ? "Đã gửi nội dung trao đổi làm rõ." : "Clarification message sent.");
-    },
-  });
-
-  if (item.viewer !== "SENDER" && item.viewer !== "RECIPIENT") return null;
-  const messages = messagesQuery.data ?? [];
-
-  return (
-    <section className="rounded-xl border border-border/80 bg-muted/15 p-3.5 space-y-3" aria-label={isVi ? "Trao đổi làm rõ riêng tư" : "Private clarification"}>
-      <div className="space-y-0.5">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-          <MessageSquare className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>{isVi ? "Trao đổi thêm (riêng tư giữa hai bên)" : "Private clarification"}</span>
-        </div>
-        <p className="text-[11.5px] leading-4 text-muted-foreground">
-          {isVi
-            ? "Chỉ chủ dự án và giảng viên liên quan xem được trao đổi này. Không mở kênh chat nhóm và không cấp quyền truy cập dự án."
-            : "Visible only to the project owner and this lecturer. Does not open internal team chat or grant project permissions."}
-        </p>
-      </div>
-
-      {messages.length > 0 ? (
-        <ol className="space-y-2 max-h-56 overflow-y-auto pr-1">
-          {messages.map(msg => (
-            <li key={msg.id} className="rounded-lg border border-border/70 bg-background px-3 py-2 text-xs space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-foreground">
-                  {msg.authorName}{" "}
-                  <span className="font-normal text-muted-foreground">
-                    ({msg.authorRole === "LECTURER" ? (isVi ? "Giảng viên" : "Lecturer") : (isVi ? "Chủ dự án" : "Owner")})
-                  </span>
-                </span>
-                <time className="text-[11px] text-muted-foreground">
-                  {new Date(msg.createdAt).toLocaleString(isVi ? "vi-VN" : "en-US")}
-                </time>
-              </div>
-              <p className="whitespace-pre-wrap break-words leading-5 text-foreground/90">{msg.body}</p>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="text-xs text-muted-foreground italic">
-          {isVi ? "Chưa có tin nhắn trao đổi nào." : "No clarification messages yet."}
-        </p>
-      )}
-
-      {item.actions.clarify ? (
-        <form
-          className="space-y-2"
-          onSubmit={e => {
-            e.preventDefault();
-            if (body.trim().length < 5 || sendMutation.isPending) return;
-            sendMutation.mutate();
-          }}
-        >
-          <textarea
-            rows={2}
-            minLength={5}
-            maxLength={2000}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            placeholder={isVi ? "Đặt câu hỏi làm rõ về mục tiêu, phương pháp, tần suất trao đổi hoặc phạm vi hướng dẫn (tối thiểu 5 ký tự)..." : "Clarify research goals, methods, schedule, or scope (at least 5 characters)..."}
-            value={body}
-            disabled={sendMutation.isPending}
-            onChange={e => setBody(e.target.value)}
-          />
-          {sendMutation.isError ? (
-            <p role="alert" className="text-xs text-destructive">{t(mentorshipError(sendMutation.error))}</p>
-          ) : null}
-          <div className="flex justify-end">
-            <Button type="submit" size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={body.trim().length < 5 || sendMutation.isPending}>
-              {sendMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Send className="h-3 w-3" aria-hidden="true" />}
-              <span>{isVi ? "Gửi trao đổi" : "Send clarification"}</span>
-            </Button>
-          </div>
-        </form>
-      ) : null}
-    </section>
-  );
-}
+export { MentorshipConversation as MentorshipClarificationPanel } from "./mentorship-conversation";
 
 export function MentorshipCounterProposalDialog({
   item,

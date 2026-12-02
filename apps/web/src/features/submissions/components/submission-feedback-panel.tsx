@@ -207,7 +207,7 @@ export function SubmissionFeedbackPanel({
     requestId,
   });
 
-  const currentRevisions = latestReview?.requiredRevisions ?? [];
+  const currentRevisions = useMemo(() => latestReview?.requiredRevisions ?? [], [latestReview?.requiredRevisions]);
   const relevantPreviousGroups = useMemo(
     () =>
       previousRoundRevisions.filter((group) => {

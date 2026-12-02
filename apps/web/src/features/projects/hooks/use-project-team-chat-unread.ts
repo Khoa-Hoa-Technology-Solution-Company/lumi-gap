@@ -22,7 +22,7 @@ export function useProjectTeamChatUnread(projectId?: string) {
     refetchIntervalInBackground: false,
   });
 
-  const messages = query.data ?? [];
+  const messages = useMemo(() => query.data ?? [], [query.data]);
 
   const unreadCount = useMemo(() => {
     if (!userId || !messages.length) return 0;

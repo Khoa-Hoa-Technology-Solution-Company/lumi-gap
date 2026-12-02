@@ -9,7 +9,7 @@ import { env } from "../../config/env.js";
 import { mentorshipPolicy } from "./mentorship-positions.js";
 import { trustedPrimaryMailboxWhere } from "../identity/email-ownership.service.js";
 import { pageMeta, mentorshipPreview, mentorshipTeamCounts, type AcademicSearch } from "./project-mentorship.service.js";
-import { parseMentorshipProfile } from "./mentorship-two-way.js";
+import { loadMemberConsentSummaries, parseMentorshipProfile } from "./mentorship-two-way.js";
 import { analyzeResearchNeedsDeterministic, buildAuthorizedNeedsContext } from "./research-needs-analysis.service.js";
 import { batchLoadLecturerPublications, evaluateCandidateRecommendation, tryEmbedQueryText, type CandidatePublicationInput } from "./mentor-recommendation.engine.js";
 
@@ -431,6 +431,7 @@ export const mentorshipDiscoveryService = {
     ]);
     const byId = new Map(projects.map(p => [p.id, p]));
     const teamCounts = await mentorshipTeamCounts(projects);
+    const consentSummaries = await loadMemberConsentSummaries(db, projects);
     const items = ids.flatMap(r => {
       const p = byId.get(r.id);
       if (!p) return [];
@@ -442,6 +443,8 @@ export const mentorshipDiscoveryService = {
       );
       return [{
         ...mentorshipPreview(p, teamCounts.get(p.id)),
+        teamMemberCount: consentSummaries.get(p.id)?.totalMembers ?? teamCounts.get(p.id),
+        sharedProfileCount: consentSummaries.get(p.id)?.consentedCount ?? 0,
         availableRoles,
         ...(hasProspectivePolicy ? { hasProspectiveAccessPolicy: true } : {}),
         ...(profileData.expectedDuration ? { expectedDuration: profileData.expectedDuration } : {}),

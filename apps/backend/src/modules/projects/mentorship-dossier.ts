@@ -1,4 +1,5 @@
 import { visibleOrcidFeaturedWorks } from "../academic-profiles/orcid-featured-visibility.js";
+import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import {
   mentorDefaultPermissions,
   type DossierAccessSummary,
@@ -69,9 +70,19 @@ export const officialInvitationDossierSchema = invitationDossierInputSchema.exte
   expectations: dossierExpectationsSchema.extend({ supportAreas: invitationSupportAreasSchema }).optional(),
 }).strict().superRefine((input, context) => {
   if (input.presentation !== "BRIEF") return;
-  const allowed = new Set(["presentation", "researchSummary", "sharingConfirmed", "expectations"]);
+  const allowed = new Set([
+    "presentation",
+    "researchSummary",
+    "sharingConfirmed",
+    "expectations",
+    "shareRepresentativeProfile",
+    "shareRepresentativeLinks",
+    "shareRepresentativeWorks",
+    "shareTeamOverview",
+    "shareCompetencies",
+  ]);
   if (Object.keys(input).some(key => !allowed.has(key)) || input.expectations && Object.keys(input.expectations).some(key => key !== "supportAreas")) {
-    context.addIssue({ code: "custom", message: "A short invitation shares only the displayed introduction and optional support areas" });
+    context.addIssue({ code: "custom", message: "A short invitation shares only the displayed introduction, approved team profiles, and optional support areas" });
   }
 });
 
@@ -120,6 +131,7 @@ function truncateText(text: string | null | undefined, max = 320): string | unde
 interface ProfileBundle {
   user: {
     id: string;
+    legacyMongoId: string | null;
     fullName: string;
     avatarUrl: string | null;
     institution: string | null;
@@ -173,8 +185,8 @@ async function loadProfileBundles(db: WorkspaceDb, userIds: string[]): Promise<M
 
   const [users, profiles, affiliations, links] = await Promise.all([
     db.user.findMany({
-      where: { id: { in: uniqueIds }, isActive: true },
-      select: { id: true, fullName: true, avatarUrl: true, institution: true, researchInterests: true },
+      where: { id: { in: uniqueIds }, isActive: true, accountStatus: "ACTIVE" },
+      select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true, researchInterests: true },
     }),
     db.academicProfile.findMany({
       where: { userId: { in: uniqueIds } },
@@ -220,16 +232,16 @@ async function loadProfileBundles(db: WorkspaceDb, userIds: string[]): Promise<M
   const [works, programs] = await Promise.all([
     profileIds.length
       ? db.academicFeaturedWork.findMany({
-          where: { profileId: { in: profileIds } },
-          orderBy: { position: "asc" },
-          select: { id: true, profileId: true, kind: true, title: true, year: true, doi: true, source: true },
-        })
+        where: { profileId: { in: profileIds } },
+        orderBy: { position: "asc" },
+        select: { id: true, profileId: true, kind: true, title: true, year: true, doi: true, source: true },
+      })
       : Promise.resolve([]),
     programIds.length
       ? db.academicProgram.findMany({
-          where: { id: { in: programIds } },
-          select: { id: true, name: true },
-        })
+        where: { id: { in: programIds } },
+        select: { id: true, name: true },
+      })
       : Promise.resolve([]),
   ]);
 
@@ -280,22 +292,7 @@ function projectStudentProfile(
     ? (profile.privacySettings as Record<string, unknown>)
     : null);
 
-  if (!allowFullProfile) {
-    return {
-      _id: user.id,
-      fullName: user.fullName || "Đại diện nhóm nghiên cứu",
-      academicRole: profile?.academicRole ?? undefined,
-      researchInterests: [],
-      skills: [],
-      expertiseAreas: [],
-      featuredWorks: [],
-      publicLinks: [],
-      affiliationVerified: false,
-      verifiedLecturer: profile?.academicRole === "LECTURER" && profile?.roleVerificationStatus === "VERIFIED",
-      provenance: [],
-      redacted: isPrivateProfile || options.shareProfile === false,
-    };
-  }
+  if (!allowFullProfile || !profile) return null;
 
   const hideAffiliation = fieldPrivate(privacy, ["affiliation", "institution"], viewerIsSelf);
   const hideBio = fieldPrivate(privacy, ["biography", "headline"], viewerIsSelf);
@@ -312,28 +309,28 @@ function projectStudentProfile(
   const publicLinks: DossierPublicLink[] = hideLinks
     ? []
     : links
-        .filter(l => typeof l.profileUrl === "string" && /^https?:\/\//i.test(l.profileUrl))
-        .slice(0, 5)
-        .map(l => ({
-          provider: l.provider,
-          label: l.label ?? undefined,
-          profileUrl: l.profileUrl!,
-          verified: l.verificationStatus === "PROVIDER_CONNECTED",
-        }));
+      .filter(l => typeof l.profileUrl === "string" && /^https?:\/\//i.test(l.profileUrl))
+      .slice(0, 5)
+      .map(l => ({
+        provider: l.provider,
+        label: l.label ?? undefined,
+        profileUrl: l.profileUrl!,
+        verified: l.verificationStatus === "PROVIDER_CONNECTED",
+      }));
 
   const featuredWorks: DossierFeaturedWork[] = hideWorks
     ? []
     : works
-        .filter(w => Boolean(w.title?.trim()))
-        .slice(0, 5)
-        .map(w => ({
-          id: w.id,
-          kind: w.kind,
-          title: w.title!.trim(),
-          year: w.year ?? undefined,
-          doi: w.doi ?? undefined,
-          provenance: w.doi || w.source === "CROSSREF" || w.source === "ORCID" ? "PUBLIC_WORK" : "SELF_DECLARED",
-        }));
+      .filter(w => Boolean(w.title?.trim()))
+      .slice(0, 5)
+      .map(w => ({
+        id: w.id,
+        kind: w.kind,
+        title: w.title!.trim(),
+        year: w.year ?? undefined,
+        doi: w.doi ?? undefined,
+        provenance: w.doi || w.source === "CROSSREF" || w.source === "ORCID" ? "PUBLIC_WORK" : "SELF_DECLARED",
+      }));
 
   const researchInterests = hideInterests
     ? []
@@ -349,10 +346,15 @@ function projectStudentProfile(
     provenanceSet.add("SELF_DECLARED");
   }
 
+  const canLinkAcademicProfile = viewerIsSelf
+    || profile?.profileVisibility === "PUBLIC"
+    || profile?.profileVisibility === "MEMBERS_ONLY";
+
   return {
     _id: user.id,
     fullName: user.fullName || "Thành viên nhóm",
     avatarUrl: user.avatarUrl ?? undefined,
+    profileUrl: canLinkAcademicProfile ? `/academics/${publicDatabaseId(user)}` : undefined,
     academicRole: profile?.academicRole ?? undefined,
     institutionName: hideAffiliation ? undefined : (affiliation?.institutionName || user.institution || undefined),
     department: hideAffiliation ? undefined : (affiliation?.department ?? undefined),
@@ -361,6 +363,7 @@ function projectStudentProfile(
     positionTitle: hideAffiliation ? undefined : (affiliation?.positionTitle || profile?.positionTitle || undefined),
     headline: hideBio ? undefined : truncateText(profile?.headline, 160),
     shortBio: hideBio ? undefined : truncateText(profile?.biography, 320),
+    researchMethods: fieldPrivate(privacy, ["expertise", "methods", "methodologies"], viewerIsSelf) ? [] : cleanList(Array.isArray(privacy?.researchMethods) ? privacy.researchMethods.filter((v: unknown): v is string => typeof v === "string") : [], 8),
     researchInterests,
     skills,
     expertiseAreas,
@@ -376,26 +379,60 @@ function projectTeamMemberSummary(
   bundle: ProfileBundle,
   projectRole: "OWNER" | "MEMBER",
   viewerId: string,
+  roleNote?: string | null,
 ): DossierTeamMemberSummary | null {
   const viewerIsSelf = bundle.user.id === viewerId;
   // Require an explicit non-PRIVATE profile (or self) before surfacing a teammate in a team overview.
   if (!viewerIsSelf && (!bundle.profile || bundle.profile.profileVisibility === "PRIVATE")) return null;
-  const projected = projectStudentProfile(bundle, viewerId, { shareProfile: true, shareLinks: false, shareWorks: false });
+  const projected = projectStudentProfile(bundle, viewerId, { shareProfile: true, shareLinks: true, shareWorks: true });
   if (!projected || projected.redacted) return null;
   return {
     _id: projected._id,
     fullName: projected.fullName,
     avatarUrl: projected.avatarUrl,
+    profileUrl: projected.profileUrl,
     projectRole,
+    roleNote: truncateText(roleNote, 120),
     academicRole: projected.academicRole,
     institutionName: projected.institutionName,
+    department: projected.department,
     programName: projected.programName,
     academicYearLabel: projected.academicYearLabel,
-    skills: projected.skills.slice(0, 6),
-    researchInterests: projected.researchInterests.slice(0, 5),
+    positionTitle: projected.positionTitle,
+    headline: projected.headline,
+    shortBio: projected.shortBio,
+    researchMethods: projected.researchMethods,
+    skills: projected.skills.slice(0, 8),
+    researchInterests: projected.researchInterests.slice(0, 6),
+    expertiseAreas: projected.expertiseAreas.slice(0, 6),
+    featuredWorks: projected.featuredWorks.slice(0, 3),
+    publicLinks: projected.publicLinks.slice(0, 3),
     affiliationVerified: projected.affiliationVerified,
     provenance: projected.affiliationVerified ? "VERIFIED_AFFILIATION" : "SELF_DECLARED",
   };
+}
+
+function buildSharedSkillSummary(
+  representative: DossierStudentProfile | null,
+  sharedMembers: DossierTeamMemberSummary[],
+): string[] {
+  const terms = [
+    ...(representative && !representative.redacted ? [...representative.skills, ...representative.expertiseAreas] : []),
+    ...sharedMembers.flatMap(m => [...m.skills, ...(m.expertiseAreas ?? [])]),
+  ];
+  return cleanList([...new Map(terms.map(term => [term.trim().normalize("NFC").toLocaleLowerCase(), term.trim()])).values()], 18);
+}
+
+function buildSharedRoleSummary(
+  representative: DossierStudentProfile | null,
+  sharedMembers: DossierTeamMemberSummary[],
+): Array<{ role: "OWNER" | "MEMBER"; count: number }> {
+  const ownerCount = (representative ? 1 : 0) + sharedMembers.filter(m => m.projectRole === "OWNER").length;
+  const memberCount = sharedMembers.filter(m => m.projectRole === "MEMBER").length;
+  const out: Array<{ role: "OWNER" | "MEMBER"; count: number }> = [];
+  if (ownerCount > 0) out.push({ role: "OWNER", count: ownerCount });
+  if (memberCount > 0) out.push({ role: "MEMBER", count: memberCount });
+  return out;
 }
 
 function buildCompetencies(
@@ -483,19 +520,21 @@ function buildAccessSummary(
 async function loadTeamBundles(db: WorkspaceDb, projectId: string, representativeUserId: string) {
   const members = await db.projectMember.findMany({
     where: { projectId, status: "ACTIVE" },
-    select: { userId: true, role: true, mentorshipProfileShared: true },
+    select: { userId: true, role: true, mentorshipProfileShared: true, mentorshipRoleNote: true },
   });
   const teamIds = [...new Set([representativeUserId, ...members.map(m => m.userId)])];
   const bundles = await loadProfileBundles(db, teamIds);
   const roleMap = new Map<string, "OWNER" | "MEMBER">();
   const consentMap = new Map<string, boolean>();
+  const roleNoteMap = new Map<string, string | null>();
   for (const m of members) {
     consentMap.set(m.userId, Boolean(m.mentorshipProfileShared));
+    roleNoteMap.set(m.userId, m.mentorshipRoleNote ?? null);
     if (m.userId === representativeUserId) continue;
     const role = m.role === "OWNER" ? "OWNER" : "MEMBER";
     roleMap.set(m.userId, role);
   }
-  return { members, bundles, roleMap, consentMap, teamMemberCount: teamIds.length };
+  return { members, bundles, roleMap, consentMap, roleNoteMap, teamMemberCount: teamIds.length };
 }
 
 export interface DossierProjectSource {
@@ -521,27 +560,140 @@ export async function buildMentorInvitationContext(db: WorkspaceDb, project: Dos
   return { ...fields, token: createHash("sha256").update(JSON.stringify(fields)).digest("hex") };
 }
 
-function briefDossier(project: DossierProjectSource, context: MentorInvitationContext, input: InvitationDossierInput, message: string, mentorRole: MentorRole, access?: MentorPolicyInput): InvitationDossier {
+async function briefDossier(
+  db: WorkspaceDb,
+  project: DossierProjectSource,
+  context: MentorInvitationContext,
+  representativeUserId: string,
+  mentorUserId: string,
+  viewerId: string,
+  input: InvitationDossierInput,
+  message: string,
+  mentorRole: MentorRole,
+  access?: MentorPolicyInput,
+  expiresAt?: string,
+): Promise<InvitationDossier> {
+  const wantsRep = input.shareRepresentativeProfile === true;
+  const wantsTeam = input.shareTeamOverview === true;
+  if (!wantsRep && !wantsTeam) {
+    return {
+      version: 1,
+      presentation: "BRIEF",
+      senderDisplayName: context.senderDisplayName,
+      generatedAt: new Date().toISOString(),
+      project: {
+        id: project.id,
+        title: context.title,
+        abstract: (input.researchSummary ?? "").trim(),
+        abstractApproved: Boolean(input.researchSummary?.trim()),
+        researchField: context.researchField,
+        researchAreas: context.researchAreas,
+        keywords: [],
+        stage: project.status as ProjectStatus,
+        teamMemberCount: context.memberCount,
+      },
+      team: {
+        teamMemberCount: context.memberCount,
+        representative: null,
+        sharedMembersCount: 0,
+        sharedMembers: [],
+        privacyRedactedCount: Math.max(0, context.memberCount - 1),
+      },
+      competencies: buildCompetencies(null, [], { shareCompetencies: false }),
+      whyThisLecturer: { message: message.trim() },
+      expectations: { supportAreas: cleanList(input.expectations?.supportAreas) },
+      accessPreview: buildAccessSummary(mentorRole, access, undefined, expiresAt),
+    };
+  }
+
+  const [{ bundles, roleMap, consentMap, roleNoteMap }, mentorBundles] = await Promise.all([
+    loadTeamBundles(db, project.id, representativeUserId),
+    loadProfileBundles(db, [mentorUserId]),
+  ]);
+  const mentorBundle = mentorBundles.get(mentorUserId);
+
+  const representative = wantsRep && consentMap.get(representativeUserId)
+    ? projectStudentProfile(bundles.get(representativeUserId), viewerId, {
+      shareProfile: true,
+      shareLinks: input.shareRepresentativeLinks !== false,
+      shareWorks: input.shareRepresentativeWorks !== false,
+    })
+    : null;
+
+  const sharedMembers: DossierTeamMemberSummary[] = [];
+  let privacyRedactedCount = 0;
+  if (wantsTeam) {
+    for (const [userId, role] of roleMap) {
+      if (!consentMap.get(userId)) {
+        privacyRedactedCount += 1;
+        continue;
+      }
+      const b = bundles.get(userId);
+      const summary = b ? projectTeamMemberSummary(b, role, viewerId, roleNoteMap.get(userId)) : null;
+      if (summary) {
+        sharedMembers.push(summary);
+      } else {
+        privacyRedactedCount += 1;
+      }
+    }
+  } else {
+    privacyRedactedCount = Math.max(0, context.memberCount - 1);
+  }
+
+  const sharedSkillSummary = buildSharedSkillSummary(representative, sharedMembers);
+  const sharedRoleSummary = buildSharedRoleSummary(representative, sharedMembers);
+  const competencies = buildCompetencies(representative, sharedMembers, {
+    ...input,
+    shareCompetencies: input.shareCompetencies !== false,
+  });
+
   return {
-    version: 1, presentation: "BRIEF", senderDisplayName: context.senderDisplayName, generatedAt: new Date().toISOString(),
-    project: { id: project.id, title: context.title, abstract: input.researchSummary!.trim(), abstractApproved: true, researchField: context.researchField, researchAreas: context.researchAreas, keywords: [], stage: project.status as ProjectStatus, teamMemberCount: context.memberCount },
-    team: { teamMemberCount: context.memberCount, representative: null, sharedMembersCount: 0, sharedMembers: [], privacyRedactedCount: Math.max(0, context.memberCount - 1) },
-    competencies: buildCompetencies(null, [], { shareCompetencies: false }),
-    whyThisLecturer: { message: message.trim() }, expectations: { supportAreas: cleanList(input.expectations?.supportAreas) },
-    accessPreview: buildAccessSummary(mentorRole, access),
+    version: 1,
+    presentation: "BRIEF",
+    senderDisplayName: context.senderDisplayName,
+    generatedAt: new Date().toISOString(),
+    project: {
+      id: project.id,
+      title: context.title,
+      abstract: (input.researchSummary ?? "").trim(),
+      abstractApproved: Boolean(input.researchSummary?.trim()),
+      researchField: context.researchField,
+      researchAreas: context.researchAreas,
+      keywords: [],
+      stage: project.status as ProjectStatus,
+      teamMemberCount: context.memberCount,
+    },
+    team: {
+      teamMemberCount: context.memberCount,
+      representative,
+      sharedMembersCount: sharedMembers.length,
+      sharedMembers,
+      privacyRedactedCount,
+      sharedSkillSummary,
+      sharedRoleSummary,
+    },
+    competencies,
+    whyThisLecturer: {
+      message: message.trim(),
+      lecturerName: mentorBundle?.user.fullName ?? undefined,
+      lecturerInstitution: mentorBundle?.affiliation?.institutionName || mentorBundle?.user.institution || undefined,
+    },
+    expectations: { supportAreas: cleanList(input.expectations?.supportAreas) },
+    accessPreview: buildAccessSummary(mentorRole, access, undefined, expiresAt),
   };
 }
 
 export async function buildDossierDefaults(db: WorkspaceDb, project: DossierProjectSource, viewerId: string) {
-  const { bundles, roleMap, consentMap, teamMemberCount } = await loadTeamBundles(db, project.id, project.ownerId);
-  const representative = projectStudentProfile(bundles.get(project.ownerId), viewerId);
-  let shareableMemberCount = 0;
+  const { bundles, roleMap, consentMap, roleNoteMap, teamMemberCount } = await loadTeamBundles(db, project.id, project.ownerId);
+  const representative = consentMap.get(project.ownerId) ? projectStudentProfile(bundles.get(project.ownerId), viewerId) : null;
+  const shareableMembers: DossierTeamMemberSummary[] = [];
   for (const [userId, role] of roleMap) {
     if (!consentMap.get(userId)) continue;
     const b = bundles.get(userId);
-    if (b && projectTeamMemberSummary(b, role, viewerId)) shareableMemberCount += 1;
+    const summary = b ? projectTeamMemberSummary(b, role, viewerId, roleNoteMap.get(userId)) : null;
+    if (summary) shareableMembers.push(summary);
   }
-  const competencies = buildCompetencies(representative, [], undefined);
+  const competencies = buildCompetencies(representative, shareableMembers, undefined);
   const keywords = cleanList([
     ...(project.mentorshipResearchAreas ?? []),
     ...(project.mentorshipExpertise ?? []),
@@ -549,7 +701,8 @@ export async function buildDossierDefaults(db: WorkspaceDb, project: DossierProj
   ], 10);
   return {
     representative,
-    shareableMemberCount,
+    shareableMemberCount: shareableMembers.length,
+    shareableMembers,
     keywords,
     competencies,
     defaultExpectations: {
@@ -575,16 +728,30 @@ export async function buildInvitationDossier(
   },
 ): Promise<InvitationDossier> {
   const { project, representativeUserId, mentorUserId, viewerId, message, mentorRole = "UNASSIGNED", access, dossier } = params;
-  if (dossier?.presentation === "BRIEF") return briefDossier(project, await buildMentorInvitationContext(db, project, representativeUserId), dossier, message, mentorRole, access);
-  const { bundles, roleMap, consentMap, teamMemberCount } = await loadTeamBundles(db, project.id, representativeUserId);
+  if (dossier?.presentation === "BRIEF") {
+    return briefDossier(
+      db,
+      project,
+      await buildMentorInvitationContext(db, project, representativeUserId),
+      representativeUserId,
+      mentorUserId,
+      viewerId,
+      dossier,
+      message,
+      mentorRole,
+      access,
+      params.expiresAt,
+    );
+  }
+  const { bundles, roleMap, consentMap, roleNoteMap, teamMemberCount } = await loadTeamBundles(db, project.id, representativeUserId);
   const mentorBundles = await loadProfileBundles(db, [mentorUserId]);
   const mentorBundle = mentorBundles.get(mentorUserId);
 
-  const representative = projectStudentProfile(bundles.get(representativeUserId), viewerId, {
+  const representative = consentMap.get(representativeUserId) ? projectStudentProfile(bundles.get(representativeUserId), viewerId, {
     shareProfile: dossier?.shareRepresentativeProfile,
     shareLinks: dossier?.shareRepresentativeLinks,
     shareWorks: dossier?.shareRepresentativeWorks,
-  });
+  }) : null;
 
   const sharedMembers: DossierTeamMemberSummary[] = [];
   let privacyRedactedCount = 0;
@@ -595,9 +762,9 @@ export async function buildInvitationDossier(
         continue;
       }
       const b = bundles.get(userId);
-      const summary = b ? projectTeamMemberSummary(b, role, viewerId) : null;
+      const summary = b ? projectTeamMemberSummary(b, role, viewerId, roleNoteMap.get(userId)) : null;
       if (summary) {
-        if (sharedMembers.length < 6) sharedMembers.push(summary);
+        sharedMembers.push(summary);
       } else {
         privacyRedactedCount += 1;
       }
@@ -617,6 +784,8 @@ export async function buildInvitationDossier(
   );
 
   const competencies = buildCompetencies(representative, sharedMembers, dossier);
+  const sharedSkillSummary = buildSharedSkillSummary(representative, sharedMembers);
+  const sharedRoleSummary = buildSharedRoleSummary(representative, sharedMembers);
   const expectations: DossierExpectations = {
     supportAreas: cleanList(dossier?.expectations?.supportAreas, 10),
     expectedPeriod: dossier?.expectations?.expectedPeriod?.trim() || undefined,
@@ -638,6 +807,7 @@ export async function buildInvitationDossier(
       researchField: dossier?.researchField?.trim() || project.mentorshipResearchAreas[0] || undefined,
       researchAreas,
       keywords,
+      researchMethods: cleanList(dossier?.researchMethods, 10),
       stage: project.status as ProjectStatus,
       primaryObjective: truncateText(dossier?.approvedObjective, 500),
       teamMemberCount,
@@ -649,6 +819,8 @@ export async function buildInvitationDossier(
       sharedMembers,
       teamOverviewNote: truncateText(dossier?.teamOverviewNote, 400),
       privacyRedactedCount,
+      sharedSkillSummary,
+      sharedRoleSummary,
     },
     competencies,
     whyThisLecturer: {
@@ -679,6 +851,22 @@ export function extractSnapshotDossierConfig(snapshot: unknown): {
   };
 }
 
+/** Apply current field privacy to a frozen member without importing any current profile data. */
+export function restrictFrozenMemberFields<T extends DossierStudentProfile | DossierTeamMemberSummary>(member: T, privacy?: Record<string, unknown> | null): T {
+  const hidden = (keys: string[]) => fieldPrivate(privacy, keys, false);
+  return {
+    ...member,
+    ...(hidden(["affiliation", "institution"]) ? { institutionName: undefined, department: undefined, programName: undefined, academicYearLabel: undefined, positionTitle: undefined, affiliationVerified: false } : {}),
+    ...(hidden(["biography", "headline"]) ? { headline: undefined, shortBio: undefined } : {}),
+    ...(hidden(["skills"]) ? { skills: [] } : {}),
+    ...(hidden(["expertise", "expertiseAreas"]) ? { expertiseAreas: [] } : {}),
+    ...(hidden(["expertise", "methods", "methodologies"]) ? { researchMethods: [] } : {}),
+    ...(hidden(["researchInterests", "interests"]) ? { researchInterests: [] } : {}),
+    ...(hidden(["featuredWorks", "works"]) ? { featuredWorks: [] } : {}),
+    ...(hidden(["links", "identities", "externalIdentities"]) ? { publicLinks: [] } : {}),
+  };
+}
+
 export async function projectRequestDossiers(
   db: WorkspaceDb,
   requests: Array<{
@@ -687,6 +875,7 @@ export async function projectRequestDossiers(
     requestedBy: string;
     mentorUserId: string;
     mentorRole: string | null;
+    status?: string;
     message: string | null;
     expiresAt: Date | null;
     invitationSnapshot: unknown;
@@ -708,11 +897,20 @@ export async function projectRequestDossiers(
   }>,
 ): Promise<Map<string, InvitationDossier>> {
   const out = new Map<string, InvitationDossier>();
+  const snapshotsWithTeam: Array<{ request: (typeof requests)[number]; frozenDossier: InvitationDossier }> = [];
   const nonLegacy = requests.filter(r => {
     const { frozenDossier } = extractSnapshotDossierConfig(r.invitationSnapshot);
-    if (frozenDossier?.presentation === "BRIEF") {
-      // The approved brief is immutable; never enrich it with today's profiles/team.
-      out.set(r.id, frozenDossier);
+    if (frozenDossier) {
+      const hasFrozenTeam = Boolean(
+        frozenDossier.team.representative
+        || frozenDossier.team.sharedMembers.length > 0,
+      );
+      if (hasFrozenTeam) {
+        snapshotsWithTeam.push({ request: r, frozenDossier });
+      } else {
+        // Legacy or minimal briefs remain strictly immutable; never enrich with current data.
+        out.set(r.id, frozenDossier);
+      }
       return false;
     }
     const snap = r.invitationSnapshot && typeof r.invitationSnapshot === "object"
@@ -720,17 +918,86 @@ export async function projectRequestDossiers(
       : null;
     return Boolean(snap?.project || snap?.dossier);
   });
+
+  if (snapshotsWithTeam.length) {
+    // Only check privacy/consent revocation for userIds already present in the approved snapshot.
+    // Never backfill new members or mutate names/titles/summaries from current DB data.
+    const briefProjectIds = [...new Set(snapshotsWithTeam.map(item => item.request.projectId))];
+    const briefUserIds = [...new Set(snapshotsWithTeam.flatMap(({ frozenDossier }) => [
+      ...(frozenDossier.team.representative?._id ? [frozenDossier.team.representative._id] : []),
+      ...frozenDossier.team.sharedMembers.map(m => m._id),
+    ]))];
+    const [currentBundles, briefMemberships] = await Promise.all([
+      loadProfileBundles(db, briefUserIds),
+      db.projectMember.findMany({
+        where: { projectId: { in: briefProjectIds }, userId: { in: briefUserIds }, status: "ACTIVE" },
+        select: { projectId: true, userId: true, mentorshipProfileShared: true },
+      }),
+    ]);
+    const activeUserIds = new Set(currentBundles.keys());
+    const privacyByUser = new Map([...currentBundles].map(([id, b]) => [id, b.profile?.privacySettings as Record<string, unknown> | null]));
+    const visibilityByUser = new Map([...currentBundles].flatMap(([id, b]) => b.profile ? [[id, b.profile.profileVisibility] as const] : []));
+    const restrictMember = <T extends DossierStudentProfile | DossierTeamMemberSummary>(member: T): T => {
+      const restricted = restrictFrozenMemberFields(member, privacyByUser.get(member._id));
+      const current = currentBundles.get(member._id);
+      return { ...restricted,
+        featuredWorks: (restricted.featuredWorks ?? []).filter(work => current?.works.some(visible => visible.id === work.id)),
+        publicLinks: (restricted.publicLinks ?? []).filter(link => current?.links.some(visible => visible.profileUrl === link.profileUrl)),
+      };
+    };
+    const consentByProjectUser = new Map(
+      briefMemberships.map(m => [`${m.projectId}:${m.userId}`, Boolean(m.mentorshipProfileShared)]),
+    );
+
+    for (const { request: r, frozenDossier } of snapshotsWithTeam) {
+      // Intersect the approved snapshot with current access; never enrich historical content.
+      const allowed = (id: string) => activeUserIds.has(id)
+        && consentByProjectUser.get(`${r.projectId}:${id}`) === true
+        && visibilityByUser.has(id) && visibilityByUser.get(id) !== "PRIVATE";
+      const frozenRep = frozenDossier.team.representative;
+      const rep = frozenRep && !frozenRep.redacted && allowed(frozenRep._id)
+        ? restrictMember(frozenRep) : null;
+      const nextSharedMembers = frozenDossier.team.sharedMembers
+        .filter(member => allowed(member._id))
+        .map(member => restrictMember(member));
+      const removedCount = frozenDossier.team.sharedMembers.length - nextSharedMembers.length
+        + (frozenRep && !frozenRep.redacted && !rep ? 1 : 0);
+      const nextSharedSkills = buildSharedSkillSummary(rep, nextSharedMembers);
+      const nextSharedRoles = buildSharedRoleSummary(rep, nextSharedMembers);
+      out.set(r.id, {
+        ...frozenDossier,
+        team: {
+          ...frozenDossier.team,
+          representative: rep,
+          sharedMembers: nextSharedMembers,
+          sharedMembersCount: nextSharedMembers.length,
+          privacyRedactedCount: frozenDossier.team.privacyRedactedCount + removedCount,
+          sharedSkillSummary: nextSharedSkills,
+          sharedRoleSummary: nextSharedRoles,
+        },
+        competencies: {
+          ...frozenDossier.competencies,
+          technicalSkills: nextSharedSkills.map<DossierCompetencyItem>(name => ({
+            name,
+            category: "SKILL",
+            provenance: "SELF_DECLARED",
+          })),
+          experienceHighlights: rep && !rep.redacted ? frozenDossier.competencies.experienceHighlights.filter(w => rep.featuredWorks.some(visible => visible.id === w.id)) : [],
+        },
+      });
+    }
+  }
   if (!nonLegacy.length) return out;
 
   const projectIds = [...new Set(nonLegacy.map(r => r.projectId))];
   const allMembers = await db.projectMember.findMany({
     where: { projectId: { in: projectIds }, status: "ACTIVE" },
-    select: { projectId: true, userId: true, role: true, mentorshipProfileShared: true },
+    select: { projectId: true, userId: true, role: true, mentorshipProfileShared: true, mentorshipRoleNote: true },
   });
-  const membersByProject = new Map<string, Array<{ userId: string; role: string; mentorshipProfileShared: boolean }>>();
+  const membersByProject = new Map<string, Array<{ userId: string; role: string; mentorshipProfileShared: boolean; mentorshipRoleNote: string | null }>>();
   for (const m of allMembers) {
     const bucket = membersByProject.get(m.projectId) ?? [];
-    bucket.push({ userId: m.userId, role: m.role, mentorshipProfileShared: Boolean(m.mentorshipProfileShared) });
+    bucket.push({ userId: m.userId, role: m.role, mentorshipProfileShared: Boolean(m.mentorshipProfileShared), mentorshipRoleNote: m.mentorshipRoleNote ?? null });
     membersByProject.set(m.projectId, bucket);
   }
 
@@ -765,9 +1032,9 @@ export async function projectRequestDossiers(
         }
         const b = bundles.get(m.userId);
         const role = m.role === "OWNER" ? "OWNER" : "MEMBER";
-        const summary = b ? projectTeamMemberSummary(b, role, viewerId) : null;
+        const summary = b ? projectTeamMemberSummary(b, role, viewerId, m.mentorshipRoleNote) : null;
         if (summary) {
-          if (sharedMembers.length < 6) sharedMembers.push(summary);
+          sharedMembers.push(summary);
         } else {
           privacyRedactedCount += 1;
         }
@@ -781,6 +1048,8 @@ export async function projectRequestDossiers(
       researchTools: frozenDossier?.competencies.researchTools.map(i => i.name),
       teamOverviewNote: frozenDossier?.competencies.teamStrengthsNote,
     });
+    const sharedSkillSummary = buildSharedSkillSummary(representative, sharedMembers);
+    const sharedRoleSummary = buildSharedRoleSummary(representative, sharedMembers);
 
     const mentorBundle = bundles.get(r.mentorUserId);
     const livePolicy = policyMap.get(r.id);
@@ -816,6 +1085,8 @@ export async function projectRequestDossiers(
         sharedMembers,
         teamOverviewNote: frozenDossier?.team.teamOverviewNote ?? truncateText(dossierInput?.teamOverviewNote, 400),
         privacyRedactedCount,
+        sharedSkillSummary,
+        sharedRoleSummary,
       },
       competencies,
       whyThisLecturer: frozenDossier?.whyThisLecturer ?? {

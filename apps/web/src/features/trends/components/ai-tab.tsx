@@ -138,16 +138,16 @@ export function AITab({
   return (
     <div className="space-y-6">
       {/* Tab Purpose Header (P10 Request) */}
-      <div className="text-xs text-slate-550 dark:text-slate-400 font-medium select-none">
+      <div className="text-xs text-muted-foreground font-medium select-none">
         {t("Pick a topic and ask AI to explain why the trend may matter. The answer is grounded in aggregate trend metrics from the current dataset, not arbitrary web knowledge.")}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Cột Trái: Topic co-occurrence graph preview (5 columns) */}
-        <div className="lg:col-span-5 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-6 shadow-sm flex flex-col justify-between min-h-[460px]">
+        <div className="lg:col-span-5 bg-card border border-border rounded-xl p-6 shadow-sm flex flex-col justify-between min-h-[460px]">
           <div>
             <div className="flex flex-col gap-3 mb-4 select-none">
-              <h3 className="min-w-0 text-lg font-bold leading-snug text-slate-900 dark:text-white">
+              <h3 className="min-w-0 text-lg font-medium leading-snug text-foreground">
                 {t("Topics Related to")}{" "}
                 <span className="break-words">{activeFocusTopic}</span>
               </h3>
@@ -157,7 +157,7 @@ export function AITab({
                 <select
                   value={activeFocusTopic}
                   onChange={(e) => setFocusTopic(e.target.value)}
-                  className="h-8 w-full truncate pl-3 pr-8 rounded-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600 appearance-none cursor-pointer"
+                  className="h-8 w-full truncate pl-3 pr-8 rounded-full bg-surface-2 border border-border text-xs font-medium text-foreground-2 focus:outline-none focus:ring-1 focus:ring-blue-600 appearance-none cursor-pointer"
                 >
                   {!selectedTopicExistsInTopList && activeFocusTopic ? (
                     <option value={activeFocusTopic}>{activeFocusTopic}</option>
@@ -166,48 +166,48 @@ export function AITab({
                     <option key={t.topic} value={t.topic}>{t.topic}</option>
                   ))}
                 </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
               </div>
             </div>
-            <p className="text-xs text-slate-500 mb-6">
+            <p className="text-xs text-muted-foreground mb-6">
               {t("These are not search results. Each row counts papers that are tagged with both")}{" "}
               <strong>{activeFocusTopic}</strong>{" "}
               {t("and the related topic inside the current scope.")}
             </p>
 
-            <div className="mb-5 rounded-xl border border-blue-100 dark:border-blue-900/40 bg-blue-50/25 dark:bg-blue-950/10 p-3">
-              <label htmlFor="trend-explain-topic-search" className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+            <div className="mb-5 rounded-xl border border-border bg-primary-soft p-3">
+              <label htmlFor="trend-explain-topic-search" className="text-[10px] font-semibold uppercase tracking-wider text-primary">
                 Search trend to explain
               </label>
               <div className="relative mt-2">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <input
                   id="trend-explain-topic-search"
                   type="search"
                   value={topicSearch}
                   onChange={(event) => setTopicSearch(event.target.value)}
                   placeholder="Search any topic inside the current scope..."
-                  className="h-9 w-full rounded-lg border border-input bg-background/60 pl-9 pr-3 text-xs font-semibold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:text-slate-200 dark:focus:ring-blue-950/40"
+                  className="h-9 w-full rounded-lg border border-input bg-background/60 pl-9 pr-3 text-xs font-semibold text-foreground outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-950/40"
                 />
               </div>
 
-              <div className="mt-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+              <div className="mt-2 text-[10px] font-semibold text-muted-foreground">
                 Search uses the same year range, Data Scope, publication filters, and citation filters as this Trends page.
               </div>
 
               {debouncedTopicSearch.length > 0 ? (
-                <div className="mt-3 max-h-52 overflow-y-auto rounded-lg border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] dark:border-white/10">
+                <div className="mt-3 max-h-52 overflow-y-auto rounded-lg border border-border bg-card ">
                   {topicCandidatesQuery.isFetching ? (
-                    <div className="flex items-center gap-2 px-3 py-3 text-xs font-semibold text-slate-500">
+                    <div className="flex items-center gap-2 px-3 py-3 text-xs font-semibold text-muted-foreground">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       Searching scoped topics...
                     </div>
                   ) : topicCandidatesQuery.isError ? (
-                    <div className="px-3 py-3 text-xs font-semibold text-red-600">
+                    <div className="px-3 py-3 text-xs font-semibold text-verdict-declining">
                       Topic search failed. Try a shorter query or clear narrow filters.
                     </div>
                   ) : topicCandidates.length === 0 ? (
-                    <div className="px-3 py-3 text-xs font-semibold text-slate-500">
+                    <div className="px-3 py-3 text-xs font-semibold text-muted-foreground">
                       No topic found in this scope. Broaden Data Scope or search a different phrase.
                     </div>
                   ) : (
@@ -216,17 +216,17 @@ export function AITab({
                         key={`${candidate.topic}-${candidate.matchedBy}`}
                         type="button"
                         onClick={() => pickTopicToExplain(candidate.topic)}
-                        className="flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left transition last:border-b-0 hover:bg-primary/15 dark:border-slate-800 dark:hover:bg-primary/15"
+                        className="flex w-full items-start justify-between gap-3 border-b border-border px-3 py-2 text-left transition last:border-b-0 hover:bg-primary/15 dark:hover:bg-primary/15"
                       >
                         <span className="min-w-0">
-                          <span className="block truncate text-xs font-extrabold text-slate-850 dark:text-slate-200">{candidate.topic}</span>
-                          <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          <span className="block truncate text-xs font-semibold text-foreground-2">{candidate.topic}</span>
+                          <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                             {candidate.taxonomy?.domainName ?? "Unknown domain"}
                             {" / "}
                             {candidate.matchedBy === "taxonomy" ? "taxonomy match" : "topic match"}
                           </span>
                         </span>
-                        <span className="shrink-0 text-[10px] font-extrabold text-blue-700 dark:text-blue-300">
+                        <span className="shrink-0 text-[10px] font-semibold text-primary">
                           {formatNumber(candidate.totalPapers)} papers
                         </span>
                       </button>
@@ -240,10 +240,10 @@ export function AITab({
                       key={topic.topic}
                       type="button"
                       onClick={() => pickTopicToExplain(topic.topic)}
-                      className={`rounded-full border px-2.5 py-1 text-[10px] font-extrabold transition ${
+                      className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
                         activeFocusTopic === topic.topic
                           ? "border-primary/30 bg-primary text-primary-foreground"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-primary/30 hover:bg-primary/15 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-primary/15"
+                          : "border-border bg-white text-foreground-2 hover:border-primary/30 hover:bg-primary/15 dark:text-foreground-2 dark:hover:bg-primary/15"
                       }`}
                     >
                       {topic.topic}
@@ -255,13 +255,13 @@ export function AITab({
 
             {relationshipsQuery.isLoading ? (
               <div className="h-64 flex flex-col items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-2" />
-                <p className="text-xs text-slate-500 font-medium">Fetching relationships...</p>
+                <Loader2 className="w-8 h-8 animate-spin text-primary mb-2" />
+                <p className="text-xs text-muted-foreground font-medium">Fetching relationships...</p>
               </div>
             ) : relationshipsQuery.isError ? (
-              <p className="text-sm text-red-600 py-6 text-center">Failed to load co-occurrences.</p>
+              <p className="text-sm text-verdict-declining py-6 text-center">Failed to load co-occurrences.</p>
             ) : relationshipEdges.length === 0 ? (
-              <p className="text-xs text-slate-500 italic py-10 text-center">No co-occurring topics found for this topic.</p>
+              <p className="text-xs text-muted-foreground italic py-10 text-center">No co-occurring topics found for this topic.</p>
             ) : (
               <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
                 {relationshipEdges.slice(0, 10).map((edge: TopicRelationshipEdge, idx: number) => {
@@ -269,13 +269,13 @@ export function AITab({
                   const maxCount = Math.max(...relationshipEdges.map((e: TopicRelationshipEdge) => e.count));
                   const percentage = maxCount > 0 ? Math.round((edge.count / maxCount) * 100) : 0;
                   return (
-                    <div key={idx} className="text-xs bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-800/40 rounded-xl p-3 flex flex-col justify-between hover:border-slate-200/80 dark:hover:border-slate-800/80 transition-colors">
-                      <div className="flex justify-between items-center mb-1.5 font-bold">
-                        <span className="text-slate-800 dark:text-slate-200 capitalize">{relatedName}</span>
-                        <span className="text-blue-700 dark:text-blue-400">{edge.count} co-occurring papers</span>
+                    <div key={idx} className="text-xs bg-surface-2 border border-border rounded-xl p-3 flex flex-col justify-between hover:border-border dark:hover:border-slate-800/80 transition-colors">
+                      <div className="flex justify-between items-center mb-1.5 font-medium">
+                        <span className="text-foreground capitalize">{relatedName}</span>
+                        <span className="text-primary">{edge.count} co-occurring papers</span>
                       </div>
-                      <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-blue-600 dark:bg-blue-500 h-full rounded-full" style={{ width: `${percentage}%` }} />
+                      <div className="w-full bg-surface-2 h-1.5 rounded-full overflow-hidden">
+                        <div className="bg-primary h-full rounded-full" style={{ width: `${percentage}%` }} />
                       </div>
                     </div>
                   );
@@ -284,17 +284,17 @@ export function AITab({
             )}
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-150 dark:border-slate-800/40">
+          <div className="mt-6 pt-4 border-t border-slate-150">
             {/* Explain Target Context Preview (P10 Request) */}
-            <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 rounded-xl p-3 text-xs mb-4 space-y-1 text-slate-500 dark:text-slate-400 select-none">
-              <p className="font-extrabold text-slate-800 dark:text-slate-350">Explanation Context:</p>
+            <div className="bg-surface-2 border border-border rounded-xl p-3 text-xs mb-4 space-y-1 text-muted-foreground select-none">
+              <p className="font-semibold text-foreground">Explanation Context:</p>
               <div className="flex justify-between">
                 <span>Selected Topic:</span>
-                <strong className="text-blue-650 dark:text-blue-400 font-extrabold capitalize">{activeFocusTopic}</strong>
+                <strong className="text-foreground-2 font-semibold capitalize">{activeFocusTopic}</strong>
               </div>
               <div className="flex justify-between gap-4">
                 <span className="shrink-0">Dataset Scope:</span>
-                <strong className="text-slate-800 dark:text-slate-200 font-bold truncate max-w-[180px] capitalize">
+                <strong className="text-foreground font-medium truncate max-w-[180px] capitalize">
                   {(() => {
                     const parts: string[] = [];
                     if (subfieldIds.length > 0) {
@@ -338,7 +338,7 @@ export function AITab({
                 });
               }}
               disabled={explainMutation.isPending}
-              className="w-full h-10 bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold rounded-xl shadow-md gap-2 flex items-center justify-center active:scale-98 transition-transform"
+              className="w-full h-10 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl shadow-md gap-2 flex items-center justify-center active:scale-98 transition-transform"
             >
               {explainMutation.isPending ? (
                 <>
@@ -357,13 +357,13 @@ export function AITab({
 
         {/* Cột Phải: AI "Why This Trend Matters" (7 columns) */}
         {/* lg: h-0 + min-h-full pins the card to the row height set by the left column, so the body scrolls inside it */}
-        <div className="lg:col-span-7 bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-6 shadow-sm flex flex-col min-h-[460px] lg:h-0 lg:min-h-full">
-          <div className="border-b border-slate-100 dark:border-slate-800/50 pb-4 mb-4 select-none">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Cpu className="w-5 h-5 text-blue-600" />
+        <div className="lg:col-span-7 bg-card border border-border rounded-xl p-6 shadow-sm flex flex-col min-h-[460px] lg:h-0 lg:min-h-full">
+          <div className="border-b border-border pb-4 mb-4 select-none">
+            <h3 className="text-lg font-medium text-foreground flex items-center gap-2">
+              <Cpu className="w-5 h-5 text-primary" />
               AI Research Explainer
             </h3>
-            <p className="text-xs text-slate-500 mt-1">Get an instant AI overview on why the selected focus topic is trending.</p>
+            <p className="text-xs text-muted-foreground mt-1">Get an instant AI overview on why the selected focus topic is trending.</p>
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto max-h-[480px] lg:max-h-none pr-1 space-y-4">
@@ -375,37 +375,37 @@ export function AITab({
                 <Skeleton className="h-24 w-full rounded-xl" />
               </div>
             ) : explainMutation.isError ? (
-              <div className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-200/50 dark:border-red-900/30 rounded-xl text-xs font-semibold text-red-600 leading-relaxed select-text">
+              <div className="p-4 bg-destructive/10 border border-border rounded-xl text-xs font-semibold text-verdict-declining leading-relaxed select-text">
                 {isModelBusy(explainMutation.error)
                   ? "The AI model is busy right now. Please try again in a minute. You can still inspect the charts and facets."
                   : "AI explanation failed. You can still inspect the charts and facets."}
               </div>
             ) : currentExplanation ? (
               <div className="space-y-4 text-xs leading-relaxed select-text">
-                <div className="bg-blue-50/50 dark:bg-blue-950/15 border border-blue-100 dark:border-blue-900/30 rounded-xl p-4">
-                  <h4 className="font-extrabold text-blue-700 dark:text-blue-400 mb-1.5 uppercase text-[10px] tracking-wider">AI Trend Summary</h4>
-                  <p className="text-slate-705 dark:text-slate-300 font-medium text-xs leading-relaxed">{currentExplanation.summary}</p>
+                <div className="bg-primary-soft border border-border rounded-xl p-4">
+                  <h4 className="font-semibold text-primary mb-1.5 uppercase text-[10px] tracking-wider">AI Trend Summary</h4>
+                  <p className="text-slate-705 dark:text-foreground-2 font-medium text-xs leading-relaxed">{currentExplanation.summary}</p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-slate-50/40 dark:bg-slate-900/10 border border-slate-100 dark:border-slate-800/40 rounded-xl p-4">
-                    <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase text-[9px] tracking-wider">Why It Matters</h4>
-                    <ul className="list-disc list-inside space-y-1.5 text-slate-600 dark:text-slate-400">
+                  <div className="bg-surface-2 border border-border rounded-xl p-4">
+                    <h4 className="font-medium text-foreground-2 mb-2 uppercase text-[9px] tracking-wider">Why It Matters</h4>
+                    <ul className="list-disc list-inside space-y-1.5 text-foreground-2 dark:text-muted-foreground">
                       {(currentExplanation.whyItMatters ?? []).map((item: string, idx: number) => (
                         <li key={idx} className="indent-[-12px] pl-3 leading-normal">{item}</li>
                       ))}
                     </ul>
                   </div>
 
-                  <div className="bg-slate-50/40 dark:bg-slate-900/10 border border-slate-100 dark:border-slate-800/40 rounded-xl p-4">
-                    <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase text-[9px] tracking-wider">Evidence Signals</h4>
-                    <ul className="list-disc list-inside space-y-1.5 text-slate-600 dark:text-slate-400">
+                  <div className="bg-surface-2 border border-border rounded-xl p-4">
+                    <h4 className="font-medium text-foreground-2 mb-2 uppercase text-[9px] tracking-wider">Evidence Signals</h4>
+                    <ul className="list-disc list-inside space-y-1.5 text-foreground-2 dark:text-muted-foreground">
                       {(currentExplanation.evidenceSignals ?? []).map((item, idx: number) => (
                         <li key={idx} className="indent-[-12px] pl-3 leading-normal">
                           <span>{item.text}</span>
                           <div className="mt-1 flex flex-wrap gap-1 pl-3">
                             {(item.sources ?? []).map((source) => (
-                              <span key={source} className="rounded-full border border-blue-100 bg-blue-50 px-2 py-0.5 text-[9px] font-extrabold text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                              <span key={source} className="rounded-full border border-border bg-primary-soft px-2 py-0.5 text-[9px] font-semibold text-primary">
                                 from {source}
                               </span>
                             ))}
@@ -417,18 +417,18 @@ export function AITab({
                 </div>
 
                 {currentExplanation.possibleDrivers?.length ? (
-                  <div className="bg-violet-50/40 dark:bg-violet-950/10 border border-violet-100 dark:border-violet-900/30 rounded-xl p-4">
-                    <h4 className="font-bold text-violet-700 dark:text-violet-400 mb-2 uppercase text-[9px] tracking-wider flex items-center gap-2">
+                  <div className="bg-teal-soft border border-border rounded-xl p-4">
+                    <h4 className="font-medium text-teal mb-2 uppercase text-[9px] tracking-wider flex items-center gap-2">
                       {t("Possible drivers")}
-                      <span className="rounded-full border border-violet-200 bg-white px-2 py-0.5 text-[9px] font-extrabold normal-case text-violet-700 dark:border-violet-900/40 dark:bg-violet-950/30 dark:text-violet-300">{t("Hypothesis")}</span>
+                      <span className="rounded-full border border-border bg-white px-2 py-0.5 text-[9px] font-semibold normal-case text-teal dark:border-border dark:bg-teal/30 dark:text-teal">{t("Hypothesis")}</span>
                     </h4>
-                    <ul className="space-y-2 text-slate-600 dark:text-slate-400">
+                    <ul className="space-y-2 text-foreground-2 dark:text-muted-foreground">
                       {currentExplanation.possibleDrivers.map((driver, idx: number) => (
                         <li key={idx} className="leading-normal">
                           <span>{driver.text}</span>
                           <div className="mt-1 flex flex-wrap gap-1">
                             {(driver.papers ?? driver.paperIds.map((id) => ({ id, title: id }))).map((paper) => (
-                              <Link key={paper.id} to={`/papers/${paper.id}${activeFocusTopic ? `?topic=${encodeURIComponent(activeFocusTopic)}` : ""}`} className="rounded-full border border-violet-100 bg-white px-2 py-0.5 text-[10px] font-semibold text-violet-700 hover:underline dark:border-violet-900/40 dark:bg-violet-950/20 dark:text-violet-300">{paper.title}</Link>
+                              <Link key={paper.id} to={`/papers/${paper.id}${activeFocusTopic ? `?topic=${encodeURIComponent(activeFocusTopic)}` : ""}`} className="rounded-full border border-border bg-white px-2 py-0.5 text-[10px] font-semibold text-teal hover:underline dark:border-border dark:bg-teal/20 dark:text-teal">{paper.title}</Link>
                             ))}
                           </div>
                         </li>
@@ -437,32 +437,32 @@ export function AITab({
                   </div>
                 ) : null}
 
-                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-glass">
-                  <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase text-[9px] tracking-wider">Metric Trace</h4>
+                <div className="bg-card border border-border rounded-xl p-4 ">
+                  <h4 className="font-medium text-foreground-2 mb-2 uppercase text-[9px] tracking-wider">Metric Trace</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {(currentExplanation.metricTrace ?? []).map((trace) => (
-                      <div key={trace.source} className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 p-2">
-                        <div className="text-[10px] font-extrabold text-slate-800 dark:text-slate-200">{trace.label}</div>
-                        <div className="text-[10px] font-bold text-blue-700 dark:text-blue-400">{trace.value}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">{trace.explanation}</div>
+                      <div key={trace.source} className="rounded-lg border border-border bg-surface-2 p-2">
+                        <div className="text-[10px] font-semibold text-foreground">{trace.label}</div>
+                        <div className="text-[10px] font-medium text-primary">{trace.value}</div>
+                        <div className="text-[10px] text-muted-foreground leading-snug">{trace.explanation}</div>
                       </div>
                     ))}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-amber-50/30 dark:bg-amber-950/5 border border-amber-100/50 dark:border-amber-950/20 rounded-xl p-4">
-                    <h4 className="font-bold text-amber-700 dark:text-amber-400 mb-2 uppercase text-[9px] tracking-wider">Cautions</h4>
-                    <ul className="list-disc list-inside space-y-1.5 text-slate-600 dark:text-slate-400">
+                  <div className="bg-apricot-soft border border-border rounded-xl p-4">
+                    <h4 className="font-medium text-foreground-2 mb-2 uppercase text-[9px] tracking-wider">Cautions</h4>
+                    <ul className="list-disc list-inside space-y-1.5 text-foreground-2 dark:text-muted-foreground">
                       {(currentExplanation.cautions ?? []).map((item: string, idx: number) => (
                         <li key={idx} className="indent-[-12px] pl-3 leading-normal">{item}</li>
                       ))}
                     </ul>
                   </div>
 
-                  <div className="bg-emerald-50/20 dark:bg-emerald-950/5 border border-emerald-100/40 dark:border-emerald-950/20 rounded-xl p-4">
-                    <h4 className="font-bold text-emerald-700 dark:text-emerald-500 mb-2 uppercase text-[9px] tracking-wider">Suggested Actions</h4>
-                    <ul className="list-disc list-inside space-y-1.5 text-slate-600 dark:text-slate-400">
+                  <div className="bg-sage-soft border border-border rounded-xl p-4">
+                    <h4 className="font-medium text-verdict-rising mb-2 uppercase text-[9px] tracking-wider">Suggested Actions</h4>
+                    <ul className="list-disc list-inside space-y-1.5 text-foreground-2 dark:text-muted-foreground">
                       {(currentExplanation.suggestedActions ?? []).map((item: string, idx: number) => (
                         <li key={idx} className="indent-[-12px] pl-3 leading-normal">{item}</li>
                       ))}
@@ -470,7 +470,7 @@ export function AITab({
                   </div>
                 </div>
 
-                <div className="pt-2 text-[10px] text-slate-400 dark:text-slate-500 font-semibold border-t border-slate-100 dark:border-slate-800/60 select-none">
+                <div className="pt-2 text-[10px] text-muted-foreground font-semibold border-t border-border select-none">
                   AI explanation is grounded in aggregate trend metrics, not individual paper-level citations. Generated at {new Date(currentExplanation.generatedAt).toLocaleDateString()}.
                 </div>
 
@@ -479,7 +479,7 @@ export function AITab({
                     type="button"
                     variant="outline"
                     onClick={copyCurrentExplanation}
-                    className="h-9 rounded-xl text-xs font-extrabold gap-2"
+                    className="h-9 rounded-xl text-xs font-semibold gap-2"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     Copy explanation
@@ -488,7 +488,7 @@ export function AITab({
                     type="button"
                     variant="outline"
                     onClick={() => navigate(buildScopedUrl("/home", { q: activeFocusTopic }))}
-                    className="h-9 rounded-xl text-xs font-extrabold gap-2 border-primary/30 text-primary hover:bg-primary/15 dark:border-primary/30 dark:text-primary dark:hover:bg-primary/15"
+                    className="h-9 rounded-xl text-xs font-semibold gap-2 border-primary/30 text-primary hover:bg-primary/15 dark:border-primary/30 dark:text-primary dark:hover:bg-primary/15"
                   >
                     <Search className="w-3.5 h-3.5" />
                     Search scoped papers
@@ -500,7 +500,7 @@ export function AITab({
                       topic: activeFocusTopic,
                       query: `Explain research trends, evidence signals, cautions, and future directions for ${activeFocusTopic}.`,
                     }))}
-                    className="h-9 rounded-xl text-xs font-extrabold gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
+                    className="h-9 rounded-xl text-xs font-semibold gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     Generate scoped report
@@ -508,27 +508,27 @@ export function AITab({
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-6 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/10 dark:bg-slate-900/5 select-none">
-                <Cpu className="w-8 h-8 text-blue-600/30 animate-pulse mb-3" />
-                <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">AI Explainer is ready.</p>
-                <p className="text-xs text-slate-500 mt-1 max-w-sm">Pick a topic and ask AI to explain why the trend may matter. The answer is grounded in aggregate trend metrics from the current dataset, not arbitrary web knowledge.</p>
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-6 border border-dashed border-border rounded-xl bg-surface-2 select-none">
+                <Cpu className="w-8 h-8 text-primary/30 animate-pulse mb-3" />
+                <p className="text-sm font-semibold text-muted-foreground">AI Explainer is ready.</p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-sm">Pick a topic and ask AI to explain why the trend may matter. The answer is grounded in aggregate trend metrics from the current dataset, not arbitrary web knowledge.</p>
               </div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-5 shadow-sm">
+      <div className="bg-card border border-border rounded-xl p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-3">
-          <Clock className="w-4 h-4 text-blue-600" />
-          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Explain History</h3>
+          <Clock className="w-4 h-4 text-primary" />
+          <h3 className="text-sm font-semibold text-foreground">Explain History</h3>
         </div>
         {explainHistoryQuery.isLoading ? (
           <Skeleton className="h-16 w-full rounded-xl" />
         ) : explainHistoryQuery.isError ? (
-          <p className="text-xs font-semibold text-slate-500">Sign in to keep AI explanations across reloads.</p>
+          <p className="text-xs font-semibold text-muted-foreground">Sign in to keep AI explanations across reloads.</p>
         ) : (explainHistoryQuery.data?.items.length ?? 0) === 0 ? (
-          <p className="text-xs text-slate-500">No saved explanations for this topic yet. Run Explain trend with AI to save one.</p>
+          <p className="text-xs text-muted-foreground">No saved explanations for this topic yet. Run Explain trend with AI to save one.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {explainHistoryQuery.data!.items.map((item) => (
@@ -539,14 +539,14 @@ export function AITab({
                   setFocusTopic(item.topic ?? "");
                   setSelectedHistoryExplanation(item);
                 }}
-                className="rounded-xl border border-slate-100 bg-slate-50/40 p-3 text-left transition-colors hover:border-primary/30 hover:bg-primary/15 focus:outline-none focus:ring-2 focus:ring-ring dark:border-slate-800 dark:bg-slate-900/20 dark:hover:border-primary/30 dark:hover:bg-primary/15"
+                className="rounded-xl border border-border bg-surface-2 p-3 text-left transition-colors hover:border-primary/30 hover:bg-primary/15 focus:outline-none focus:ring-2 focus:ring-ring dark:hover:border-primary/30 dark:hover:bg-primary/15"
               >
                 <div className="flex items-center justify-between gap-3 mb-1">
-                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 truncate">{item.topic ?? "Overall corpus"}</span>
-                  <span className="text-[10px] text-slate-400">{new Date(item.createdAt).toLocaleDateString()}</span>
+                  <span className="text-xs font-semibold text-foreground truncate">{item.topic ?? "Overall corpus"}</span>
+                  <span className="text-[10px] text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
                 </div>
-                <p className="text-xs text-slate-500 line-clamp-2">{item.summary}</p>
-                <p className="mt-2 text-[10px] font-semibold text-blue-700 dark:text-blue-400">{item.scopeLabel}</p>
+                <p className="text-xs text-muted-foreground line-clamp-2">{item.summary}</p>
+                <p className="mt-2 text-[10px] font-semibold text-primary">{item.scopeLabel}</p>
               </button>
             ))}
           </div>

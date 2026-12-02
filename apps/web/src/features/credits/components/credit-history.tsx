@@ -34,6 +34,7 @@ import { SettingsPageHeader, SettingsSection } from "@/features/settings/compone
 const PAGE_SIZE = 10;
 
 const ACTION_LABELS: Record<CreditAction, string> = {
+  mentor_assessment: "AI mentor assessment",
   semantic_search: "Semantic search",
   trends_deterministic: "Trend analysis",
   search_rerank: "AI search rerank",
@@ -86,7 +87,7 @@ export function CreditHistory() {
 
   useEffect(() => setPage(1), [type]);
 
-  const transactions = history.data?.data ?? [];
+  const transactions = useMemo(() => history.data?.data ?? [], [history.data]);
   const total = history.data?.meta.total ?? 0;
   const totalPages = Math.max(1, history.data?.meta.totalPages ?? 1);
 

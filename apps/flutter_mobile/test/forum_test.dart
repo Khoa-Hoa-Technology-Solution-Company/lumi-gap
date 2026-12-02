@@ -238,6 +238,15 @@ void main() {
       });
     });
 
+    testWidgets('says that publishing joins the community only for a non-member', (tester) async {
+      const notice = 'Publishing will also make you a member of this community.';
+      final api = FakeForumApi();
+      await pumpScreen(tester, const NewPostScreen(communityId: 'rc1', communityName: 'NLP', joinsCommunity: true), overrides: [forumApiProvider.overrideWithValue(api)], user: testUser(verifiedAt: DateTime.utc(2026)));
+      expect(find.text(notice), findsOneWidget);
+      await pumpScreen(tester, const NewPostScreen(communityId: 'rc1', communityName: 'NLP'), overrides: [forumApiProvider.overrideWithValue(api)], user: testUser(verifiedAt: DateTime.utc(2026)));
+      expect(find.text(notice), findsNothing);
+    });
+
     testWidgets('posting in a community needs a verified email first', (tester) async {
       final api = await pump(tester, communityId: 'rc1', verified: false);
       expect(find.text('Verify your email to start discussions in communities'), findsOneWidget);

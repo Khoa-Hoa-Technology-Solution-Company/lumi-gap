@@ -5,7 +5,6 @@ import { useI18n } from "@/i18n";
 import { assessmentLabels } from "./research-gap-evaluation";
 
 export function ProjectGapResults({
-  projectId,
   gaps,
   onOpen,
   heading,
@@ -88,7 +87,7 @@ export function ProjectGapResults({
                 <Link
                   key={paper.id}
                   title={paper.title}
-                  to={gap.importedFrom ? `/papers/${encodeURIComponent(paper.id)}` : `/projects/${projectId}?tab=papers&source=${encodeURIComponent(paper.id)}`}
+                  to={`/papers/${encodeURIComponent(paper.id)}`}
                 >
                   {paper.title}
                 </Link>

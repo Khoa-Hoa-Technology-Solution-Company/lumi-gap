@@ -53,6 +53,14 @@ import { trendScopeViStrings } from "./trend-scope";
 import { trendVerdictViStrings } from "./trend-verdict";
 import { trendResearchLinkViStrings } from "./trend-research-links";
 import { trendPeriodsViStrings } from "./trend-periods";
+import { redesignShellViStrings } from "./redesign-shell";
+import { redesignTrendsViStrings } from "./redesign-trends";
+import { redesignPaperViStrings } from "./redesign-paper";
+import { redesignLiteratureViStrings } from "./redesign-literature";
+import { redesignHomeViStrings } from "./redesign-home";
+import { redesignGapsViStrings } from "./redesign-gaps";
+import { redesignReportsViStrings } from "./redesign-reports";
+import { redesignLibraryViStrings } from "./redesign-library";
 import { qualityEvaluationVi } from "./quality-evaluation";
 import { adminCatalogVi } from "./admin-catalog";
 import { adminApiKeysVi } from "./admin-api-keys";
@@ -89,6 +97,14 @@ export const vi: Record<keyof typeof en, string> = {
   ...trendScopeViStrings,
   ...trendResearchLinkViStrings,
   ...trendPeriodsViStrings,
+  ...redesignShellViStrings,
+  ...redesignTrendsViStrings,
+  ...redesignPaperViStrings,
+  ...redesignLiteratureViStrings,
+  ...redesignHomeViStrings,
+  ...redesignGapsViStrings,
+  ...redesignReportsViStrings,
+  ...redesignLibraryViStrings,
   ...researchHomeVi,
   ...projectInvitationStrings,
   ...peerReviewVersionStrings,
@@ -2322,6 +2338,8 @@ export const vi: Record<keyof typeof en, string> = {
   "Updating...": "Đang cập nhật...",
   "Upload": "Tải lên",
   "Upload internal PDF": "Tải lên bản PDF nội bộ",
+  "Uploading PDF...": "Đang tải lên PDF...",
+  "Loading report count": "Đang tải số báo cáo",
   "Upload Reward:": "Tải lên phần thưởng:",
   "Uploaded by:": "Tải lên bởi:",
   "Uploads": "Tải lên",

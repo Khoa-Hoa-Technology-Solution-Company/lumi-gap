@@ -1,3 +1,4 @@
+import { researchContextText } from "@trend/shared-types";
 import type { AvailableMentor, LecturerMatchEvidence, MentorEvidenceItem, MentorNeedCoverageItem } from "@trend/shared-types";
 import { comparisonTermKey, uniqueComparisonTerms } from "./mentor-comparison-relevance";
 import { deduplicateStrings, normalizeEvidenceDisplay } from "./mentor-recommendation-helpers";
@@ -73,7 +74,7 @@ export function buildMentorAssessment(mentor: AvailableMentor, detail: LecturerM
     return {
       need, linked, supported, basis,
       broadOnly,
-      supportRequest: detail?.assessmentContext?.needs.find(item => item.id === need.needId)?.description,
+      supportRequest: researchContextText(detail?.assessmentContext?.needs.find(item => item.id === need.needId)?.description),
       relevance: broadOnly
         ? (isVi ? `Có giao thoa lĩnh vực ở ${declaredTerms.join(", ")}; chưa xác lập chuyên môn cho công việc cụ thể này.` : `Domain overlap in ${declaredTerms.join(", ")}; expertise for this specific task is not established.`)
         : supported ? (isVi ? `${basis.join(" · ")}. Có thể trao đổi cách áp dụng vào nhu cầu này.` : `${basis.join(" · ")}. Discuss how it may apply to this need.`)

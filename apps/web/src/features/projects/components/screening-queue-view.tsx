@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Search, BookOpen } from "lucide-react";
 import { isAxiosError } from "axios";
 import { useQueryClient } from "@tanstack/react-query";
@@ -45,16 +46,17 @@ export function ScreeningQueueView({ projectId, readOnly, onOpenPaper, onSequenc
   const sequenceKey = items.map(item => `${item.paperId}:${item.round?.id ?? ""}`).join("|");
   const sequenceRef = useRef(onSequenceChange);
   sequenceRef.current = onSequenceChange;
+  const itemsRef = useLatest(items);
   useEffect(() => {
     if (!sequenceKey) return;
     sequenceRef.current?.(
-      items.map(item => ({
+      itemsRef.current.map(item => ({
         paperId: item.paperId,
         roundId: item.round?.id,
         section: item.round?.canSoloAutoClaim ? "review" : "source",
       })),
     );
-  }, [sequenceKey]);
+  }, [sequenceKey, itemsRef]);
   const claim = async (roundId?: string) => {
     if (busy.current || readOnly) return;
     busy.current = true; setClaimingId(roundId ?? "next"); setNotice(null);

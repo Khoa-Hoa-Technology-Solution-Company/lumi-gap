@@ -59,6 +59,15 @@ function type(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** Lets React and pending promises settle until [done] holds, failing after [timeoutMs] instead of guessing a tick count. */
+async function until(done: () => boolean, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error("Timed out waiting for the expected UI state");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  }
+}
+
 describe("ApiKeyPool", () => {
   it("shows each key's state without revealing the secret, and the providers without keys", () => {
     const gemini = container.querySelector('[aria-labelledby="api-keys-GEMINI"]')!;
@@ -107,7 +116,9 @@ describe("ApiKeyPool", () => {
     const file = new File([JSON.stringify([{ projectId: "p1", keyName: "Batch", apiKey: "fake-key-import01" }, { keyName: "Dup", apiKey: "fake-key-import02" }])], "keys.json", { type: "application/json" });
     const picker = gemini.querySelector('input[type="file"]') as HTMLInputElement;
     Object.defineProperty(picker, "files", { value: [file], configurable: true });
-    await act(async () => { picker.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => { picker.dispatchEvent(new Event("change", { bubbles: true })); });
+    // Reading the file is asynchronous and can take more than one tick on a busy runner.
+    await until(() => Boolean(gemini.textContent?.includes("2 keys read from keys.json")));
     expect(gemini.textContent).toContain("2 keys read from keys.json");
     expect(gemini.textContent).not.toContain("fake-key-import01");
     const form = gemini.querySelector('form[aria-label="Import keys from JSON"]') as HTMLFormElement;
@@ -119,6 +130,7 @@ describe("ApiKeyPool", () => {
       { label: "Batch · p1", apiKey: "fake-key-import01" },
       { label: "Dup", apiKey: "fake-key-import02" },
     ] });
+    await until(() => Boolean(gemini.textContent?.includes("Imported 1 keys, skipped 1")));
     expect(gemini.textContent).toContain("Imported 1 keys, skipped 1");
   });
 

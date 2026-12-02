@@ -44,8 +44,8 @@ export function GapOrigin({ source, sourceReportId, topic, analysisId }: GapOrig
           variant="outline"
           className={
             source === "report"
-              ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/20 dark:text-purple-400 dark:border-purple-900 text-[10px] uppercase font-bold px-2 py-0.5"
-              : "bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/20 dark:text-cyan-400 dark:border-cyan-900 text-[10px] uppercase font-bold px-2 py-0.5"
+              ? "border-transparent bg-apricot-soft text-[hsl(24_70%_38%)] dark:text-apricot text-[10px] uppercase font-bold px-2 py-0.5"
+              : "border-transparent bg-teal-soft text-teal text-[10px] uppercase font-bold px-2 py-0.5"
           }
         >
           {source === "report" ? t("Report-derived") : t("Standalone Analysis")}

@@ -1,4 +1,4 @@
-.supervisor-invitation-sheet { display: flex; flex-direction: column; width: min(100%, 520px) !important; max-width: 520px !important; overflow: hidden; padding: 0; gap: 0; }
+.supervisor-invitation-sheet { display: flex; flex-direction: column; width: min(100%, 520px) !important; max-width: 520px !important; overflow: clip !important; padding: 0; gap: 0; }
 .supervisor-invitation-sheet > header { flex: none; padding: 1.4rem 3rem 1.1rem 1.5rem; border-bottom: 1px solid hsl(var(--border)); }
 .supervisor-invitation-sheet > form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .supervisor-invitation-body { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem 1.5rem; display: grid; gap: 1.4rem; align-content: start; }

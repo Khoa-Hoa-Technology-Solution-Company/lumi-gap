@@ -29,13 +29,15 @@ model MentorshipDraft {
   projectId     String   @map("project_id") @db.Uuid
   userId        String   @map("user_id") @db.Uuid
   direction     String   @db.VarChar(32)
+  recipientKey  String   @default("") @map("recipient_key") @db.VarChar(36)
   mentorRole    String   @default("UNASSIGNED") @map("mentor_role") @db.VarChar(16)
   message       String   @default("")
+  dossier       Json?
   attachmentIds String[] @default([]) @map("attachment_ids") @db.Uuid
   version       Int      @default(1)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@unique([projectId, userId, direction])
+  @@unique([projectId, userId, direction, recipientKey], map: "mentorship_drafts_recipient_key")
   @@map("mentorship_drafts")
 }

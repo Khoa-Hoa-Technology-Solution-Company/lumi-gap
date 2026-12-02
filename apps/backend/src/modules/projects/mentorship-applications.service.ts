@@ -7,7 +7,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { env } from "../../config/env.js";
-import { assertAcceptingNewMentorships, isVerifiedLecturer } from "./academic-relationship-access.js";
+import { assertAcceptingNewMentorships, countLiveActiveMentoredProjects, isVerifiedLecturer, readMaxActiveProjects } from "./academic-relationship-access.js";
 import { dispatchMentorshipNotifications } from "./mentorship-notifications.js";
 import { applicationActor, applicationProject, applicationLocks, applicationOpen, applicationEvent, applicationNotify, applicationPreview, syncApplicationRequest, type ApplicationDb } from "./mentorship-application-context.js";
 import { lecturerMatchEvidence } from "./lecturer-match-evidence.js";
@@ -53,6 +53,9 @@ async function present(db: ApplicationDb, row: MentorshipApplication, p: Project
   const current = await db.mentorshipApplication.findUniqueOrThrow({ where: { id: row.id } });
   const [lecturer, profile] = await Promise.all([db.user.findUniqueOrThrow({ where: { id: row.lecturerId } }), db.academicProfile.findUnique({ where: { userId: row.lecturerId } })]);
   const verifiedLecturer = isVerifiedLecturer(lecturer, profile) && (await mailboxPolicyForUser(lecturer.id, db)).primaryTrusted, open = !["ARCHIVED", "COMPLETED"].includes(p.status), canManage = actorId === p.ownerId && open;
+  const acceptingMentorships = (profile?.supportAvailability as { enabled?: boolean } | null)?.enabled === true && profile?.allowCollaborationRequests !== false;
+  const maxActiveProjects = readMaxActiveProjects(profile?.supportAvailability);
+  const lecturerHasCapacity = maxActiveProjects === null || (await countLiveActiveMentoredProjects(db, lecturer.id, p.id)) < maxActiveProjects;
   const expiredInvitation = request?.status === "PENDING" && Boolean(request.expiresAt && request.expiresAt <= new Date());
   const snapshot = visibleProfileSnapshot(lecturer, profile);
   const capacity = await mentorCapacity(p.id, db);
@@ -65,7 +68,7 @@ async function present(db: ApplicationDb, row: MentorshipApplication, p: Project
     },
     mentorRole: current.mentorRole as import("@trend/shared-types").MentorRole, message: current.message, areas: current.areas, methodologies: current.methodologies, capabilities: current.capabilities, availability: current.availability,
     status: current.status as MentorshipApplicationStatus, version: current.version, createdAt: current.createdAt.toISOString(), updatedAt: current.updatedAt.toISOString(),
-    canManage, canWithdraw: open && row.lecturerId === actorId && editable.includes(current.status), canInvite: open && canManage && verifiedLecturer && capacity.remaining > 0 && editable.includes(current.status), canClarify: open && editable.includes(current.status),
+    canManage, canWithdraw: open && row.lecturerId === actorId && editable.includes(current.status), canInvite: open && canManage && verifiedLecturer && acceptingMentorships && lecturerHasCapacity && capacity.remaining > 0 && editable.includes(current.status), canClarify: open && editable.includes(current.status),
     ...(request ? { invitation: { id: request.id, status: expiredInvitation ? "EXPIRED" : request.status, expiresAt: request.expiresAt?.toISOString() ?? null } } : {}) };
 }
 export const mentorshipApplicationsService = {

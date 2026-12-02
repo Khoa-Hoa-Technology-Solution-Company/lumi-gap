@@ -145,6 +145,7 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
         { projectId: project, userId: privateMember, role: "MEMBER", status: "ACTIVE" },
       ],
     });
+    await service.updateMyProfileConsent(project, owner, { shared: true });
     await service.preferences(mentor, { acceptingMentorships: true });
   });
 
@@ -255,9 +256,8 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
     const reread = await service.requestDetail(project, req.id, mentor);
     expect(reread.dossier?.project.abstract).toContain("hallucination mitigation");
     expect(reread.dossier?.project.abstract).not.toContain("Completely rewritten later");
-    expect(reread.dossier?.team.representative?.redacted).toBe(true);
-    expect(reread.dossier?.team.representative?.skills).toEqual([]);
-    expect(reread.dossier?.team.representative?.publicLinks).toEqual([]);
+    expect(reread.dossier?.team.representative).toBeNull();
+    expect(reread.dossier?.team.privacyRedactedCount).toBeGreaterThanOrEqual(1);
   });
 
   it("handles legacy invitations safely and rejects unknown fields with strict DTO schemas", async () => {
@@ -301,4 +301,111 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
     expect(mail.html).not.toContain("<script>");
     expect(mail.text).toContain("view=incoming");
   });
+
+  it("supports consented team dossier in BRIEF snapshots, enforces live consent revocation, and rejects copied form instructions", async () => {
+    // Restore owner profile to PUBLIC and ensure publicMember consents while privateMember stays PRIVATE/unconsented
+    await db.academicProfile.update({ where: { userId: owner }, data: { profileVisibility: "PUBLIC" } });
+    await db.academicProfile.update({ where: { userId: publicMember }, data: { profileVisibility: "PUBLIC" } });
+    await service.updateMyProfileConsent(project, publicMember, { shared: true, roleNote: "Model evaluation" });
+    await service.updateMyProfileConsent(project, privateMember, { shared: false });
+
+    const settings = await service.settings(project, owner);
+    expect(settings.dossierDefaults?.shareableMemberCount).toBe(1);
+    expect(settings.dossierDefaults?.shareableMembers).toHaveLength(1);
+    expect(settings.dossierDefaults?.shareableMembers?.[0]?.roleNote).toBe("Model evaluation");
+
+    // Reject copied UI instruction text in BRIEF payload
+    expect(
+      requestMentorshipSchema.safeParse({
+        mentorUserId: mentor,
+        message: "Nội dung muốn giảng viên xác nhận (tùy chọn)\nChọn nội dung nhóm muốn xin góp ý.",
+        expectedPreviewToken: settings.invitationContext.token,
+        dossier: {
+          presentation: "BRIEF",
+          researchSummary: "We evaluate citation faithfulness in Vietnamese RAG pipelines.",
+          sharingConfirmed: true,
+          expectations: { supportAreas: [] },
+        },
+      }).success,
+    ).toBe(false);
+
+    const briefDossierInput = {
+      presentation: "BRIEF" as const,
+      researchSummary: "We evaluate citation faithfulness in Vietnamese RAG pipelines.",
+      sharingConfirmed: true as const,
+      shareRepresentativeProfile: true,
+      shareRepresentativeLinks: true,
+      shareRepresentativeWorks: true,
+      shareTeamOverview: true,
+      shareCompetencies: true,
+      expectations: { supportAreas: ["RESEARCH_METHODOLOGY", "EXPERIMENT_DESIGN"] },
+    };
+
+    const preview = await service.previewDossier(project, owner, {
+      mentorUserId: mentor,
+      message: "We would appreciate guidance on evaluation design and ablation experiments.",
+      mentorRole: "UNASSIGNED",
+      dossier: briefDossierInput,
+    });
+    expect(preview.presentation).toBe("BRIEF");
+    expect(preview.team.representative?.fullName).toContain("STUDENT");
+    expect(preview.team.representative?.profileUrl).toContain("/academics/");
+    expect(preview.team.sharedMembersCount).toBe(1);
+    expect(preview.team.sharedMembers[0]?.roleNote).toBe("Model evaluation");
+    expect(preview.team.sharedMembers[0]?.profileUrl).toContain("/academics/");
+    expect(preview.team.privacyRedactedCount).toBe(1);
+    expect(preview.team.sharedSkillSummary?.length).toBeGreaterThan(0);
+
+    // Clear any prior pending request for this pair before sending BRIEF request
+    await db.mentorshipRequest.updateMany({ where: { projectId: project, mentorUserId: mentor, status: "PENDING" }, data: { status: "CANCELLED" } });
+
+    const createdBrief = await service.request(project, owner, {
+      mentorUserId: mentor,
+      message: "We would appreciate guidance on evaluation design and ablation experiments.",
+      mentorRole: "UNASSIGNED",
+      expectedPreviewToken: settings.invitationContext.token,
+      dossier: briefDossierInput,
+    });
+    const mentorRead = await service.requestDetail(project, createdBrief.id, mentor);
+    expect(mentorRead.dossier?.presentation).toBe("BRIEF");
+    expect(mentorRead.dossier?.team.representative?.fullName).toContain("STUDENT");
+    expect(mentorRead.dossier?.team.sharedMembersCount).toBe(1);
+    expect(mentorRead.dossier?.team.privacyRedactedCount).toBe(1);
+    expect(JSON.stringify(mentorRead)).not.toContain("PRIVATE-STUDENT-CODE-999");
+    expect(JSON.stringify(mentorRead)).not.toContain("@uni-test.invalid");
+
+    // Live consent revocation by teammate strips them from pending BRIEF without mutating frozen summary
+    await service.updateMyProfileConsent(project, publicMember, { shared: false });
+    await db.project.update({ where: { id: project }, data: { title: "Renamed Later Title" } });
+    const afterRevoke = await service.requestDetail(project, createdBrief.id, mentor);
+    expect(afterRevoke.dossier?.project.title).toContain("Multilingual RAG Study");
+    expect(afterRevoke.dossier?.team.sharedMembersCount).toBe(0);
+    expect(afterRevoke.dossier?.team.sharedMembers).toEqual([]);
+    expect(afterRevoke.dossier?.team.privacyRedactedCount).toBe(2);
+  });
+  it("intersects historical snapshots with current field privacy, account status and contextual withdrawal without backfilling", async () => {
+    await service.updateMyProfileConsent(project, publicMember, { shared: true });
+    const request = await service.request(project, owner, { mentorUserId: mentor, message: "Please help us refine the experimental evaluation.", dossier: { shareRepresentativeProfile: true, shareTeamOverview: true, shareCompetencies: true } });
+    const stored = (await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } })).invitationSnapshot;
+    const first = await service.requestDetail(project, request.id, mentor);
+    const originalSkills = first.dossier!.team.representative!.skills;
+    await db.academicIdentityLink.updateMany({ where: { userId: owner }, data: { visibility: "PRIVATE" } });
+    await db.academicFeaturedWork.deleteMany({ where: { profileId: (await db.academicProfile.findUniqueOrThrow({ where: { userId: owner } })).id } });
+    await db.academicProfile.update({ where: { userId: owner }, data: { skills: ["NEW-SKILL-NOT-IN-SNAPSHOT"], privacySettings: { affiliation: "PRIVATE", works: "PRIVATE" } } });
+    await db.mentorshipRequest.update({ where: { id: request.id }, data: { status: "ACCEPTED" } });
+    const second = await service.requestDetail(project, request.id, mentor);
+    expect(second.dossier!.team.representative!.skills).toEqual(originalSkills);
+    expect(second.dossier!.team.representative!.institutionName).toBeUndefined();
+    expect(second.dossier!.team.representative!.featuredWorks).toEqual([]);
+    expect(second.dossier!.team.representative!.publicLinks).toEqual([]);
+    expect(second.dossier!.competencies.experienceHighlights).toEqual([]);
+    await service.updateMyProfileConsent(project, owner, { shared: false });
+    await db.user.update({ where: { id: publicMember }, data: { accountStatus: "SUSPENDED" } });
+    const third = await service.requestDetail(project, request.id, mentor);
+    expect(third.dossier!.team.representative).toBeNull();
+    expect(third.dossier!.team.sharedMembers).toEqual([]);
+    expect(third.dossier!.team.sharedSkillSummary).toEqual([]);
+    expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } })).invitationSnapshot).toEqual(stored);
+  });
+
 });

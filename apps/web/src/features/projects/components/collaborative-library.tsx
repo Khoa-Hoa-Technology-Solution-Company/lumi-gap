@@ -2,6 +2,7 @@ import { MentorPaperSharing, PaperMentorComments } from "./mentor-paper-sharing"
 import { ResearchAttribution } from "./research-attribution";
 import { ScreeningStatus } from "./screening-common";
 import { useState, useEffect, useRef } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen, Plus, Search, ArrowRight, SlidersHorizontal, ArrowUpDown, X, Filter, RotateCcw, LayoutGrid, List, ChevronRight, ChevronLeft } from "lucide-react";
 import type { ScreeningPaperRow, ScreeningBoard, ScreeningClaimResult } from "@trend/shared-types";
@@ -82,6 +83,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     finally { setNavigating(false); }
   };
 
+  const navigatePaperRef = useLatest(navigatePaper);
   useEffect(() => {
     if (!focusId) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -98,15 +100,15 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
       }
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        void navigatePaper(-1);
+        void navigatePaperRef.current(-1);
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        void navigatePaper(1);
+        void navigatePaperRef.current(1);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [focusId, position, page, board, navigating]);
+  }, [focusId, navigatePaperRef]);
 
   const [showFilters, setShowFilters] = useState(false);
   const advancedFilterCount = (proposer ? 1 : 0) + (reviewer ? 1 : 0) + (tag ? 1 : 0);

@@ -126,7 +126,7 @@ export function SubmissionDetailPage({
 
   const data = submission.data;
   const visibleHistory = history.error ? undefined : history.data;
-  const versions = visibleHistory?.versions ?? [];
+  const versions = useMemo(() => visibleHistory?.versions ?? [], [visibleHistory?.versions]);
 
   const currentVersion: ResearchVersion = useMemo(() => {
     if (versions.length > 0) {

@@ -100,4 +100,9 @@ describe("project mentorship rules", () => {
     expect(mail.subject).toContain("Dr. Tran");
     expect(mail.text).toContain("https://lumigap.example/projects/6ab33f15-3780-2fe3-0d38-753b00000001?tab=support");
   });
+  it("links a private conversation notification to its exact invitation and tab", () => {
+    const mail = buildMentorshipMail({ event: "MENTORSHIP_INFO_REQUESTED", projectId: "project-a", requestId: "request-a", projectTitle: "Synthetic research", actorName: "Researcher" }, "Recipient", "vi", "https://lumigap.example");
+    expect(mail.text).toContain("invitationProjectId=project-a&requestId=request-a&invitationTab=conversation");
+    expect(mail.text).not.toContain("token=");
+  });
 });

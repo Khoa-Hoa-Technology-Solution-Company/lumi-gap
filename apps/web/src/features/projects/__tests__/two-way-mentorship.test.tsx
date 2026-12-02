@@ -67,6 +67,7 @@ const sampleDossier: ResearchTeamDossier = {
     consentedMembers: [
       {
         userId: "student-1",
+        profileUrl: "/academics/student-1",
         publicHandle: "student-1",
         fullName: "Trần Minh Anh",
         projectRole: "OWNER",
@@ -163,10 +164,12 @@ describe("Two-way Research Mentorship UI workflows", () => {
 
     const text = document.body.textContent ?? "";
     expect(text).toContain("Nghiên cứu đánh giá mô hình ngôn ngữ y sinh");
-    expect(text).toContain("Trần Minh Anh");
-    expect(text).toContain("Quy mô nhóm: 4 thành viên");
-    expect(text).toContain("3 thành viên khác giữ hồ sơ ở chế độ không chia sẻ");
+    expect(text).toContain("4 thành viên");
+    expect(text).toContain("1/4 hồ sơ được chia sẻ");
     expect(text).toContain("Đã hoàn thiện tổng quan 25 bài báo");
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent === "Hồ sơ nhóm")!.click());
+    expect(document.body.textContent).toContain("Trần Minh Anh");
+    expect(document.body.textContent).toContain("3 thành viên chưa chia sẻ hồ sơ");
     expect(document.querySelector('a[href="/academics/student-1"]')).not.toBeNull();
 
     const proposeBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Đề nghị hướng dẫn"));
@@ -192,6 +195,65 @@ describe("Two-way Research Mentorship UI workflows", () => {
     const viewBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Xem lời mời hiện tại"));
     await act(async () => viewBtn!.click());
     expect(onOpenExisting).toHaveBeenCalledWith("proj-1", "req-99");
+  });
+
+  it.each([[1, 0], [2, 1], [8, 8]])("shows %s members with %s shared profiles without inventing hidden identities", async (total, shared) => {
+    const dossier = structuredClone(sampleDossier);
+    dossier.team = { teamMemberCount: total, unsharedMemberCount: total - shared, consentedMembers: Array.from({ length: shared }, (_, i) => ({ ...sampleDossier.team.consentedMembers[0]!, userId: `user-${i}`, fullName: `Visible ${i}`, projectRole: i ? "MEMBER" : "OWNER", profileUrl: i ? undefined : "/academics/user-0" })) };
+    apiMocks.opportunityDossier.mockResolvedValue(dossier);
+    await mount(<ResearchTeamDossierSheet projectId="proj-1" mode="lecturer" onClose={vi.fn()} />);
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="tab"][id$="-team"]')!.click());
+    expect(document.querySelectorAll('[data-testid="team-dossier-member"]')).toHaveLength(shared);
+    expect(document.querySelectorAll('a[href^="/academics/"]')).toHaveLength(shared ? 1 : 0);
+    expect(document.body.textContent).not.toContain("fit score");
+    if (shared < total) expect(document.body.textContent).toContain(`${total-shared} thành viên chưa chia sẻ`);
+  });
+
+  it("uses the identical server projection for owner preview and keeps proposal actions disabled", async () => {
+    apiMocks.previewTeamDossier.mockResolvedValue(sampleDossier);
+    await mount(<ResearchTeamDossierSheet projectId="proj-1" mode="owner-preview" onClose={vi.fn()} onPropose={vi.fn()} />);
+    expect(apiMocks.previewTeamDossier).toHaveBeenCalledWith("proj-1");
+    expect(apiMocks.opportunityDossier).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Xem trước đúng dữ liệu giảng viên");
+    expect([...document.querySelectorAll("button")].some(b => b.textContent === "Đề nghị hướng dẫn")).toBe(false);
+  });
+
+  it.each(["NO_OPEN_ROLE", "PROSPECTIVE_ACCESS_NOT_CONFIGURED", "PROSPECTIVE_ACCESS_EXPIRED", "MENTOR_CAPACITY_REACHED", "MENTOR_NOT_ACCEPTING"])("explains %s beside disabled proposal action", async reason => {
+    apiMocks.opportunityDossier.mockResolvedValue({ ...sampleDossier, viewerState: { canPropose: false, blockedReason: reason } });
+    const onPropose = vi.fn();
+    await mount(<ResearchTeamDossierSheet projectId="proj-1" mode="lecturer" onClose={vi.fn()} onPropose={onPropose} />);
+    const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Đề nghị hướng dẫn")!;
+    expect(button.disabled).toBe(true);
+    expect(document.querySelector("footer [role=status]")?.textContent?.length).toBeGreaterThan(10);
+    expect(onPropose).not.toHaveBeenCalled();
+  });
+
+  it("removes stale profiles after consent withdrawal refetch and does not reuse an authorization failure", async () => {
+    apiMocks.opportunityDossier.mockResolvedValue(sampleDossier);
+    await mount(<ResearchTeamDossierSheet projectId="proj-1" mode="lecturer" onClose={vi.fn()} />);
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="tab"][id$="-team"]')!.click());
+    expect(document.body.textContent).toContain("Trần Minh Anh");
+    apiMocks.opportunityDossier.mockResolvedValue({ ...sampleDossier, team: { teamMemberCount: 4, consentedMembers: [], unsharedMemberCount: 4 } });
+    await act(async () => { await client.invalidateQueries({ queryKey: ["academic-support"] }); }); await tick();
+    expect(document.body.textContent).not.toContain("Trần Minh Anh");
+    apiMocks.opportunityDossier.mockRejectedValue(new Error("Forbidden"));
+    await act(async () => { await client.invalidateQueries({ queryKey: ["academic-support"] }); }); await tick();
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
+    expect(document.querySelector('[data-testid="team-dossier-member"]')).toBeNull();
+  });
+
+  it("lets an ordinary team member inspect internal consent statuses and the authorized lecturer preview", async () => {
+    apiMocks.myProfileConsent.mockResolvedValue({ shared: false, profileVisibility: "PUBLIC", memberConsentSummary: { totalMembers: 2, consentedCount: 1, members: [{ userId: "lecturer-1", fullName: "Current member", consented: false, effectiveVisibleToLecturers: false }, { userId: "other", fullName: "Other team member", consented: true, effectiveVisibleToLecturers: true }] } });
+    apiMocks.previewTeamDossier.mockResolvedValue(sampleDossier);
+    await mount(<MemberProfileConsentCard projectId="proj-1" />);
+    expect(host.textContent).toContain("1/2 hồ sơ được chia sẻ");
+    expect(host.textContent).toContain("Other team member");
+    expect([...host.querySelectorAll("button")].filter(b => b.textContent === "Đồng ý chia sẻ")).toHaveLength(1);
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Xem trước hồ sơ giảng viên thấy")!.click()); await tick();
+    expect(apiMocks.previewTeamDossier).toHaveBeenCalledWith("proj-1");
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(4);
   });
 
   it("submits formal lecturer proposal with explicit version-bound consent and never sends access permissions", async () => {

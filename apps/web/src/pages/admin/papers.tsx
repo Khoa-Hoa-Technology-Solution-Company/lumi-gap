@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link } from "react-router-dom";
 import { api } from "@/services/api-client";
 import { toast } from "sonner";
@@ -160,13 +161,15 @@ export function AdminPapersPage() {
     }
   };
 
+  const fetchPapersRef = useLatest(fetchPapers);
+  // Reload when a filter, the tab or the page changes; fetchPapers reads them.
   useEffect(() => {
     if (!isUserLoading && isAdmin) {
-      fetchPapers();
+      void fetchPapersRef.current();
     } else if (!isUserLoading && !isAdmin) {
       setLoading(false);
     }
-  }, [statusFilter, search, activeTab, page, isUserLoading, isAdmin]);
+  }, [statusFilter, search, activeTab, page, isUserLoading, isAdmin, fetchPapersRef]);
 
   const updateStatus = async (paperId: string, status: string, rejectionReason?: string) => {
     setUpdatingId(paperId);

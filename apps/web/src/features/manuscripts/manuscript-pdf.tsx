@@ -28,18 +28,19 @@ export function ManuscriptPdf({ projectId, id, userId, state, sourceVersion, pen
   const stale = success && (pending || (sourceVersion !== undefined && success.sourceVersion !== sourceVersion));
   const [target, setTarget] = useState<{ page: number; x: number; y: number; key: number }>(), [syncError, setSyncError] = useState("");
   const request = useRef(0);
+  const successId = success?.id;
   useEffect(() => {
-    if (!sourceTarget || !success || stale) return;
+    if (!sourceTarget || !successId || stale) return;
     let cancelled = false;
     setSyncError("");
-    void manuscriptsApi.syncTex(projectId, id, success.id, { direction: "forward", path: sourceTarget.path, line: sourceTarget.line }).then(locations => {
+    void manuscriptsApi.syncTex(projectId, id, successId, { direction: "forward", path: sourceTarget.path, line: sourceTarget.line }).then(locations => {
       if (cancelled) return;
       const location = locations.find(point => point.page !== undefined && point.x !== undefined && point.y !== undefined);
       if (location) setTarget({ page: location.page!, x: location.x!, y: location.y!, key: sourceTarget.key });
       else setSyncError(t("No PDF location for this source line."));
     }).catch(() => { if (!cancelled) setSyncError(t("SyncTeX unavailable. Compile again and retry.")); });
     return () => { cancelled = true; };
-  }, [sourceTarget, success?.id, stale, projectId, id, t]);
+  }, [sourceTarget, successId, stale, projectId, id, t]);
   const inverse = async (page: number, x: number, y: number) => {
     if (!success || stale) return;
     const token = ++request.current; setSyncError("");

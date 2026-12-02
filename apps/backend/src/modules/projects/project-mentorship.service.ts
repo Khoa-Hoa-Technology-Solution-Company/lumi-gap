@@ -1,12 +1,12 @@
 import { mailboxPolicyForUser, mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
 import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
 import { mentorshipTopicSuggestions } from "./mentorship-topic-suggestions.service.js";
-import { lecturerMatchEvidence } from "./lecturer-match-evidence.js";
+import { safeEvidenceLink, lecturerMatchEvidence } from "./lecturer-match-evidence.js";
 import { mentorshipApplicationsService } from "./mentorship-applications.service.js";
 import { assertApplicationInvitation, applicationEvent, syncApplicationRequest, closeAcceptedApplication } from "./mentorship-application-context.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { isDeepStrictEqual } from "node:util";
-import { hasMeaningfulResearchText, normalizeAcademicExpertise, type MentorRecruitmentProfile, type NeedScopeConfirmation, type ResearchSupportType } from "@trend/shared-types";
+import { researchContextText, hasMeaningfulResearchText, normalizeAcademicExpertise, type MentorRecruitmentProfile, type NeedScopeConfirmation, type ResearchSupportType } from "@trend/shared-types";
 import { canConfirmSharedMentorScope } from "./project-mentorship.rules.js";
 import {
   analyzeResearchNeedsDeterministic,
@@ -23,6 +23,8 @@ import {
   tryEmbedQueryText,
 } from "./mentor-recommendation.engine.js";
 import { createHash, randomUUID } from "node:crypto";
+import { mentorAssessmentService } from "./mentor-assessment.service.js";
+import { invitationVersionIds, invitationMessagePage, invitationConversationPreviews } from "./mentorship-conversation.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { env } from "../../config/env.js";
@@ -30,7 +32,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { MentorshipRequest, MentorRelationship, Project, User, AcademicProfile } from "../../generated/prisma/client.js";
 import {
   assertAcademicRelationshipManager, assertVerifiedLecturer, assertAcceptingNewMentorships,
-  assertMentorHasCapacity, readMaxActiveProjects, canManageAcademicRelationships, isVerifiedLecturer
+  assertMentorHasCapacity, countLiveActiveMentoredProjects, readMaxActiveProjects, canManageAcademicRelationships, isVerifiedLecturer
 } from "./academic-relationship-access.js";
 import { dispatchMentorshipNotifications, mentorshipNotification, type MentorshipEvent } from "./mentorship-notifications.js";
 import { mentorshipDiscoveryService } from "./mentorship-discovery.service.js";
@@ -185,15 +187,11 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
   const userMap = new Map(users.map(u => [u.id, u])), profileMap = new Map(profiles.map(p => [p.userId, p])), projectMap = new Map(projects.map(p => [p.id, p]));
   const linkedBySourceRequestId = new Map(linked.map(rel => [rel.sourceRequestId, rel]));
   const messageCountMap = new Map(messageCounts.map(row => [row.requestId, row._count._all]));
+  const conversationPreviews = await invitationConversationPreviews(db, requests.map(request => request.id), actorId);
   const acceptedSources = relationships.length ? await db.mentorshipRequest.findMany({ where: { id: { in: relationships.map(r => r.sourceRequestId) }, status: "ACCEPTED" } }) : [];
   const sourceById = new Map(acceptedSources.map(source => [source.id, source]));
   const teamCounts = await mentorshipTeamCounts(projects, db);
-  const [positionsEntries, capacitiesEntries] = await Promise.all([
-    Promise.all(projects.map(async p => [p.id, await mentorPositions(p.id, db)] as const)),
-    Promise.all(projects.map(async p => [p.id, await mentorCapacity(p.id, db)] as const)),
-  ]);
-  const positions = new Map(positionsEntries);
-  const capacities = new Map(capacitiesEntries);
+  const capacities = new Map(await Promise.all(projects.map(async p => [p.id, await mentorCapacity(p.id, db)] as const)));
   const senderOutgoingKeys = requests
     .filter(r => r.direction === "PROJECT_TO_LECTURER" && projectMap.get(r.projectId)?.ownerId === actorId)
     .flatMap(r => [
@@ -202,9 +200,9 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
     ]);
   const emailNotifs = senderOutgoingKeys.length
     ? await db.notification.findMany({
-        where: { eventKey: { in: senderOutgoingKeys } },
-        select: { eventKey: true, emailStatus: true, emailSentAt: true },
-      })
+      where: { eventKey: { in: senderOutgoingKeys } },
+      select: { eventKey: true, emailStatus: true, emailSentAt: true },
+    })
     : [];
   const emailNotifByEventKey = new Map(emailNotifs.map(row => [row.eventKey, row]));
   const resolveEmailDelivery = (r: MentorshipRequest): MentorshipEmailDelivery => {
@@ -284,16 +282,16 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
       const linkedRel = linkedBySourceRequestId.get(r.id);
       const currentRelationship = linkedRel
         ? {
-            id: linkedRel.id,
-            status: linkedRel.status as MentorRelationship["status"],
-            mentorRole: linkedRel.mentorRole as MentorRole,
-            startedAt: linkedRel.startedAt.toISOString(),
-            ...(linkedRel.endedAt ? { endedAt: linkedRel.endedAt.toISOString() } : {}),
-            ...(principal && linkedRel.endReason ? { endReason: linkedRel.endReason } : {}),
-            accessEffective: Boolean(accessPolicy?.effective && linkedRel.status === "ACTIVE"),
-            accessExpiresAt: accessPolicy?.expiresAt ?? null,
-            accessRevokedAt: accessPolicy?.revokedAt ?? null,
-          }
+          id: linkedRel.id,
+          status: linkedRel.status as MentorRelationship["status"],
+          mentorRole: linkedRel.mentorRole as MentorRole,
+          startedAt: linkedRel.startedAt.toISOString(),
+          ...(linkedRel.endedAt ? { endedAt: linkedRel.endedAt.toISOString() } : {}),
+          ...(principal && linkedRel.endReason ? { endReason: linkedRel.endReason } : {}),
+          accessEffective: Boolean(accessPolicy?.effective && linkedRel.status === "ACTIVE"),
+          accessExpiresAt: accessPolicy?.expiresAt ?? null,
+          accessRevokedAt: accessPolicy?.revokedAt ?? null,
+        }
         : undefined;
       const provenance = computeMentorshipProvenance(r, terms, "UNAVAILABLE");
 
@@ -304,7 +302,7 @@ async function present(requests: MentorshipRequest[], relationships: MentorRelat
         proposalVersion: r.proposalVersion,
         ...(r.previousRequestId ? { previousRequestId: r.previousRequestId } : {}),
         ...(terms ? { terms } : {}),
-        ...(principal ? { clarificationCount: messageCountMap.get(r.id) ?? 0 } : {}),
+        ...(principal ? { clarificationCount: conversationPreviews.get(r.id)?.total ?? messageCountMap.get(r.id) ?? 0, latestClarificationMessage: conversationPreviews.get(r.id)?.latest } : {}),
         ...(acceptBlockedReason ? { acceptBlockedReason } : {}),
         accessPolicy, attachments: fileLinks.filter(l => l.requestId === r.id).flatMap(l => files.filter(f => f.id === l.attachmentId).map(invitationAttachmentDto)),
         dossier: dossiers.get(r.id),
@@ -385,9 +383,9 @@ async function collection(a: Awaited<ReturnType<typeof actor>>, query: AcademicS
     });
     const candidateProjects = candidateProjectRows.length
       ? await db.project.findMany({
-          where: { id: { in: candidateProjectRows.map(r => r.projectId) }, deletedAt: null },
-          select: { id: true, researchAreas: true, mentorshipResearchAreas: true, mentorshipExpertise: true },
-        })
+        where: { id: { in: candidateProjectRows.map(r => r.projectId) }, deletedAt: null },
+        select: { id: true, researchAreas: true, mentorshipResearchAreas: true, mentorshipExpertise: true },
+      })
       : [];
     const lowerQ = trimmedQ.toLocaleLowerCase();
     const topicMatchIds = candidateProjects
@@ -556,15 +554,8 @@ export const projectMentorshipService = {
     const presented = (await present([row], [], a.id, db)).requests[0]!;
     const isPrincipal = p.ownerId === a.id || row.mentorUserId === a.id;
 
-    // Walk version chain backwards (capped at 20 hops) for revision history and timeline
-    const chain: MentorshipRequest[] = [row];
-    let cursor = row.previousRequestId;
-    while (cursor && chain.length < 20) {
-      const prev = await db.mentorshipRequest.findFirst({ where: { id: cursor, projectId: p.id } });
-      if (!prev || chain.some(item => item.id === prev.id)) break;
-      chain.push(prev);
-      cursor = prev.previousRequestId;
-    }
+    const versionIds = await invitationVersionIds(db, row, p.ownerId);
+    const chain = await db.mentorshipRequest.findMany({ where: { id: { in: versionIds } }, orderBy: [{ proposalVersion: "desc" }, { createdAt: "desc" }, { id: "desc" }] });
     const orderedChain = [...chain].reverse();
     const chainIds = chain.map(item => item.id);
 
@@ -578,10 +569,10 @@ export const projectMentorshipService = {
     ] = await Promise.all([
       isPrincipal
         ? db.mentorshipRequestMessage.findMany({
-            where: { requestId: { in: chainIds }, projectId: p.id },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            take: 100,
-          })
+          where: { requestId: { in: chainIds }, projectId: p.id, authorId: { in: [p.ownerId, row.mentorUserId] } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 30,
+        })
         : Promise.resolve([]),
       db.mentorAccess.findMany({
         where: { requestId: { in: chainIds } },
@@ -589,19 +580,19 @@ export const projectMentorshipService = {
       }),
       row.status === "ACCEPTED"
         ? db.mentorRelationship.findFirst({
-            where: { projectId: p.id, sourceRequestId: row.id },
-            orderBy: { startedAt: "desc" },
-          })
+          where: { projectId: p.id, sourceRequestId: row.id },
+          orderBy: { startedAt: "desc" },
+        })
         : Promise.resolve(null),
       db.user.findUnique({ where: { id: row.mentorUserId }, select: { isActive: true, accountStatus: true, emailVerifiedAt: true } }),
       db.academicProfile.findUnique({ where: { userId: row.mentorUserId }, select: { academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } }),
       row.status === "ACCEPTED"
         ? db.projectActivity.findMany({
-            where: { projectId: p.id, type: "MENTOR_ROLES_APPLIED" },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            take: 30,
-            select: { id: true, actorId: true, metadata: true, createdAt: true },
-          })
+          where: { projectId: p.id, type: "MENTOR_ROLES_APPLIED" },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          take: 30,
+          select: { id: true, actorId: true, metadata: true, createdAt: true },
+        })
         : Promise.resolve([]),
     ]);
 
@@ -609,24 +600,24 @@ export const projectMentorshipService = {
     const [accessEvents, sharedResourceRows, assignedReviewCount] = await Promise.all([
       currentAccessRow
         ? db.mentorAccessEvent.findMany({
-            where: { accessId: currentAccessRow.id },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            take: 50,
-            select: { id: true, type: true, actorId: true, details: true, createdAt: true },
-          })
+          where: { accessId: currentAccessRow.id },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          take: 50,
+          select: { id: true, type: true, actorId: true, details: true, createdAt: true },
+        })
         : Promise.resolve([]),
       isPrincipal && currentAccessRow && presented.accessPolicy?.effective
         ? db.mentorResourceShare.findMany({
-            where: { accessId: currentAccessRow.id, revokedAt: null },
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            take: 25,
-            select: { title: true },
-          })
+          where: { accessId: currentAccessRow.id, revokedAt: null },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 25,
+          select: { title: true },
+        })
         : Promise.resolve([]),
       isPrincipal && currentAccessRow && presented.accessPolicy?.effective
         ? db.reviewerAssignment.count({
-            where: { mentorAccessId: currentAccessRow.id, status: { in: ["assigned", "accepted"] } },
-          })
+          where: { mentorAccessId: currentAccessRow.id, status: { in: ["assigned", "accepted"] } },
+        })
         : Promise.resolve(0),
     ]);
 
@@ -647,16 +638,16 @@ export const projectMentorshipService = {
 
     const currentRelationship = linkedRelationship
       ? {
-          id: linkedRelationship.id,
-          status: linkedRelationship.status as MentorRelationship["status"],
-          mentorRole: linkedRelationship.mentorRole as MentorRole,
-          startedAt: linkedRelationship.startedAt.toISOString(),
-          ...(linkedRelationship.endedAt ? { endedAt: linkedRelationship.endedAt.toISOString() } : {}),
-          ...(isPrincipal && linkedRelationship.endReason ? { endReason: linkedRelationship.endReason } : {}),
-          accessEffective: Boolean(presented.accessPolicy?.effective && linkedRelationship.status === "ACTIVE"),
-          accessExpiresAt: presented.accessPolicy?.expiresAt ?? null,
-          accessRevokedAt: presented.accessPolicy?.revokedAt ?? null,
-        }
+        id: linkedRelationship.id,
+        status: linkedRelationship.status as MentorRelationship["status"],
+        mentorRole: linkedRelationship.mentorRole as MentorRole,
+        startedAt: linkedRelationship.startedAt.toISOString(),
+        ...(linkedRelationship.endedAt ? { endedAt: linkedRelationship.endedAt.toISOString() } : {}),
+        ...(isPrincipal && linkedRelationship.endReason ? { endReason: linkedRelationship.endReason } : {}),
+        accessEffective: Boolean(presented.accessPolicy?.effective && linkedRelationship.status === "ACTIVE"),
+        accessExpiresAt: presented.accessPolicy?.expiresAt ?? null,
+        accessRevokedAt: presented.accessPolicy?.revokedAt ?? null,
+      }
       : undefined;
 
     const initialAccessEvent =
@@ -681,6 +672,11 @@ export const projectMentorshipService = {
       assignedReviewCount,
     });
 
+    const messageStats = isPrincipal ? await db.mentorshipRequestMessage.aggregate({
+      where: { requestId: { in: chainIds }, projectId: p.id, authorId: { in: [p.ownerId, row.mentorUserId] } },
+      _count: { _all: true }, _min: { createdAt: true },
+    }) : null;
+    const messageTotal = messageStats?._count._all ?? 0;
     const timeline = buildMentorshipTimeline({
       chain: orderedChain.map(entry => ({
         ...entry,
@@ -690,8 +686,8 @@ export const projectMentorshipService = {
       roleActivities,
       accessEvents,
       clarificationSummary:
-        isPrincipal && messages.length > 0
-          ? { count: messages.length, firstAt: messages[0]!.createdAt.toISOString() }
+        isPrincipal && messageStats?._min.createdAt
+          ? { count: messageTotal, firstAt: messageStats._min.createdAt.toISOString() }
           : undefined,
       nameMap,
       ownerId: p.ownerId,
@@ -700,17 +696,17 @@ export const projectMentorshipService = {
 
     const communication = isPrincipal
       ? {
-          messageCount: messages.length,
-          canView: true,
-          canSend: Boolean(presented.actions.clarify),
-          ...(row.status !== "PENDING" ? { readOnlyReason: "TERMINAL_REQUEST" as const } : {}),
-        }
+        messageCount: messageTotal,
+        canView: true,
+        canSend: Boolean(presented.actions.clarify),
+        ...(row.status !== "PENDING" ? { readOnlyReason: "TERMINAL_REQUEST" as const } : {}),
+      }
       : {
-          messageCount: 0,
-          canView: false,
-          canSend: false,
-          readOnlyReason: "UNAUTHORIZED" as const,
-        };
+        messageCount: 0,
+        canView: false,
+        canSend: false,
+        readOnlyReason: "UNAUTHORIZED" as const,
+      };
 
     if (!isPrincipal) {
       return {
@@ -724,7 +720,7 @@ export const projectMentorshipService = {
       };
     }
 
-    const clarificationMessages = messages.map(msg => ({
+    const clarificationMessages = [...messages].reverse().map(msg => ({
       id: msg.id,
       requestId: msg.requestId,
       authorId: msg.authorId,
@@ -758,7 +754,7 @@ export const projectMentorshipService = {
       currentAccess,
       timeline,
       communication,
-      clarificationCount: clarificationMessages.length,
+      clarificationCount: messageTotal,
       clarificationMessages,
       revisionHistory,
     };
@@ -993,21 +989,21 @@ export const projectMentorshipService = {
 
     const enrichedPublications = scored.publicationEvidence.length > 0
       ? scored.publicationEvidence.map(pub => ({
-          paperId: pub.paperId,
-          title: pub.title,
-          year: pub.year,
-          authors: pub.authors,
-          venue: pub.venue,
-          doi: pub.doi,
-          source: pub.source,
-          href: pub.href,
-          matchedTerms: pub.matchedTerms,
-          relatedNeedIds: pub.relatedNeedIds,
-          evidenceScope: pub.evidenceScope,
-          evidenceExcerpt: pub.evidenceExcerpt,
-          explanation: pub.explanation,
-          attribution: pub.attributionStatus,
-        }))
+        paperId: pub.paperId,
+        title: pub.title,
+        year: pub.year,
+        authors: pub.authors,
+        venue: pub.venue,
+        doi: pub.doi,
+        source: pub.source,
+        href: pub.href,
+        matchedTerms: pub.matchedTerms,
+        relatedNeedIds: pub.relatedNeedIds,
+        evidenceScope: pub.evidenceScope,
+        evidenceExcerpt: pub.evidenceExcerpt,
+        explanation: pub.explanation,
+        attribution: pub.attributionStatus,
+      }))
       : legacyEvidence.publications;
 
     const sourceGapIds = Array.isArray(plan?.questions) ? plan.questions.flatMap(question => question && typeof question === "object" && !Array.isArray(question) && typeof question.sourceGapId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(question.sourceGapId) ? [question.sourceGapId] : []).slice(0, 8) : [];
@@ -1016,26 +1012,45 @@ export const projectMentorshipService = {
       db.projectPaper.findMany({ where: { projectId: p.id, screeningStatus: "INCLUDED" }, select: { paperId: true }, take: 8, orderBy: { paperId: "asc" } }),
     ]);
     const projectLiterature = librarySources.length ? await db.paper.findMany({ where: { id: { in: librarySources.map(item => item.paperId) }, dataStatus: "active" }, select: { id: true, title: true, publicationYear: true }, orderBy: { id: "asc" } }) : [];
+    const authorizedProfile = {
+      expertiseAreas: expertiseVisible ? profile.expertiseAreas : [],
+      researchSpecializations: expertiseVisible ? profile.researchSpecializations : [],
+      researchInterests: interestsVisible ? mentor.researchInterests : [],
+      skills: expertiseVisible ? profile.skills : [], researchMethods,
+      researchKeywords: expertiseVisible ? profile.researchKeywords : [], supportTypes,
+      expectedFrequency: typeof supportObj.expectedFrequency === "string" ? supportObj.expectedFrequency : undefined,
+      expectedDuration: typeof supportObj.expectedDuration === "string" ? supportObj.expectedDuration : undefined,
+      communicationMode: typeof supportObj.communicationMode === "string" ? supportObj.communicationMode : undefined,
+    };
     const assessmentContext = {
+      mentor: {
+        name: mentor.fullName, position: profile.positionTitle ?? undefined, institution: mentor.institution ?? undefined,
+        supportTypes, conditions: [supportObj.expectedFrequency, supportObj.expectedDuration, supportObj.communicationMode].filter((value): value is string => typeof value === "string")
+      },
       researchGaps: researchGaps.map(gap => ({ ...gap, title: gap.title.slice(0, 200), description: gap.description.slice(0, 500) })),
       literature: projectLiterature.map(paper => ({ paperId: paper.id, title: paper.title.slice(0, 240), year: paper.publicationYear ?? undefined, scope: "TITLE" as const })),
-      researchQuestions: [...(ctx.profile.researchQuestions ?? []), ...(Array.isArray(plan?.questions) ? plan.questions.flatMap(question => typeof question === "string" ? [question] : question && typeof question === "object" && !Array.isArray(question) && typeof question.text === "string" ? [question.text] : []) : [])].slice(0, 8),
-      scope: plan?.scope || undefined,
-      title: p.title, stage: ctx.stage, researchContext: ctx.combinedText,
-      problem: plan?.problem || ctx.profile.researchProblem,
-      objectives: plan?.objectives.length ? plan.objectives : ctx.profile.researchObjectives,
-      methodology: plan?.methodology || p.mentorshipMethodologies.join("; "),
+      researchQuestions: [...(ctx.profile.researchQuestions ?? []), ...(Array.isArray(ctx.plan?.questions) ? ctx.plan.questions.flatMap(question => typeof question === "string" ? [question] : question && typeof question === "object" && !Array.isArray(question) && typeof question.text === "string" ? [question.text] : []) : [])].slice(0, 8),
+      scope: ctx.plan?.scope || undefined,
+      title: ctx.project.title, stage: ctx.stage, researchContext: ctx.combinedText,
+      problem: ctx.plan?.problem || ctx.profile.researchProblem,
+      objectives: ctx.plan?.objectives.length ? ctx.plan.objectives : ctx.profile.researchObjectives,
+      methodology: ctx.plan?.methodology || p.mentorshipMethodologies.map(researchContextText).filter(Boolean).join("; "),
       needs: effectiveNeeds.filter(need => scored.recommendation.needs.some(n => n.needId === need.id)).map(need => ({
-        id: need.id, description: need.description, status: need.status, source: need.source,
+        id: need.id, description: researchContextText(need.description), status: need.status, source: need.source,
         relatedTerms: need.relatedTerms, uncertainty: need.uncertainty,
       })),
     };
     return {
       ...legacyEvidence,
+      profile: authorizedProfile,
       method: "HYBRID_EVIDENCE_V2" as const,
       assessmentContext,
       assessmentContextHash: computeMentorPreparationContextHash(scored, { actorId: a.id, locale, projectContext: assessmentContext }),
-      publications: enrichedPublications,
+      publications: [...enrichedPublications, ...candidatePubs.filter(pub => !enrichedPublications.some(item => item.paperId && item.paperId === pub.paperId || item.title === pub.title)).map(pub => ({
+        paperId: pub.paperId, title: pub.title, year: pub.year ?? undefined, authors: pub.authors, venue: pub.venue ?? undefined,
+        source: pub.source, href: safeEvidenceLink(pub.href ?? (pub.doi ? `https://doi.org/${pub.doi}` : undefined)),
+        matchedTerms: [], relatedNeedIds: [], evidenceScope: "METADATA" as const, attribution: pub.attributionStatus,
+      }))].slice(0, 12),
       recommendation: scored.recommendation,
       evidenceItems: scored.evidenceItems,
       publicationEvidence: scored.publicationEvidence,
@@ -1061,7 +1076,26 @@ export const projectMentorshipService = {
     const [p, a] = await Promise.all([project(projectInput), actor(actorInput)]);
     return researchNeedsAnalysisService.saveConfirmedNeeds(p.id, a.id, input);
   },
-  async explainMentorRecommendation(projectInput: string, actorInput: string, mentorInput: string, locale: "vi" | "en" = "vi") {
+  async savedMentorAssessment(projectInput: string, actorInput: string, mentorInput: string, locale: "vi" | "en" = "vi") {
+    const [p, a, m] = await Promise.all([project(projectInput), actor(actorInput), actor(mentorInput)]);
+    const detail = await this.mentorEvidence(p.id, a.id, m.id, locale);
+    const result = await mentorAssessmentService.read({ projectId: p.id, actorId: a.id, mentorId: m.id, locale, contextHash: detail.assessmentContextHash, allowed: detail.canGenerateAiExplanation });
+    const latest = await this.mentorEvidence(p.id, a.id, m.id, locale);
+    if (!latest.canGenerateAiExplanation || latest.assessmentContextHash !== detail.assessmentContextHash) return { status: "STALE" as const, cost: result.cost, contextHash: latest.assessmentContextHash };
+    return result;
+  },
+  async analyzeMentorAssessment(projectInput: string, actorInput: string, mentorInput: string, input: { locale?: "vi" | "en"; requestKey: string; regenerate?: boolean; contextHash?: string }) {
+    const [p, a, m] = await Promise.all([project(projectInput), actor(actorInput), actor(mentorInput)]);
+    const locale = input.locale ?? "vi";
+    const recheck = async () => {
+      const detail = await this.mentorEvidence(p.id, a.id, m.id, locale);
+      return { projectId: p.id, actorId: a.id, mentorId: m.id, locale, contextHash: detail.assessmentContextHash, allowed: detail.canGenerateAiExplanation };
+    };
+    const context = await recheck();
+    if (input.contextHash && input.contextHash !== context.contextHash) throw AppError.conflict("Research context changed. Reload before analyzing.");
+    return mentorAssessmentService.analyze(context, input, generationKey => this.explainMentorRecommendation(p.id, a.id, m.id, locale, generationKey), recheck);
+  },
+  async explainMentorRecommendation(projectInput: string, actorInput: string, mentorInput: string, locale: "vi" | "en" = "vi", generationKey?: string) {
     const [p, a] = await Promise.all([project(projectInput), actor(actorInput)]);
     const evidence = await this.mentorEvidence(p.id, a.id, mentorInput, locale);
     if (!evidence.recommendation) {
@@ -1076,13 +1110,15 @@ export const projectMentorshipService = {
         evidenceItems: evidence.evidenceItems ?? [],
         publicationEvidence: evidence.publicationEvidence ?? [],
       },
-      { actorId: a.id, aiPolicyAllowed: evidence.canGenerateAiExplanation !== false, locale, projectContext: evidence.assessmentContext },
+      { actorId: a.id, aiPolicyAllowed: evidence.canGenerateAiExplanation !== false, locale, projectContext: evidence.assessmentContext, generationKey },
     );
     // Recheck access and material source changes after the external call, including cached responses.
     const current = await this.mentorEvidence(p.id, a.id, mentorInput, locale);
     if (current.assessmentContextHash !== evidence.assessmentContextHash || current.canGenerateAiExplanation === false) {
-      return { ...analysis, source: "DETERMINISTIC_TEMPLATE" as const, summary: "", needNotes: [], evidenceNotes: [], discussionQuestions: [], provisionalScope: undefined,
-        contextHash: current.assessmentContextHash, fallbackReason: locale === "vi" ? "Căn cứ đã thay đổi. Hãy tải lại trước khi phân tích." : "Evidence changed. Reload before analyzing." };
+      return {
+        ...analysis, source: "DETERMINISTIC_TEMPLATE" as const, summary: "", needNotes: [], evidenceNotes: [], discussionQuestions: [], provisionalScope: undefined, researchProfile: undefined, invitationDraft: undefined,
+        contextHash: current.assessmentContextHash, fallbackReason: locale === "vi" ? "Căn cứ đã thay đổi. Hãy tải lại trước khi phân tích." : "Evidence changed. Reload before analyzing."
+      };
     }
     return analysis;
   },
@@ -1267,7 +1303,7 @@ export const projectMentorshipService = {
   async opportunityDossier(projectInput: string, actorInput: string) {
     const [p, a] = await Promise.all([project(projectInput), actor(actorInput)]);
     const db = getPrisma();
-    await assertVerifiedLecturer(db, a.id);
+    const lecturerProfile = await assertVerifiedLecturer(db, a.id);
     const [existingReq, existingRel, activeMember] = await Promise.all([
       db.mentorshipRequest.findFirst({ where: { projectId: p.id, mentorUserId: a.id, status: "PENDING" }, select: { id: true } }),
       db.mentorRelationship.findFirst({ where: { projectId: p.id, mentorUserId: a.id, status: "ACTIVE" }, select: { id: true } }),
@@ -1278,18 +1314,27 @@ export const projectMentorshipService = {
     }
     const hasRelationshipContext = Boolean(existingReq || existingRel);
     if (!hasRelationshipContext) {
-      await assertAcceptingNewMentorships(db, a.id);
       if (p.mentorshipDiscovery !== "SEEKING_MENTOR" || ["ARCHIVED", "COMPLETED"].includes(p.status)) {
         throw AppError.notFound("Research team dossier is not open for mentor discovery");
       }
       await actor(p.ownerId, db);
     }
-    return buildResearchTeamDossier(db, p, previewToken(p), { viewerUserId: a.id });
+    const dossier = await buildResearchTeamDossier(db, p, previewToken(p), { viewerUserId: a.id });
+    if (dossier.viewerState?.canPropose) {
+      const max = readMaxActiveProjects(lecturerProfile.supportAvailability);
+      const count = max === null ? 0 : await countLiveActiveMentoredProjects(db, a.id, p.id);
+      const accepting = Boolean((lecturerProfile.supportAvailability as { enabled?: boolean } | null)?.enabled && lecturerProfile.allowCollaborationRequests);
+      if (!accepting || (max !== null && count >= max)) {
+        dossier.viewerState = { canPropose: false, blockedReason: !accepting ? "MENTOR_NOT_ACCEPTING" : "MENTOR_CAPACITY_REACHED" };
+      }
+    }
+    return dossier;
   },
   async previewTeamDossier(projectInput: string, actorInput: string) {
     const [p, a] = await Promise.all([project(projectInput), actor(actorInput)]);
     const db = getPrisma();
-    await assertAcademicRelationshipManager(p.id, a.id, db);
+    await assertTeam(p, a.id, db);
+    if (p.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
     return buildResearchTeamDossier(db, p, previewToken(p), { isOwnerPreview: true });
   },
   async myProfileConsent(projectInput: string, actorInput: string) {
@@ -1380,7 +1425,7 @@ export const projectMentorshipService = {
         mentorshipProfile: parsedProfile,
         sharedAttachments: sharedFilesRaw.map(invitationAttachmentDto),
         memberConsentSummary,
-        invitationDefaults: { researchField: p.researchField || p.researchAreas[0] || undefined, summary: (p.mentorshipSummary || p.publicSummary || p.description || "").slice(0, 2000), goal: (plan?.objectives?.[0] || p.description || "").slice(0, 500), keywords: [...new Set([...(p.researchKeywords.length ? p.researchKeywords : (plan?.searchStrategy?.split(/[,;\n]/) ?? [])), ...p.researchAreas, ...p.mentorshipResearchAreas, ...p.mentorshipExpertise].map(term => term.trim()).filter(term => term.length > 0 && term.length <= 50))].slice(0, 12) },
+        invitationDefaults: { researchField: p.researchField || p.researchAreas[0] || undefined, summary: [p.mentorshipSummary, p.publicSummary, p.description].map(researchContextText).find(Boolean)?.slice(0, 2000) ?? "", goal: [plan?.objectives?.[0], p.description].map(researchContextText).find(Boolean)?.slice(0, 500) ?? "", keywords: [...new Set([...(p.researchKeywords.length ? p.researchKeywords : (plan?.searchStrategy?.split(/[,;\n]/) ?? [])), ...p.researchAreas, ...p.mentorshipResearchAreas, ...p.mentorshipExpertise].map(term => term.trim()).filter(term => term.length > 0 && term.length <= 50))].slice(0, 12) },
       };
     }
     return db.$transaction(async tx => {
@@ -1759,38 +1804,16 @@ export const projectMentorshipService = {
     await dispatchMentorshipNotifications();
     return this.requestDetail(p.id, created.id, a.id);
   },
-  async listMessages(projectInput: string, requestId: string, actorInput: string) {
+  async messagePage(projectInput: string, requestId: string, actorInput: string, input: { before?: string; limit?: number } = {}) {
     const [p, a] = await Promise.all([project(projectInput), actor(actorInput)]);
     const db = getPrisma();
     const row = await db.mentorshipRequest.findFirst({ where: { id: requestId, projectId: p.id } });
     if (!row) throw AppError.notFound("Mentorship request not found");
-    if (p.ownerId !== a.id && row.mentorUserId !== a.id) {
-      throw AppError.forbidden("Private clarification messages are only accessible to the project owner and candidate mentor");
-    }
-    const chainIds = [row.id];
-    let cursor = row.previousRequestId;
-    while (cursor && chainIds.length < 20) {
-      const prev = await db.mentorshipRequest.findFirst({ where: { id: cursor, projectId: p.id }, select: { id: true, previousRequestId: true } });
-      if (!prev || chainIds.includes(prev.id)) break;
-      chainIds.push(prev.id);
-      cursor = prev.previousRequestId;
-    }
-    const rows = await db.mentorshipRequestMessage.findMany({
-      where: { requestId: { in: chainIds }, projectId: p.id },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      take: 100,
-    });
-    const users = await db.user.findMany({ where: { id: { in: [p.ownerId, row.mentorUserId] } }, select: { id: true, fullName: true } });
-    const names = new Map(users.map(u => [u.id, u.fullName]));
-    return rows.map(msg => ({
-      id: msg.id,
-      requestId: msg.requestId,
-      authorId: msg.authorId,
-      authorName: names.get(msg.authorId) ?? "Participant",
-      authorRole: (msg.authorId === row.mentorUserId ? "LECTURER" : "OWNER") as "OWNER" | "LECTURER",
-      body: msg.body,
-      createdAt: msg.createdAt.toISOString(),
-    }));
+    if (p.ownerId !== a.id && row.mentorUserId !== a.id) throw AppError.forbidden("Private clarification messages are only accessible to the project owner and candidate mentor");
+    return invitationMessagePage(db, row, p.ownerId, input);
+  },
+  async listMessages(projectInput: string, requestId: string, actorInput: string) {
+    return (await this.messagePage(projectInput, requestId, actorInput)).items;
   },
   async sendMessage(projectInput: string, requestId: string, actorInput: string, rawInput: unknown) {
     const input = clarificationMessageSchema.parse(rawInput);
@@ -1923,7 +1946,15 @@ export const projectMentorshipService = {
         : undefined;
       const snapshot = JSON.parse(JSON.stringify({
         project: briefContext && builtDossier ? { id: publicDatabaseId(live), title: briefContext.title, summary: builtDossier.project.abstract, researchField: briefContext.researchField, researchAreas: briefContext.researchAreas, teamMemberCount: briefContext.memberCount, expertise: [], mentoringNeeds: "", stage: live.status } : { ...mentorshipPreview(live, (await mentorshipTeamCounts([live], tx)).get(live.id)), ...(input.dossier?.researchSummary !== undefined ? { summary: input.dossier.researchSummary.trim(), researchField: builtDossier?.project.researchField, researchAreas: builtDossier?.project.researchAreas ?? [] } : {}) },
-        sender: briefContext ? { _id: publicDatabaseId(a), fullName: briefContext.senderDisplayName } : mentorshipPerson(a, senderProfile, a.id),
+        sender: briefContext
+          ? {
+            _id: publicDatabaseId(a),
+            fullName: briefContext.senderDisplayName,
+            ...(builtDossier?.team.representative && !builtDossier.team.representative.redacted && builtDossier.team.representative.avatarUrl
+              ? { avatarUrl: builtDossier.team.representative.avatarUrl }
+              : {}),
+          }
+          : mentorshipPerson(a, senderProfile, a.id),
         previewToken: briefContext?.token ?? previewToken(live),
         ...(builtDossier ? { dossierConfig: input.dossier ?? {}, dossier: builtDossier } : {}),
       })) as Prisma.InputJsonValue;

@@ -681,6 +681,30 @@ export const forumRefinementVi = {
   "You will stop being a member. You can join again later.": "Bạn sẽ không còn là thành viên. Bạn có thể tham gia lại sau.",
   "You left the community": "Bạn đã rời cộng đồng",
   "Proposed by": "Đề xuất bởi",
+  // TORI-82: report decisions on hidden content and the API reasons the moderation queue shows.
+  "Keep hidden and resolve": "Giữ ẩn và xử lý",
+  "Keep content hidden": "Giữ ẩn nội dung",
+  // TORI-83: the empty forum list names its real scope.
+  "No discussions yet in this category.": "Chưa có thảo luận trong chuyên mục này.",
+  "Content kept hidden and report resolved": "Đã giữ ẩn nội dung và xử lý báo cáo",
+  "This content is hidden. Restore it if the report was wrong, or keep it hidden.": "Nội dung này đang bị ẩn. Khôi phục nếu báo cáo không đúng, hoặc giữ ẩn.",
+  "KEEP_HIDDEN": "Giữ ẩn nội dung",
+  "RESTORE_CONTENT": "Khôi phục nội dung",
+  "Moderators cannot take action on their own content": "Điều phối viên không thể xử lý nội dung của chính mình",
+  "A peer moderator report must be escalated to Admin": "Báo cáo về điều phối viên khác phải chuyển lên quản trị viên",
+  "Claim this report before taking action": "Hãy nhận xử lý báo cáo này trước khi thao tác",
+  "Report changed or is already claimed": "Báo cáo đã thay đổi hoặc đã có người nhận xử lý",
+  "Report changed. Refresh and retry": "Báo cáo đã thay đổi. Hãy tải lại và thử lại",
+  "Report is already resolved": "Báo cáo đã được xử lý",
+  "Escalated reports require Admin review": "Báo cáo đã chuyển lên cần quản trị viên xem xét",
+  "Content authored by an administrator requires Admin review": "Nội dung của quản trị viên cần quản trị viên khác xem xét",
+  "Content is already hidden or removed": "Nội dung đã bị ẩn hoặc gỡ",
+  "Content is already visible": "Nội dung đang hiển thị",
+  "This content is hidden. Restore it or keep it hidden": "Nội dung đang bị ẩn. Hãy khôi phục hoặc giữ ẩn",
+  "This content is visible. Hide it instead": "Nội dung đang hiển thị. Hãy chọn ẩn",
+  "This user already has an active posting restriction in this scope": "Người dùng này đang bị hạn chế đăng bài trong phạm vi này",
+  "Use up to 5 tags": "Dùng tối đa 5 thẻ",
+  "Response content must contain 1 to 10000 characters": "Nội dung phản hồi phải có từ 1 đến 10000 ký tự",
 } as const;
 
 // Shared English fallbacks register the same forum keys for every locale.

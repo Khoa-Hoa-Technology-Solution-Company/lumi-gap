@@ -9,20 +9,22 @@ import { databaseIdSchema } from "../../common/validation/database-id.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { mentorshipContentService as service } from "./mentorship-content.service.js";
 
+import { invitationDossierInputSchema } from "./mentorship-dossier.js";
+
 export const mentorshipContentRouter = Router();
-mentorshipContentRouter.use(requireAuth, requireResearchWorkflow);
-const context = z.object({ projectId: databaseIdSchema, direction: z.enum(["PROJECT_TO_LECTURER", "LECTURER_TO_PROJECT"]) }).strict();
-const draft = context.extend({ message: z.string().trim().max(1000), mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]), attachmentIds: z.array(z.string().uuid()).max(5), expectedVersion: z.number().int().min(0) });
+mentorshipContentRouter.use(requireAuth, requireResearchWorkflow, (_req, res, next) => { res.setHeader("Cache-Control", "private, no-store"); next(); });
+const context = z.object({ projectId: databaseIdSchema, direction: z.enum(["PROJECT_TO_LECTURER", "LECTURER_TO_PROJECT"]), recipientId: databaseIdSchema.optional() }).strict();
+const draft = context.extend({ message: z.string().trim().max(1000), mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]), attachmentIds: z.array(z.string().uuid()).max(5), expectedVersion: z.number().int().min(0), dossier: invitationDossierInputSchema.optional() });
 const writes = createRateLimiter("projects:mentorship-content", { windowMs: 60_000, limit: 30, keyGenerator: req => req.user!.sub });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 2 } }).single("file");
 
 mentorshipContentRouter.get("/draft", validate(context, "query"), async (req, res) => {
   const input = context.parse(req.query);
-  res.json({ success: true, data: await service.draft(input.projectId, req.user!.sub, input.direction) });
+  res.json({ success: true, data: await service.draft(input.projectId, req.user!.sub, input.direction, undefined, input.recipientId) });
 });
 mentorshipContentRouter.put("/draft", writes, validate(draft), async (req, res) => {
   const input = draft.parse(req.body);
-  res.json({ success: true, data: await service.draft(input.projectId, req.user!.sub, input.direction, input) });
+  res.json({ success: true, data: await service.draft(input.projectId, req.user!.sub, input.direction, input, input.recipientId) });
 });
 mentorshipContentRouter.post("/attachments", writes, validate(context, "query"), upload, async (req, res) => {
   const input = context.parse(req.query);

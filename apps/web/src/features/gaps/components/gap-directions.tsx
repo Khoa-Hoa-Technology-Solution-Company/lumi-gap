@@ -1,9 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Lightbulb, Loader2, ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { gapsApi } from "@/features/gaps/api/gaps.api";
 import type { GapDirections, GapSupportingPaper } from "@trend/shared-types";
 import { toast } from "sonner";
@@ -36,31 +35,30 @@ export function GapDirectionsPanel({
   const [generating, setGenerating] = useState(false);
   const queryClient = useQueryClient();
 
+  // The drawer reuses this panel when another gap is opened: directions belong to one gap, so the previous gap's
+  // result is dropped, and an answer that arrives after the gap changed is ignored.
+  const currentGap = useRef(gapId);
+  currentGap.current = gapId;
   useEffect(() => {
-    if (autoFetch && !data && !generating) {
-      const fetchCached = async () => {
-        setGenerating(true);
-        try {
-          const res = await gapsApi.getDirections(gapId);
-          if (res) {
-            setData(res);
-          }
-        } catch (err) {
-          console.error("Failed to fetch cached directions", err);
-        } finally {
-          setGenerating(false);
-        }
-      };
-      void fetchCached();
-    }
+    setData(null);
+    if (!autoFetch) return;
+    let cancelled = false;
+    setGenerating(true);
+    gapsApi.getDirections(gapId)
+      .then((res) => { if (!cancelled && res) setData(res); })
+      .catch((err) => { if (!cancelled) console.error("Failed to fetch cached directions", err); })
+      .finally(() => { if (!cancelled) setGenerating(false); });
+    return () => { cancelled = true; setGenerating(false); };
   }, [autoFetch, gapId]);
 
   const handleGenerate = async () => {
+    const requestedGap = gapId;
     setGenerating(true);
     try {
       // First click (data === null) sends force:false → cached-or-generate.
       // A later click (data set) sends force:true → real re-generate ("Gợi ý lại").
-      const res = await gapsApi.generateDirections(gapId, !!data);
+      const res = await gapsApi.generateDirections(requestedGap, !!data);
+      if (currentGap.current !== requestedGap) return;
       setData(res);
       toast.success(t("AI research directions suggested."));
       queryClient.invalidateQueries({ queryKey: ["credits"] });
@@ -115,7 +113,7 @@ export function GapDirectionsPanel({
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{d.rationale}</p>
               )}
               {d.suggestedApproach && (
-                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed bg-[hsl(var(--content-bg))] p-2.5 rounded-lg border border-[hsl(var(--glass-border))] dark:border-white/10">
+                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed bg-card p-2.5 rounded-lg border border-border dark:border-white/10">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">{t("Approach:")} </span>
                   {d.suggestedApproach}
                 </p>

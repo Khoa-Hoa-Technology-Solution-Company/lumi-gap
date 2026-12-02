@@ -31,8 +31,9 @@ export function ManuscriptVisual({ provider, canWrite, apply, source, onDirty }:
   const [value, setValue] = useState(provider.text.toString()), [draft, setDraft] = useState<{ block: VisualBlock; target: AiSelection; insert?: boolean }>();
   const [structure, setStructure] = useState<StructureDraft>();
   useEffect(() => { const update = () => setValue(provider.text.toString()); update(); provider.text.observe(update); return () => provider.text.unobserve(update); }, [provider]);
-  useUnsavedWorkspace(Boolean(draft || structure));
-  useEffect(() => { onDirty?.(Boolean(draft || structure)); return () => onDirty?.(false); }, [Boolean(draft || structure), onDirty]);
+  const dirty = Boolean(draft || structure);
+  useUnsavedWorkspace(dirty);
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
   const blocks = visualBlocks(value);
   const editStructure = (block: VisualBlock, kind: "table" | "equation") => {
     if (!canWrite || provider.text.toString() !== value || !provider.getSnapshot().canWrite || provider.getSnapshot().pending) return;

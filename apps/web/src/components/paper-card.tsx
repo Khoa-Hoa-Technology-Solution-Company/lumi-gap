@@ -1,7 +1,6 @@
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ExternalLink, Bookmark } from "lucide-react";
-import { useTilt } from "@/hooks/use-tilt";
 import { Button } from "@/components/ui/button";
 import { useCreateBookmark, useDeleteBookmark } from "@/features/bookmarks";
 import { AddToProjectDropdown } from "@/features/projects/components/add-to-project-dropdown";
@@ -9,6 +8,8 @@ import { toast } from "sonner";
 import { formatLanguageName } from "@/utils/language";
 import { formatNumber } from "@/utils";
 import { useAuthStore } from "@/stores/auth-store";
+import { useI18n } from "@/i18n";
+import { cn } from "@/utils/cn";
 import { DOCS_SECTIONS, docsPath } from "@/features/docs/docs-section-ids";
 
 export interface PaperCardProps {
@@ -36,10 +37,15 @@ export interface PaperCardProps {
   rerankScore?: number;
   taxonomyBoostScore?: number;
   searchMode?: "semantic" | "keyword";
+  /** One-line AI summary (TLDR). Shown in a teal strip instead of the abstract when present. */
+  tldr?: string;
   /** Query string (with leading "?") appended to the detail link so the paper page knows where the reader came from. */
   detailSearch?: string;
 }
 
+const MAX_TAGS = 5;
+
+/** Paper list row: title, authors, venue · year · citations, tags, optional TLDR, score on the right. */
 export function PaperCard({
   id,
   title,
@@ -47,7 +53,6 @@ export function PaperCard({
   journal,
   abstract,
   score,
-  date,
   doi,
   keywords = [],
   isBookmarked = false,
@@ -64,10 +69,10 @@ export function PaperCard({
   rerankScore,
   taxonomyBoostScore,
   searchMode = "semantic",
+  tldr,
   detailSearch = "",
 }: PaperCardProps) {
-  const tilt = useTilt<HTMLDivElement>({ max: 3, lift: 4 });
-  const navigate = useNavigate();
+  const { t } = useI18n();
   const currentUser = useAuthStore((state) => state.user);
   const createBookmark = useCreateBookmark();
   const deleteBookmark = useDeleteBookmark();
@@ -80,16 +85,16 @@ export function PaperCard({
       deleteBookmark.mutate(
         { id: bookmarkId, targetKind: "paper", targetId: id },
         {
-          onSuccess: () => toast.success("Removed from library"),
-          onError: () => toast.error("Failed to remove from library"),
+          onSuccess: () => toast.success(t("Removed from library")),
+          onError: () => toast.error(t("Failed to remove from library")),
         }
       );
     } else {
       createBookmark.mutate(
         { targetKind: "paper", targetId: id },
         {
-          onSuccess: () => toast.success("Saved to library"),
-          onError: () => toast.error("Failed to save to library"),
+          onSuccess: () => toast.success(t("Saved to library")),
+          onError: () => toast.error(t("Failed to save to library")),
         }
       );
     }
@@ -101,196 +106,149 @@ export function PaperCard({
   const rerankLabel = rerankScore === undefined
     ? undefined
     : rerankScore >= 0.9
-      ? "Direct"
+      ? t("Direct")
       : rerankScore >= 0.7
-        ? "Strong"
+        ? t("Strong")
         : rerankScore >= 0.45
-          ? "Partial"
+          ? t("Partial")
           : rerankScore >= 0.2
-            ? "Weak"
-            : "Low";
+            ? t("Weak")
+            : t("Low");
+  const venueLine = [
+    journal ? <span key="venue" className="text-foreground-2">{journal}</span> : null,
+    publicationYear ? <span key="year" className="font-mono">{publicationYear}</span> : null,
+    citationCount !== undefined ? <span key="cites" className="font-mono">{t("{{count}} citations", { count: formatNumber(citationCount) })}</span> : null,
+    paperKind ? <span key="kind" className="capitalize">{paperKind}</span> : null,
+    language ? <span key="lang" title={t("Source language: {{language}}", { language: formatLanguageName(language) })}>{formatLanguageName(language)}</span> : null,
+  ].filter(Boolean);
+  const tags = keywords.slice(0, MAX_TAGS);
+  const showAbstract = !tldr && abstract;
 
   return (
-    <div
+    <article
       data-testid="paper-card"
       data-paper-id={id}
-      {...tilt}
-      className="glass-content relative flex min-h-[190px] min-w-0 max-w-full flex-col justify-between rounded-2xl p-4 [overflow-wrap:anywhere] transition-shadow duration-base hover:shadow-float dark:border-white/10 sm:p-6"
+      className="group relative grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 rounded-lg px-3 py-3.5 [overflow-wrap:anywhere] transition-colors duration-fast hover:bg-surface-2 sm:gap-x-5"
     >
-      <div>
-        {/* Title & Actions */}
-        <div className="flex items-start justify-between gap-2 sm:gap-4 mb-2.5">
-          <div className="flex-1 min-w-0">
-            <Link
-              data-testid="paper-detail-link"
-              to={`/papers/${id}${detailSearch}`}
-              className="text-[17px] sm:text-[19px] font-extrabold text-slate-800 dark:text-slate-100 leading-snug hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer block mb-2 transition-colors duration-200"
-            >
-              {title}
-            </Link>
-
-            {/* S5: Rich Academic Metadata (Primary) */}
-            <div className="text-[12.5px] font-medium text-slate-400 dark:text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1 select-none">
-              <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{authors}</span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-300">{journal}</span>
-              {publicationYear && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span>{publicationYear}</span>
-                </>
-              )}
-              {citationCount !== undefined && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span>Citations: {formatNumber(citationCount)}</span>
-                </>
-              )}
-              {paperKind && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="capitalize">{paperKind}</span>
-                </>
-              )}
-              {language && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span title={`Source language: ${formatLanguageName(language)}`}>
-                    {formatLanguageName(language)}
-                  </span>
-                </>
-              )}
-              {openAccessUrl && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="bg-emerald-50/60 dark:bg-emerald-500/10 border border-emerald-150 dark:border-emerald-500/20 text-emerald-650 dark:text-emerald-450 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                    Open Access
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 select-none">
-            {showBookmark && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className={`h-8 w-8 rounded-full transition-colors ${
-                  isBookmarked
-                    ? "text-amber-500 hover:text-amber-600 bg-amber-500/10 hover:bg-amber-500/20"
-                    : "text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-                }`}
-                onClick={handleBookmarkToggle}
-                disabled={createBookmark.isPending || deleteBookmark.isPending}
-                aria-label={isBookmarked ? "Remove paper from library" : "Save paper to library"}
-                title={isBookmarked ? "Remove from library" : "Save to library"}
-              >
-                <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-current" : ""}`} />
-              </Button>
-            )}
-
-            {currentUser && <AddToProjectDropdown paperId={id} />}
-          </div>
-        </div>
-
-        {/* Abstract */}
-        <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2 mt-4 mb-4 border-l-2 border-slate-200/80 dark:border-slate-800 pl-4 italic">
-          {abstract}
-        </p>
-
-        {/* Keywords */}
-        {keywords.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-2">
-            {keywords.map((kw) => (
-              <span
-                key={kw}
-                className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 border border-slate-200/40 dark:border-slate-800 px-2.5 py-0.5 rounded-md text-[11px] font-medium hover:bg-indigo-50/50 hover:text-indigo-600 hover:border-indigo-200 dark:hover:bg-indigo-950/20 dark:hover:text-indigo-400 dark:hover:border-indigo-900/50 transition-all duration-200"
-              >
-                {kw}
-              </span>
+      <div className="min-w-0">
+        <Link
+          data-testid="paper-detail-link"
+          to={`/papers/${id}${detailSearch}`}
+          className="block font-display text-[15.5px] font-semibold leading-[1.3] tracking-[-0.02em] text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          {title}
+        </Link>
+        <p className="mt-0.5 text-[12.5px] text-foreground-2">{authors}</p>
+        {venueLine.length > 0 && (
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            {venueLine.map((item, index) => (
+              <React.Fragment key={index}>
+                {index > 0 && <span aria-hidden="true">·</span>}
+                {item}
+              </React.Fragment>
             ))}
-          </div>
+          </p>
         )}
       </div>
 
-      {/* Footer: Source, System metrics & DOI */}
-      <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-y-2 text-[11px] font-medium text-slate-400 dark:text-slate-500 select-none">
-        <div className="flex items-center gap-x-2 sm:gap-x-3.5 flex-wrap">
-          {primaryProvider && (
-            <span className="uppercase text-[9px] bg-slate-50 dark:bg-slate-900 px-1.5 py-0.5 rounded text-slate-500 dark:text-slate-400 font-bold border border-slate-200/60 dark:border-slate-800 mr-1">
-              Source: {primaryProvider}
+      <div className="flex shrink-0 items-start gap-2 text-right">
+        {(aiScore !== undefined || isSemantic) && (
+          <div className="min-w-[3.25rem]" data-testid="paper-score">
+            <b className="block font-mono text-base font-medium tracking-[-0.02em] text-foreground">
+              {aiScore !== undefined ? aiScore.toFixed(2) : parseFloat(score).toFixed(2)}
+            </b>
+            <span className="text-[11px] text-muted-foreground" title={aiScore !== undefined ? t("Deterministic academic impact score: {{score}}", { score: aiScore }) : t("Semantic Vector Similarity Score")}>
+              {aiScore !== undefined ? t("LumiGap score") : t("Match")}
+            </span>
+          </div>
+        )}
+        {showBookmark && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn("size-8 rounded-full", isBookmarked ? "bg-apricot-soft text-apricot hover:bg-apricot-soft" : "text-muted-foreground")}
+            onClick={handleBookmarkToggle}
+            disabled={createBookmark.isPending || deleteBookmark.isPending}
+            aria-label={isBookmarked ? t("Remove paper from library") : t("Save paper to library")}
+            title={isBookmarked ? t("Remove from library") : t("Save to library")}
+          >
+            <Bookmark className={cn("size-4", isBookmarked && "fill-current")} />
+          </Button>
+        )}
+        {currentUser && <AddToProjectDropdown paperId={id} />}
+      </div>
+
+      {(tags.length > 0 || openAccessUrl) && (
+        <div className="col-span-full flex flex-wrap items-center gap-1.5 pt-0.5">
+          {openAccessUrl && (
+            <span className="inline-flex h-[18px] items-center rounded-pill bg-apricot-soft px-2 text-[11px] font-medium text-[hsl(24_70%_38%)] dark:text-apricot">
+              {t("Open Access")}
             </span>
           )}
+          {tags.map((kw) => (
+            <span key={kw} className="inline-flex h-[18px] max-w-full items-center rounded-pill bg-surface-3 px-2 text-[11px] font-medium text-foreground-2">
+              <span className="truncate">{kw}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {tldr ? (
+        <p className="col-span-full mt-1 flex items-baseline gap-2 rounded-md bg-teal-soft px-3 py-2 text-[13px] leading-snug text-foreground-2">
+          <b className="shrink-0 rounded-pill bg-teal px-2 text-[11px] font-semibold leading-5 text-white">{t("TLDR")}</b>
+          <span className="line-clamp-2">{tldr}</span>
+        </p>
+      ) : showAbstract ? (
+        <p className="col-span-full mt-1 line-clamp-2 rounded-md bg-surface-3 px-3 py-2 text-[13px] leading-snug text-muted-foreground">{abstract}</p>
+      ) : null}
+
+      {(primaryProvider || dataQualityScore !== undefined || isSemantic || hasTaxonomyBoost || doi) && (
+        <div className="col-span-full mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+          {primaryProvider && <span className="uppercase tracking-wide">{t("Source:")} {primaryProvider}</span>}
 
           {dataQualityScore !== undefined && (
-            <span className="flex items-center gap-1.5" title={`Metadata completeness: ${Math.round(dataQualityScore * 7)} of 7 fields present (title, abstract, DOI, venue, year, authors, open-access link). Not a judgment of scientific quality.`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${Math.round(dataQualityScore * 100) >= 80 ? "bg-emerald-500" : "bg-amber-500"}`}></span>
-              <Link to={docsPath(DOCS_SECTIONS.paperQuality)} className="underline decoration-dotted underline-offset-2 hover:text-slate-600 dark:hover:text-slate-300">Quality</Link>: <span className="text-slate-600 dark:text-slate-300 font-bold">{Math.round(dataQualityScore * 100)}%</span>
+            <span title={t("Metadata completeness: {{present}} of 7 fields present (title, abstract, DOI, venue, year, authors, open-access link). Not a judgment of scientific quality.", { present: Math.round(dataQualityScore * 7) })}>
+              <Link to={docsPath(DOCS_SECTIONS.paperQuality)} className="underline decoration-dotted underline-offset-2 hover:text-foreground">{t("Quality")}</Link>{": "}
+              <span className="font-mono text-foreground-2">{Math.round(dataQualityScore * 100)}%</span>
             </span>
           )}
 
           {aiScore !== undefined && (
-            <>
-              <span className="text-slate-200 dark:text-slate-800">|</span>
-              <span className="flex items-center gap-1.5" title={`Deterministic academic impact score: ${aiScore}`}>
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                <Link to={docsPath(DOCS_SECTIONS.paperResearchSignal)} className="underline decoration-dotted underline-offset-2 hover:text-slate-600 dark:hover:text-slate-300">Academic Impact</Link>: <span className="text-blue-600 dark:text-blue-400 font-bold">{aiScore.toFixed(2)}</span>
-              </span>
-            </>
+            <Link to={docsPath(DOCS_SECTIONS.paperResearchSignal)} className="underline decoration-dotted underline-offset-2 hover:text-foreground">{t("Academic Impact")}</Link>
           )}
 
           {isSemantic && (
-            <>
-              <span className="text-slate-200 dark:text-slate-800">|</span>
-              {hasRerank ? (
-                <span
-                  className="flex items-center gap-1.5"
-                  title={`AI ordinal relevance score: ${rerankScore!.toFixed(2)}. This is a ranking signal, not a probability or confidence.`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-                  <span>AI Reranked</span>:{" "}
-                  <span className="text-purple-600 dark:text-purple-400 font-bold">{rerankLabel}</span>
-                  <span className="text-[9px] text-slate-400 font-medium">(Vector: {parseFloat(score).toFixed(2)})</span>
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5" title="Semantic Vector Similarity Score">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-                  Semantic Match: <span className="text-indigo-600 dark:text-indigo-400 font-bold">{parseFloat(score).toFixed(2)}</span>
-                </span>
-              )}
-            </>
+            hasRerank ? (
+              <span title={t("AI ordinal relevance score: {{score}}. This is a ranking signal, not a probability or confidence.", { score: rerankScore!.toFixed(2) })}>
+                {t("AI Reranked")}: <span className="font-medium text-teal">{rerankLabel}</span>{" "}
+                <span className="font-mono">({t("Vector")}: {parseFloat(score).toFixed(2)})</span>
+              </span>
+            ) : (
+              <span title={t("Semantic Vector Similarity Score")}>
+                {t("Semantic Match:")} <span className="font-mono text-foreground-2">{parseFloat(score).toFixed(2)}</span>
+              </span>
+            )
           )}
 
           {hasTaxonomyBoost && (
-            <>
-              <span className="text-slate-200 dark:text-slate-800">|</span>
-              <span
-                className="flex items-center gap-1.5"
-                title="Small relevance boost because the query matches OpenAlex topic, subfield, field, or domain metadata"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
-                Taxonomy Boost:
-                <span className="text-cyan-600 dark:text-cyan-400 font-bold">
-                  +{taxonomyBoostScore!.toFixed(2)}
-                </span>
-              </span>
-            </>
+            <span title={t("Small relevance boost because the query matches OpenAlex topic, subfield, field, or domain metadata")}>
+              {t("Taxonomy Boost:")} <span className="font-mono text-foreground-2">+{taxonomyBoostScore!.toFixed(2)}</span>
+            </span>
+          )}
+
+          {doi && (
+            <a
+              href={`https://doi.org/${doi}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-mono text-primary hover:underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              doi:{doi} <ExternalLink className="size-2.5" aria-hidden="true" />
+            </a>
           )}
         </div>
-
-        {doi && (
-          <a
-            href={`https://doi.org/${doi}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline hover:text-blue-700 dark:hover:text-blue-300 font-mono text-[10px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            doi:{doi} <ExternalLink className="w-2.5 h-2.5" />
-          </a>
-        )}
-      </div>
-    </div>
+      )}
+    </article>
   );
 }

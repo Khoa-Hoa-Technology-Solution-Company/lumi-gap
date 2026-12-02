@@ -50,9 +50,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// optionally inside a research community. Paper and research-gap
 /// discussions need a linked paper or gap, which is done on the web.
 class NewPostScreen extends ConsumerStatefulWidget {
-  const NewPostScreen({this.communityId, this.communityName, this.editing, super.key});
+  const NewPostScreen({this.communityId, this.communityName, this.joinsCommunity = false, this.editing, super.key});
   final String? communityId;
   final String? communityName;
+
+  /// The author is not a member yet: publishing makes them one (web forum-new.tsx `willJoin`).
+  final bool joinsCommunity;
 
   /// The author's own discussion to edit: title, body and tags change; its
   /// type and category stay (moving category is a moderator action).
@@ -216,6 +219,13 @@ class _NewPostScreenState extends ConsumerState<NewPostScreen> {
                   context.t('Posting in {{name}}', {'name': widget.communityName}),
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.lumi.foregroundSecondary),
                 ),
+                if (widget.joinsCommunity && editing == null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    context.t('Publishing will also make you a member of this community.'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.lumi.foregroundSecondary),
+                  ),
+                ],
                 const SizedBox(height: 12),
               ],
               if (blocked) ...[

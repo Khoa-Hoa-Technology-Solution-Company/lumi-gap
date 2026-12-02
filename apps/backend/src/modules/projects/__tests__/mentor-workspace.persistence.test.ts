@@ -104,6 +104,11 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
     const pending = await read(f.actor); expect(pending.items).toEqual([]); expect(pending.projectOptions).toEqual([]); expect(pending.summary.invitations).toBe(1);
     await expect(read(f.actor, { projectId: f.p.id })).rejects.toMatchObject({ statusCode: 404 });
     const active = await fixture(f.actor); await task(active);
+    const mixed = await read(f.actor);
+    expect(mixed.projects.map(project => project.id)).toEqual([active.p.id]);
+    expect(mixed.projectOptions.map(project => project.id)).toEqual([active.p.id]);
+    expect(mixed.items.every(item => item.projectId === active.p.id)).toBe(true);
+    await expect(read(f.actor, { projectId: f.p.id })).rejects.toMatchObject({ statusCode: 404 });
     for (const patch of [{ revokedAt: new Date() }, { revokedAt: null, expiresAt: new Date(Date.now() - 1000) }]) {
       await db.mentorAccess.update({ where: { id: active.access.id }, data: patch });
       expect((await read(f.actor)).items).toEqual([]);

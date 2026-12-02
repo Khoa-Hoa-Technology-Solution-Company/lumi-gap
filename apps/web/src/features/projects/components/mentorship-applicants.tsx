@@ -756,7 +756,7 @@ export function ApplicationDetailDialog({ item, onClose, onInvite }: { item: Men
 export function MentorshipApplicantPool({ projectId, onInvite }: { projectId: string; onInvite: (item: MentorshipApplicationView) => void }) {
   const { t } = useI18n(), userId = useAuthStore(s => s.user?.id);
   const [page, setPage] = useState(1), [detail, setDetail] = useState<MentorshipApplicationView>(), [selected, setSelected] = useState<MentorshipApplicationView[]>([]), [comparing, setComparing] = useState(false);
-  const query = useQuery({ queryKey: ["academic-support", userId, "applicants", projectId, page], queryFn: () => api.list(projectId, page), retry: false });
+  const query = useQuery({ queryKey: ["academic-support", userId, "applicants", projectId, page], queryFn: () => api.list(projectId, page), retry: false, staleTime: 0, refetchOnWindowFocus: true });
   const comparisons = useQueries({ queries: selected.map(item => ({ queryKey: ["academic-support", userId, "application-detail", projectId, item.id], queryFn: () => api.detail(projectId, item.id), enabled: comparing, retry: false })) });
   const isEmpty = !query.isLoading && !query.isError && !query.data?.items.length;
 

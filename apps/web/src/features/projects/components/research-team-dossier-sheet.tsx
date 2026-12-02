@@ -1,38 +1,17 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import {
-  AlertCircle,
-  ArrowUpRight,
-  BadgeCheck,
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  Clock3,
-  Download,
-  FileText,
-  Info,
-  Lock,
-  ShieldCheck,
-  Target,
-  Users,
-} from "lucide-react";
-import {
-  MENTOR_SUPPORT_AREAS,
-  mentorRoleLabelKeys,
-  type MentorPermission,
-  type MentorshipAttachment,
-  type ResearchTeamDossier,
-} from "@trend/shared-types";
-import { Badge } from "@/components/ui/badge";
+import { Download, FileText, Users } from "lucide-react";
+import { MENTOR_SUPPORT_AREAS, type MentorPermission, type MentorshipAttachment, type ResearchTeamDossier } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Tabs, TabPanel } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { academicSupportApi } from "../api/academic-support.api";
 import { mentorshipError } from "./mentoring-preferences";
-import { ResearchClassificationSummary } from "@/features/academic-profile/components/research-classification-fields";
+import { MemberProfileRow } from "./mentorship-invitation-team-tab";
+import "../research-team-dossier.css";
 
 const STAGE_LABELS: Record<string, { vi: string; en: string }> = {
   PLANNING: { vi: "Đang lập kế hoạch", en: "Planning" },
@@ -103,637 +82,127 @@ export function formatPermissionLabel(permission: MentorPermission, language: st
   return entry ? (language === "vi" ? entry.vi : entry.en) : permission;
 }
 
-export function ResearchTeamDossierSheet({
-  projectId,
-  mode,
-  onClose,
-  onPropose,
-  onOpenExistingRequest,
-}: {
-  projectId: string;
-  mode: "lecturer" | "owner-preview";
-  onClose: () => void;
+type DossierTab = "overview" | "team" | "needs" | "documents";
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="rtd-section"><h3>{title}</h3>{children}</section>;
+}
+function Paragraph({ value }: { value?: string }) {
+  return value ? <p className="whitespace-pre-wrap">{value}</p> : null;
+}
+function Lines({ values }: { values: string[] }) {
+  return <ul className="list-disc space-y-1 pl-5">{values.map((v, i) => <li key={`${i}-${v}`}>{v}</li>)}</ul>;
+}
+
+export function ResearchTeamDossierSheet({ projectId, mode, onClose, onPropose, onOpenExistingRequest }: {
+  projectId: string; mode: "lecturer" | "owner-preview"; onClose: () => void;
   onPropose?: (dossier: ResearchTeamDossier) => void;
   onOpenExistingRequest?: (projectId: string, requestId: string) => void;
 }) {
   const { t, language } = useI18n();
-  const isVi = language === "vi";
+  const vi = language === "vi";
+  const text = (vn: string, en: string) => vi ? vn : en;
   const userId = useAuthStore(s => s.user?.id);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-
+  const [tab, setTab] = useState<DossierTab>("overview");
+  const scroll = useRef<HTMLDivElement>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState(false);
   const query = useQuery({
     queryKey: ["academic-support", userId, "team-dossier", mode, projectId],
-    queryFn: () =>
-      mode === "owner-preview"
-        ? academicSupportApi.previewTeamDossier(projectId)
-        : academicSupportApi.opportunityDossier(projectId),
-    enabled: Boolean(userId && projectId),
-    retry: false,
-    staleTime: 0,
+    queryFn: () => mode === "owner-preview" ? academicSupportApi.previewTeamDossier(projectId) : academicSupportApi.opportunityDossier(projectId),
+    enabled: Boolean(userId && projectId), retry: false, staleTime: 0, gcTime: 0,
+    refetchInterval: 30_000,
   });
-
-  const dossier = query.data;
-
-  const handleDownload = async (file: MentorshipAttachment) => {
-    setDownloadingId(file.id);
-    setDownloadError(null);
+  // Do not retain previously authorized profiles on a failed authorization refresh.
+  const d = query.isError ? undefined : query.data;
+  const selectTab = (next: DossierTab) => { setTab(next); if (scroll.current) scroll.current.scrollTop = 0; };
+  const download = async (file: MentorshipAttachment) => {
+    setDownloading(file.id); setDownloadError(false);
     try {
       const blob = await academicSupportApi.attachment(file.id);
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.fileName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const a = document.createElement("a"); a.href = url; a.download = file.fileName; a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      setDownloadError(isVi ? "Không thể tải tệp giới thiệu. Vui lòng thử lại." : "Could not download the file. Please try again.");
-    } finally {
-      setDownloadingId(null);
-    }
+    } catch { setDownloadError(true); } finally { setDownloading(null); }
   };
-
-  const renderBlockedBanner = (d: ResearchTeamDossier) => {
-    if (mode === "owner-preview") {
-      return (
-        <div role="status" className="flex items-start gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.05] px-3.5 py-2.5 text-xs leading-5">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-          <div className="space-y-0.5">
-            <p className="font-semibold text-foreground">
-              {isVi ? "Chế độ xem trước dành cho giảng viên" : "Lecturer-facing preview"}
-            </p>
-            <p className="text-muted-foreground">
-              {isVi
-                ? "Đây là dữ liệu thực tế từ máy chủ mà giảng viên đủ điều kiện được phép xem. Các thành viên chưa đồng ý chia sẻ và tài nguyên nội bộ đã được ẩn."
-                : "This is the exact server-projected view visible to eligible lecturers. Unconsented members and internal resources are excluded."}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    const vs = d.viewerState;
-    if (!vs || vs.canPropose) return null;
-
-    if (vs.blockedReason === "INCOMING_INVITATION_EXISTS" && vs.existingRequestId) {
-      return (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
-          <p className="font-medium text-amber-900 dark:text-amber-200">
-            {isVi
-              ? "Nhóm này đã gửi lời mời hướng dẫn cho bạn. Bạn có thể xem và phản hồi lời mời."
-              : "This team has already sent you a supervision invitation. Review and respond to that invitation."}
-          </p>
-          {onOpenExistingRequest ? (
-            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onOpenExistingRequest(d.projectId, vs.existingRequestId!)}>
-              {isVi ? "Xem lời mời hiện tại" : "View invitation"}
-            </Button>
-          ) : null}
-        </div>
-      );
-    }
-
-    if (vs.blockedReason === "PROPOSAL_ALREADY_PENDING" && vs.existingRequestId) {
-      return (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3.5 py-2.5 text-xs">
-          <p className="font-medium text-blue-900 dark:text-blue-200">
-            {isVi
-              ? "Bạn đã gửi đề nghị hướng dẫn cho nhóm này và đang chờ chủ dự án phản hồi."
-              : "You have already sent a mentorship proposal to this team and are awaiting the owner's response."}
-          </p>
-          {onOpenExistingRequest ? (
-            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onOpenExistingRequest(d.projectId, vs.existingRequestId!)}>
-              {isVi ? "Xem đề nghị đã gửi" : "View sent proposal"}
-            </Button>
-          ) : null}
-        </div>
-      );
-    }
-
-    const reasonText =
-      vs.blockedReason === "ALREADY_ACTIVE_MENTOR"
-        ? isVi ? "Bạn hiện đang hướng dẫn dự án này." : "You are already actively mentoring this project."
-        : vs.blockedReason === "PROSPECTIVE_ACCESS_NOT_CONFIGURED"
-          ? isVi
-            ? "Nhóm chưa cấu hình chính sách quyền truy cập dự kiến để nhận đề nghị hướng dẫn trực tiếp."
-            : "This team has not configured a prospective access policy for direct formal proposals yet."
-          : vs.blockedReason === "PROSPECTIVE_ACCESS_EXPIRED"
-            ? isVi
-              ? "Chính sách quyền truy cập dự kiến của nhóm đã hết hạn. Vui lòng chờ chủ dự án cập nhật."
-              : "This team's prospective access policy has expired."
-            : vs.blockedReason === "NO_OPEN_ROLE"
-              ? isVi ? "Nhóm hiện không còn vị trí cố vấn trống." : "No mentor role is currently vacant."
-              : isVi ? "Nhóm hiện không còn mở tiếp nhận đề nghị hướng dẫn mới." : "This team is no longer accepting new mentorship proposals.";
-
-    return (
-      <div role="status" className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <p>{reasonText}</p>
+  const vs = d?.viewerState;
+  const blocked = vs?.blockedReason ?? d?.collaborationTerms.directProposeBlockedReason;
+  const blockedMessages: Record<string, string> = {
+    INCOMING_INVITATION_EXISTS: text("Nhóm này đã gửi lời mời hướng dẫn cho bạn.", "This team has already invited you."),
+    PROPOSAL_ALREADY_PENDING: text("Bạn đã gửi đề nghị và đang chờ phản hồi.", "Your proposal is awaiting a response."),
+    ALREADY_ACTIVE_MENTOR: text("Bạn đang hướng dẫn nhóm này.", "You already mentor this team."),
+    PROSPECTIVE_ACCESS_NOT_CONFIGURED: text("Nhóm chưa thiết lập quyền truy cập dự kiến.", "The team has not configured prospective access."),
+    PROSPECTIVE_ACCESS_EXPIRED: text("Chính sách quyền truy cập dự kiến đã hết hạn.", "The prospective access policy has expired."),
+    NO_OPEN_ROLE: text("Nhóm đã đủ người hướng dẫn.", "The team has no open mentor places."),
+    MENTOR_CAPACITY_REACHED: text("Bạn đã đạt giới hạn nhóm hướng dẫn.", "You have reached your mentoring capacity."),
+    MENTOR_NOT_ACCEPTING: text("Bạn đang tạm ngừng nhận nhóm mới.", "You are not accepting new teams."),
+  };
+  const canPropose = Boolean(d && vs?.canPropose && !query.isFetching && onPropose && mode === "lecturer");
+  const members = [...(d?.team.consentedMembers ?? [])].sort((a,b) => Number(b.projectRole === "OWNER") - Number(a.projectRole === "OWNER"));
+  const skills = [...new Map(members.flatMap(m => [...(m.expertiseAreas ?? []), ...m.skills]).map(v => [v.trim().normalize("NFC").toLocaleLowerCase(), v.trim()])).values()].filter(Boolean);
+  const progressItems = d ? [
+    [text("Đã thực hiện", "Completed"), d.progress.completed], [text("Đang thực hiện", "In progress"), d.progress.inProgress],
+    [text("Chưa bắt đầu", "Not started"), d.progress.notStarted], [text("Khó khăn", "Challenges"), d.progress.challenges],
+    [text("Cần góp ý", "Feedback needed"), d.progress.feedbackNeeded], [text("Mốc tiếp theo", "Next milestone"), d.progress.upcomingMilestone],
+  ].filter(([,value]) => Boolean(value)) : [];
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className="research-team-dossier" closeLabel={text("Đóng hồ sơ", "Close dossier")} data-no-i18n>
+      <header className="rtd-header">
+        <p className="rtd-eyebrow">{text("Hồ sơ dự án nghiên cứu", "Research project dossier")}</p>
+        <DialogTitle>{d?.overview.title ?? text("Hồ sơ nhóm nghiên cứu", "Research team profile")}</DialogTitle>
+        <DialogDescription className="sr-only">{text("Thông tin nhóm cho giảng viên cân nhắc hướng dẫn", "Team information for mentorship consideration")}</DialogDescription>
+        {d && <div className="rtd-meta"><span>{d.overview.researchAreas.join(" · ") || d.overview.researchField}</span><span>{formatOptionLabel(STAGE_LABELS, d.overview.stage, language)}</span><span>{d.team.teamMemberCount} {text("thành viên", "members")}</span><span className={d.discovery === "SEEKING_MENTOR" ? "rtd-seeking" : ""}>{d.discovery === "SEEKING_MENTOR" ? text("Đang tìm người hướng dẫn", "Seeking a mentor") : text("Đã đóng tìm kiếm", "Discovery closed")}</span></div>}
+        {mode === "owner-preview" && <p className="rtd-preview" role="status">{text("Xem trước đúng dữ liệu giảng viên được phép xem. Thay đổi chưa lưu chưa xuất hiện tại đây.", "Exact authorized lecturer view. Unsaved changes are not shown.")}</p>}
+      </header>
+      <Tabs idBase="research-team-dossier" value={tab} onValueChange={selectTab} label={text("Hồ sơ dự án", "Project dossier")} className="rtd-tabs" items={[
+        {value:"overview",label:text("Tổng quan","Overview")}, {value:"team",label:text("Hồ sơ nhóm","Team profiles")},
+        {value:"needs",label:text("Nhu cầu hướng dẫn","Mentoring needs")}, {value:"documents",label:text("Tài liệu","Documents")},
+      ]} />
+      <div className="rtd-scroll" ref={scroll}>
+        {query.isLoading && <div role="status" aria-label={text("Đang tải", "Loading")} className="space-y-5"><Skeleton className="h-20"/><Skeleton className="h-40"/></div>}
+        {query.isError && <div role="alert"><p>{t(mentorshipError(query.error))}</p><Button variant="outline" onClick={() => void query.refetch()}>{text("Thử lại", "Retry")}</Button></div>}
+        {d && <>
+          {tab === "overview" && <TabPanel idBase="research-team-dossier" value="overview">
+            <Section title={text("Tóm tắt nghiên cứu", "Research summary")}><Paragraph value={d.overview.summary || text("Nhóm chưa chia sẻ tóm tắt nghiên cứu.","No research summary has been shared.")}/></Section>
+            {d.overview.researchProblem && <Section title={text("Vấn đề nghiên cứu", "Research problem")}><Paragraph value={d.overview.researchProblem}/></Section>}
+            {d.overview.researchObjectives.length > 0 && <Section title={text("Mục tiêu", "Objectives")}><Lines values={d.overview.researchObjectives}/></Section>}
+            {d.overview.researchQuestions.length > 0 && <Section title={text("Câu hỏi nghiên cứu", "Research questions")}><Lines values={d.overview.researchQuestions}/></Section>}
+            {d.overview.methodologies.length > 0 && <Section title={text("Phương pháp dự kiến", "Proposed methods")}><p>{d.overview.methodologies.join(" · ")}</p></Section>}
+            {progressItems.length > 0 && <Section title={text("Tiến độ hiện tại", "Current progress")}><dl className="rtd-facts">{progressItems.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></Section>}
+            {d.overview.expectedOutcomes && <Section title={text("Kết quả kỳ vọng", "Expected outcomes")}><Paragraph value={d.overview.expectedOutcomes}/></Section>}
+            <Section title={text("Nhóm nghiên cứu", "Research team")}><div className="flex flex-wrap items-center justify-between gap-3"><p><Users className="mr-2 inline h-4 w-4"/>{d.team.teamMemberCount} {text("thành viên", "members")} · {members.length}/{d.team.teamMemberCount} {text("hồ sơ được chia sẻ", "profiles shared")}</p><Button variant="outline" onClick={() => selectTab("team")}>{text("Xem hồ sơ nhóm","View team profiles")}</Button></div></Section>
+          </TabPanel>}
+          {tab === "team" && <TabPanel idBase="research-team-dossier" value="team">
+            <Section title={text("Hồ sơ nhóm", "Team profiles")}><p className="text-muted-foreground">{members.length}/{d.team.teamMemberCount} {text("thành viên chia sẻ hồ sơ học thuật", "members share academic profiles")}</p></Section>
+            <div className="divide-y divide-border">{members.map(m => <MemberProfileRow key={m.userId} fullName={m.fullName} avatarUrl={m.avatarUrl} roleLabel={text(m.projectRole === "OWNER" ? "Đại diện nhóm" : "Thành viên",m.projectRole === "OWNER" ? "Team representative" : "Member")} roleNote={m.researchResponsibility} institutionLine={[m.institutionName,m.department,m.programName,m.academicYearLabel].filter(Boolean).join(" · ")} profileUrl={m.profileUrl} affiliationVerified={m.affiliationVerified} headline={m.headline} shortBio={m.shortBio} skills={m.skills} expertiseAreas={m.expertiseAreas} researchInterests={m.researchInterests} researchMethods={m.researchMethods} featuredWorks={m.featuredWorks} publicLinks={[]}/>)}</div>
+            {d.team.unsharedMemberCount > 0 && <p className="rtd-empty">{d.team.unsharedMemberCount} {text("thành viên chưa chia sẻ hồ sơ. Danh tính và thông tin cá nhân được ẩn.", "members have not shared a profile. Their identity and personal details are hidden.")}</p>}
+            {skills.length > 0 && <Section title={text("Chuyên môn và kỹ năng nhóm tự khai", "Team's declared expertise and skills")}><p>{skills.join(" · ")}</p></Section>}
+          </TabPanel>}
+          {tab === "needs" && <TabPanel idBase="research-team-dossier" value="needs">
+            <Section title={text("Nội dung cần hỗ trợ", "Requested support")}><Paragraph value={d.needs.mentoringNeeds}/>{d.needs.supportTypes.length > 0 && <p className="mt-2 text-muted-foreground">{d.needs.supportTypes.map(v => formatSupportLabel(v,language,t)).join(" · ")}</p>}{d.needs.researchSupportNeeds?.map(n => <div className="mt-4" key={n.id}><h4 className="font-medium">{n.title}</h4><p>{n.description}</p></div>)}</Section>
+            {d.needs.expertise.length > 0 && <Section title={text("Chuyên môn đang tìm", "Requested expertise")}><p>{d.needs.expertise.join(" · ")}</p></Section>}
+            {d.needs.mentoringGoals && <Section title={text("Kỳ vọng hợp tác", "Collaboration expectations")}><Paragraph value={d.needs.mentoringGoals}/></Section>}
+            <Section title={text("Điều kiện hướng dẫn", "Mentoring conditions")}><dl className="rtd-facts">
+              {[[text("Phương pháp", "Methods"),d.needs.methodologies.join(" · ")], [text("Tần suất", "Frequency"),formatOptionLabel(FREQUENCY_LABELS,d.needs.expectedFrequency,language)], [text("Thời gian", "Duration"),formatOptionLabel(DURATION_LABELS,d.needs.expectedDuration,language)], [text("Hình thức", "Working mode"),formatOptionLabel(MODE_LABELS,d.needs.workingMode,language)]].filter(([,v]) => v).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              <div><dt>{text("Vai trò đang mở", "Open role")}</dt><dd>{d.needs.availableRoles.length ? text("Người hướng dẫn", "Mentor") : text("Đã đủ người hướng dẫn", "No open mentor places")}</dd></div>
+            </dl>{!d.needs.expectedFrequency && !d.needs.expectedDuration && !d.needs.workingMode && <p className="text-muted-foreground">{text("Lịch và hình thức trao đổi chưa được xác định.","Schedule and working mode are not yet specified.")}</p>}</Section>
+          </TabPanel>}
+          {tab === "documents" && <TabPanel idBase="research-team-dossier" value="documents">
+            <Section title={text("Tài liệu giới thiệu được chia sẻ", "Shared introductory documents")}>
+              {d.collaborationTerms.sharedAttachments.length ? <ul className="divide-y divide-border">{d.collaborationTerms.sharedAttachments.map(file => <li className="flex items-center justify-between gap-3 py-3" key={file.id}><span className="min-w-0 break-words"><FileText className="mr-2 inline h-4 w-4"/>{file.fileName}</span><Button variant="outline" size="sm" disabled={downloading !== null} onClick={() => void download(file)} aria-label={`${text("Tải", "Download")} ${file.fileName}`}><Download className="mr-1 h-4 w-4"/>{downloading === file.id ? text("Đang tải…","Downloading…") : text("Tải xuống","Download")}</Button></li>)}</ul> : <p className="text-muted-foreground">{text("Nhóm chưa chia sẻ tài liệu giới thiệu.","No introductory documents have been shared.")}</p>}
+              {downloadError && <p role="alert" className="text-destructive">{text("Chưa tải được tệp. Vui lòng thử lại.","Download failed. Please retry.")}</p>}
+            </Section>
+            {progressItems.length > 0 && <Section title={text("Tiến độ được chia sẻ", "Shared progress")}><dl className="rtd-facts">{progressItems.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></Section>}
+            <Section title={text("Quyền truy cập sau khi đồng thuận", "Access after mutual acceptance")}>
+              {d.collaborationTerms.prospectiveAccess ? <><Lines values={d.collaborationTerms.prospectiveAccess.permissions.map(p => formatPermissionLabel(p,language))}/><Paragraph value={d.collaborationTerms.prospectiveAccess.scopeNote}/></> : <p>{text("Chủ dự án chưa thiết lập quyền truy cập dự kiến.","The project owner has not configured prospective access.")}</p>}
+              <p className="mt-3 text-muted-foreground">{text("Hiện tại chỉ chia sẻ hồ sơ và tệp giới thiệu tại đây; quyền truy cập nội bộ chỉ có sau khi hai bên chấp nhận.","Only this dossier and its introductory files are shared now. Internal access requires mutual acceptance.")}</p>
+            </Section>
+          </TabPanel>}
+        </>}
       </div>
-    );
-  };
-
-  return (
-    <Sheet open onOpenChange={open => { if (!open) onClose(); }}>
-      <SheetContent
-        className="w-full sm:max-w-3xl overflow-y-auto p-0 flex flex-col"
-        closeLabel={t("Close")}
-        data-no-i18n
-      >
-        <div className="sticky top-0 z-10 border-b border-border/80 bg-background/95 backdrop-blur px-6 py-4 pr-12">
-          <div className="flex flex-wrap items-center gap-2">
-            <SheetTitle className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-              {dossier ? dossier.overview.title : isVi ? "Hồ sơ nhóm nghiên cứu" : "Research Team Profile"}
-            </SheetTitle>
-            {dossier ? (
-              <Badge variant="outline" className="text-[11px] font-medium">
-                {formatOptionLabel(STAGE_LABELS, dossier.overview.stage, language)}
-              </Badge>
-            ) : null}
-          </div>
-          <SheetDescription className="mt-1 text-xs text-muted-foreground">
-            {isVi
-              ? "Thông tin giới thiệu do nhóm chủ động chia sẻ để giảng viên cân nhắc hướng dẫn nghiên cứu."
-              : "Approved research introduction shared by the team for mentorship consideration."}
-          </SheetDescription>
-        </div>
-
-        <div className="flex-1 space-y-5 px-6 py-5">
-          {query.isLoading ? (
-            <div className="space-y-4" role="status" aria-label={t("Loading…")}>
-              <Skeleton className="h-24 w-full rounded-xl" />
-              <Skeleton className="h-32 w-full rounded-xl" />
-              <Skeleton className="h-28 w-full rounded-xl" />
-            </div>
-          ) : query.isError ? (
-            <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 space-y-3 text-sm text-destructive">
-              <div className="flex items-start gap-2">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>{t(mentorshipError(query.error))}</p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
-                {t("Try again")}
-              </Button>
-            </div>
-          ) : dossier ? (
-            <>
-              {renderBlockedBanner(dossier)}
-
-              {/* Section 1 — Overview */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Tổng quan nghiên cứu" : "Research overview"}>
-                <div className="flex items-center gap-2">
-                  <BookOpen className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {isVi ? "Tổng quan nghiên cứu" : "Research overview"}
-                  </h3>
-                </div>
-
-                {dossier.overview.researchAreas.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {dossier.overview.researchAreas.map(area => (
-                      <span key={area} className="rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground/90">
-                        {t(area)}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-
-                <ResearchClassificationSummary value={dossier.overview.researchClassification} />
-
-                <div className="space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {isVi ? "Tóm tắt nghiên cứu" : "Research abstract"}
-                  </p>
-                  <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/90">
-                    {dossier.overview.summary || (isVi ? "Nhóm chưa bổ sung tóm tắt chi tiết." : "No detailed abstract yet.")}
-                  </p>
-                </div>
-
-                {dossier.overview.researchProblem ? (
-                  <div className="space-y-1 border-t border-border/60 pt-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Vấn đề nghiên cứu" : "Research problem"}
-                    </p>
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/90">{dossier.overview.researchProblem}</p>
-                  </div>
-                ) : null}
-
-                {dossier.overview.researchObjectives.length > 0 ? (
-                  <div className="space-y-1 border-t border-border/60 pt-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Mục tiêu nghiên cứu" : "Research objectives"}
-                    </p>
-                    <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-foreground/90">
-                      {dossier.overview.researchObjectives.map((obj, idx) => <li key={idx}>{obj}</li>)}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {dossier.overview.researchQuestions.length > 0 ? (
-                  <div className="space-y-1 border-t border-border/60 pt-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Câu hỏi nghiên cứu dự kiến" : "Draft research questions"}
-                    </p>
-                    <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-foreground/90">
-                      {dossier.overview.researchQuestions.map((q, idx) => <li key={idx}>{q}</li>)}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {dossier.overview.methodologies.length > 0 ? (
-                  <div className="space-y-1.5 border-t border-border/60 pt-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Phương pháp nghiên cứu" : "Research methodologies"}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {dossier.overview.methodologies.map(method => (
-                        <span key={method} className="rounded-md border border-border bg-background px-2 py-0.5 text-xs text-foreground">
-                          {method}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {(dossier.overview.expectedOutcomes || dossier.overview.expectedDuration) ? (
-                  <div className="grid gap-3 border-t border-border/60 pt-2.5 sm:grid-cols-2 text-xs">
-                    {dossier.overview.expectedOutcomes ? (
-                      <div className="space-y-0.5">
-                        <p className="font-semibold text-muted-foreground">{isVi ? "Kết quả kỳ vọng" : "Expected outcomes"}</p>
-                        <p className="text-sm text-foreground/90 whitespace-pre-wrap">{dossier.overview.expectedOutcomes}</p>
-                      </div>
-                    ) : null}
-                    {dossier.overview.expectedDuration ? (
-                      <div className="space-y-0.5">
-                        <p className="font-semibold text-muted-foreground">{isVi ? "Thời gian dự kiến" : "Expected duration"}</p>
-                        <p className="text-sm text-foreground/90">{formatOptionLabel(DURATION_LABELS, dossier.overview.expectedDuration, language)}</p>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </section>
-
-              {/* Section 2 — Consented Team Members */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Thành viên nghiên cứu" : "Research team members"}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {isVi ? "Thành viên nghiên cứu" : "Research team"}
-                    </h3>
-                  </div>
-                  <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                    {isVi ? `Quy mô nhóm: ${dossier.team.teamMemberCount} thành viên` : `Team size: ${dossier.team.teamMemberCount} member(s)`}
-                  </span>
-                </div>
-
-                {dossier.team.consentedMembers.length > 0 ? (
-                  <ul className="space-y-2.5">
-                    {dossier.team.consentedMembers.map(member => (
-                      <li key={member.userId} className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-semibold text-foreground">{member.fullName}</span>
-                              {member.affiliationVerified ? (
-                                <BadgeCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" aria-label={isVi ? "Đơn vị đã xác minh" : "Verified affiliation"} />
-                              ) : null}
-                              <Badge variant="secondary" className="text-[10.5px]">
-                                {member.projectRole === "OWNER" ? (isVi ? "Chủ dự án" : "Project Owner") : (isVi ? "Thành viên" : "Member")}
-                              </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                              {[member.institutionName, member.department, member.programName, member.academicYearLabel].filter(Boolean).join(" · ") || (member.academicRole ? t(member.academicRole) : "")}
-                            </p>
-                          </div>
-                          <Link
-                            to={`/academics/${encodeURIComponent(member.publicHandle || member.userId)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline shrink-0"
-                          >
-                            <span>{isVi ? "Xem hồ sơ học thuật" : "View Academic Profile"}</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-                        </div>
-
-                        {member.researchResponsibility ? (
-                          <p className="text-xs text-foreground/90">
-                            <span className="font-medium text-muted-foreground">{isVi ? "Trách nhiệm dự kiến: " : "Project responsibility: "}</span>
-                            {member.researchResponsibility}
-                          </p>
-                        ) : null}
-
-                        {member.headline || member.shortBio ? (
-                          <p className="text-xs leading-5 text-muted-foreground">{member.headline || member.shortBio}</p>
-                        ) : null}
-
-                        {(member.researchInterests.length > 0 || member.skills.length > 0 || member.researchMethods.length > 0) ? (
-                          <div className="space-y-1.5 pt-0.5 text-[11px]">
-                            {member.researchInterests.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-1">
-                                <span className="text-muted-foreground font-medium">{isVi ? "Quan tâm:" : "Interests:"}</span>
-                                {member.researchInterests.slice(0, 5).map(item => (
-                                  <span key={item} className="rounded border border-border/70 bg-background px-1.5 py-0.5 text-foreground/85">{item}</span>
-                                ))}
-                              </div>
-                            ) : null}
-                            {member.skills.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-1">
-                                <span className="text-muted-foreground font-medium">{isVi ? "Kỹ năng:" : "Skills:"}</span>
-                                {member.skills.slice(0, 5).map(item => (
-                                  <span key={item} className="rounded border border-border/70 bg-background px-1.5 py-0.5 text-foreground/85">{item}</span>
-                                ))}
-                              </div>
-                            ) : null}
-                            {member.researchMethods.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-1">
-                                <span className="text-muted-foreground font-medium">{isVi ? "Phương pháp:" : "Methods:"}</span>
-                                {member.researchMethods.slice(0, 4).map(item => (
-                                  <span key={item} className="rounded border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-primary">{item}</span>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="flex items-start gap-2 rounded-lg border border-dashed border-border/80 bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
-                    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      {isVi
-                        ? `Nhóm gồm ${dossier.team.teamMemberCount} thành viên. Hồ sơ học thuật cá nhân chưa được chia sẻ trong ngữ cảnh tìm cố vấn.`
-                        : `This team has ${dossier.team.teamMemberCount} member(s). Individual Academic Profiles are not shared in mentor discovery.`}
-                    </span>
-                  </p>
-                )}
-
-                {dossier.team.consentedMembers.length > 0 && dossier.team.unsharedMemberCount > 0 ? (
-                  <p className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-                    <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      {isVi
-                        ? `${dossier.team.unsharedMemberCount} thành viên khác giữ hồ sơ ở chế độ không chia sẻ trong hồ sơ tìm cố vấn.`
-                        : `${dossier.team.unsharedMemberCount} other member(s) have not shared their profile for discovery.`}
-                    </span>
-                  </p>
-                ) : null}
-              </section>
-
-              {/* Section 3 — Progress */}
-              {dossier.progress.hasSharedProgress ? (
-                <section className="space-y-2.5 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Tiến độ và mức độ chuẩn bị" : "Progress and preparation"}>
-                  <div className="flex items-center gap-2">
-                    <Clock3 className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {isVi ? "Tiến độ và mức độ chuẩn bị" : "Progress and preparation"}
-                    </h3>
-                  </div>
-                  <dl className="grid gap-2.5 sm:grid-cols-2 text-xs">
-                    {dossier.progress.completed ? (
-                      <div className="rounded-lg bg-muted/30 p-2.5 space-y-0.5">
-                        <dt className="font-semibold text-foreground">{isVi ? "Đã thực hiện" : "Completed"}</dt>
-                        <dd className="whitespace-pre-wrap text-muted-foreground leading-5">{dossier.progress.completed}</dd>
-                      </div>
-                    ) : null}
-                    {dossier.progress.inProgress ? (
-                      <div className="rounded-lg bg-muted/30 p-2.5 space-y-0.5">
-                        <dt className="font-semibold text-foreground">{isVi ? "Đang thực hiện" : "In progress"}</dt>
-                        <dd className="whitespace-pre-wrap text-muted-foreground leading-5">{dossier.progress.inProgress}</dd>
-                      </div>
-                    ) : null}
-                    {dossier.progress.notStarted ? (
-                      <div className="rounded-lg bg-muted/30 p-2.5 space-y-0.5">
-                        <dt className="font-semibold text-foreground">{isVi ? "Chưa bắt đầu" : "Not started"}</dt>
-                        <dd className="whitespace-pre-wrap text-muted-foreground leading-5">{dossier.progress.notStarted}</dd>
-                      </div>
-                    ) : null}
-                    {dossier.progress.challenges ? (
-                      <div className="rounded-lg bg-muted/30 p-2.5 space-y-0.5">
-                        <dt className="font-semibold text-foreground">{isVi ? "Khó khăn hiện tại" : "Current challenges"}</dt>
-                        <dd className="whitespace-pre-wrap text-muted-foreground leading-5">{dossier.progress.challenges}</dd>
-                      </div>
-                    ) : null}
-                    {dossier.progress.feedbackNeeded ? (
-                      <div className="rounded-lg bg-muted/30 p-2.5 space-y-0.5">
-                        <dt className="font-semibold text-foreground">{isVi ? "Nội dung cần góp ý" : "Feedback needed"}</dt>
-                        <dd className="whitespace-pre-wrap text-muted-foreground leading-5">{dossier.progress.feedbackNeeded}</dd>
-                      </div>
-                    ) : null}
-                    {dossier.progress.upcomingMilestone ? (
-                      <div className="rounded-lg bg-muted/30 p-2.5 space-y-0.5">
-                        <dt className="font-semibold text-foreground">{isVi ? "Mốc nghiên cứu sắp tới" : "Upcoming milestone"}</dt>
-                        <dd className="whitespace-pre-wrap text-muted-foreground leading-5">{dossier.progress.upcomingMilestone}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </section>
-              ) : null}
-
-              {/* Section 4 — Mentoring Needs & Expectations */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Nhu cầu và kỳ vọng hướng dẫn" : "Mentoring needs and expectations"}>
-                <div className="flex items-center gap-2">
-                  <Target className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {isVi ? "Nhu cầu hướng dẫn và kỳ vọng hợp tác" : "Mentoring needs and expectations"}
-                  </h3>
-                </div>
-
-                {dossier.needs.researchSupportNeeds && dossier.needs.researchSupportNeeds.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Nhu cầu hướng dẫn đã xác nhận bởi nhóm" : "Group-confirmed research support needs"}
-                    </p>
-                    <ul className="space-y-1.5">
-                      {dossier.needs.researchSupportNeeds.map(need => (
-                        <li key={need.id} className="rounded-lg border border-border/75 bg-muted/20 px-3 py-2 text-xs space-y-0.5">
-                          <p className="font-semibold text-foreground">{need.title}</p>
-                          <p className="text-muted-foreground leading-5">{need.description}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {dossier.needs.supportTypes.length > 0 ? (
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Nội dung cần hỗ trợ" : "Requested support areas"}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {dossier.needs.supportTypes.map(type => (
-                        <span key={type} className="rounded-md bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                          {formatSupportLabel(type, language, t)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {dossier.needs.expertise.length > 0 ? (
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Chuyên môn nhóm đang tìm" : "Desired expertise"}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {dossier.needs.expertise.map(item => (
-                        <span key={item} className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground">
-                          {t(item)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {dossier.needs.mentoringNeeds ? (
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Mô tả nhu cầu chi tiết" : "Detailed mentoring needs"}
-                    </p>
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/90">{dossier.needs.mentoringNeeds}</p>
-                  </div>
-                ) : null}
-
-                <div className="grid gap-2.5 border-t border-border/60 pt-2.5 sm:grid-cols-2 text-xs">
-                  <div>
-                    <p className="font-semibold text-muted-foreground">{isVi ? "Vai trò cố vấn đang mở" : "Open mentor roles"}</p>
-                    <p className="mt-0.5 text-foreground">
-                      {dossier.needs.availableRoles.length > 0
-                        ? dossier.needs.availableRoles.map(role => t(mentorRoleLabelKeys[role])).join(" · ")
-                        : isVi ? "Không còn vị trí trống" : "None available"}
-                    </p>
-                  </div>
-                  {dossier.needs.expectedFrequency ? (
-                    <div>
-                      <p className="font-semibold text-muted-foreground">{isVi ? "Tần suất trao đổi dự kiến" : "Expected frequency"}</p>
-                      <p className="mt-0.5 text-foreground">{formatOptionLabel(FREQUENCY_LABELS, dossier.needs.expectedFrequency, language)}</p>
-                    </div>
-                  ) : null}
-                  {dossier.needs.workingMode ? (
-                    <div>
-                      <p className="font-semibold text-muted-foreground">{isVi ? "Hình thức làm việc" : "Working mode"}</p>
-                      <p className="mt-0.5 text-foreground">{formatOptionLabel(MODE_LABELS, dossier.needs.workingMode, language)}</p>
-                    </div>
-                  ) : null}
-                  {dossier.needs.mentoringGoals ? (
-                    <div className="sm:col-span-2">
-                      <p className="font-semibold text-muted-foreground">{isVi ? "Mục tiêu quan hệ hướng dẫn" : "Mentorship goals"}</p>
-                      <p className="mt-0.5 whitespace-pre-wrap text-foreground/90">{dossier.needs.mentoringGoals}</p>
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-
-              {/* Section 5 — Introductory Documents & Prospective Access Policy */}
-              <section className="space-y-3 rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-4 shadow-glass" aria-label={isVi ? "Tài liệu và điều kiện hợp tác" : "Documents and collaboration terms"}>
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {isVi ? "Tài liệu giới thiệu & Quyền truy cập dự kiến" : "Shared documents & prospective access policy"}
-                  </h3>
-                </div>
-
-                {dossier.collaborationTerms.sharedAttachments.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isVi ? "Tài liệu giới thiệu được phép xem" : "Explicitly shared introductory documents"}
-                    </p>
-                    <ul className="space-y-1.5">
-                      {dossier.collaborationTerms.sharedAttachments.map(file => (
-                        <li key={file.id} className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs">
-                          <span className="inline-flex min-w-0 items-center gap-2 font-medium text-foreground">
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                            <span className="truncate">{file.fileName}</span>
-                          </span>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 gap-1 text-xs shrink-0"
-                            disabled={downloadingId === file.id}
-                            onClick={() => void handleDownload(file)}
-                          >
-                            <Download className="h-3 w-3" aria-hidden="true" />
-                            <span>{isVi ? "Tải xuống" : "Download"}</span>
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                    {downloadError ? <p role="alert" className="text-xs text-destructive">{downloadError}</p> : null}
-                  </div>
-                ) : null}
-
-                <div className="rounded-lg border border-border/75 bg-muted/20 p-3 space-y-2 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-foreground">
-                      {isVi ? "Chính sách quyền truy cập dự kiến sau khi đồng thuận" : "Prospective access policy after mutual consent"}
-                    </p>
-                    {dossier.collaborationTerms.prospectiveAccess ? (
-                      <Badge variant="secondary" className="text-[11px]">
-                        {dossier.collaborationTerms.prospectiveAccess.preset}
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-[11px] text-amber-700 dark:text-amber-300">
-                        {isVi ? "Chưa thiết lập" : "Not configured"}
-                      </Badge>
-                    )}
-                  </div>
-
-                  {dossier.collaborationTerms.prospectiveAccess ? (
-                    <>
-                      <div className="flex flex-wrap gap-1.5">
-                        {dossier.collaborationTerms.prospectiveAccess.permissions.map(perm => (
-                          <span key={perm} className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px] text-foreground">
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" aria-hidden="true" />
-                            <span>{formatPermissionLabel(perm, language)}</span>
-                          </span>
-                        ))}
-                      </div>
-                      {dossier.collaborationTerms.prospectiveAccess.expiresAt ? (
-                        <p className="flex items-center gap-1.5 text-muted-foreground">
-                          <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>
-                            {isVi ? "Thời hạn dự kiến: " : "Prospective expiry: "}
-                            {new Date(dossier.collaborationTerms.prospectiveAccess.expiresAt).toLocaleDateString(isVi ? "vi-VN" : "en-US")}
-                          </span>
-                        </p>
-                      ) : null}
-                      {dossier.collaborationTerms.prospectiveAccess.scopeNote ? (
-                        <p className="text-muted-foreground whitespace-pre-wrap">{dossier.collaborationTerms.prospectiveAccess.scopeNote}</p>
-                      ) : null}
-                    </>
-                  ) : (
-                    <p className="text-muted-foreground">
-                      {isVi
-                        ? "Chủ dự án chưa phê duyệt chính sách quyền truy cập dự kiến. Quyền truy cập sẽ không tự động mở rộng cho đến khi chủ dự án thiết lập rõ."
-                        : "The project owner has not approved a prospective access policy yet."}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1 text-[11.5px] leading-5 text-muted-foreground">
-                  <p>{dossier.collaborationTerms.beforeAcceptNotice}</p>
-                  <p className="font-medium text-foreground/80">{dossier.collaborationTerms.confidentialityNotice}</p>
-                </div>
-              </section>
-            </>
-          ) : null}
-        </div>
-
-        <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-background/95 backdrop-blur px-6 py-3.5">
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t("Close")}
-          </Button>
-          {mode === "lecturer" && dossier && onPropose && dossier.viewerState?.canPropose ? (
-            <Button type="button" onClick={() => onPropose(dossier)}>
-              {isVi ? "Đề nghị hướng dẫn" : "Offer Mentorship"}
-            </Button>
-          ) : null}
-        </footer>
-      </SheetContent>
-    </Sheet>
-  );
+      <footer className="rtd-footer">
+        {mode === "lecturer" && blocked && <div role="status" className="rtd-blocked"><span>{blockedMessages[blocked] ?? text("Dự án hiện không nhận đề nghị hướng dẫn.","The project is not accepting proposals.")}</span>{vs?.existingRequestId && onOpenExistingRequest && <Button size="sm" variant="link" onClick={() => onOpenExistingRequest(d!.projectId,vs.existingRequestId!)}>{text("Xem lời mời hiện tại","View existing invitation")}</Button>}</div>}
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>{text("Đóng","Close")}</Button>{mode === "lecturer" && <Button disabled={!canPropose} onClick={() => { if (d && canPropose) onPropose?.(d); }}>{text("Đề nghị hướng dẫn","Offer mentorship")}</Button>}</div>
+      </footer>
+    </DialogContent>
+  </Dialog>;
 }

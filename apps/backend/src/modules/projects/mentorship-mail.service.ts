@@ -147,6 +147,10 @@ export function buildMentorshipMail(
   let url: string;
   if (["MENTORSHIP_REQUEST_RECEIVED", "MENTORSHIP_OFFER_RECEIVED", "MENTORSHIP_TERMS_CHANGED"].includes(payload.event)) {
     url = emailUrls.mentorshipIncoming(payload.projectId, payload.requestId, origin);
+  } else if (payload.event === "MENTORSHIP_INFO_REQUESTED" && payload.requestId) {
+    const conversation = new URL(emailUrls.mentorshipIncoming(payload.projectId, payload.requestId, origin));
+    conversation.searchParams.set("invitationTab", "conversation");
+    url = conversation.href;
   } else if (payload.event === "MENTORSHIP_INFO_REQUESTED" || payload.event === "MENTORSHIP_SUGGESTED") {
     url = emailUrls.projectSupport(payload.projectId, origin);
   } else if (payload.event.endsWith("_ACCEPTED")) {

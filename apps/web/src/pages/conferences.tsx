@@ -5,7 +5,7 @@ import type { ConferenceListQuery } from "@trend/shared-types";
 import { CalendarSearch, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConferences, useConferenceStats, type ConferenceFilterQuery } from "@/features/conferences";
 import { ConferenceCard } from "@/features/conferences/components/conference-card";
@@ -59,24 +59,27 @@ export function ConferencesPage() {
   };
 
   return (
-    <main className="container mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="pb-12">
       <PageHeader
         title="Conference Submissions"
+        eyebrow="Publish"
         description="Find conferences that are still accepting papers, compare their ranking and indexing, and get AI advice on where to submit your projects."
         actions={isAdmin ? <Button variant="outline" asChild><Link to="/admin/conferences">{t("Manage conferences")}</Link></Button> : undefined}
       />
 
-      <SegmentedControl
-        aria-label={t("Conference view")}
+      <Tabs
+        idBase="conference-view"
+        label={t("Conference view")}
         className="mb-6"
         value={view}
         onValueChange={changeView}
-        options={[
-          { value: "calls", label: t("Open calls"), icon: <CalendarSearch className="h-4 w-4" /> },
-          { value: "ai", label: t("AI recommendations"), icon: <Sparkles className="h-4 w-4" /> },
+        items={[
+          { value: "calls", label: t("Open calls"), icon: <CalendarSearch /> },
+          { value: "ai", label: t("AI recommendations"), icon: <Sparkles /> },
         ]}
       />
 
+      <TabPanel idBase="conference-view" value={view}>
       {view === "ai" ? (
         <ConferenceRecommendations />
       ) : (
@@ -85,7 +88,7 @@ export function ConferencesPage() {
           <ConferenceStatsPanel stats={stats.data} isLoading={stats.isLoading} />
 
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-extrabold tracking-tight">
+            <h2 className="font-display text-lg font-semibold tracking-[-0.02em]">
               {list.data ? t("{{count}} conferences", { count: list.data.meta.total ?? list.data.items.length }) : t("Conferences")}
             </h2>
           </div>
@@ -93,9 +96,9 @@ export function ConferencesPage() {
           {list.isError ? (
             <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{t("Could not load conferences. Please try again.")}</p>
           ) : list.isLoading ? (
-            <div className="grid gap-4 lg:grid-cols-2">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-80 rounded-2xl" />)}</div>
+            <div className="grid gap-4 lg:grid-cols-2">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-80 rounded-xl" />)}</div>
           ) : list.data && list.data.items.length === 0 ? (
-            <div className="glass-content rounded-2xl p-8 text-center text-sm text-muted-foreground">
+            <div className="border border-border bg-card rounded-xl p-8 text-center text-sm text-muted-foreground">
               {t("No conference matches these filters.")}
             </div>
           ) : (
@@ -117,6 +120,7 @@ export function ConferencesPage() {
           ) : null}
         </div>
       )}
+      </TabPanel>
     </main>
   );
 }

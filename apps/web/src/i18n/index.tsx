@@ -103,7 +103,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!document.body) return;
     const pendingNodes = new Set<Node>();
-    let observer: MutationObserver;
 
     const flushPending = () => {
       scanTimer.current = undefined;
@@ -125,7 +124,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       observer.takeRecords();
     };
 
-    observer = new MutationObserver((records) => {
+    // Declared after flushPending, which only reads it once the scan timer fires.
+    const observer = new MutationObserver((records) => {
       for (const record of records) {
         if (record.type === "childList") {
           for (const added of record.addedNodes) {

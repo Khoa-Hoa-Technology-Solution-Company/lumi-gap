@@ -14,7 +14,15 @@ const KEY_FIELDS = ["apiKey", "api_key", "key", "secret"] as const;
 const NAME_FIELDS = ["label", "name", "keyName", "displayName"] as const;
 const PROJECT_FIELDS = ["projectId", "project_id", "project"] as const;
 const MAX_LABEL = 100;
-const KEY_PATTERN = /^[^\s\x00-\x1f\x7f]{8,4096}$/;
+/** 8 to 4096 characters, none of them whitespace or a control character (U+0000–U+001F, U+007F). */
+function isKeyShaped(value: string): boolean {
+  if (value.length < 8 || value.length > 4096) return false;
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f || /\s/.test(value[index]!)) return false;
+  }
+  return true;
+}
 
 function text(entry: Record<string, unknown>, fields: readonly string[]): string {
   for (const field of fields) {
@@ -45,7 +53,7 @@ export function parseApiKeyJson(raw: string): ParsedApiKeyFile {
   list.forEach((item, index) => {
     const entry = typeof item === "string" ? { apiKey: item } : item && typeof item === "object" ? item as Record<string, unknown> : null;
     const apiKey = entry ? text(entry, KEY_FIELDS) : "";
-    if (!entry || !KEY_PATTERN.test(apiKey)) {
+    if (!entry || !isKeyShaped(apiKey)) {
       invalidEntries.push(index + 1);
       return;
     }

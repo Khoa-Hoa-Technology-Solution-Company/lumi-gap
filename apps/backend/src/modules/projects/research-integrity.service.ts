@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import type {
   CreateIntegrityCaseInput,
@@ -13,18 +12,18 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { assertActiveProjectAccount, lockProjectAccounts } from "./project-transaction.js";
-import { jsonSnapshot, workspaceId, workspacePeople, type WorkspaceContext } from "./workspace-access.js";
+import { jsonSnapshot, workspaceId, workspacePeople } from "./workspace-access.js";
 
 import type { Prisma } from "../../generated/prisma/client.js";
 type Db = Prisma.TransactionClient;
 
-const VALID_KINDS: IntegrityCaseKind[] = [
+const VALID_KINDS = [
   "CONTRIBUTION_DISPUTE",
   "ATTRIBUTION_DISPUTE",
   "DATA_LEAK_INCIDENT",
-];
+] as const satisfies readonly IntegrityCaseKind[];
 
-const VALID_TARGET_KINDS: IntegrityTargetKind[] = [
+const VALID_TARGET_KINDS = [
   "WORK_CONTRIBUTION",
   "ALLOCATION_REVISION",
   "MANUSCRIPT_ATTRIBUTION",
@@ -32,20 +31,12 @@ const VALID_TARGET_KINDS: IntegrityTargetKind[] = [
   "PAPER_FILE",
   "MENTOR_SHARE",
   "PROJECT",
-];
+] as const satisfies readonly IntegrityTargetKind[];
 
 export const createIntegrityCaseSchema = z
   .object({
-    kind: z.enum(["CONTRIBUTION_DISPUTE", "ATTRIBUTION_DISPUTE", "DATA_LEAK_INCIDENT"]),
-    targetKind: z.enum([
-      "WORK_CONTRIBUTION",
-      "ALLOCATION_REVISION",
-      "MANUSCRIPT_ATTRIBUTION",
-      "MANUSCRIPT",
-      "PAPER_FILE",
-      "MENTOR_SHARE",
-      "PROJECT",
-    ]),
+    kind: z.enum(VALID_KINDS),
+    targetKind: z.enum(VALID_TARGET_KINDS),
     targetId: z.string().trim().max(120).nullable().optional(),
     respondentUserId: z.string().uuid().nullable().optional(),
     title: z.string().trim().min(3).max(200),

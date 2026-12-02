@@ -177,3 +177,22 @@ describe("grounded AI additions and safe saving", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });
+
+
+describe("legacy form instructions never ground research needs", () => {
+  it.each([
+    "Mô tả ngắn ý tưởng của bạn. Chưa cần xác định khoảng trống hoặc phương pháp nghiên cứu.",
+    "Briefly describe your idea. You do not need to identify a research gap or methodology yet.",
+  ])("filters instructional descriptions and plan defaults while preserving confirmed requirements: %s", instruction => {
+    const confirmed = need("confirmed-team-task");
+    const p = project({ title: "Water quality questions", description: instruction, mentorshipSummary: instruction, mentorshipProfile: { researchSupportNeeds: [confirmed], researchProblem: instruction, researchObjectives: [instruction] } as never });
+    const plan = { approach: "UNDECIDED", problem: instruction, objectives: [instruction], questions: [instruction], scope: instruction, methodology: instruction, searchStrategy: "" } as const;
+    const ctx = buildAuthorizedNeedsContext(p, plan as never, "en");
+    expect(ctx.combinedText).not.toContain(instruction);
+    expect(ctx.contextSummary.hasDescription).toBe(false); expect(ctx.contextSummary.hasMethodology).toBe(false); expect(ctx.contextSummary.hasResearchPlan).toBe(false);
+    expect(ctx.profile.researchSupportNeeds).toEqual([confirmed]);
+    expect(analyzeResearchNeedsDeterministic(ctx).find(n => n.id === confirmed.id)).toEqual(confirmed);
+    expect(JSON.stringify(analyzeResearchNeedsDeterministic(ctx))).not.toContain(instruction);
+    expect(p.description).toBe(instruction); expect(plan.problem).toBe(instruction);
+  });
+});

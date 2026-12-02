@@ -1,3 +1,4 @@
+import { InvitationConversationShortcut } from "./invitation-conversation-shortcut";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -235,10 +236,12 @@ export function MentorCapacityOverviewCard({
 export function PendingInvitationCard({
   item,
   onView,
+  onConversation,
   onWithdraw,
 }: {
   item: MentorshipRequest;
   onView: (item: MentorshipRequest) => void;
+  onConversation?: (item: MentorshipRequest) => void;
   onWithdraw?: (item: MentorshipRequest) => void;
 }) {
   const { language } = useI18n();
@@ -350,6 +353,7 @@ export function PendingInvitationCard({
           {isVi ? "Xem lời mời" : "View invitation"}
         </button>
       </div>
+      {onConversation && <InvitationConversationShortcut item={item} onOpen={() => onConversation(item)} />}
     </article>
   );
 }

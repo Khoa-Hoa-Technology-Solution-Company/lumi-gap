@@ -1,3 +1,4 @@
+import { clarificationPageSchema } from "./mentorship-two-way.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { databaseIdSchema } from "../../common/validation/database-id.js";
@@ -77,6 +78,9 @@ export const respondMentorshipSchema = z.object({
 
 export const explainMentorSchema = z.object({
   locale: z.enum(["vi", "en"]).optional(),
+  requestKey: z.string().uuid().optional(),
+  regenerate: z.boolean().optional(),
+  contextHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict();
 
 export const requestMentorshipInfoSchema = z.object({
@@ -107,7 +111,14 @@ export const projectMentorshipController = {
   async explainMentor(req: Request, res: Response) {
     res.setHeader("Cache-Control", "private, no-store");
     const locale = req.body?.locale === "en" ? "en" : "vi";
-    res.json({ success: true, data: await projectMentorshipService.explainMentorRecommendation(String(req.params.id), req.user!.sub, String(req.params.mentorId), locale) });
+    const receipt = await projectMentorshipService.analyzeMentorAssessment(String(req.params.id), req.user!.sub, String(req.params.mentorId), { ...req.body, locale, requestKey: req.body.requestKey ?? crypto.randomUUID() });
+    // Preserve the original explanation fields for existing consumers; new clients use the receipt.
+    res.json({ success: true, data: { ...receipt.analysis, ...receipt } });
+  },
+  async savedMentorAssessment(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const locale = req.query.locale === "en" ? "en" : "vi";
+    res.json({ success: true, data: await projectMentorshipService.savedMentorAssessment(String(req.params.id), req.user!.sub, String(req.params.mentorId), locale) });
   },
   async detail(req: Request, res: Response) {
     const data = await projectMentorshipService.requestDetail(req.params.id as string, req.params.relationshipId as string, req.user!.sub);
@@ -162,12 +173,13 @@ export const projectMentorshipController = {
 
   async listMessages(req: Request, res: Response) {
     res.setHeader("Cache-Control", "private, no-store");
-    const data = await projectMentorshipService.listMessages(
+    const page = await projectMentorshipService.messagePage(
       req.params.id as string,
       req.params.relationshipId as string,
       req.user!.sub,
+      clarificationPageSchema.parse(req.query),
     );
-    res.json({ success: true, data });
+    res.json({ success: true, data: page.items, meta: { nextCursor: page.nextCursor, total: page.total, latestRequestId: page.latestRequestId } });
   },
 
   async sendMessage(req: Request, res: Response) {

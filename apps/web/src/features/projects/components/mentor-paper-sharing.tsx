@@ -340,7 +340,7 @@ export function MentorSharedResourceInbox() {
 
   const clear = () => update({ q: "", projectId: "", paper: "", category: "", sort: "" });
 
-  const items = inbox.data?.items ?? [];
+  const items = useMemo(() => inbox.data?.items ?? [], [inbox.data]);
   const filtered = Boolean(q || projectId || paperId || category !== "ALL" || sort !== "newest");
   const showToolbar = !inbox.error && Boolean(inbox.data && ((inbox.data.unfilteredTotal ?? items.length) > 0 || filtered));
   const returnTo = useMemo(() => buildMentorResourcesReturn(params), [params]);

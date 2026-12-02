@@ -172,6 +172,7 @@ export interface MentorRecruitmentProfile {
 }
 
 export interface ProjectMemberMentorshipConsent {
+  memberConsentSummary?: MentorDiscoverySettings["memberConsentSummary"];
   projectId: string;
   userId: string;
   shared: boolean;
@@ -183,6 +184,8 @@ export interface ProjectMemberMentorshipConsent {
 
 export interface TeamDossierConsentedMember {
   userId: string;
+  profileUrl?: string;
+  expertiseAreas?: string[];
   publicHandle?: string;
   fullName: string;
   avatarUrl?: string;
@@ -310,9 +313,17 @@ export interface MentorshipRequestMessageItem {
   requestId: string;
   authorId: string;
   authorName: string;
+  authorAvatarUrl?: string;
   authorRole: "OWNER" | "LECTURER";
   body: string;
   createdAt: string;
+}
+
+export interface MentorshipConversationPage {
+  items: MentorshipRequestMessageItem[];
+  nextCursor: string | null;
+  total: number;
+  latestRequestId: string;
 }
 
 export interface MentorshipProposalHistoryEntry {
@@ -384,6 +395,7 @@ export interface MentorPosition {
 export type MentorPositions = Record<MentorRole, MentorPosition>;
 export interface MentorshipAttachment { id: string; fileName: string; mimeType: string; byteSize: number }
 export interface MentorshipDraft {
+  dossier?: InvitationDossierInput;
   message: string; mentorRole: MentorRole; attachments: MentorshipAttachment[]; version: number; updatedAt?: string;
 }
 export type MentorRelationshipStatus = "ACTIVE" | "ENDED";
@@ -399,6 +411,7 @@ export interface MentorProjectPreview {
   id: string; title: string; summary: string; researchField?: string;
   /** Active team size, including the owner once. No member identities are shared. */
   teamMemberCount?: number;
+  sharedProfileCount?: number;
   stage: ProjectStatus; expertise: string[]; discovery: "CLOSED" | "SEEKING_MENTOR";
   researchAreas: string[]; mentoringNeeds: string; methodologies?: string[];
   availableRoles?: MentorRole[];
@@ -431,9 +444,11 @@ export interface DossierFeaturedWork {
 }
 
 export interface DossierStudentProfile {
+  researchMethods?: string[];
   _id: string;
   fullName: string;
   avatarUrl?: string;
+  profileUrl?: string;
   academicRole?: string;
   institutionName?: string;
   department?: string;
@@ -454,16 +469,26 @@ export interface DossierStudentProfile {
 }
 
 export interface DossierTeamMemberSummary {
+  researchMethods?: string[];
   _id: string;
   fullName: string;
   avatarUrl?: string;
+  profileUrl?: string;
   projectRole: "OWNER" | "MEMBER";
+  roleNote?: string;
   academicRole?: string;
   institutionName?: string;
+  department?: string;
   programName?: string;
   academicYearLabel?: string;
+  positionTitle?: string;
+  headline?: string;
+  shortBio?: string;
   skills: string[];
   researchInterests: string[];
+  expertiseAreas?: string[];
+  featuredWorks?: DossierFeaturedWork[];
+  publicLinks?: DossierPublicLink[];
   affiliationVerified: boolean;
   provenance: DossierProvenance;
 }
@@ -519,6 +544,8 @@ export interface InvitationDossier {
     researchField?: string;
     researchAreas: string[];
     keywords: string[];
+    researchMethods?: string[];
+    progressSummary?: string;
     stage: ProjectStatus;
     primaryObjective?: string;
     teamMemberCount: number;
@@ -530,6 +557,8 @@ export interface InvitationDossier {
     sharedMembers: DossierTeamMemberSummary[];
     teamOverviewNote?: string;
     privacyRedactedCount: number;
+    sharedSkillSummary?: string[];
+    sharedRoleSummary?: Array<{ role: "OWNER" | "MEMBER"; count: number }>;
   };
   competencies: DossierCompetencies;
   whyThisLecturer: {
@@ -600,6 +629,8 @@ export interface MentorDiscoverySettings extends MentorProjectPreview {
   dossierDefaults?: {
     representative: DossierStudentProfile | null;
     shareableMemberCount: number;
+    shareableMembers?: DossierTeamMemberSummary[];
+    teamMemberCount?: number;
     keywords: string[];
     competencies: DossierCompetencies;
     defaultExpectations: DossierExpectations;
@@ -705,6 +736,7 @@ export interface MentorshipRequest {
   terms?: MentorshipProposalTerms;
   clarificationCount?: number;
   clarificationMessages?: MentorshipRequestMessageItem[];
+  latestClarificationMessage?: MentorshipRequestMessageItem;
   revisionHistory?: MentorshipProposalHistoryEntry[];
   acceptBlockedReason?: string;
   accessPolicy?: import("./mentor-access.js").MentorAccessPolicy;

@@ -277,7 +277,18 @@ export function InvitationDossierView({
 }) {
   const { t, language } = useI18n();
 
-  if (dossier?.presentation === "BRIEF") return <div className="space-y-5"><MentorInvitationBrief context={{ title: dossier.project.title, researchField: dossier.project.researchField, researchAreas: dossier.project.researchAreas, senderDisplayName: dossier.senderDisplayName ?? "", memberCount: dossier.team.teamMemberCount }} summary={dossier.project.abstract} message={dossier.whyThisLecturer.message} support={dossier.expectations.supportAreas} />{showAccessNotice && <div className="rounded-md border bg-muted/30 p-3 text-xs leading-5"><p className="font-medium">{t("supervisor.ifAccepted")}</p><p className="mt-1 text-muted-foreground">{t("supervisor.acceptedAccess")}</p></div>}</div>;
+  if (dossier?.presentation === "BRIEF") return (
+    <div className="min-w-0 space-y-5">
+      <MentorInvitationBrief context={{ title: dossier.project.title, researchField: dossier.project.researchField, researchAreas: dossier.project.researchAreas, senderDisplayName: dossier.senderDisplayName ?? "", memberCount: dossier.team.teamMemberCount }} summary={dossier.project.abstract} message={dossier.whyThisLecturer.message} support={dossier.expectations.supportAreas} />
+      {Boolean(attachments?.length) && (
+        <section className="space-y-3 border-t pt-4" aria-label={language === "vi" ? "Tệp đính kèm lời mời" : "Invitation attachments"}>
+          <h3 className="text-sm font-semibold">{language === "vi" ? `Tệp đính kèm (${attachments!.length})` : `Attachments (${attachments!.length})`}</h3>
+          <InvitationAttachments attachments={attachments!} />
+        </section>
+      )}
+      {showAccessNotice && <div className="rounded-md border bg-muted/30 p-3 text-xs leading-5"><p className="font-medium">{t("supervisor.ifAccepted")}</p><p className="mt-1 text-muted-foreground">{t("supervisor.acceptedAccess")}</p></div>}
+    </div>
+  );
 
   if (!dossier) {
     return (

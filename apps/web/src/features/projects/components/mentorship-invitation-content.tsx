@@ -9,21 +9,21 @@ import { academicSupportApi } from "../api/academic-support.api";
 import { mentorshipError } from "./mentoring-preferences";
 import { useUnsavedWorkspace } from "./workspace-common";
 
-type Form = { message: string; mentorRole: MentorRole; attachments: MentorshipAttachment[] };
-const fingerprint = (value: Form) => JSON.stringify([value.message, value.mentorRole, value.attachments.map(a => a.id).sort()]);
+type Form = { dossier?: import("@trend/shared-types").InvitationDossierInput; message: string; mentorRole: MentorRole; attachments: MentorshipAttachment[] };
+const fingerprint = (value: Form) => JSON.stringify([value.dossier, value.message, value.mentorRole, value.attachments.map(a => a.id).sort()]);
 
 export function useInvitationContent(projectId: string, direction: string, enabled: boolean, allowedRoles: MentorRole[], recipientId?: string) {
   const cache = useQueryClient(), userId = useAuthStore(s => s.user?.id);
-  const queryKey = ["academic-support", userId, "invitation-draft", projectId, direction];
-  const draft = useQuery({ queryKey, queryFn: () => academicSupportApi.draft(projectId, direction), enabled, staleTime: 0 });
+  const queryKey = ["academic-support", userId, "invitation-draft", projectId, direction, recipientId ?? "reusable"];
+  const draft = useQuery({ queryKey, queryFn: () => academicSupportApi.draft(projectId, direction, recipientId), enabled, staleTime: 0 });
   // Every async operation retains its own project/user context. A late response
   // must never initialize or overwrite a different project's invitation.
-  const session = useMemo(() => ({ projectId, direction, userId, enabled,
+  const session = useMemo(() => ({ projectId, direction, userId, enabled, recipientId,
     value: { message: "", mentorRole: "UNASSIGNED", attachments: [] } as Form,
     initialized: false, version: 0, saved: "", queue: Promise.resolve() as Promise<void>, uploading: false,
   }), [projectId, direction, userId, enabled, recipientId]);
   const current = useRef(session); current.current = session;
-  const [status, setStatus] = useState<"loading" | "saving" | "saved" | "error">(enabled ? "loading" : "saved");
+  const [status, setStatus] = useState<"idle" | "loading" | "saving" | "saved" | "error">(enabled ? "loading" : "idle");
   const [error, setError] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -31,27 +31,27 @@ export function useInvitationContent(projectId: string, direction: string, enabl
   const persistRef = useRef<() => Promise<void>>(async () => {});
   const ownsSession = () => current.current === session && useAuthStore.getState().user?.id === userId;
   useEffect(() => {
-    setStatus(enabled ? "loading" : "saved"); setError(""); setUploadError(""); setUploading(false);
+    setStatus(enabled ? "loading" : "idle"); setError(""); setUploadError(""); setUploading(false);
   }, [session, enabled]);
   useEffect(() => {
     if (!enabled || !draft.data || draft.isFetching || session.initialized) return;
-    const initial: Form = { message: recipientId ? "" : draft.data.message, attachments: recipientId ? [] : draft.data.attachments, mentorRole: allowedRoles.includes(draft.data.mentorRole) ? draft.data.mentorRole : allowedRoles[0] ?? "UNASSIGNED" };
-    session.initialized = true; session.value = initial; session.version = draft.data.version; session.saved = fingerprint(recipientId ? initial : draft.data);
-    rerender(n => n + 1); setStatus("saved"); setError("");
+    const initial: Form = { dossier: draft.data.dossier, message: draft.data.message, attachments: draft.data.attachments, mentorRole: allowedRoles.includes(draft.data.mentorRole) ? draft.data.mentorRole : allowedRoles[0] ?? "UNASSIGNED" };
+    session.initialized = true; session.value = initial; session.version = draft.data.version; session.saved = fingerprint(draft.data);
+    rerender(n => n + 1); setStatus(draft.data.version > 0 ? "saved" : "idle"); setError("");
   }, [enabled, draft.data, draft.isFetching, allowedRoles, session]);
   const change = (update: Partial<Form>) => {
     if (current.current !== session) return;
     session.value = { ...session.value, ...update }; rerender(n => n + 1); setError("");
     if (update.attachments) setUploadError("");
   };
-  const persist = () => {
+  const persist = (force = false) => {
     if (!enabled || !session.initialized || !ownsSession()) return Promise.resolve();
     const snapshot = session.value, key = fingerprint(snapshot);
     const job = session.queue.catch(() => {}).then(async () => {
-      if (session.saved === key || !ownsSession()) return;
+      if ((session.saved === key && (!force || session.version > 0)) || !ownsSession()) return;
       setStatus("saving"); setError("");
       try {
-        const result = await academicSupportApi.saveDraft(projectId, direction, { message: snapshot.message, mentorRole: snapshot.mentorRole, attachmentIds: snapshot.attachments.map(a => a.id), expectedVersion: session.version });
+        const result = await academicSupportApi.saveDraft(projectId, direction, { message: snapshot.message, mentorRole: snapshot.mentorRole, attachmentIds: snapshot.attachments.map(a => a.id), expectedVersion: session.version, ...(snapshot.dossier ? { dossier: snapshot.dossier } : {}), ...(recipientId ? { recipientId } : {}) });
         session.version = result.version; session.saved = key; cache.setQueryData(queryKey, result);
         if (current.current === session) { setStatus("saved"); rerender(n => n + 1); }
       } catch (failure) { if (current.current === session) { setStatus("error"); setError(mentorshipError(failure)); } throw failure; }
@@ -93,14 +93,14 @@ export function useInvitationContent(projectId: string, direction: string, enabl
     finally { session.uploading = false; if (current.current === session) setUploading(false); }
   };
   return { ...value, change, upload, uploading, persist, error: draft.isError ? mentorshipError(draft.error) : error || uploadError, status,
-    canReload: draft.isError || status === "error", ready: !enabled || session.initialized, dirty,
+    canReload: draft.isError || status === "error", ready: !enabled || session.initialized, dirty, hasSavedDraft: session.version > 0,
     reload: async () => {
       const result = await draft.refetch();
       if (!result.isSuccess || current.current !== session) return;
-      session.value = { message: result.data.message, attachments: result.data.attachments,
+      session.value = { dossier: result.data.dossier, message: result.data.message, attachments: result.data.attachments,
         mentorRole: allowedRoles.includes(result.data.mentorRole) ? result.data.mentorRole : allowedRoles[0] ?? "UNASSIGNED" };
       session.initialized = true; session.version = result.data.version; session.saved = fingerprint(result.data);
-      setStatus("saved"); setError(""); rerender(n => n + 1);
+      setStatus(result.data.version > 0 ? "saved" : "idle"); setError(""); rerender(n => n + 1);
     } };
 }
 

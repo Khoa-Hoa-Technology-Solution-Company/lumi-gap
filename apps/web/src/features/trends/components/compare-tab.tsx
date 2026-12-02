@@ -79,8 +79,9 @@ export function CompareTab({
   const buildScopedUrl = (path: string, baseParams: Record<string, string>) => buildTrendScopedUrl(path, baseParams, { ...scopeParams, yearFrom, yearTo });
 
   // Helper taxonomy lookups
-  const getSubfieldName = (id: string) => data.facets?.subfields?.find(s => s.openalexId === id || s.id === id)?.name || id;
-  const getTopicName = (id: string) => data.facets?.topics?.find(t => t.openalexId === id || t.id === id)?.name || id;
+  const subfieldFacets = data.facets?.subfields, topicFacets = data.facets?.topics;
+  const getSubfieldName = React.useCallback((id: string) => subfieldFacets?.find(s => s.openalexId === id || s.id === id)?.name || id, [subfieldFacets]);
+  const getTopicName = React.useCallback((id: string) => topicFacets?.find(t => t.openalexId === id || t.id === id)?.name || id, [topicFacets]);
 
   // Derive active scope string
   const activeScopeText = React.useMemo(() => {
@@ -108,7 +109,7 @@ export function CompareTab({
 
     if (parts.length === 0) return fullScope;
     return `Scope: ${parts.join(" / ")}`;
-  }, [data, scopeParams, t]);
+  }, [getSubfieldName, getTopicName, scopeParams, t]);
 
   const isRefetching = compareQuery.isFetching && !!compareQuery.data;
 
@@ -313,8 +314,8 @@ export function CompareTab({
     if (active && payload && payload.length) {
       const labelText = String(label ?? "");
       return (
-        <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-4 shadow-lg text-xs space-y-2 select-none min-w-[200px]">
-          <p className="font-extrabold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800/80 pb-1.5 mb-1.5">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-lg text-xs space-y-2 select-none min-w-[200px]">
+          <p className="font-semibold text-foreground border-b border-border pb-1.5 mb-1.5">
             Year: {labelText}
           </p>
           {payload.map((p, idx) => {
@@ -330,18 +331,18 @@ export function CompareTab({
 
             return (
               <div key={idx} className="space-y-0.5">
-                <div className="flex items-center gap-1.5 font-bold text-slate-850 dark:text-slate-200">
+                <div className="flex items-center gap-1.5 font-medium text-foreground-2">
                   <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.stroke || p.color }} />
                   <span className="capitalize">{topicName}</span>
                 </div>
-                <div className="pl-4 space-y-0.5 text-[11px] text-slate-550 dark:text-slate-450 font-semibold">
-                  <p>Papers: <span className="text-slate-900 dark:text-white font-bold">{formatNumber(papers)}</span></p>
+                <div className="pl-4 space-y-0.5 text-[11px] text-muted-foreground font-semibold">
+                  <p>Papers: <span className="text-foreground font-medium">{formatNumber(papers)}</span></p>
                   {hasPp ? (
-                    <p>PP(top 10%): <span className="text-slate-900 dark:text-white font-bold">{typeof pp === "number" ? formatPercent(pp) : "—"}</span></p>
+                    <p>PP(top 10%): <span className="text-foreground font-medium">{typeof pp === "number" ? formatPercent(pp) : "—"}</span></p>
                   ) : (
                     <>
-                      <p>Citations: <span className="text-slate-900 dark:text-white font-bold">{typeof citations === "number" ? formatNumber(citations) : "—"}</span></p>
-                      <p>Avg Citations: <span className="text-slate-900 dark:text-white font-bold">{typeof avg === "number" ? avg.toFixed(2) : "—"}</span></p>
+                      <p>Citations: <span className="text-foreground font-medium">{typeof citations === "number" ? formatNumber(citations) : "—"}</span></p>
+                      <p>Avg Citations: <span className="text-foreground font-medium">{typeof avg === "number" ? avg.toFixed(2) : "—"}</span></p>
                     </>
                   )}
                 </div>
@@ -372,11 +373,11 @@ export function CompareTab({
   // Edge state: No topics found in current scope
   if (!data.topics || data.topics.length === 0) {
     return (
-      <div className="py-12 text-center border border-slate-200 dark:border-slate-800 rounded-2xl p-6 bg-slate-50/10 dark:bg-slate-900/5 select-none space-y-4">
+      <div className="py-12 text-center border border-border rounded-xl p-6 bg-surface-2 select-none space-y-4">
         <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
         <div className="space-y-1">
-          <p className="text-sm font-bold text-slate-900 dark:text-white">No comparable topics found in this scope.</p>
-          <p className="text-xs text-slate-500">Clear filters or lower the minimum paper threshold to find candidates.</p>
+          <p className="text-sm font-medium text-foreground">No comparable topics found in this scope.</p>
+          <p className="text-xs text-muted-foreground">Clear filters or lower the minimum paper threshold to find candidates.</p>
         </div>
         <div className="flex justify-center gap-3 select-none">
           {clearAllFilters && (
@@ -384,7 +385,7 @@ export function CompareTab({
               variant="outline"
               size="sm"
               onClick={clearAllFilters}
-              className="text-xs font-bold rounded-xl"
+              className="text-xs font-medium rounded-xl"
             >
               Clear Data Scope
             </Button>
@@ -394,7 +395,7 @@ export function CompareTab({
               variant="default"
               size="sm"
               onClick={() => setActiveTab("dataset")}
-              className="text-xs font-bold rounded-xl bg-primary hover:bg-primary/90"
+              className="text-xs font-medium rounded-xl bg-primary hover:bg-primary/90"
             >
               Go to Data Scope
             </Button>
@@ -407,19 +408,19 @@ export function CompareTab({
   return (
     <div className="space-y-6">
       {/* 1. Header with Active Scope Info */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Compare candidate research directions</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold leading-relaxed mt-1">
+          <h2 className="text-xl font-semibold text-foreground">Compare candidate research directions</h2>
+          <p className="text-xs text-muted-foreground font-semibold leading-relaxed mt-1">
             Pick 2-5 topics to compare publication activity, citation impact, and growth stability inside the current Data Scope. Use this to decide what to read, report, or investigate next.
           </p>
         </div>
         <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
           <DataSourceBadge source={compareQuery.data?.dataSource ?? data.dataSource} />
-          <span className={`inline-block text-[10px] font-extrabold px-3 py-1 rounded-xl border select-none ${
+          <span className={`inline-block text-[10px] font-semibold px-3 py-1 rounded-xl border select-none ${
             isRefetching
-              ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/50 animate-pulse"
-              : "bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800"
+              ? "bg-primary-soft text-primary border-border animate-pulse"
+              : "bg-surface-2 text-foreground-2 border-border dark:text-muted-foreground"
           }`}>
             {isRefetching ? "Updating comparison for latest scope..." : activeScopeText}
           </span>
@@ -427,7 +428,7 @@ export function CompareTab({
       </div>
 
       {/* 2. Candidate Source Explanation */}
-      <div className="bg-slate-50/50 dark:bg-slate-900/10 border-l-2 border-slate-350 dark:border-slate-700 p-3.5 rounded-r-xl select-none text-xs text-slate-600 dark:text-slate-400 font-semibold">
+      <div className="bg-surface-2 border-l-2 border-slate-350 p-3.5 rounded-r-xl select-none text-xs text-foreground-2 dark:text-muted-foreground font-semibold">
         {t("Start with top scoped topics, or search all topic candidates inside the current Data Scope. Search checks topic names and subfield names.")}
       </div>
 
@@ -435,17 +436,17 @@ export function CompareTab({
       <div className="space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 select-none">
           <div className="w-full md:max-w-xs relative">
-            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
               placeholder="Search all scoped topics..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               aria-label="Search all topic candidates in current scope"
-              className="w-full pl-9 pr-4 py-2 border border-input rounded-xl text-xs font-semibold bg-background/60 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-glass"
+              className="w-full pl-9 pr-4 py-2 border border-input rounded-xl text-xs font-semibold bg-background/60 text-foreground placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 "
             />
           </div>
-          <div className="text-xs font-bold text-slate-500">
+          <div className="text-xs font-medium text-muted-foreground">
             {isRemoteCandidateSearch
               ? topicCandidatesQuery.isFetching
                 ? `Searching all scoped topics for "${debouncedSearchTerm}"...`
@@ -455,28 +456,28 @@ export function CompareTab({
         </div>
 
         {isRemoteCandidateSearch && topicCandidatesQuery.isError ? (
-          <div className="py-6 text-center border border-dashed border-red-200 dark:border-red-900/40 rounded-2xl p-4 bg-red-50/20 dark:bg-red-950/10 select-none space-y-2.5">
-            <p className="text-xs font-bold text-red-600 dark:text-red-400">
+          <div className="py-6 text-center border border-dashed border-border rounded-xl p-4 bg-destructive/10 select-none space-y-2.5">
+            <p className="text-xs font-medium text-verdict-declining">
               Topic search failed. You can still compare the top scoped topics, or search papers directly.
             </p>
             <Button
               variant="outline"
               size="sm"
               onClick={() => navigate(buildScopedUrl("/home", { q: debouncedSearchTerm }))}
-              className="text-xs font-bold rounded-lg border-primary/30 hover:bg-primary/15 text-primary dark:border-primary/30 dark:hover:bg-primary/15 dark:text-primary flex items-center gap-1.5 mx-auto"
+              className="text-xs font-medium rounded-lg border-primary/30 hover:bg-primary/15 text-primary dark:border-primary/30 dark:hover:bg-primary/15 dark:text-primary flex items-center gap-1.5 mx-auto"
             >
               <Search className="w-3.5 h-3.5" /> Search scoped papers
             </Button>
           </div>
         ) : isRemoteCandidateSearch && topicCandidatesQuery.isFetching && candidateTopics.length === 0 ? (
-          <div className="py-6 text-center border border-dashed border-blue-200 dark:border-blue-900/40 rounded-2xl p-4 bg-blue-50/20 dark:bg-blue-950/10 select-none">
-            <p className="text-xs font-bold text-blue-700 dark:text-blue-400">
+          <div className="py-6 text-center border border-dashed border-border rounded-xl p-4 bg-primary-soft select-none">
+            <p className="text-xs font-medium text-primary">
               Searching topic candidates across the current Data Scope...
             </p>
           </div>
         ) : candidateTopics.length === 0 && searchTerm.trim() !== "" ? (
-          <div className="py-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-4 bg-slate-50/10 dark:bg-slate-900/5 select-none space-y-2.5">
-            <p className="text-xs font-bold text-slate-500">
+          <div className="py-6 text-center border border-dashed border-border rounded-xl p-4 bg-surface-2 select-none space-y-2.5">
+            <p className="text-xs font-medium text-muted-foreground">
               {data.dataSource === "openalex"
                 ? "No matching topic candidate in the current scope. Try a different keyword or widen your Data Scope."
                 : "No matching topic candidate in the current scope. This may mean the topic is not synced yet, or your Data Scope is too narrow."}
@@ -485,7 +486,7 @@ export function CompareTab({
               variant="outline"
               size="sm"
               onClick={() => navigate(buildScopedUrl("/home", { q: debouncedSearchTerm || searchTerm }))}
-              className="text-xs font-bold rounded-lg border-primary/30 hover:bg-primary/15 text-primary dark:border-primary/30 dark:hover:bg-primary/15 dark:text-primary flex items-center gap-1.5 mx-auto"
+              className="text-xs font-medium rounded-lg border-primary/30 hover:bg-primary/15 text-primary dark:border-primary/30 dark:hover:bg-primary/15 dark:text-primary flex items-center gap-1.5 mx-auto"
             >
               <Search className="w-3.5 h-3.5" /> Search scoped papers for "{debouncedSearchTerm || searchTerm}"
             </Button>
@@ -517,19 +518,19 @@ export function CompareTab({
                       }
                     }}
                     title={!isSelected && isMaxSelected ? "Max 5 topics selected" : undefined}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all duration-155 border flex flex-col items-start text-left active:scale-95 ${
+                    className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-all duration-155 border flex flex-col items-start text-left active:scale-95 ${
                       isSelected
-                        ? "bg-primary border-primary text-primary-foreground font-extrabold shadow-md hover:bg-primary/90"
-                        : "bg-white dark:bg-primary border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        ? "bg-primary border-primary text-primary-foreground font-semibold shadow-md hover:bg-primary/90"
+                        : "bg-white dark:bg-primary border-border text-foreground-2 hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed"
                     }`}
                   >
-                    <span className="capitalize font-bold">{t.topic}</span>
+                    <span className="capitalize font-medium">{t.topic}</span>
                     {t.taxonomy && (
-                      <span className={`text-[9px] uppercase tracking-wider font-bold mt-0.5 ${isSelected ? "text-blue-200" : "text-slate-400"}`}>
+                      <span className={`text-[9px] uppercase tracking-wider font-medium mt-0.5 ${isSelected ? "text-blue-200" : "text-muted-foreground"}`}>
                         {t.taxonomy.domainName}
                       </span>
                     )}
-                    <span className={`text-[9px] font-bold mt-1 ${isSelected ? "text-white" : "text-blue-650 dark:text-blue-400"}`}>
+                    <span className={`text-[9px] font-medium mt-1 ${isSelected ? "text-white" : "text-foreground-2"}`}>
                       {metricDisplay}
                     </span>
                   </button>
@@ -538,17 +539,17 @@ export function CompareTab({
             </div>
 
             {/* Limit control button or topics <= 10 notes */}
-            <div className="flex items-center justify-between select-none border-t border-slate-100 dark:border-slate-850 pt-2.5">
+            <div className="flex items-center justify-between select-none border-t border-border pt-2.5">
               {totalCandidateCount > 10 ? (
                 <button
                   type="button"
                   onClick={() => setShowAllCandidates(prev => !prev)}
-                  className="text-xs font-extrabold text-primary dark:text-primary hover:underline flex items-center gap-1"
+                  className="text-xs font-semibold text-primary dark:text-primary hover:underline flex items-center gap-1"
                 >
                   {showAllCandidates ? "Show fewer topics" : `Show ${Math.min(totalCandidateCount, 40)} scoped topic candidates`}
                 </button>
               ) : (
-                <span className="text-[10.5px] font-bold text-slate-400 dark:text-slate-500">
+                <span className="text-[10.5px] font-medium text-muted-foreground">
                   {isRemoteCandidateSearch
                     ? "Search results come from the backend candidate index for the current Data Scope."
                     : "Only the strongest scoped topics are shown here. Use topic search above to browse the wider scoped topic set."}
@@ -556,7 +557,7 @@ export function CompareTab({
               )}
 
               {selectedTopics.length >= 5 && (
-                <span className="text-xs font-bold text-amber-600 dark:text-amber-500 flex items-center gap-1">
+                <span className="text-xs font-medium text-foreground-2 flex items-center gap-1">
                   <Zap className="w-3.5 h-3.5" /> Compare up to 5 topics at once to keep the chart readable.
                 </span>
               )}
@@ -568,7 +569,7 @@ export function CompareTab({
       {/* 5. Recommended Comparisons (Enriched cards) */}
       {selectedTopics.length < 2 && data.recommendedComparisons && data.recommendedComparisons.length > 0 && (
         <div className="space-y-4">
-          <h4 className="text-xs font-bold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Recommended Comparisons</h4>
+          <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Recommended Comparisons</h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {data.recommendedComparisons.slice(0, 4).map((rec, idx) => {
               const isContrast = rec.reason.toLowerCase().includes("contrast") || rec.reason.toLowerCase().includes("vs");
@@ -576,13 +577,13 @@ export function CompareTab({
               const badgeLabel = isContrast ? "Cross-domain contrast" : isRelated ? "Same field" : "Related subfield";
 
               return (
-                <div key={idx} className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm flex flex-col justify-between hover:shadow-md hover:border-slate-300 dark:hover:border-slate-750 transition-all">
+                <div key={idx} className="bg-card border border-border rounded-xl p-5 shadow-sm flex flex-col justify-between hover:shadow-md hover:border-border dark:hover:border-slate-750 transition-all">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-[9px] font-extrabold uppercase tracking-widest text-blue-600 dark:text-blue-400">
+                      <span className="text-[9px] font-semibold uppercase tracking-widest text-primary">
                         {rec.sharedTaxonomy ? `${rec.sharedTaxonomy.fieldName || rec.sharedTaxonomy.domainName}` : "Scholarly overlap"}
                       </span>
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-550 bg-slate-100 dark:bg-slate-900 px-2 py-0.5 rounded">
+                      <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground bg-surface-2 px-2 py-0.5 rounded">
                         {badgeLabel}
                       </span>
                     </div>
@@ -596,9 +597,9 @@ export function CompareTab({
                           : t("No verdict");
 
                         return (
-                          <div key={tName} className="flex flex-col bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1 rounded-xl border border-slate-200/40 dark:border-slate-800">
-                            <span className="text-xs font-extrabold text-slate-850 dark:text-slate-200 capitalize">{tName}</span>
-                            <span className="text-[9px] font-bold text-slate-450 dark:text-slate-500 mt-0.5">
+                          <div key={tName} className="flex flex-col bg-surface-2 px-2.5 py-1 rounded-xl border border-border">
+                            <span className="text-xs font-semibold text-foreground-2 capitalize">{tName}</span>
+                            <span className="text-[9px] font-medium text-muted-foreground mt-0.5">
                               {volumeText} ({trendText})
                             </span>
                           </div>
@@ -606,12 +607,12 @@ export function CompareTab({
                       })}
                     </div>
 
-                    <p className="text-xs text-slate-550 dark:text-slate-400 leading-relaxed font-semibold mb-4">{rec.reason}</p>
+                    <p className="text-xs text-muted-foreground leading-relaxed font-semibold mb-4">{rec.reason}</p>
                   </div>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8.5 w-fit text-xs font-bold gap-1.5 rounded-xl border-primary/30 hover:bg-primary/15 dark:border-primary/30 dark:hover:bg-primary/15 text-primary dark:text-primary"
+                    className="h-8.5 w-fit text-xs font-medium gap-1.5 rounded-xl border-primary/30 hover:bg-primary/15 dark:border-primary/30 dark:hover:bg-primary/15 text-primary dark:text-primary"
                     onClick={() => {
                       setSelectedTopics(rec.topics);
                       setTimeout(scrollToCompareSection, 100);
@@ -628,14 +629,14 @@ export function CompareTab({
 
       {/* 6. Selected Topics Summary & Workbench */}
       {selectedTopics.length > 0 && (
-        <div className="bg-slate-50/30 dark:bg-slate-900/5 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3.5 select-none">
+        <div className="bg-surface-2 border border-border rounded-xl p-5 space-y-3.5 select-none">
           <div className="flex items-center justify-between gap-4">
-            <h4 className="text-xs font-bold text-slate-850 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+            <h4 className="text-xs font-medium text-foreground-2 uppercase tracking-wider flex items-center gap-1.5">
               <Filter className="w-3.5 h-3.5 text-blue-500" />
               Comparing {selectedTopics.length} {selectedTopics.length === 1 ? "topic" : "topics"} inside {activeScopeText}
             </h4>
             {selectedTopics.length === 1 && (
-              <span className="text-xs font-bold text-blue-650 dark:text-blue-400 animate-pulse">
+              <span className="text-xs font-medium text-foreground-2 animate-pulse">
                 Select one more topic to compare trends side by side.
               </span>
             )}
@@ -645,7 +646,7 @@ export function CompareTab({
             {selectedTopics.map((topic) => (
               <span
                 key={topic}
-                className="inline-flex items-center gap-1.5 bg-blue-50 dark:bg-blue-950/35 border border-blue-150 dark:border-blue-900 text-blue-750 dark:text-blue-300 pl-3 pr-1 py-1 rounded-xl text-xs font-extrabold shadow-sm"
+                className="inline-flex items-center gap-1.5 bg-primary-soft border border-blue-150 text-blue-750 pl-3 pr-1 py-1 rounded-xl text-xs font-semibold shadow-sm"
               >
                 <span className="capitalize">{topic}</span>
                 <button
@@ -662,7 +663,7 @@ export function CompareTab({
 
           {/* Invalid Selected Topics warnings */}
           {emptyTopics.length > 0 && (
-            <div className="bg-red-50/50 dark:bg-red-950/10 border border-red-200/30 dark:border-red-900/30 rounded-xl p-3 text-xs text-red-700 dark:text-red-400 flex items-center gap-2">
+            <div className="bg-destructive/10 border border-border rounded-xl p-3 text-xs text-verdict-declining flex items-center gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-500" />
               <span>Some selected topics have no papers in this scope. Remove them or clear filters.</span>
             </div>
@@ -674,8 +675,8 @@ export function CompareTab({
         <div id="compare-chart-section" className="space-y-6">
           {/* Volume Divergence Warning */}
           {showVolumeWarning && (
-            <div className="bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/50 dark:border-amber-900/30 rounded-xl p-3.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2 select-none animate-fadeIn">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+            <div className="bg-apricot-soft border border-border rounded-xl p-3.5 text-xs text-foreground-2 flex items-center gap-2 select-none animate-fadeIn">
+              <span className="w-2 h-2 rounded-full bg-verdict-insufficient animate-pulse shrink-0"></span>
               <span className="font-semibold">
                 One topic has much larger volume than another. Compare shape and normalized impact, not only raw count.
               </span>
@@ -686,40 +687,40 @@ export function CompareTab({
           <div className="space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {topRising && (
-                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-sm flex items-center gap-3">
-                  <div className="p-2 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
+                <div className="bg-card border border-border rounded-xl p-4 shadow-sm flex items-center gap-3">
+                  <div className="p-2 bg-primary-soft text-primary rounded-lg shrink-0">
                     <TrendingUp className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">{t("Top rising topic")}</div>
-                    <div className="text-xs font-bold text-slate-800 dark:text-white capitalize mt-0.5 line-clamp-1">{topRising.topic.topic}</div>
-                    <div className="text-[10px] text-blue-600 dark:text-blue-400 font-bold">{formatRelativeChange(topRising.classification, t)}</div>
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t("Top rising topic")}</div>
+                    <div className="text-xs font-medium text-foreground capitalize mt-0.5 line-clamp-1">{topRising.topic.topic}</div>
+                    <div className="text-[10px] text-primary font-medium">{formatRelativeChange(topRising.classification, t)}</div>
                   </div>
                 </div>
               )}
 
               {largestVolume && (
-                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-sm flex items-center gap-3">
-                  <div className="p-2 bg-purple-50 dark:bg-purple-950/40 text-purple-650 dark:text-purple-400 rounded-lg shrink-0">
+                <div className="bg-card border border-border rounded-xl p-4 shadow-sm flex items-center gap-3">
+                  <div className="p-2 bg-teal-soft text-teal rounded-lg shrink-0">
                     <BarChart2 className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Largest Volume</div>
-                    <div className="text-xs font-bold text-slate-800 dark:text-white capitalize mt-0.5 line-clamp-1">{largestVolume.topic}</div>
-                    <div className="text-[10px] text-purple-650 dark:text-purple-400 font-bold">{formatNumber(largestVolume.totalPapers)} total papers</div>
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Largest Volume</div>
+                    <div className="text-xs font-medium text-foreground capitalize mt-0.5 line-clamp-1">{largestVolume.topic}</div>
+                    <div className="text-[10px] text-teal font-medium">{formatNumber(largestVolume.totalPapers)} total papers</div>
                   </div>
                 </div>
               )}
 
               {highestCitations && (
-                <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-xl p-4 shadow-sm flex items-center gap-3">
-                  <div className="p-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0">
+                <div className="bg-card border border-border rounded-xl p-4 shadow-sm flex items-center gap-3">
+                  <div className="p-2 bg-sage-soft text-verdict-rising rounded-lg shrink-0">
                     <Award className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Highest Citation Impact</div>
-                    <div className="text-xs font-bold text-slate-800 dark:text-white capitalize mt-0.5 line-clamp-1">{highestCitations.topic.topic}</div>
-                    <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Highest Citation Impact</div>
+                    <div className="text-xs font-medium text-foreground capitalize mt-0.5 line-clamp-1">{highestCitations.topic.topic}</div>
+                    <div className="text-[10px] text-verdict-rising font-medium">
                       {hasPp
                         ? `${formatPercent(highestCitations.value)} PP(top 10%)`
                         : t("{{value}} avg citations", { value: highestCitations.value.toFixed(1) })}
@@ -730,13 +731,13 @@ export function CompareTab({
             </div>
 
             {/* Combined Recommendation text */}
-            <div className="bg-blue-50/30 dark:bg-blue-950/15 border-l-4 border-blue-500 rounded-r-xl p-4 text-xs text-slate-700 dark:text-slate-350 select-none">
+            <div className="bg-primary-soft border-l-4 border-blue-500 rounded-r-xl p-4 text-xs text-foreground-2 select-none">
               <span className="font-semibold">{recommendationText}</span>
             </div>
 
             {/* Small-base warnings */}
             {smallBaseWarnings.length > 0 && (
-              <div className="bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/50 dark:border-amber-900/30 rounded-xl p-3.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2 select-none">
+              <div className="bg-apricot-soft border border-border rounded-xl p-3.5 text-xs text-foreground-2 flex items-center gap-2 select-none">
                 <Zap className="w-4 h-4 text-amber-500 shrink-0 animate-bounce" />
                 <span>
                   <strong>{t("Small-base warning")}:</strong> {t("{{topics}}: fewer than 30 papers in the window, too few for a trend verdict.", { topics: smallBaseWarnings.map(topic => topic.topic).join(", ") })}
@@ -746,20 +747,20 @@ export function CompareTab({
           </div>
 
           {/* 3. Primary Recharts Line Chart */}
-          <div className="bg-[hsl(var(--content-bg))] border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl p-5 shadow-sm space-y-4">
+          <div className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-4">
             {/* Segmented Metric Toggle */}
-            <div className="flex items-center justify-between gap-4 flex-wrap select-none border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+            <div className="flex items-center justify-between gap-4 flex-wrap select-none border-b border-border pb-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground uppercase tracking-wider">
                 <ChartIcon className="w-4 h-4 text-blue-500" /> Topic Trend comparison
               </div>
-              <div className="flex bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-850 p-1 rounded-xl gap-0.5">
+              <div className="flex bg-surface-2 border border-border p-1 rounded-xl gap-0.5">
                 <button
                   type="button"
                   onClick={() => setMetricMode("papers")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                     metricMode === "papers"
                       ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      : "text-muted-foreground hover:text-foreground dark:hover:text-white"
                   }`}
                 >
                   Papers / year
@@ -768,10 +769,10 @@ export function CompareTab({
                   <button
                     type="button"
                     onClick={() => setMetricMode("pp_top10")}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                       metricMode === "pp_top10"
                         ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        : "text-muted-foreground hover:text-foreground dark:hover:text-white"
                     }`}
                   >
                     PP(top 10%)
@@ -781,10 +782,10 @@ export function CompareTab({
                     <button
                       type="button"
                       onClick={() => setMetricMode("citations")}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                         metricMode === "citations"
                           ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          : "text-muted-foreground hover:text-foreground dark:hover:text-white"
                       }`}
                     >
                       Total citations
@@ -792,10 +793,10 @@ export function CompareTab({
                     <button
                       type="button"
                       onClick={() => setMetricMode("avg_citations")}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                         metricMode === "avg_citations"
                           ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-slate-550 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          : "text-muted-foreground hover:text-foreground dark:hover:text-white"
                       }`}
                     >
                       Avg citations
@@ -806,7 +807,7 @@ export function CompareTab({
             </div>
 
             {/* Dynamic Metric Helper Instruction Text */}
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold select-none leading-relaxed italic">
+            <p className="text-xs text-muted-foreground font-semibold select-none leading-relaxed italic">
               {metricHelperText}
             </p>
 
@@ -863,11 +864,11 @@ export function CompareTab({
           </div>
 
           {/* 8. Comparison Table + Action links */}
-          <div className="border border-[hsl(var(--glass-border))] dark:border-white/10 rounded-2xl overflow-hidden shadow-sm bg-[hsl(var(--content-bg))] mt-4">
-            <TrendIntro className="border-b border-slate-100 px-6 py-3 dark:border-slate-800" />
+          <div className="border border-border rounded-xl overflow-hidden shadow-sm bg-card mt-4">
+            <TrendIntro className="border-b border-border px-6 py-3" />
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1180px] text-sm text-left">
-                <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 dark:bg-slate-900/20">
+                <thead className="text-xs text-muted-foreground uppercase bg-surface-2">
                   <tr>
                     <th className="px-6 py-4 font-medium whitespace-nowrap min-w-[260px]">Topic Name</th>
                     <th className="px-6 py-4 font-medium text-right whitespace-nowrap min-w-[90px]">Papers</th>
@@ -885,7 +886,7 @@ export function CompareTab({
                     <th className="px-6 py-4 font-medium text-center whitespace-nowrap min-w-[110px]">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-850">
+                <tbody className="divide-y divide-border">
                   {compareQuery.data?.topics.map((t: TopicComparisonItem, i: number) => {
                     const colors = ["#1d4ed8", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899"];
                     const colorClass = colors[i % colors.length];
@@ -895,44 +896,44 @@ export function CompareTab({
                     const rowClassification = classificationOf(t.topic);
 
                     return (
-                      <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors">
-                        <td className="px-6 py-4 font-bold text-slate-800 dark:text-slate-200 capitalize flex items-center gap-2">
+                      <tr key={i} className="hover:bg-surface-2 dark:hover:bg-slate-800/10 transition-colors">
+                        <td className="px-6 py-4 font-medium text-foreground capitalize flex items-center gap-2">
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: colorClass }} />
                           {t.topic}
                         </td>
-                        <td className="px-6 py-4 text-right font-semibold text-slate-700 dark:text-slate-350">
+                        <td className="px-6 py-4 text-right font-semibold text-foreground-2">
                           {formatNumber(t.totalPapers)}
                         </td>
                         <td className="px-6 py-4 align-top">
                           {rowClassification ? (
                             <TrendVerdictBadge classification={rowClassification} size="sm" />
                           ) : (
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr("No verdict: this topic is not in the overview list")}</span>
+                            <span className="text-[11px] text-muted-foreground">{tr("No verdict: this topic is not in the overview list")}</span>
                           )}
                         </td>
                         <td className="px-6 py-4 align-top">
                           {rowClassification && rowClassification.verdict !== "insufficient" ? (
-                            <span className="font-mono text-sm font-extrabold text-slate-800 dark:text-slate-200">{formatRelativeChange(rowClassification, tr) ?? "—"}</span>
+                            <span className="font-mono text-sm font-semibold text-foreground">{formatRelativeChange(rowClassification, tr) ?? "—"}</span>
                           ) : (
-                            <span className="text-[11px] font-semibold text-slate-400">—</span>
+                            <span className="text-[11px] font-semibold text-muted-foreground">—</span>
                           )}
                         </td>
                         {hasPp ? (
-                          <td className="px-6 py-4 text-right font-semibold text-slate-700 dark:text-slate-300">
+                          <td className="px-6 py-4 text-right font-semibold text-foreground-2">
                             {ppTop10 === null ? "—" : formatPercent(ppTop10)}
                           </td>
                         ) : (
                           <>
-                            <td className="px-6 py-4 text-right font-semibold text-slate-700 dark:text-slate-300">
+                            <td className="px-6 py-4 text-right font-semibold text-foreground-2">
                               {totalCitations === null ? "—" : formatNumber(totalCitations)}
                             </td>
-                            <td className="px-6 py-4 text-right font-semibold text-slate-750 dark:text-slate-300">
+                            <td className="px-6 py-4 text-right font-semibold text-foreground-2">
                               {avgCitations === null ? "—" : avgCitations.toFixed(2)}
                             </td>
                           </>
                         )}
                         <td className="px-6 py-4 text-right select-none">
-                          <span className="inline-block text-[10.5px] font-extrabold text-slate-650 bg-slate-50 dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800 px-2 py-0.5 rounded-lg">
+                          <span className="inline-block text-[10.5px] font-semibold text-foreground-2 bg-surface-2 border border-border px-2 py-0.5 rounded-lg">
                             {getInterpretation(t)}
                           </span>
                         </td>
@@ -944,7 +945,7 @@ export function CompareTab({
                                   type="button"
                                   onClick={() => navigate(buildScopedUrl("/home", { q: t.topic }))}
                                   aria-label={`Search scoped papers for topic ${t.topic}`}
-                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-450 hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
+                                  className="p-2 bg-surface-2 border border-border text-muted-foreground hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
                                 >
                                   <Search className="w-4 h-4" />
                                 </button>
@@ -964,7 +965,7 @@ export function CompareTab({
                                     query: `Analyze research trends, research gaps, and future directions within ${t.topic}.`,
                                   }))}
                                   aria-label={`Generate scoped report for topic ${t.topic}`}
-                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-455 hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
+                                  className="p-2 bg-surface-2 border border-border text-muted-foreground hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
                                 >
                                   <FileText className="w-4 h-4" />
                                 </button>
@@ -983,7 +984,7 @@ export function CompareTab({
                                     setActiveTab?.("ai");
                                   }}
                                   aria-label={`Explain trend with AI for topic ${t.topic}`}
-                                  className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 text-slate-500 dark:text-slate-450 hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
+                                  className="p-2 bg-surface-2 border border-border text-muted-foreground hover:text-primary dark:hover:text-primary hover:bg-primary/15 dark:hover:bg-primary/15 rounded-xl transition-all shadow-sm active:scale-90 shrink-0"
                                 >
                                   <Sparkles className="w-4 h-4" />
                                 </button>

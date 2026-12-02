@@ -691,6 +691,7 @@ const Map<String, String> viTranslations = {
       'Vui lòng sửa các lỗi hiện dưới từng ô.',
   'Popular': 'Phổ biến',
   'Posting in {{name}}': 'Đăng trong {{name}}',
+  'Publishing will also make you a member of this community.': 'Đăng bài cũng sẽ biến bạn thành thành viên của cộng đồng này.',
   'Posting…': 'Đang đăng…',
   'Preprint': 'Bản in trước',
   'Preview': 'Xem trước',

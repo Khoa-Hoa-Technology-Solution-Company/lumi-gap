@@ -14,4 +14,4 @@ Verification:
 - Rendered Docker Compose with synthetic public domains: Google start/link and callback origins match; general API base remains `/api/v1`.
 - Production CORS preflight allows `https://lumigap.io.vn`, credentials, authorization and content-type for Google linking.
 
-Deployment requires rebuilding the web image with the updated Compose/Dockerfile. No change to the existing Google Cloud redirect URI or VM secrets is required for the current VPS setup. A real Google account sign-in after deployment remains to be verified. No commit, push or deployment was performed.
+Deployment requires rebuilding the web image with the updated Compose/Dockerfile. No change to the existing Google Cloud redirect URI or VM secrets is required for the current VPS setup. A real Google account sign-in after deployment remains to be verified. No deployment was performed during verification.

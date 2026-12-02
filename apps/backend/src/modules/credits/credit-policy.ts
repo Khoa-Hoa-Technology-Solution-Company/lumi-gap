@@ -20,6 +20,7 @@ export const CREDIT_ACTIONS = [
   "paper_review_system_key",
   "paper_review_personal_key",
   "paper_format_check",
+  "mentor_assessment",
 ] as const;
 
 export type CreditAction = (typeof CREDIT_ACTIONS)[number];
@@ -43,6 +44,7 @@ export const AI_CREDIT_COSTS: Record<CreditAction, number> = {
   paper_review_system_key: 10,
   paper_review_personal_key: 3,
   paper_format_check: 2,
+  mentor_assessment: 5,
 } as const;
 
 /** Look up the credit cost for a given action. */

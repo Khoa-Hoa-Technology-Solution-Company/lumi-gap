@@ -21,9 +21,10 @@ function render(path: string) {
   return renderToStaticMarkup(<StaticRouter location={path}><MainLayout /></StaticRouter>);
 }
 
-/** The "Community" dropdown trigger; it is marked `data-active` when the current page belongs to it. */
-function communityLink(markup: string) {
-  return markup.match(/<button[^>]*>Community<svg/)?.[0] ?? "";
+/** The current sidebar link(s) in the server-rendered shell. */
+function currentLinks(markup: string) {
+  const sidebar = markup.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? "";
+  return [...sidebar.matchAll(/<a[^>]*aria-current="page"[^>]*href="([^"]+)"|<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((match) => match[1] ?? match[2]);
 }
 
 describe("Community area shell", () => {
@@ -38,7 +39,7 @@ describe("Community area shell", () => {
     expect(community).toContain("lumi-surface");
     expect(community).not.toContain("forum-app-shell");
     expect(community).not.toContain("forum-app-header");
-    expect(community).toContain("container mx-auto");
+    expect(community).toContain("lumi-app-content mx-auto");
     expect(community).toContain("<footer");
     expect(community).not.toContain("bg-slate-50");
   });
@@ -51,13 +52,10 @@ describe("Community area shell", () => {
     }
   });
 
-  it("highlights the Community menu on forum and community pages only", () => {
-    for (const path of ["/forum", "/forum/categories", "/u/x/activity", "/communities", "/communities/new", "/communities/data-science"]) {
-      const link = communityLink(render(path));
-      expect(link, path).toContain('data-active="true"');
-    }
-    const other = communityLink(render("/trends"));
-    expect(other).not.toContain("data-active");
+  it("highlights the matching Community item on forum and community pages only", () => {
+    for (const path of ["/forum", "/forum/categories", "/u/x/activity"]) expect(currentLinks(render(path)), path).toEqual(["/forum"]);
+    for (const path of ["/communities", "/communities/new", "/communities/data-science"]) expect(currentLinks(render(path)), path).toEqual(["/communities"]);
+    expect(currentLinks(render("/trends"))).toEqual(["/trends"]);
   });
 
   it("restyles the footer only on community pages", () => {

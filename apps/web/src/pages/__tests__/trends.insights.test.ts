@@ -4,7 +4,6 @@ import {
   compareTopicsByTrend,
   formatMetricValue,
   formatSigned,
-  getFastestKeyword,
   getTopicMetric,
   getTopRisingTopic,
   parseTrendSortKey,

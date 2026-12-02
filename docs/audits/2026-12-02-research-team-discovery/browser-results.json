@@ -1,0 +1,88 @@
+{
+  "fixture": true,
+  "results": [
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "size": 5,
+      "shared": 3,
+      "fourTabs": true,
+      "oneMainScroll": true,
+      "footerVisible": true,
+      "keyboardTabs": true
+    },
+    {
+      "name": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "size": 2,
+      "shared": 1,
+      "fourTabs": true,
+      "oneMainScroll": true,
+      "footerVisible": true,
+      "keyboardTabs": true
+    },
+    {
+      "name": "dark",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "size": 8,
+      "shared": 8,
+      "fourTabs": true,
+      "oneMainScroll": true,
+      "footerVisible": true,
+      "keyboardTabs": true
+    },
+    {
+      "name": "mobile-dark-short",
+      "viewport": {
+        "width": 390,
+        "height": 540
+      },
+      "theme": "dark",
+      "size": 8,
+      "shared": 8,
+      "fourTabs": true,
+      "oneMainScroll": true,
+      "footerVisible": true,
+      "keyboardTabs": true
+    },
+    {
+      "name": "desktop-short",
+      "viewport": {
+        "width": 1280,
+        "height": 620
+      },
+      "theme": "light",
+      "size": 1,
+      "shared": 0,
+      "fourTabs": true,
+      "oneMainScroll": true,
+      "footerVisible": true,
+      "keyboardTabs": true
+    },
+    {
+      "name": "sharing-desktop",
+      "selfConsentOnly": true,
+      "sameVersionSummaryRefreshed": true,
+      "exactPreview": true
+    },
+    {
+      "name": "sharing-mobile-dark",
+      "selfConsentOnly": true,
+      "sameVersionSummaryRefreshed": true,
+      "exactPreview": true
+    }
+  ],
+  "errors": []
+}

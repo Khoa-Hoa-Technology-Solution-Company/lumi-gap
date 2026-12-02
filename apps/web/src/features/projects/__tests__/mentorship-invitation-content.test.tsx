@@ -45,15 +45,29 @@ it("restores text and attachments when reopened for another mentor", async () =>
   await mount();
   expect(form.message).toBe("The team's introduction"); expect(form.attachments).toEqual([file]); expect(form.dirty).toBe(false);
 });
-it("starts personal invitations empty and restores a saved message/files only on explicit reuse", async () => {
+it("does not label an empty server response as a saved draft", async () => {
+  saved = { message: "", mentorRole: "PRIMARY", attachments: [], version: 0 };
+  await mount();
+  expect(form.ready).toBe(true); expect(form.status).not.toBe("saved");
+  await act(async () => form.change({ message: "A new draft" }));
+  await act(async () => { await form.persist(); });
+  expect(form.status).toBe("saved");
+});
+it("does not create a draft just by opening and closing an empty composer", async () => {
+  saved = { message: "", mentorRole: "PRIMARY", attachments: [], version: 0 };
+  await mount(); await act(async () => root.render(null));
+  expect(api.saveDraft).not.toHaveBeenCalled();
+});
+it("restores only the selected recipient's durable draft, separate from reusable and other recipient drafts", async () => {
+  api.draft.mockImplementation(async (_p, _d, recipient) => recipient === "lecturer-a" ? { ...saved, message: "Private A" } : { message: "", attachments: [], mentorRole: "PRIMARY", version: 0 });
   await act(async () => root.render(<QueryClientProvider client={client}><Harness recipientId="lecturer-a" /></QueryClientProvider>)); await tick();
-  expect(form.message).toBe(""); expect(form.attachments).toEqual([]); expect(form.dirty).toBe(false);
-  await act(async () => { await form.persist(); }); expect(api.saveDraft).not.toHaveBeenCalled();
-  await act(async () => { await form.reload(); }); await tick();
-  expect(form.message).toBe(saved.message); expect(form.attachments).toEqual([file]);
+  expect(form.message).toBe("Private A"); expect(form.attachments).toEqual([file]); expect(form.dirty).toBe(false);
+  await act(async () => form.change({ message: "Edited A" })); await act(async () => { await form.persist(); });
+  expect(api.saveDraft).toHaveBeenCalledWith("project", "PROJECT_TO_LECTURER", expect.objectContaining({ recipientId: "lecturer-a", message: "Edited A" }));
   await act(async () => root.render(<QueryClientProvider client={client}><Harness recipientId="lecturer-b" /></QueryClientProvider>)); await tick();
   expect(form.message).toBe(""); expect(form.attachments).toEqual([]);
 });
+
 it("does not silently change a chosen role when availability changes during composition", async () => {
   await mount(["PRIMARY", "SECONDARY"]);
   await act(async () => root.render(<QueryClientProvider client={client}><Harness roles={["SECONDARY"]} /></QueryClientProvider>)); await tick();

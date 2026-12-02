@@ -104,6 +104,16 @@ describe("literature search navigation", () => {
     await submit("Economics"); await settle(() => mocks.keyword.mock.calls.some(([request]) => request.q === "Economics"));
     expect(mocks.keyword.mock.calls.at(-1)![0]).toMatchObject({ q: "Economics", yearFrom: 2023, yearTo: 2023, fieldIds: ["12"], paperKind: ["article", "preprint"] });
   });
+  it("shows applied filters as removable facets and sorts with pills", async () => {
+    await render("/home?q=Medicine&mode=keyword&provider=openalex&yearFrom=2023&yearTo=2024&openAccess=true");
+    await settle(() => mocks.keyword.mock.calls.length > 0);
+    const chips = Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove filter"]')).map((button) => button.parentElement!.textContent);
+    expect(chips).toEqual(["Sourceopenalex", "Year2023–2024", "Open access only"]);
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter"]')!.click());
+    expect(container.querySelector("[data-location]")?.textContent).not.toContain("provider=");
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="group"] button')).find((button) => button.textContent === "Most cited")!.click());
+    expect(container.querySelector("[data-location]")?.textContent).toContain("sort=citations");
+  });
   it("browses papers for a year link without sending an empty semantic query", async () => {
     await render("/home?yearFrom=2023&yearTo=2023"); await settle(() => mocks.keyword.mock.calls.length > 0);
     expect(mocks.semantic).not.toHaveBeenCalled();
