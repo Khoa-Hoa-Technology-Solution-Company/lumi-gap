@@ -70,6 +70,8 @@ services:
       args:
         # Same-origin API: Caddy routes /api/* on LUMIGAP_DOMAIN to the backend.
         VITE_API_BASE: /api/v1
+        # Google start/link must set cookies on the GOOGLE_CALLBACK_URL host.
+        VITE_GOOGLE_OAUTH_BASE: https://${API_DOMAIN:?Set API_DOMAIN in .env}/api/v1
     mem_limit: 128m
 
   ai-reviewer:
