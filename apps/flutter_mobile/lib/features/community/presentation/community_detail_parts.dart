@@ -252,7 +252,7 @@ class CommunityRelated extends ConsumerWidget {
                   title: p.title,
                   subtitle: [
                     if (p.year != null) '${p.year}',
-                    '${p.citations} ${context.t('citations')}',
+                    context.plural(p.citations, one: '{{count}} citation', other: '{{count}} citations'),
                   ].join(' · '),
                   onTap: () => unawaited(context.push('/paper/${Uri.encodeComponent(p.id)}')),
                 ),

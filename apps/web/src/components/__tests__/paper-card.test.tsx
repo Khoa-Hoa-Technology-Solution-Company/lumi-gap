@@ -33,6 +33,10 @@ describe("PaperCard", () => {
     await render();
     expect(container.textContent).toContain("An abstract about retrieval.");
     expect(container.textContent).not.toContain("TLDR");
+    // The clamp is on the text, not on the padded box: no clipped third line in the padding.
+    const clamped = [...container.querySelectorAll(".line-clamp-2")].find((el) => el.textContent === "An abstract about retrieval.");
+    expect(clamped?.tagName).toBe("SPAN");
+    expect(clamped?.parentElement?.className).not.toContain("line-clamp");
     await render({ tldr: "Short AI summary." });
     expect(container.textContent).toContain("TLDRShort AI summary.");
     expect(container.textContent).not.toContain("An abstract about retrieval.");

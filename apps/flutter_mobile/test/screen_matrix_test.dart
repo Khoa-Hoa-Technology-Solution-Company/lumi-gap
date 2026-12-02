@@ -464,7 +464,19 @@ final List<_Case> _cases = [
       onboardingCompleted: false,
     ),
   ),
-  _Case('home', () => const HomeScreen(), user: _user()),
+  _Case(
+    'home',
+    () => const HomeScreen(),
+    user: _user(),
+    // Home's trending topics are the Trends request.
+    overrides: [
+      trendsOverviewProvider.overrideWith(
+        (ref, p) async => TrendsOverview.fromJson(
+          _overviewJson['trends'] as Map<String, dynamic>,
+        ),
+      ),
+    ],
+  ),
   _Case('explore', () => const ExploreScreen(), user: _user()),
   _Case(
     'projects',

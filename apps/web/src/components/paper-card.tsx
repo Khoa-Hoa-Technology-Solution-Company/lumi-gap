@@ -199,7 +199,10 @@ export function PaperCard({
           <span className="line-clamp-2">{tldr}</span>
         </p>
       ) : showAbstract ? (
-        <p className="col-span-full mt-1 line-clamp-2 rounded-md bg-surface-3 px-3 py-2 text-[13px] leading-snug text-muted-foreground">{abstract}</p>
+        // The clamp sits on the inner span: on the padded box the third line would show through the bottom padding.
+        <p className="col-span-full mt-1 rounded-md bg-surface-3 px-3 py-2 text-[13px] leading-snug text-muted-foreground">
+          <span className="line-clamp-2">{abstract}</span>
+        </p>
       ) : null}
 
       {(primaryProvider || dataQualityScore !== undefined || isSemantic || hasTaxonomyBoost || doi) && (

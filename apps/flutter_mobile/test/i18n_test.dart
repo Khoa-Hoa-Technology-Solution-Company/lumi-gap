@@ -732,6 +732,13 @@ void main() {
       });
     }
   });
+
+  test('a plural count is shown with thousands separators, in both languages', () {
+    String citations(int n, AppLocale l) => translatePlural(n, l, one: '{{count}} citation', other: '{{count}} citations');
+    expect(citations(1, AppLocale.en), '1 citation');
+    expect(citations(6465, AppLocale.en), '6,465 citations');
+    expect(citations(6465, AppLocale.vi), '6,465 trích dẫn');
+  });
 }
 
 bool _samePlaceholders(Set<String> a, Set<String> b) =>

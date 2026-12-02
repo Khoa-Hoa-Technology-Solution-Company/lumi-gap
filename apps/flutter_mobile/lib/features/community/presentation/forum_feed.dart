@@ -194,7 +194,10 @@ class _Empty extends StatelessWidget {
                 context.t('Follow a discussion to find it here.'),
               )
             : (
-                context.t('No discussions yet in this community.'),
+                // The same feed shows the whole forum and one community's discussions.
+                query.researchCommunityId != null
+                    ? context.t('No discussions yet in this community.')
+                    : context.t('No discussions yet.'),
                 context.t('Start an academic discussion with a question, paper, method, or research gap.'),
               );
     return LumiEmptyState(icon: LucideIcons.messagesSquare, title: title, message: message);

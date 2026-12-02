@@ -131,6 +131,14 @@ void main() {
     expect(tester.getTopLeft(find.text('Short')).dx, longLeft);
   });
 
+  testWidgets('an empty feed names a community only inside one', (tester) async {
+    await pumpScreen(tester, const Scaffold(body: ForumFeedList(query: ForumQuery())), overrides: [forumApiProvider.overrideWithValue(FakeForumApi())]);
+    expect(find.text('No discussions yet.'), findsOneWidget);
+    expect(find.text('No discussions yet in this community.'), findsNothing);
+    await pumpScreen(tester, const Scaffold(body: ForumFeedList(query: ForumQuery(researchCommunityId: 'rc1'))), overrides: [forumApiProvider.overrideWithValue(FakeForumApi())]);
+    expect(find.text('No discussions yet in this community.'), findsOneWidget);
+  });
+
   group('a discussion', () {
     Future<FakeForumApi> pump(WidgetTester tester, {String status = 'active'}) async {
       final api = FakeForumApi(feed: [samplePost('p1', status: status)], replyItems: [sampleReply('r1')]);
@@ -245,6 +253,16 @@ void main() {
       expect(find.text(notice), findsOneWidget);
       await pumpScreen(tester, const NewPostScreen(communityId: 'rc1', communityName: 'NLP'), overrides: [forumApiProvider.overrideWithValue(api)], user: testUser(verifiedAt: DateTime.utc(2026)));
       expect(find.text(notice), findsNothing);
+    });
+
+    testWidgets('without an active category it says so and nothing can be published', (tester) async {
+      final api = FakeForumApi(categoryList: const [ForumCategory(id: 'old', name: 'Old', active: false)]);
+      await pumpScreen(tester, const NewPostScreen(), overrides: [forumApiProvider.overrideWithValue(api)], user: testUser(verifiedAt: DateTime.utc(2026)));
+      expect(find.text('No active categories are available. Please try again later.'), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Start discussion'));
+      expect(button.onPressed, isNull);
+      expect(api.created, isEmpty);
     });
 
     testWidgets('posting in a community needs a verified email first', (tester) async {

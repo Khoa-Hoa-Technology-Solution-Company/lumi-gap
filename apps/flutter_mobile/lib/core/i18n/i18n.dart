@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_mobile/core/i18n/app_locale.dart';
 import 'package:flutter_mobile/core/i18n/translations_vi.dart';
+import 'package:flutter_mobile/core/utils/number_format.dart';
 
 export 'package:flutter_mobile/core/i18n/app_locale.dart';
 
@@ -63,8 +64,9 @@ String translatePlural(
   required String other,
   Map<String, Object?>? args,
 }) {
+  // The count is shown like every other number in the app: 6465 -> 6,465.
   return translate(count == 1 ? one : other, locale, {
-    'count': count,
+    'count': formatNumber(count),
     ...?args,
   });
 }
