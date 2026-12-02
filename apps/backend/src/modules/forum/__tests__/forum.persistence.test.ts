@@ -1140,10 +1140,18 @@ describe.sequential("research forum persistence and authorization", () => {
     expect(report).toBeTruthy();
     await expect(forumService.moderatePost(post.id, "THREAD_HIDDEN", "Member cannot hide", authorId, "user")).rejects.toMatchObject({ statusCode: 403 });
     await forumService.moderatePost(post.id, "THREAD_HIDDEN", "Confirmed spam", adminId, "admin");
-    await forumService.reviewReport(report!.id, { status: "resolved", moderationNote: "Spam removed" }, adminId, "admin");
+    // Hiding the discussion is the decision on its report, so the report is resolved with it.
+    expect(await getPrisma().contentReport.findFirstOrThrow({ where: { postId: post.id, commentId: null } })).toMatchObject({ status: "resolved", reviewedById: adminId, resolutionNote: "Confirmed spam" });
+    await expect(forumService.reviewReport(report!.id, { status: "resolved", moderationNote: "Spam removed" }, adminId, "admin")).rejects.toMatchObject({ statusCode: 409 });
+    // A report decided without touching the content is still resolved through the review endpoint.
+    const other = await forumService.createPost({ communityId, title: "Moderation review target", content: "Forum policy review" }, authorId);
+    postIds.push(other.id);
+    await forumService.report("post", other.id, { reason: "OFF_TOPIC" }, responderId);
+    const otherReport = (await forumService.listReports(undefined, "open", adminId, "admin")).find((item) => item.postId === other.id);
+    await forumService.reviewReport(otherReport!.id, { status: "resolved", moderationNote: "Reviewed in context" }, adminId, "admin");
     const history = await forumService.listModerationActions(undefined, adminId, "admin");
     expect(history.some((action) => action.action === "THREAD_HIDDEN" && action.targetId === post.id)).toBe(true);
-    expect(history.some((action) => action.action === "REPORT_RESOLVED" && action.targetId === report!.id)).toBe(true);
+    expect(history.some((action) => action.action === "REPORT_RESOLVED" && action.targetId === otherReport!.id)).toBe(true);
   });
   it("persists scholarly citation links in body order with authoritative metadata and removes deleted references", async () => {
     const prisma = getPrisma();
