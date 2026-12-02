@@ -82,8 +82,9 @@ export function ReadingPaperModal({
     }
   }, [paperId, section]);
 
+  const hasFocusData = Boolean(focusQuery.data), focusRoundId = focusQuery.data?.paper?.round?.id;
   useEffect(() => {
-    if (!focusQuery.data || !["review", "discussion", "history"].includes(section ?? "")) return;
+    if (!hasFocusData || !["review", "discussion", "history"].includes(section ?? "")) return;
     const selector =
       section === "history"
         ? ".paper-reading-assessment"
@@ -102,7 +103,7 @@ export function ReadingPaperModal({
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [focusQuery.data?.paper?.round?.id, section]);
+  }, [hasFocusData, focusRoundId, section]);
 
   const currentIndex = paperIds && paperId ? paperIds.indexOf(paperId) : -1;
   const hasPrevPaper = Boolean(paperIds?.length && onSelectPaper && currentIndex > 0);

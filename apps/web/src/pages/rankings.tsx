@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Crown, Trophy, Medal, Award, Info, ShieldCheck, FileText, Upload, Star, Loader2, ChevronLeft, ChevronRight, TrendingUp, Users } from 'lucide-react';
+import { useLatest } from "@/hooks/use-latest";
+import { Crown, Trophy, Medal, Award, ShieldCheck, FileText, Upload, Star, Loader2, ChevronLeft, ChevronRight, TrendingUp, Users } from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { api } from '@/services/api-client';
 import { useAuthStore } from '@/stores/auth-store';
@@ -61,7 +62,6 @@ interface PodiumCardProps {
 
 function PodiumCard({ user, place, delay }: PodiumCardProps) {
   const isFirst = place === 1;
-  const isSecond = place === 2;
 
   const config = {
     1: {
@@ -252,10 +252,12 @@ export function RankingsPage() {
     }
   };
 
+  const fetchRankingsRef = useLatest(fetchRankings), fetchMyRankingRef = useLatest(fetchMyRanking);
+  // Reload the board and the viewer's own place when the signed-in account changes.
   useEffect(() => {
-    fetchRankings(1);
-    fetchMyRanking();
-  }, [currentUser?.id]);
+    void fetchRankingsRef.current(1);
+    void fetchMyRankingRef.current();
+  }, [currentUser?.id, fetchRankingsRef, fetchMyRankingRef]);
 
   const handlePageChange = (newPage: number) => {
     if (newPage < 1 || newPage > pagination.totalPages) return;

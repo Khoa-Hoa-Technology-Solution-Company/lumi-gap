@@ -57,7 +57,8 @@ export function ProjectTeamChatPanel({
   const [focusedWindow, setFocusedWindow] = useState<ProjectTeamChatMessage[] | null>(null);
   const [highlight, setHighlight] = useState<string>();
   const anchor = useRef<{ height: number; top: number; id?: string; offset?: number; ready?: boolean }>();
-  useEffect(() => { if (stored?.text && !message) setMessage(stored.text); }, []);
+  const draftRestored = useRef(false);
+  useEffect(() => { if (draftRestored.current) return; draftRestored.current = true; if (stored?.text && !message) setMessage(stored.text); }, [stored, message, setMessage]);
   useEffect(() => {
     if (externalReference) {
       setReference(externalReference);
@@ -66,7 +67,7 @@ export function ProjectTeamChatPanel({
     }
   }, [externalReference, onReferenceConsumed]);
   useEffect(() => { const timer = window.setTimeout(() => { setSearchQ(searchText.trim()); setSearchBefore(undefined); }, 250); return () => clearTimeout(timer); }, [searchText]);
-  useEffect(() => { if (sharedId) setParams(previous => { const next = new URLSearchParams(previous); next.delete("shareId"); next.delete("shareKind"); return next; }, { replace: true }); }, []);
+  useEffect(() => { if (sharedId) setParams(previous => { const next = new URLSearchParams(previous); next.delete("shareId"); next.delete("shareKind"); return next; }, { replace: true }); }, [sharedId, setParams]);
   const [liveStatus, setLiveStatus] = useState<"connecting" | "live" | "reconnecting" | "offline">("connecting");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const lastMarkedReadRef = useRef<string | null>(null);
@@ -204,9 +205,10 @@ export function ProjectTeamChatPanel({
       } satisfies ProjectTeamChatMessage)
     : null;
 
+  const currentUserId = currentUser?.id;
   const visibleMessages = useMemo(
-    () => (pendingUserMessage && !messages.some(item => item.clientKey && item.clientKey === receipt.current?.key && item.sender.id === currentUser?.id) ? [...messages, pendingUserMessage] : messages),
-    [messages, pendingUserMessage],
+    () => (pendingUserMessage && !messages.some(item => item.clientKey && item.clientKey === receipt.current?.key && item.sender.id === currentUserId) ? [...messages, pendingUserMessage] : messages),
+    [messages, pendingUserMessage, currentUserId],
   );
 
   const { containerRef, atBottom, hasNewMessages, onScroll, jumpToLatest } = useChatScroll(visibleMessages.at(-1)?.id);
@@ -217,6 +219,7 @@ export function ProjectTeamChatPanel({
   const search = useQuery({ queryKey: ["team-chat-search", projectId, currentUser?.id, searchQ, searchBefore], queryFn: () => projectTeamChatApi.listMessages(projectId, { q: searchQ, limit: 30, beforeId: searchBefore }), enabled: searchOpen && !!searchQ, retry: false });
   const locate = useMutation({ mutationFn: (id: string) => projectTeamChatApi.listMessages(projectId, { aroundId: id, limit: 50 }), onSuccess: (items, id) => { setFocusedWindow(items); setHistoryComplete(false); setHighlight(id); setSearchOpen(false); } });
   const newer = useMutation({ mutationFn: () => projectTeamChatApi.listMessages(projectId, { afterId: messages.at(-1)!.id, limit: 50 }), onSuccess: items => setFocusedWindow(current => mergeMessages(current ?? [], items)) });
+  const firstMessageId = messages[0]?.id, messageParam = params.get("message"), locateMessage = locate.mutate;
   useLayoutEffect(() => {
     const feed = containerRef.current;
     if (feed && anchor.current?.ready) {
@@ -227,8 +230,8 @@ export function ProjectTeamChatPanel({
       anchor.current = undefined;
     }
     if (highlight) { const element = document.getElementById(`team-message-${highlight}`); element?.scrollIntoView?.({ block: "center", behavior: "instant" }); element?.focus({ preventScroll: true }); }
-  }, [messages[0]?.id, messages.length, highlight]);
-  useEffect(() => { const id = params.get("message"); if (id) locate.mutate(id); }, [params.get("message")]);
+  }, [firstMessageId, messages.length, highlight, containerRef]);
+  useEffect(() => { if (messageParam) locateMessage(messageParam); }, [messageParam, locateMessage]);
   useEffect(() => {
     const controller = new AbortController();
     let reconnectTimer: number | undefined;

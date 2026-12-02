@@ -1,5 +1,6 @@
 import { confirmAction } from "@/services/confirmation";
 import { useState, useEffect, useMemo } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { useParams, Link } from "react-router-dom";
 import {
   Bookmark,
@@ -191,10 +192,11 @@ export function PaperDetailPage() {
     }
   };
 
+  const fetchRatingViewRef = useLatest(fetchRatingView);
   useEffect(() => {
-    if (id && currentUser) void fetchRatingView();
+    if (id && currentUser) void fetchRatingViewRef.current();
     else setRatingLoading(false);
-  }, [id, currentUser]);
+  }, [id, currentUser, fetchRatingViewRef]);
 
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -206,6 +208,9 @@ export function PaperDetailPage() {
 
   const handleUploadPdfChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Let the same file be picked again after a failure, and never start a second upload over a running one.
+    e.target.value = "";
+    if (uploadingPdf) return;
     if (file) {
       if (file.type === "application/pdf") {
         setUploadingPdf(true);
@@ -258,7 +263,7 @@ export function PaperDetailPage() {
             useAuthStore.setState({ user: resMe.data.data.user });
             queryClient.setQueryData(["current-user"], resMe.data.data);
           }
-        } catch (e) {
+        } catch {
           queryClient.invalidateQueries({ queryKey: ["current-user"] });
         }
       } else {
@@ -760,7 +765,6 @@ export function PaperDetailPage() {
 
           {/* Section D: Evidence and Relationships */}
           <PaperRelationshipsSection
-            paper={paper}
             references={references}
             totalReferenced={totalReferenced}
             inCorpusReferences={inCorpus}
@@ -917,12 +921,13 @@ export function PaperDetailPage() {
                     <div className="max-w-md mx-auto">
                       <label
                         htmlFor="pdf-upload"
-                        className="flex flex-col items-center justify-center border-2 border-dashed border-[hsl(var(--glass-border))] dark:border-white/10 hover:border-indigo-500 dark:hover:border-indigo-400/50 rounded-lg p-6 bg-[hsl(var(--content-bg))] cursor-pointer transition-all group"
+                        aria-busy={uploadingPdf}
+                        className={`flex flex-col items-center justify-center border-2 border-dashed border-[hsl(var(--glass-border))] dark:border-white/10 rounded-lg p-6 bg-[hsl(var(--content-bg))] transition-all group ${uploadingPdf ? "cursor-wait opacity-70" : "cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-400/50"}`}
                       >
-                        <Upload className="w-8 h-8 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 mb-2 transition-colors" />
-                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Upload internal PDF</span>
+                        {uploadingPdf ? <Loader2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400 mb-2 animate-spin" aria-hidden="true" /> : <Upload className="w-8 h-8 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 mb-2 transition-colors" />}
+                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{uploadingPdf ? "Uploading PDF..." : "Upload internal PDF"}</span>
                         <span className="text-xs text-slate-500 mt-1">PDF only (Max 10MB)</span>
-                        <input id="pdf-upload" type="file" accept="application/pdf" className="hidden" onChange={handleUploadPdfChange} />
+                        <input id="pdf-upload" type="file" accept="application/pdf" className="hidden" disabled={uploadingPdf} onChange={handleUploadPdfChange} />
                       </label>
                     </div>
                   )}

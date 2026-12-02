@@ -1,14 +1,14 @@
 import { confirmAction } from "@/services/confirmation";
 import React, { useState, useEffect } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link, useParams, useNavigate } from "react-router-dom";
-import { Compass, Download, CheckCircle2, Info, Check, Clock, Sparkles, ChevronRight, Loader2, XCircle, Flower, Star, MessageSquare, Trash2, Bookmark as BookmarkIcon } from "lucide-react";
+import { Compass, Download, CheckCircle2, Sparkles, ChevronRight, Loader2, XCircle, Flower, Star, Trash2, Bookmark as BookmarkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Bar, BarChart, ResponsiveContainer, XAxis, Tooltip, Cell } from "recharts";
+
 import { useReport } from "@/features/reports/hooks/use-reports";
 import { useBookmarkStatus, useCreateBookmark, useDeleteBookmark } from "@/features/bookmarks";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import robotImg from "@/assets/robot.png";
 import holographicBookImg from "@/assets/holographic_book.png";
 import { api } from "@/services/api-client";
 import { toast } from "sonner";
@@ -17,14 +17,6 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAdminSystemRole, type PaperRef } from "@trend/shared-types";
-
-const growthData = [
-  { year: "2020", volume: 10 },
-  { year: "2021", volume: 15 },
-  { year: "2022", volume: 30 },
-  { year: "2023", volume: 80 },
-  { year: "2024", volume: 100 },
-];
 
 const CITATION_PATTERN = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
 
@@ -487,9 +479,10 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
     }
   };
 
+  const fetchRatingRef = useLatest(fetchRating);
   useEffect(() => {
-    fetchRating();
-  }, [reportId]);
+    void fetchRatingRef.current();
+  }, [reportId, fetchRatingRef]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -517,7 +510,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
             useAuthStore.setState({ user: resMe.data.data.user });
             queryClient.setQueryData(["current-user"], resMe.data.data);
           }
-        } catch (e) {
+        } catch {
           queryClient.invalidateQueries({ queryKey: ["current-user"] });
         }
 
@@ -545,7 +538,7 @@ function ReportRatingWidget({ reportId }: { reportId: string }) {
             useAuthStore.setState({ user: resMe.data.data.user });
             queryClient.setQueryData(["current-user"], resMe.data.data);
           }
-        } catch (e) {
+        } catch {
           queryClient.invalidateQueries({ queryKey: ["current-user"] });
         }
 

@@ -1,12 +1,12 @@
 import React from "react";
 import type { TrendVerdict } from "@trend/shared-types";
 import { VERDICT_ORDER, VerdictCountButton } from "./verdict-filter";
-import { FileText, BookOpen, BarChart3, Calendar, ArrowRight } from "lucide-react";
+import { BarChart3, ArrowRight } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, ReferenceLine } from "recharts";
 import { Button } from "@/components/ui/button";
 import type { TrendsOverview } from "@trend/shared-types";
-import { KPICard, InsightCard } from "./trends-shared.components";
-import { DEFAULT_TREND_YEAR_FROM, DEFAULT_TREND_YEAR_TO, formatSigned } from "../../../pages/trends.insights";
+import { InsightCard } from "./trends-shared.components";
+import { DEFAULT_TREND_YEAR_FROM, DEFAULT_TREND_YEAR_TO } from "../../../pages/trends.insights";
 import type { RisingKeywordLike, TrendTopicLike } from "../../../pages/trends.insights";
 import { formatCompactNumber, formatNumber } from "@/utils";
 import { useI18n } from "@/i18n";
@@ -32,7 +32,6 @@ interface OverviewTabProps {
   navigate: (path: string) => void;
   setActiveTab: (tab: "overview" | "topics" | "dataset" | "compare" | "ai") => void;
   getTopicTrendTarget: (topic: string) => string;
-  getRisingKeywordTarget: (keyword: string) => string;
   setYearFrom?: (year: number) => void;
   setYearTo?: (year: number) => void;
   /** Opens the list of the tested topics with this verdict. */
@@ -107,7 +106,6 @@ export function OverviewTab({
   navigate,
   setActiveTab,
   getTopicTrendTarget,
-  getRisingKeywordTarget,
   setYearFrom,
   setYearTo,
   onSelectVerdict,
@@ -119,13 +117,14 @@ export function OverviewTab({
   const [yearFromInput, setYearFromInput] = React.useState(() => String(scopeParams?.yearFrom ?? DEFAULT_TREND_YEAR_FROM));
   const [yearToInput, setYearToInput] = React.useState(() => String(scopeParams?.yearTo ?? DEFAULT_TREND_YEAR_TO));
 
+  const scopeYearFrom = scopeParams?.yearFrom, scopeYearTo = scopeParams?.yearTo;
   React.useEffect(() => {
-    if (scopeParams) setYearFromInput(String(scopeParams.yearFrom));
-  }, [scopeParams?.yearFrom]);
+    if (scopeYearFrom !== undefined) setYearFromInput(String(scopeYearFrom));
+  }, [scopeYearFrom]);
 
   React.useEffect(() => {
-    if (scopeParams) setYearToInput(String(scopeParams.yearTo));
-  }, [scopeParams?.yearTo]);
+    if (scopeYearTo !== undefined) setYearToInput(String(scopeYearTo));
+  }, [scopeYearTo]);
 
   const commitYearInput = (
     rawValue: string,

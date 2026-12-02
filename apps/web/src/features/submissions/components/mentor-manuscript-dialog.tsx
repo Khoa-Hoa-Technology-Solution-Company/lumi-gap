@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { manuscriptReviewSections, parseMentorReviewPages, type MentorReviewScope, type MentorManuscriptSendInput, type MentorManuscriptSendResult } from "@trend/shared-types";
@@ -228,12 +229,13 @@ function MentorManuscriptForm(props: Props) {
   useEffect(() => () => {
     generation.current++;
   }, []);
+  const preparedId = prepared?.compilationId;
   useEffect(() => {
     setTimedOut(false);
-    if (!prepared) return;
+    if (!preparedId) return;
     const timer = setTimeout(() => setTimedOut(true), 95000);
     return () => clearTimeout(timer);
-  }, [prepared?.compilationId]);
+  }, [preparedId]);
 
   const context = useQuery({
     queryKey: ["mentor-send-context", userId, projectId, source === "SNAPSHOT" ? manuscriptId : "", props.submissionId, mode, mode === "EXCERPT" ? pageInput : "", prepared?.snapshotId, appliedScope],
@@ -297,15 +299,15 @@ function MentorManuscriptForm(props: Props) {
     gcTime: 0,
   });
   useEffect(() => {
-    if (prepared && source === "SNAPSHOT" && mode !== "EXCERPT" && pdf.data?.blob) {
-      setFullPreviewCache({ compilationId: prepared.compilationId, blob: pdf.data.blob });
+    if (preparedId && source === "SNAPSHOT" && mode !== "EXCERPT" && pdf.data?.blob) {
+      setFullPreviewCache({ compilationId: preparedId, blob: pdf.data.blob });
     }
-  }, [prepared?.compilationId, source, mode, pdf.data?.blob]);
+  }, [preparedId, source, mode, pdf.data?.blob]);
   useEffect(() => {
-    if (prepared && referencePdf.data?.blob) {
-      setFullPreviewCache({ compilationId: prepared.compilationId, blob: referencePdf.data.blob });
+    if (preparedId && referencePdf.data?.blob) {
+      setFullPreviewCache({ compilationId: preparedId, blob: referencePdf.data.blob });
     }
-  }, [prepared?.compilationId, referencePdf.data?.blob]);
+  }, [preparedId, referencePdf.data?.blob]);
   const referenceBlob = hasCachedFullPreview ? fullPreviewCache!.blob : referencePdf.data?.blob;
   const blob = source === "PDF" ? file : pdf.data?.blob;
   const pdfValid = Boolean(blob && validatedBlob === blob);
@@ -422,12 +424,13 @@ function MentorManuscriptForm(props: Props) {
     }
   }
 
+  const prepareRef = useLatest(prepare);
   useEffect(() => {
     if (source === "SNAPSHOT" && props.manuscriptId && manuscript && !autoPrepared.current) {
       autoPrepared.current = true;
-      void prepare();
+      void prepareRef.current();
     }
-  }, [source, props.manuscriptId, manuscript]);
+  }, [source, props.manuscriptId, manuscript, prepareRef]);
 
   function reset() {
     generation.current++;

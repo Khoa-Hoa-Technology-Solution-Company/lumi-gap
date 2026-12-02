@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -252,6 +253,7 @@ export function ProjectLiteratureWorkspace({
     }
   };
 
+  const goToPrevPaperRef = useLatest(goToPrevPaper), goToNextPaperRef = useLatest(goToNextPaper);
   useEffect(() => {
     if (!selectedPaperId) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -261,15 +263,15 @@ export function ProjectLiteratureWorkspace({
       }
       if (event.key === "ArrowLeft") {
         event.preventDefault();
-        goToPrevPaper();
+        goToPrevPaperRef.current();
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
-        goToNextPaper();
+        goToNextPaperRef.current();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedPaperId, currentPaperIndex, hasPrevPaper, hasNextPaper, filteredPapers]);
+  }, [selectedPaperId, goToPrevPaperRef, goToNextPaperRef]);
 
   const detailPanel = selectedLink && selectedParts ? (
     <PaperDetailPanel

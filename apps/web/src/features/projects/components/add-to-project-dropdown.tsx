@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { FolderPlus, Loader2, Folder, Plus, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,8 @@ export function AddToProjectDropdown({ paperId, paper, children }: AddToProjectD
     return ids;
   }, [paperId, paper]);
 
-  const checkProjectHasPaper = (proj: any) => {
+
+  const checkProjectHasPaper = useCallback((proj: any) => {
     if (!proj?.papers || !Array.isArray(proj.papers)) return false;
     return proj.papers.some((p: any) => {
       if (!p) return false;
@@ -52,12 +53,12 @@ export function AddToProjectDropdown({ paperId, paper, children }: AddToProjectD
       }
       return false;
     });
-  };
+  }, [paperIdsToCheck]);
 
   const addedProjects = useMemo(() => {
     if (!projects || !projects.length) return [];
     return projects.filter(checkProjectHasPaper);
-  }, [projects, paperIdsToCheck]);
+  }, [projects, checkProjectHasPaper]);
 
   const isAlreadyInAnyProject = addedProjects.length > 0;
   const addedCount = addedProjects.length;

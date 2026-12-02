@@ -18,7 +18,7 @@ export function useInvitationContent(projectId: string, direction: string, enabl
   const draft = useQuery({ queryKey, queryFn: () => academicSupportApi.draft(projectId, direction), enabled, staleTime: 0 });
   // Every async operation retains its own project/user context. A late response
   // must never initialize or overwrite a different project's invitation.
-  const session = useMemo(() => ({ projectId, direction, userId, enabled,
+  const session = useMemo(() => ({ projectId, direction, userId, enabled, recipientId,
     value: { message: "", mentorRole: "UNASSIGNED", attachments: [] } as Form,
     initialized: false, version: 0, saved: "", queue: Promise.resolve() as Promise<void>, uploading: false,
   }), [projectId, direction, userId, enabled, recipientId]);
@@ -35,8 +35,8 @@ export function useInvitationContent(projectId: string, direction: string, enabl
   }, [session, enabled]);
   useEffect(() => {
     if (!enabled || !draft.data || draft.isFetching || session.initialized) return;
-    const initial: Form = { message: recipientId ? "" : draft.data.message, attachments: recipientId ? [] : draft.data.attachments, mentorRole: allowedRoles.includes(draft.data.mentorRole) ? draft.data.mentorRole : allowedRoles[0] ?? "UNASSIGNED" };
-    session.initialized = true; session.value = initial; session.version = draft.data.version; session.saved = fingerprint(recipientId ? initial : draft.data);
+    const initial: Form = { message: session.recipientId ? "" : draft.data.message, attachments: session.recipientId ? [] : draft.data.attachments, mentorRole: allowedRoles.includes(draft.data.mentorRole) ? draft.data.mentorRole : allowedRoles[0] ?? "UNASSIGNED" };
+    session.initialized = true; session.value = initial; session.version = draft.data.version; session.saved = fingerprint(session.recipientId ? initial : draft.data);
     rerender(n => n + 1); setStatus("saved"); setError("");
   }, [enabled, draft.data, draft.isFetching, allowedRoles, session]);
   const change = (update: Partial<Form>) => {

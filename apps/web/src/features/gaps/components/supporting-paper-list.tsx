@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { BookOpen, ExternalLink, ArrowRight } from "lucide-react";
+import { BookOpen, ExternalLink } from "lucide-react";
 import type { GapSupportingPaper } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { formatNumber } from "@/utils/format";

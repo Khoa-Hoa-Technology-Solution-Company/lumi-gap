@@ -1,17 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   FileText,
   Upload,
   CheckCircle2,
   AlertTriangle,
-  XCircle,
   Sparkles,
   ShieldCheck,
-  Download,
   Languages,
   Clock,
-  ChevronRight,
   RefreshCw,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";

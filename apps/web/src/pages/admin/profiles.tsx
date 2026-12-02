@@ -2,29 +2,14 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api-client";
 import {
-  UserCheck, Search, Filter, ExternalLink, BadgeCheck,
-  Building2, GraduationCap, Mail, ShieldAlert, Sparkles
+  Search,
+  ExternalLink,
+  BadgeCheck,
+  Building2,
+  GraduationCap,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
-
-interface AcademicProfileItem {
-  id: string;
-  userId: string;
-  fullName: string;
-  email: string;
-  publicHandle?: string;
-  primaryPosition?: string;
-  positionTitle?: string;
-  institution?: string;
-  department?: string;
-  institutionalEmail?: string;
-  identityStatus: string;
-  positionStatus: string;
-  affiliationStatus: string;
-  expertiseAreas: string[];
-  createdAt: string;
-}
 
 export function AdminProfilesPage() {
   const [search, setSearch] = useState("");

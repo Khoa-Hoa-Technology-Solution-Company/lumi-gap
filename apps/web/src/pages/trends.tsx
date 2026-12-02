@@ -20,7 +20,6 @@ import { DataSourceBadge, ScopeNotice } from "@/features/trends/components/trend
 import { StaleDataNotice } from "@/features/trends/components/stale-data-notice";
 import { resolveMetricMode, type TimelinePoint, type TrendMetricMode } from "@/features/trends/trend-impact";
 import {
-  DEFAULT_TREND_SORT,
   formatMetricValue,
   getFastestKeyword,
   getTopRisingTopic,
@@ -893,7 +892,6 @@ export function TrendsPage() {
                 navigate={navigate}
                 setActiveTab={setActiveTab}
                 getTopicTrendTarget={openTopicTarget}
-                getRisingKeywordTarget={getRisingKeywordTarget}
                 setYearFrom={setYearFrom}
                 setYearTo={setYearTo}
                 onSelectVerdict={openVerdictList}

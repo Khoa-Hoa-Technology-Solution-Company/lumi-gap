@@ -483,10 +483,11 @@ function MentorWorkspaceContent() {
             : t(`mentorWorkspace.${breadcrumbKey}`);
 
   const scrollSection = ["incoming", "outgoing", "active", "history"].includes(view) ? "invitations" : view;
+  const isReviewView = view === "review";
   useEffect(() => {
     if (contentScrollRef.current) contentScrollRef.current.scrollTop = 0;
-    if (view === "review") setReviewSidebarOpen(false);
-  }, [scrollSection, view === "review"]);
+    if (isReviewView) setReviewSidebarOpen(false);
+  }, [scrollSection, isReviewView]);
 
   const filters = readMentorWorkFilters(params);
   const setFilters = (next: MentorWorkQuery) => setParams(current => writeMentorWorkFilters(current, next));

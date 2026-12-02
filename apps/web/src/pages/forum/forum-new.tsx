@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { isAdminSystemRole, type ForumPostType } from "@trend/shared-types";
 import { ArrowLeft, Maximize2, MessageSquare, Minimize2, Search, Send } from "lucide-react";
@@ -158,13 +159,14 @@ export function ForumDiscussionComposer({ embedded = false, onClose, onPublished
     if (community) { setCommunityId(community.id); categoryTouched.current = true; }
   }, [communitiesQuery.data, joined, searchParams]);
   // `?community=<slug>` may name a research community (a forum category of that name keeps working above).
+  const selectResearchCommunityRef = useLatest(selectResearchCommunity);
   useEffect(() => {
     if (initializedResearchCommunity.current || !communitiesQuery.data || !myCommunitiesQuery.data || requestedCommunityQuery.isLoading) return;
     initializedResearchCommunity.current = true;
     const requested = searchParams.get("community");
     const community = postableCommunities.find((item) => item.id === requested || item.slug === requested);
-    if (community) selectResearchCommunity(community.id);
-  }, [communitiesQuery.data, myCommunitiesQuery.data, postableCommunities, requestedCommunityQuery.isLoading, searchParams]);
+    if (community) selectResearchCommunityRef.current(community.id);
+  }, [communitiesQuery.data, myCommunitiesQuery.data, postableCommunities, requestedCommunityQuery.isLoading, searchParams, selectResearchCommunityRef]);
   useEffect(() => {
     if (initializedGap.current || !context || type !== "RESEARCH_GAP_DISCUSSION") return;
     initializedGap.current = true;
@@ -234,7 +236,7 @@ export function ForumDiscussionComposer({ embedded = false, onClose, onPublished
   const activePaperSearch = useRef({ type, text: paperSearchText, mounted: true });
   activePaperSearch.current.type = type;
   activePaperSearch.current.text = paperSearchText;
-  useEffect(() => { activePaperSearch.current.mounted = true; return () => { activePaperSearch.current.mounted = false; }; }, []);
+  useEffect(() => { const search = activePaperSearch.current; search.mounted = true; return () => { search.mounted = false; }; }, []);
   const attachSearchedPaper = useMutation({
     mutationFn: ({ paper }: { paper: ForumPaperSearchResult; text: string }) => paper.paperId ? Promise.resolve({ ...paper, paperId: paper.paperId }) : forumPaperApi.attachOpenAlex(paper.openalexId),
     onSuccess: (paper, variables) => {

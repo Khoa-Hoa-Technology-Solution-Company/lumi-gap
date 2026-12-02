@@ -89,7 +89,6 @@ export function PaperResearchSignalsSection({
 
 function DeterministicResearchSignalCard({ aiScore }: { aiScore: PaperAiScore }) {
   const [showFormulaDetails, setShowFormulaDetails] = useState(false);
-  const overallPct = Math.round(aiScore.finalScore * 100);
   const citationPct = Math.round(aiScore.citationImpactScore * 100);
   const recencyPct = Math.round(aiScore.recencyScore * 100);
   const metadataPct = Math.round(aiScore.metadataQualityScore * 100);

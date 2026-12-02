@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ExternalLink, Bookmark } from "lucide-react";
 import { useTilt } from "@/hooks/use-tilt";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,6 @@ export interface PaperCardProps {
   abstract: string;
   score: string;
   // Optional props
-  date?: string;
   doi?: string;
   keywords?: string[];
   isBookmarked?: boolean;
@@ -47,7 +46,6 @@ export function PaperCard({
   journal,
   abstract,
   score,
-  date,
   doi,
   keywords = [],
   isBookmarked = false,
@@ -67,7 +65,6 @@ export function PaperCard({
   detailSearch = "",
 }: PaperCardProps) {
   const tilt = useTilt<HTMLDivElement>({ max: 3, lift: 4 });
-  const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.user);
   const createBookmark = useCreateBookmark();
   const deleteBookmark = useDeleteBookmark();

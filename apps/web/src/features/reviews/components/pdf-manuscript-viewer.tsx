@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useLatest } from "@/hooks/use-latest";
 import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import {
@@ -81,13 +82,14 @@ export default function PdfManuscriptViewer({
   const [searching, setSearching] = useState(false);
   const textCacheRef = useRef<Map<number, string>>(new Map());
 
+  const initialPageRef = useLatest(initialPage);
   useEffect(() => {
     let cancelled = false;
     let task: ReturnType<typeof getDocument> | undefined;
     restoredInitialPageRef.current = false;
     setPdfDoc(null);
     setLoadError(false);
-    const startPage = Math.max(1, initialPage);
+    const startPage = Math.max(1, initialPageRef.current);
     setPage(startPage);
     setPageInput(String(startPage));
     setSearchMatches([]);
@@ -130,7 +132,7 @@ export default function PdfManuscriptViewer({
       cancelled = true;
       void task?.destroy().catch(() => undefined);
     };
-  }, [blob]);
+  }, [blob, initialPageRef]);
 
   // Measure scroll viewport so Fit Width and Fit Page never trigger horizontal scrollbar
   useEffect(() => {
@@ -159,11 +161,12 @@ export default function PdfManuscriptViewer({
   }, [page, fitMode, customZoom]);
 
   // Opt-in zoom sync from Compare Mode (never forces page alignment)
+  const syncedFitMode = syncedZoom?.fitMode, syncedCustomZoom = syncedZoom?.customZoom;
   useEffect(() => {
-    if (!syncedZoom) return;
-    setFitMode(syncedZoom.fitMode);
-    setCustomZoom(syncedZoom.customZoom);
-  }, [syncedZoom?.fitMode, syncedZoom?.customZoom]);
+    if (syncedFitMode === undefined || syncedCustomZoom === undefined) return;
+    setFitMode(syncedFitMode);
+    setCustomZoom(syncedCustomZoom);
+  }, [syncedFitMode, syncedCustomZoom]);
 
   const jumpToPage = useCallback((targetPage: number, behavior: ScrollBehavior = "smooth") => {
     if (!pdfDoc) return;
@@ -189,10 +192,12 @@ export default function PdfManuscriptViewer({
   }, [pdfDoc, initialPage, jumpToPage]);
 
   // External locator jump (e.g., "[Xem vị trí liên quan]" in Previous Revision Verification)
+  // The nonce repeats a jump to the same page.
+  const jumpRequestPage = jumpToPageRequest?.page, jumpRequestNonce = jumpToPageRequest?.nonce;
   useEffect(() => {
-    if (!pdfDoc || !jumpToPageRequest) return;
-    jumpToPage(jumpToPageRequest.page, "smooth");
-  }, [pdfDoc, jumpToPageRequest?.page, jumpToPageRequest?.nonce, jumpToPage]);
+    if (!pdfDoc || jumpRequestPage === undefined) return;
+    jumpToPage(jumpRequestPage, "smooth");
+  }, [pdfDoc, jumpRequestPage, jumpRequestNonce, jumpToPage]);
 
   const handleStepZoom = (delta: number) => {
     const base = fitMode === "custom" ? customZoom : activeScale;

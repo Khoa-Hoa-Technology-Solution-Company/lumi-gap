@@ -14,7 +14,6 @@ import { AddToProjectDropdown } from "@/features/projects/components/add-to-proj
 import type { Paper, PaperRef } from "@trend/shared-types";
 
 export interface PaperRelationshipsSectionProps {
-  paper: Paper;
   // D1. References
   references?: (PaperRef | Paper)[];
   totalReferenced?: number;
@@ -51,7 +50,6 @@ export function formatIndexedCitationCoverage(
 }
 
 export function PaperRelationshipsSection({
-  paper,
   references,
   totalReferenced,
   inCorpusReferences,

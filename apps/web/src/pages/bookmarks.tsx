@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useBookmarks, useDeleteBookmark, useUpdateBookmarkNote } from "@/features/bookmarks";
 import { FollowedTopicsPanel } from "@/features/trends/components/followed-topics-panel";
-import { Bookmark, Search, FileText, Sparkles, Pencil, Trash2, FileDown, Quote } from "lucide-react";
+import { Bookmark, Search, FileText, Sparkles, Pencil, Trash2, FileDown } from "lucide-react";
 import { toast } from "sonner";
 
 export function BookmarksPage() {

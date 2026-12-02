@@ -169,7 +169,10 @@ export function PaperMetadataSidebar({
             <FileText className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
             AI Reports
           </span>
-          {reportCount !== undefined && (
+          {/* Hold the badge's place while the count loads, so the card does not jump. */}
+          {isReportCountLoading ? (
+            <span role="status" aria-label="Loading report count" className="h-5 w-8 animate-pulse rounded-full bg-muted" />
+          ) : reportCount !== undefined && (
             <Badge variant="secondary" className="font-semibold text-xs font-mono">
               {formatNumber(reportCount)}
             </Badge>
@@ -270,11 +273,12 @@ function CommunityRatingsCard({
   const reviews = ratingView?.allRatings ?? [];
   const averageRating = ratingView?.ratingSummary?.avg;
 
+  // Reset the form only when the saved stars or comment change, never while the user is typing.
+  const savedDraft = getReviewFormDraft(myRating);
   useEffect(() => {
-    const draft = getReviewFormDraft(myRating);
-    setStars(draft.stars);
-    setComment(draft.comment);
-  }, [myRating?.stars, myRating?.comment]);
+    setStars(savedDraft.stars);
+    setComment(savedDraft.comment);
+  }, [savedDraft.stars, savedDraft.comment]);
 
   const handleSubmittingReview = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,5 +1,5 @@
 import React from "react";
-import { BookOpen, X, FileText, Calendar, ArrowRight } from "lucide-react";
+import { BookOpen, X, ArrowRight } from "lucide-react";
 import type { RisingKeyword, TrendFacetBucket, TrendingTopic } from "@trend/shared-types";
 import { TrendVerdictBadge } from "./trend-verdict-badge";
 import { formatNumber } from "@/utils";

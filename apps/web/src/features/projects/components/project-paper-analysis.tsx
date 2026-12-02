@@ -8,7 +8,6 @@ import {
   Check,
   CheckCircle2,
   Compass,
-  Copy,
   Database,
   FileCode2,
   FileText,
