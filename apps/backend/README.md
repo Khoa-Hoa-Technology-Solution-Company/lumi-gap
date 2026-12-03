@@ -96,7 +96,12 @@ R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
 R2_ACCESS_KEY_ID=...
 R2_SECRET_ACCESS_KEY=...
 R2_BUCKET=...
+R2_PUBLIC_URL=https://assets.lumigap.io.vn
 R2_SIGNED_URL_TTL_SECONDS=300
 ```
 
 The backend keeps the paper `pdfPath` as a storage URI. Local uploads stay as `/uploads/<file>.pdf`; R2 uploads become `r2://<bucket>/papers/<object>.pdf`. Download endpoints keep the same API contract: local files are served by the backend, while R2 files return a short-lived signed URL after auth and credit checks pass.
+
+`R2_PUBLIC_URL` is the public base URL returned by general file uploads. The S3 client uses `R2_ENDPOINT` and `R2_BUCKET` for object operations and signed URLs.
+
+For existing public R2 links, run [`scripts/migrate-r2-public-urls.sql`](scripts/migrate-r2-public-urls.sql) against the target PostgreSQL database with `psql -v ON_ERROR_STOP=1 -f apps/backend/scripts/migrate-r2-public-urls.sql` from the repository root. Select the target database through your usual `psql` connection settings. The script reports the updated row count for each table and can be rerun safely.
