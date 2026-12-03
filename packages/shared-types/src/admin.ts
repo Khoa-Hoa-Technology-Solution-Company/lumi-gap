@@ -613,3 +613,34 @@ export interface PlatformApiKeyRefreshResult {
   failed: number;
   settings: PlatformApiKeySettings;
 }
+
+/** Early-warning signal computed by deterministic rules over live platform metrics (no LLM involved). */
+export type AdminOpsSeverity = "critical" | "warning" | "info";
+export interface AdminOpsAlert {
+  /** Stable rule id, e.g. "workers.unhealthy". */
+  id: string;
+  severity: AdminOpsSeverity;
+  title: string;
+  detail: string;
+  /** Current value of the measured signal, when there is one. */
+  value?: number | null;
+  /** Admin page that shows the underlying queue or data. */
+  link?: string;
+}
+export interface AdminOpsWindow {
+  /** Counts for the last 24 hours and the 24 hours before, to spot spikes. */
+  last24h: number;
+  previous24h: number;
+}
+export interface AdminOpsAlerts {
+  generatedAt: ISODateString;
+  overall: "ok" | "warning" | "critical";
+  alerts: AdminOpsAlert[];
+  signals: {
+    failedAiWork: AdminOpsWindow;
+    signups: AdminOpsWindow;
+    activeUsers: AdminOpsWindow;
+    contentReports: AdminOpsWindow;
+    failedAgentActions: AdminOpsWindow;
+  };
+}

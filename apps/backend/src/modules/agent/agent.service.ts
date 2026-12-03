@@ -11,10 +11,10 @@ import { resolveAiUser } from "../user-ai/user-ai.service.js";
 import { withAgentAi } from "./agent-ai.runtime.js";
 import { enqueueMemoryExtraction, recallMemories, redactSensitive, saveMemory, toAgentMemory } from "./agent.memory.js";
 import { buildAgentPrompt, buildAgentSystemPrompt, toPersona } from "./agent.prompt.js";
-import { AGENT_TOOLS, executeAgentTool, runConfirmedAction, type AgentToolContext } from "./agent.tools.js";
+import { agentToolsFor, executeAgentTool, isAgentAdmin, runConfirmedAction, type AgentToolContext } from "./agent.tools.js";
 import type { AgentSendMessageInput, AgentUpdateSettingsInput } from "./agent.schema.js";
 
-const PROMPT_VERSION = "agent-chat-v3";
+const PROMPT_VERSION = "agent-chat-v4";
 /** Messages of the conversation given to the model as history. */
 const HISTORY_MESSAGES = 14;
 /** Memory extraction runs every this many user messages in a conversation. */
@@ -154,7 +154,8 @@ export const agentService = {
     const memories = settings.memoryEnabled ? await recallMemories(userId, text) : [];
 
     const ctx: AgentToolContext = { userId, role, conversationId, memoryEnabled: settings.memoryEnabled, collected: { toolsUsed: [], actionIds: [], navigation: [], papers: [], topics: [] } };
-    const system = buildAgentSystemPrompt(toPersona(settings.persona));
+    const admin = isAgentAdmin(role);
+    const system = buildAgentSystemPrompt(toPersona(settings.persona), { admin });
     const prompt = buildAgentPrompt({
       userName: user?.fullName ?? null, role, currentPath: input.currentPath, now: new Date(),
       customInstructions: settings.customInstructions, rules: rules.map((rule) => rule.content), memories,
@@ -170,7 +171,7 @@ export const agentService = {
         // One answer per user message: a retry of the same message reuses it instead of re-running tools.
         keyParts: { userId, conversationId, messageId: userMessage!.id },
         shouldCache: () => ctx.collected.actionIds.length === 0,
-        generate: (model) => generateWithTools(prompt, AGENT_TOOLS, (call) => executeAgentTool(call, ctx), { model, system, temperature: 0.4, maxOutputTokens: 2048, maxTurns: 6 }),
+        generate: (model) => generateWithTools(prompt, agentToolsFor(role), (call) => executeAgentTool(call, ctx), { model, system, temperature: 0.4, maxOutputTokens: admin ? 3072 : 2048, maxTurns: 6 }),
       }));
       content = content.trim() || "I could not produce an answer this time. Please rephrase or try again.";
     } catch (error) {

@@ -5,6 +5,7 @@ import type {
   AdminAuditLogsQuery,
   AdminAuditLogsResponse,
   AdminInstitutionSettingItem,
+  AdminOpsAlerts,
   AdminPlatformSettings,
   AdminStats,
   AdminWorkersFleetResponse,
@@ -177,6 +178,10 @@ export const adminApi = {
   async getStats(): Promise<AdminStats> {
     const res = await api.get(API_ROUTES.admin.stats);
     return res.data.data as AdminStats;
+  },
+  async getOpsAlerts(lang: "en" | "vi", refresh = false): Promise<AdminOpsAlerts> {
+    const res = await api.get(API_ROUTES.admin.opsAlerts, { params: { lang, ...(refresh ? { refresh: "true" } : {}) } });
+    return res.data.data as AdminOpsAlerts;
   },
   async getAuditLogs(params?: AdminAuditLogsQuery): Promise<AdminAuditLogsResponse> {
     const res = await api.get(API_ROUTES.admin.auditLogs, { params });

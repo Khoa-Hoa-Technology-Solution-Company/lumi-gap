@@ -3,21 +3,55 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowUpRight, Bot, Brain, Check, FileText, Loader2 } from "lucide-react";
+import {
+  Activity, ArrowUpRight, Bookmark, BookmarkMinus, Brain, Check, CheckCheck, Copy, FileText, FolderPen, FolderPlus,
+  Loader2, MessageSquareReply, MessagesSquare, Radar, Sparkles, UserPlus, Wrench, X, type LucideIcon,
+} from "lucide-react";
 import type { AgentAction, AgentMessage } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n";
 import { agentApi, agentErrorMessage, agentKeys } from "../api/agent.api";
 
-/** Starter questions shown before the first message. */
+/** Starter questions shown before the first message (English i18n keys). */
 export const AGENT_SUGGESTIONS = [
   "What is trending in large language models?",
   "Find recent papers on federated learning",
-  "Summarize my Library",
   "Create a project on Vietnamese RAG and add 3 relevant papers",
-  "How do I find research gaps?",
+  "Summarize my Library",
 ];
+
+/** Short, human labels for the tools the agent used (English i18n keys). */
+const TOOL_LABELS: Record<string, string> = {
+  search_papers: "Searched papers", get_trends: "Checked trends", count_papers: "Counted papers", get_paper: "Read a paper",
+  list_my_bookmarks: "Read your Library", list_my_projects: "Read your projects", list_my_reports: "Read your reports",
+  list_my_notifications: "Read notifications", open_page: "Prepared a link", remember: "Saved to memory",
+  search_communities: "Searched communities", list_forum_categories: "Read forum categories", search_forum_posts: "Searched the forum",
+  admin_platform_overview: "Platform overview", admin_early_warnings: "Early warnings", admin_recent_failures: "Recent failures",
+  admin_activity_trend: "Activity trend",
+};
+
+const ACTION_ICONS: Record<string, LucideIcon> = {
+  add_bookmark: Bookmark, remove_bookmark: BookmarkMinus, mark_all_notifications_read: CheckCheck, create_report: FileText,
+  add_paper_to_project: FolderPlus, create_project: FolderPlus, update_project: FolderPen, analyze_research_gaps: Radar,
+  join_community: UserPlus, create_forum_post: MessagesSquare, comment_on_forum_post: MessageSquareReply,
+};
+
+const STATUS_STYLE: Record<AgentAction["status"], { label: string; badge: string; card: string }> = {
+  PENDING: { label: "Waiting for your confirmation", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200", card: "border-primary/30 bg-primary/[0.03]" },
+  CONFIRMED: { label: "Done", badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200", card: "border-emerald-200 dark:border-emerald-900" },
+  REJECTED: { label: "Cancelled", badge: "bg-muted text-muted-foreground", card: "border-border opacity-80" },
+  FAILED: { label: "Failed", badge: "bg-destructive/10 text-destructive", card: "border-destructive/30" },
+  EXPIRED: { label: "Expired", badge: "bg-muted text-muted-foreground", card: "border-border opacity-80" },
+};
+
+export function AgentAvatar({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-500 to-violet-500 text-white shadow-sm shadow-indigo-500/30 ring-1 ring-white/20", className)} aria-hidden="true">
+      <Sparkles className="h-4 w-4" />
+    </span>
+  );
+}
 
 function ActionCard({ action, conversationId }: { action: AgentAction; conversationId: string }) {
   const { t } = useI18n();
@@ -30,61 +64,119 @@ function ActionCard({ action, conversationId }: { action: AgentAction; conversat
     onError: (err) => setError(agentErrorMessage(err)),
   });
   const pending = action.status === "PENDING";
-  const tone = action.status === "CONFIRMED" ? "border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40"
-    : action.status === "FAILED" ? "border-destructive/40 bg-destructive/5"
-    : pending ? "border-blue-300 bg-blue-50/70 dark:border-blue-900 dark:bg-blue-950/40" : "border-border bg-muted/40";
-  const statusLabel: Record<AgentAction["status"], string> = { PENDING: "Waiting for your confirmation", CONFIRMED: "Done", REJECTED: "Cancelled", FAILED: "Failed", EXPIRED: "Expired" };
+  const style = STATUS_STYLE[action.status];
+  const Icon = ACTION_ICONS[action.toolName] ?? Wrench;
   return (
-    <div className={cn("mt-2 rounded-xl border p-3 text-sm", tone)}>
-      <p className="font-medium text-foreground">{action.summary}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{t(statusLabel[action.status])}{action.resultMessage ? ` · ${action.resultMessage}` : ""}</p>
-      {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
-      <div className="mt-2 flex flex-wrap gap-2">
-        {pending && <>
-          <Button size="sm" className="h-8" disabled={resolve.isPending} onClick={() => resolve.mutate("confirm")}>
-            {resolve.isPending && resolve.variables === "confirm" ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}{t("Confirm")}
-          </Button>
-          <Button size="sm" variant="ghost" className="h-8" disabled={resolve.isPending} onClick={() => resolve.mutate("reject")}>{t("Cancel")}</Button>
-        </>}
-        {action.status === "CONFIRMED" && action.resultPath && <Button size="sm" variant="outline" className="h-8" onClick={() => navigate(action.resultPath!)}>{t("Open")}<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button>}
+    <div className={cn("mt-3 overflow-hidden rounded-2xl border bg-card shadow-sm", style.card)}>
+      <div className="flex items-start gap-3 p-3.5">
+        <span className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", pending ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
+          <Icon className="h-4.5 w-4.5 h-[18px] w-[18px]" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium leading-snug text-foreground" data-no-i18n>{action.summary}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className={cn("rounded-full px-2 py-0.5 font-medium", style.badge)}>{t(style.label)}</span>
+            {action.resultMessage && <span className="text-muted-foreground" data-no-i18n>{action.resultMessage}</span>}
+          </div>
+          {error && <p role="alert" className="mt-1.5 text-xs text-destructive">{error}</p>}
+        </div>
       </div>
+      {(pending || (action.status === "CONFIRMED" && action.resultPath)) && (
+        <div className="flex flex-wrap justify-end gap-2 border-t bg-muted/30 px-3.5 py-2.5">
+          {pending && <>
+            <Button size="sm" variant="ghost" className="h-8 rounded-lg" disabled={resolve.isPending} onClick={() => resolve.mutate("reject")}>
+              <X className="mr-1 h-3.5 w-3.5" />{t("Cancel")}
+            </Button>
+            <Button size="sm" className="h-8 rounded-lg px-4" disabled={resolve.isPending} onClick={() => resolve.mutate("confirm")}>
+              {resolve.isPending && resolve.variables === "confirm" ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}{t("Confirm")}
+            </Button>
+          </>}
+          {action.status === "CONFIRMED" && action.resultPath && (
+            <Button size="sm" variant="outline" className="h-8 rounded-lg" onClick={() => navigate(action.resultPath!)}>{t("Open")}<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
+function CopyButton({ text }: { text: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  return (
+    <button type="button" aria-label={t("Copy answer")} title={t("Copy answer")}
+      onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }); }}
+      className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground transition hover:bg-muted hover:text-foreground">
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+      <span>{t(copied ? "Copied" : "Copy")}</span>
+    </button>
+  );
+}
+
+const PROSE = cn(
+  "break-words text-[0.9rem] leading-relaxed text-foreground",
+  "[&_p+p]:mt-2.5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5",
+  "[&_h1]:mb-1.5 [&_h1]:mt-3 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mb-1.5 [&_h2]:mt-3 [&_h2]:text-[0.95rem] [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2.5 [&_h3]:font-semibold",
+  "[&_strong]:font-semibold [&_a]:font-medium [&_a]:text-primary [&_a]:underline-offset-2 hover:[&_a]:underline",
+  "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.8rem] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3",
+  "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[0.82rem] [&_th]:border-b [&_th]:bg-muted/60 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:px-2.5 [&_td]:py-1.5",
+  "[&_blockquote]:border-l-2 [&_blockquote]:border-primary/40 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_hr]:my-3",
+);
+
 export function MessageBubble({ message, onNavigate }: { message: AgentMessage; onNavigate: () => void }) {
   const { t } = useI18n();
   if (message.role === "user") {
-    return <div className="flex justify-end"><div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-blue-600 px-3.5 py-2 text-sm text-white" data-no-i18n>{message.content}</div></div>;
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9rem] leading-relaxed text-primary-foreground shadow-sm" data-no-i18n>{message.content}</div>
+      </div>
+    );
   }
   const metadata = message.metadata;
+  const tools = (metadata?.toolsUsed ?? []).filter((name) => TOOL_LABELS[name]);
   return (
-    <div className="flex gap-2.5">
-      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-500 text-white"><Bot className="h-4 w-4" /></span>
-      <div className="min-w-0 max-w-[88%] flex-1">
-        <div className="project-ai-prose break-words rounded-2xl rounded-tl-md bg-muted/70 px-3.5 py-2 text-sm leading-relaxed [&_a]:text-blue-600 [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-2 [&_ul]:list-disc [&_ul]:pl-5" data-no-i18n>
-          <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => href?.startsWith("/") ? <Link to={href} onClick={onNavigate}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}>{message.content}</Markdown>
+    <div className="group flex gap-3">
+      <AgentAvatar className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+        {!!tools.length && (
+          <div className="mb-1.5 flex flex-wrap items-center gap-1">
+            <Activity className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+            {tools.map((name) => <span key={name} className="rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] text-muted-foreground">{t(TOOL_LABELS[name]!)}</span>)}
+          </div>
+        )}
+        <div className={PROSE} data-no-i18n>
+          <Markdown remarkPlugins={[remarkGfm]} components={{
+            a: ({ href, children }) => href?.startsWith("/") ? <Link to={href} onClick={onNavigate}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,
+            table: ({ children }) => <div className="overflow-x-auto"><table>{children}</table></div>,
+          }}>{message.content}</Markdown>
         </div>
         {!!metadata?.papers?.length && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-3 overflow-hidden rounded-xl border bg-card">
             {metadata.papers.slice(0, 6).map((paper) => (
-              <Link key={paper.id} to={`/papers/${paper.id}`} onClick={onNavigate} className="inline-flex max-w-full items-center gap-1 rounded-full border bg-background px-2.5 py-1 text-xs hover:border-blue-400 hover:text-blue-700" title={paper.title} data-no-i18n>
-                <FileText className="h-3 w-3 shrink-0" /><span className="truncate">{paper.title}</span>{paper.year ? <span className="shrink-0 text-muted-foreground">· {paper.year}</span> : null}
+              <Link key={paper.id} to={`/papers/${paper.id}`} onClick={onNavigate} title={paper.title}
+                className="flex items-center gap-2.5 border-b px-3 py-2 text-xs transition last:border-b-0 hover:bg-muted/50" data-no-i18n>
+                <FileText className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate font-medium text-foreground">{paper.title}</span>
+                {paper.year ? <span className="shrink-0 tabular-nums text-muted-foreground">{paper.year}</span> : null}
+                <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
               </Link>
             ))}
           </div>
         )}
         {!!metadata?.navigation?.length && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {metadata.navigation.map((link) => (
-              <Link key={link.path} to={link.path} onClick={onNavigate} className="inline-flex items-center gap-1 rounded-lg bg-blue-600/10 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-600/20 dark:text-blue-300" data-no-i18n>
+              <Link key={link.path} to={link.path} onClick={onNavigate} className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/5 px-3 py-1 text-xs font-medium text-primary transition hover:bg-primary/10" data-no-i18n>
                 {link.label}<ArrowUpRight className="h-3 w-3" />
               </Link>
             ))}
           </div>
         )}
         {message.actions.map((action) => <ActionCard key={action.id} action={action} conversationId={message.conversationId} />)}
-        {!!metadata?.memoriesUsed && <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground"><Brain className="h-3 w-3" />{t("Personalized with your memory")}</p>}
+        <div className="mt-1 flex items-center gap-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+          <CopyButton text={message.content} />
+          {!!metadata?.memoriesUsed && <span className="flex items-center gap-1 text-[11px] text-muted-foreground"><Brain className="h-3 w-3" />{t("Personalized with your memory")}</span>}
+        </div>
       </div>
     </div>
   );

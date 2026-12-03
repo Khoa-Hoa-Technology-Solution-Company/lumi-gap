@@ -13,7 +13,7 @@ per-user rules and an embedded long-term memory.
 | Shared types | `packages/shared-types/src/agent.ts` |
 | Web launcher | `apps/web/src/features/agent/components/agent-launcher.tsx` (mounted in `MainLayout`) |
 | Home chat box | `apps/web/src/features/agent/components/home-agent-chat.tsx`: default entry of the signed-in Home hero ("Search papers" is the second tab). The floating button is hidden on Home; "Open in side panel" hands the thread to it |
-| Shared chat logic | `features/agent/hooks/use-agent-chat.ts`, `components/agent-message.tsx` |
+| Shared chat logic | `features/agent/hooks/use-agent-chat.ts`, `components/agent-conversation.tsx` (thread, composer, welcome), `components/agent-message.tsx` |
 | User settings | Settings → Assistant (`/settings/assistant`) |
 | Admin key | Admin → Settings → "LumiGap Agent AI connection" |
 
@@ -49,6 +49,26 @@ for communities and forum posts. Services keep their own ownership checks (proje
 To add a tool: declare it in `agent.tools.ts` (`READ_TOOLS` or `WRITE_TOOLS` + a Zod schema in `WRITE_ARGS` and a
 case in `runConfirmedAction` that repeats the route's guard), call existing services only, never accept a user id
 from the model, and add the name to the write-tool line of the system prompt.
+
+## Admin operations (dashboard AI)
+
+The admin dashboard (`/admin`, `pages/admin/index.tsx`) is an operations center with two AI parts
+(`features/admin/components/admin-ai-ops.tsx`):
+
+- **Early warnings**: `GET /api/v1/admin/ops/alerts?lang=en|vi[&refresh=true]` (admin only,
+  `modules/admin-ops/`). `adminOpsService` combines `adminService.stats()` with 24-hour signals compared with the
+  previous 24 hours (failed AI work, sign-ups, active users, content reports, failed agent actions) and evaluates
+  fixed rules (`evaluateAlerts`): unhealthy database/Redis/workers/AI providers, AI failure spikes, failed queue jobs,
+  stale AI jobs, a failed latest sync, moderation spikes and backlogs, sign-up spikes, review backlogs, low embedding
+  coverage and missing telemetry. Each alert has a severity, a localized title/detail and a link to the admin page that
+  fixes it. The snapshot is cached for 30 s; `refresh=true` bypasses it. No LLM is involved, so it works without an AI
+  key. The web polls it every 60 s.
+- **Operations assistant**: the same LumiGap Agent, with its own thread (`lumigap.agent.adminConversation`). For a user
+  whose role is `admin`, `agentToolsFor(role)` adds read-only tools (`admin_platform_overview`, `admin_early_warnings`,
+  `admin_recent_failures`, `admin_activity_trend`) and the system prompt adds `ADMIN_INSTRUCTIONS` (report structure,
+  alert explanations). `runReadTool` re-checks the role, so a non-admin can never run them even if the model asks.
+  Errors returned by `admin_recent_failures` are redacted. Each alert has an "Ask AI what to do" button that sends it to
+  the assistant.
 
 ## Personas
 

@@ -21,6 +21,7 @@ import { forumService } from "../forum/forum.service.js";
 import { AnalyzeGapSchema } from "../gaps/dto/gaps.schema.js";
 import { gapsService } from "../gaps/gaps.service.js";
 import { createProjectSchema, updateProjectSchema } from "../projects/project.controller.js";
+import { adminOpsService } from "../admin-ops/admin-ops.service.js";
 import { saveMemory } from "./agent.memory.js";
 
 /** How long a proposed action can still be confirmed. */
@@ -160,7 +161,22 @@ const WRITE_TOOLS: Tool[] = [
   },
 ];
 
+/** Read-only operations tools, offered only to platform admins (role "admin", derived from systemRole ADMIN). */
+const ADMIN_TOOLS: Tool[] = [
+  { name: "admin_platform_overview", description: "ADMIN ONLY. Live platform snapshot: users, 24h activity vs previous 24h, projects, AI operations, corpus coverage, queues needing attention and dependency health (DB, Redis, workers, AI and embedding providers).", parameters: { type: "object", properties: {} } },
+  { name: "admin_early_warnings", description: "ADMIN ONLY. Current early-warning alerts from deterministic rules (critical / warning / info) with the measured value and the admin page to open.", parameters: { type: "object", properties: {} } },
+  { name: "admin_recent_failures", description: "ADMIN ONLY. Most recent failed AI runs, reports and gap analyses with redacted error messages, to diagnose causes.", parameters: { type: "object", properties: { limit: { type: "number", description: "1-30, default 15" } } } },
+  { name: "admin_activity_trend", description: "ADMIN ONLY. Daily sign-ups, active users, AI runs, AI failures and content reports for the last N days (default 7, max 30).", parameters: { type: "object", properties: { days: { type: "number" } } } },
+];
+const ADMIN_TOOL_NAMES = new Set(ADMIN_TOOLS.map((tool) => tool.name));
+
 export const AGENT_TOOLS: readonly Tool[] = [...READ_TOOLS, ...WRITE_TOOLS];
+const ADMIN_AGENT_TOOLS: readonly Tool[] = [...AGENT_TOOLS, ...ADMIN_TOOLS];
+export const isAgentAdmin = (role: string) => role === "admin";
+/** The tools offered to the model for this caller: admins also get the operations tools. */
+export function agentToolsFor(role: string): readonly Tool[] {
+  return isAgentAdmin(role) ? ADMIN_AGENT_TOOLS : AGENT_TOOLS;
+}
 export const WRITE_TOOL_NAMES = new Set(WRITE_TOOLS.map((tool) => tool.name));
 
 const id = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Invalid id");
@@ -233,7 +249,16 @@ function navigationFor(args: Record<string, unknown>): AgentNavigationLink | { e
 }
 
 async function runReadTool(name: string, args: Record<string, unknown>, ctx: AgentToolContext): Promise<unknown> {
+  // Checked again here: a model could name an admin tool it was never offered.
+  if (ADMIN_TOOL_NAMES.has(name) && !isAgentAdmin(ctx.role)) return { error: "This tool is only available to platform administrators." };
   switch (name) {
+    case "admin_platform_overview": return adminOpsService.overview();
+    case "admin_early_warnings": {
+      const result = await adminOpsService.alerts("en");
+      return { overall: result.overall, alerts: result.alerts, signals: result.signals };
+    }
+    case "admin_recent_failures": return { failures: await adminOpsService.recentFailures(num(args.limit) ?? 15) };
+    case "admin_activity_trend": return { days: await adminOpsService.activityTrend(num(args.days) ?? 7) };
     case "search_papers": {
       if (str(args.query)) ctx.collected.topics.push(str(args.query)!);
       const result = await executeMcpTool({ name, args: { query: str(args.query) ?? "", yearFrom: num(args.yearFrom), yearTo: num(args.yearTo), limit: Math.min(10, Math.max(1, num(args.limit) ?? 6)) } }, { userId: ctx.userId }) as { papers?: Array<{ id: string; title: string; publicationYear?: unknown; abstractText?: unknown }> };
