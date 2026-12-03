@@ -59,6 +59,7 @@ import { redesignLibraryStrings } from "./redesign-library";
 import { qualityEvaluationEn } from "./quality-evaluation";
 import { adminCatalogEn } from "./admin-catalog";
 import { adminApiKeysEn } from "./admin-api-keys";
+import { agentEn } from "./agent";
 import { personalizationStrings } from "./personalization";
 import { loadingUxEn } from "./loading-ux";
 import { settingsRedesignEn } from "./settings-redesign";
@@ -81,6 +82,7 @@ export const en = {
   ...personalizationStrings,
   ...adminCatalogEn,
   ...adminApiKeysEn,
+  ...agentEn,
   ...qualityEvaluationEn,
   ...researchTasksEn,
   ...livingPlanEn,

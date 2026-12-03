@@ -5,6 +5,7 @@ import {
   FileText,
   KeyRound,
   Menu,
+  Sparkles,
   ReceiptText,
   ShieldCheck,
   SlidersHorizontal,
@@ -27,6 +28,7 @@ export type SettingsNavKey =
   | "my-papers"
   | "submit-paper"
   | "ai"
+  | "assistant"
   | "credits";
 
 export interface SettingsNavItem {
@@ -65,6 +67,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     id: "services",
     titleKey: "settings.group.services",
     items: [
+      { key: "assistant", to: "/settings/assistant", labelKey: "settings.nav.assistant", icon: Sparkles },
       { key: "ai", to: "/settings/ai", labelKey: "settings.nav.ai", icon: KeyRound },
       { key: "credits", to: "/settings/credits", labelKey: "settings.nav.credits", icon: ReceiptText },
     ],

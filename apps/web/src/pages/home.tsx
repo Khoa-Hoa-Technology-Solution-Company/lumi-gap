@@ -1,10 +1,12 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Search, Sparkles } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HomeHeroStage } from "@/features/home/components/home-hero-stage";
 import { ResearchComposer } from "@/features/home/components/research-composer";
 import { HomeDiscovery } from "@/features/home/components/home-discovery";
+import { HomeAgentChat } from "@/features/agent/components/home-agent-chat";
+import { cn } from "@/utils/cn";
 import { hasHomeSearch, LITERATURE_PATH } from "@/features/home/utils/home-search";
 import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
@@ -21,10 +23,17 @@ export function HomePage() {
   return authenticated ? <ResearchHome /> : <Suspense fallback={<HomeSkeleton />}><GuestHomePage /></Suspense>;
 }
 
-// Search remains usable independently of the lower section's library data.
+const HOME_ENTRY_MODES = [
+  { value: "agent", label: "Ask LumiGap Agent", icon: Sparkles },
+  { value: "search", label: "Search papers", icon: Search },
+] as const;
+type HomeEntryMode = (typeof HOME_ENTRY_MODES)[number]["value"];
+
+// The agent chat (default) and paper search stay usable independently of the lower section's library data.
 export function ResearchEntry() {
   const { t } = useI18n();
   const name = useAuthStore((state) => state.user?.fullName);
+  const [mode, setMode] = useState<HomeEntryMode>("agent");
 
   return (
     <div className="research-home mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8" data-no-i18n>
@@ -39,7 +48,15 @@ export function ResearchEntry() {
         title={t("What are you researching today?")}
         lede={t("Pick up a thought. Follow the evidence. See where it leads.")}
       >
-        <ResearchComposer canRerank />
+        <div role="tablist" aria-label={t("Home entry mode")} className="mb-3 flex justify-center gap-1">
+          {HOME_ENTRY_MODES.map(({ value, label, icon: Icon }) => (
+            <button key={value} type="button" role="tab" aria-selected={mode === value} onClick={() => setMode(value)}
+              className={cn("inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition", mode === value ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground-2 hover:bg-card hover:text-foreground")}>
+              <Icon className="size-4" aria-hidden="true" />{t(label)}
+            </button>
+          ))}
+        </div>
+        {mode === "agent" ? <HomeAgentChat /> : <ResearchComposer canRerank />}
       </HomeHeroStage>
       <HomeDiscovery authenticated />
     </div>

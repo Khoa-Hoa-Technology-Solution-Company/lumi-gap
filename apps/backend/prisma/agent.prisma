@@ -1,0 +1,124 @@
+/**
+ * LumiGap Agent: the in-app AI assistant. Foreign keys to users (ON DELETE CASCADE) are declared in the SQL migration
+ * (20261203120000_ai_agent), not here, so the User model needs no back-relations.
+ */
+
+/**
+ * Admin-chosen AI connection used only by the agent (same protocols as PlatformAiConnection, one model). At most one is
+ * active (partial unique index in SQL). Without an active one the agent uses the platform AI connection / env defaults.
+ * The agent never uses a user's personal AI connection, so conversations and memories only reach admin-managed keys.
+ */
+model AgentAiConnection {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(100)
+  provider     String   @db.VarChar(24)
+  baseUrl      String   @map("base_url")
+  encryptedKey String?  @map("encrypted_key")
+  model        String
+  isActive     Boolean  @default(false) @map("is_active")
+  createdById  String?  @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("agent_ai_connections")
+}
+
+/** Per-user agent preferences: memory switch, free-text instructions and usage habits (tool and topic counters). */
+model AgentSettings {
+  userId             String   @id @map("user_id") @db.Uuid
+  memoryEnabled      Boolean  @default(true) @map("memory_enabled")
+  customInstructions String?  @map("custom_instructions")
+  /** assistant | peer | expert, see agent.prompt.ts. */
+  persona            String   @default("assistant") @db.VarChar(20)
+  habits             Json     @default("{}")
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("agent_settings")
+}
+
+/** Rules the user gives the agent ("always answer in Vietnamese", "cite at most 5 papers"). */
+model AgentRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  content   String   @db.VarChar(500)
+  isEnabled Boolean  @default(true) @map("is_enabled")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("agent_rules")
+}
+
+model AgentConversation {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  title         String         @db.VarChar(200)
+  lastMessageAt DateTime       @default(now()) @map("last_message_at") @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  messages      AgentMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@map("agent_conversations")
+}
+
+model AgentMessage {
+  id             String            @id @default(uuid()) @db.Uuid
+  conversationId String            @map("conversation_id") @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  /// user | assistant
+  role           String            @db.VarChar(16)
+  content        String
+  clientKey      String?           @map("client_key") @db.Uuid
+  /// Tools used, proposed actions, navigation links (AgentMessageMetadata in shared-types).
+  metadata       Json?
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  conversation   AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, role, clientKey])
+  @@index([conversationId, createdAt])
+  @@map("agent_messages")
+}
+
+/**
+ * Long-term memory about one user (facts, preferences, habits, goals), embedded with the platform embedding model so
+ * the agent recalls only what is relevant to the current message. Only the owner's rows are ever queried.
+ */
+model AgentMemory {
+  id          String                       @id @default(uuid()) @db.Uuid
+  userId      String                       @map("user_id") @db.Uuid
+  /// fact | preference | habit | goal
+  kind        String                       @db.VarChar(16)
+  content     String                       @db.VarChar(500)
+  contentHash String                       @map("content_hash") @db.VarChar(64)
+  /// auto (extracted from conversations) | explicit (the user asked the agent to remember)
+  source      String                       @db.VarChar(16)
+  importance  Int                          @default(3) @db.SmallInt
+  embedding   Unsupported("vector(768)")?
+  lastUsedAt  DateTime?                    @map("last_used_at") @db.Timestamptz(6)
+  createdAt   DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, contentHash])
+  @@index([userId, importance])
+  @@map("agent_memories")
+}
+
+/** A change the agent proposed (bookmark, report, ...). It runs only after the user confirms it in the UI. */
+model AgentAction {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  toolName       String    @map("tool_name") @db.VarChar(64)
+  args           Json
+  summary        String    @db.VarChar(500)
+  /// PENDING | CONFIRMED | REJECTED | FAILED | EXPIRED
+  status         String    @default("PENDING") @db.VarChar(16)
+  result         Json?
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(6)
+
+  @@index([userId, status])
+  @@index([conversationId])
+  @@map("agent_actions")
+}

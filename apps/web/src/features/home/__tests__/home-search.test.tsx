@@ -38,9 +38,12 @@ async function settle(predicate: () => boolean) {
 }
 async function render(route = "/home?q=Medicine", resultsExpected = true) {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[route]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/home" element={<HomePage />} /><Route path="/literature" element={<LiteraturePage />} /></Routes><Location /></MemoryRouter></QueryClientProvider>));
-  await settle(() => Boolean(container.querySelector(resultsExpected ? "#home-search-results" : 'form[role="search"]')));
+  await settle(() => Boolean(container.querySelector(resultsExpected ? "#home-search-results" : 'form[role="search"], [role="tab"]')));
 }
 async function submit(query: string) {
+  // Signed-in Home opens on the agent chat; paper search is the second tab.
+  const searchTab = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((tab) => tab.textContent === "Search papers");
+  if (searchTab && !container.querySelector('input[type="search"]')) await act(async () => searchTab.click());
   await act(async () => {
     const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);

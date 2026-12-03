@@ -201,7 +201,27 @@ export const API_ROUTES = {
     dashboard: "/analytics/search",
     me: "/analytics/search/me",
   },
+  agent: {
+    conversations: "/agent/conversations",
+    conversation: (id: string) => `/agent/conversations/${id}`,
+    messages: "/agent/messages",
+    confirmAction: (id: string) => `/agent/actions/${id}/confirm`,
+    rejectAction: (id: string) => `/agent/actions/${id}/reject`,
+    settings: "/agent/settings",
+    habits: "/agent/settings/habits",
+    rules: "/agent/rules",
+    rule: (id: string) => `/agent/rules/${id}`,
+    memories: "/agent/memories",
+    memory: (id: string) => `/agent/memories/${id}`,
+  },
   admin: {
+    agentConnections: {
+      root: "/admin/agent-connections",
+      models: "/admin/agent-connections/models",
+      connections: "/admin/agent-connections/connections",
+      connection: (id: string) => `/admin/agent-connections/connections/${id}`,
+      active: "/admin/agent-connections/active",
+    },
     aiConnections: {
       root: "/admin/ai-connections",
       models: "/admin/ai-connections/models",
