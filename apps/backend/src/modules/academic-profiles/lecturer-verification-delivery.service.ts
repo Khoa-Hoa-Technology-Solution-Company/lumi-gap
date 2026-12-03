@@ -4,6 +4,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../infrastructure/logger.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText, renderMessage, type NotificationMessageKey } from "../notifications/notification-messages.js";
 import { authMailService, buildBrandedMail, webOrigin } from "../auth/auth-mail.service.js";
 import { emailUrls } from "../../infrastructure/mail/email-url.js";
 import { classifySmtpFailure } from "../../infrastructure/mail/transactional-mail.js";
@@ -31,55 +32,32 @@ function mailContext(request: { metadata: Prisma.JsonValue; rejectionReason: str
     applicantMessage: publicText(request.rejectionReason ?? metadata.applicantMessage, 1000), revision: request.revision,
   };
 }
-const labels: Record<LecturerDeliveryEvent, [string, string]> = {
-  LECTURER_VERIFICATION_SUBMITTED: ["Lecturer verification received", "Đã tiếp nhận yêu cầu xác minh giảng viên"],
-  LECTURER_VERIFICATION_SUPPLEMENTED: ["Supplementary evidence received", "Đã tiếp nhận minh chứng bổ sung"],
-  LECTURER_VERIFICATION_APPROVED: ["Lecturer position verified", "Đã xác minh vị trí giảng viên"],
-  LECTURER_VERIFICATION_REJECTED: ["Lecturer verification not approved", "Yêu cầu xác minh giảng viên chưa được chấp nhận"],
-  LECTURER_VERIFICATION_MORE_INFO_REQUIRED: ["More information required", "Cần bổ sung thông tin xác minh"],
-  LECTURER_VERIFICATION_REVOKED: ["Lecturer verification revoked", "Xác minh vị trí giảng viên đã bị thu hồi"],
-};
-const messages: Record<LecturerDeliveryEvent, [string, string]> = {
-  LECTURER_VERIFICATION_SUBMITTED: [
-    "Your request and evidence have been received and are awaiting administrator review. You can leave this page; LumiGap will notify you when there is a result or more information is needed.",
-    "Yêu cầu và minh chứng của bạn đã được tiếp nhận và đang chờ quản trị viên xét duyệt. Bạn có thể rời trang này; LumiGap sẽ thông báo khi có kết quả hoặc cần bổ sung thông tin.",
-  ],
-  LECTURER_VERIFICATION_SUPPLEMENTED: [
-    "Your supplementary evidence has been received. The updated request is awaiting another review; previous submissions and feedback remain in your verification history.",
-    "Minh chứng bổ sung đã được tiếp nhận. Hồ sơ cập nhật đang chờ xét duyệt lại; các lần gửi và phản hồi trước đó được giữ trong lịch sử xác minh.",
-  ],
-  LECTURER_VERIFICATION_MORE_INFO_REQUIRED: [
-    "Review is waiting for your response. Open this request to read the feedback, keep any suitable evidence and add or replace the requested documents, then send the supplement for review.",
-    "Hồ sơ đang chờ bạn bổ sung. Mở yêu cầu để xem phản hồi, giữ minh chứng phù hợp và thêm hoặc thay tài liệu được yêu cầu, sau đó gửi bổ sung để xét duyệt lại.",
-  ],
-  LECTURER_VERIFICATION_REJECTED: [
-    "This request could not be approved. Read the reason below. If you have corrected information or new evidence, you can submit a new verification request; this decision remains in your history.",
-    "Yêu cầu này chưa được chấp nhận. Vui lòng xem lý do bên dưới. Khi đã sửa thông tin hoặc có minh chứng mới, bạn có thể gửi yêu cầu xác minh mới; quyết định này được giữ trong lịch sử.",
-  ],
-  LECTURER_VERIFICATION_APPROVED: [
-    "Your Lecturer position has been verified. You can now use Lecturer Workspace and your authorized academic features. Mentoring requires mutual consent and formal academic review requires an accepted assignment.",
-    "Vị trí giảng viên của bạn đã được xác minh. Bạn có thể sử dụng Không gian giảng viên và các chức năng học thuật được cấp quyền. Cố vấn cần sự đồng thuận hai chiều; phản biện học thuật cần phân công được chấp nhận.",
-  ],
-  LECTURER_VERIFICATION_REVOKED: [
-    "Your Lecturer verification is no longer valid and Lecturer Workspace access has been removed. Historical research contributions and reviews remain preserved. Open Lecturer Verification to submit updated evidence.",
-    "Xác minh vị trí giảng viên của bạn không còn hiệu lực và quyền truy cập Không gian giảng viên đã được thu hồi. Lịch sử đóng góp nghiên cứu và phản biện trước đó vẫn được bảo toàn. Mở trang Xác minh giảng viên để nộp lại minh chứng cập nhật.",
-  ],
-};
+const EVENT_TEXT = {
+  LECTURER_VERIFICATION_SUBMITTED: "lecturer.submitted",
+  LECTURER_VERIFICATION_SUPPLEMENTED: "lecturer.supplemented",
+  LECTURER_VERIFICATION_APPROVED: "lecturer.approved",
+  LECTURER_VERIFICATION_REJECTED: "lecturer.rejected",
+  LECTURER_VERIFICATION_MORE_INFO_REQUIRED: "lecturer.more_info_required",
+  LECTURER_VERIFICATION_REVOKED: "lecturer.revoked",
+} as const satisfies Record<LecturerDeliveryEvent, NotificationMessageKey>;
+/** The event's title and message without the administrator's note, for the email. */
+function eventText(event: LecturerDeliveryEvent, locale: "en" | "vi") {
+  return renderMessage(EVENT_TEXT[event], { note: "" }, locale)!;
+}
 
 export async function lecturerVerificationNotification(tx: Prisma.TransactionClient, event: LecturerDeliveryEvent, request: { id: string; userId: string; academicProfileId: string | null }) {
-  const [profile, evidence] = await Promise.all([
-    tx.academicProfile.findUnique({ where: { userId: request.userId }, select: { notificationLocale: true } }),
-    tx.verificationEvidence.findUniqueOrThrow({ where: { id: request.id }, select: { metadata: true, rejectionReason: true, revision: true } }),
-  ]);
+  const evidence = await tx.verificationEvidence.findUniqueOrThrow({ where: { id: request.id }, select: { metadata: true, rejectionReason: true, revision: true } });
   const context = mailContext(evidence);
-  const vi = profile?.notificationLocale === "vi";
-  const recipientRow = await notificationService.create({ userId: request.userId, title: labels[event][vi ? 1 : 0],
-    message: [messages[event][vi ? 1 : 0], ...(["LECTURER_VERIFICATION_APPROVED", "LECTURER_VERIFICATION_REJECTED", "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REVOKED"].includes(event) && context.applicantMessage ? [context.applicantMessage] : [])].join("\n"),
+  // A decision carries the administrator's message on its own line; a submission has none.
+  const note = ["LECTURER_VERIFICATION_APPROVED", "LECTURER_VERIFICATION_REJECTED", "LECTURER_VERIFICATION_MORE_INFO_REQUIRED", "LECTURER_VERIFICATION_REVOKED"].includes(event) ? context.applicantMessage ?? "" : "";
+  const recipientRow = await notificationService.create({ userId: request.userId, ...notificationText(EVENT_TEXT[event], { note }),
     type: event, eventKey: `${event}:${request.id}:${request.userId}`, targetKind: "academic_profile", targetId: request.academicProfileId ?? undefined,
     emailPayload: { event, requestId: request.id, ...context } as Prisma.InputJsonObject, emailStatus: "PENDING",
   }, tx);
-  if (["LECTURER_VERIFICATION_SUBMITTED", "LECTURER_VERIFICATION_SUPPLEMENTED"].includes(event)) await notificationService.create({ role: "admin", title: event === "LECTURER_VERIFICATION_SUPPLEMENTED" ? "Supplementary Lecturer evidence awaiting review" : "Lecturer verification awaiting review",
-    message: [context.institutionName, context.position, `Revision ${context.revision ?? 1}. Open this request to review its evidence.`].filter(Boolean).join(" · "),
+  if (["LECTURER_VERIFICATION_SUBMITTED", "LECTURER_VERIFICATION_SUPPLEMENTED"].includes(event)) await notificationService.create({ role: "admin",
+    ...notificationText(event === "LECTURER_VERIFICATION_SUPPLEMENTED" ? "lecturer.supplement_review_requested" : "lecturer.review_requested", {
+      context: [context.institutionName, context.position].filter(Boolean).map(part => `${part} · `).join(""), revision: context.revision ?? 1,
+    }),
     type: "LECTURER_VERIFICATION_REVIEW_REQUESTED", eventKey: `LECTURER_VERIFICATION_REVIEW_REQUESTED:${request.id}`, emailPayload: { requestId: request.id }, emailStatus: "SKIPPED" }, tx);
   return recipientRow;
 }
@@ -95,7 +73,7 @@ export async function dispatchLecturerVerificationNotification(row: { id: string
 }
 
 export function buildLecturerVerificationMail(event: LecturerDeliveryEvent, requestId: string, name: string, locale: "en" | "vi", origin: string, context: MailContext = {}) {
-  const vi = locale === "vi", subject = labels[event][vi ? 1 : 0];
+  const vi = locale === "vi", text = eventText(event, locale), subject = text.title;
   const url = emailUrls.lecturerVerification(requestId, origin);
   const cta = event === "LECTURER_VERIFICATION_MORE_INFO_REQUIRED"
     ? (vi ? "Xem yêu cầu bổ sung" : "View requested information")
@@ -128,7 +106,7 @@ export function buildLecturerVerificationMail(event: LecturerDeliveryEvent, requ
       greeting: vi ? `Xin chào ${name},` : `Hi ${name},`,
       paragraphs: [
         ...(claim && contextRows.length === 0 ? [claim] : []),
-        messages[event][vi ? 1 : 0],
+        text.message,
         ...(feedback ? [`${feedbackLabel}: ${feedback}`] : []),
       ],
       contextRows: contextRows.length > 0 ? contextRows : undefined,

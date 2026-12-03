@@ -135,6 +135,45 @@ void main() {
       await pumpProfile(testUser(verifiedAt: DateTime.utc(2026, 5)));
       expect(find.text(_title), findsNothing);
     });
+
+    testWidgets('ProfileScreen hides My papers from administrators, as the web does', (
+      tester,
+    ) async {
+      Future<void> pumpProfile(User user) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authControllerProvider.overrideWith(
+                () => FakeAuthController(user),
+              ),
+              authApiProvider.overrideWithValue(FakeAuthApi()),
+              notificationsProvider.overrideWith(
+                (ref) async => <AppNotification>[],
+              ),
+              bookmarksProvider.overrideWith((ref) async => <Bookmark>[]),
+              reportsProvider.overrideWith(
+                (ref, params) async => const ReportsList(reports: [], total: 0),
+              ),
+            ],
+            child: MaterialApp(
+              locale: AppLocale.en.locale,
+              supportedLocales: AppLocale.supportedLocales,
+              localizationsDelegates: appLocalizationsDelegates,
+              theme: AppTheme.lightTheme,
+              home: const ProfileScreen(),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      final verified = testUser(verifiedAt: DateTime.utc(2026, 5));
+      await pumpProfile(verified);
+      expect(find.text('My papers', skipOffstage: false), findsOneWidget);
+      await pumpProfile(verified.copyWith(role: UserRole.admin));
+      expect(find.text('My papers', skipOffstage: false), findsNothing);
+    });
   });
 
   group('resend', () {

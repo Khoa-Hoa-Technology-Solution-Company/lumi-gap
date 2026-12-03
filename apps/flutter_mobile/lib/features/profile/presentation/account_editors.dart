@@ -285,7 +285,10 @@ class _AccountPasswordScreenState extends ConsumerState<AccountPasswordScreen> {
       _Pw.current => hasPassword && _current.text.isEmpty
           ? tk('Enter your current password.')
           : null,
-      _Pw.fresh => validateNewPassword(_new.text),
+      // Same rules as sign-up, but an empty field asks for the new password.
+      _Pw.fresh => _new.text.isEmpty
+          ? tk('Enter a new password.')
+          : validateNewPassword(_new.text),
       _Pw.confirm =>
         _confirm.text != _new.text ? tk('Passwords do not match.') : null,
     };

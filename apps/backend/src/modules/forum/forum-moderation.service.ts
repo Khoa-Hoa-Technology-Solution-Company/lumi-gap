@@ -5,6 +5,7 @@ import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText, type NotificationTextFields } from "../notifications/notification-messages.js";
 import { getActiveCommunityMembership, isCommunityModerator, narrowVisibility } from "../communities/community.service.js";
 import { env } from "../../config/env.js";
 import { authMailService } from "../auth/auth-mail.service.js";
@@ -97,18 +98,18 @@ function snapshot(row: Target, revisionId?: string | null) {
  * Notifications are sent after the moderation change committed. A failing notification is logged and never turns
  * a saved decision into an error response.
  */
-async function notify(user: string | null | undefined, title: string, message: string, targetId?: string) {
+async function notify(user: string | null | undefined, text: NotificationTextFields, targetId?: string) {
   if (!user) return;
   try {
-    await notificationService.create({ userId: user, title, message, type: "FORUM_MODERATION", targetKind: targetId ? "forum_post" : undefined, targetId });
+    await notificationService.create({ userId: user, ...text, type: "FORUM_MODERATION", targetKind: targetId ? "forum_post" : undefined, targetId });
   } catch (err) {
-    logger.warn({ err, userId: user, title }, "Forum moderation notification failed; the decision is saved");
+    logger.warn({ err, userId: user, messageKey: text.messageKey }, "Forum moderation notification failed; the decision is saved");
   }
 }
 
-async function notifyAdmins(title: string, message: string, type: string) {
+async function notifyAdmins(text: NotificationTextFields, type: string) {
   try {
-    await notificationService.create({ role: "admin", title, message, type });
+    await notificationService.create({ role: "admin", ...text, type });
   } catch (err) {
     logger.warn({ err, type }, "Forum admin notification failed; the decision is saved");
   }
@@ -185,6 +186,9 @@ export const forumModerationService = {
     await this.assertForumRestriction(reporter, "REPORTING", [row.communityId, row.researchCommunityId]);
     if (!["active", "locked"].includes(row.status) || row.visibilityStatus !== "ACTIVE") throw AppError.notFound("Report target not found");
     const reporterId = await userId(reporter);
+    // A report asks someone else to review content; on one's own content it would only create work (the author can
+    // edit or delete it) and, for staff authors, escalate to Admin.
+    if (row.authorId === reporterId) throw AppError.forbidden("You cannot report your own content");
     const reporterRole = (await getPrisma().user.findUniqueOrThrow({ where: { id: reporterId }, select: { role: true } })).role;
     await assertForumPostReadable({ id: row.postId, researchCommunityId: row.researchCommunityId }, { userId: reporterId, role: reporterRole === "admin" ? "admin" : "user" });
     if (row.communityId) {
@@ -222,15 +226,15 @@ export const forumModerationService = {
         return { report, autoHide: await autoHideIfReported(tx, row, parent) };
       });
       const created = outcome.report;
-      await notify(reporterId, "Report received", "Your report has been received.", row.postId);
+      await notify(reporterId, notificationText("forum.report_received"), row.postId);
       // Neither the author nor the reporter is told about the report as a moderator.
       const moderators = scopeIds.length && status !== "escalated" ? await getPrisma().communityMembership.findMany({ where: { communityId: { in: scopeIds }, status: "active", role: { in: ["owner", "moderator"] }, userId: { notIn: [row.authorId, reporterId] } }, select: { userId: true }, distinct: ["userId"] }) : [];
-      if (moderators.length) await Promise.all(moderators.map((moderator) => notify(moderator.userId, "New community report", "A forum report is waiting in your moderation queue.", row.postId)));
-      else await notifyAdmins("Forum report needs review", "A forum report was routed to the Admin moderation queue.", "FORUM_REPORT_REVIEW");
+      if (moderators.length) await Promise.all(moderators.map((moderator) => notify(moderator.userId, notificationText("forum.report_queued"), row.postId)));
+      else await notifyAdmins(notificationText("forum.report_needs_admin"), "FORUM_REPORT_REVIEW");
       await auditService.log("REPORT_CREATED", { userId: reporter, targetTableName: "forum_content_reports", targetRecordId: created.id, details: { targetType: row.type, targetId: row.id, reason: input.reason, routedTo: status === "escalated" ? "admin" : row.communityId ? "community" : "admin" } });
       if (outcome.autoHide.hidden) {
         await auditService.log("AUTO_HIDDEN", { userId: undefined, targetTableName: row.type === "THREAD" ? "forum_posts" : "forum_comments", targetRecordId: row.id, details: { reportCount: outcome.autoHide.reportCount, communityId: row.communityId, researchCommunityId: row.researchCommunityId } });
-        await notify(row.authorId, "Your content was hidden", `Your ${row.type === "THREAD" ? "discussion" : "response"} was hidden automatically after several reports. A moderator will review it.`, row.postId);
+        await notify(row.authorId, notificationText("forum.content_auto_hidden", { kind: { label: row.type === "THREAD" ? "forum.discussion" : "forum.response" } }), row.postId);
       }
       return { id: publicDatabaseId(created), status: created.status, targetType: created.targetType, targetId: publicDatabaseId(row), createdAt: created.createdAt, autoHidden: outcome.autoHide.hidden };
     } catch (error) {
@@ -479,16 +483,16 @@ export const forumModerationService = {
     if (action === "MOVE_THREAD" && input.destinationCommunityId) {
       const destinationId = destination!.id;
       const moderators = await getPrisma().communityMembership.findMany({ where: { communityId: destinationId, status: "active", role: { in: ["owner", "moderator"] } }, select: { userId: true } });
-      await Promise.all(moderators.map((moderator) => notify(moderator.userId, "Discussion moved to your community", "A forum discussion was moved into a community you moderate.", row.id)));
-      await notify(row.authorId, "Discussion moved", "Your forum discussion was moved to another active community.", row.id);
+      await Promise.all(moderators.map((moderator) => notify(moderator.userId, notificationText("forum.moved_to_your_community"), row.id)));
+      await notify(row.authorId, notificationText("forum.discussion_moved"), row.id);
     }
-    if (["HIDE_CONTENT", "REMOVE_CONTENT", "LOCK_THREAD", "RESTRICT_USER"].includes(action) && row.authorId !== actor) await notify(row.authorId, "Forum moderation update", `Your ${row.type === "THREAD" ? "discussion" : "response"} was moderated under the Community Guidelines.`, row.postId);
-    if (action === "KEEP_HIDDEN" && row.authorId !== actor) await notify(row.authorId, "Forum moderation update", `A moderator reviewed your hidden ${row.type === "THREAD" ? "discussion" : "response"} and kept it hidden.`, row.postId);
+    if (["HIDE_CONTENT", "REMOVE_CONTENT", "LOCK_THREAD", "RESTRICT_USER"].includes(action) && row.authorId !== actor) await notify(row.authorId, notificationText("forum.content_moderated", { kind: { label: row.type === "THREAD" ? "forum.discussion" : "forum.response" } }), row.postId);
+    if (action === "KEEP_HIDDEN" && row.authorId !== actor) await notify(row.authorId, notificationText("forum.content_kept_hidden", { kind: { label: row.type === "THREAD" ? "forum.discussion" : "forum.response" } }), row.postId);
     if (action === "ESCALATE_REPORT") {
-      await notifyAdmins("Forum report escalated", "A community moderator forwarded a report for Admin review.", "FORUM_REPORT_ESCALATED");
-      await notify(report.reporterId, "Report forwarded", "Your report was forwarded for Admin review.", row.postId);
-    } else await notify(report.reporterId, "Report reviewed", "Your report has been reviewed.", row.postId);
-    await Promise.all(closedReporters.filter((reporter) => reporter !== report.reporterId).map((reporter) => notify(reporter, "Report reviewed", "Your report has been reviewed.", row.postId)));
+      await notifyAdmins(notificationText("forum.report_escalated"), "FORUM_REPORT_ESCALATED");
+      await notify(report.reporterId, notificationText("forum.report_forwarded"), row.postId);
+    } else await notify(report.reporterId, notificationText("forum.report_reviewed"), row.postId);
+    await Promise.all(closedReporters.filter((reporter) => reporter !== report.reporterId).map((reporter) => notify(reporter, notificationText("forum.report_reviewed"), row.postId)));
     return moderationAction;
   },
 
@@ -505,7 +509,7 @@ export const forumModerationService = {
     try { row = await getPrisma().moderationAppeal.create({ data: { moderationActionId: action.id, appellantId: actor, reason: reason.trim().slice(0, 5000), submitDeadlineAt: deadline } }); }
     catch (error) { if ((error as { code?: string }).code === "P2002") throw AppError.conflict("You already submitted an appeal for this decision"); throw error; }
     await auditService.log("APPEAL_SUBMITTED", { userId: appellant, targetTableName: "moderation_appeals", targetRecordId: row.id, details: { moderationActionId: action.id } });
-    await notifyAdmins("Moderation appeal received", "A forum moderation decision is awaiting appeal review.", "FORUM_APPEAL_RECEIVED");
+    await notifyAdmins(notificationText("forum.appeal_received"), "FORUM_APPEAL_RECEIVED");
     return row;
   },
 
@@ -596,7 +600,7 @@ export const forumModerationService = {
       await tx.moderationAppeal.update({ where: { id: appeal.id }, data: { status: decision, reviewedBy: reviewerId, reviewedAt: new Date(), decisionReason: decisionReason.trim(), soleAdminException: sole } });
     });
     await auditService.log(decision === "OVERTURNED" ? "APPEAL_OVERTURNED" : "APPEAL_UPHELD", { userId: reviewer, targetTableName: "moderation_appeals", targetRecordId: appeal.id, details: { moderationActionId: action.id, soleAdminException: sole } });
-    await notify(appeal.appellantId, "Appeal reviewed", "Your moderation appeal has been reviewed.");
+    await notify(appeal.appellantId, notificationText("forum.appeal_reviewed"));
     return getPrisma().moderationAppeal.findUniqueOrThrow({ where: { id: appeal.id } });
   },
 
@@ -626,7 +630,7 @@ export const forumModerationService = {
     const changed = await getPrisma().copyrightClaim.updateMany({ where: { id: claim.id, emailVerificationTokenHash: hash, status: "PENDING_EMAIL_VERIFICATION", emailVerificationExpiresAt: { gt: new Date() } }, data: { status: "RECEIVED", emailVerifiedAt: new Date(), emailVerificationTokenHash: null } });
     if (!changed.count) throw AppError.badRequest("Verification token is invalid or expired");
     await auditService.log("COPYRIGHT_CLAIM_VERIFIED", { targetTableName: "copyright_claims", targetRecordId: claim.id, details: {} });
-    await notifyAdmins("Copyright claim received", "A verified forum copyright claim is awaiting review.", "FORUM_COPYRIGHT_RECEIVED");
+    await notifyAdmins(notificationText("forum.copyright_received"), "FORUM_COPYRIGHT_RECEIVED");
     return { accepted: true, id: publicDatabaseId(claim) };
   },
 

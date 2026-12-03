@@ -1,5 +1,6 @@
 import { logger } from "../../infrastructure/logger.js";
 import { fcmServiceAccount, sendFcm, type FcmMessage } from "./fcm.client.js";
+import { parseNotificationLocale, type NotificationLocale } from "./notification-messages.js";
 
 /**
  * Sends one notification to a user's devices. Tokens from the former Expo app
@@ -84,4 +85,21 @@ export async function deliverPush(devices: PushDevice[], message: FcmMessage): P
   }
 
   return { sent, disable, retry: sent === 0 && transient };
+}
+
+/**
+ * Sends one notification written in each device's language: devices are grouped by
+ * their stored locale (none means English) and each group gets its own text.
+ * The outcomes combine under the same rule as one send: retry only when no device
+ * of any group got it and a failure was temporary, so a retry never sends a second copy.
+ */
+export async function deliverLocalizedPush(devices: Array<PushDevice & { locale?: string | null }>, messageFor: (locale: NotificationLocale) => FcmMessage): Promise<PushOutcome> {
+  const groups = new Map<NotificationLocale, PushDevice[]>();
+  for (const device of devices) {
+    const locale = parseNotificationLocale(device.locale);
+    groups.set(locale, [...(groups.get(locale) ?? []), { token: device.token }]);
+  }
+  const outcomes = await Promise.all([...groups].map(([locale, group]) => deliverPush(group, messageFor(locale))));
+  const sent = outcomes.reduce((total, outcome) => total + outcome.sent, 0);
+  return { sent, disable: [...new Set(outcomes.flatMap((outcome) => outcome.disable))], retry: sent === 0 && outcomes.some((outcome) => outcome.retry) };
 }

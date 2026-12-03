@@ -338,6 +338,8 @@ export function ForumDetailPage() {
     setPostedComments((previous) => [...previous, { postId: post.id, comment: created }]);
     setReplyTo(undefined);
     setComposerOpen(false);
+    // Posted: nothing is left to continue, so the "Continue reply" pill goes too.
+    setFocusRequest(0);
     setFilteredAuthorId(undefined);
     setFocusCommentId(created.id);
     toast.success(t("Response posted"));
@@ -476,7 +478,7 @@ export function ForumDetailPage() {
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
                   <ForumPostTypeBadge type={post.type} size="sm" className="border-0 p-0 font-normal" />
                   {post.community ? <><span aria-hidden="true">·</span><Link to={`/forum?category=${encodeURIComponent(post.community.slug)}`} className="hover:text-primary">{t(post.community.name)}</Link></> : null}{post.researchCommunity ? <><span aria-hidden="true">·</span><Link to={`/communities/${encodeURIComponent(post.researchCommunity.slug)}`} className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 font-medium hover:text-primary" data-testid="research-community-chip">{post.researchCommunity.name}</Link></> : null}
-                  {post.tags.length ? <><span aria-hidden="true">,</span>{post.tags.map((tag, index) => <span key={tag}><Link to={`/forum?tag=${encodeURIComponent(tag)}`} className="hover:text-primary">{tag}</Link>{index < post.tags.length - 1 ? "," : ""}</span>)}</> : null}
+                  {post.tags.length ? <><span aria-hidden="true">·</span>{post.tags.map((tag, index) => <span key={tag}><Link to={`/forum?tag=${encodeURIComponent(tag)}`} className="hover:text-primary">{tag}</Link>{index < post.tags.length - 1 ? "," : ""}</span>)}</> : null}
                   {post.isPinned ? <span className="inline-flex items-center gap-1"><Pin className="h-3.5 w-3.5" />{t("Pinned")}</span> : null}
                   {locked ? <span className="inline-flex items-center gap-1"><Lock className="h-3.5 w-3.5" />{t("Locked")}</span> : null}
                 </div>
@@ -509,11 +511,11 @@ export function ForumDetailPage() {
                       <div className="forum-post-action-links inline-flex items-center gap-1">
                       <ForumReactionPicker triggerOnly counts={post.reactionCounts} viewerReactions={post.viewerReactions} reactionUsers={post.reactionUsers} isAuthed={isAuthed} disabled={readOnly} pending={reaction.isPending} onToggle={(reactionName, active) => reaction.mutate({ kind: "post", id: post.id, reaction: reactionName, active }, { onError: () => toast.error(t("Could not update reaction.")) })} />
                       <Button type="button" variant="ghost" size="icon" onClick={handleShare} aria-label={t("Share")} title={t("Share")} className="h-10 w-10 text-muted-foreground"><Link2 aria-hidden="true" className="h-4 w-4" /></Button>
-                      {isAuthed && !removed ? <DropdownMenu>
+                      {isAuthed && !removed && (!isOwner || !readOnly) ? <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground" aria-label={t("More discussion actions")} title={t("More discussion actions")}><MoreHorizontal aria-hidden="true" className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {isOwner && !readOnly ? <><DropdownMenuItem onSelect={() => { setEditTitle(post.title); setEditContent(post.content); setEditReferences(post.references); setEditTags(post.tags.join(", ")); setPostEditorOpen(true); }}><Pencil aria-hidden="true" className="mr-2 h-4 w-4" />{t("Edit discussion")}</DropdownMenuItem><DropdownMenuSeparator /></> : null}
-                          <DropdownMenuItem onSelect={() => setReportTarget({ type: "post", id: post.id })}><Flag aria-hidden="true" className="mr-2 h-4 w-4" />{t("Report content")}</DropdownMenuItem>
+                          {isOwner && !readOnly ? <DropdownMenuItem onSelect={() => { setEditTitle(post.title); setEditContent(post.content); setEditReferences(post.references); setEditTags(post.tags.join(", ")); setPostEditorOpen(true); }}><Pencil aria-hidden="true" className="mr-2 h-4 w-4" />{t("Edit discussion")}</DropdownMenuItem> : null}
+                          {!isOwner ? <DropdownMenuItem onSelect={() => setReportTarget({ type: "post", id: post.id })}><Flag aria-hidden="true" className="mr-2 h-4 w-4" />{t("Report content")}</DropdownMenuItem> : null}
                           {isOwner && !readOnly ? <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setDeleteTarget({ type: "post", id: post.id })}><Trash2 aria-hidden="true" className="mr-2 h-4 w-4" />{t("Delete discussion")}</DropdownMenuItem></> : null}
                         </DropdownMenuContent>
                       </DropdownMenu> : null}

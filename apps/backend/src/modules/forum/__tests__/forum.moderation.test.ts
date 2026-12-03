@@ -69,6 +69,16 @@ describe.sequential("forum report decisions, restrictions and appeals", () => {
     await expect(moderation.claim(item.id, admin, "admin")).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it("refuses a report on one's own discussion or response and stores nothing", async () => {
+    const post = await topic();
+    const response = await prisma.forumComment.create({ data: { postId: post.id, postNumber: 2, authorId: author, body: "Own response fixture" } });
+    await expect(report(post.id, "SPAM", author)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(moderation.createReport({ targetType: "comment", targetId: response.id, reason: "OTHER" }, author)).rejects.toMatchObject({ statusCode: 403 });
+    expect(await prisma.contentReport.count({ where: { postId: post.id } })).toBe(0);
+    // Someone else may still report it.
+    await expect(report(post.id)).resolves.toMatchObject({ status: "open" });
+  });
+
   it("keeps escalation restricted to Admin after claiming and lease expiry", async () => {
     const post = await topic(); const item = await report(post.id, "COPYRIGHT_CONCERN");
     expect(item.status).toBe("escalated");

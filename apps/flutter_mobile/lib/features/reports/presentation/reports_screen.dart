@@ -168,7 +168,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         SnackBar(
           content: Text(
             context.t(
-              'Report queued. Worker will generate it in the background.',
+              'Report queued. We will notify you when it is ready.',
             ),
           ),
         ),

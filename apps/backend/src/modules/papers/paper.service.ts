@@ -9,6 +9,7 @@ import { pdfStorageService } from "../../infrastructure/pdf-storage.service.js";
 import { creditService } from "../credits/credit.service.js";
 import { getAiActionCost } from "../credits/credit-policy.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { tokenService } from "../auth/token.service.js";
 import type { CreatePaperInput } from "./dto/create-paper.schema.js";
 import type { SearchSortKey } from "./dto/paper-filters.schema.js";
@@ -205,7 +206,7 @@ export const paperService = {
       await tx.paperKeyword.createMany({ data: input.keywords.map((keyword, index) => ({ paperId: created.id, keywordName: keyword.keywordName, detectedBy: "user", position: index })) });
       if (input.topics.length) await tx.paperTopic.createMany({ data: input.topics.map((topic, index) => ({ paperId: created.id, topicName: topic.topicName, detectedBy: "user", position: index })) }); return created; });
     } catch (error) { if (charge?.id) await creditService.refundCreditsOnce({ transactionId: charge.id, reason: "Failed to create paper request" }); throw error; }
-    await notificationService.create({ role: "admin", title: "New paper submission request", message: `${user.fullName} submitted “${row.title}”.`, type: "paper_submission", targetKind: "paper", targetId: row.id }); return (await hydratePapers([row], true))[0]!;
+    await notificationService.create({ role: "admin", ...notificationText("papers.submission_requested", { user: user.fullName, title: row.title }), type: "paper_submission", targetKind: "paper", targetId: row.id }); return (await hydratePapers([row], true))[0]!;
   },
   async getMyPapers(userId: string) { const user = await resolveUser(userId); return hydratePapers(await getPrisma().paper.findMany({ where: { OR: [{ requestedById: user.id }, { uploadedById: user.id }] }, orderBy: { createdAt: "desc" } }), true); },
   async getAllPapersAdmin({ status, search, kind = "normal", page, pageSize }: AdminListPapersParams): Promise<AdminListPapersResult> { const base = { ...(status ? { paperStatus: status } : {}), ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" as const } }, { doi: { contains: search, mode: "insensitive" as const } }] } : {}) }; const where = { ...base, ...(kind === "pdf" ? { pdfPath: { not: null } } : { pdfPath: null }) }; const [rows, total, normalTotal, pdfTotal] = await Promise.all([getPrisma().paper.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }), getPrisma().paper.count({ where }), getPrisma().paper.count({ where: { ...base, pdfPath: null } }), getPrisma().paper.count({ where: { ...base, pdfPath: { not: null } } })]); return { papers: await hydratePapers(rows, true), total, normalTotal, pdfTotal }; },

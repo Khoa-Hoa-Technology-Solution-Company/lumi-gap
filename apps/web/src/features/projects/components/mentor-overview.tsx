@@ -26,8 +26,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { reviewsApi, type ReviewCenterItem } from "@/features/reviews";
 import {
   getNotificationDestination,
-  notificationsApi,
   useMarkNotificationRead,
+  useNotifications,
 } from "@/features/notifications";
 import { academicSupportApi } from "../api/academic-support.api";
 import { MentorWorkRows } from "./mentor-work-queue";
@@ -101,13 +101,8 @@ export function MentorOverview({ data, fetching, refresh, openWork }: {
   });
 
 
-  const notificationsQuery = useQuery({
-    queryKey: ["notifications", actorId],
-    queryFn: () => notificationsApi.list(),
-    enabled: Boolean(actorId),
-    retry: false,
-    staleTime: 30_000,
-  });
+  // The shared hook asks for the text in the interface language and refetches when it changes.
+  const notificationsQuery = useNotifications();
 
   const opportunitiesQuery = useQuery({
     queryKey: ["academic-support", "opportunities", "overview", actorId],

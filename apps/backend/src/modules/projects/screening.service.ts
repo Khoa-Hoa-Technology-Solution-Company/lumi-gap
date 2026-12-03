@@ -29,6 +29,7 @@ import type { ScreeningWorkspaceSummary, ScreeningPhase, ScreeningState } from "
 import { adjudicationPacket, adjudicationSection, screeningAdjudicatorPool, screeningAdjudicators, screeningDiscussionReady, screeningEscalationReady, sharedAdjudicationPacket, adjudicationTeamRequirement } from "./screening-adjudication-context.js";
 import { effectiveMentorAccess, publishMentorShare } from "./mentor-access.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import * as s from "./dto/screening.schema.js";
 import { assessmentContext, meaningfulLegacyScreening } from "./screening-review-context.js";
 import { reviewedProposalPapers } from "./screening-proposal.js";
@@ -173,7 +174,7 @@ export const screeningService = {
       const agreement = await screeningAgreement(c, row);
       if (!agreement?.canDecline || agreement.id !== input.proposalId) throw AppError.conflict("Đề xuất đã thay đổi hoặc bạn không có quyền phản hồi");
       const next = await c.tx.screeningRound.update({ where: { id: roundId }, data: { version: { increment: 1 } } });
-      await notifyScreeningParticipants(c, row, "CONSENSUS_REJECTED", "Đề xuất kết quả chung cần thảo luận tiếp", next.version, [agreement.proposedById]);
+      await notifyScreeningParticipants(c, row, "CONSENSUS_REJECTED", notificationText("screening.consensus_rejected"), next.version, [agreement.proposedById]);
       return { roundId, result: { roundId, version: next.version }, details: { proposalId: agreement.id, reason: input.reason } };
     });
   },
@@ -392,8 +393,8 @@ export const screeningService = {
       await closeCase(c, roundId, input.decision === "NEEDS_MORE_INFO" ? "NEEDS_MORE_INFO" : "COMPLETED", final.id);
       await projectScreeningStatus(c, row, input.decision, input.reason, c.actorId);
       const link = await c.tx.projectPaper.findUniqueOrThrow({ where: { projectId_paperId: { projectId: c.project.id, paperId: row.paperId } } });
-      await notifyScreeningParticipants(c, row, "ADJUDICATION_COMPLETED", "Đã có quyết định phân xử", next.version, link.addedById ? [link.addedById] : []);
-      if (input.decision === "NEEDS_MORE_INFO" && link.addedById) await notifyScreeningParticipants(c, row, "INFORMATION_REQUESTED", "Cần thêm thông tin cho bài bạn đề xuất", next.version, [link.addedById]);
+      await notifyScreeningParticipants(c, row, "ADJUDICATION_COMPLETED", notificationText("screening.adjudication_completed"), next.version, link.addedById ? [link.addedById] : []);
+      if (input.decision === "NEEDS_MORE_INFO" && link.addedById) await notifyScreeningParticipants(c, row, "INFORMATION_REQUESTED", notificationText("screening.information_requested"), next.version, [link.addedById]);
       if (input.decision === "INCLUDED" || input.retrieveFullText) await advanceScreeningStage(c, next, await effectiveAssignments(c, row.id), Boolean(input.retrieveFullText));
       return { roundId, result: { roundId, version: next.version }, details: { ...input, version: next.version, ruleVersion: view.settings.version, reviewIds: view.reviews.map(r => r.id) } };
     });
@@ -431,7 +432,7 @@ export const screeningService = {
         await c.tx.mentorResourceShare.updateMany({ where: { projectId: c.project.id, sectionKey: adjudicationSection(row.id), revokedAt: null, ...(shareId ? { id: { not: shareId } } : {}) }, data: { revokedAt: new Date() } });
       } else await assertWorkspaceAssignee(c, input.finalizerId);
       const next = await c.tx.screeningRound.update({ where: { id: roundId }, data: { finalizerId: input.finalizerId, ...(protocol ? { status: "ADJUDICATING" } : {}), version: { increment: 1 } } });
-      if (protocol && input.finalizerId !== c.actorId) await notificationService.create({ userId: input.finalizerId, type: "SCREENING_ADJUDICATION_ASSIGNED", title: "Được giao phân xử bài báo", message: "Xem gói sàng lọc được chia sẻ và ghi kết luận theo tiêu chí.", targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:${next.version}:${input.finalizerId}`, emailPayload: { screeningRoundId: row.id }, emailStatus: "SKIPPED" }, c.tx);
+      if (protocol && input.finalizerId !== c.actorId) await notificationService.create({ userId: input.finalizerId, type: "SCREENING_ADJUDICATION_ASSIGNED", ...notificationText("screening.adjudication_assigned"), targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:${next.version}:${input.finalizerId}`, emailPayload: { screeningRoundId: row.id }, emailStatus: "SKIPPED" }, c.tx);
       return { roundId, result: { roundId, version: next.version }, details: { ...input, shareId: shareId ?? null, previousFinalizerId: row.finalizerId, workflowVersion: roundSettings(row.settings).workflowVersion ?? 1 } };
     });
   },
@@ -454,7 +455,7 @@ export const screeningService = {
       const proposalId = randomUUID();
       if ((view.settings.workflowVersion ?? 0) >= 5 || isTeamScreening) await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId, actorId: c.actorId, type: "AGREEMENT_CONFIRMED", details: { proposalId, authorConsent: true } } });
       const next = await c.tx.screeningRound.update({ where: { id: row.id }, data: { version: { increment: 1 } } });
-      for (const reviewerId of view.assignments.map(a => a.reviewerId).filter(id => id !== c.actorId)) await notificationService.create({ userId: reviewerId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId, title: "Có đề xuất quyết định chung cần phản hồi", message: "Đọc kết luận và lý do trong thư viện dự án, rồi xác nhận hoặc tiếp tục thảo luận.", targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${proposalId}:${reviewerId}`, emailStatus: "SKIPPED" }, c.tx);
+      for (const reviewerId of view.assignments.map(a => a.reviewerId).filter(id => id !== c.actorId)) await notificationService.create({ userId: reviewerId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId, ...notificationText("screening.decision_proposed"), targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${proposalId}:${reviewerId}`, emailStatus: "SKIPPED" }, c.tx);
       return { roundId, result: { id: proposalId, roundId, version: next.version }, details: { ...input, proposalId, reviewIds: view.reviews.map(r => r.id).sort(), reviewerIds: view.assignments.map(a => a.reviewerId).sort(), ruleVersion: view.settings.version } };
     });
   },
@@ -473,7 +474,7 @@ export const screeningService = {
         await c.tx.screeningFinalDecision.create({ data: { projectId: c.project.id, roundId, roundVersion: next.version, decision: agreement.decision, source: "CONSENSUS", resolutionType: "CONSENSUS_AFTER_DISCUSSION", exclusionReason: agreement.exclusionReason, sourceMaterial: agreement.sourceMaterial, reason: agreement.reason, resolverId: null, reviewIds: agreement.reviewIds } });
         await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId, actorId: c.actorId, type: "GROUP_AGREEMENT", details: { proposalId: agreement.id, decision: agreement.decision, reason: agreement.reason, reviewIds: agreement.reviewIds, confirmedByIds: [...agreement.confirmedByIds, c.actorId], ruleVersion: roundSettings(row.settings).version } } });
         await projectScreeningStatus(c, row, agreement.decision, agreement.reason);
-        await notifyScreeningParticipants(c, row, "CONSENSUS_CONFIRMED", "Đã xác nhận kết quả chung", next.version);
+        await notifyScreeningParticipants(c, row, "CONSENSUS_CONFIRMED", notificationText("screening.consensus_confirmed"), next.version);
         if (agreement.decision === "INCLUDED" || agreement.retrieveFullText) await advanceScreeningStage(c, next, await effectiveAssignments(c, row.id), Boolean(agreement.retrieveFullText));
       }
       return { roundId, result: { roundId, version: next.version }, details: { proposalId: agreement.id, reviewIds: agreement.reviewIds } };
@@ -522,7 +523,7 @@ export const screeningService = {
       await c.tx.screeningAssignment.update({ where: { id: assignment.id }, data: { submittedAt: null, dueAt: null, revision: { increment: 1 } } });
       const next = await c.tx.screeningRound.update({ where: { id: roundId }, data: { active: true, status: "IN_REVIEW", ...(protocol ? { finalizerId: null } : {}), independenceCompromised: row.independenceCompromised || Boolean(row.unblindedAt), version: { increment: 1 } } });
       await projectScreeningStatus(c, row, "IN_REVIEW");
-      await notifyScreeningParticipants(c, row, "REOPENED", "Một phiếu đánh giá đã được mở lại", next.version, [assignment.reviewerId]);
+      await notifyScreeningParticipants(c, row, "REOPENED", notificationText("screening.review_reopened"), next.version, [assignment.reviewerId]);
       return { roundId, result: { roundId, version: next.version }, details: { ...input, reviewerId: assignment.reviewerId, previousRevision: assignment.revision } };
     });
   },
@@ -1015,7 +1016,7 @@ export const screeningService = {
         }
       });
       const next = await c.tx.screeningRound.update({ where: { id: roundId }, data: { version: { increment: 1 } } });
-      await notifyScreeningParticipants(c, row, "DISCUSSION_EXTENDED", `Thời hạn thảo luận được gia hạn thêm ${input.hours} giờ`, next.version);
+      await notifyScreeningParticipants(c, row, "DISCUSSION_EXTENDED", notificationText("screening.discussion_extended", { hours: input.hours }), next.version);
       return { roundId, result: { roundId, version: next.version, effectiveDeadlineAt: newEffectiveDeadline.toISOString() }, details: { hours: input.hours, reason: input.reason } };
     });
   },
@@ -1060,7 +1061,7 @@ export const screeningService = {
 
       await projectScreeningStatus(c, next, "CLOSED_UNRESOLVED", input.note || input.reason);
       await reconcileScreeningObligations(c);
-      await notifyScreeningParticipants(c, row, "ROUND_CLOSED", "Quy trình đánh giá đã đóng do không đạt đồng thuận", next.version);
+      await notifyScreeningParticipants(c, row, "ROUND_CLOSED", notificationText("screening.round_closed"), next.version);
       return { roundId, result: { roundId, version: next.version, status: "CLOSED_UNRESOLVED" }, details };
     });
   },
@@ -1364,7 +1365,7 @@ export const screeningService = {
         notifyIds.push(c.project.ownerId);
       }
       if (notifyIds.length) {
-        await notifyScreeningParticipants(c, next, "ROUND_REOPENED", "Có vòng đánh giá lại bài báo cần thực hiện", next.version, notifyIds);
+        await notifyScreeningParticipants(c, next, "ROUND_REOPENED", notificationText("screening.round_reopened"), next.version, notifyIds);
       }
       return { roundId: next.id, result: { roundId: next.id, id: next.id, version: next.version }, details };
     });
@@ -1414,8 +1415,7 @@ export const screeningService = {
           userId: reviewerId,
           type: "SCREENING_ACTION_REQUIRED",
           paperId: row.paperId,
-          title: "Reviewer yêu cầu làm rõ thêm thông tin cho bài báo",
-          message: input.reason.trim(),
+          ...notificationText("screening.clarification_requested", { reason: input.reason.trim() }),
           targetKind: "project",
           targetId: c.project.id,
           eventKey: `SCREENING:MORE_INFO:${roundId}:${now.getTime()}`,

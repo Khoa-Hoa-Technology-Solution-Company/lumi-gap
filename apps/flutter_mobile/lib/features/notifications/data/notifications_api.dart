@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_mobile/core/constants/api_routes.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/i18n/locale_provider.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,8 +11,19 @@ final notificationsApiProvider = Provider<NotificationsApi>((ref) {
   return NotificationsApi(ref.watch(apiClientProvider).dio);
 });
 
+/// How often the list reloads while something shows it (the bell, the
+/// Profile row, the screen): the web's `refetchInterval`. Without it, the
+/// bell keeps the list alive and a new notification (a report ready) never
+/// appears until the user pulls to refresh.
+const Duration notificationsRefreshInterval = Duration(seconds: 45);
+
 final FutureProvider<List<AppNotification>> notificationsProvider = FutureProvider.autoDispose<List<AppNotification>>((ref) {
-  return ref.watch(notificationsApiProvider).list();
+  // One shot per load: each reload starts the next timer, and a disposed or
+  // invalidated provider cancels the pending one.
+  final timer = Timer(notificationsRefreshInterval, ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  // The server writes the text in the app language; switching it reloads.
+  return ref.watch(notificationsApiProvider).list(locale: ref.watch(appLocaleProvider));
 });
 
 class AppNotification {
@@ -105,8 +119,12 @@ class NotificationsApi {
 
   final Dio _dio;
 
-  Future<List<AppNotification>> list() async {
-    final res = await _dio.get<Map<String, dynamic>>(ApiRoutes.notificationsList);
+  /// The notifications with their text in [locale] (English when omitted).
+  Future<List<AppNotification>> list({AppLocale locale = AppLocale.en}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      ApiRoutes.notificationsList,
+      queryParameters: {'locale': locale.code},
+    );
     return (res.data?['data'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
         .map(AppNotification.fromJson)
@@ -117,10 +135,12 @@ class NotificationsApi {
 
   Future<void> markAllRead() => _dio.post<void>(ApiRoutes.notificationsMarkAllRead);
 
+  /// [locale] is the app language: pushes to this device are written in it.
   Future<void> registerDeviceToken({
     required String token,
     required String platform,
     String? deviceName,
+    AppLocale? locale,
   }) {
     return _dio.post<void>(
       ApiRoutes.notificationsRegisterDeviceToken,
@@ -128,6 +148,7 @@ class NotificationsApi {
         'token': token,
         'platform': platform,
         'deviceName': ?deviceName,
+        'locale': ?locale?.code,
       },
     );
   }

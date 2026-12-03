@@ -6,6 +6,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { authorizeProjectTransaction, assertActiveProjectAccount, lockProjectAccounts } from "./project-transaction.js";
 import { canAccessProjectAsMentor } from "./academic-relationship-access.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText, type NotificationMessageKey } from "../notifications/notification-messages.js";
 import type { WorkspaceLink, WorkspacePerson } from "@trend/shared-types";
 
 export type WorkspaceDb = Prisma.TransactionClient;
@@ -95,6 +96,7 @@ export async function workspaceNotify(context: WorkspaceContext, recipients: str
   const ids = new Set(allowed.map(row => row.userId));
   if (recipients.includes(context.project.ownerId)) ids.add(context.project.ownerId);
   ids.delete(context.actorId);
-  const messages: Record<string, string> = { ASSIGNMENT: "A research task was assigned to you.", REASSIGNMENT: "A research task was reassigned. Review the task history.", MENTION: "A teammate requested your response.", MENTOR_FEEDBACK: "New mentor feedback is ready in your workspace.", TASK_BLOCKED: "A research task needs help with a blocker.", TASK_UNBLOCKED: "A research task is ready to continue.", TASK_DEADLINE: "A research task deadline changed." };
-  for (const userId of ids) await notificationService.create({ userId, type: `PROJECT_WORKSPACE_${type}`, title: "Research workspace update", message: messages[type] ?? "A project milestone changed. Review your upcoming work.", targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:${type}:${entityId}:${version}:${userId}`, emailStatus: "SKIPPED" }, context.tx);
+  const keys: Record<string, NotificationMessageKey> = { ASSIGNMENT: "workspace.assignment", REASSIGNMENT: "workspace.reassignment", MENTION: "workspace.mention", MENTOR_FEEDBACK: "workspace.mentor_feedback", TASK_BLOCKED: "workspace.task_blocked", TASK_UNBLOCKED: "workspace.task_unblocked", TASK_DEADLINE: "workspace.task_deadline" };
+  const text = notificationText((keys[type] ?? "workspace.milestone") as "workspace.milestone");
+  for (const userId of ids) await notificationService.create({ userId, type: `PROJECT_WORKSPACE_${type}`, ...text, targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:${type}:${entityId}:${version}:${userId}`, emailStatus: "SKIPPED" }, context.tx);
 }

@@ -82,11 +82,11 @@ export function ForumResponseItem({ comment, isQuestion, isPostOwner, isCommentO
             <div className="forum-post-action-links inline-flex items-center gap-1">
             {active ? <ForumReactionPicker triggerOnly counts={comment.reactionCounts} viewerReactions={comment.viewerReactions} reactionUsers={comment.reactionUsers} isAuthed={isAuthed} disabled={readOnly} pending={reactionPending} onToggle={onReaction ?? (() => undefined)} /> : null}
             <Button type="button" variant="ghost" size="icon" onClick={share} aria-label={t("Share response")} title={t("Share response")} className="h-10 w-10 text-muted-foreground"><Link2 aria-hidden="true" className="h-4 w-4" /></Button>
-            {active && isAuthed ? <DropdownMenu>
+            {active && isAuthed && (!isCommentOwner || !readOnly || onModerate) ? <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground" aria-label={t("More response actions")} title={t("More response actions")}><MoreHorizontal aria-hidden="true" className="h-4 w-4" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {isCommentOwner && !readOnly ? <><DropdownMenuItem onSelect={() => onEdit(comment)}><Pencil aria-hidden="true" className="mr-2 h-4 w-4" />{t("Edit response")}</DropdownMenuItem><DropdownMenuSeparator /></> : null}
-                <DropdownMenuItem onSelect={() => onReport(comment.id)}><Flag aria-hidden="true" className="mr-2 h-4 w-4" />{t("Report response")}</DropdownMenuItem>
+                {isCommentOwner && !readOnly ? <DropdownMenuItem onSelect={() => onEdit(comment)}><Pencil aria-hidden="true" className="mr-2 h-4 w-4" />{t("Edit response")}</DropdownMenuItem> : null}
+                {!isCommentOwner ? <DropdownMenuItem onSelect={() => onReport(comment.id)}><Flag aria-hidden="true" className="mr-2 h-4 w-4" />{t("Report response")}</DropdownMenuItem> : null}
                 {onModerate ? <DropdownMenuItem onSelect={() => onModerate(comment.id)}><Shield aria-hidden="true" className="mr-2 h-4 w-4" />{t("Hide response")}</DropdownMenuItem> : null}
                 {isCommentOwner && !readOnly ? <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => onDelete(comment.id)}><Trash2 aria-hidden="true" className="mr-2 h-4 w-4" />{t("Delete response")}</DropdownMenuItem></> : null}
               </DropdownMenuContent>

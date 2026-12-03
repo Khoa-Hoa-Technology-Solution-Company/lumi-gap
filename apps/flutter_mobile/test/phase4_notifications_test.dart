@@ -25,8 +25,13 @@ class _FakeNotificationsApi extends Fake implements NotificationsApi {
   final List<String> markedRead = [];
   Object? markReadError;
 
+  int listCalls = 0;
+
   @override
-  Future<List<AppNotification>> list() async => items;
+  Future<List<AppNotification>> list({AppLocale locale = AppLocale.en}) async {
+    listCalls++;
+    return items;
+  }
 
   @override
   Future<void> markAllRead() async {
@@ -151,6 +156,70 @@ void main() {
   });
 
   group('notifications screen', () {
+    testWidgets('the list reloads itself while watched, and stops when disposed',
+        (tester) async {
+      final api = _FakeNotificationsApi([_n('1')]);
+      final container = ProviderContainer(
+        overrides: [notificationsApiProvider.overrideWithValue(api)],
+      );
+      final sub = container.listen(notificationsProvider, (_, _) {});
+      await tester.pump();
+      expect(api.listCalls, 1);
+      // A notification created meanwhile (a report ready) shows up.
+      api.items = [_n('2'), _n('1')];
+      await tester.pump(notificationsRefreshInterval);
+      await tester.pump();
+      expect(api.listCalls, 2);
+      expect(container.read(notificationsProvider).value, hasLength(2));
+      sub.close();
+      container.dispose();
+      await tester.pump(notificationsRefreshInterval * 3);
+      expect(api.listCalls, 2);
+    });
+
+    testWidgets('opening the screen reloads a list kept alive by the bell',
+        (tester) async {
+      final api = _FakeNotificationsApi([_n('1')]);
+      final container = ProviderContainer(
+        overrides: [
+          notificationsApiProvider.overrideWithValue(api),
+          authControllerProvider.overrideWith(() => FakeAuthController(testUser())),
+        ],
+      );
+      // The bell on Home has loaded the list before.
+      final bell = container.listen(notificationsProvider, (_, _) {});
+      await tester.pump();
+      expect(api.listCalls, 1);
+
+      // A report became ready since; the user opens the screen.
+      api.items = [_n('2'), _n('1')];
+      tester.view
+        ..physicalSize = const Size(412, 1600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: AppLocale.en.locale,
+            supportedLocales: AppLocale.supportedLocales,
+            localizationsDelegates: appLocalizationsDelegates,
+            theme: AppTheme.lightTheme,
+            home: const NotificationsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(api.listCalls, 2);
+      expect(find.text('Title 2'), findsOneWidget);
+
+      // Disposed before the test ends: no reload timer is left pending.
+      await tester.pumpWidget(const SizedBox());
+      bell.close();
+      container.dispose();
+    });
+
     testWidgets('no raw kind code is shown', (tester) async {
       final api = _FakeNotificationsApi([
         _n('1', kind: 'forum_post'),

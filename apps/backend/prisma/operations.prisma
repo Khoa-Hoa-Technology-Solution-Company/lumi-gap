@@ -49,6 +49,8 @@ model Notification {
   title               String
   message             String
   type                String
+  messageKey          String?  @map("message_key") @db.VarChar(80)
+  messageParams       Json?    @map("message_params")
   eventKey            String?  @unique @map("event_key") @db.VarChar(200)
   emailPayload        Json?    @map("email_payload")
   emailStatus         String?  @map("email_status") @db.VarChar(24)
@@ -88,6 +90,7 @@ model DeviceToken {
   token         String    @unique
   platform      String    @db.VarChar(16)
   deviceName    String?   @map("device_name") @db.VarChar(120)
+  locale        String?   @db.VarChar(8)
   lastSeenAt    DateTime  @map("last_seen_at") @db.Timestamptz(6)
   disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

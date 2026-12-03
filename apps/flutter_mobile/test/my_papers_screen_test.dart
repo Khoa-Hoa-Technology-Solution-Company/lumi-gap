@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/app_theme.dart';
+import 'package:flutter_mobile/features/auth/data/auth_models.dart';
+import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
 import 'package:flutter_mobile/features/papers/presentation/my_papers_screen.dart';
@@ -32,8 +34,9 @@ Paper _paper(
 
 Future<void> _pump(
   WidgetTester tester,
-  Future<List<Paper>> Function() load,
-) async {
+  Future<List<Paper>> Function() load, {
+  User? user,
+}) async {
   tester.view
     ..physicalSize = const Size(412, 1400)
     ..devicePixelRatio = 1;
@@ -51,7 +54,12 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
-      overrides: [myPapersProvider.overrideWith((ref) => load())],
+      overrides: [
+        myPapersProvider.overrideWith((ref) => load()),
+        authControllerProvider.overrideWith(
+          () => FakeAuthController(user ?? testUser()),
+        ),
+      ],
       child: MaterialApp.router(
         locale: AppLocale.en.locale,
         supportedLocales: AppLocale.supportedLocales,
@@ -108,5 +116,21 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Paper a'), findsOneWidget);
+  });
+
+  testWidgets('an administrator is told My papers is not for them, without a request',
+      (tester) async {
+    var loads = 0;
+    await _pump(
+      tester,
+      () async {
+        loads++;
+        return const <Paper>[];
+      },
+      user: testUser().copyWith(role: UserRole.admin),
+    );
+    expect(find.text('Not available for administrators'), findsOneWidget);
+    expect(find.text('Submit paper'), findsNothing);
+    expect(loads, 0);
   });
 }

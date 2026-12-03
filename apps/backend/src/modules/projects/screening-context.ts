@@ -1,4 +1,5 @@
 import { publishedScreeningRounds } from "./screening-effective.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { beginConsensus, settleConsensus, consensusView, usesTwoReviewerConsensus } from "./screening-consensus.js";
 import { screeningFullTextAvailable, screeningExclusionEvidence } from "./screening-fulltext.js";
 import { createHash } from "node:crypto";
@@ -390,7 +391,7 @@ export async function recomputeScreening(c: WorkspaceContext, row: ScreeningRoun
   const updated = await c.tx.screeningRound.update({ where: { id: row.id }, data: { status, unblindedAt: row.unblindedAt ?? (complete ? new Date() : null), version: { increment: 1 } } });
   if (complete) {
     await c.tx.screeningAssignment.updateMany({ where: { roundId: row.id, active: true, submittedAt: { not: null } }, data: { dueAt: null } });
-    if (!row.unblindedAt && !isSimpleSingle) await notifyScreeningParticipants(c, row, "DISCLOSURE", "Hai phiếu đã hoàn tất, xem kết quả đối chiếu", updated.version);
+    if (!row.unblindedAt && !isSimpleSingle) await notifyScreeningParticipants(c, row, "DISCLOSURE", notificationText("screening.disclosure"), updated.version);
   }
   if (complete) await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: "REVIEWS_COMPLETED", details: { status, reviewMode: settings.reviewMode, resolutionPolicy: settings.resolutionPolicy, completionRule: "ALL_ASSIGNED", singleReviewer: isSimpleSingle, ruleVersion: settings.version, reviewIds: reviews.map(r => r.id) } } });
   if (complete && ["NEEDS_RESOLUTION", "NEEDS_MORE_INFO"].includes(status) && !isSimpleSingle) {
@@ -468,9 +469,9 @@ export async function recomputeScreening(c: WorkspaceContext, row: ScreeningRoun
       c,
       updated,
       "FINAL",
-      isSimpleSingle
-        ? (result === "INCLUDED" ? "Bài báo đã được chọn (đánh giá đơn lẻ 1 reviewer)" : "Bài báo đã được loại (đánh giá đơn lẻ 1 reviewer)")
-        : (result === "INCLUDED" ? "Bài báo đã được chấp nhận" : "Bài báo đã được loại theo hai phiếu đánh giá"),
+      notificationText(isSimpleSingle
+        ? (result === "INCLUDED" ? "screening.single_included" : "screening.single_excluded")
+        : (result === "INCLUDED" ? "screening.included" : "screening.excluded")),
       updated.version,
       [c.project.ownerId],
     );

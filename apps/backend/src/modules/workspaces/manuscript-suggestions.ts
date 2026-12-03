@@ -5,6 +5,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, workspaceEvent, workspacePeople, workspacePerson, jsonSnapshot, type WorkspaceContext } from "../projects/workspace-access.js";
 import { hashBytes, sourceDocument, validateDocument } from "./manuscript-source.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 async function draft(context: WorkspaceContext, id: string, write = false) {
   const row = await context.tx.draftWorkspace.findFirst({ where: { id, projectId: context.project.id, writingMode: "LATEX", deletedAt: null } });
@@ -109,7 +110,7 @@ export const manuscriptSuggestions = {
       await workspaceEvent(context, `MANUSCRIPT_SUGGESTION_${status}`, "MANUSCRIPT", id, { suggestionId: row.id, authorId: row.authorId, fileId: row.fileId });
       if (row.authorId !== context.actorId) {
         const member = await context.tx.projectMember.findUnique({ where: { projectId_userId: { projectId: context.project.id, userId: row.authorId } } });
-        if (row.authorId === context.project.ownerId || member?.status === "ACTIVE") await notificationService.create({ userId: row.authorId, type: `MANUSCRIPT_SUGGESTION_${status}`, title: "Manuscript suggestion reviewed", message: status === "ACCEPTED" ? "Your proposed manuscript edit was accepted." : "Your proposed manuscript edit was declined.", targetKind: "project", targetId: context.project.id, eventKey: `MANUSCRIPT_SUGGESTION:${row.id}:${status}`, emailStatus: "SKIPPED" }, context.tx);
+        if (row.authorId === context.project.ownerId || member?.status === "ACTIVE") await notificationService.create({ userId: row.authorId, type: `MANUSCRIPT_SUGGESTION_${status}`, ...notificationText(status === "ACCEPTED" ? "manuscript.suggestion_accepted" : "manuscript.suggestion_declined"), targetKind: "project", targetId: context.project.id, eventKey: `MANUSCRIPT_SUGGESTION:${row.id}:${status}`, emailStatus: "SKIPPED" }, context.tx);
       }
       return { id: row.id, source };
     });

@@ -38,6 +38,7 @@ import { enrichCorpusForTopic, findOpenAlexCounterPapers, measureTopicCoverage }
 import { gapRankingScore, sortGapRows, toGapClosureSummary, toGapListItem, type GapListDoc } from "./gap-presenter.js";
 import { projectService } from "../projects/project.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { attachKnowledgeEvidence } from "../knowledge/knowledge.retrieval.js";
 import { assertGapReferences } from "../knowledge/knowledge.grounding.js";
 
@@ -49,6 +50,7 @@ export interface ReportGapFanoutJob { reportId: string }
 export const GAP_CORPUS_ENRICH_JOB = "gap-corpus-enrich";
 export interface GapCorpusEnrichJob { topic: string }
 /** Shown to the report owner when its gaps cannot be copied because project sources were excluded since the report ran. */
+export const USER_FACING_FANOUT_FAILURE = "Research gaps could not be created from this report. Please try again later.";
 export const REPORT_SOURCES_EXCLUDED_MESSAGE = "Report sources are no longer included. Review the current project literature before proposing gaps";
 /** Shape of one entry in reports.research_gap_snapshots (written by the RAG pipeline). */
 interface ReportGapSnapshot { title?: string; description?: string; rationale?: string; supportingPaperIds?: unknown[]; confidence?: unknown; probe?: GapProbe | null }
@@ -527,7 +529,10 @@ export const gapsService = {
   /** Tells the report owner that its gaps were not created; once per report (the event key makes repeats a no-op). */
   async notifyReportGapFanoutFailed(reportId: string, message: string) {
     const report = await getPrisma().report.findUnique({ where: { id: reportId }, select: { id: true, userId: true } }); if (!report) return;
-    await notificationService.create({ userId: report.userId, title: "Research gaps from your report were not created", message, type: "report_gaps_failed", targetKind: "report", targetId: report.id, eventKey: `report-gap-fanout-failed:${report.id}` });
+    const text = message === REPORT_SOURCES_EXCLUDED_MESSAGE ? notificationText("gaps.report_failed_sources_excluded")
+      : message === USER_FACING_FANOUT_FAILURE ? notificationText("gaps.report_failed")
+        : notificationText("gaps.report_failed_reason", { reason: message });
+    await notificationService.create({ userId: report.userId, ...text, type: "report_gaps_failed", targetKind: "report", targetId: report.id, eventKey: `report-gap-fanout-failed:${report.id}` });
   },
 
   async list(userInput: string, query: ListGapsQuery) {

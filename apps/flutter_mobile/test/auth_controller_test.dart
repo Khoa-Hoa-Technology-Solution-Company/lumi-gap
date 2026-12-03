@@ -43,6 +43,7 @@ class _SessionApi extends FakeAuthApi {
 
 Future<ProviderContainer> _container(_SessionApi api) async {
   FlutterSecureStorage.setMockInitialValues({});
+  SecureTokenStore.clearMemoryCache();
   final container = ProviderContainer(
     overrides: [authApiProvider.overrideWithValue(api)],
   );
@@ -64,6 +65,7 @@ void main() {
   group('start-up session check', () {
     Future<ProviderContainer> start(Future<User> Function() me) async {
       FlutterSecureStorage.setMockInitialValues({});
+      SecureTokenStore.clearMemoryCache();
       await const SecureTokenStore().save(_tokens);
       final container = ProviderContainer(
         overrides: [

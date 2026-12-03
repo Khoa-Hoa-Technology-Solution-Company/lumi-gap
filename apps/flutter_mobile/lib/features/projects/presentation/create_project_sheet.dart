@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/app_alert.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_text_field.dart';
+import 'package:flutter_mobile/features/auth/data/onboarding_api.dart';
 import 'package:flutter_mobile/features/projects/data/projects_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Limits of the backend `createProjectSchema`
 /// (apps/backend/src/modules/projects/project.controller.ts). Keep equal.
@@ -29,6 +32,75 @@ String? validateProjectDescription(String? value) {
   }
   return null;
 }
+
+/// Limit of a research area in `createProjectSchema`.
+const int projectResearchAreaMaxLength = 120;
+
+/// The "Custom research field" choice of the research area picker.
+const String projectCustomResearchArea = '__custom__';
+
+/// The web create form's `DEFAULT_RESEARCH_FIELDS`, in its order.
+final List<String> defaultProjectResearchAreas = [
+  tk('Artificial Intelligence'),
+  tk('Computer Science'),
+  tk('Software Engineering'),
+  tk('Data Science'),
+  tk('Information Systems'),
+  tk('Cybersecurity'),
+  tk('Education'),
+  tk('Business and Management'),
+];
+
+/// `normalizeResearchTerm` of the shared types: case and spacing never make
+/// two areas different.
+String normalizeResearchArea(String value) =>
+    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+/// The defaults, then the platform's research areas, each area once.
+List<String> projectResearchAreaOptions(List<String> platformAreas) {
+  final seen = <String>{};
+  return [
+    for (final area in [...defaultProjectResearchAreas, ...platformAreas])
+      if (area.trim().isNotEmpty &&
+          area.trim().length <= projectResearchAreaMaxLength &&
+          seen.add(normalizeResearchArea(area)))
+        area.trim(),
+  ];
+}
+
+/// The research area that will be sent: the picked one, or the typed one
+/// for "Custom research field". Null when there is none.
+String? resolveProjectResearchArea(String? selected, String custom) {
+  if (selected == null || selected.isEmpty) return null;
+  final value = selected == projectCustomResearchArea ? custom.trim() : selected.trim();
+  return value.isEmpty ? null : value;
+}
+
+/// Null when valid; otherwise an English key for `context.t`.
+String? validateProjectResearchArea(String? selected, String custom) {
+  final value = resolveProjectResearchArea(selected, custom);
+  if (value == null) {
+    return selected == projectCustomResearchArea
+        ? tk('Enter a research field.')
+        : tk('Select a primary research area.');
+  }
+  if (value.length > projectResearchAreaMaxLength) {
+    return tk('Research area must be at most 120 characters');
+  }
+  return null;
+}
+
+/// Research areas the platform offers (`GET /auth/academic-onboarding/options`).
+/// A failure gives none: the defaults are always offered, so the form never
+/// blocks on it.
+final FutureProvider<List<String>> projectResearchAreasProvider =
+    FutureProvider.autoDispose<List<String>>((ref) async {
+  try {
+    return (await ref.watch(onboardingApiProvider).options()).researchAreas;
+  } on Object catch (_) {
+    return const <String>[];
+  }
+});
 
 /// Opens the "Create project" sheet. Returns the new project, or null when
 /// the sheet was closed without creating one.
@@ -56,7 +128,11 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
   final _formKey = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _description = TextEditingController();
+  final _customArea = TextEditingController();
   final _descriptionFocus = FocusNode();
+
+  /// The picked research area, [projectCustomResearchArea], or null.
+  String? _area;
 
   bool _submitted = false;
   bool _submitting = false;
@@ -74,6 +150,7 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _customArea.dispose();
     _descriptionFocus.dispose();
     super.dispose();
   }
@@ -89,7 +166,9 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
 
     final title = _title.text.trim();
     final description = _description.text.trim();
-    final signature = '$title\u0000$description';
+    // Valid here: the form's validator refused a missing area.
+    final area = resolveProjectResearchArea(_area, _customArea.text)!;
+    final signature = '$title\u0000$description\u0000$area';
     if (_requestSignature != signature) {
       _requestSignature = signature;
       _requestKey = newIdempotencyKey();
@@ -100,6 +179,7 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
       final project = await ref.read(projectsApiProvider).create(
             title,
             description.isEmpty ? null : description,
+            researchField: area,
             idempotencyKey: _requestKey,
           );
       if (!mounted) return;
@@ -115,6 +195,76 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
   }
 
   String? _translated(String? key) => key == null ? null : context.t(key);
+
+  /// Required "Primary research area", as on the web: a list, or a field
+  /// of one's own under "Custom research field".
+  Widget _researchAreaField(BuildContext context, AutovalidateMode mode) {
+    final theme = Theme.of(context);
+    final lumi = context.lumi;
+    final platformAreas =
+        ref.watch(projectResearchAreasProvider).value ?? const <String>[];
+    final options = projectResearchAreaOptions(platformAreas);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text.rich(
+          TextSpan(
+            text: context.t('Primary research area'),
+            children: [
+              TextSpan(
+                text: ' *',
+                style: TextStyle(color: lumi.error),
+                semanticsLabel: '',
+              ),
+            ],
+          ),
+          style: theme.textTheme.labelLarge?.copyWith(color: lumi.foreground),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('project-research-area'),
+          icon: const Icon(LucideIcons.chevronDown, size: 20),
+          initialValue: _area,
+          isExpanded: true,
+          autovalidateMode: mode,
+          decoration: InputDecoration(
+            hintText: context.t('Select a primary research area'),
+          ),
+          validator: (_) => _area == projectCustomResearchArea
+              ? null
+              : _translated(validateProjectResearchArea(_area, '')),
+          items: [
+            for (final area in options)
+              DropdownMenuItem(
+                value: area,
+                child: Text(context.t(area), overflow: TextOverflow.ellipsis),
+              ),
+            DropdownMenuItem(
+              value: projectCustomResearchArea,
+              child: Text(context.t('Custom research field')),
+            ),
+          ],
+          onChanged: _submitting ? null : (v) => setState(() => _area = v),
+        ),
+        if (_area == projectCustomResearchArea) ...[
+          const SizedBox(height: 12),
+          LumiTextField(
+            label: context.t('Enter research field'),
+            isRequired: true,
+            controller: _customArea,
+            enabled: !_submitting,
+            maxLength: projectResearchAreaMaxLength,
+            textCapitalization: TextCapitalization.words,
+            autovalidateMode: mode,
+            validator: (v) => _translated(
+              validateProjectResearchArea(projectCustomResearchArea, v ?? ''),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +309,8 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
                   validator: (v) => _translated(validateProjectTitle(v)),
                   onFieldSubmitted: (_) => _descriptionFocus.requestFocus(),
                 ),
+                const SizedBox(height: 16),
+                _researchAreaField(context, validateMode),
                 const SizedBox(height: 16),
                 LumiTextField(
                   label: context.t('Description'),

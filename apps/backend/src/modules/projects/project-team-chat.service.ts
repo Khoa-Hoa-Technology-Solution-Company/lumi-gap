@@ -4,6 +4,7 @@ import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { withWorkspace, jsonSnapshot, type WorkspaceDb } from "./workspace-access.js";
 import { assertChatReference } from "./project-chat-references.service.js";
 import { isDeepStrictEqual } from "node:util";
@@ -68,7 +69,7 @@ export class ProjectTeamChatService {
       await c.tx.projectTeamMessageRead.create({ data: { messageId: message.id, userId: c.actorId } });
       const members = await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });
       const recipients = [...new Set([c.project.ownerId, ...members.map(m => m.userId)])].filter(id => id !== c.actorId);
-      for (const recipient of recipients) await notificationService.create({ userId: recipient, title: "New project team message", message: "A member sent a message in your project.", type: "project_team_chat", targetKind: "project", targetId: projectIdInput, eventKey: `TEAM_CHAT:${message.id}:${recipient}`, emailStatus: "SKIPPED" }, c.tx);
+      for (const recipient of recipients) await notificationService.create({ userId: recipient, ...notificationText("projects.team_message"), type: "project_team_chat", targetKind: "project", targetId: projectIdInput, eventKey: `TEAM_CHAT:${message.id}:${recipient}`, emailStatus: "SKIPPED" }, c.tx);
       return { message, duplicate: false };
     });
     const message = await this.hydrate(created.message.id);

@@ -15,6 +15,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
 import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
+import 'package:flutter_mobile/features/community/presentation/forum_markdown.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_post_actions.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_reply_card.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
@@ -201,7 +202,9 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
         LumiSheetAction(value: _PostAction.share, label: context.t('Share'), icon: LucideIcons.link),
         if (editable)
           LumiSheetAction(value: _PostAction.edit, label: context.t('Edit discussion'), icon: LucideIcons.pencil),
-        LumiSheetAction(value: _PostAction.report, label: context.t('Report content'), icon: LucideIcons.flag),
+        // One's own discussion cannot be reported (the backend refuses it).
+        if (!isOwner)
+          LumiSheetAction(value: _PostAction.report, label: context.t('Report content'), icon: LucideIcons.flag),
         if (editable)
           LumiSheetAction(
             value: _PostAction.delete,
@@ -380,7 +383,7 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
     }
     final theme = Theme.of(context);
     final secondary = theme.textTheme.bodyMedium?.copyWith(color: context.lumi.foregroundSecondary);
-    final place = post.researchCommunity?.name ?? post.category?.name;
+    final place = forumPlaceLabel(context, post);
     final canReply = !post.isLocked && post.canReply;
     final accepted = _acceptedId(post);
     final authors = {for (final r in _replies) r.id: r.author.fullName};
@@ -422,7 +425,7 @@ class _ForumPostScreenState extends ConsumerState<ForumPostScreen> {
                   style: secondary,
                 ),
                 const SizedBox(height: 16),
-                SelectableText(post.content, style: theme.textTheme.bodyLarge),
+                ForumMarkdownText(post.content, style: theme.textTheme.bodyLarge),
                 if (post.tags.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Wrap(spacing: 8, runSpacing: 6, children: [for (final t in post.tags) LumiChip(label: '#$t')]),

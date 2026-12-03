@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
@@ -265,8 +264,10 @@ class LumiEyebrow extends StatelessWidget {
   }
 }
 
-/// Frosted glass, as the web header: for the nav bar, the search field and
-/// floating buttons only.
+/// The glass surface of the web header, for the nav bar, the search field and
+/// floating buttons only. Nearly opaque instead of a live backdrop blur: a
+/// blur re-renders what is behind it on every scrolled frame, which drops
+/// frames on mid-range Android phones.
 class LumiGlass extends StatelessWidget {
   const LumiGlass({
     required this.child,
@@ -299,18 +300,15 @@ class LumiGlass extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: lumi.surface.withValues(alpha: dark ? 0.82 : 0.76),
-              borderRadius: borderRadius,
-              border: Border.all(
-                color: dark ? lumi.line : LumiGlow.glassEdge,
-              ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: lumi.surface.withValues(alpha: dark ? 0.97 : 0.95),
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: dark ? lumi.line : LumiGlow.glassEdge,
             ),
-            child: child,
           ),
+          child: child,
         ),
       ),
     );

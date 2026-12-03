@@ -10,6 +10,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_avatar.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/features/academic_profiles/presentation/author_link.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
+import 'package:flutter_mobile/features/community/presentation/forum_markdown.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -17,10 +18,12 @@ enum ReplyAction { share, copy, edit, report, delete }
 
 /// The actions of one reply as a bottom sheet (long-press or the overflow
 /// button): the same items and rules as the web menu, plus Copy text, since
-/// a long-press no longer selects the text.
+/// a long-press no longer selects the text. One's own reply cannot be
+/// reported (the backend refuses it); it can be edited or deleted instead.
 Future<ReplyAction?> showReplyActions(
   BuildContext context, {
   required bool editable,
+  bool isOwn = false,
 }) {
   return showLumiActionSheet<ReplyAction>(
     context,
@@ -41,11 +44,12 @@ Future<ReplyAction?> showReplyActions(
           label: context.t('Edit response'),
           icon: LucideIcons.pencil,
         ),
-      LumiSheetAction(
-        value: ReplyAction.report,
-        label: context.t('Report response'),
-        icon: LucideIcons.flag,
-      ),
+      if (!isOwn)
+        LumiSheetAction(
+          value: ReplyAction.report,
+          label: context.t('Report response'),
+          icon: LucideIcons.flag,
+        ),
       if (editable)
         LumiSheetAction(
           value: ReplyAction.delete,
@@ -111,7 +115,7 @@ class ForumReplyCard extends StatelessWidget {
     }
     final editable = isOwn && !readOnly;
     Future<void> openActions() async {
-      final action = await showReplyActions(context, editable: editable);
+      final action = await showReplyActions(context, editable: editable, isOwn: isOwn);
       if (action != null) onAction(action);
     }
 
@@ -176,7 +180,11 @@ class ForumReplyCard extends StatelessWidget {
                 Text(context.t('Replying to {{name}}', {'name': parentAuthor}), style: secondary),
                 const SizedBox(height: 4),
               ],
-              Text(reply.content, style: theme.textTheme.bodyMedium),
+              ForumMarkdownText(
+                reply.content,
+                style: theme.textTheme.bodyMedium,
+                selectable: false,
+              ),
               const SizedBox(height: 8),
               ForumReactionBar(subjectId: reply.id, comment: true, initial: reply.reactions, enabled: !readOnly),
               if (canReply || (canAccept && !readOnly))

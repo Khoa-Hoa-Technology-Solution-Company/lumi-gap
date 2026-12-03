@@ -2,7 +2,7 @@ import type { TrendExplanationResponse, TrendPossibleDriver } from "@trend/share
 import { TrendsOverviewQuerySchema } from "./dto/trends.schema.js";
 import type { TrendCompareQuery, TrendEmergingQuery, TrendExplainBody, TrendExplainHistoryQuery, TrendPeriodsQuery, TrendRelationshipQuery, TrendTopicCandidatesQuery, TopicTrendQuery, TrendsOverviewQuery } from "./dto/trends.schema.js";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { hashKey } from "../../infrastructure/cache.js";
+import { cache, hashKey } from "../../infrastructure/cache.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -19,6 +19,7 @@ import { emptyEmerging, getOpenAlexEmerging } from "./trend.openalex-emerging.js
 import { getOpenAlexTrendsOverview } from "./trend.openalex-overview.js";
 import { getOpenAlexTrendPeriods } from "./trend.openalex-periods.js";
 import { getPostgresTrendPeriods, getPostgresTrendsOverview } from "./trend.postgres.js";
+import { IT_SCOPE_VERSION } from "./trend.scope.js";
 
 /** Default window: FULL_WINDOW_YEARS complete years plus the running one. */
 const WINDOW = FULL_WINDOW_YEARS;
@@ -153,6 +154,26 @@ async function topicWithRows(topic: string, query: TopicTrendQuery) {
   return { detail: { ...detail, statistics, topPapers }, papers: local.papers };
 }
 
+type TrendsOverviewResult = Awaited<ReturnType<typeof getOpenAlexTrendsOverview>> & { dataSource: "openalex" | "local" };
+
+/**
+ * How long a computed overview is reused. Its OpenAlex inputs are cached for days, but rebuilding the page from
+ * them still reads dozens of cache keys (about a second per request, on every Home and Trends visit); the inputs
+ * change at most daily, so half an hour of reuse shows nothing older than the inputs already are.
+ */
+export const TREND_OVERVIEW_CACHE_TTL_SECONDS = 30 * 60;
+const overviewInFlight = new Map<string, Promise<TrendsOverviewResult>>();
+
+/**
+ * Cache key of an overview: the query with its keys sorted (callers build it in different orders) and without
+ * unset fields, the topic scope version, and the current year, which moves the default window and the last
+ * complete year.
+ */
+export function trendOverviewCacheKey(query: TrendsOverviewQuery, now = new Date()): string {
+  const normalized = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+  return `trends:overview:${IT_SCOPE_VERSION}:v1:${hashKey({ query: normalized, year: now.getFullYear() })}`;
+}
+
 /** Internal user id of a token subject (UUID or migrated legacy id), or null when there is no such user. */
 export async function findUserId(subject: string): Promise<string | null> {
   const parsed = parseDatabaseId(subject);
@@ -162,8 +183,29 @@ export async function findUserId(subject: string): Promise<string | null> {
 }
 
 export const trendService = {
-  overview(query: TrendsOverviewQuery) {
-    return preferOpenAlex("overview", () => getOpenAlexTrendsOverview(query), () => getPostgresTrendsOverview(query));
+  /**
+   * The overview as the client receives it (plain JSON). An OpenAlex result is cached for
+   * TREND_OVERVIEW_CACHE_TTL_SECONDS and concurrent misses share one computation. A local fallback (OpenAlex out of
+   * budget or down) and a failure are not cached, so the next request tries OpenAlex again. Without Redis every
+   * request computes, as before.
+   */
+  async overview(query: TrendsOverviewQuery): Promise<TrendsOverviewResult> {
+    const key = trendOverviewCacheKey(query);
+    const cached = await cache.get<TrendsOverviewResult>(key);
+    if (cached) return cached;
+    let pending = overviewInFlight.get(key);
+    if (!pending) {
+      pending = preferOpenAlex("overview", () => getOpenAlexTrendsOverview(query), () => getPostgresTrendsOverview(query))
+        .then(async (result) => {
+          // The shape a cached answer has (and the response always had): dates as strings, no undefined fields.
+          const plain = JSON.parse(JSON.stringify(result)) as TrendsOverviewResult;
+          if (plain.dataSource === "openalex") await cache.set(key, plain, TREND_OVERVIEW_CACHE_TTL_SECONDS);
+          return plain;
+        })
+        .finally(() => overviewInFlight.delete(key));
+      overviewInFlight.set(key, pending);
+    }
+    return pending;
   },
 
   /**

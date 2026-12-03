@@ -9,8 +9,9 @@ import { ScreeningDiscussionUnread } from "../components/screening-discussion-un
 import { useReadScreeningDiscussion } from "../hooks/use-screening-discussion-unread";
 
 const mocks = vi.hoisted(() => ({ actor: "a", list: vi.fn(), read: vi.fn() }));
-vi.mock("@/features/notifications/api/notifications.api", () => ({ notificationsApi: mocks }));
+vi.mock("@/features/notifications/api/notifications.api", async (importActual) => ({ ...(await importActual<object>()), notificationsApi: mocks }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (s: { user: { id: string } }) => unknown) => select({ user: { id: mocks.actor } }) }));
+vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string) => key }) }));
 let root: Root, host: HTMLDivElement, client: QueryClient, items: NotificationItem[], documentVisible: boolean;
 const notice = (id: string, extra: Partial<NotificationItem> = {}): NotificationItem => ({
   id, type: "SCREENING_DISCUSSION_MESSAGE", title: "Reviewer đã nhắn", message: "Mở trao đổi",

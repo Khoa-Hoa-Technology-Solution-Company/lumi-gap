@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_mobile/core/constants/api_routes.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
+import 'package:flutter_mobile/core/utils/provider_cache.dart';
 import 'package:flutter_mobile/features/trends/data/trend_classification.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -16,14 +17,17 @@ final trendsApiProvider = Provider<TrendsApi>((ref) {
 final FutureProviderFamily<TrendsOverview, TrendsOverviewParams>
 trendsOverviewProvider = FutureProvider.autoDispose
     .family<TrendsOverview, TrendsOverviewParams>((ref, params) {
-      return ref.watch(trendsApiProvider).overview(params);
+      return keepForAWhile(ref, ref.watch(trendsApiProvider).overview(params));
     });
 
 /// Emerging keyword signals for a scope (subfield / topic filters only; the window is fixed by the API).
 final FutureProviderFamily<TrendEmergingResponse, TrendScopeFilters>
 trendEmergingProvider = FutureProvider.autoDispose
     .family<TrendEmergingResponse, TrendScopeFilters>((ref, filters) {
-      return ref.watch(trendsApiProvider).emerging(scopeFilters: filters);
+      return keepForAWhile(
+        ref,
+        ref.watch(trendsApiProvider).emerging(scopeFilters: filters),
+      );
     });
 
 final FutureProviderFamily<PublicationTrend, String> trendTopicProvider =
@@ -826,6 +830,12 @@ class TrendTaxonomyCoverage {
   final double primaryTopicCoveragePct;
   final double fullHierarchyCoveragePct;
 }
+
+/// The reasons the API gives for a suggested comparison: fixed sentences
+/// (trend.verdict.ts), listed here so they are translated.
+final List<String> recommendedComparisonReasons = [
+  tk('Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).'),
+];
 
 class RecommendedTrendComparison {
   const RecommendedTrendComparison({

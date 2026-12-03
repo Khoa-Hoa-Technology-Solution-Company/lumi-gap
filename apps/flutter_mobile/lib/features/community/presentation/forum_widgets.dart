@@ -10,6 +10,20 @@ import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+/// Where a discussion lives, as the web topic list shows it: its forum
+/// category, then the research community it was posted in, if any (for
+/// example "Software Engineering · Software Testing QA"). Null when it has
+/// neither.
+String? forumPlaceLabel(BuildContext context, ForumPost post) {
+  final category = post.category?.name;
+  final community = post.researchCommunity?.name;
+  final parts = [
+    if (category != null && category.isNotEmpty) context.t(category),
+    if (community != null && community.isNotEmpty && community != category) community,
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
 /// One discussion in a feed: type, title, where and who, and how lively it
 /// is (replies, Helpful, last activity), as the web topic list shows it.
 class ForumPostRow extends StatelessWidget {
@@ -22,7 +36,7 @@ class ForumPostRow extends StatelessWidget {
     final theme = Theme.of(context);
     final lumi = context.lumi;
     final secondary = theme.textTheme.bodyMedium?.copyWith(color: lumi.foregroundSecondary);
-    final place = post.researchCommunity?.name ?? post.category?.name;
+    final place = forumPlaceLabel(context, post);
     final when = post.lastActivityAt ?? post.createdAt;
     final stats = [
       context.plural(post.replyCount, one: '{{count}} reply', other: '{{count}} replies'),

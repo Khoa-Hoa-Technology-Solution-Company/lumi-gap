@@ -1,5 +1,6 @@
 import type { Prisma, VerificationEvidence } from "../../generated/prisma/client.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 /** Direct verification revocation also needs an accessible, appealable case. */
 export async function recordAdministrativeRevocationCase(tx: Prisma.TransactionClient, request: VerificationEvidence, actorId: string, input: { reason: string; note?: string }) {
@@ -17,8 +18,7 @@ export async function recordAdministrativeRevocationCase(tx: Prisma.TransactionC
       { actorId, kind: "REVOKE", message: input.reason, internalNote: input.note },
     ] },
   } });
-  const vi = profile.notificationLocale === "vi";
-  await notificationService.create({ userId: request.userId, type: "ACADEMIC_SAFETY_CASE", title: vi ? "Quyết định xác minh và quyền khiếu nại" : "Verification decision and appeal", message: vi ? "Xem phạm vi, lý do và gửi khiếu nại nếu cần. Lịch sử nghiên cứu được giữ nguyên." : "Review the scope, reason and appeal if needed. Research history is preserved.", eventKey: `ACADEMIC_SAFETY:${row.id}:1:${request.userId}`, targetKind: "academic_profile_case", targetId: row.id, emailStatus: "PENDING", emailPayload: { reportId: row.id } }, tx);
+  await notificationService.create({ userId: request.userId, type: "ACADEMIC_SAFETY_CASE", ...notificationText("safety.appeal_rights"), eventKey: `ACADEMIC_SAFETY:${row.id}:1:${request.userId}`, targetKind: "academic_profile_case", targetId: row.id, emailStatus: "PENDING", emailPayload: { reportId: row.id } }, tx);
   await tx.auditLog.create({ data: { userId: actorId, actionName: "ACADEMIC_PROFILE_CASE_ADMIN_REVOCATION", targetTableName: "academic_profile_reports", targetRecordId: row.id, details: { verificationRequestId: request.id } } });
   return row.id;
 }

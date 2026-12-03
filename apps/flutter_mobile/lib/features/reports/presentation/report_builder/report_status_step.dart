@@ -5,6 +5,7 @@ import 'package:flutter_mobile/core/errors/failure_message.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/haptics.dart';
+import 'package:flutter_mobile/core/utils/markdown_excerpt.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_action_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
@@ -17,7 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Step 4: the report being generated. What it says follows the state, so
-/// a failed report never reads "the worker is writing".
+/// a failed report never reads "AI is generating your report".
 class ReportStatusStep extends StatelessWidget {
   const ReportStatusStep({
     required this.report,
@@ -58,7 +59,7 @@ class ReportStatusStep extends StatelessWidget {
 
     final r = value.requireValue;
     final state = ReportState.parse(r.status);
-    final preview = r.markdown?.trim() ?? '';
+    final preview = markdownExcerpt(r.markdown ?? '');
     return LumiCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,9 +93,7 @@ class ReportStatusStep extends StatelessWidget {
                     ?.copyWith(color: lumi.foregroundSecondary, height: 1.5),
               ),
             _ => Text(
-                context.t(
-                  'Background worker is compiling bibliography and writing analysis...',
-                ),
+                context.t('AI is generating your report...'),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: lumi.foregroundSecondary),
               ),

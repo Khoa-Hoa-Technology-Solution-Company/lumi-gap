@@ -95,12 +95,36 @@ class ForumFeedListState extends ConsumerState<ForumFeedList> {
     }
   }
 
-  /// Opens a discussion; one its author removed leaves the list.
+  /// Opens a discussion; one its author removed leaves the list. Back from
+  /// any other, only that row is reloaded: a reply, a reaction or an edit
+  /// made there shows in the list, and the page and scroll stay as they are.
   Future<void> _open(ForumPost post) async {
     final removed = await context.push<bool>(
       '/forum/post/${Uri.encodeComponent(post.publicSlug ?? post.id)}',
     );
-    if (removed == true && mounted) await reload();
+    if (!mounted) return;
+    if (removed ?? false) return reload();
+    await _refreshRow(post);
+  }
+
+  Future<void> _refreshRow(ForumPost post) async {
+    final generation = _generation;
+    try {
+      final fresh = await ref.read(forumApiProvider).post(post.id);
+      if (!mounted || generation != _generation) return;
+      final i = _items.indexWhere((p) => p.id == post.id);
+      if (i >= 0) setState(() => _items[i] = fresh);
+    } on Object catch (e) {
+      if (!mounted || generation != _generation) return;
+      // Gone (deleted, hidden, no longer visible): it leaves the list. Any
+      // other failure keeps the row as it was.
+      if (failureStatus(e) == 404) {
+        setState(() {
+          _items.removeWhere((p) => p.id == post.id);
+          _ids.remove(post.id);
+        });
+      }
+    }
   }
 
   bool _onScroll(ScrollNotification n) {
@@ -192,6 +216,12 @@ class _Empty extends StatelessWidget {
             ? (
                 context.t('No followed discussions yet.'),
                 context.t('Follow a discussion to find it here.'),
+              )
+            : query.feed == ForumFeed.unanswered
+            // There may be discussions, only none without a reply.
+            ? (
+                context.t('No unanswered questions in this view.'),
+                context.t('Switch to Latest to see every discussion.'),
               )
             : (
                 // The same feed shows the whole forum and one community's discussions.

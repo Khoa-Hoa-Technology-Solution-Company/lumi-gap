@@ -6,6 +6,7 @@ import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/number_format.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
+import 'package:flutter_mobile/features/papers/domain/paper_kind.dart';
 import 'package:flutter_mobile/features/projects/presentation/add_to_project_sheet.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -159,7 +160,10 @@ class PaperPublicationDetails extends StatelessWidget {
             : null;
     final rows = <(String, String?)>[
       (context.t('Year'), paper.publicationYear > 0 ? '${paper.publicationYear}' : null),
-      (context.t('Type'), text(paper.paperKind)),
+      (
+        context.t('Type'),
+        text(paper.paperKind) == null ? null : context.t(paperKindText(paper.paperKind!)),
+      ),
       (context.t('Source'), text(paper.journalName)),
       // Language codes as the web shows them ("EN").
       (context.t('Language'), text(paper.language)?.toUpperCase()),

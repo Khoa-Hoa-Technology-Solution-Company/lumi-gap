@@ -8,6 +8,7 @@ import { logger } from "../../infrastructure/logger.js";
 import { auditService } from "../audit/audit.service.js";
 import { getEmbeddingProvider } from "../embeddings/embedding.factory.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import {
   canProposeCommunity,
   initialCommunityStatus,
@@ -313,7 +314,7 @@ export const communityService = {
     await auditService.log("community.created", { userId: actor.sub, targetTableName: "communities", targetRecordId: community.id, details: { status: community.status } });
     if (community.status === "ACTIVE") { enqueueCommunityEmbedding(); void enqueueRecomputeForumTopics(); }
     if (community.status === REVIEW_PENDING_STATUS) {
-      await notifySafely({ role: "admin", title: "New community proposal", message: `“${community.name}” is waiting for approval.`, type: "COMMUNITY_PROPOSED", targetKind: "community", targetId: community.id });
+      await notifySafely({ role: "admin", ...notificationText("community.proposed", { community: community.name }), type: "COMMUNITY_PROPOSED", targetKind: "community", targetId: community.id });
     }
     return presentCommunity(community, { role: "owner", status: "active" }, actor.role, ownerId);
   },
@@ -481,8 +482,11 @@ export const communityService = {
     const approved = input.decision === "approve";
     await notifySafely({
       userId: reviewed.ownerId,
-      title: approved ? "Community approved" : "Community proposal rejected",
-      message: approved ? `“${reviewed.name}” is now live.` : `“${reviewed.name}” was not approved.${input.note ? ` Reviewer note: ${input.note}` : ""}`,
+      ...(approved
+        ? notificationText("community.approved", { community: reviewed.name })
+        : input.note
+          ? notificationText("community.rejected_with_note", { community: reviewed.name, note: input.note })
+          : notificationText("community.rejected", { community: reviewed.name })),
       type: approved ? "COMMUNITY_APPROVED" : "COMMUNITY_REJECTED",
       targetKind: "community",
       targetId: id,
@@ -509,7 +513,7 @@ export const communityService = {
       if (!changed.count) throw AppError.conflict("This proposal can no longer be resubmitted");
     }).catch(translateNameConflict);
     await auditService.log("community.resubmitted", { userId: actorId, targetTableName: "communities", targetRecordId: id });
-    await notifySafely({ role: "admin", title: "Community proposal resubmitted", message: `“${community.name}” was revised and is waiting for approval.`, type: "COMMUNITY_PROPOSED", targetKind: "community", targetId: id });
+    await notifySafely({ role: "admin", ...notificationText("community.resubmitted", { community: community.name }), type: "COMMUNITY_PROPOSED", targetKind: "community", targetId: id });
     return this.get(id, actorId, actorRole);
   },
 
@@ -532,7 +536,7 @@ export const communityService = {
       return community.name;
     });
     await auditService.log("community.ownership_transferred", { userId: actorId, targetTableName: "communities", targetRecordId: id, details: { newOwnerId: targetId } });
-    await notifySafely({ userId: targetId, title: "You now own a community", message: `You are the new owner of “${name}”.`, type: "COMMUNITY_OWNERSHIP_TRANSFERRED", targetKind: "community", targetId: id });
+    await notifySafely({ userId: targetId, ...notificationText("community.ownership_transferred", { community: name }), type: "COMMUNITY_OWNERSHIP_TRANSFERRED", targetKind: "community", targetId: id });
     return this.get(id, actorId, actorRole);
   },
 
@@ -635,7 +639,7 @@ export const communityService = {
     });
     await auditService.log("community.member.restricted", { userId: actorId, targetTableName: "forum_restrictions", targetRecordId: restriction.id, details: { communityId: id, memberId: targetId, type: input.type, durationDays: input.durationDays } });
     const until = restriction.expiresAt!.toISOString().slice(0, 10);
-    await notifySafely({ userId: targetId, title: "Restricted in a community", message: `You cannot ${input.type === "REPLY" ? "reply" : input.type === "CREATE_THREAD" ? "start discussions" : "post"} in “${communityName}” until ${until}.`, type: "COMMUNITY_MEMBER_RESTRICTED", targetKind: "community", targetId: id });
+    await notifySafely({ userId: targetId, ...notificationText("community.member_restricted", { action: { label: input.type === "REPLY" ? "community.restriction.reply" : input.type === "CREATE_THREAD" ? "community.restriction.create_thread" : "community.restriction.post" }, community: communityName, until }), type: "COMMUNITY_MEMBER_RESTRICTED", targetKind: "community", targetId: id });
     return { id: restriction.id, type: restriction.restrictionType, expiresAt: restriction.expiresAt!.toISOString() };
   },
 
@@ -655,7 +659,7 @@ export const communityService = {
     if (!lifted.count) return { id: existing.id, lifted: false };
     await auditService.log("community.member.restriction_lifted", { userId: actorId, targetTableName: "forum_restrictions", targetRecordId: existing.id, details: { communityId: id, memberId: targetId } });
     const community = await getPrisma().community.findUniqueOrThrow({ where: { id }, select: { name: true } });
-    await notifySafely({ userId: targetId, title: "Restriction lifted", message: `You can take part in “${community.name}” again.`, type: "COMMUNITY_MEMBER_RESTRICTION_LIFTED", targetKind: "community", targetId: id });
+    await notifySafely({ userId: targetId, ...notificationText("community.restriction_lifted", { community: community.name }), type: "COMMUNITY_MEMBER_RESTRICTION_LIFTED", targetKind: "community", targetId: id });
     return { id: existing.id, lifted: true };
   },
 
@@ -729,8 +733,8 @@ export const communityService = {
     if (input.status && input.status !== target.status) await invalidatePersonalizationProfile(resolvedTargetId);
     if (input.status && input.status !== target.status && ["active", "banned"].includes(input.status)) {
       const copy = {
-        active: { title: "Community access restored", message: `You can take part in “${communityName}” again.`, type: "COMMUNITY_MEMBER_APPROVED" },
-        banned: { title: "Removed from a community", message: `You were banned from “${communityName}”.`, type: "COMMUNITY_MEMBER_BANNED" },
+        active: { ...notificationText("community.access_restored", { community: communityName }), type: "COMMUNITY_MEMBER_APPROVED" },
+        banned: { ...notificationText("community.banned", { community: communityName }), type: "COMMUNITY_MEMBER_BANNED" },
       }[input.status as "active" | "banned"];
       await notifySafely({ userId: resolvedTargetId, ...copy, targetKind: "community", targetId: id });
     }

@@ -106,7 +106,7 @@ describe.skipIf(!enabled).sequential("two-reviewer consensus, PostgreSQL", () =>
     expect(row.reviewHistory?.filter(r => r.revision === 1).map(r => r.decision).sort()).toEqual(["EXCLUDE", "INCLUDE"]);
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
     expect((await screeningObligationsService.list(f.id, actor)).filter(t => !t.endedAt)).toHaveLength(0);
-    const notifications = await db.notification.findMany({ where: { targetUuid: f.id, title: "Đã ghi kết quả thống nhất của hai reviewer" } });
+    const notifications = await db.notification.findMany({ where: { targetUuid: f.id, messageKey: "screening.consensus_final" } });
     expect(new Set(notifications.map(n => n.userId))).toEqual(new Set([a, b, owner]));
     const final = await db.screeningFinalDecision.findFirstOrThrow({ where: { roundId: f.roundId } });
     expect(new Set(final.reviewIds)).toEqual(new Set(row.reviews.map(r => r.id)));
@@ -132,8 +132,8 @@ describe.skipIf(!enabled).sequential("two-reviewer consensus, PostgreSQL", () =>
     const f = await dispute(), clientKey = key();
     await revise(f, a, "INCLUDE", clientKey, 1); await revise(f, a, "INCLUDE", clientKey, 1);
     expect(await db.screeningReview.count({ where: { projectId: f.id } })).toBe(3);
-    expect(await db.notification.count({ where: { targetUuid: f.id, title: "Reviewer còn lại đã cập nhật đánh giá", userId: b } })).toBe(1);
-    expect(await db.notification.count({ where: { targetUuid: f.id, title: "Reviewer còn lại đã cập nhật đánh giá", userId: owner } })).toBe(0);
+    expect(await db.notification.count({ where: { targetUuid: f.id, messageKey: "screening.peer_updated", userId: b } })).toBe(1);
+    expect(await db.notification.count({ where: { targetUuid: f.id, messageKey: "screening.peer_updated", userId: owner } })).toBe(0);
   });
   it("unauthorized actors cannot revise and a payload cannot choose another reviewer or assignment", async () => {
     const f = await dispute();
@@ -201,7 +201,7 @@ describe.skipIf(!enabled).sequential("two-reviewer consensus, PostgreSQL", () =>
     const f = await dispute();
     await db.screeningRound.update({ where: { id: f.roundId }, data: { consensusStartedAt: new Date(Date.now() - 46 * 3600000), consensusDeadline: new Date(Date.now() + 2 * 3600000) } });
     await withWorkspace(f.id, owner, {}, maintainProjectConsensus); await withWorkspace(f.id, owner, {}, maintainProjectConsensus);
-    expect(await db.notification.count({ where: { targetUuid: f.id, title: "Sắp hết hạn thảo luận đánh giá" } })).toBe(2);
+    expect(await db.notification.count({ where: { targetUuid: f.id, messageKey: "screening.discussion_deadline" } })).toBe(2);
   });
   it("historical separate confirmations cannot override the latest disagreeing ballots", async () => {
     const f = await dispute(), row = await service.detail(f.id, a, f.roundId);
@@ -255,7 +255,7 @@ describe.skipIf(!enabled).sequential("two-reviewer consensus, PostgreSQL", () =>
     expect((await service.detail(f.id, a, f.roundId)).agreement?.canConfirm).toBe(false);
     expect((await screeningObligationsService.list(f.id, b)).filter(t => !t.endedAt).map(t => t.actionType)).toEqual(["CONSENSUS"]);
     expect((await service.workspaceSummary(f.id, b)).pendingConsensus).toHaveLength(1);
-    expect(await db.notification.count({ where: { userId: b, targetUuid: f.id, title: "Có đề nghị kết thúc đánh giá cần bạn xác nhận" } })).toBe(1);
+    expect(await db.notification.count({ where: { userId: b, targetUuid: f.id, messageKey: "screening.closure_proposed" } })).toBe(1);
   });
   it("recipient acceptance records closed without consensus and keeps the two ballots", async () => {
     const f = await dispute(), proposal = await propose(f); await respond(f, proposal.id!);
@@ -351,7 +351,7 @@ describe.skipIf(!enabled).sequential("two-reviewer consensus, PostgreSQL", () =>
     const first = await service.confirmAgreement(f.id, b, f.roundId, input);
     expect(await service.confirmAgreement(f.id, b, f.roundId, input)).toEqual(first);
     expect(await db.screeningFinalDecision.count({ where: { roundId: f.roundId } })).toBe(1);
-    expect(await db.notification.count({ where: { targetUuid: f.id, title: "Hai reviewer đã xác nhận không đạt đồng thuận", userId: a } })).toBe(1);
+    expect(await db.notification.count({ where: { targetUuid: f.id, messageKey: "screening.mutual_closure", userId: a } })).toBe(1);
   });
   it("keeps evidence, LaTeX citations, BibTeX and historical report snapshots when a result changes", async () => {
     const f = await fixture(); await vote(f, a, "INCLUDE"); await vote(f, b, "INCLUDE");

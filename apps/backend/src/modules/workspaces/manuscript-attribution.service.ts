@@ -28,6 +28,7 @@ import { jsonSnapshot, workspacePeople } from "../projects/workspace-access.js";
 import { isValidOrcid } from "../academic-profiles/dto/academic-profile.schema.js";
 import { contributionEvidenceChanged } from "../projects/contribution-evidence.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -989,7 +990,7 @@ export const manuscriptAttributionService = {
           status: refreshed.computedStatus,
         },
       });
-      for (const userId of new Set([...sortedAuthors.map(author => author.userId), ...input.acknowledgements.flatMap(person => person.userId ? [person.userId] : []), ...input.omittedContributors.map(person => person.userId), ...refreshed.detectedContributors.map(person => person.userId)])) await notificationService.create({ userId, type: "MANUSCRIPT_ATTRIBUTION_REVIEW", title: "Review manuscript attribution", message: "A saved manuscript version needs your individual attribution review.", targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_REVIEW:${created.id}:${userId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId } }, tx);
+      for (const userId of new Set([...sortedAuthors.map(author => author.userId), ...input.acknowledgements.flatMap(person => person.userId ? [person.userId] : []), ...input.omittedContributors.map(person => person.userId), ...refreshed.detectedContributors.map(person => person.userId)])) await notificationService.create({ userId, type: "MANUSCRIPT_ATTRIBUTION_REVIEW", ...notificationText("manuscript.attribution_review"), targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_REVIEW:${created.id}:${userId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId } }, tx);
 
       refreshed.latestCheck = await tx.manuscriptAttributionCheck.findUnique({ where: { id: created.id } });
       return buildView(refreshed, actorId);
@@ -1118,7 +1119,7 @@ export const manuscriptAttributionService = {
           verifiedAt: refreshed.computedStatus === "VERIFIED" ? new Date() : null,
         },
       });
-      if (check.createdById !== actorId) await notificationService.create({ userId: check.createdById, type: "MANUSCRIPT_ATTRIBUTION_RESPONSE", title: "Manuscript attribution updated", message: "A participant responded to the saved attribution declaration.", targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_RESPONSE:${check.id}:${state.decisionViews.length + 1}:${actorId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId: check.snapshotId } }, tx);
+      if (check.createdById !== actorId) await notificationService.create({ userId: check.createdById, type: "MANUSCRIPT_ATTRIBUTION_RESPONSE", ...notificationText("manuscript.attribution_response"), targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_RESPONSE:${check.id}:${state.decisionViews.length + 1}:${actorId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId: check.snapshotId } }, tx);
 
       refreshed.latestCheck = await tx.manuscriptAttributionCheck.findUnique({ where: { id: check.id } });
       return buildView(refreshed, actorId);

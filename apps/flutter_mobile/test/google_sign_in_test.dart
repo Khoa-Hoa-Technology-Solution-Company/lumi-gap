@@ -34,6 +34,7 @@ Future<ProviderContainer> _container(
   Future<String> Function(Uri url, String scheme) browser,
 ) async {
   FlutterSecureStorage.setMockInitialValues({});
+  SecureTokenStore.clearMemoryCache();
   final container = ProviderContainer(
     overrides: [
       authApiProvider.overrideWithValue(api),

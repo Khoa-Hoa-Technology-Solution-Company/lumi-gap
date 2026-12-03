@@ -6,7 +6,8 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 /// The header of a root tab (B+ "Clarity, refined"): a large bold title on
 /// the page itself, with an optional [bottom] (a search field, segmented
 /// tabs) under it. The page's ambient glow shows through; status bar icons
-/// contrast with the page.
+/// contrast with the page. A screen opened on top of another (Conferences
+/// from Profile) gets a back button; a root tab has none.
 class LumiHeroAppBar extends StatelessWidget implements PreferredSizeWidget {
   const LumiHeroAppBar({
     required this.title,
@@ -42,8 +43,10 @@ class LumiHeroAppBar extends StatelessWidget implements PreferredSizeWidget {
     final lumi = context.lumi;
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
     return AppBar(
       automaticallyImplyLeading: false,
+      leading: canPop ? const BackButton() : null,
       toolbarHeight: _toolbar,
       // Clear: the page (and its glow) is the header's background.
       backgroundColor: Colors.transparent,
@@ -52,7 +55,7 @@ class LumiHeroAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       systemOverlayStyle:
           dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      titleSpacing: 20,
+      titleSpacing: canPop ? 4 : 20,
       title: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

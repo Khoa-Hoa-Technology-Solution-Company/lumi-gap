@@ -18,10 +18,10 @@ vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (state: unknown
 // Isolate editor mounting/draft lifetime from the editor's formatting internals.
 vi.mock("../components/forum-composer", async () => {
   const { useEffect, useState } = await import("react");
-  return { ForumComposer: function TestComposer() {
+  return { ForumComposer: function TestComposer({ onSubmit }: { onSubmit: (data: { content: string; references: [] }) => Promise<void> }) {
     const [draft, setDraft] = useState("");
     useEffect(() => { mocks.composerMounts += 1; }, []);
-    return <textarea aria-label="Reply draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+    return <><textarea aria-label="Reply draft" value={draft} onChange={(event) => setDraft(event.target.value)} /><button type="button" data-testid="test-post-reply" onClick={() => void onSubmit({ content: draft || "A posted reply", references: [] })}>Post</button></>;
   } };
 });
 
@@ -211,6 +211,27 @@ describe("Forum loading and reading interactions", () => {
     expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Reply draft"]')?.value).toBe("A draft to retain");
     expect(mocks.composerMounts).toBe(1);
     expect(contextRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the Continue reply pill once the reply is posted: nothing is left to continue", async () => {
+    vi.spyOn(forumApi, "post").mockResolvedValue(topic);
+    vi.spyOn(forumApi, "commentsPage").mockResolvedValue(page);
+    vi.spyOn(forumApi, "context").mockResolvedValue({ papers: [], savedPapers: [], gaps: [], projects: [] });
+    const posted: ForumCommentView = { ...reply, id: "posted-id", postNumber: 8, content: "A posted reply", author: { id: "reader", fullName: "Current reader" } };
+    const addRequest = vi.spyOn(forumApi, "addComment").mockResolvedValue(posted);
+    // jsdom has no layout: the page scrolls to the posted reply.
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scroll });
+    await render(detail);
+    await settle(() => expect(container.querySelector("#opening-post")).not.toBeNull());
+    const replyButton = container.querySelector<HTMLButtonElement>('#opening-post button[title="Reply"]') ?? [...container.querySelectorAll<HTMLButtonElement>("#opening-post button")].find((button) => button.textContent === "Reply")!;
+    await act(async () => replyButton.click());
+    await settle(() => expect(container.querySelector('[data-testid="test-post-reply"]')).not.toBeNull());
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="test-post-reply"]')!.click());
+    await settle(() => expect(addRequest).toHaveBeenCalledTimes(1));
+    await settle(() => expect(container.querySelector(".forum-reply-dock")?.hasAttribute("hidden") ?? true).toBe(true));
+    expect(container.querySelector(".forum-reply-resume")).toBeNull();
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   it("aborts an obsolete list request when filters change", async () => {

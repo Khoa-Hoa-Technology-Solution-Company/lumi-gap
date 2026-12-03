@@ -9,6 +9,7 @@ import { academicProfileService } from "../academic-profiles/academic-profile.se
 import { assertCurrentLecturerCredential, closeAcademicEngagements } from "../academic-profiles/academic-credential-effects.js";
 import { capabilityService } from "../authorization/capability.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText, type NotificationTextFields } from "../notifications/notification-messages.js";
 import { lecturerVerificationNotification } from "../academic-profiles/lecturer-verification-delivery.service.js";
 import { dispatchAcademicSafetyNotifications } from "./academic-safety.notifications.js";
 import type * as schema from "./academic-safety.schema.js";
@@ -34,10 +35,8 @@ async function event(db: Db, reportId: string, actorId: string, kind: string, me
   await db.academicProfileReportEvent.create({ data: { reportId, actorId, kind, message, evidenceLinks, internalNote } });
   await db.auditLog.create({ data: { userId: actorId, actionName: `ACADEMIC_PROFILE_CASE_${kind}`, targetTableName: "academic_profile_reports", targetRecordId: reportId } });
 }
-async function notify(db: Db, userId: string, reportId: string, version: number, message: string | { en: string; vi: string }) {
-  const preference = await db.academicProfile.findUnique({ where: { userId }, select: { notificationLocale: true } });
-  const vi = preference?.notificationLocale === "vi";
-  await notificationService.create({ userId, title: vi ? "Cập nhật hồ sơ học thuật" : "Academic profile case", message: typeof message === "string" ? message : message[vi ? "vi" : "en"], type: "ACADEMIC_SAFETY_CASE", eventKey: `ACADEMIC_SAFETY:${reportId}:${version}:${userId}`, emailStatus: "PENDING", emailPayload: { reportId }, targetKind: "academic_profile_case", targetId: reportId }, db);
+async function notify(db: Db, userId: string, reportId: string, version: number, text: NotificationTextFields) {
+  await notificationService.create({ userId, ...text, type: "ACADEMIC_SAFETY_CASE", eventKey: `ACADEMIC_SAFETY:${reportId}:${version}:${userId}`, emailStatus: "PENDING", emailPayload: { reportId }, targetKind: "academic_profile_case", targetId: reportId }, db);
 }
 async function claimSnapshot(db: Db, userId: string): Promise<AcademicClaimSnapshot> {
   const [user, profile, affiliation] = await Promise.all([db.user.findUniqueOrThrow({ where: { id: userId } }), db.academicProfile.findUnique({ where: { userId } }), db.affiliation.findFirst({ where: { userId, isPrimary: true, isCurrent: true } })]);
@@ -90,7 +89,7 @@ export const academicSafetyService = {
         const credential = await currentCredential(tx, input.targetUserId);
         const created = await tx.academicProfileReport.create({ data: { ...input, reporterId, snapshot: permitted as unknown as Prisma.InputJsonValue, verificationRequestId: credential?.id, claimFingerprint: await currentClaimFingerprint(tx, input.targetUserId) } });
         await event(tx, created.id, reporterId, "SUBMITTED", "Report received");
-        await notify(tx, reporterId, created.id, 1, { en: "Report received. Track its progress in My reports.", vi: "Đã nhận báo cáo. Theo dõi tại Báo cáo của tôi." });
+        await notify(tx, reporterId, created.id, 1, notificationText("safety.report_received"));
         return created.id;
       });
     } catch (error) { if ((error as { code?: string }).code === "P2002") throw AppError.conflict("This claim has already been reported"); throw error; }
@@ -142,7 +141,7 @@ export const academicSafetyService = {
       if (!input.assignedToId && current.assignedToId && current.assignedToId !== adminId) throw AppError.conflict("Case is assigned to another Admin. Reassign explicitly.");
       await bump(tx, current, input.expectedVersion, { assignedToId: assigned, status: current.status === "SUBMITTED" ? "UNDER_REVIEW" : current.status });
       await event(tx, id, adminId, "CLAIMED", "Investigation assigned");
-      if (assigned !== adminId) await notify(tx, assigned, id, current.version + 1, { en: "An academic profile case has been assigned to you.", vi: "Bạn được phân công xem xét một trường hợp hồ sơ học thuật." });
+      if (assigned !== adminId) await notify(tx, assigned, id, current.version + 1, notificationText("safety.case_assigned"));
     }); await dispatchAcademicSafetyNotifications(); return this.details(id, adminId, true);
   },
   async decide(id: string, adminId: string, input: z.infer<typeof schema.decisionSchema>) {
@@ -173,8 +172,8 @@ export const academicSafetyService = {
       const status = ["CLARIFY", "REVERIFY"].includes(input.action) ? "AWAITING_CLARIFICATION" : input.action === "DISMISS" ? "DISMISSED" : "RESOLVED";
       await bump(tx, current, input.expectedVersion, { status, decision: input.action, publicReason: input.reason, ...(adverseAction ? { adverseDecision: input.action, decisionVersion: current.version + 1 } : {}) });
       await event(tx, id, adminId, input.action, input.reason, [], [input.findings, input.internalNote].filter(Boolean).join("\n") || undefined);
-      if (input.action !== "DISMISS") await notify(tx, row.targetUserId, id, current.version + 1, input.reason);
-      if (status !== "AWAITING_CLARIFICATION") await notify(tx, row.reporterId, id, current.version + 1, { en: "Your report has been reviewed. Open My reports for the outcome.", vi: "Báo cáo đã được xem xét. Mở Báo cáo của tôi để theo dõi." });
+      if (input.action !== "DISMISS") await notify(tx, row.targetUserId, id, current.version + 1, notificationText("safety.decision", { reason: input.reason }));
+      if (status !== "AWAITING_CLARIFICATION") await notify(tx, row.reporterId, id, current.version + 1, notificationText("safety.report_reviewed"));
       if (input.action === "ESCALATE") await tx.auditLog.create({ data: { userId: adminId, actionName: "ACCOUNT_MODERATION_REVIEW_REQUESTED", targetTableName: "users", targetRecordId: row.targetUserId, details: { caseId: id } } });
     }, { timeout: 30000 });
     await capabilityService.evaluateWithRetry(row.targetUserId); await dispatchAcademicSafetyNotifications(); return this.details(id, adminId, true);
@@ -188,7 +187,7 @@ export const academicSafetyService = {
       if (row.status !== "AWAITING_CLARIFICATION") throw AppError.conflict("This case is not waiting for clarification");
       await bump(tx, row, input.expectedVersion, { status: "UNDER_REVIEW" });
       await event(tx, id, userId, "RESPONSE", input.message, input.evidenceLinks);
-      if (row.assignedToId) await notify(tx, row.assignedToId, id, row.version + 1, { en: "A response is ready for review.", vi: "Có phản hồi cần xem xét." });
+      if (row.assignedToId) await notify(tx, row.assignedToId, id, row.version + 1, notificationText("safety.response_ready"));
     }); await dispatchAcademicSafetyNotifications(); return this.details(id, userId);
   },
   async appeal(id: string, userId: string, input: z.infer<typeof schema.appealSchema>) {
@@ -204,7 +203,7 @@ export const academicSafetyService = {
       await tx.academicProfileAppeal.create({ data: { reportId: id, appellantId: userId, decisionVersion: row.decisionVersion!, reason: input.reason, evidenceLinks: input.evidenceLinks } });
       await event(tx, id, userId, "APPEAL", input.reason, input.evidenceLinks);
       const admins = await tx.user.findMany({ where: { systemRole: "ADMIN", isActive: true, accountStatus: "ACTIVE", emailVerifiedAt: { not: null }, id: { notIn: [userId, row.assignedToId ?? userId, row.reporterId] } }, select: { id: true }, orderBy: { id: "asc" }, take: 1 });
-      for (const admin of admins) await notify(tx, admin.id, id, row.version + 1, { en: "An academic profile appeal needs independent review.", vi: "Có khiếu nại hồ sơ cần xem xét độc lập." });
+      for (const admin of admins) await notify(tx, admin.id, id, row.version + 1, notificationText("safety.appeal_received"));
     }); await dispatchAcademicSafetyNotifications(); return this.details(id, userId);
   },
   async decideAppeal(appealId: string, adminId: string, input: z.infer<typeof schema.appealDecisionSchema>) {
@@ -228,7 +227,7 @@ export const academicSafetyService = {
       }
       await tx.academicProfileReport.update({ where: { id: row.id }, data: { version: { increment: 1 } } });
       await event(tx, row.id, adminId, input.decision, input.reason);
-      await notify(tx, row.targetUserId, row.id, row.version + 1, { en: `${input.reason} ${input.decision === "OVERTURNED" ? "Current eligibility is checked again. Invalidated positions require new verification; availability and ended agreements are not restored automatically." : ""}`, vi: `${input.reason} ${input.decision === "OVERTURNED" ? "Quyền hiện tại được kiểm tra lại. Vị trí đã thu hồi cần xác minh mới; không tự khôi phục lịch nhận hướng dẫn và quan hệ đã kết thúc." : ""}` });
+      await notify(tx, row.targetUserId, row.id, row.version + 1, notificationText(input.decision === "OVERTURNED" ? "safety.appeal_overturned" : "safety.appeal_upheld", { reason: input.reason }));
     });
     await capabilityService.evaluateWithRetry(appeal.appellantId); await dispatchAcademicSafetyNotifications(); return this.details(appeal.reportId, adminId, true);
   },
