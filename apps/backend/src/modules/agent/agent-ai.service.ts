@@ -52,9 +52,20 @@ export const agentAiService = {
     // The id is fixed before encrypting, because the key is bound to it.
     const id = connection.saved?.id ?? crypto.randomUUID();
     const data = { name: input.name, provider: connection.provider, baseUrl: connection.baseUrl, model: input.model, encryptedKey: connection.apiKey ? encryptAiKey(connection.apiKey, agentKeyScope(id)) : null };
-    const saved = connection.saved
-      ? await getPrisma().agentAiConnection.update({ where: { id }, data })
-      : await getPrisma().agentAiConnection.create({ data: { ...data, id, createdById: adminId } });
+    let saved: Row;
+    if (connection.saved) {
+      saved = await getPrisma().agentAiConnection.update({ where: { id }, data });
+    } else {
+      // The first connection is used right away: an admin who adds a key expects the agent to run on it.
+      const noneActive = !await getPrisma().agentAiConnection.findFirst({ where: { isActive: true }, select: { id: true } });
+      try {
+        saved = await getPrisma().agentAiConnection.create({ data: { ...data, id, createdById: adminId, isActive: noneActive } });
+      } catch (error) {
+        // Another admin activated a connection in between (single-active unique index): keep this one inactive.
+        if (!noneActive || (error as { code?: string }).code !== "P2002") throw error;
+        saved = await getPrisma().agentAiConnection.create({ data: { ...data, id, createdById: adminId } });
+      }
+    }
     invalidateAgentAi();
     await auditService.log("agent_ai.connection.saved", { userId: adminId, targetTableName: "agent_ai_connections", targetRecordId: id, details: { name: input.name, provider: connection.provider, baseUrl: connection.baseUrl, model: input.model } });
     return publicConnection(saved);

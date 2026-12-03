@@ -11,7 +11,18 @@ vi.mock("../../mcp/mcp.executor.js", () => ({ executeMcpTool: mcp }));
 vi.mock("../../bookmarks/bookmark.service.js", () => ({ bookmarkService: { create: bookmarkCreate, list: vi.fn(), delete: vi.fn() } }));
 vi.mock("../../papers/paper.service.js", () => ({ paperService: { getSummariesByIds: vi.fn().mockResolvedValue([{ title: "Attention Is All You Need" }]), getById: vi.fn() } }));
 vi.mock("../../notifications/notification.service.js", () => ({ notificationService: { list: vi.fn(), markAllAsRead: vi.fn() } }));
-vi.mock("../../projects/project.service.js", () => ({ projectService: { getProjectsPageByUser: vi.fn(), addPaperToProject: vi.fn() } }));
+const projects = vi.hoisted(() => ({ getProjectsPageByUser: vi.fn(), addPaperToProject: vi.fn(), createProject: vi.fn(), updateProject: vi.fn() }));
+const researchAccess = vi.hoisted(() => vi.fn());
+const forum = vi.hoisted(() => ({ createPost: vi.fn(), addComment: vi.fn(), listPosts: vi.fn() }));
+const gaps = vi.hoisted(() => ({ enqueue: vi.fn() }));
+vi.mock("../../projects/project.service.js", () => ({ projectService: projects }));
+vi.mock("../../projects/project.controller.js", () => ({ createProjectSchema: { parse: (value: unknown) => value }, updateProjectSchema: { parse: (value: unknown) => value } }));
+vi.mock("../../authorization/research-access.service.js", () => ({ assertResearchWorkflowAccess: researchAccess }));
+vi.mock("../../forum/forum.service.js", () => ({ forumService: forum }));
+vi.mock("../../forum/forum-category.service.js", () => ({ forumCategoryService: { list: vi.fn() } }));
+vi.mock("../../communities/community.service.js", () => ({ communityService: { list: vi.fn(), join: vi.fn() } }));
+vi.mock("../../gaps/gaps.service.js", () => ({ gapsService: gaps }));
+vi.mock("../../gaps/dto/gaps.schema.js", () => ({ AnalyzeGapSchema: { parse: (value: unknown) => value } }));
 vi.mock("../../reports/report.service.js", () => ({ reportService: { list: vi.fn(), create: vi.fn() } }));
 
 const { redactSensitive } = await import("../agent.memory.js");
@@ -27,6 +38,10 @@ function context() {
 beforeEach(() => {
   prisma.agentAction.create.mockReset();
   bookmarkCreate.mockReset();
+  researchAccess.mockReset();
+  Object.values(projects).forEach((fn) => fn.mockReset());
+  Object.values(forum).forEach((fn) => fn.mockReset());
+  gaps.enqueue.mockReset();
   mcp.mockReset();
 });
 
@@ -72,7 +87,10 @@ describe("agent privacy helpers", () => {
 
 describe("agent tools", () => {
   it("declares every write tool so it needs confirmation", () => {
-    expect([...WRITE_TOOL_NAMES].sort()).toEqual(["add_bookmark", "add_paper_to_project", "create_report", "mark_all_notifications_read", "remove_bookmark"]);
+    expect([...WRITE_TOOL_NAMES].sort()).toEqual([
+      "add_bookmark", "add_paper_to_project", "analyze_research_gaps", "comment_on_forum_post", "create_forum_post", "create_project",
+      "create_report", "join_community", "mark_all_notifications_read", "remove_bookmark", "update_project",
+    ]);
     expect(AGENT_TOOLS.map((tool) => tool.name)).toContain("open_page");
   });
 
@@ -95,6 +113,39 @@ describe("agent tools", () => {
   it("runs a confirmed action with the confirming user's id only", async () => {
     await expect(runConfirmedAction("add_bookmark", { targetKind: "paper", targetId: "W123", userId: "someone-else" }, USER, "user")).resolves.toMatchObject({ path: "/bookmarks" });
     expect(bookmarkCreate).toHaveBeenCalledWith(USER, { targetKind: "paper", targetId: "W123", note: null });
+  });
+
+  it("creates a project only after the research-workflow check, owned by the confirming user", async () => {
+    projects.createProject.mockResolvedValue({ _id: "p1" });
+    await expect(runConfirmedAction("create_project", { title: "Vietnamese RAG reliability", researchField: "NLP", description: "Check citations" }, USER, "student")).resolves.toEqual({ message: "The project was created.", path: "/projects/p1" });
+    expect(researchAccess).toHaveBeenCalledWith(USER);
+    expect(projects.createProject).toHaveBeenCalledWith(expect.objectContaining({ title: "Vietnamese RAG reliability", researchField: "NLP", visibility: "PRIVATE" }), USER);
+  });
+
+  it("does not create the project when the user has no research-workflow access", async () => {
+    researchAccess.mockRejectedValueOnce(new Error("forbidden"));
+    await expect(runConfirmedAction("create_project", { title: "X", researchField: "NLP" }, USER, "student")).rejects.toThrow("forbidden");
+    expect(projects.createProject).not.toHaveBeenCalled();
+  });
+
+  it("proposes a project and an update only with valid details", async () => {
+    prisma.agentAction.create.mockResolvedValue({ id: "action-2" });
+    expect(await executeAgentTool({ name: "create_project", args: { title: "No field" } }, context())).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "update_project", args: { projectId: "p1" } }, context())).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "create_project", args: { title: "RAG", researchField: "NLP" } }, context())).toMatchObject({ status: "awaiting_user_confirmation", summary: 'Create a new private project "RAG" (NLP)' });
+    expect(projects.createProject).not.toHaveBeenCalled();
+  });
+
+  it("publishes a forum post in the chosen category as the confirming user", async () => {
+    forum.createPost.mockResolvedValue({ _id: "post-1" });
+    await expect(runConfirmedAction("create_forum_post", { categoryId: "cat1", title: "RAG in Vietnamese", content: "Ideas?" }, USER, "student")).resolves.toMatchObject({ path: "/forum/post-1" });
+    expect(forum.createPost).toHaveBeenCalledWith(expect.objectContaining({ communityId: "cat1", type: "DISCUSSION", content: "Ideas?" }), USER);
+  });
+
+  it("queues a gap analysis after the research-workflow check", async () => {
+    await expect(runConfirmedAction("analyze_research_gaps", { topic: "federated learning" }, USER, "student")).resolves.toMatchObject({ path: "/research-gaps" });
+    expect(researchAccess).toHaveBeenCalledWith(USER);
+    expect(gaps.enqueue).toHaveBeenCalledWith(USER, expect.objectContaining({ topic: "federated learning" }));
   });
 
   it("builds in-app navigation links and refuses unknown pages", async () => {

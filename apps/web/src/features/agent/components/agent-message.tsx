@@ -15,6 +15,7 @@ export const AGENT_SUGGESTIONS = [
   "What is trending in large language models?",
   "Find recent papers on federated learning",
   "Summarize my Library",
+  "Create a project on Vietnamese RAG and add 3 relevant papers",
   "How do I find research gaps?",
 ];
 

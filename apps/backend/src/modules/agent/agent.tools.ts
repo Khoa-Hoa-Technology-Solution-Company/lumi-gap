@@ -11,6 +11,16 @@ import { projectService } from "../projects/project.service.js";
 import { reportService } from "../reports/report.service.js";
 import type { ListReportsQuery } from "../reports/dto/report.schema.js";
 import { CreateReportSchema } from "../reports/dto/report.schema.js";
+import type { UserRole } from "@trend/shared-types";
+import { hasPermission } from "../../common/authorization/permissions.js";
+import { assertResearchWorkflowAccess } from "../authorization/research-access.service.js";
+import { communityService } from "../communities/community.service.js";
+import { listQuerySchema as CommunityListQuerySchema } from "../communities/dto/community.schema.js";
+import { forumCategoryService } from "../forum/forum-category.service.js";
+import { forumService } from "../forum/forum.service.js";
+import { AnalyzeGapSchema } from "../gaps/dto/gaps.schema.js";
+import { gapsService } from "../gaps/gaps.service.js";
+import { createProjectSchema, updateProjectSchema } from "../projects/project.controller.js";
 import { saveMemory } from "./agent.memory.js";
 
 /** How long a proposed action can still be confirmed. */
@@ -60,6 +70,17 @@ const READ_TOOLS: Tool[] = [
     parameters: { type: "object", properties: { unreadOnly: { type: "boolean" } } },
   },
   {
+    name: "search_communities",
+    description: "Find research communities by name or field (or only the ones the user joined, mine=true). Returns id, name, slug, field, member count and membership.",
+    parameters: { type: "object", properties: { query: { type: "string" }, mine: { type: "boolean" } } },
+  },
+  { name: "list_forum_categories", description: "Forum categories (id, name). A new forum post needs one categoryId.", parameters: { type: "object", properties: {} } },
+  {
+    name: "search_forum_posts",
+    description: "Find forum discussions by keywords. Returns post id, title, type, category and reply count.",
+    parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  },
+  {
     name: "open_page",
     description: `Show the user a button that opens a LumiGap page. page is one of: ${Object.keys(PAGES).join(", ")}, or paper / report / project / trend_topic with id (or topic for trend_topic). For search, pass query.`,
     parameters: { type: "object", properties: { page: { type: "string" }, id: { type: "string" }, topic: { type: "string" }, query: { type: "string" }, label: { type: "string", description: "Short button label in the user's language" } }, required: ["page"] },
@@ -94,6 +115,49 @@ const WRITE_TOOLS: Tool[] = [
     description: "Propose adding a paper to one of the user's projects (ids from list_my_projects and search_papers).",
     parameters: { type: "object", properties: { projectId: { type: "string" }, paperId: { type: "string" }, reason: { type: "string" } }, required: ["projectId", "paperId"] },
   },
+  {
+    name: "create_project",
+    description: "Propose creating a new research project owned by the user. Draft a clear title (max 100 chars), a description of the research idea and a primary research field from the conversation; ask only if the topic is unclear.",
+    parameters: { type: "object", properties: {
+      title: { type: "string" }, description: { type: "string", description: "The research idea, goals and method in a few sentences" },
+      researchField: { type: "string", description: "Primary research field, e.g. Natural Language Processing" },
+      keywords: { type: "array", items: { type: "string" }, description: "Up to 10 keywords" },
+      visibility: { type: "string", enum: ["PRIVATE", "PUBLIC", "INVITE_ONLY", "PUBLIC_SUMMARY"], description: "Default PRIVATE" },
+    }, required: ["title", "researchField"] },
+  },
+  {
+    name: "update_project",
+    description: "Propose changing a project's title, description, status, visibility, field or keywords (project id from list_my_projects; only owners and managers can change it).",
+    parameters: { type: "object", properties: {
+      projectId: { type: "string" }, title: { type: "string" }, description: { type: "string" }, researchField: { type: "string" },
+      status: { type: "string", enum: ["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED"] }, visibility: { type: "string", enum: ["PRIVATE", "PUBLIC", "INVITE_ONLY", "PUBLIC_SUMMARY"] },
+      keywords: { type: "array", items: { type: "string" } },
+    }, required: ["projectId"] },
+  },
+  {
+    name: "analyze_research_gaps",
+    description: "Propose running an AI research-gap analysis on a topic (runs in the background, uses credits). Optionally inside one of the user's projects.",
+    parameters: { type: "object", properties: { topic: { type: "string" }, yearFrom: { type: "number" }, yearTo: { type: "number" }, projectId: { type: "string" } }, required: ["topic"] },
+  },
+  {
+    name: "join_community",
+    description: "Propose joining a research community (id from search_communities).",
+    parameters: { type: "object", properties: { communityId: { type: "string" } }, required: ["communityId"] },
+  },
+  {
+    name: "create_forum_post",
+    description: "Propose publishing a forum post written for the user. Needs a categoryId from list_forum_categories. Write the title and Markdown content in the user's language and show the draft in your reply.",
+    parameters: { type: "object", properties: {
+      categoryId: { type: "string" }, title: { type: "string" }, content: { type: "string" },
+      type: { type: "string", enum: ["QUESTION", "DISCUSSION", "PAPER_DISCUSSION"] }, tags: { type: "array", items: { type: "string" } },
+      linkedPaperId: { type: "string", description: "Paper the post discusses (for PAPER_DISCUSSION)" },
+    }, required: ["categoryId", "title", "content"] },
+  },
+  {
+    name: "comment_on_forum_post",
+    description: "Propose replying to a forum post (id from search_forum_posts) with the given Markdown content.",
+    parameters: { type: "object", properties: { postId: { type: "string" }, content: { type: "string" } }, required: ["postId", "content"] },
+  },
 ];
 
 export const AGENT_TOOLS: readonly Tool[] = [...READ_TOOLS, ...WRITE_TOOLS];
@@ -107,6 +171,22 @@ const WRITE_ARGS = {
   mark_all_notifications_read: z.object({}),
   create_report: z.object({ query: z.string().trim().min(3).max(500), title: z.string().trim().max(240).optional(), language: z.enum(["auto", "en", "vi"]).default("auto"), yearFrom: year, yearTo: year }),
   add_paper_to_project: z.object({ projectId: id, paperId: id, reason: z.string().trim().max(500).optional() }),
+  create_project: z.object({
+    title: z.string().trim().min(1).max(100), description: z.string().trim().max(5000).optional(), researchField: z.string().trim().min(1).max(120),
+    keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(), visibility: z.enum(["PRIVATE", "PUBLIC", "INVITE_ONLY", "PUBLIC_SUMMARY"]).default("PRIVATE"),
+  }),
+  update_project: z.object({
+    projectId: id, title: z.string().trim().min(1).max(100).optional(), description: z.string().trim().max(5000).optional(), researchField: z.string().trim().min(1).max(120).optional(),
+    status: z.enum(["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED"]).optional(), visibility: z.enum(["PRIVATE", "PUBLIC", "INVITE_ONLY", "PUBLIC_SUMMARY"]).optional(),
+    keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+  }).refine((value) => Object.entries(value).some(([key, field]) => key !== "projectId" && field !== undefined), "Nothing to change"),
+  analyze_research_gaps: z.object({ topic: z.string().trim().min(3).max(200), yearFrom: year, yearTo: year, projectId: id.optional() }),
+  join_community: z.object({ communityId: id }),
+  create_forum_post: z.object({
+    categoryId: id, title: z.string().trim().min(3).max(240), content: z.string().trim().min(1).max(20000),
+    type: z.enum(["QUESTION", "DISCUSSION", "PAPER_DISCUSSION"]).default("DISCUSSION"), tags: z.array(z.string().trim().min(1).max(80)).max(5).default([]), linkedPaperId: id.optional(),
+  }),
+  comment_on_forum_post: z.object({ postId: id, content: z.string().trim().min(1).max(10000) }),
 } as const;
 type WriteToolName = keyof typeof WRITE_ARGS;
 
@@ -193,6 +273,20 @@ async function runReadTool(name: string, args: Record<string, unknown>, ctx: Age
       const filtered = args.unreadOnly === true ? rows.filter((row) => !row.isRead) : rows;
       return { unread: rows.filter((row) => !row.isRead).length, notifications: filtered.slice(0, 15).map((row) => ({ title: row.title, message: str(row.message)?.slice(0, 300), type: row.type, isRead: row.isRead, createdAt: row.createdAt })) };
     }
+    case "search_communities": {
+      const query = CommunityListQuerySchema.parse({ q: str(args.query)?.trim().slice(0, 120) || undefined, pageSize: 8, scope: args.mine === true ? "mine" : "all" });
+      const result = await communityService.list(ctx.userId, query, ctx.role as UserRole) as unknown as { data: Array<Record<string, unknown>>; meta: { total: number } };
+      return { total: result.meta.total, communities: result.data.map((row) => ({ id: row._id ?? row.id, name: row.name, slug: row.slug, field: row.researchField, members: row.memberCount, membership: row.membershipStatus ?? row.isMember, description: str(row.description)?.slice(0, 200) })) };
+    }
+    case "list_forum_categories": {
+      const rows = await forumCategoryService.list(false, ctx.role as UserRole, ctx.userId) as unknown as Array<Record<string, unknown>>;
+      return { categories: rows.map((row) => ({ id: row._id ?? row.id, name: row.name, description: str(row.description)?.slice(0, 160) })) };
+    }
+    case "search_forum_posts": {
+      const result = await forumService.listPosts({ query: z.string().trim().min(1).max(200).parse(args.query) }, 1, 8, ctx.userId, ctx.role as UserRole) as unknown as { data?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> };
+      const rows = result.data ?? result.items ?? [];
+      return { posts: rows.map((row) => ({ id: row._id ?? row.id, title: row.title, type: row.type, category: (row.community as { name?: string } | undefined)?.name ?? row.communityName, replies: row.commentCount ?? row.replyCount, createdAt: row.createdAt })) };
+    }
     case "open_page": {
       const link = navigationFor(args);
       if ("error" in link) return link;
@@ -224,6 +318,18 @@ async function describeAction(name: WriteToolName, args: Record<string, unknown>
       // never revealed for an id the user may not be a member of.
       const title = await paperTitle(String(args.paperId));
       return `Add ${title ? `"${title.slice(0, 150)}"` : "this paper"} to your project ${String(args.projectId)}`;
+    }
+    case "create_project": return `Create a new ${String(args.visibility ?? "PRIVATE").toLowerCase().replace("_", " ")} project "${String(args.title).slice(0, 100)}" (${String(args.researchField).slice(0, 80)})`;
+    case "update_project": {
+      const fields = Object.keys(args).filter((key) => key !== "projectId" && args[key] !== undefined);
+      return `Update ${fields.join(", ")} of your project ${String(args.projectId)}${args.status ? ` (status: ${String(args.status)})` : ""}`;
+    }
+    case "analyze_research_gaps": return `Run a research-gap analysis on "${String(args.topic).slice(0, 150)}" (uses credits)`;
+    case "join_community": return `Join the community ${String(args.communityId)}`;
+    case "create_forum_post": return `Publish the forum post "${String(args.title).slice(0, 150)}"`;
+    case "comment_on_forum_post": {
+      const text = String(args.content).replace(/\s+/g, " ");
+      return `Reply to forum post ${String(args.postId)}: "${text.slice(0, 120)}${text.length > 120 ? "…" : ""}"`;
     }
   }
 }
@@ -279,6 +385,46 @@ export async function runConfirmedAction(toolName: string, rawArgs: unknown, use
       const input = args as unknown as z.infer<typeof WRITE_ARGS.add_paper_to_project>;
       await projectService.addPaperToProject(input.projectId, input.paperId, userId, input.reason ?? "Added by LumiGap Agent at the user's request");
       return { message: "The paper was added to the project.", path: `/projects/${input.projectId}` };
+    }
+    // Each action repeats the access check of its own API route: the agent route itself only requires a login.
+    case "create_project": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.create_project>;
+      await assertResearchWorkflowAccess(userId);
+      const body = createProjectSchema.parse({ title: input.title, description: input.description, researchField: input.researchField, keywords: input.keywords, visibility: input.visibility });
+      const project = await projectService.createProject(body as never, userId) as unknown as { _id?: string; id?: string };
+      const projectId = project._id ?? project.id;
+      return { message: "The project was created.", path: projectId ? `/projects/${projectId}` : "/projects" };
+    }
+    case "update_project": {
+      const { projectId, ...changes } = args as unknown as z.infer<typeof WRITE_ARGS.update_project>;
+      await assertResearchWorkflowAccess(userId);
+      await projectService.updateProject(projectId, updateProjectSchema.parse(changes) as never, userId);
+      return { message: "The project was updated.", path: `/projects/${projectId}` };
+    }
+    case "analyze_research_gaps": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.analyze_research_gaps>;
+      await assertResearchWorkflowAccess(userId);
+      await gapsService.enqueue(userId, AnalyzeGapSchema.parse({ topic: input.topic, yearFrom: input.yearFrom, yearTo: input.yearTo, projectId: input.projectId }));
+      return { message: "The gap analysis is queued. Results appear in Research Gaps when it finishes.", path: input.projectId ? `/projects/${input.projectId}` : "/research-gaps" };
+    }
+    case "join_community": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.join_community>;
+      if (!hasPermission(role as UserRole, "community:join")) throw AppError.forbidden("You do not have permission to join communities");
+      const result = await communityService.join(input.communityId, userId) as unknown as { status?: string; membership?: { status?: string } } | undefined;
+      const pending = String(result?.membership?.status ?? result?.status ?? "").toUpperCase() === "PENDING";
+      return { message: pending ? "Your request to join was sent to the community moderators." : "You joined the community.", path: "/communities" };
+    }
+    case "create_forum_post": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.create_forum_post>;
+      if (!hasPermission(role as UserRole, "forum:write")) throw AppError.forbidden("You do not have permission to post in the forum");
+      const post = await forumService.createPost({ type: input.type, title: input.title, content: input.content, communityId: input.categoryId, tags: input.tags, linkedPaperId: input.linkedPaperId, references: [] }, userId) as unknown as { _id?: string; id?: string };
+      const postId = post._id ?? post.id;
+      return { message: "Your post is published.", path: postId ? `/forum/${postId}` : "/forum" };
+    }
+    case "comment_on_forum_post": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.comment_on_forum_post>;
+      await forumService.addComment(input.postId, { content: input.content, references: [] }, userId, role as UserRole);
+      return { message: "Your reply is posted.", path: `/forum/${input.postId}` };
     }
   }
 }

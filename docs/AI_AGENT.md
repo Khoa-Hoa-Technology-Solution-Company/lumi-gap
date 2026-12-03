@@ -32,15 +32,23 @@ per-user rules and an embedded long-term memory.
 ## Tools
 
 Read (run immediately, always scoped to `req.user`): `search_papers`, `get_trends`, `count_papers`, `get_paper`,
-`list_my_bookmarks`, `list_my_projects`, `list_my_reports`, `list_my_notifications`, `open_page`, `remember`.
+`list_my_bookmarks`, `list_my_projects`, `list_my_reports`, `list_my_notifications`, `search_communities`,
+`list_forum_categories`, `search_forum_posts`, `open_page`, `remember`.
 
 Write (only create an `agent_actions` row with status `PENDING`, valid 30 minutes): `add_bookmark`,
-`remove_bookmark`, `mark_all_notifications_read`, `create_report`, `add_paper_to_project`. The UI shows Confirm /
-Cancel; `POST /agent/actions/:id/confirm` re-validates the stored arguments and runs the existing service with the
-confirming user's id. A model can never execute a write on its own.
+`remove_bookmark`, `mark_all_notifications_read`, `create_report`, `add_paper_to_project`, `create_project`,
+`update_project`, `analyze_research_gaps`, `join_community`, `create_forum_post`, `comment_on_forum_post`. The UI shows
+Confirm / Cancel; `POST /agent/actions/:id/confirm` re-validates the stored arguments and runs the existing service with
+the confirming user's id. A model can never execute a write on its own. The system prompt tells the agent to act
+(propose the action, chaining tools such as search then add) instead of only linking a page.
+
+The agent route only requires a login, so each confirmed action repeats the access check of its own API route:
+`assertResearchWorkflowAccess` for projects and gap analysis, `hasPermission(role, "community:join" | "forum:write")`
+for communities and forum posts. Services keep their own ownership checks (project managers, community rules).
 
 To add a tool: declare it in `agent.tools.ts` (`READ_TOOLS` or `WRITE_TOOLS` + a Zod schema in `WRITE_ARGS` and a
-case in `runConfirmedAction`), call existing services only, and never accept a user id from the model.
+case in `runConfirmedAction` that repeats the route's guard), call existing services only, never accept a user id
+from the model, and add the name to the write-tool line of the system prompt.
 
 ## Personas
 
