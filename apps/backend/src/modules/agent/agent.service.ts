@@ -14,7 +14,7 @@ import { buildAgentPrompt, buildAgentSystemPrompt, toPersona } from "./agent.pro
 import { AGENT_TOOLS, executeAgentTool, runConfirmedAction, type AgentToolContext } from "./agent.tools.js";
 import type { AgentSendMessageInput, AgentUpdateSettingsInput } from "./agent.schema.js";
 
-const PROMPT_VERSION = "agent-chat-v2";
+const PROMPT_VERSION = "agent-chat-v3";
 /** Messages of the conversation given to the model as history. */
 const HISTORY_MESSAGES = 14;
 /** Memory extraction runs every this many user messages in a conversation. */

@@ -40,6 +40,7 @@ export const agentVi = {
   "What is trending in large language models?": "Xu hướng nghiên cứu về mô hình ngôn ngữ lớn hiện nay là gì?",
   "Find recent papers on federated learning": "Tìm các bài báo gần đây về học liên kết (federated learning)",
   "Summarize my Library": "Tóm tắt Thư viện của tôi",
+  "Create a project on Vietnamese RAG and add 3 relevant papers": "Tạo dự án về RAG tiếng Việt và thêm 3 bài báo phù hợp",
   "How do I find research gaps?": "Làm sao để tìm khoảng trống nghiên cứu?",
   "Thinking and checking LumiGap data…": "Đang suy nghĩ và tra cứu dữ liệu LumiGap…",
   "Ask LumiGap Agent anything…": "Hỏi LumiGap Agent bất cứ điều gì…",

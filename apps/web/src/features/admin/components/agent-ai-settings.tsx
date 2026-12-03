@@ -43,9 +43,9 @@ export function AgentAiSettings() {
     if (["provider", "baseUrl", "apiKey"].includes(field)) { setModels([]); next.model = ""; }
     setDraft(next); setError(""); setNotice("");
   };
-  const run = async (work: () => Promise<unknown>, done: string) => {
+  const run = async <T,>(work: () => Promise<T>, done: string | ((result: T) => string)) => {
     setError("");
-    try { await work(); setNotice(done); await refresh(); } catch (err) { setError(message(err)); }
+    try { const result = await work(); setNotice(typeof done === "function" ? done(result) : done); await refresh(); } catch (err) { setError(message(err)); }
   };
   async function fetchModels() {
     if (!draft) return;
@@ -99,7 +99,8 @@ export function AgentAiSettings() {
       {deleteId === connection.id && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3 text-sm"><span>Delete this connection? If it is active, the agent falls back to the platform AI.</span><Button size="sm" variant="destructive" disabled={busy} onClick={() => void run(async () => { await remove.mutateAsync(connection.id); setDeleteId(null); if (draft?.connectionId === connection.id) setDraft(null); }, "Connection deleted.")}>Confirm delete</Button><Button size="sm" variant="ghost" onClick={() => setDeleteId(null)}>Cancel</Button></div>}
     </article>)}
 
-    {draft && <form onSubmit={(event) => { event.preventDefault(); void run(async () => { await save.mutateAsync(draft); setDraft(null); setModels([]); }, "Connection saved. Select Use for the agent to switch to it."); }} className="space-y-4 rounded-xl border bg-muted/20 p-4 sm:p-5">
+    {draft && <form onSubmit={(event) => { event.preventDefault(); void run(async () => { const saved = await save.mutateAsync(draft); setDraft(null); setModels([]); return saved; },
+      (saved) => saved.isActive ? `Connection saved. The agent now uses "${saved.name}".` : "Connection saved. Select Use for the agent to switch to it."); }} className="space-y-4 rounded-xl border bg-muted/20 p-4 sm:p-5">
       <h3 className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="h-4 w-4" />{draft.connectionId ? "Edit agent AI connection" : "Add agent AI connection"}</h3>
       <div className="space-y-2"><Label htmlFor="agent-ai-name">Connection name</Label><Input id="agent-ai-name" value={draft.name} maxLength={100} required disabled={busy} onChange={(event) => update("name", event.target.value)} placeholder="e.g. Agent Gemini key" /></div>
       <div className="space-y-2"><Label htmlFor="agent-ai-provider">API protocol</Label><select id="agent-ai-provider" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={draft.provider} disabled={busy} onChange={(event) => update("provider", event.target.value)}><option value="gemini">Gemini</option><option value="openai-compatible">OpenAI-compatible (OpenAI, OpenRouter, gateways)</option></select></div>
