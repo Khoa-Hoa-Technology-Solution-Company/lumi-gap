@@ -32,11 +32,15 @@ beforeEach(() => {
 
 describe("agent privacy helpers", () => {
   it("removes credentials and long identifiers before text is stored", () => {
-    const text = redactSensitive("my key AIzaSyA1234567890abcdefghijklmnop and password: hunter2, card 4111 1111 1111 1111, token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop");
+    // Fake JWT built at runtime so secret scanners do not flag a literal token in the repository.
+    const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const fakeJwt = [b64({ alg: "none", typ: "test" }), b64({ sub: "redaction-test-user" }), "not-a-real-signature"].join(".");
+    const text = redactSensitive(`my key AIzaSyA1234567890abcdefghijklmnop and password: hunter2, card 4111 1111 1111 1111, token ${fakeJwt}`);
     expect(text).not.toContain("AIzaSy");
     expect(text).not.toContain("hunter2");
     expect(text).not.toContain("4111");
-    expect(text).not.toContain("eyJhbGci");
+    expect(text).not.toContain(fakeJwt.split(".")[0]);
+    expect(text).toContain("[redacted token]");
     expect(redactSensitive("I research federated learning since 2021")).toBe("I research federated learning since 2021");
     expect(redactSensitive("thesis notes, api_key=sk-test1234567890abcdefgh")).toBe("thesis notes, api_key: [redacted]");
   });
