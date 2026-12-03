@@ -253,6 +253,7 @@ export const API_ROUTES = {
     userStatus: (id: string) => `/admin/users/${id}/status`,
     userSessions: (id: string) => `/admin/users/${id}/revoke-sessions`,
     stats: "/admin/stats",
+    opsAlerts: "/admin/ops/alerts",
     pipelineStatus: "/admin/pipeline/status",
     triggerPaperAnalysis: "/admin/pipeline/paper-analysis",
     openAlexIngestPreflight: "/admin/openalex-ingest/preflight",

@@ -7,6 +7,7 @@ import type {
 } from "@trend/shared-types";
 import { useAuthStore } from "@/stores/auth-store";
 import { adminUsersApi } from "../api/admin-users.api";
+import { adminApi } from "../api/admin.api";
 
 export function useAdminUsers(query: ListUsersQuery, enabled = true) {
   const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
@@ -42,6 +43,17 @@ export function useAdminStats(enabled = true, refetchInterval?: number | false) 
     queryFn: adminUsersApi.stats,
     enabled,
     refetchInterval,
+  });
+}
+
+/** Early warnings for the admin dashboard, re-evaluated on the server every 30 s. */
+export function useAdminOpsAlerts(lang: "en" | "vi", enabled = true) {
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useQuery({
+    queryKey: ["admin", viewerId, "ops-alerts", lang],
+    queryFn: () => adminApi.getOpsAlerts(lang),
+    enabled,
+    refetchInterval: 60_000,
   });
 }
 

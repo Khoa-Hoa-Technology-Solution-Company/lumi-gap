@@ -22,12 +22,14 @@ vi.mock("../../forum/forum.service.js", () => ({ forumService: forum }));
 vi.mock("../../forum/forum-category.service.js", () => ({ forumCategoryService: { list: vi.fn() } }));
 vi.mock("../../communities/community.service.js", () => ({ communityService: { list: vi.fn(), join: vi.fn() } }));
 vi.mock("../../gaps/gaps.service.js", () => ({ gapsService: gaps }));
+const adminOps = vi.hoisted(() => ({ overview: vi.fn().mockResolvedValue({ users: { total: 3 } }), alerts: vi.fn(), recentFailures: vi.fn(), activityTrend: vi.fn() }));
+vi.mock("../../admin-ops/admin-ops.service.js", () => ({ adminOpsService: adminOps }));
 vi.mock("../../gaps/dto/gaps.schema.js", () => ({ AnalyzeGapSchema: { parse: (value: unknown) => value } }));
 vi.mock("../../reports/report.service.js", () => ({ reportService: { list: vi.fn(), create: vi.fn() } }));
 
 const { redactSensitive } = await import("../agent.memory.js");
 const { buildAgentPrompt, buildAgentSystemPrompt, toPersona } = await import("../agent.prompt.js");
-const { executeAgentTool, runConfirmedAction, AGENT_TOOLS, WRITE_TOOL_NAMES } = await import("../agent.tools.js");
+const { executeAgentTool, runConfirmedAction, AGENT_TOOLS, WRITE_TOOL_NAMES, agentToolsFor } = await import("../agent.tools.js");
 
 const USER = "5b3c7a1e-2f44-4d0a-9a51-1c2d3e4f5a6b";
 const CONVERSATION = "0c9f1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
@@ -146,6 +148,14 @@ describe("agent tools", () => {
     await expect(runConfirmedAction("analyze_research_gaps", { topic: "federated learning" }, USER, "student")).resolves.toMatchObject({ path: "/research-gaps" });
     expect(researchAccess).toHaveBeenCalledWith(USER);
     expect(gaps.enqueue).toHaveBeenCalledWith(USER, expect.objectContaining({ topic: "federated learning" }));
+  });
+
+  it("offers and runs the operations tools for admins only", async () => {
+    expect(agentToolsFor("user").some((tool) => tool.name.startsWith("admin_"))).toBe(false);
+    expect(agentToolsFor("admin").map((tool) => tool.name)).toContain("admin_early_warnings");
+    expect(await executeAgentTool({ name: "admin_platform_overview", args: {} }, context())).toHaveProperty("error");
+    expect(adminOps.overview).not.toHaveBeenCalled();
+    expect(await executeAgentTool({ name: "admin_platform_overview", args: {} }, { ...context(), role: "admin" })).toEqual({ users: { total: 3 } });
   });
 
   it("builds in-app navigation links and refuses unknown pages", async () => {

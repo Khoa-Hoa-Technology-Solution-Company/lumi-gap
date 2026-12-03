@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AdminAiOperationsResponse,
+  AdminOpsAlerts,
   AdminPlatformSettings,
   AdminStats,
   AdminWorkersFleetResponse,
@@ -13,6 +14,7 @@ import type {
 
 const mocks = vi.hoisted(() => ({
   getStats: vi.fn(),
+  getOpsAlerts: vi.fn(),
   getWorkers: vi.fn(),
   getAiOperations: vi.fn(),
   getSettings: vi.fn(),
@@ -79,6 +81,7 @@ vi.mock("@/features/admin/api/admin.api", async (importOriginal) => {
     adminApi: {
       ...actual.adminApi,
       getStats: mocks.getStats,
+      getOpsAlerts: mocks.getOpsAlerts,
       getWorkers: mocks.getWorkers,
       getAiOperations: mocks.getAiOperations,
       getSettings: mocks.getSettings,
@@ -343,6 +346,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   mocks.getQualityAgreement.mockReturnValue({ data: undefined, isLoading: false, isError: false });
+  mocks.getOpsAlerts.mockResolvedValue(MOCK_OPS_ALERTS);
   mocks.getPlatformAi.mockResolvedValue({
     connections: [
       {
@@ -383,6 +387,22 @@ async function renderPage(node: React.ReactNode) {
   });
 }
 
+const MOCK_OPS_ALERTS: AdminOpsAlerts = {
+  generatedAt: "2026-11-26T04:00:00.000Z",
+  overall: "critical",
+  alerts: [
+    { id: "workers.unhealthy", severity: "critical", title: "Workers are down", detail: "0 of 6 workers are alive.", link: "/admin/workers" },
+    { id: "queue.failed_jobs", severity: "warning", title: "Failed background jobs", detail: "11 jobs ran out of retries.", link: "/admin/pipeline" },
+  ],
+  signals: {
+    failedAiWork: { last24h: 2, previous24h: 0 },
+    signups: { last24h: 3, previous24h: 1 },
+    activeUsers: { last24h: 40, previous24h: 38 },
+    contentReports: { last24h: 0, previous24h: 0 },
+    failedAgentActions: { last24h: 0, previous24h: 0 },
+  },
+};
+
 describe("Admin Workspace Overhaul — Truthfulness & Workflows", () => {
   it("renders truthful dashboard metrics without fabricated claims and shows unavailable section warning", async () => {
     mocks.getStats.mockResolvedValue(MOCK_STATS);
@@ -399,6 +419,13 @@ describe("Admin Workspace Overhaul — Truthfulness & Workflows", () => {
     expect(text).toContain("Degraded");
     expect(text).toContain("moderation");
     expect(text).toContain("Failed background jobs");
+    // Early warnings from /admin/ops/alerts, with a way to ask the operations assistant about each one.
+    expect(text).toContain("Workers are down");
+    expect(text).toContain("Critical issues");
+    expect(text).toContain("Ask AI what to do");
+    expect(text).toContain("Operations assistant");
+    // Removed noise: no charts or rating-agreement table on the dashboard any more.
+    expect(text).not.toContain("AI vs Human Rating Agreement");
   });
 
   it("renders an explicit error panel on dashboard stats failure instead of fallback zeros", async () => {
