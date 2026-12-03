@@ -50,6 +50,7 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `R2_ACCESS_KEY_ID` | `EnvSchema` / backend | Default / optional (see template) |
 | `R2_SECRET_ACCESS_KEY` | `EnvSchema` / backend | Default / optional (see template) |
 | `R2_BUCKET` | `EnvSchema` / backend | Default / optional (see template) |
+| `R2_PUBLIC_URL` | `EnvSchema` / backend | Optional public base for general uploads. LumiGap uses `https://assets.lumigap.io.vn`. |
 | `R2_SIGNED_URL_TTL_SECONDS` | `EnvSchema` / backend | Default / optional (see template) |
 | `CLOUDINARY_CLOUD_NAME` | `EnvSchema` / backend | Default / optional (see template) |
 | `CLOUDINARY_API_KEY` | `EnvSchema` / backend | Default / optional (see template) |
