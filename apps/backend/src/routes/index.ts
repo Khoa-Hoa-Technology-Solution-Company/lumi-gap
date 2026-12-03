@@ -51,6 +51,7 @@ import { githubRouter } from "../modules/github/github.routes.js";
 import { personalizationRouter } from "../modules/personalization/personalization.routes.js";
 import { conferenceRouter } from "../modules/conferences/conference.routes.js";
 import filesRouter from "../modules/files/files.routes.js";
+import { agentAdminRouter, agentRouter } from "../modules/agent/agent.routes.js";
 
 export const apiRouter: Router = Router();
 apiRouter.use("/projects/:projectId/manuscripts", manuscriptRouter);
@@ -58,6 +59,7 @@ apiRouter.use("/projects/:projectId/manuscripts", manuscriptRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/files", filesRouter);
 apiRouter.use("/user-ai", userAiRouter);
+apiRouter.use("/agent", agentRouter); // LumiGap Agent: in-app assistant
 apiRouter.use("/integrations/github", githubRouter);
 apiRouter.use("/home", homeRouter);
 apiRouter.use("/projects", projectRouter);
@@ -100,6 +102,7 @@ apiRouter.use("/admin/tags", tagRouter); // curated tags + rules
 apiRouter.use("/admin/topic-backfill", adminTopicBackfillRouter); // admin-triggered OpenAlex imports
 apiRouter.use("/admin/topic-watches", topicWatchRouter); // entries the daily OpenAlex job keeps following
 apiRouter.use("/admin/ai-connections", platformAiRouter); // platform-wide AI connection (admins)
+apiRouter.use("/admin/agent-connections", agentAdminRouter); // AI connection used only by the agent (admins)
 apiRouter.use("/admin/api-keys", apiKeyRouter); // platform Gemini/OpenAlex key pool with rotation (admins)
 apiRouter.use("/admin", adminRouter); // /admin/users, /admin/stats — user management
 apiRouter.use("/admin", academicProfileAdminRouter);

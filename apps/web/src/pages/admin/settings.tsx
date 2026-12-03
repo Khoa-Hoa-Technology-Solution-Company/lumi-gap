@@ -36,6 +36,7 @@ import {
   adminApi,
 } from "@/features/admin";
 import { PlatformAiSettings } from "@/features/admin/components/platform-ai-settings";
+import { AgentAiSettings } from "@/features/admin/components/agent-ai-settings";
 import { PlatformEmbeddingSettings } from "@/features/admin/components/platform-embedding-settings";
 import { useCurrentUser } from "@/features/auth";
 import { useI18n } from "@/i18n";
@@ -155,6 +156,7 @@ export function AdminSettingsPage() {
 
       {/* Persisted AI & Embedding Provider Connections */}
       <PlatformAiSettings />
+      <AgentAiSettings />
       <PlatformEmbeddingSettings />
 
       {isError ? (

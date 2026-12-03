@@ -65,6 +65,7 @@ import { redesignLibraryViStrings } from "./redesign-library";
 import { qualityEvaluationVi } from "./quality-evaluation";
 import { adminCatalogVi } from "./admin-catalog";
 import { adminApiKeysVi } from "./admin-api-keys";
+import { agentVi } from "./agent";
 import { personalizationViStrings } from "./personalization";
 import { loadingUxVi } from "./loading-ux";
 import { settingsRedesignVi } from "./settings-redesign";
@@ -87,6 +88,7 @@ export const vi: Record<keyof typeof en, string> = {
   ...qualityEvaluationVi,
   ...adminCatalogVi,
   ...adminApiKeysVi,
+  ...agentVi,
   ...manuscriptsVi,
   ...contributionsVi,
   ...researchWorkflowVi,

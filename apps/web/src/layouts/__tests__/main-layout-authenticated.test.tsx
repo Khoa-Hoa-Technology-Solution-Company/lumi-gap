@@ -15,6 +15,7 @@ vi.mock("@/features/credits", () => ({ useCreditBalance: () => ({ data: undefine
 vi.mock("@/features/bookmarks", () => ({ useBookmarks: () => ({ data: [] }) }));
 vi.mock("@/features/notifications", () => ({ useNotifications: () => ({ data: [], isLoading: false }) }));
 vi.mock("@/features/notifications/components/notification-menu", () => ({ default: () => null }));
+vi.mock("@/features/agent/components/agent-launcher", () => ({ AgentLauncher: () => null }));
 vi.mock("@/components/route-transition", () => ({ RouteTransition: ({ children }: { children: React.ReactNode }) => children }));
 
 let host: HTMLDivElement, root: Root;

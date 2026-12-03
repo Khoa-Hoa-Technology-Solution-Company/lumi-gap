@@ -3,6 +3,7 @@ import { isAdminSystemRole } from "@trend/shared-types";
 import { useCurrentUser } from "@/features/auth";
 import { PageSkeleton, SectionErrorState } from "@/components/loading";
 import { UserAiSettings } from "@/features/user-ai/user-ai-settings";
+import { AgentSettingsSection } from "@/features/agent/components/agent-settings-section";
 import { InterestsCard } from "@/features/personalization";
 import { CreditHistory } from "@/features/credits";
 import { SubmitPaperPage } from "./papers/submit-paper";
@@ -18,6 +19,7 @@ import { SettingsSecuritySection } from "@/features/settings/components/settings
 
 function resolveSettingsSection(section: string | undefined, isAdmin: boolean): SettingsNavKey {
   if (section === "ai") return "ai";
+  if (["assistant", "agent"].includes(section ?? "")) return "assistant";
   if (section === "interests") return "interests";
   if (["security", "account"].includes(section ?? "")) return "security";
   if (["credits", "credit-history"].includes(section ?? "")) return "credits";
@@ -58,6 +60,7 @@ export function AccountSettingsPage() {
       {activeKey === "preferences" ? <SettingsPreferencesSection user={user} /> : null}
       {activeKey === "security" ? <SettingsSecuritySection user={user} /> : null}
       {activeKey === "ai" ? <UserAiSettings /> : null}
+      {activeKey === "assistant" ? <AgentSettingsSection /> : null}
       {activeKey === "interests" ? <InterestsCard /> : null}
       {activeKey === "credits" ? <CreditHistory /> : null}
       {activeKey === "my-papers" && !isAdmin ? <MyPapersPage isEmbedded /> : null}

@@ -37,9 +37,27 @@ describe("Gemini generation recovery", () => {
     expect(generate).toHaveBeenCalledOnce();
   });
 
-  it("reports provider overload during a tool-calling run as 503", async () => {
+  it("reports provider overload during a tool-calling run as 503 after bounded retries", async () => {
+    vi.useFakeTimers();
     generate.mockRejectedValue({ status: 503 });
-    await expect(generateWithTools("Evidence", [], async () => null, { maxTurns: 2, maxOutputTokens: 100 })).rejects.toMatchObject({ statusCode: 503, code: "LLM_UNAVAILABLE" });
+    const assertion = expect(generateWithTools("Evidence", [], async () => null, { maxTurns: 2, maxOutputTokens: 100 })).rejects.toMatchObject({ statusCode: 503, code: "LLM_UNAVAILABLE" });
+    await vi.runAllTimersAsync();
+    await assertion;
+    expect(generate).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries an overloaded turn of a tool-calling run without re-running finished tools", async () => {
+    vi.useFakeTimers();
+    const executor = vi.fn().mockResolvedValue({ count: 42 });
+    generate
+      .mockResolvedValueOnce({ candidates: [{ finishReason: "STOP", content: { parts: [{ functionCall: { name: "count_papers", args: { topic: "x" } } }] } }] })
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValue({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "42 papers" }] } }] });
+    const assertion = expect(generateWithTools("Evidence", [], executor, { maxTurns: 3, maxOutputTokens: 100 })).resolves.toBe("42 papers");
+    await vi.runAllTimersAsync();
+    await assertion;
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(executor).toHaveBeenCalledOnce();
   });
 
   it("honors the provider's retry delay for a per-minute quota", async () => {

@@ -137,6 +137,25 @@ function generationRetryDelay(error: unknown, attempt: number): number | undefin
   return /quota exceeded|exceeded your current quota|free_tier_requests|resource_exhausted/.test(message) ? undefined : backoff;
 }
 
+/**
+ * Runs one model call, retrying overload (503) and per-minute rate limits (429) up to twice with backoff.
+ * Quota exhaustion and other errors fail at once, converted to a displayable AppError where possible.
+ */
+async function withGenerationRetry<T>(model: string, call: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      const quotaError = exhaustedQuota(error, model);
+      if (quotaError) throw quotaError;
+      const delayMs = generationRetryDelay(error, attempt);
+      if (attempt >= 2 || delayMs === undefined) throw toProviderError(error, model);
+      logger.warn({ model, attempt: attempt + 1, delayMs }, "gemini temporarily unavailable; retrying");
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 export interface GenerateOptions {
   /** Override the default model. Default: GEMINI_MODEL_FAST. */
   model?: string;
@@ -193,20 +212,8 @@ export async function generateText(prompt: string, opts: GenerateOptions = {}): 
         httpOptions: { timeout: 60000 },
       },
     };
-    const result = await (async () => {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          return personal ? await personalGenerate(personal, prompt, { ...opts, maxOutputTokens }) : await client.models.generateContent(request);
-        } catch (error) {
-          const quotaError = exhaustedQuota(error, model);
-          if (quotaError) throw quotaError;
-          const delayMs = generationRetryDelay(error, attempt);
-          if (attempt >= 2 || delayMs === undefined) throw toProviderError(error, model);
-          logger.warn({ model, attempt: attempt + 1, delayMs }, "gemini temporarily unavailable; retrying");
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-        }
-      }
-    })();
+    const result = await withGenerationRetry(model, () =>
+      personal ? personalGenerate(personal, prompt, { ...opts, maxOutputTokens }) : client.models.generateContent(request));
     // result.text silently returns the PARTIAL text when the model ran out of
     // output budget — detect and fail fast rather than hand back broken JSON.
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
@@ -281,7 +288,8 @@ export async function generateWithTools(
   const history: Turn[] = [{ role: "user", parts: [{ text: prompt }] }];
 
   for (let turn = 0; turn < maxTurns; turn++) {
-    const result = personal ? await personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools) : await client.models.generateContent({
+    // Only the model call is retried; tools already executed in earlier turns are not run again.
+    const result = await withGenerationRetry(model, () => personal ? personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools) : client.models.generateContent({
       model,
       contents: history as unknown as Parameters<typeof client.models.generateContent>[0]["contents"],
       config: {
@@ -290,7 +298,7 @@ export async function generateWithTools(
         maxOutputTokens,
         tools: [{ functionDeclarations: tools as unknown as object[] }],
       },
-    }).catch((error: unknown) => { throw toProviderError(error, model); });
+    }));
 
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
     if (finishReason === "MAX_TOKENS") {
