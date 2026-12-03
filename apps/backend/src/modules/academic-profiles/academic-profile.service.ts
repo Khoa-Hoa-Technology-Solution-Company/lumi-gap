@@ -31,6 +31,7 @@ import { auditService } from "../audit/audit.service.js";
 import { capabilityService } from "../authorization/capability.service.js";
 import { resolveAcademicInstitution } from "../verification/affiliation.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { mapAcademicIdentity, visibleAcademicIdentityLinks } from "./academic-identity.service.js";
 import { orcidImportService } from "./orcid-import.service.js";
 import type { LecturerListQueryInput, UpdateAcademicProfileDetailsInput, VerificationDecisionInput, VerificationRequestInput } from "./dto/academic-profile.schema.js";
@@ -831,7 +832,7 @@ export const academicProfileService = {
     }
     await auditService.log("academic_profile.verification.requested", { userId: user.id, targetTableName: "verification_evidence", targetRecordId: request.id, details: { type: input.type, evidenceType: input.evidenceType, targetValue } });
     await auditService.log(input.type === "POSITION" && profile.academicRole === "LECTURER" ? "LECTURER_VERIFICATION_SUBMITTED" : "ACADEMIC_ROLE_VERIFICATION_SUBMITTED", { userId: user.id, targetTableName: "verification_evidence", targetRecordId: request.id, details: { evidenceType: input.evidenceType } });
-    await notificationService.create({ userId: user.id, title: "Lecturer verification submitted", message: "Open Academic Profile to view your verification status.", type: "academic_verification_submitted", targetKind: "academic_profile", targetId: profile.id });
+    await notificationService.create({ userId: user.id, ...notificationText("academic.verification_submitted"), type: "academic_verification_submitted", targetKind: "academic_profile", targetId: profile.id });
     return buildPrivateProfile(user.id);
   },
   async listVerificationRequests(
@@ -1065,7 +1066,7 @@ export const academicProfileService = {
     await capabilityService.evaluateWithRetry(request.userId);
     if (request.verificationType === "AFFILIATION") {
       await auditService.log(approved ? "AFFILIATION_VERIFICATION_APPROVED" : input.decision === "more_info" ? "AFFILIATION_MORE_INFO_REQUESTED" : "AFFILIATION_VERIFICATION_REJECTED", { userId: admin.id, targetTableName: "verification_evidence", targetRecordId: request.id, details: { targetUserId: request.userId } });
-      await notificationService.create({ userId: request.userId, title: approved ? "FPT Education affiliation verified" : nextStatus === "NEEDS_MORE_INFORMATION" ? "More information needed" : "Affiliation request rejected", message: "Open Academic Profile to view your verification status and review message.", type: `affiliation_${nextStatus.toLowerCase()}`, targetKind: "academic_profile", targetId: profile.id });
+      await notificationService.create({ userId: request.userId, ...notificationText(approved ? "academic.affiliation_verified" : nextStatus === "NEEDS_MORE_INFORMATION" ? "academic.affiliation_more_info" : "academic.affiliation_rejected"), type: `affiliation_${nextStatus.toLowerCase()}`, targetKind: "academic_profile", targetId: profile.id });
       const account = await prisma.user.findUnique({ where: { id: request.userId }, select: { email: true, fullName: true } });
       if (account) {
         const meta = request.metadata && typeof request.metadata === "object" && !Array.isArray(request.metadata)
@@ -1087,7 +1088,7 @@ export const academicProfileService = {
       userId: admin.id, targetTableName: "verification_evidence", targetRecordId: request.id,
       details: { targetUserId: request.userId, method: reviewedMethod ?? "MANUAL_REVIEW" },
     });
-    if (profile.academicRole !== "LECTURER") await notificationService.create({ userId: request.userId, title: `${request.verificationType === "POSITION" ? "Position" : "Affiliation"} verification ${approved ? "approved" : input.decision === "more_info" ? "needs more information" : "rejected"}`, message: approved ? "Your academic verification is now visible on your profile." : "Your verification request needs changes. Open Academic Profile for details.", type: `academic_verification_${approved ? "approved" : input.decision === "more_info" ? "more_info" : "rejected"}`, targetKind: "academic_profile", targetId: profile.id });
+    if (profile.academicRole !== "LECTURER") await notificationService.create({ userId: request.userId, ...notificationText(approved ? "academic.verification_approved" : input.decision === "more_info" ? "academic.verification_more_info" : "academic.verification_rejected", { kind: { label: request.verificationType === "POSITION" ? "verification.position" : "verification.affiliation" } }), type: `academic_verification_${approved ? "approved" : input.decision === "more_info" ? "more_info" : "rejected"}`, targetKind: "academic_profile", targetId: profile.id });
     return buildPrivateProfile(request.userId);
   },
 

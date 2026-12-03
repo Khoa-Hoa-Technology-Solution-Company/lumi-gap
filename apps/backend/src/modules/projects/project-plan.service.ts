@@ -4,6 +4,7 @@ import { canAccessProjectAsMentor } from "./academic-relationship-access.js";
 import { planContent, recordPlanSnapshot } from "./plan-history.js";
 import { assertWorkspaceLink, expectWorkspaceVersion, jsonSnapshot, withWorkspace, workspaceEvent, workspacePeople, workspacePerson, type WorkspaceContext } from "./workspace-access.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 export async function authorizedPlanRevision(context: WorkspaceContext, revisionId: string) {
   const revision = await context.tx.planRevision.findFirst({ where: { id: revisionId, projectId: context.project.id } });
@@ -105,7 +106,7 @@ export const projectPlanService = {
       if (existing) return existing;
       const share = await context.tx.planShare.create({ data: { projectId: context.project.id, ...input, sharedById: context.actorId } });
       await workspaceEvent(context, "PLAN_SHARED", "PLAN_REVISION", input.revisionId, { shareId: share.id });
-      await notificationService.create({ userId: relation.mentorUserId, title: "Research plan shared", message: "A research team shared a specific plan revision for your feedback.", type: "PROJECT_WORKSPACE_PLAN_SHARED", targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:PLAN_SHARED:${share.id}`, emailStatus: "SKIPPED" }, context.tx);
+      await notificationService.create({ userId: relation.mentorUserId, ...notificationText("workspace.plan_shared"), type: "PROJECT_WORKSPACE_PLAN_SHARED", targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:PLAN_SHARED:${share.id}`, emailStatus: "SKIPPED" }, context.tx);
       return share;
     });
   },

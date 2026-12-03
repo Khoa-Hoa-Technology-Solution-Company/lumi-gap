@@ -1,4 +1,5 @@
 import { mentorReviewScopeView } from "../submissions/mentor-review-artifact.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { createReviewNotification, dispatchReviewNotifications, reviewTeamRecipients } from "./review-notifications.js";
 import type {
   AcademicReviewInput,
@@ -776,8 +777,7 @@ export const reviewService = {
           const reviewEvent = outcome.requestStatus === "REVISION_REQUESTED" ? "REVISION_REQUESTED" : "REVIEW_SUBMITTED";
           pendingNotifications.push(await createReviewNotification({
             userId,
-            title: "Academic review submitted",
-            message: `Feedback for “${submission.title}” is ready.`,
+            ...notificationText("reviews.submitted", { title: submission.title }),
             type: reviewEvent,
             targetKind: "review_request",
             targetId: request.id,

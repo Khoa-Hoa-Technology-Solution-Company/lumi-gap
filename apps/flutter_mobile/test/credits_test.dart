@@ -142,4 +142,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No credit transactions yet'), findsOneWidget);
   });
+
+  testWidgets('an empty filtered view does not claim the ledger is empty', (tester) async {
+    await pumpScreen(
+      tester,
+      const CreditsScreen(),
+      overrides: [
+        creditsApiProvider.overrideWithValue(FakeCreditsApi(
+          pages: {
+            CreditFilter.all: [
+              [_tx('old')],
+            ],
+          },
+        )),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Spent'));
+    await tester.pumpAndSettle();
+    expect(find.text('No transactions in this view'), findsOneWidget);
+    expect(find.text('Choose All activity to see every transaction.'), findsOneWidget);
+    expect(find.text('No credit transactions yet'), findsNothing);
+  });
 }

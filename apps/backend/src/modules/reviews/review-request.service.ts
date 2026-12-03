@@ -1,4 +1,5 @@
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { createReviewNotification, dispatchReviewNotifications, reviewTeamRecipients } from "./review-notifications.js";
 import crypto from "node:crypto";
 import { assertAcademicRelationshipManager } from "../projects/academic-relationship-access.js";
@@ -343,8 +344,7 @@ export const reviewRequestService = {
     if (existingUser?.id) {
       await createReviewNotification({
         userId: existingUser.id,
-        title: "External academic review invitation",
-        message: `${actor.fullName} invited you to review “${submission.title}”.`,
+        ...notificationText("reviews.external_invitation", { actor: actor.fullName, title: submission.title }),
         type: "REVIEW_REQUESTED",
         targetKind: "project",
         targetId: submission.projectId,
@@ -448,8 +448,7 @@ export const reviewRequestService = {
       await markArtifactReviewing(tx, submission, actor.id);
       const notification = await createReviewNotification({
         userId: reviewer.id,
-        title: "New academic review request",
-        message: `${actor.fullName} invited you to review “${submission.title}”.`,
+        ...notificationText("reviews.requested", { actor: actor.fullName, title: submission.title }),
         type: "REVIEW_REQUESTED",
         targetKind: "review_request",
         targetId: request.id,
@@ -564,8 +563,7 @@ export const reviewRequestService = {
       auditService.log("REVIEW_REQUEST_ACCEPTED", { userId: actor.id, targetTableName: "review_requests", targetRecordId: request.id }),
       createReviewNotification({
         userId: request.requesterId,
-        title: "Review request accepted",
-        message: `${actor.fullName} accepted your academic review request.`,
+        ...notificationText("reviews.request_accepted", { actor: actor.fullName }),
         type: "REVIEW_REQUEST_ACCEPTED",
         targetKind: "review_request",
         targetId: request.id,
@@ -639,8 +637,7 @@ export const reviewRequestService = {
       }),
       createReviewNotification({
         userId: invitation.requesterId,
-        title: "External review invitation accepted",
-        message: `${actor.fullName} accepted your academic review invitation.`,
+        ...notificationText("reviews.external_invitation_accepted", { actor: actor.fullName }),
         type: "REVIEW_REQUEST_ACCEPTED",
         targetKind: "review_request",
         targetId: created.request.id,
@@ -687,8 +684,7 @@ export const reviewRequestService = {
       auditService.log("REVIEW_REQUEST_DECLINED", { userId: actor.id, targetTableName: "review_requests", targetRecordId: request.id, details: {} }),
       createReviewNotification({
         userId: request.requesterId,
-        title: withdrawing ? "Reviewer withdrew" : "Review request declined",
-        message: withdrawing ? `${actor.fullName} withdrew from the review. You can invite another reviewer.` : `${actor.fullName} declined the review request.`,
+        ...notificationText(withdrawing ? "reviews.reviewer_withdrew" : "reviews.request_declined", { actor: actor.fullName }),
         type: "REVIEW_REQUEST_DECLINED",
         targetKind: "review_request",
         targetId: request.id,
@@ -724,7 +720,7 @@ export const reviewRequestService = {
     if (replayed) return;
     await Promise.all([
       auditService.log("REVIEW_REQUEST_CANCELLED", { userId: actor.id, targetTableName: "review_requests", targetRecordId: request.id }),
-      createReviewNotification({ userId: assignment.reviewerId, title: "Review request cancelled", message: `${actor.fullName} cancelled the review request.`, type: "REVIEW_REQUEST_CANCELLED", targetKind: "review_request", targetId: request.id }),
+      createReviewNotification({ userId: assignment.reviewerId, ...notificationText("reviews.request_cancelled", { actor: actor.fullName }), type: "REVIEW_REQUEST_CANCELLED", targetKind: "review_request", targetId: request.id }),
     ]);
   },
 
@@ -813,8 +809,7 @@ export const reviewRequestService = {
       await refreshSubmissionReviewStatus(tx, submission.id);
       pendingNotifications.push(await createReviewNotification({
         userId: assignment.reviewerId,
-        title: "Revision resubmitted",
-        message: "A revised version of the assigned artifact is ready for review.",
+        ...notificationText("reviews.revision_resubmitted"),
         type: "REVISION_RESUBMITTED",
         targetKind: "review_request",
         targetId: request.id,
@@ -860,7 +855,7 @@ export const reviewRequestService = {
       await tx.reviewRevisionResponse.updateMany({ where: { revisionItemId: item.id, submissionRevisionId: request.artifactRevisionId }, data: { status } });
     });
     if (!changed) return;
-    for (const userId of await reviewTeamRecipients(request.projectId, request.submissionId)) await createReviewNotification({ userId, title: status === "ACCEPTED" ? "Revision change accepted" : "Revision issue reopened", message: "Your mentor has verified a response. Open the review history to see the decision.", type: "REVIEW_REVISION_VERIFIED", targetKind: "review_request", targetId: request.id });
+    for (const userId of await reviewTeamRecipients(request.projectId, request.submissionId)) await createReviewNotification({ userId, ...notificationText(status === "ACCEPTED" ? "reviews.revision_accepted" : "reviews.revision_reopened"), type: "REVIEW_REVISION_VERIFIED", targetKind: "review_request", targetId: request.id });
     await auditService.log("REVIEW_REVISION_VERIFIED", { userId: user.id, targetTableName: "review_revision_items", targetRecordId: itemInput, details: { status, requestId: request.id } });
   },
 
@@ -1119,8 +1114,7 @@ export const reviewRequestService = {
             await createReviewNotification(
               {
                 userId: recipientId,
-                title: "Evaluation template updated for next round",
-                message: `Your reviewer updated the evaluation template for “${liveSubmission.title}” to “${targetTemplate.name}”.`,
+                ...notificationText("reviews.template_changed", { title: liveSubmission.title, template: targetTemplate.name }),
                 type: "REVIEW_TEMPLATE_CHANGED",
                 targetKind: "review_request",
                 targetId: liveRequest.id,

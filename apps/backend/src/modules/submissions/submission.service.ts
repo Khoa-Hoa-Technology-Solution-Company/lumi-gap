@@ -1,4 +1,5 @@
 import { mentorReviewScopeView } from "./mentor-review-artifact.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import type { MentorArtifactPreviewInput } from "@trend/shared-types";
 import type { z } from "zod";
 import type { mentorManuscriptContextSchema } from "./dto/mentor-manuscript.schema.js";
@@ -523,8 +524,7 @@ async function syncRevisionWithMentorWorkflow(
         data: {
           userId: mentorId,
           type: "SUBMISSION_REVISED",
-          title: `Bản thảo đã được cập nhật (v${newRevision.revisionNumber})`,
-          message: `Sinh viên đã nộp phiên bản mới cho bản thảo "${submission.title}".`,
+          ...notificationText("submissions.revised", { revision: newRevision.revisionNumber, title: submission.title }),
         },
       });
     } catch {

@@ -607,7 +607,7 @@ export function CompareTab({
                       })}
                     </div>
 
-                    <p className="text-xs text-muted-foreground leading-relaxed font-semibold mb-4">{rec.reason}</p>
+                    <p className="text-xs text-muted-foreground leading-relaxed font-semibold mb-4">{t(rec.reason)}</p>
                   </div>
                   <Button
                     variant="outline"

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { parseForumListParams, updateForumListParam, forumPageNumbers } from "../utils/forum-pagination";
-import { formatForumCompactNumber, formatForumNumber } from "../utils/forum-helpers";
+import { formatForumCompactNumber, formatForumNumber, formatForumRelativeTime } from "../utils/forum-helpers";
 import { ForumPagination } from "../components/forum-pagination";
 import { ForumAuthorByline } from "../components/forum-author-byline";
 import { ForumMarkdown } from "../components/forum-markdown";
@@ -46,6 +46,24 @@ describe("Forum list URL pagination", () => {
     expect(markup).toContain('aria-label="Topic pagination"');
     expect(markup).toContain("max-w-full flex-wrap");
     expect(markup).not.toContain('aria-label="Page 10"');
+  });
+  it("counts one discussion in the singular", () => {
+    const one = renderToStaticMarkup(<ForumPagination page={1} pageSize={20} total={1} totalPages={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+    expect(one).toContain("<span>1 discussion</span>");
+    const none = renderToStaticMarkup(<ForumPagination page={1} pageSize={20} total={0} totalPages={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+    expect(none).toContain("<span>0 discussions</span>");
+  });
+  it("reads a time slightly in the future (clock skew) as now, and the past as before", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
+    try {
+      expect(formatForumRelativeTime("2026-12-03T10:02:00Z", "en")).toBe("now");
+      expect(formatForumRelativeTime("2026-12-03T13:00:00Z", "en")).toBe("now");
+      expect(formatForumRelativeTime("2026-12-03T09:58:00Z", "en")).toBe("2 minutes ago");
+      expect(formatForumRelativeTime("not a date", "en")).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

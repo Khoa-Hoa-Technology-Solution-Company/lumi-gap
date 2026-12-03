@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/features/community/data/forum_api.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_feed.dart';
+import 'package:flutter_mobile/features/community/presentation/forum_markdown.dart';
 import 'package:flutter_mobile/features/community/presentation/forum_post_screen.dart';
+import 'package:flutter_mobile/features/community/presentation/forum_widgets.dart';
 import 'package:flutter_mobile/features/community/presentation/new_post_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'auth_test_support.dart';
 import 'support/community_fakes.dart';
@@ -25,6 +28,30 @@ class _PagedForum extends FakeForumApi {
     return ForumPage(page <= pages.length ? pages[page - 1] : const [], page: page, totalPages: pages.length);
   }
 }
+
+/// A one-page feed whose single discussion is re-read as [fresh] (or fails
+/// with [postError]) when the user comes back to the list.
+class _ReturningForum extends FakeForumApi {
+  _ReturningForum(List<ForumPost> feed) : super(feed: feed);
+  ForumPost? fresh;
+  Object? postError;
+  final List<String> postReads = [];
+
+  @override
+  Future<ForumPost> post(String idOrSlug) async {
+    postReads.add(idOrSlug);
+    // ignore: only_throw_errors, the test injects whatever the API may throw
+    if (postError != null) throw postError!;
+    return fresh!;
+  }
+}
+
+ForumPost _withReplies(String id, int replies) => ForumPost.fromJson({
+      'id': id,
+      'title': 'Thread $id',
+      'replyCount': replies,
+      'createdAt': '2026-11-10T08:00:00Z',
+    });
 
 class _Host extends StatefulWidget {
   const _Host();
@@ -120,6 +147,73 @@ void main() {
     expect(api.postCalls.last, (const ForumQuery(feed: ForumFeed.popular), 1));
   });
 
+  group('post and reply bodies are Markdown, as written on the web', () {
+    testWidgets('bold and escapes render as text, not as their marks', (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(body: ForumMarkdownText(r'\[TEST\] Mobile reply with **bold** text')),
+      );
+      expect(find.text('[TEST] Mobile reply with bold text', findRichText: true), findsOneWidget);
+      expect(find.textContaining('**', findRichText: true), findsNothing);
+      expect(find.textContaining(r'\[', findRichText: true), findsNothing);
+    });
+
+    testWidgets('an app link opens in the app; an image is never fetched', (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: ForumMarkdownText('See [the paper](/papers/w123) and ![chart](https://example.org/c.png)'),
+        ),
+      );
+      expect(find.byType(Image), findsNothing);
+      expect(find.text('chart'), findsOneWidget);
+      await tester.tap(find.textContaining('the paper', findRichText: true));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('route:/paper', findRichText: true), findsOneWidget);
+    });
+  });
+
+  group('back from a discussion', () {
+    Future<(_ReturningForum, GoRouter)> openAndReturn(
+      WidgetTester tester,
+      void Function(_ReturningForum api) arrange,
+    ) async {
+      final api = _ReturningForum([_withReplies('p1', 1), _withReplies('p2', 0)]);
+      arrange(api);
+      final router = await pumpScreen(
+        tester,
+        const Scaffold(body: ForumFeedList(query: ForumQuery())),
+        overrides: [forumApiProvider.overrideWithValue(api)],
+      );
+      await tester.tap(find.text('Thread p1'));
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      return (api, router);
+    }
+
+    testWidgets('the row shows the new reply count, the page is not reloaded', (tester) async {
+      final (api, _) = await openAndReturn(tester, (api) => api.fresh = _withReplies('p1', 2));
+      expect(api.postReads, ['p1']);
+      expect(api.postCalls, hasLength(1));
+      expect(find.textContaining('2 replies'), findsOneWidget);
+      expect(find.textContaining('1 reply'), findsNothing);
+      expect(find.text('Thread p2'), findsOneWidget);
+    });
+
+    testWidgets('a discussion that is gone leaves the list', (tester) async {
+      await openAndReturn(tester, (api) => api.postError = httpFailure(404));
+      expect(find.text('Thread p1'), findsNothing);
+      expect(find.text('Thread p2'), findsOneWidget);
+    });
+
+    testWidgets('any other failure keeps the row as it was', (tester) async {
+      await openAndReturn(tester, (api) => api.postError = networkFailure());
+      expect(find.text('Thread p1'), findsOneWidget);
+      expect(find.textContaining('1 reply'), findsOneWidget);
+    });
+  });
+
   testWidgets('feed rows line up on the left whatever their title length', (tester) async {
     final short = ForumPost.fromJson({'id': 's', 'title': 'Short', 'createdAt': '2026-11-10T08:00:00Z'});
     await pumpScreen(
@@ -137,6 +231,37 @@ void main() {
     expect(find.text('No discussions yet in this community.'), findsNothing);
     await pumpScreen(tester, const Scaffold(body: ForumFeedList(query: ForumQuery(researchCommunityId: 'rc1'))), overrides: [forumApiProvider.overrideWithValue(FakeForumApi())]);
     expect(find.text('No discussions yet in this community.'), findsOneWidget);
+  });
+
+  testWidgets('an empty Unanswered view does not claim there are no discussions', (tester) async {
+    await pumpScreen(tester, const Scaffold(body: ForumFeedList(query: ForumQuery(feed: ForumFeed.unanswered))), overrides: [forumApiProvider.overrideWithValue(FakeForumApi())]);
+    expect(find.text('No unanswered questions in this view.'), findsOneWidget);
+    expect(find.text('Switch to Latest to see every discussion.'), findsOneWidget);
+    expect(find.text('No discussions yet.'), findsNothing);
+  });
+
+  testWidgets('a row names the category and the research community, as the web does', (tester) async {
+    ForumPost post(Map<String, Object?> places) => ForumPost.fromJson({
+          'id': 'x',
+          'title': 'Placed',
+          'createdAt': '2026-11-10T08:00:00Z',
+          'author': {'id': 'a', 'fullName': 'Author'},
+          ...places,
+        });
+    const category = {'id': 'c1', 'name': 'Software Engineering', 'slug': 'se'};
+    const community = {'id': 'r1', 'name': 'Testing QA', 'slug': 'qa'};
+    Future<void> row(ForumPost p) => pumpScreen(tester, Scaffold(body: ForumPostRow(post: p, onTap: () {})));
+
+    await row(post({'community': category, 'researchCommunity': community}));
+    expect(find.text('Author · Software Engineering · Testing QA'), findsOneWidget);
+    await row(post({'community': category}));
+    expect(find.text('Author · Software Engineering'), findsOneWidget);
+    await row(post({'researchCommunity': community}));
+    expect(find.text('Author · Testing QA'), findsOneWidget);
+    await row(post({'community': category, 'researchCommunity': {...community, 'name': 'Software Engineering'}}));
+    expect(find.text('Author · Software Engineering'), findsOneWidget, reason: 'one name is not shown twice');
+    await row(post({}));
+    expect(find.text('Author'), findsOneWidget);
   });
 
   group('a discussion', () {

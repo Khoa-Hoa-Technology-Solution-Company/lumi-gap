@@ -1,6 +1,7 @@
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { mentorDefaultPermissions, type AcceptMentorTaskProposalResult, type MentorAssignedTask, type MentorAccessPage, type MentorAccessPolicy, type MentorFeedback, type MentorPermission, type MentorPolicyInput, type MentorRelatedTaskSummary, type MentorResourceInboxQuery, type MentorResourceKind, type MentorShareInput, type MentorAccessWorkspace, type ProgressMetricsPreview } from "@trend/shared-types";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { dispatchMentorshipNotifications } from "./mentorship-notifications.js";
 import type { z } from "zod";
 import { Prisma, type MentorshipRequest } from "../../generated/prisma/client.js";
@@ -69,9 +70,7 @@ async function notifyGuidance(c: WorkspaceContext, access: Access, feedbackId: s
   const recipients = new Set(c.role ? [access.mentorUserId] : [c.project.ownerId, ...members.map(member => member.userId)]);
   for (const userId of recipients) {
     if (userId === c.actorId) continue;
-    const profile = await c.tx.academicProfile.findUnique({ where: { userId }, select: { notificationLocale: true } });
-    const vi = profile?.notificationLocale === "vi";
-    await notificationService.create({ userId, type: "MENTOR_GUIDANCE_UPDATED", title: vi ? "Cập nhật hướng dẫn nghiên cứu" : "Research guidance update", message: vi ? "Có trao đổi hoặc kết quả xử lý mới. Mở chủ đề để xem." : "A conversation or its resolution has been updated. Open the topic to view it.", targetKind: "project", targetId: c.project.id, eventKey: `MENTORSHIP_GUIDANCE:${eventId}:${userId}`, emailStatus: "SKIPPED", emailPayload: { accessId: access.id, feedbackId } }, c.tx);
+    await notificationService.create({ userId, type: "MENTOR_GUIDANCE_UPDATED", ...notificationText("mentor.guidance_updated"), targetKind: "project", targetId: c.project.id, eventKey: `MENTORSHIP_GUIDANCE:${eventId}:${userId}`, emailStatus: "SKIPPED", emailPayload: { accessId: access.id, feedbackId } }, c.tx);
   }
 }
 async function configurable(c: WorkspaceContext, row: Access) {
@@ -140,8 +139,7 @@ export const mentorAccessService = {
       const share = current ? await c.tx.mentorResourceShare.update({ where: { id: current.id }, data: { accessMode: input.accessMode } }) : await c.tx.mentorResourceShare.create({ data: { projectId: c.project.id, accessId: id, kind: "PAPER", resourceId: input.resourceId, sectionKey: "", sharedById: c.actorId, sourceFileId: sourceFile?.id ?? null, message: input.message || null, ...data } });
       await c.tx.mentorAccess.update({ where: { id }, data: { version: { increment: 1 } } });
       await mentorAccessEvent(c.tx, row, c.actorId, current ? "PERMISSION_CHANGED" : "RESOURCE_SHARED", { shareId: share.id, kind: "PAPER", resourceId: input.resourceId, previous: current?.accessMode ?? null, next: input.accessMode });
-      const preference = await c.tx.academicProfile.findUnique({ where: { userId: row.mentorUserId }, select: { notificationLocale: true } });
-      await notificationService.create({ userId: row.mentorUserId, type: "MENTOR_RESOURCE_SHARED", title: preference?.notificationLocale === "vi" ? "Tài liệu được chia sẻ" : "Shared resources", message: preference?.notificationLocale === "vi" ? "Nhóm đã chia sẻ hoặc cập nhật quyền một bài báo." : "Your team shared a paper or updated its access.", targetKind: "project", targetId: c.project.id, paperId: input.resourceId, eventKey: "MENTORSHIP_RESOURCE:" + share.id + ":" + (row.version + 1), emailStatus: "SKIPPED" }, c.tx);
+      await notificationService.create({ userId: row.mentorUserId, type: "MENTOR_RESOURCE_SHARED", ...notificationText("mentor.resource_shared"), targetKind: "project", targetId: c.project.id, paperId: input.resourceId, eventKey: "MENTORSHIP_RESOURCE:" + share.id + ":" + (row.version + 1), emailStatus: "SKIPPED" }, c.tx);
       return shareDto(share);
     });
     await dispatchMentorshipNotifications(); return result;
@@ -640,8 +638,7 @@ export const mentorAccessService = {
         const members = c.role ? [] : await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });
         const recipients = [...new Set(c.role ? [row.mentorUserId] : [c.project.ownerId, ...members.map(m => m.userId)])].filter(userId => userId !== c.actorId);
         for (const userId of recipients) {
-          const preference = await c.tx.academicProfile.findUnique({ where: { userId }, select: { notificationLocale: true } });
-          await notificationService.create({ userId, type: c.role ? "MENTOR_PAPER_REPLY" : "MENTOR_PAPER_COMMENT", title: preference?.notificationLocale === "vi" ? "Góp ý cho bài báo" : "Paper feedback", message: preference?.notificationLocale === "vi" ? "Có trao đổi mới tại bài báo được chia sẻ." : "A shared paper has a new comment.", targetKind: "project", targetId: c.project.id, paperId: paperShare.resourceId, eventKey: `MENTORSHIP_PAPER_COMMENT:${feedback.id}:${userId}`, emailStatus: "SKIPPED" }, c.tx);
+          await notificationService.create({ userId, type: c.role ? "MENTOR_PAPER_REPLY" : "MENTOR_PAPER_COMMENT", ...notificationText("mentor.paper_feedback"), targetKind: "project", targetId: c.project.id, paperId: paperShare.resourceId, eventKey: `MENTORSHIP_PAPER_COMMENT:${feedback.id}:${userId}`, emailStatus: "SKIPPED" }, c.tx);
         }
       }
       await mentorAccessEvent(c.tx, row, c.actorId, "FEEDBACK_CREATED", { feedbackId: feedback.id, shareId: input.shareId, kind: input.kind, creditRoles: input.creditRoles, ...(storedGuidance ? { guidance: storedGuidance } : {}), ...(guidanceRoot ? { guidanceRootId: guidanceRoot.id } : {}) });

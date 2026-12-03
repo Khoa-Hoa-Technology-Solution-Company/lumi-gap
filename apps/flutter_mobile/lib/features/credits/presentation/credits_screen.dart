@@ -272,12 +272,15 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
                   onRetry: () => unawaited(_load(reset: true)),
                 )
               else if (_items.isEmpty && !_hasMore)
+                // Under a filter, "yet" would be wrong: other kinds may exist.
                 LumiEmptyState(
                   icon: LucideIcons.coins,
-                  title: context.t('No credit transactions yet'),
-                  message: context.t(
-                    'Charges, refunds, top-ups, and rewards will appear here.',
-                  ),
+                  title: context.t(_filter == CreditFilter.all
+                      ? 'No credit transactions yet'
+                      : 'No transactions in this view'),
+                  message: context.t(_filter == CreditFilter.all
+                      ? 'Charges, refunds, top-ups, and rewards will appear here.'
+                      : 'Choose All activity to see every transaction.'),
                 )
               else if (_items.isEmpty)
                 const LumiSkeleton(rows: 4, height: 64)

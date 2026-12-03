@@ -11,6 +11,7 @@ import { advanceScreeningStage, projectScreeningStatus, roundSettings, screening
 import { automaticFullTextStage } from "./screening.calculator.js";
 import { notifyScreeningParticipants } from "./screening-resolution-context.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 export const consensusPending = (status: string) => ["CONSENSUS_REQUIRED", "CONSENSUS_IN_PROGRESS"].includes(status);
 export const usesTwoReviewerConsensus = (settings: unknown) =>
@@ -43,7 +44,7 @@ export async function beginConsensus(c: WorkspaceContext, row: ScreeningRound) {
       reviewerIds: assignments.map(a => a.reviewerId), reviewIds: reviews.map(r => r.id) }) } });
   await closeCase(c, row.id, "CANCELLED_AS_RESOLVED");
   await projectScreeningStatus(c, next, next.status);
-  await notifyScreeningParticipants(c, next, "CONSENSUS_REQUIRED", "Hai Reviewer chưa thống nhất đánh giá", next.version);
+  await notifyScreeningParticipants(c, next, "CONSENSUS_REQUIRED", notificationText("screening.consensus_required"), next.version);
   return next;
 }
 
@@ -73,7 +74,7 @@ export async function settleConsensus(c: WorkspaceContext, row: ScreeningRound, 
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId,
     type: "CONSENSUS_RESOLVED", details: { decision, reason, startedAt: row.consensusStartedAt!.toISOString() } } });
   await projectScreeningStatus(c, next, decision, reason);
-  await notifyScreeningParticipants(c, next, "CONSENSUS_FINAL", "Đã ghi kết quả thống nhất của hai reviewer", next.version, [c.project.ownerId]);
+  await notifyScreeningParticipants(c, next, "CONSENSUS_FINAL", notificationText("screening.consensus_final"), next.version, [c.project.ownerId]);
   if (decision === "INCLUDED" && automaticFullTextStage(roundSettings(next.settings))) {
     await advanceScreeningStage(c, next, assignments);
   }
@@ -119,7 +120,7 @@ export async function updateConsensusEvaluation(c: WorkspaceContext, row: Screen
       revision: review.revision, previousDecision: current.decision, decision: input.decision, reason: input.reason } } });
   const peer = assignments.find(a => a.reviewerId !== c.actorId)!;
   await notificationService.create({ userId: peer.reviewerId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId,
-    title: "Reviewer còn lại đã cập nhật đánh giá", message: "Mở bài báo để xem đánh giá mới và căn cứ trong cuộc thảo luận.",
+    ...notificationText("screening.peer_updated"),
     targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:EVALUATION_UPDATED:${review.id}:${peer.reviewerId}`,
     emailPayload: { screeningRoundId: row.id }, emailStatus: "SKIPPED" }, c.tx);
   return { next: await settleConsensus(c, updated), expired: false, assignmentId: own.id, reviewId: review.id, revision: review.revision };
@@ -134,7 +135,7 @@ export async function maintainProjectConsensus(c: WorkspaceContext) {
     const window = next.consensusDeadline.getTime() - next.consensusStartedAt.getTime();
     const remaining = next.consensusDeadline.getTime() - Date.now();
     if (remaining > 0 && remaining <= Math.min(6 * 3600000, window / 4))
-      await notifyScreeningParticipants(c, next, "DISCUSSION_DEADLINE", "Sắp hết hạn thảo luận đánh giá", next.consensusStartedAt.getTime());
+      await notifyScreeningParticipants(c, next, "DISCUSSION_DEADLINE", notificationText("screening.discussion_deadline"), next.consensusStartedAt.getTime());
   }
 }
 
@@ -159,7 +160,7 @@ export async function proposeUnresolvedClosure(c: WorkspaceContext, row: Screeni
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId,
     type: "AGREEMENT_CONFIRMED", details: { proposalId, authorConsent: true } } });
   await notificationService.create({ userId: recipientId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId,
-    title: "Có đề nghị kết thúc đánh giá cần bạn xác nhận", message: "Đọc lý do chưa đạt đồng thuận. Bạn có thể đồng ý kết thúc hoặc tiếp tục thảo luận.",
+    ...notificationText("screening.closure_proposed"),
     targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${proposalId}:${recipientId}`,
     emailPayload: { screeningRoundId: row.id }, emailStatus: "SKIPPED" }, c.tx);
   return { roundId: row.id, result: { id: proposalId, roundId: row.id, version: next.version },
@@ -198,7 +199,7 @@ export async function respondUnresolvedClosure(c: WorkspaceContext, row: Screeni
     await projectScreeningStatus(c, next, "CLOSED_UNRESOLVED", proposal.reason);
   }
   await notifyScreeningParticipants(c, next, accept ? "MUTUAL_CLOSURE" : "CLOSURE_DECLINED",
-    accept ? "Hai reviewer đã xác nhận không đạt đồng thuận" : "Đề nghị kết thúc bị từ chối; tiếp tục thảo luận", next.version, [c.project.ownerId]);
+    notificationText(accept ? "screening.mutual_closure" : "screening.closure_declined"), next.version, [c.project.ownerId]);
   return { roundId: row.id, result: { roundId: row.id, version: next.version },
     details: { proposalId: proposal.id, reviewIds: proposal.reviewIds, reason: input.reason ?? proposal.reason } };
 }

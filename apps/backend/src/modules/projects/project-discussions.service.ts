@@ -3,6 +3,7 @@ import type { PlanThreadContext, SaveWorkspaceDiscussion, SaveWorkspaceDecision,
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, workspacePeople, workspacePerson, assertWorkspaceAssignee, assertWorkspaceLink, assertWorkspaceRetry, expectWorkspaceVersion, workspaceEvent, workspaceNotify, workspaceRevision, type WorkspaceContext } from "./workspace-access.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { canAccessProjectAsMentor } from "./academic-relationship-access.js";
 import { workspaceHistory } from "./project-tasks.service.js";
 
@@ -104,7 +105,7 @@ export const projectDiscussionsService = {
       await workspaceNotify(context, input.mentions, "MENTION", row.id, row.version);
       if (row.mentorRelationshipId) {
         const relationship = await context.tx.mentorRelationship.findUniqueOrThrow({ where: { id: row.mentorRelationshipId } });
-        await notificationService.create({ userId: relationship.mentorUserId, type: "PROJECT_WORKSPACE_MENTOR_QUESTION", title: "Research question for your feedback", message: "A research team requested your feedback on a shared plan revision.", targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:MENTOR_QUESTION:${row.id}:${row.version}:${relationship.mentorUserId}`, emailStatus: "SKIPPED" }, context.tx);
+        await notificationService.create({ userId: relationship.mentorUserId, type: "PROJECT_WORKSPACE_MENTOR_QUESTION", ...notificationText("workspace.mentor_question"), targetKind: "project", targetId: context.project.id, eventKey: `WORKSPACE:MENTOR_QUESTION:${row.id}:${row.version}:${relationship.mentorUserId}`, emailStatus: "SKIPPED" }, context.tx);
       }
       return { id: row.id, version: row.version };
     });

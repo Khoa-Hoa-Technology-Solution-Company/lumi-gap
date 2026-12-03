@@ -9,7 +9,7 @@ import { sweepStuckGapAnalyses } from "../modules/gaps/gap-sweep.js";
 import { markClosureCheckFailed, runGapClosureCheck } from "../modules/gap-closure/closure.runner.js";
 import { GAP_CLOSURE_JOB, type GapClosureJob } from "../modules/gap-closure/closure.rules.js";
 import { sweepStuckClosureChecks } from "../modules/gap-closure/closure.sweep.js";
-import { GAP_CORPUS_ENRICH_JOB, gapsService, REPORT_GAP_FANOUT_JOB, type GapCorpusEnrichJob, type GapJob, type ReportGapFanoutJob } from "../modules/gaps/gaps.service.js";
+import { GAP_CORPUS_ENRICH_JOB, gapsService, REPORT_GAP_FANOUT_JOB, USER_FACING_FANOUT_FAILURE, type GapCorpusEnrichJob, type GapJob, type ReportGapFanoutJob } from "../modules/gaps/gaps.service.js";
 import { withUserAi } from "../modules/user-ai/user-ai.runtime.js";
 import { projectSynthesisService } from "../modules/projects/project-synthesis.service.js";
 import { SYNTHESIS_JOB, type SynthesisJob } from "../modules/projects/research-synthesis.js";
@@ -31,7 +31,6 @@ enforcePostgresOnlyRuntime();
 /** Generic user-facing failure text — raw error internals stay in server logs. */
 const USER_FACING_FAILURE = "Gap analysis failed. Please try again later.";
 const USER_FACING_CLOSURE_FAILURE = "Gap closure check failed. Please try again later.";
-const USER_FACING_FANOUT_FAILURE = "Research gaps could not be created from this report. Please try again later.";
 
 async function main() {
   await connectPostgres();

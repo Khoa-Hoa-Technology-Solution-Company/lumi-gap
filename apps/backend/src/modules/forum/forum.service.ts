@@ -19,6 +19,7 @@ import { assertForumPostReadable, filterReportsByPostVisibility, forumPostVisibi
 export { forumPostVisibilityWhere };
 import { resolveForumCategory } from "./forum-category.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { closeSiblingReportsInTx } from "./forum-report-closure.js";
 import {
   canExposeForumGap,
@@ -210,7 +211,7 @@ async function notifySafely(input: Parameters<typeof notificationService.create>
 }
 /** Tells the reporters whose report a moderation decision closed. */
 async function notifyReportsReviewed(reporterIds: string[], postId: string): Promise<void> {
-  await Promise.all(reporterIds.map((reporterId) => notifySafely({ userId: reporterId, title: "Report reviewed", message: "Your report has been reviewed.", type: "FORUM_MODERATION", targetKind: "forum_post", targetId: postId })));
+  await Promise.all(reporterIds.map((reporterId) => notifySafely({ userId: reporterId, ...notificationText("forum.report_reviewed"), type: "FORUM_MODERATION", targetKind: "forum_post", targetId: postId })));
 }
 
 async function projectAccess(projectId: string, actorId: string) {
@@ -794,8 +795,7 @@ async function notifyGapDiscussionCreated(post: { id: string; title: string; aut
   if (!(await assertForumPostReadable(post, { userId: gap.userId }).then(() => true, () => false))) return;
   await notificationService.create({
     userId: gap.userId,
-    title: "New community discussion linked to your candidate gap",
-    message: `A forum discussion was started for “${gap.title}”.`,
+    ...notificationText("forum.gap_discussion_created", { gap: gap.title }),
     type: "GAP_DISCUSSION_CREATED",
     targetKind: "forum_post",
     targetId: post.id,
@@ -1518,7 +1518,7 @@ export const forumService = {
       return { updated: row, closedReporters: action === "THREAD_RESTORED" ? await closeReports() : [] };
     });
     await auditService.log(action, { userId: actorId, targetTableName: "forum_posts", targetRecordId: post.id, details: { reason, communityId: post.communityId } });
-    if (post.authorId !== actor) await notifySafely({ userId: post.authorId, title: "Forum moderation update", message: `A moderator updated “${post.title}”.`, type: "FORUM_MODERATION", targetKind: "forum_post", targetId: post.id });
+    if (post.authorId !== actor) await notifySafely({ userId: post.authorId, ...notificationText("forum.post_updated_by_moderator", { title: post.title }), type: "FORUM_MODERATION", targetKind: "forum_post", targetId: post.id });
     await notifyReportsReviewed(closedReporters, post.id);
     return (await presentPosts([updated], actorId, actorRole))[0];
   },
@@ -1581,8 +1581,7 @@ export const forumService = {
       for (const preference of followers) if (preference.notificationLevel === "MUTED") recipients.delete(preference.userId);
       const notifications = await Promise.all([...recipients].map(([recipientId, type]) => notificationService.create({
         userId: recipientId,
-        title: type === "FORUM_REPLY_CREATED" ? "New reply to your forum response" : type === "FORUM_CITATION_ADDED_TO_GAP_DISCUSSION" ? "New citation in a linked gap discussion" : "New activity in a forum discussion",
-        message: `A new response was added to “${root.title}”.`,
+        ...notificationText(type === "FORUM_REPLY_CREATED" ? "forum.reply_to_your_response" : type === "FORUM_CITATION_ADDED_TO_GAP_DISCUSSION" ? "forum.citation_in_gap_discussion" : "forum.discussion_activity", { title: root.title }),
         type, targetKind: "forum_post", targetId: root.id,
       }, tx)));
       // Build the response before commit so a presenter failure cannot be reported
@@ -1714,7 +1713,7 @@ export const forumService = {
       if (comment && (!target || target.postId !== root.id || target.status !== "active")) throw AppError.badRequest("The response does not belong to this question or is unavailable");
       const updated = await tx.forumPost.update({ where: { id: root.id }, data: { acceptedCommentId: target?.id ?? null } });
       const preference = target ? await tx.forumThreadFollow.findUnique({ where: { postId_userId: { postId: root.id, userId: target.authorId } } }) : null;
-      const notification = target && preference?.notificationLevel !== "MUTED" && target.authorId !== root.authorId && root.acceptedCommentId !== target.id ? await notificationService.create({ userId: target.authorId, title: "Your response was accepted", message: `The question author accepted your response to “${root.title}”.`, type: "FORUM_RESPONSE_ACCEPTED", targetKind: "forum_post", targetId: root.id }, tx) : undefined;
+      const notification = target && preference?.notificationLevel !== "MUTED" && target.authorId !== root.authorId && root.acceptedCommentId !== target.id ? await notificationService.create({ userId: target.authorId, ...notificationText("forum.response_accepted", { title: root.title }), type: "FORUM_RESPONSE_ACCEPTED", targetKind: "forum_post", targetId: root.id }, tx) : undefined;
       return { updated, notification };
     });
     if (result.notification) void notificationService.dispatch(result.notification).catch((err: unknown) => logger.warn({ err }, "Accepted-response push failed; in-app notification remains available"));
@@ -1871,7 +1870,7 @@ export const forumService = {
       return row;
     });
     await auditService.log(action, { userId: actorId, targetTableName: "forum_content_reports", targetRecordId: report.id, details: input });
-    await notifySafely({ userId: report.reporterId, title: "Report reviewed", message: "Your report has been reviewed.", type: "FORUM_MODERATION", targetKind: report.postId ? "forum_post" : undefined, targetId: report.postId ?? undefined });
+    await notifySafely({ userId: report.reporterId, ...notificationText("forum.report_reviewed"), type: "FORUM_MODERATION", targetKind: report.postId ? "forum_post" : undefined, targetId: report.postId ?? undefined });
     return (await presentReports([updated as ReportRecord]))[0];
   },
 };

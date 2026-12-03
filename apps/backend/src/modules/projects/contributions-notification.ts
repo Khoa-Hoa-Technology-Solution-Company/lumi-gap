@@ -1,4 +1,5 @@
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import type { WorkspaceContext } from "./workspace-access.js";
 
 export async function contributionsNotify(
@@ -16,8 +17,7 @@ export async function contributionsNotify(
       {
         userId,
         type: allocation ? "PROJECT_ALLOCATION_UPDATE" : "PROJECT_CONTRIBUTION_UPDATE",
-        title: "Cập nhật ghi nhận đóng góp",
-        message: "Có nội dung cần xem hoặc xác nhận trong mục Ghi nhận đóng góp.",
+        ...notificationText("projects.contribution_update"),
         targetKind: "project",
         targetId: context.project.id,
         eventKey: `CONTRIBUTIONS:${event}:${entityId}:${version}:${userId}`,

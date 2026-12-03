@@ -6,7 +6,7 @@ vi.mock("../../../config/env.js", () => ({ env }));
 vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import { resetFcmClientForTests, sendFcm } from "../fcm.client.js";
-import { deliverPush, isExpoToken } from "../push-delivery.js";
+import { deliverLocalizedPush, deliverPush, isExpoToken } from "../push-delivery.js";
 
 const fcmToken = "fcm-token-1234567890";
 const expoToken = "ExponentPushToken[abcdefghij]";
@@ -163,5 +163,29 @@ describe("deliverPush", () => {
     const calls = stubFetch({});
     expect(await deliverPush([{ token: fcmToken }], message)).toEqual({ sent: 0, disable: [], retry: false });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("deliverLocalizedPush", () => {
+  const messageFor = (locale: "en" | "vi") => ({ title: locale === "vi" ? "Phản hồi mới" : "New reply", body: locale, data: { notificationId: "n1" } });
+
+  it("writes each device's push in its own language; a device without one reads English", async () => {
+    const titles: string[] = [];
+    stubFetch({ fcm: (_url, init) => { titles.push((JSON.parse(String(init?.body)) as { message: { notification: { title: string } } }).message.notification.title); return json(200, {}); } });
+    const outcome = await deliverLocalizedPush([{ token: fcmToken, locale: "vi" }, { token: `${fcmToken}-2`, locale: null }, { token: `${fcmToken}-3`, locale: "en" }], messageFor);
+    expect(outcome).toEqual({ sent: 3, disable: [], retry: false });
+    expect(titles.sort()).toEqual(["New reply", "New reply", "Phản hồi mới"]);
+  });
+
+  it("does not retry when one language group got it, even if the other failed for a while", async () => {
+    stubFetch({ fcm: (_url, init) => (String(init?.body).includes("Phản hồi mới") ? json(503, {}) : json(200, {})) });
+    const outcome = await deliverLocalizedPush([{ token: fcmToken, locale: "vi" }, { token: `${fcmToken}-2`, locale: "en" }], messageFor);
+    expect(outcome).toEqual({ sent: 1, disable: [], retry: false });
+  });
+
+  it("retries when no group got it and a failure was temporary, and collects dead tokens from every group", async () => {
+    stubFetch({ fcm: (_url, init) => (String(init?.body).includes("Phản hồi mới") ? json(503, {}) : json(404, {})) });
+    const outcome = await deliverLocalizedPush([{ token: fcmToken, locale: "vi" }, { token: `${fcmToken}-2`, locale: "en" }], messageFor);
+    expect(outcome).toEqual({ sent: 0, disable: [`${fcmToken}-2`], retry: true });
   });
 });

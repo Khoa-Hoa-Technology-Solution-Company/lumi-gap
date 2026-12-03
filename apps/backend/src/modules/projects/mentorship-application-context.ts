@@ -3,6 +3,7 @@ import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 export type ApplicationDb = Prisma.TransactionClient;
 export function applicationKey(input: string) {
@@ -32,16 +33,9 @@ export async function applicationEvent(db: ApplicationDb, row: MentorshipApplica
   await db.auditLog.create({ data: { userId: actorId, actionName: `MENTOR_APPLICATION_${type}`, targetTableName: "mentorship_applications", targetRecordId: row.id, details: { projectId: row.projectId, version: row.version } } });
 }
 export async function applicationNotify(db: ApplicationDb, row: MentorshipApplication, recipientId: string, ownerView: boolean) {
-  const profile = await db.academicProfile.findUnique({ where: { userId: recipientId }, select: { notificationLocale: true } });
-  const isVi = profile?.notificationLocale === "vi";
   const isNewOffer = ownerView && row.status === "APPLIED";
   await notificationService.create({ userId: recipientId, type: ownerView ? "MENTORSHIP_APPLICANT_UPDATE" : "MENTORSHIP_APPLICATION_UPDATE",
-    title: isNewOffer
-      ? (isVi ? "Có đề nghị hỗ trợ nhóm mới" : "New mentoring support offer")
-      : (isVi ? "Đề nghị hỗ trợ nhóm có cập nhật" : "Mentoring support offer updated"),
-    message: isNewOffer
-      ? (isVi ? "Một giảng viên vừa đề nghị hỗ trợ dự án của bạn. Mở mục Cố vấn để xem hồ sơ học thuật và lời nhắn." : "A lecturer offered to support your project. Open Academic Support to review their profile and message.")
-      : (isVi ? "Mở danh sách đề nghị hỗ trợ để xem trạng thái hoặc trao đổi mới." : "Open mentoring support offers to review the update."),
+    ...notificationText(isNewOffer ? "mentorship.offer_new" : "mentorship.offer_updated"),
     targetKind: "project", targetId: row.projectId, eventKey: `MENTORSHIP_APPLICATION:${row.id}:${row.version}:${recipientId}`,
     emailStatus: "SKIPPED" }, db);
 }

@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
 }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => mocks.prisma }));
+// No Redis in unit tests: every overview is computed.
+vi.mock("../../../infrastructure/cache.js", async (importActual) => ({ ...(await importActual<object>()), cache: { get: async () => null, set: async () => undefined } }));
 vi.mock("../trend.evidence.js", () => ({ computeTopicStatistics: mocks.statistics }));
 vi.mock("../trend.openalex-client.js", async (importActual) => ({ ...(await importActual<object>()), isOpenAlexBudgetAvailable: () => false }));
 vi.mock("../trend.postgres.js", () => ({ getPostgresTrendsOverview: async () => ({ topics: [] }), getPostgresTrendPeriods: async () => ({}) }));

@@ -119,9 +119,7 @@ class _ReportBody extends StatelessWidget {
           )
         else if (state.inProgress)
           Text(
-            context.t(
-              'Background worker is compiling bibliography and writing analysis...',
-            ),
+            context.t('AI is generating your report...'),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: lumi.foregroundSecondary,
             ),

@@ -12,6 +12,7 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_card.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_confirm_sheet.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_status_bar_scrim.dart';
 import 'package:flutter_mobile/core/widgets/notification_bell.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
@@ -142,7 +143,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     // White status bar icons over the blue header, in both themes.
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Scaffold(
+      // Blue behind the white status bar icons once the header scrolls away.
+      child: LumiStatusBarScrim(
+        color: tints.hero,
+        child: Scaffold(
         body: RefreshIndicator(
           onRefresh: () async {
             ref
@@ -328,7 +332,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                             ),
                           ),
-                        LumiListRow(
+                        // Hidden from administrators, as on the web.
+                        if (user?.role != UserRole.admin)
+                          LumiListRow(
                           icon: LucideIcons.fileText,
                           title: context.t('My papers'),
                           onTap: () => unawaited(context.push('/my-papers')),
@@ -412,6 +418,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -188,6 +188,18 @@ void main() {
     expect(api.passwords, isEmpty);
   });
 
+  testWidgets('an empty new password asks for one, not for "your password"',
+      (tester) async {
+    final (api, _) = await _pump(tester, _user);
+    await _open(tester, 'Change password');
+    await _fillPassword(tester, current: 'OldPassword1', next: '', confirm: '');
+    await tester.tap(find.widgetWithText(FilledButton, 'Change password'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a new password.'), findsOneWidget);
+    expect(find.text('Please enter your password'), findsNothing);
+    expect(api.passwords, isEmpty);
+  });
+
   testWidgets('a changed password is sent once and signs out: the API ended '
       'every session', (tester) async {
     final (api, controller) = await _pump(tester, _user);

@@ -5,6 +5,7 @@ import { parseDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText, type NotificationLabelKey, type NotificationParamValue } from "../notifications/notification-messages.js";
 import type { CreateTrendFollowBody } from "./dto/trends.schema.js";
 import { shortId } from "./trend.openalex-client.js";
 import { itScopeTopics } from "./trend.scope.js";
@@ -24,7 +25,11 @@ export const TREND_METHOD_SINCE = new Date("2026-11-17T00:00:00Z");
 
 export const topicKey = (topic: string) => topic.trim().toLowerCase();
 
-const VERDICT_LABEL: Record<TrendVerdict, string> = { rising: "rising", saturated: "saturated", past_peak: "past its peak", declining: "declining", stable: "stable", insufficient: "insufficient data" };
+const VERDICT_LABEL = { rising: "trend.rising", saturated: "trend.saturated", past_peak: "trend.past_peak", declining: "trend.declining", stable: "trend.stable", insufficient: "trend.insufficient" } as const satisfies Record<TrendVerdict, NotificationLabelKey>;
+/** A verdict as a translated word; a value this build does not know is shown as stored. */
+function verdictParam(verdict: string): NotificationParamValue {
+  return Object.prototype.hasOwnProperty.call(VERDICT_LABEL, verdict) ? { label: VERDICT_LABEL[verdict as TrendVerdict] } : verdict;
+}
 
 async function owner(userId: string) {
   const id = await findUserId(userId);
@@ -151,8 +156,7 @@ export const trendFollowService = {
             await notificationService.create({
               userId: row.userId,
               type: "TREND_VERDICT_CHANGED",
-              title: `Trend changed: ${row.topic}`,
-              message: `"${row.topic}" is now ${VERDICT_LABEL[current.verdict]} (was ${VERDICT_LABEL[row.lastVerdict as TrendVerdict] ?? row.lastVerdict}).`,
+              ...notificationText("trends.verdict_changed", { topic: row.topic, verdict: verdictParam(current.verdict), previous: verdictParam(row.lastVerdict) }),
               // Keyed by the baseline, not the run date: a retry of a failed send reuses the notification row.
               eventKey: `TREND_VERDICT:${row.id}:${row.lastVerdict}:${current.verdict}:${row.lastCheckedAt?.toISOString() ?? "initial"}`,
               emailPayload: { topic: row.topic, openalexTopicId: row.openalexTopicId, from: row.lastVerdict, to: current.verdict },

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { notificationService } from "../notification.service.js";
+import { notificationText } from "../notification-messages.js";
 
 const mocks = vi.hoisted(() => ({
   db: {
@@ -7,7 +8,7 @@ const mocks = vi.hoisted(() => ({
     reviewRequest: { findUnique: vi.fn() },
     academicProfile: { findUnique: vi.fn() },
     notification: { create: vi.fn(), upsert: vi.fn(), findMany: vi.fn(), update: vi.fn() },
-    deviceToken: { updateMany: vi.fn() },
+    deviceToken: { updateMany: vi.fn(), upsert: vi.fn() },
   },
   push: vi.fn(),
 }));
@@ -30,7 +31,7 @@ describe("notification targets after academic workflow merge", () => {
       reviewRequest: { findUnique: vi.fn().mockResolvedValue({ id: requestId }) },
       notification: { create: vi.fn().mockResolvedValue({ id: notificationId, legacyMongoId: null, userId }) },
     };
-    await notificationService.create({ userId, title: "Review accepted", message: "Your request was accepted.", type: "REVIEW_REQUEST_ACCEPTED", targetKind: "review_request", targetId: requestId }, tx as never);
+    await notificationService.create({ userId, ...notificationText("reviews.request_accepted", { actor: "Dr. Lan" }), type: "REVIEW_REQUEST_ACCEPTED", targetKind: "review_request", targetId: requestId }, tx as never);
     expect(tx.reviewRequest.findUnique).toHaveBeenCalledWith({ where: { id: requestId }, select: { id: true } });
     expect(tx.notification.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId, targetKind: "review_request", targetUuid: requestId, targetLegacyMongoId: null }) });
     expect(mocks.db.user.findUnique).not.toHaveBeenCalled();
@@ -46,7 +47,7 @@ describe("notification targets after academic workflow merge", () => {
       notification: { create: vi.fn(), upsert: vi.fn().mockResolvedValue(original) },
     };
     const eventKey = `lecturer:${requestId}:submitted`;
-    const result = await notificationService.create({ userId, title: "Request received", message: "Awaiting review.", type: "LECTURER_VERIFICATION_SUBMITTED", targetKind: "academic_profile", targetId: profileId, eventKey, emailStatus: "PENDING", emailPayload: { requestId } }, tx as never);
+    const result = await notificationService.create({ userId, ...notificationText("lecturer.submitted"), type: "LECTURER_VERIFICATION_SUBMITTED", targetKind: "academic_profile", targetId: profileId, eventKey, emailStatus: "PENDING", emailPayload: { requestId } }, tx as never);
     expect(result).toBe(original);
     expect(tx.notification.upsert).toHaveBeenCalledWith({ where: { eventKey }, create: expect.objectContaining({ targetUuid: profileId, emailPayload: { requestId }, emailStatus: "PENDING" }), update: {} });
     expect(tx.notification.create).not.toHaveBeenCalled();
@@ -98,5 +99,54 @@ describe("unregisterDeviceToken", () => {
     mocks.db.user.findUnique.mockResolvedValue(null);
     await expect(notificationService.unregisterDeviceToken(userId, "fcm-token-1234567890")).resolves.toBe(false);
     expect(mocks.db.deviceToken.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("notification text in the reader's language", () => {
+  it("stores the catalog key, its params and the English text", async () => {
+    const tx = {
+      user: { findUnique: vi.fn().mockResolvedValue({ id: userId, legacyMongoId: null }) },
+      notification: { create: vi.fn().mockResolvedValue({ id: notificationId, legacyMongoId: null, userId }) },
+    };
+    await notificationService.create({ userId, ...notificationText("reviews.requested", { actor: "Dr. Lan", title: "Graph RAG" }), type: "REVIEW_REQUESTED" }, tx as never);
+    expect(tx.notification.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      messageKey: "reviews.requested",
+      messageParams: { actor: "Dr. Lan", title: "Graph RAG" },
+      title: "New academic review request",
+      message: "Dr. Lan invited you to review “Graph RAG”.",
+    }) });
+  });
+
+  it("lists keyed rows in the requested language and older rows as stored", async () => {
+    const base = { legacyMongoId: null, userId, role: null, paperId: null, targetKind: null, targetLegacyMongoId: null, targetUuid: null, emailPayload: null, isRead: false, createdAt: new Date() };
+    mocks.db.notification.findMany.mockResolvedValue([
+      { ...base, id: notificationId, type: "REVIEW_REQUESTED", ...notificationText("reviews.requested", { actor: "Dr. Lan", title: "Graph RAG" }) },
+      { ...base, id: requestId, type: "paper_submission", title: "Old English title", message: "Old English message", messageKey: null, messageParams: null },
+    ]);
+    const vi = await notificationService.list(userId, "user", "vi");
+    expect(vi[0]).toMatchObject({ title: "Yêu cầu phản biện học thuật mới", message: "Dr. Lan mời bạn phản biện “Graph RAG”." });
+    expect(vi[1]).toMatchObject({ title: "Old English title", message: "Old English message" });
+    expect(JSON.stringify(vi)).not.toMatch(/messageKey|messageParams/);
+    const en = await notificationService.list(userId, "user");
+    expect(en[0]).toMatchObject({ title: "New academic review request" });
+  });
+});
+
+describe("registerDeviceToken", () => {
+  beforeEach(() => mocks.db.deviceToken.upsert.mockResolvedValue({ id: notificationId }));
+
+  it("stores the app language with the token", async () => {
+    await notificationService.registerDeviceToken(userId, { token: "fcm-token-1234567890", platform: "android", locale: "vi" });
+    expect(mocks.db.deviceToken.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ locale: "vi" }),
+      update: expect.objectContaining({ locale: "vi", disabledAt: null }),
+    }));
+  });
+
+  it("keeps a stored language when an older app build registers without one", async () => {
+    await notificationService.registerDeviceToken(userId, { token: "fcm-token-1234567890", platform: "android" });
+    const call = mocks.db.deviceToken.upsert.mock.calls[0]![0] as { create: object; update: object };
+    expect(call.update).not.toHaveProperty("locale");
+    expect(call.create).not.toHaveProperty("locale");
   });
 });

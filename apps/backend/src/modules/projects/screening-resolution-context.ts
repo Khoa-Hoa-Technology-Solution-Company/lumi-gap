@@ -5,6 +5,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { effectiveAssignments, screeningPeople } from "./screening-assignments.js";
 import { classifyScreeningPair, evaluateScreeningPair } from "./screening.calculator.js";
 import { notificationService } from "../notifications/notification.service.js";
+import type { NotificationTextFields } from "../notifications/notification-messages.js";
 
 export async function screeningClassification(c: WorkspaceContext, row: ScreeningRound) {
   if (row.legacyNeedsAudit || !row.unblindedAt) return null;
@@ -43,13 +44,12 @@ export function validateResolutionEvidence(row: ScreeningRound, input: { decisio
   }
 }
 
-export async function notifyScreeningParticipants(c: WorkspaceContext, row: ScreeningRound, event: string, title: string, version: number, extraIds: string[] = []) {
+export async function notifyScreeningParticipants(c: WorkspaceContext, row: ScreeningRound, event: string, text: NotificationTextFields, version: number, extraIds: string[] = []) {
   const live = new Set((await screeningPeople(c)).map(p => p.id));
   const assignments = await effectiveAssignments(c, row.id);
   for (const userId of new Set([...assignments.filter(a => a.submittedAt).map(a => a.reviewerId), ...extraIds])) {
     if (!live.has(userId)) continue;
-    await notificationService.create({ userId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId, title,
-      message: "Mở đúng bài và giai đoạn để xem tiến độ, lý do và lịch sử đánh giá.", targetKind: "project", targetId: c.project.id,
+    await notificationService.create({ userId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId, ...text, targetKind: "project", targetId: c.project.id,
       eventKey: `SCREENING:${row.id}:${event}:${version}:${userId}`, emailPayload: { screeningRoundId: row.id }, emailStatus: "SKIPPED" }, c.tx);
   }
 }

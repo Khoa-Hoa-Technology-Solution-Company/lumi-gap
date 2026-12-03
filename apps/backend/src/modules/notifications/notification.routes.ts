@@ -2,7 +2,7 @@ import { Router } from "express";
 import { requireAuth } from "../../common/middleware/auth.js";
 import { validate } from "../../common/middleware/validate.js";
 import { notificationService } from "./notification.service.js";
-import { RegisterDeviceTokenSchema, UnregisterDeviceTokenSchema } from "./dto/device-token.schema.js";
+import { ListNotificationsQuerySchema, RegisterDeviceTokenSchema, UnregisterDeviceTokenSchema, type ListNotificationsQuery } from "./dto/device-token.schema.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 
 export const notificationRouter: Router = Router();
@@ -32,11 +32,12 @@ notificationRouter.delete("/device-token", requireAuth, validate(UnregisterDevic
   }
 });
 
-notificationRouter.get("/", requireAuth, async (req, res, next) => {
+notificationRouter.get("/", requireAuth, validate(ListNotificationsQuerySchema, "query"), async (req, res, next) => {
   try {
     const userId = String(req.user!.sub);
     const role = String(req.user!.role);
-    const notifications = await notificationService.list(userId, role);
+    const { locale } = req.query as unknown as ListNotificationsQuery;
+    const notifications = await notificationService.list(userId, role, locale);
     res.json({ success: true, data: notifications });
   } catch (error) {
     next(error);

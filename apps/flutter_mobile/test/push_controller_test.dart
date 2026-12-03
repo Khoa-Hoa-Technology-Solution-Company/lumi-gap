@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter_mobile/core/i18n/app_locale.dart';
+import 'package:flutter_mobile/core/i18n/locale_provider.dart';
 import 'package:flutter_mobile/core/storage/secure_token_store.dart';
 import 'package:flutter_mobile/features/auth/data/auth_api.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
@@ -43,15 +45,17 @@ class _FakePush implements PushMessaging {
 
 class _RecordingNotificationsApi implements NotificationsApi {
   final List<String> registered = [];
+  final List<AppLocale?> locales = [];
   final List<String> unregistered = [];
 
   /// Whether the session tokens still existed when unregister was called.
   final List<bool> sessionAtUnregister = [];
 
   @override
-  Future<void> registerDeviceToken({required String token, required String platform, String? deviceName}) async {
+  Future<void> registerDeviceToken({required String token, required String platform, String? deviceName, AppLocale? locale}) async {
     expect(platform, 'android');
     registered.add(token);
+    locales.add(locale);
   }
 
   @override
@@ -74,6 +78,7 @@ Future<void> _settle() => pumpEventQueue(times: 100);
 
 Future<(ProviderContainer, _RecordingNotificationsApi)> _start(_FakePush push, {bool signedIn = true}) async {
   FlutterSecureStorage.setMockInitialValues({});
+  SecureTokenStore.clearMemoryCache();
   if (signedIn) await const SecureTokenStore().save(const AuthTokens(accessToken: 'a', refreshToken: 'r'));
   final api = _RecordingNotificationsApi();
   final container = ProviderContainer(
@@ -106,6 +111,27 @@ void main() {
     push.refresh.add('fcm-token-2');
     await _settle();
     expect(api.registered, ['fcm-token-1', 'fcm-token-2']);
+  });
+
+  test('the token is sent with the app language, and again when the language changes', () async {
+    final (container, api) = await _start(_FakePush());
+    // The app root watches the controller, as app.dart does.
+    final watched = container.listen(pushControllerProvider, (_, _) {});
+    addTearDown(watched.close);
+    await container.read(localeChoiceProvider.notifier).choose(AppLocale.en);
+    await _settle();
+    expect(api.locales.last, AppLocale.en);
+    final before = api.registered.length;
+
+    await container.read(localeChoiceProvider.notifier).choose(AppLocale.vi);
+    await _settle();
+    expect(api.registered, hasLength(before + 1));
+    expect(api.locales.last, AppLocale.vi);
+
+    // The same language again sends nothing.
+    await container.read(localeChoiceProvider.notifier).choose(AppLocale.vi);
+    await _settle();
+    expect(api.registered, hasLength(before + 1));
   });
 
   test('nothing is registered while signed out', () async {

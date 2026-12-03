@@ -251,8 +251,8 @@ export function CreditHistory() {
           ) : transactions.length === 0 ? (
             <SectionEmptyState
               icon={<Coins className="h-8 w-8 text-muted-foreground/60" aria-hidden="true" />}
-              title={t("No credit transactions yet")}
-              description={t("Charges, refunds, top-ups, and rewards will appear here.")}
+              title={t(type === "all" ? "No credit transactions yet" : "No transactions in this view")}
+              description={t(type === "all" ? "Charges, refunds, top-ups, and rewards will appear here." : "Choose All activity to see every transaction.")}
             />
           ) : (
             <>

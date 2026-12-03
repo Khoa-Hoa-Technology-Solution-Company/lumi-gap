@@ -1,5 +1,6 @@
 import { AppError } from "../../common/exceptions/app-error.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { balancedReviewers } from "./screening.calculator.js";
 import { screeningPeople } from "./screening-assignments.js";
 import { settingsForNewScreening, projectScreeningStatus } from "./screening-context.js";
@@ -29,6 +30,6 @@ export async function initializePaperScreening(c: WorkspaceContext, paperId: str
   await c.tx.screeningAudit.create({ data: { projectId: c.project.id, roundId: row.id, actorId: c.actorId, type: selected.length ? "AUTO_ASSIGNED" : "ROUND_INITIALIZED", details: { reviewerIds: selected, requiredReviewers: settings.requiredReviewers, unfilledSlots: Math.max(0, settings.requiredReviewers - selected.length), ruleVersion: settings.version, workflowVersion: settings.workflowVersion } } });
   await c.tx.project.update({ where: { id: c.project.id }, data: { screeningMode: "INDEPENDENT", screeningBlinded: settings.reviewMode === "INDEPENDENT" ? true : settings.blindReview } });
   await projectScreeningStatus(c, row, "NOT_REVIEWED");
-  for (const reviewerId of selected.filter(id => id !== c.actorId)) await notificationService.create({ userId: reviewerId, type: "SCREENING_REVIEW_ASSIGNED", paperId, title: "Bài báo đang chờ bạn đánh giá", message: "Bạn được phân công đánh giá độc lập trong thư viện dự án.", targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:ASSIGNED:${reviewerId}`, emailStatus: "SKIPPED" }, c.tx);
+  for (const reviewerId of selected.filter(id => id !== c.actorId)) await notificationService.create({ userId: reviewerId, type: "SCREENING_REVIEW_ASSIGNED", paperId, ...notificationText("screening.review_assigned"), targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:ASSIGNED:${reviewerId}`, emailStatus: "SKIPPED" }, c.tx);
   return row;
 }
