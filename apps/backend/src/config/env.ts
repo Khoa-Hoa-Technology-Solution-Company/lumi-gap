@@ -164,6 +164,8 @@ export const EnvSchema = z.object({
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-2"),
   /** Image model for the illustrations of scheduled community posts (Gemini image output through generateContent). */
   GEMINI_IMAGE_MODEL: z.string().min(1).default("gemini-2.5-flash-image"),
+  /** Image model used when the AI connection (agent, platform or personal) is OpenAI-compatible. */
+  AI_IMAGE_MODEL: z.string().min(1).default("gpt-image-1"),
   GEMINI_EMBEDDING_VERSION: z.string().min(1).default("1"),
   GEMINI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
 

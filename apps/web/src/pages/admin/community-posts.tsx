@@ -38,7 +38,7 @@ const RUN_STATUS: Record<CommunityPostRunStatus, { vi: string; en: string; tone:
 function emptyInput(): CommunityPostScheduleInput {
   return {
     name: "", categoryId: "", researchCommunityId: null, times: ["08:00", "20:00"], daysOfWeek: [], timezone: "Asia/Ho_Chi_Minh", topics: [],
-    useLumigap: true, rssFeeds: [], generateImage: true, language: "vi", instructions: null, enabled: true,
+    useLumigap: true, rssFeeds: [], generateImage: true, imageModel: null, language: "vi", instructions: null, enabled: true,
   };
 }
 
@@ -213,7 +213,17 @@ function ScheduleDialog({ open, onClose, schedule, isVi }: { open: boolean; onCl
             <p className="text-sm font-semibold text-foreground">{isVi ? "Nội dung" : "Content"}</p>
             <ToggleRow icon={<ImageIcon className="h-4 w-4" />} checked={form.generateImage} onChange={(value) => set("generateImage", value)}
               title={isVi ? "AI tạo ảnh minh họa" : "AI illustration"}
-              description={isVi ? "Dùng model ảnh Gemini. Nếu tạo ảnh lỗi, bài vẫn được đăng không kèm ảnh." : "Uses a Gemini image model. If it fails, the post is published without an image."} />
+              description={isVi ? "Dùng chung kết nối AI với Agent. Nếu tạo ảnh lỗi, bài vẫn được đăng không kèm ảnh." : "Uses the same AI connection as the agent. If it fails, the post is published without an image."} />
+            {form.generateImage && (
+              <div className="space-y-1.5">
+                <Label htmlFor="cp-image-model">{isVi ? "Model ảnh (tùy chọn)" : "Image model (optional)"}</Label>
+                <Input id="cp-image-model" className="font-mono" value={form.imageModel ?? ""} maxLength={120} placeholder="gpt-image-1"
+                  onChange={(event) => set("imageModel", event.target.value.trim() || null)} />
+                <p className="text-xs text-muted-foreground">
+                  {isVi ? "Để trống sẽ dùng AI_IMAGE_MODEL (kết nối OpenAI-compatible) hoặc GEMINI_IMAGE_MODEL (kết nối Gemini)." : "Empty uses AI_IMAGE_MODEL (OpenAI-compatible connection) or GEMINI_IMAGE_MODEL (Gemini connection)."}
+                </p>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="cp-lang">{isVi ? "Ngôn ngữ bài viết" : "Post language"}</Label>
@@ -435,8 +445,8 @@ export function AdminCommunityPostsPage() {
 
       <p className="text-[11px] text-muted-foreground">
         {isVi
-          ? "Cần chạy worker community-summary. Ảnh dùng GEMINI_IMAGE_MODEL với key Gemini của nền tảng. Khung giờ trễ quá 30 phút (worker tắt) sẽ được bỏ qua."
-          : "Requires the community-summary worker. Images use GEMINI_IMAGE_MODEL with the platform Gemini key. Slots more than 30 minutes late (worker down) are skipped."}
+          ? "Cần chạy worker community-summary. Bài viết và ảnh dùng kết nối AI của Agent (nếu chưa có thì dùng AI nền tảng). Khung giờ trễ quá 30 phút (worker tắt) sẽ được bỏ qua."
+          : "Requires the community-summary worker. Posts and images use the agent's AI connection (else the platform AI). Slots more than 30 minutes late (worker down) are skipped."}
       </p>
 
       {editing !== undefined && <ScheduleDialog open onClose={() => setEditing(undefined)} schedule={editing} isVi={isVi} />}
