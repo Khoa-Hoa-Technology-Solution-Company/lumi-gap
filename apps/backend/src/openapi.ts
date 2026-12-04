@@ -37,6 +37,26 @@ export const openapiSpec = {
       bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
     },
     schemas: {
+      CommunityPostScheduleInput: {
+        type: "object",
+        required: ["name", "categoryId", "times", "daysOfWeek", "timezone", "topics", "useLumigap", "rssFeeds", "generateImage", "language", "enabled"],
+        properties: {
+          name: { type: "string", minLength: 3, maxLength: 120 },
+          categoryId: { type: "string", format: "uuid", description: "Active forum category" },
+          researchCommunityId: { type: "string", format: "uuid", nullable: true },
+          times: { type: "array", minItems: 1, maxItems: 12, items: { type: "string", pattern: "^([01]\\d|2[0-3]):([0-5]\\d)$" } },
+          daysOfWeek: { type: "array", maxItems: 7, items: { type: "integer", minimum: 0, maximum: 6 }, description: "0 = Sunday; empty = every day" },
+          timezone: { type: "string", maxLength: 64, example: "Asia/Ho_Chi_Minh" },
+          topics: { type: "array", maxItems: 10, items: { type: "string", minLength: 2, maxLength: 80 } },
+          useLumigap: { type: "boolean" },
+          rssFeeds: { type: "array", maxItems: 10, items: { type: "string", format: "uri", maxLength: 500, description: "HTTPS only, no credentials" } },
+          generateImage: { type: "boolean" },
+          imageModel: { type: "string", maxLength: 120, nullable: true, example: "gpt-image-1" },
+          language: { type: "string", enum: ["vi", "en"] },
+          instructions: { type: "string", maxLength: 1000, nullable: true },
+          enabled: { type: "boolean" },
+        },
+      },
       ApiError: {
         type: "object",
         properties: {
@@ -1317,6 +1337,80 @@ export const openapiSpec = {
         security: [{ bearerAuth: [] }],
         parameters: [{ name: "lang", in: "query", schema: { type: "string", enum: ["en", "vi"], default: "en" } }, { name: "refresh", in: "query", schema: { type: "string", enum: ["true", "false"] } }],
         responses: { "200": { description: "Alerts computed by fixed rules over live metrics" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/community-posts/targets": {
+      get: {
+        tags: ["Admin"],
+        summary: "Forum categories and research communities a scheduled post can go to",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Active forum categories and research communities" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/community-posts": {
+      get: {
+        tags: ["Admin"],
+        summary: "List schedules of AI-written community posts",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Schedules with their next run time" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+      post: {
+        tags: ["Admin"],
+        summary: "Create a schedule of AI-written community posts",
+        description: "Times are HH:mm in the given IANA time zone (1-12 per day). Sources: LumiGap data and/or up to 10 HTTPS RSS feeds; at least one is required. Topics (up to 10) or a research community is required. The post is written with the agent's AI connection.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CommunityPostScheduleInput" },
+            },
+          },
+        },
+        responses: { "201": { description: "Schedule created" }, "400": { description: "Invalid input, or the category or community is not active" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/community-posts/{id}": {
+      put: {
+        tags: ["Admin"],
+        summary: "Replace a schedule of AI-written community posts",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/CommunityPostScheduleInput" } } } },
+        responses: { "200": { description: "Schedule updated" }, "400": { description: "Invalid input" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" }, "404": { description: "Schedule not found" } },
+      },
+      delete: {
+        tags: ["Admin"],
+        summary: "Delete a schedule of AI-written community posts",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Deleted" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" }, "404": { description: "Schedule not found" } },
+      },
+    },
+    "/api/v1/admin/community-posts/{id}/runs": {
+      get: {
+        tags: ["Admin"],
+        summary: "Last 20 runs of a schedule with their outcome",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Runs, newest first" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/community-posts/{id}/run": {
+      post: {
+        tags: ["Admin"],
+        summary: "Write and publish a post for this schedule now",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "202": { description: "Run queued" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" }, "404": { description: "Schedule not found" }, "409": { description: "A post for this schedule is already being written" } },
+      },
+    },
+    "/api/v1/community-post-images/{id}": {
+      get: {
+        tags: ["Forum"],
+        summary: "Public illustration of a published community post",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Image bytes, cached for one year", content: { "image/png": {}, "image/jpeg": {}, "image/webp": {} } }, "404": { description: "Image not found" } },
       },
     },
   },
