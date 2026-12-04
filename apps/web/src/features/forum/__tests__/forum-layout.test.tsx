@@ -43,7 +43,9 @@ describe("Forum workspace layout", () => {
     const trigger = markup.match(/<div class="forum-navigation-mobile[^"]*">[\s\S]*?<\/button>/)?.[0] ?? "";
     expect(trigger).toContain('aria-haspopup="dialog"');
     expect(trigger).toContain("<span>Browse forum</span>");
-    expect(trigger.match(/^<div class="([^"]*)"/)?.[1].split(" ")).not.toContain("absolute");
+    const triggerClasses = trigger.match(/^<div class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+    expect(triggerClasses).toContain("forum-navigation-mobile");
+    expect(triggerClasses).not.toContain("absolute");
     expect(trigger).not.toContain("aria-label=");
     expect(markup).toContain("lg:hidden");
     expect(markup).toContain("bg-background lg:block");
