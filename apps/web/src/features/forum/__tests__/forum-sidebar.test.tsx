@@ -88,7 +88,7 @@ describe("Forum sidebar real URL navigation", () => {
     const empty = render("/forum", { communities: [] });
     expect(empty).toContain("No forum categories available.");
     expect(empty).not.toContain("Communities will appear here.");
-    expect(render("/forum")).toContain("Open forum navigation");
+    expect(render("/forum")).toContain("Browse forum");
   });
 });
 
