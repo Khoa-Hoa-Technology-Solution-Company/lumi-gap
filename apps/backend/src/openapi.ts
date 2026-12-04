@@ -29,6 +29,7 @@ export const openapiSpec = {
     { name: "Research workflow" },
     { name: "Literature" },
     { name: "Peer review" },
+    { name: "Agent" },
     { name: "Admin" },
   ],
   components: {
@@ -1124,6 +1125,197 @@ export const openapiSpec = {
         summary: "List recent sync runs with stats",
         security: [{ bearerAuth: [] }],
         responses: { "200": { description: "Recent runs" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/agent/conversations": {
+      get: {
+        tags: ["Agent"],
+        summary: "List the caller's agent conversations",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 30 } }],
+        responses: { "200": { description: "Conversations, newest first" }, "401": { description: "Authentication required" } },
+      },
+      delete: {
+        tags: ["Agent"],
+        summary: "Delete all of the caller's agent conversations",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Conversations deleted" }, "401": { description: "Authentication required" } },
+      },
+    },
+    "/api/v1/agent/conversations/{id}": {
+      get: {
+        tags: ["Agent"],
+        summary: "Read one of the caller's conversations with its messages and actions",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Conversation" }, "401": { description: "Authentication required" }, "404": { description: "Not found or owned by another user" } },
+      },
+      delete: {
+        tags: ["Agent"],
+        summary: "Delete one of the caller's conversations",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Deleted" }, "401": { description: "Authentication required" }, "404": { description: "Not found or owned by another user" } },
+      },
+    },
+    "/api/v1/agent/messages": {
+      post: {
+        tags: ["Agent"],
+        summary: "Send a message to the LumiGap Agent",
+        description: "The agent only reads while it answers; a change is stored as a PENDING action and runs only when the user confirms it. The agent never uses a personal AI connection.",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["message", "clientKey"], properties: { conversationId: { type: "string", format: "uuid" }, message: { type: "string", minLength: 1, maxLength: 4000 }, clientKey: { type: "string", format: "uuid", description: "Idempotency key: the same key never stores the message twice" }, currentPath: { type: "string", maxLength: 300, example: "/projects" } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Assistant answer; proposed changes come back as PENDING actions that expire after 30 minutes" }, "400": { description: "Validation error" }, "401": { description: "Authentication required" }, "429": { description: "More than 15 messages per minute" }, "503": { description: "LumiGap Agent is unavailable right now" } },
+      },
+    },
+    "/api/v1/agent/actions/{id}/confirm": {
+      post: {
+        tags: ["Agent"],
+        summary: "Confirm a pending agent action and run it as the caller",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Action CONFIRMED with the result; FAILED with the reason when the target service refuses; EXPIRED (nothing runs) after 30 minutes" }, "401": { description: "Authentication required" }, "404": { description: "Action not found" }, "409": { description: "Action already handled" } },
+      },
+    },
+    "/api/v1/agent/actions/{id}/reject": {
+      post: {
+        tags: ["Agent"],
+        summary: "Reject a pending agent action",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Action REJECTED" }, "401": { description: "Authentication required" }, "404": { description: "Action not found" }, "409": { description: "Action already handled" } },
+      },
+    },
+    "/api/v1/agent/settings": {
+      get: {
+        tags: ["Agent"],
+        summary: "Read the caller's agent settings, rules and memory status",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Settings" }, "401": { description: "Authentication required" } },
+      },
+      patch: {
+        tags: ["Agent"],
+        summary: "Update memory, persona or custom instructions",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { memoryEnabled: { type: "boolean" }, persona: { type: "string", enum: ["assistant", "peer", "expert"] }, customInstructions: { type: "string", maxLength: 2000, nullable: true } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Settings updated" }, "400": { description: "Nothing to update" }, "401": { description: "Authentication required" } },
+      },
+    },
+    "/api/v1/agent/settings/habits": {
+      delete: {
+        tags: ["Agent"],
+        summary: "Forget the habits the agent learned",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Habits reset" }, "401": { description: "Authentication required" } },
+      },
+    },
+    "/api/v1/agent/rules": {
+      post: {
+        tags: ["Agent"],
+        summary: "Add a rule the agent must follow",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["content"], properties: { content: { type: "string", minLength: 3, maxLength: 500 }, isEnabled: { type: "boolean" } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Rule created" }, "400": { description: "Validation error, or the limit of 30 rules is reached" }, "401": { description: "Authentication required" } },
+      },
+    },
+    "/api/v1/agent/rules/{id}": {
+      patch: {
+        tags: ["Agent"],
+        summary: "Edit or switch a rule",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { content: { type: "string", minLength: 3, maxLength: 500 }, isEnabled: { type: "boolean" } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Rule updated" }, "401": { description: "Authentication required" }, "404": { description: "Not found" } },
+      },
+      delete: {
+        tags: ["Agent"],
+        summary: "Delete a rule",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Rule deleted" }, "401": { description: "Authentication required" }, "404": { description: "Not found" } },
+      },
+    },
+    "/api/v1/agent/memories": {
+      get: {
+        tags: ["Agent"],
+        summary: "List the caller's agent memories",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Memories" }, "401": { description: "Authentication required" } },
+      },
+      post: {
+        tags: ["Agent"],
+        summary: "Add a memory",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["content"], properties: { kind: { type: "string", enum: ["fact", "preference", "habit", "goal"], default: "fact" }, content: { type: "string", minLength: 3, maxLength: 500 } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Memory created" }, "400": { description: "Validation error, or empty after sensitive data is removed" }, "401": { description: "Authentication required" } },
+      },
+      delete: {
+        tags: ["Agent"],
+        summary: "Delete all memories",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Memories deleted" }, "401": { description: "Authentication required" } },
+      },
+    },
+    "/api/v1/agent/memories/{id}": {
+      delete: {
+        tags: ["Agent"],
+        summary: "Delete one memory",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Memory deleted" }, "401": { description: "Authentication required" }, "404": { description: "Not found" } },
+      },
+    },
+    "/api/v1/admin/agent-connections": {
+      get: {
+        tags: ["Admin"],
+        summary: "List the AI connections of the agent and the active one",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Connections (keys masked)" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/agent-connections/models": {
+      post: {
+        tags: ["Admin"],
+        summary: "List the models of a draft agent AI connection",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["provider", "baseUrl"], properties: { connectionId: { type: "string", format: "uuid" }, provider: { type: "string", enum: ["gemini", "openai-compatible"] }, baseUrl: { type: "string", maxLength: 1000 }, apiKey: { type: "string", maxLength: 4096 } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Model ids" }, "400": { description: "Validation error" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/agent-connections/connections": {
+      post: {
+        tags: ["Admin"],
+        summary: "Save an AI connection for the agent",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["provider", "baseUrl", "name", "model"], properties: { connectionId: { type: "string", format: "uuid" }, provider: { type: "string", enum: ["gemini", "openai-compatible"] }, baseUrl: { type: "string", maxLength: 1000 }, apiKey: { type: "string", maxLength: 4096 }, name: { type: "string", maxLength: 100 }, model: { type: "string", maxLength: 200 } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Connection saved" }, "400": { description: "Validation error, model not offered by the connection, or connection limit reached" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/agent-connections/active": {
+      put: {
+        tags: ["Admin"],
+        summary: "Choose the agent's active AI connection (null = platform default)",
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["connectionId"], properties: { connectionId: { type: "string", format: "uuid", nullable: true } }, additionalProperties: false } } } },
+        responses: { "200": { description: "Active connection set" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
+      },
+    },
+    "/api/v1/admin/agent-connections/connections/{id}": {
+      delete: {
+        tags: ["Admin"],
+        summary: "Remove an agent AI connection",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { "200": { description: "Removed" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" }, "404": { description: "Agent AI connection not found" } },
+      },
+    },
+    "/api/v1/admin/ops/alerts": {
+      get: {
+        tags: ["Admin"],
+        summary: "Early warnings of the AI operations center",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "lang", in: "query", schema: { type: "string", enum: ["en", "vi"], default: "en" } }, { name: "refresh", in: "query", schema: { type: "string", enum: ["true", "false"] } }],
+        responses: { "200": { description: "Alerts computed by fixed rules over live metrics" }, "401": { description: "Authentication required" }, "403": { description: "Admin only" } },
       },
     },
   },
