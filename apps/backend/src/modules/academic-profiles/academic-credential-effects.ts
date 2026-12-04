@@ -4,6 +4,7 @@ import { closeAcceptedApplication, syncApplicationRequest } from "../projects/me
 import { refreshSubmissionReviewStatus } from "../reviews/peer-review-access.js";
 import { mentorshipNotification } from "../projects/mentorship-notifications.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { createReviewNotification, reviewTeamRecipients } from "../reviews/review-notifications.js";
 
 /** An old approved request must never revoke an unrelated current position. Caller holds user lock. */
@@ -60,14 +61,12 @@ export async function closeAcademicEngagements(tx: Prisma.TransactionClient, use
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
     const members = await tx.projectMember.findMany({ where: { projectId, status: "ACTIVE" }, select: { userId: true } });
     const mentorshipChanged = relationships.some(r => r.projectId === projectId) || invitations.some(r => r.projectId === projectId);
-    if (mentorshipChanged) await mentorshipNotification(tx, { event: relationships.some(r => r.projectId === projectId) ? "MENTORSHIP_ENDED" : "MENTORSHIP_CANCELLED", recordId: projectId, eventSuffix: `eligibility:${userId}:${now.getTime()}`, projectId, projectTitle: project.title, actorId, recipients: [...new Set([project.ownerId, ...members.map(m => m.userId)])], customMessage: { en: neutralReason, vi: "Quyền hướng dẫn chính thức hiện không còn khả dụng. Chủ dự án có thể chọn người thay thế; lịch sử nghiên cứu được giữ nguyên." } });
+    if (mentorshipChanged) await mentorshipNotification(tx, { event: relationships.some(r => r.projectId === projectId) ? "MENTORSHIP_ENDED" : "MENTORSHIP_CANCELLED", recordId: projectId, eventSuffix: `eligibility:${userId}:${now.getTime()}`, projectId, projectTitle: project.title, actorId, recipients: [...new Set([project.ownerId, ...members.map(m => m.userId)])], text: notificationText(relationships.some(r => r.projectId === projectId) ? "mentorship.ended_eligibility" : "mentorship.cancelled_eligibility") });
     for (const request of reviewRequests.filter(r => r.projectId === projectId)) {
       for (const recipient of await reviewTeamRecipients(projectId, request.submissionId, tx)) {
-        const preference = await tx.academicProfile.findUnique({ where: { userId: recipient }, select: { notificationLocale: true } });
-        const vi = preference?.notificationLocale === "vi";
-        await createReviewNotification({ userId: recipient, title: vi ? "Yêu cầu phản biện đã đóng" : "Review request closed", message: vi ? "Quyền phản biện chính thức hiện không còn khả dụng. Nhóm có thể mời người thay thế; bản thảo và lịch sử phản biện được giữ nguyên." : "Formal review is no longer available. Invite a replacement reviewer; the manuscript and review history are preserved.", type: "REVIEW_REQUEST_CANCELLED", eventKey: `REVIEW_REQUEST_CANCELLED:eligibility:${request.id}:${recipient}`, targetKind: "review_request", targetId: request.id }, tx);
+        await createReviewNotification({ userId: recipient, ...notificationText("reviews.request_closed"), type: "REVIEW_REQUEST_CANCELLED", eventKey: `REVIEW_REQUEST_CANCELLED:eligibility:${request.id}:${recipient}`, targetKind: "review_request", targetId: request.id }, tx);
       }
     }
-    if (!mentorshipChanged && !reviewRequests.some(r => r.projectId === projectId)) await notificationService.create({ userId: project.ownerId, title: "Review assignment closed", message: "Formal review is no longer available. Invite a replacement reviewer; manuscript history is preserved.", type: "REVIEW_REQUEST_CANCELLED", targetKind: "project", targetId: projectId, eventKey: `REVIEW_REQUEST_CANCELLED:legacy:${projectId}:${userId}:${now.getTime()}` }, tx);
+    if (!mentorshipChanged && !reviewRequests.some(r => r.projectId === projectId)) await notificationService.create({ userId: project.ownerId, ...notificationText("reviews.assignment_closed"), type: "REVIEW_REQUEST_CANCELLED", targetKind: "project", targetId: projectId, eventKey: `REVIEW_REQUEST_CANCELLED:legacy:${projectId}:${userId}:${now.getTime()}` }, tx);
   }
 }

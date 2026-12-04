@@ -1,6 +1,7 @@
 import type { WorkspaceContext } from "./workspace-access.js";
 import { screeningPeople } from "./screening-assignments.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 
 /** Called only after an authorized comment is saved, in the same transaction. */
 export async function notifyScreeningDiscussion(c: WorkspaceContext, roundId: string, messageId: string) {
@@ -11,12 +12,11 @@ export async function notifyScreeningDiscussion(c: WorkspaceContext, roundId: st
     c.tx.paper.findUnique({ where: { id: round.paperId }, select: { title: true } }),
   ]);
   const eligible = new Set(people.map(p => p.id));
-  const sender = people.find(p => p.id === c.actorId)?.name ?? "Reviewer còn lại";
+  const sender = people.find(p => p.id === c.actorId)?.name ?? { label: "screening.other_reviewer" as const };
   for (const userId of new Set(assignments.map(a => a.reviewerId).filter(id => eligible.has(id)))) {
     await notificationService.create({
       userId, type: "SCREENING_DISCUSSION_MESSAGE", paperId: round.paperId,
-      title: `${sender} đã gửi trao đổi mới`,
-      message: `Mở trao đổi về bài “${(paper?.title ?? "Bài báo").slice(0, 180)}” để xem và phản hồi.`,
+      ...notificationText("screening.discussion_message", { sender, paper: paper?.title.slice(0, 180) ?? { label: "screening.paper" } }),
       targetKind: "project", targetId: c.project.id,
       eventKey: `SCREENING:${roundId}:DISCUSSION:${messageId}:${userId}`,
       emailPayload: { screeningRoundId: roundId, screeningMessageId: messageId },

@@ -143,7 +143,8 @@ class _TrendsCompareTabState extends ConsumerState<TrendsCompareTab> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            recs[i].reason,
+                            // A fixed sentence from the API, translated here.
+                            context.t(recs[i].reason),
                             style: theme.textTheme.bodyMedium
                                 ?.copyWith(color: lumi.foregroundSecondary),
                             maxLines: 3,

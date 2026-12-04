@@ -50,7 +50,7 @@ describe("followed topics after the method change", () => {
     mocks.topic.mockResolvedValue(detail("saturated"));
 
     expect(await trendFollowService.checkFollowedTopics(later)).toEqual({ topics: 1, changed: 1 });
-    expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ type: "TREND_VERDICT_CHANGED", message: expect.stringContaining("is now saturated (was rising)") }));
+    expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ type: "TREND_VERDICT_CHANGED", messageKey: "trends.verdict_changed", messageParams: expect.objectContaining({ verdict: { label: "trend.saturated" }, previous: { label: "trend.rising" } }), message: expect.stringContaining("is now saturated (was rising)") }));
   });
 
   it("labels followed topics that are outside the IT scope", async () => {

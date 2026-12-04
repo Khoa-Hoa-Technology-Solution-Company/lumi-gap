@@ -4,7 +4,7 @@ import { logger } from "../../infrastructure/logger.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { aiModel, personalAiRuntime, resolveAiConnection } from "../user-ai/user-ai.runtime.js";
 import { refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
-import { personalGenerate, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
+import { personalGenerate, personalGenerateImage, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
 import { apiKeyPoolSpreads, msUntilApiKeyReady, withApiKey, type ApiKeyPurpose, type EmbeddingKeyPurpose } from "../api-keys/api-key-pool.js";
 import { classifyGeminiKeyError, geminiRateLimitMs } from "../api-keys/api-key-errors.js";
 
@@ -137,6 +137,25 @@ function generationRetryDelay(error: unknown, attempt: number): number | undefin
   return /quota exceeded|exceeded your current quota|free_tier_requests|resource_exhausted/.test(message) ? undefined : backoff;
 }
 
+/**
+ * Runs one model call, retrying overload (503) and per-minute rate limits (429) up to twice with backoff.
+ * Quota exhaustion and other errors fail at once, converted to a displayable AppError where possible.
+ */
+async function withGenerationRetry<T>(model: string, call: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      const quotaError = exhaustedQuota(error, model);
+      if (quotaError) throw quotaError;
+      const delayMs = generationRetryDelay(error, attempt);
+      if (attempt >= 2 || delayMs === undefined) throw toProviderError(error, model);
+      logger.warn({ model, attempt: attempt + 1, delayMs }, "gemini temporarily unavailable; retrying");
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 export interface GenerateOptions {
   /** Override the default model. Default: GEMINI_MODEL_FAST. */
   model?: string;
@@ -193,20 +212,8 @@ export async function generateText(prompt: string, opts: GenerateOptions = {}): 
         httpOptions: { timeout: 60000 },
       },
     };
-    const result = await (async () => {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          return personal ? await personalGenerate(personal, prompt, { ...opts, maxOutputTokens }) : await client.models.generateContent(request);
-        } catch (error) {
-          const quotaError = exhaustedQuota(error, model);
-          if (quotaError) throw quotaError;
-          const delayMs = generationRetryDelay(error, attempt);
-          if (attempt >= 2 || delayMs === undefined) throw toProviderError(error, model);
-          logger.warn({ model, attempt: attempt + 1, delayMs }, "gemini temporarily unavailable; retrying");
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-        }
-      }
-    })();
+    const result = await withGenerationRetry(model, () =>
+      personal ? personalGenerate(personal, prompt, { ...opts, maxOutputTokens }) : client.models.generateContent(request));
     // result.text silently returns the PARTIAL text when the model ran out of
     // output budget — detect and fail fast rather than hand back broken JSON.
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
@@ -245,6 +252,38 @@ export async function generateJSON<T = unknown>(
   }
 }
 
+export interface GeneratedImage { mimeType: string; data: Buffer }
+
+/**
+ * Generates one image. Inside a connection (personal, agent or platform) the image goes to that connection: an
+ * OpenAI-compatible gateway uses /images/generations with AI_IMAGE_MODEL, a Gemini connection uses GEMINI_IMAGE_MODEL.
+ * Without one, the Gemini key pool and GEMINI_IMAGE_MODEL are used. Callers must treat a failure as optional (the
+ * content can be published without an illustration).
+ */
+export async function generateImage(prompt: string, opts: { model?: string; timeoutMs?: number } = {}): Promise<GeneratedImage> {
+  const connection = resolveAiConnection(opts.model ?? "");
+  if (connection) {
+    const model = opts.model || (connection.provider === "gemini" ? env.GEMINI_IMAGE_MODEL : env.AI_IMAGE_MODEL);
+    const t0 = Date.now();
+    const image = await personalGenerateImage(connection, prompt, model);
+    logger.debug({ model, provider: connection.provider, ms: Date.now() - t0, bytes: image.data.length }, "ai.image");
+    return image;
+  }
+  const model = opts.model || env.GEMINI_IMAGE_MODEL;
+  const t0 = Date.now();
+  const result = await withGenerationRetry(model, () => client.models.generateContent({
+    model,
+    contents: prompt,
+    config: { responseModalities: ["IMAGE"], httpOptions: { timeout: opts.timeoutMs ?? 90_000 } },
+  }));
+  const part = result.candidates?.[0]?.content?.parts?.find((item) => item.inlineData?.data);
+  if (!part?.inlineData?.data) throw new LlmContentError(`Image model ${model} returned no image`);
+  const mimeType = part.inlineData.mimeType ?? "image/png";
+  const data = Buffer.from(part.inlineData.data, "base64");
+  logger.debug({ model, ms: Date.now() - t0, bytes: data.length }, "gemini.image");
+  return { mimeType, data };
+}
+
 function stripJsonFence(s: string): string {
   return s
     .trim()
@@ -281,7 +320,8 @@ export async function generateWithTools(
   const history: Turn[] = [{ role: "user", parts: [{ text: prompt }] }];
 
   for (let turn = 0; turn < maxTurns; turn++) {
-    const result = personal ? await personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools) : await client.models.generateContent({
+    // Only the model call is retried; tools already executed in earlier turns are not run again.
+    const result = await withGenerationRetry(model, () => personal ? personalGenerate(personal, history, { ...opts, maxOutputTokens }, tools) : client.models.generateContent({
       model,
       contents: history as unknown as Parameters<typeof client.models.generateContent>[0]["contents"],
       config: {
@@ -290,7 +330,7 @@ export async function generateWithTools(
         maxOutputTokens,
         tools: [{ functionDeclarations: tools as unknown as object[] }],
       },
-    }).catch((error: unknown) => { throw toProviderError(error, model); });
+    }));
 
     const finishReason = String(result.candidates?.[0]?.finishReason ?? "");
     if (finishReason === "MAX_TOKENS") {

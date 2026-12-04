@@ -70,10 +70,11 @@ export async function loadVocabulary(db: Db = getPrisma()): Promise<Vocabulary> 
   return buildVocabulary(await loadVocabularySource(db));
 }
 
+// `|| ''` decompresses the value before LEFT(): on PostgreSQL 16.12, LEFT() on a compressed (TOAST) text can stop mid-character and fail with "invalid byte sequence for encoding UTF8".
 /** Active posts, title and the scanned part of the body only: enough to measure how common a term is. */
 async function loadCorpus(db: Db): Promise<PostTopicInput[]> {
   const rows = await db.$queryRaw<Array<{ tags: string[]; title: string; body: string }>>(Prisma.sql`
-    SELECT "tags", "title", left("body", ${PERSONALIZATION.BODY_SCAN_CHARS}::int) AS body FROM "forum_posts"
+    SELECT "tags", "title", left("body" || '', ${PERSONALIZATION.BODY_SCAN_CHARS}::int) AS body FROM "forum_posts"
     WHERE "status" IN ('active', 'locked') AND "visibility_status" = 'ACTIVE'`);
   return rows.map((row) => ({ tags: row.tags, title: row.title, body: row.body, paperKeywordNames: [] }));
 }
@@ -112,7 +113,7 @@ export async function tryLoadTopicContext(): Promise<TopicContext | null> {
 async function loadPostRows(db: Db, ids: readonly string[]): Promise<PostRow[]> {
   if (ids.length === 0) return [];
   return db.$queryRaw<PostRow[]>(Prisma.sql`
-    SELECT p."id", p."tags", p."title", left(p."body", ${PERSONALIZATION.BODY_SCAN_CHARS}::int) AS body,
+    SELECT p."id", p."tags", p."title", left(p."body" || '', ${PERSONALIZATION.BODY_SCAN_CHARS}::int) AS body,
       p."topic_keys", p."derived_topic_keys", p."derived_topic_weights", p."updated_at"::text AS updated_at_text,
       COALESCE(ARRAY(
         SELECT DISTINCT COALESCE(k."keyword_name", pk."keyword_name")

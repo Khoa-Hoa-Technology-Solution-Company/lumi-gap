@@ -13,6 +13,8 @@ import { bookmarkRouter } from "../modules/bookmarks/bookmark.routes.js";
 import { analyticsRouter } from "../modules/analytics/analytics.routes.js";
 import { qualityRouter } from "../modules/quality/quality.routes.js";
 import { adminRouter } from "../modules/admin/admin.routes.js";
+import { adminOpsRouter } from "../modules/admin-ops/admin-ops.routes.js";
+import { adminCommunityPostsRouter, communityPostImagesRouter } from "../modules/community-posts/community-posts.routes.js";
 import { tagRouter } from "../modules/tags/tag.routes.js";
 import { taxonomyRouter } from "../modules/taxonomy/taxonomy.routes.js";
 import { researchCatalogRouter } from "../modules/taxonomy/research-catalog.routes.js";
@@ -51,6 +53,7 @@ import { githubRouter } from "../modules/github/github.routes.js";
 import { personalizationRouter } from "../modules/personalization/personalization.routes.js";
 import { conferenceRouter } from "../modules/conferences/conference.routes.js";
 import filesRouter from "../modules/files/files.routes.js";
+import { agentAdminRouter, agentRouter } from "../modules/agent/agent.routes.js";
 
 export const apiRouter: Router = Router();
 apiRouter.use("/projects/:projectId/manuscripts", manuscriptRouter);
@@ -58,6 +61,7 @@ apiRouter.use("/projects/:projectId/manuscripts", manuscriptRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/files", filesRouter);
 apiRouter.use("/user-ai", userAiRouter);
+apiRouter.use("/agent", agentRouter); // LumiGap Agent: in-app assistant
 apiRouter.use("/integrations/github", githubRouter);
 apiRouter.use("/home", homeRouter);
 apiRouter.use("/projects", projectRouter);
@@ -95,11 +99,15 @@ apiRouter.use("/admin", embeddingRouter); // /admin/embed
 apiRouter.use("/admin", pipelineRouter); // /admin/pipeline/status
 apiRouter.use("/admin", evaluationRouter); // /admin/evaluation/summary
 apiRouter.use("/research-catalog", researchCatalogRouter);
+apiRouter.use("/admin/ops", adminOpsRouter); // AI ops early warnings for the admin dashboard
+apiRouter.use("/admin/community-posts", adminCommunityPostsRouter); // scheduled AI community posts
+apiRouter.use("/community-post-images", communityPostImagesRouter); // public illustrations of those posts
 apiRouter.use("/admin/taxonomy", taxonomyRouter); // taxonomy nodes + keyword catalogue
 apiRouter.use("/admin/tags", tagRouter); // curated tags + rules
 apiRouter.use("/admin/topic-backfill", adminTopicBackfillRouter); // admin-triggered OpenAlex imports
 apiRouter.use("/admin/topic-watches", topicWatchRouter); // entries the daily OpenAlex job keeps following
 apiRouter.use("/admin/ai-connections", platformAiRouter); // platform-wide AI connection (admins)
+apiRouter.use("/admin/agent-connections", agentAdminRouter); // AI connection used only by the agent (admins)
 apiRouter.use("/admin/api-keys", apiKeyRouter); // platform Gemini/OpenAlex key pool with rotation (admins)
 apiRouter.use("/admin", adminRouter); // /admin/users, /admin/stats — user management
 apiRouter.use("/admin", academicProfileAdminRouter);

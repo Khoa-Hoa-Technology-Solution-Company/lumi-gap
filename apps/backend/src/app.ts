@@ -40,7 +40,11 @@ export function createApp(): Express {
   app.set("trust proxy", 1);
 
   app.disable("x-powered-by");
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: { imgSrc: ["'self'", "data:", "https://assets.lumigap.io.vn"] },
+    },
+  }));
   app.use(
     cors({
       origin(origin, callback) {

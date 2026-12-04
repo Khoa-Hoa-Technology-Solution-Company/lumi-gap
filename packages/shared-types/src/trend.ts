@@ -436,9 +436,12 @@ export interface TrendsOverview {
    *  there is one. Local corpus: every topic with at least minPapers. Does not
    *  depend on limit/offset. */
   testedTopicCount: number;
-  /** Tested topics of the requested `verdict` (all of them without one);
-   *  `topics` is the page [offset, offset + limit) of these. */
+  /** Tested topics of the requested `verdict` (all of them without one) and
+   *  text query `q`; `topics` is the page [offset, offset + limit) of these. */
   matchedTopicCount?: number;
+  /** Rising topic with the largest Sen's slope (percentage points per year)
+   *  among all tested topics, whatever the page, verdict or `q`; null when none rises. */
+  fastestRising?: { topic: string; senSlope: number } | null;
   /** Always null for the yearly overview since every topic of the scope is
    *  tested; GET /trends/periods sets it (largest topics of every subfield of the scope). */
   candidateStrata?: TrendCandidateStrata | null;

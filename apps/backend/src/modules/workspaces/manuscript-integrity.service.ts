@@ -6,6 +6,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace, jsonSnapshot, type WorkspaceContext } from "../projects/workspace-access.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/project-transaction.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
 import { readManuscriptAttribution } from "./manuscript-attribution.service.js";
@@ -244,7 +245,7 @@ export const manuscriptIntegrityService = {
       else { content = input.kind === "AI_DECLARATION" ? { ...input.content, internalOperations: view.aiOperations, legacyExternalAi: view.legacyExternalAi, activityCoverage: { totalOperations: view.evidenceVersions.aiOperationCount, displayedOperations: view.evidenceVersions.displayedAiOperations, notice: "Bounded records do not establish complete AI usage coverage." } } : input.content; digest = input.kind === "AI_DECLARATION" ? String(view.evidenceVersions.aiScope) : input.kind === "RIGHTS_DECLARATION" ? String(view.evidenceVersions.rightsScope) : view.snapshotChecksum; }
       const row = await append(c, manuscriptId, snapshotId, input.kind, content, digest, input.clientKey, input);
       if (["AI_DECLARATION", "RIGHTS_DECLARATION"].includes(input.kind)) for (const author of view.authorship.proposedAuthors.filter(author => author.userId !== c.actorId)) {
-        await notificationService.create({ userId: author.userId, type: "MANUSCRIPT_INTEGRITY_DECLARATION", title: "Review a manuscript declaration", message: "A snapshot-specific declaration requires your own review and acknowledgment.", targetKind: "project", targetId: c.project.id,
+        await notificationService.create({ userId: author.userId, type: "MANUSCRIPT_INTEGRITY_DECLARATION", ...notificationText("manuscript.integrity_declaration"), targetKind: "project", targetId: c.project.id,
           eventKey: `WORKSPACE:MANUSCRIPT_INTEGRITY:${row.id}:${author.userId}`, emailPayload: { manuscriptId, snapshotId, integrityRecordId: row.id }, emailStatus: "SKIPPED" }, c.tx);
       }
       return present(c.tx, row);

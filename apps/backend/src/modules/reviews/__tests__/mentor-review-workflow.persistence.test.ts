@@ -296,7 +296,9 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect(await db.reviewerAssignment.count({ where: { submissionId: sent.submission.id, reviewerId: mentor } })).toBe(1);
     expect(await db.projectTask.count({ where: { targetId: sent.submission.id } })).toBe(0);
     const delivered = await db.reviewRequest.findFirstOrThrow({ where: { submissionId: sent.submission.id } });
-    expect(await db.notification.count({ where: { targetUuid: delivered.id, type: "REVIEW_REQUESTED" } })).toBe(1);
+    const notifications = await db.notification.findMany({ where: { targetUuid: delivered.id, type: "REVIEW_REQUESTED" } });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({ messageKey: "reviews.mentor_review_requested", messageParams: { title: "Concurrent review requests", revision: 1 } });
     const decline = await fetch(`${base}/review-requests/${delivered.id}/decline`, {
       method: "POST", headers: headers(mentor), body: JSON.stringify({ reason: "Concurrency verification complete" }),
     });

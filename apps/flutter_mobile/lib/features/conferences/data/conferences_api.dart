@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
 import 'package:flutter_mobile/core/network/api_client.dart';
+import 'package:flutter_mobile/core/utils/provider_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:meta/meta.dart';
@@ -419,7 +420,8 @@ final conferencesApiProvider = Provider<ConferencesApi>(
 final FutureProviderFamily<ConferenceStats, ConferenceFilters>
 conferenceStatsProvider = FutureProvider.autoDispose
     .family<ConferenceStats, ConferenceFilters>(
-      (ref, filters) => ref.watch(conferencesApiProvider).stats(filters),
+      (ref, filters) =>
+          keepForAWhile(ref, ref.watch(conferencesApiProvider).stats(filters)),
     );
 
 class ConferencesApi {

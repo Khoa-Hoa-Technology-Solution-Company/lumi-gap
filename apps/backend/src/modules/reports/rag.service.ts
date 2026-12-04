@@ -19,6 +19,7 @@ import { trendService } from "../trends/trend.service.js";
 import { MCP_TOOL_DEFS } from "../mcp/mcp.tools.js";
 import { executeMcpTool } from "../mcp/mcp.executor.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { collectReportEvidence } from "./report.evidence.js";
 import { assertGapReferences, assertSourceLocators } from "../knowledge/knowledge.grounding.js";
 import {
@@ -309,8 +310,7 @@ export async function runRagPipeline(job: ReportJob): Promise<void> {
   await notificationService
     .create({
       userId: report.userId,
-      title: "Report ready",
-      message: `Your AI report "${report.topic || report.query}" is ready to read.`,
+      ...notificationText("reports.ready", { topic: report.topic || report.query }),
       type: "report_ready",
       targetKind: "report",
       targetId: publicDatabaseId(report),

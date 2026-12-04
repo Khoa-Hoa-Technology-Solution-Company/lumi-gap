@@ -36,9 +36,10 @@ export async function publicForumActivity(userId: string, filter: ForumActivityF
       SELECT r.*, c.post_id AS topic_id, c.post_number, c.body AS target_body, c.author_id AS target_author
       FROM forum_reactions r JOIN visible_comments c ON r.target_type = 'comment' AND r.target_id = c.id
     ), activity AS (
+      -- || '' decompresses the body before LEFT(): on PostgreSQL 16.12 LEFT() on compressed (TOAST) text can stop mid-character.
       SELECT p.id::text AS id, 'topic'::text AS kind, p.id AS "topicId",
         COALESCE(p.public_slug, p.id::text) AS "topicSlug", p.title AS "topicTitle",
-        1 AS "postNumber", LEFT(p.body, 400) AS excerpt,
+        1 AS "postNumber", LEFT(p.body || '', 400) AS excerpt,
         p.community_name AS "communityName", p.community_slug AS "communitySlug",
         p.created_at AS "createdAt", NULL::text AS reaction,
         (SELECT COUNT(*)::int FROM visible_reactions r WHERE r.target_type = 'post' AND r.target_id = p.id) AS "reactionCount",
@@ -46,13 +47,13 @@ export async function publicForumActivity(userId: string, filter: ForumActivityF
       FROM visible_posts p WHERE p.author_id = ${ownerId}::uuid
       UNION ALL
       SELECT c.id::text, 'reply', p.id, COALESCE(p.public_slug, p.id::text), p.title, c.post_number,
-        LEFT(c.body, 400), p.community_name, p.community_slug, c.created_at, NULL::text,
+        LEFT(c.body || '', 400), p.community_name, p.community_slug, c.created_at, NULL::text,
         (SELECT COUNT(*)::int FROM visible_reactions r WHERE r.target_type = 'comment' AND r.target_id = c.id),
         COALESCE(p.accepted_comment_id = c.id, false)
       FROM visible_comments c JOIN visible_posts p ON p.id = c.post_id WHERE c.author_id = ${ownerId}::uuid
       UNION ALL
       SELECT r.id::text, 'reaction', p.id, COALESCE(p.public_slug, p.id::text), p.title, r.post_number,
-        LEFT(r.target_body, 400), p.community_name, p.community_slug, r.created_at, r.reaction, 0, false
+        LEFT(r.target_body || '', 400), p.community_name, p.community_slug, r.created_at, r.reaction, 0, false
       FROM visible_reactions r JOIN visible_posts p ON p.id = r.topic_id WHERE r.user_id = ${ownerId}::uuid
     )`;
   const kind = { all: null, topics: "topic", replies: "reply", reactions: "reaction" }[filter];

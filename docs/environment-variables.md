@@ -37,6 +37,8 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `GEMINI_MODEL_FAST` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_MODEL_DEEP` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_EMBEDDING_MODEL` | `EnvSchema` / backend | Default / optional (see template) |
+| `GEMINI_IMAGE_MODEL` | `EnvSchema` / backend | Default / optional (see template) |
+| `AI_IMAGE_MODEL` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_EMBEDDING_VERSION` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_EMBEDDING_DIMENSIONS` | `EnvSchema` / backend | Default / optional (see template) |
 | `LLM_PROVIDER` | `EnvSchema` / backend | Default / optional (see template) |
@@ -50,6 +52,7 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `R2_ACCESS_KEY_ID` | `EnvSchema` / backend | Default / optional (see template) |
 | `R2_SECRET_ACCESS_KEY` | `EnvSchema` / backend | Default / optional (see template) |
 | `R2_BUCKET` | `EnvSchema` / backend | Default / optional (see template) |
+| `R2_PUBLIC_URL` | `EnvSchema` / backend | Optional public base for general uploads. LumiGap uses `https://assets.lumigap.io.vn`. |
 | `R2_SIGNED_URL_TTL_SECONDS` | `EnvSchema` / backend | Default / optional (see template) |
 | `CLOUDINARY_CLOUD_NAME` | `EnvSchema` / backend | Default / optional (see template) |
 | `CLOUDINARY_API_KEY` | `EnvSchema` / backend | Default / optional (see template) |

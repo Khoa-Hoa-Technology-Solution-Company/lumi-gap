@@ -9,6 +9,7 @@ import 'package:flutter_mobile/core/theme/app_typography.dart';
 import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
+import 'package:flutter_mobile/features/papers/domain/paper_kind.dart';
 import 'package:flutter_mobile/features/papers/domain/submit_paper_validation.dart';
 import 'package:flutter_mobile/features/papers/presentation/submit_paper_parts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -477,8 +478,5 @@ class _SubmitPaperScreenState extends ConsumerState<SubmitPaperScreen> {
     );
   }
 
-  String _kindLabel(String kind) {
-    if (kind == 'book-chapter') return context.t('Book chapter');
-    return '${kind[0].toUpperCase()}${kind.substring(1)}';
-  }
+  String _kindLabel(String kind) => context.t(paperKindText(kind));
 }

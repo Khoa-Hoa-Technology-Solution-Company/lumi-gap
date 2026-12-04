@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { acceptedMentorReviewPolicy } from "./mentor-review-access.js";
 import { assertReviewAdmission, defaultPeerReviewTemplate } from "./peer-review-access.js";
@@ -27,8 +28,7 @@ export async function createAssignedMentorReview(tx: Prisma.TransactionClient, i
   const notification = await createReviewNotification({
     userId: input.reviewerId,
     type: "REVIEW_REQUESTED",
-    title: "New mentor manuscript review",
-    message: `Your team requested feedback on “${submission.title}” (v${revision.revisionNumber}).`,
+    ...notificationText("reviews.mentor_review_requested", { title: submission.title, revision: revision.revisionNumber }),
     targetKind: "review_request",
     targetId: request.id,
     eventKey: `MENTOR_REVIEW_REQUEST:${request.id}`,

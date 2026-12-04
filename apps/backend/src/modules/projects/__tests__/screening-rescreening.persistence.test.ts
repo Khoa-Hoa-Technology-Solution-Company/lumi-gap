@@ -400,7 +400,7 @@ describe.skipIf(!enabled).sequential("Re-screening & Decision Revision workflow 
 
       // Owner was notified because a reviewer slot needs replacement
       expect(await db.notification.count({
-        where: { targetUuid: f.projectId, userId: owner, title: "Có vòng đánh giá lại bài báo cần thực hiện" },
+        where: { targetUuid: f.projectId, userId: owner, messageKey: "screening.round_reopened" },
       })).toBe(1);
 
       // Owner assigns Member C as replacement reviewer (still exactly 2 reviewers, never a 3rd)
@@ -584,13 +584,13 @@ describe.skipIf(!enabled).sequential("Re-screening & Decision Revision workflow 
 
       // 31. Notifications sent accurately once per assigned reviewer
       expect(await db.notification.count({
-        where: { targetUuid: f.projectId, userId: revA, title: "Có vòng đánh giá lại bài báo cần thực hiện" },
+        where: { targetUuid: f.projectId, userId: revA, messageKey: "screening.round_reopened" },
       })).toBe(1);
       expect(await db.notification.count({
-        where: { targetUuid: f.projectId, userId: revB, title: "Có vòng đánh giá lại bài báo cần thực hiện" },
+        where: { targetUuid: f.projectId, userId: revB, messageKey: "screening.round_reopened" },
       })).toBe(1);
       expect(await db.notification.count({
-        where: { targetUuid: f.projectId, userId: memberC, title: "Có vòng đánh giá lại bài báo cần thực hiện" },
+        where: { targetUuid: f.projectId, userId: memberC, messageKey: "screening.round_reopened" },
       })).toBe(0);
 
       // 32. Work Queue shows new round immediately for Reviewer A & B

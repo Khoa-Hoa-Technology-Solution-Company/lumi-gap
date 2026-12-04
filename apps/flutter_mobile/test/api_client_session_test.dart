@@ -51,6 +51,7 @@ void main() {
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
+    SecureTokenStore.clearMemoryCache();
     await store.save(_initial);
     client = ApiClient(store);
   });

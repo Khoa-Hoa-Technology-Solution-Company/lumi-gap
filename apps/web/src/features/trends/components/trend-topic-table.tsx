@@ -11,12 +11,14 @@ interface TrendTopicTableProps {
   rows: readonly TrendTopicRow[];
   selectedTopic: string | null;
   onSelect: (topic: string) => void;
-  /** First and last year of the sparkline column header. */
+  /** First and last year of the sparkline column header (complete years). */
   yearRange: string;
+  /** Years the Papers column counts: the whole window, the running year included. */
+  papersRange?: { from: number; to: number };
 }
 
 /** Topic list of the overview workspace: a row selects the topic shown in the detail panel. */
-export function TrendTopicTable({ rows, selectedTopic, onSelect, yearRange }: TrendTopicTableProps) {
+export function TrendTopicTable({ rows, selectedTopic, onSelect, yearRange, papersRange }: TrendTopicTableProps) {
   const { t } = useI18n();
 
   const onRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, topic: string) => {
@@ -33,7 +35,7 @@ export function TrendTopicTable({ rows, selectedTopic, onSelect, yearRange }: Tr
           <TableHead>{yearRange}</TableHead>
           <TableHead>{t("Verdict")}</TableHead>
           <TableHead className="text-right">{t("Sen, pp/yr")}</TableHead>
-          <TableHead className="pr-5 text-right">{t("Papers")}</TableHead>
+          <TableHead className="pr-5 text-right">{papersRange ? t("Papers, {{from}}–{{to}}", { from: papersRange.from, to: papersRange.to }) : t("Papers")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>

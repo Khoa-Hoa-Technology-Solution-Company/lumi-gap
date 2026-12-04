@@ -108,7 +108,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit discussion'), findsNothing);
       expect(find.text('Delete discussion'), findsNothing);
-      expect(find.text('Report content'), findsOneWidget);
+      // One's own discussion is never reported (the backend refuses it).
+      expect(find.text('Report content'), findsNothing);
+      expect(find.text('Share'), findsOneWidget);
+    });
+
+    testWidgets('an own reply cannot be reported', (tester) async {
+      await _pump(tester, replies: [sampleReply('r1', authorId: 'u1')]);
+      await tester.tap(find.byTooltip('More response actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit response'), findsOneWidget);
+      expect(find.text('Report response'), findsNothing);
     });
 
     testWidgets('an own reply is edited and removed in place', (tester) async {
@@ -192,7 +202,7 @@ void main() {
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     final reply = sampleReply('r1');
     await _pump(tester, replies: [reply]);
-    await tester.longPress(find.text(reply.content));
+    await tester.longPress(find.text(reply.content, findRichText: true));
     await tester.pumpAndSettle();
     expect(find.text('Share response'), findsOneWidget);
     expect(find.text('Report response'), findsOneWidget);

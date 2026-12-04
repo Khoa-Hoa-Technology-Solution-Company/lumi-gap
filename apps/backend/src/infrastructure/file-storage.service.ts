@@ -128,14 +128,22 @@ export function parseR2Uri(uri: string): { bucket: string; key: string } | null 
   };
 }
 
-/**
- * Parse R2 public URL to extract key
- */
+function buildR2PublicUrl(baseUrl: string, key: string): string {
+  const encodedKey = key.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+  return `${baseUrl.replace(/\/+$/, "")}/${encodedKey}`;
+}
+
 export function parseR2PublicUrl(url: string): string | null {
   if (!env.R2_PUBLIC_URL) return null;
-  if (!url.startsWith(env.R2_PUBLIC_URL)) return null;
-  const key = url.slice(env.R2_PUBLIC_URL.length);
-  return key.startsWith("/") ? key.slice(1) : key;
+  try {
+    const base = new URL(env.R2_PUBLIC_URL);
+    const target = new URL(url);
+    const prefix = `${base.pathname.replace(/\/+$/, "")}/`;
+    if (target.origin !== base.origin || !target.pathname.startsWith(prefix)) return null;
+    return decodeURIComponent(target.pathname.slice(prefix.length)) || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -176,7 +184,7 @@ export function createR2FileStorageService(): FileStorageService {
         }),
       );
 
-      const url = publicUrl ? `${publicUrl}/${key}` : `r2://${bucket}/${key}`;
+      const url = publicUrl ? buildR2PublicUrl(publicUrl, key) : `r2://${bucket}/${key}`;
 
       return {
         provider: "r2",
@@ -189,24 +197,19 @@ export function createR2FileStorageService(): FileStorageService {
     },
 
     async deleteFile(urlOrKey) {
-      // Try parsing as URL first
-      let key = parseR2PublicUrl(urlOrKey);
-
-      // If not URL, try as URI
-      if (!key) {
-        const parsed = parseR2Uri(urlOrKey);
-        key = parsed?.key ?? null;
+      const objectUri = parseR2Uri(urlOrKey);
+      if (objectUri && (objectUri.bucket !== bucket || !objectUri.key)) {
+        throw AppError.badRequest("Invalid R2 object URI for the configured bucket");
       }
-
-      // If still not found, assume it's a raw key
-      if (!key) {
-        key = urlOrKey;
+      const key = objectUri?.key ?? parseR2PublicUrl(urlOrKey);
+      if (!key && /^[a-z][a-z\d+.-]*:\/\//i.test(urlOrKey)) {
+        throw AppError.badRequest("Invalid R2 public URL");
       }
 
       await getR2Client().send(
         new DeleteObjectCommand({
           Bucket: bucket,
-          Key: key,
+          Key: key ?? urlOrKey,
         }),
       );
     },
@@ -215,7 +218,7 @@ export function createR2FileStorageService(): FileStorageService {
       if (!publicUrl) {
         throw new Error("R2_PUBLIC_URL is not configured");
       }
-      return `${publicUrl}/${key}`;
+      return buildR2PublicUrl(publicUrl, key);
     },
 
     async getSignedUrl(key, expiresInSeconds = env.R2_SIGNED_URL_TTL_SECONDS) {

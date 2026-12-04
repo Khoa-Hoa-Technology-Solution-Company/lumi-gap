@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/theme/lumi_colors.dart';
 import 'package:flutter_mobile/core/utils/web_href.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
+import 'package:flutter_mobile/core/widgets/lumi/lumi_status_bar_scrim.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/bookmarks/presentation/bookmark_toggle.dart';
 import 'package:flutter_mobile/features/home/data/home_api.dart';
@@ -148,6 +150,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Status bar icons that contrast with the page (B+: no coloured band).
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      // Behind the status bar once the page is scrolled.
+      child: LumiStatusBarScrim(
+      color: context.lumi.background,
       child: Scaffold(
       body: Stack(
         children: [
@@ -252,6 +257,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
         ],
+      ),
       ),
       ),
     );

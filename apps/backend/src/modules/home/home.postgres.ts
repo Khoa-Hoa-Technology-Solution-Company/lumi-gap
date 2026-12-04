@@ -3,9 +3,24 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { AuthClaims } from "../../common/middleware/auth.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { cache } from "../../infrastructure/cache.js";
 import { getPostgresTrendsOverview } from "../trends/trend.postgres.js";
 
-export async function getPostgresHomeOverview(user?: AuthClaims): Promise<HomeOverview> {
+/** The part of the overview that is the same for every viewer. */
+type SharedHomeOverview = Pick<HomeOverview, "summary" | "trends" | "recentPapers">;
+
+/**
+ * The shared part takes several seconds (counts over the whole corpus, the trend scan), so it is cached for a few
+ * minutes: Home and Explore are opened often and these figures move slowly. The viewer's own workspace and the admin
+ * health stay live. Bump the version when the shape changes.
+ */
+export const HOME_SHARED_CACHE_KEY = "home:overview:shared:v1";
+export const HOME_SHARED_CACHE_TTL_SECONDS = 300;
+
+/** One computation per instance at a time: concurrent misses wait for it instead of starting their own. */
+let sharedInFlight: Promise<SharedHomeOverview> | null = null;
+
+async function computeSharedHomeOverview(): Promise<SharedHomeOverview> {
   const prisma = getPrisma();
   const [totalSearches, totalPapers, uniqueUsers, trendsOverview, recentPapers] = await Promise.all([
     prisma.searchLog.count(),
@@ -14,15 +29,7 @@ export async function getPostgresHomeOverview(user?: AuthClaims): Promise<HomeOv
     getPostgresTrendsOverview({ limit: 6, minPapers: 3, sortBy: "trend", offset: 0 }),
     getRecentPapers(),
   ]);
-
-  const mode = user?.role === "admin" ? "admin" : user ? "user" : "guest";
-  const internalUserId = user ? await resolveUserId(user.sub) : null;
-  const workspace = internalUserId ? await getWorkspaceSnapshot(internalUserId) : undefined;
-  const admin = user?.role === "admin" ? await getAdminHealth() : undefined;
-
   return {
-    mode,
-    generatedAt: new Date().toISOString(),
     summary: { totalSearches, totalPapers, uniqueUsers },
     trends: {
       yearFrom: trendsOverview.yearFrom,
@@ -36,6 +43,36 @@ export async function getPostgresHomeOverview(user?: AuthClaims): Promise<HomeOv
       computedAt: trendsOverview.computedAt,
     },
     recentPapers,
+  };
+}
+
+export async function getSharedHomeOverview(): Promise<SharedHomeOverview> {
+  const cached = await cache.get<SharedHomeOverview>(HOME_SHARED_CACHE_KEY);
+  if (cached) return cached;
+  // The cache wrapper fails open: without Redis every request computes, as before.
+  sharedInFlight ??= computeSharedHomeOverview()
+    .then(async (shared) => {
+      // JSON round trip first, so a fresh answer has the same shape as a cached one (dates as strings).
+      const plain = JSON.parse(JSON.stringify(shared)) as SharedHomeOverview;
+      await cache.set(HOME_SHARED_CACHE_KEY, plain, HOME_SHARED_CACHE_TTL_SECONDS);
+      return plain;
+    })
+    .finally(() => {
+      sharedInFlight = null;
+    });
+  return sharedInFlight;
+}
+
+export async function getPostgresHomeOverview(user?: AuthClaims): Promise<HomeOverview> {
+  const mode = user?.role === "admin" ? "admin" : user ? "user" : "guest";
+  const [shared, internalUserId] = await Promise.all([getSharedHomeOverview(), user ? resolveUserId(user.sub) : null]);
+  const workspace = internalUserId ? await getWorkspaceSnapshot(internalUserId) : undefined;
+  const admin = user?.role === "admin" ? await getAdminHealth() : undefined;
+
+  return {
+    mode,
+    generatedAt: new Date().toISOString(),
+    ...shared,
     ...(workspace ? { workspace } : {}),
     ...(admin ? { admin } : {}),
   };

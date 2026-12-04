@@ -1,4 +1,5 @@
 import type { MentorPlanCommand, MentorRecruitmentPlan, MentorRole } from "@trend/shared-types";
+import { notificationText } from "../notifications/notification-messages.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -108,10 +109,7 @@ export const mentorPlanService = {
               projectTitle: live.title,
               actorId: actor.id,
               recipients: [s.suggestedBy],
-              customMessage: {
-                vi: `Chủ dự án đã thêm ${lecturer.fullName} (từ đề xuất của bạn) vào kế hoạch mời của dự án ${live.title}. Giảng viên chưa nhận được lời mời chính thức.`,
-                en: `The project owner added ${lecturer.fullName} (from your suggestion) to the recruitment plan for ${live.title}. No invitation has been sent to the lecturer yet.`,
-              },
+              text: notificationText("mentorship.suggestion_planned_detail", { mentor: lecturer.fullName, project: live.title }),
             });
             shouldDispatchNotifications = true;
           }

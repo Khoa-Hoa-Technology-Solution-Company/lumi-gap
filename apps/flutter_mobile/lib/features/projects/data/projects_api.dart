@@ -282,9 +282,14 @@ class ProjectsApi {
   /// [idempotencyKey] (a UUID) lets the same request be sent again after a
   /// timeout without creating a second project: the backend returns the
   /// project it already made for that key and those details.
+  ///
+  /// [researchField] is the primary research area the backend requires
+  /// (`createProjectSchema`); it is also the project's only research area,
+  /// as the web sends it when no related areas are picked.
   Future<ProjectView> create(
     String title,
     String? description, {
+    required String researchField,
     String? idempotencyKey,
   }) async {
     final res = await _dio.post<Map<String, dynamic>>(
@@ -293,6 +298,8 @@ class ProjectsApi {
         'title': title,
         if (description != null && description.isNotEmpty)
           'description': description,
+        'researchField': researchField,
+        'researchAreas': [researchField],
         'idempotencyKey': ?idempotencyKey,
       },
     );

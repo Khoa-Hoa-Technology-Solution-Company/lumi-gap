@@ -8,8 +8,11 @@ import 'package:flutter_mobile/core/widgets/lumi/lumi_bplus.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_chip.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_list_row.dart';
 import 'package:flutter_mobile/core/widgets/lumi/lumi_states.dart';
+import 'package:flutter_mobile/features/auth/data/auth_models.dart';
+import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
 import 'package:flutter_mobile/features/papers/data/papers_api.dart';
 import 'package:flutter_mobile/features/papers/data/papers_models.dart';
+import 'package:flutter_mobile/features/papers/domain/paper_kind.dart';
 import 'package:flutter_mobile/features/papers/domain/paper_request_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +25,19 @@ class MyPapersScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // As on the web, administrators have no My papers (the API refuses it):
+    // they review submitted papers in the web admin area. A link can still
+    // lead here, so say so instead of showing a permission error.
+    if (ref.watch(authControllerProvider).value?.role == UserRole.admin) {
+      return LumiPageScaffold(
+        appBar: AppBar(title: Text(context.t('My papers'))),
+        body: LumiEmptyState(
+          icon: LucideIcons.fileText,
+          title: context.t('Not available for administrators'),
+          message: context.t('Administrators review submitted papers in the admin area on the web.'),
+        ),
+      );
+    }
     final query = ref.watch(myPapersProvider);
     final theme = Theme.of(context);
     final lumi = context.lumi;
@@ -110,7 +126,8 @@ class _PaperRequestRow extends StatelessWidget {
     final reason = paper.rejectionReason?.trim() ?? '';
     final meta = [
       if (paper.publicationYear > 0) '${paper.publicationYear}',
-      if ((paper.paperKind ?? '').trim().isNotEmpty) paper.paperKind!.trim(),
+      if ((paper.paperKind ?? '').trim().isNotEmpty)
+        context.t(paperKindText(paper.paperKind!)),
     ].join(' · ');
 
     return InkWell(

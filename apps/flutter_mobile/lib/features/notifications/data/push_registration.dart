@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:flutter_mobile/core/i18n/app_locale.dart';
+import 'package:flutter_mobile/core/i18n/locale_provider.dart';
 import 'package:flutter_mobile/features/notifications/data/notifications_api.dart';
 import 'package:flutter_mobile/features/notifications/data/push_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,7 @@ final pushRegistrationProvider = Provider<PushRegistration>((ref) {
   final registration = PushRegistration(
     ref.watch(pushMessagingProvider),
     () => ref.read(notificationsApiProvider),
+    () => ref.read(appLocaleProvider),
   );
   ref.onDispose(registration.dispose);
   return registration;
@@ -18,17 +21,18 @@ final pushRegistrationProvider = Provider<PushRegistration>((ref) {
 /// session. The auth controller tells it who signed in and when they sign
 /// out; it does not depend on auth itself (no provider cycle).
 class PushRegistration {
-  PushRegistration(this._push, this._api);
+  PushRegistration(this._push, this._api, this._locale);
 
   final PushMessaging _push;
   final NotificationsApi Function() _api;
+  final AppLocale Function() _locale;
 
   Future<bool>? _started;
   StreamSubscription<String>? _refresh;
   String? _userId;
   String? _token;
 
-  /// `userId:token` last sent to the backend in this run.
+  /// `userId:token:locale` last sent to the backend in this run.
   String? _registered;
   Future<void> _queue = Future.value();
 
@@ -50,7 +54,7 @@ class PushRegistration {
     return _enqueue(_sync);
   }
 
-  /// Ask again (permission was just granted).
+  /// Ask again (permission was just granted, or the app language changed).
   Future<void> refresh() => _enqueue(_sync);
 
   /// Called before the session is dropped, while it can still sign the
@@ -81,9 +85,10 @@ class PushRegistration {
     try {
       final token = _token ??= await _push.getToken();
       if (token == null || token.isEmpty) return;
-      final key = '$userId:$token';
+      final locale = _locale();
+      final key = '$userId:$token:${locale.code}';
       if (_registered == key) return;
-      await _api().registerDeviceToken(token: token, platform: 'android');
+      await _api().registerDeviceToken(token: token, platform: 'android', locale: locale);
       // The person may have signed out while the request was in flight.
       if (_userId == userId) _registered = key;
     } on Object catch (e) {

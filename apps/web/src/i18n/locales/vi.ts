@@ -65,6 +65,8 @@ import { redesignLibraryViStrings } from "./redesign-library";
 import { qualityEvaluationVi } from "./quality-evaluation";
 import { adminCatalogVi } from "./admin-catalog";
 import { adminApiKeysVi } from "./admin-api-keys";
+import { agentVi } from "./agent";
+import { communityPostsVi } from "./community-posts";
 import { personalizationViStrings } from "./personalization";
 import { loadingUxVi } from "./loading-ux";
 import { settingsRedesignVi } from "./settings-redesign";
@@ -87,6 +89,8 @@ export const vi: Record<keyof typeof en, string> = {
   ...qualityEvaluationVi,
   ...adminCatalogVi,
   ...adminApiKeysVi,
+  ...agentVi,
+  ...communityPostsVi,
   ...manuscriptsVi,
   ...contributionsVi,
   ...researchWorkflowVi,
@@ -1600,6 +1604,9 @@ export const vi: Record<keyof typeof en, string> = {
   "No corpus probe attached. AI-derived hypothesis.": "Không có đầu dò tử thi kèm theo. Giả thuyết có nguồn gốc từ AI.",
   "No corpus validation scan has been run for this campaign yet. Validation scans persisted campaign memberships, taxonomy coverage, quality eligibility, and sampling cohorts.": "Chưa có quá trình quét xác thực kho dữ liệu nào được thực hiện cho chiến dịch này. Quá trình quét xác thực vẫn duy trì tư cách thành viên chiến dịch, phạm vi phân loại, tính đủ điều kiện về chất lượng và nhóm lấy mẫu.",
   "No credit transactions yet": "Chưa có giao dịch tín dụng nào",
+  "Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).": "Các chủ đề có tỷ trọng trong lĩnh vực của mình tăng có ý nghĩa thống kê (Mann–Kendall, hiệu chỉnh BH).",
+  "No transactions in this view": "Không có giao dịch nào trong mục này",
+  "Choose All activity to see every transaction.": "Chọn Tất cả hoạt động để xem mọi giao dịch.",
   "No data": "Không có dữ liệu",
   "No data available": "Không có dữ liệu",
   "No dead letters recorded for this campaign.": "Không có thư chết nào được ghi nhận cho chiến dịch này.",

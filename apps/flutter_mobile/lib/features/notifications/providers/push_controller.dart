@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_mobile/core/i18n/i18n.dart';
+import 'package:flutter_mobile/core/i18n/locale_provider.dart';
 import 'package:flutter_mobile/core/router/app_router.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_mobile/features/auth/providers/auth_controller.dart';
@@ -52,11 +53,18 @@ class PushController extends Notifier<PushState> {
 
   @override
   PushState build() {
-    ref.onDispose(() {
-      for (final s in _subscriptions) {
-        unawaited(s.cancel());
-      }
-    });
+    ref
+      ..onDispose(() {
+        for (final s in _subscriptions) {
+          unawaited(s.cancel());
+        }
+      })
+      // Pushes are written in the app language: a new language re-sends the
+      // token. Here, not in the registration provider, because the app root
+      // keeps this controller listened to, so the listener never pauses.
+      ..listen(appLocaleProvider, (previous, next) {
+        if (previous != next) unawaited(ref.read(pushRegistrationProvider).refresh());
+      });
     unawaited(_start());
     return const PushState();
   }

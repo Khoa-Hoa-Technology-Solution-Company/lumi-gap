@@ -59,6 +59,8 @@ import { redesignLibraryStrings } from "./redesign-library";
 import { qualityEvaluationEn } from "./quality-evaluation";
 import { adminCatalogEn } from "./admin-catalog";
 import { adminApiKeysEn } from "./admin-api-keys";
+import { agentEn } from "./agent";
+import { communityPostsEn } from "./community-posts";
 import { personalizationStrings } from "./personalization";
 import { loadingUxEn } from "./loading-ux";
 import { settingsRedesignEn } from "./settings-redesign";
@@ -81,6 +83,8 @@ export const en = {
   ...personalizationStrings,
   ...adminCatalogEn,
   ...adminApiKeysEn,
+  ...agentEn,
+  ...communityPostsEn,
   ...qualityEvaluationEn,
   ...researchTasksEn,
   ...livingPlanEn,
@@ -1041,6 +1045,9 @@ export const en = {
   "No corpus probe attached. AI-derived hypothesis.": "No corpus probe attached. AI-derived hypothesis.",
   "No corpus validation scan has been run for this campaign yet. Validation scans persisted campaign memberships, taxonomy coverage, quality eligibility, and sampling cohorts.": "No corpus validation scan has been run for this campaign yet. Validation scans persisted campaign memberships, taxonomy coverage, quality eligibility, and sampling cohorts.",
   "No credit transactions yet": "No credit transactions yet",
+  "Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).": "Topics whose share of their field is rising significantly (Mann–Kendall, BH-adjusted).",
+  "No transactions in this view": "No transactions in this view",
+  "Choose All activity to see every transaction.": "Choose All activity to see every transaction.",
   "No data": "No data",
   "No data available": "No data available",
   "No dead letters recorded for this campaign.": "No dead letters recorded for this campaign.",

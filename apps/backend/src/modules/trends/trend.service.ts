@@ -2,7 +2,7 @@ import type { TrendExplanationResponse, TrendPossibleDriver } from "@trend/share
 import { TrendsOverviewQuerySchema } from "./dto/trends.schema.js";
 import type { TrendCompareQuery, TrendEmergingQuery, TrendExplainBody, TrendExplainHistoryQuery, TrendPeriodsQuery, TrendRelationshipQuery, TrendTopicCandidatesQuery, TopicTrendQuery, TrendsOverviewQuery } from "./dto/trends.schema.js";
 import { AppError } from "../../common/exceptions/app-error.js";
-import { hashKey } from "../../infrastructure/cache.js";
+import { cache, hashKey } from "../../infrastructure/cache.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
@@ -19,6 +19,7 @@ import { emptyEmerging, getOpenAlexEmerging } from "./trend.openalex-emerging.js
 import { getOpenAlexTrendsOverview } from "./trend.openalex-overview.js";
 import { getOpenAlexTrendPeriods } from "./trend.openalex-periods.js";
 import { getPostgresTrendPeriods, getPostgresTrendsOverview } from "./trend.postgres.js";
+import { IT_SCOPE_VERSION } from "./trend.scope.js";
 
 /** Default window: FULL_WINDOW_YEARS complete years plus the running one. */
 const WINDOW = FULL_WINDOW_YEARS;
@@ -29,9 +30,35 @@ const EXPLAIN_OVERVIEW = { limit: 10, minPapers: 3 };
 const EMPTY_FACETS = { paperKinds: [], openAccessStatuses: [], providers: [], topSources: [], languages: [], citationBands: [], domains: [], fields: [], subfields: [], topics: [] };
 
 /** Only the columns the trend computations read; abstracts and raw metadata stay in the database. */
-const PAPER_SELECT = { id: true, legacyMongoId: true, title: true, publicationYear: true, citationCount: true, journalName: true, citationNormalizedPercentile: true } as const;
+const PAPER_SELECT = { id: true, legacyMongoId: true, doi: true, title: true, publicationYear: true, citationCount: true, journalName: true, citationNormalizedPercentile: true } as const;
 
 type TopicRows = Awaited<ReturnType<typeof topicRows>>;
+type LocalPaper = TopicRows["papers"][number];
+
+/** Title folded for duplicate detection: case, accents and punctuation ignored ("BERT: Pre-training…" arXiv vs NAACL). */
+function titleKey(title: string): string {
+  return title.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/**
+ * Papers listed for a topic (most-cited list, AI explanation context): only those whose primary topic it is, as in
+ * the OpenAlex counts (a paper carries up to three topics, so without this the same landmark papers show up under
+ * every neighbouring topic), with one record per work (a preprint and its published version share a title; the
+ * more cited record is kept). Falls back to every paper of the topic when none has it as primary.
+ */
+export function topicPaperPool<P extends { id: string; doi?: string | null; title: string; citationCount: number }>(papers: P[], topics: Array<{ paperId: string; isPrimary: boolean }>): P[] {
+  const primary = new Set(topics.filter((row) => row.isPrimary).map((row) => row.paperId));
+  const pool = papers.some((paper) => primary.has(paper.id)) ? papers.filter((paper) => primary.has(paper.id)) : papers;
+  const seen = new Set<string>();
+  const unique: P[] = [];
+  for (const paper of [...pool].sort((a, b) => b.citationCount - a.citationCount)) {
+    const keys = [`t:${titleKey(paper.title)}`, ...(paper.doi ? [`d:${paper.doi.toLowerCase()}`] : [])];
+    if (keys.some((key) => seen.has(key))) continue;
+    keys.forEach((key) => seen.add(key));
+    unique.push(paper);
+  }
+  return unique;
+}
 type TopicRow = TopicRows["topics"][number];
 
 function years(input: { yearFrom?: number; yearTo?: number }) {
@@ -139,18 +166,39 @@ async function preferOpenAlex<T extends object>(label: string, openAlex: () => P
   return { ...(await local()), dataSource: "local" };
 }
 
-/** Topic detail with statistics and top papers, plus the local rows it was computed from (reused by explain). */
+/** Topic detail with statistics and top papers, plus the local rows it was computed from and the listed paper pool (reused by explain). */
 async function topicWithRows(topic: string, query: TopicTrendQuery) {
   const span = years(query);
   const local = await topicRows(topic, query);
   const detail = await preferOpenAlex("topic", () => getOpenAlexTopicDetail(topic, query), () => topicDetail(topic, local));
   const scope = detail.taxonomy ?? taxonomy(local.topics);
   const statistics = await computeTopicStatistics({ topic, topicId: scope?.openalexTopicId ?? query.topicId, fieldId: scope?.fieldId, fieldName: scope?.fieldName, subfieldId: scope?.subfieldId, papers: local.papers, yearFrom: span.yearFrom, yearTo: span.yearTo, lastCompleteYear: span.lastCompleteYear });
-  const topPapers = [...local.papers]
-    .sort((a, b) => b.citationCount - a.citationCount)
+  // Already sorted by citations, most cited first.
+  const pool: LocalPaper[] = topicPaperPool(local.papers, local.topics);
+  const topPapers = pool
     .slice(0, TOP_PAPERS)
     .map((paper) => ({ id: publicDatabaseId(paper), title: paper.title, publicationYear: paper.publicationYear, citationCount: paper.citationCount }));
-  return { detail: { ...detail, statistics, topPapers }, papers: local.papers };
+  return { detail: { ...detail, statistics, topPapers }, papers: local.papers, pool };
+}
+
+type TrendsOverviewResult = Awaited<ReturnType<typeof getOpenAlexTrendsOverview>> & { dataSource: "openalex" | "local" };
+
+/**
+ * How long a computed overview is reused. Its OpenAlex inputs are cached for days, but rebuilding the page from
+ * them still reads dozens of cache keys (about a second per request, on every Home and Trends visit); the inputs
+ * change at most daily, so half an hour of reuse shows nothing older than the inputs already are.
+ */
+export const TREND_OVERVIEW_CACHE_TTL_SECONDS = 30 * 60;
+const overviewInFlight = new Map<string, Promise<TrendsOverviewResult>>();
+
+/**
+ * Cache key of an overview: the query with its keys sorted (callers build it in different orders) and without
+ * unset fields, the topic scope version, and the current year, which moves the default window and the last
+ * complete year.
+ */
+export function trendOverviewCacheKey(query: TrendsOverviewQuery, now = new Date()): string {
+  const normalized = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+  return `trends:overview:${IT_SCOPE_VERSION}:v2:${hashKey({ query: normalized, year: now.getFullYear() })}`;
 }
 
 /** Internal user id of a token subject (UUID or migrated legacy id), or null when there is no such user. */
@@ -162,8 +210,29 @@ export async function findUserId(subject: string): Promise<string | null> {
 }
 
 export const trendService = {
-  overview(query: TrendsOverviewQuery) {
-    return preferOpenAlex("overview", () => getOpenAlexTrendsOverview(query), () => getPostgresTrendsOverview(query));
+  /**
+   * The overview as the client receives it (plain JSON). An OpenAlex result is cached for
+   * TREND_OVERVIEW_CACHE_TTL_SECONDS and concurrent misses share one computation. A local fallback (OpenAlex out of
+   * budget or down) and a failure are not cached, so the next request tries OpenAlex again. Without Redis every
+   * request computes, as before.
+   */
+  async overview(query: TrendsOverviewQuery): Promise<TrendsOverviewResult> {
+    const key = trendOverviewCacheKey(query);
+    const cached = await cache.get<TrendsOverviewResult>(key);
+    if (cached) return cached;
+    let pending = overviewInFlight.get(key);
+    if (!pending) {
+      pending = preferOpenAlex("overview", () => getOpenAlexTrendsOverview(query), () => getPostgresTrendsOverview(query))
+        .then(async (result) => {
+          // The shape a cached answer has (and the response always had): dates as strings, no undefined fields.
+          const plain = JSON.parse(JSON.stringify(result)) as TrendsOverviewResult;
+          if (plain.dataSource === "openalex") await cache.set(key, plain, TREND_OVERVIEW_CACHE_TTL_SECONDS);
+          return plain;
+        })
+        .finally(() => overviewInFlight.delete(key));
+      overviewInFlight.set(key, pending);
+    }
+    return pending;
   },
 
   /**
@@ -261,7 +330,7 @@ export const trendService = {
     ]);
     const topicDetail = topicResult?.detail ?? null;
     // Representative papers are context for "possible drivers" only; they never supply figures.
-    const picked = topicResult ? pickRepresentativePapers(topicResult.papers, topicResult.detail.yearlyBreakdown) : [];
+    const picked = topicResult ? pickRepresentativePapers(topicResult.pool, topicResult.detail.yearlyBreakdown) : [];
     const abstracts = picked.length ? new Map((await getPrisma().paper.findMany({ where: { id: { in: picked.map((paper) => paper.id) } }, select: { id: true, abstractText: true } })).map((row) => [row.id, row.abstractText])) : new Map<string, string | null>();
     const papers = picked.map((paper) => ({ id: publicDatabaseId(paper), title: paper.title, abstractText: abstracts.get(paper.id) ?? null, publicationYear: paper.publicationYear, citationCount: paper.citationCount }));
 

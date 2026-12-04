@@ -874,7 +874,7 @@ const forumKeyList = [
   "Feeds, communities and thread types",
   "Hide response",
   "Link Paper",
-  "Open forum navigation",
+  "Browse forum",
   "Position verified",
   "posts",
   "Reply to discussion",

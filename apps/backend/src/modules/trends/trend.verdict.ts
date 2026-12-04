@@ -214,17 +214,64 @@ export function compareByTotal(a: { topic: string; totalPapers: number }, b: { t
   return b.totalPapers - a.totalPapers || a.topic.localeCompare(b.topic);
 }
 
+/** Orders a topic list can be sorted by: verdict ranking, total papers, Sen's slope (steepest rise first), name. */
+export type TrendTopicSort = "trend" | "total" | "slope" | "name";
+
+type SortableTopic = { topic: string; totalPapers: number; classification: TrendClassification };
+
+/** Overview order for sortBy = "slope": Sen's slope descending, topics without a slope last, ties by total papers. */
+export function compareBySlope(a: SortableTopic, b: SortableTopic): number {
+  return byValue(a.classification.senSlope, b.classification.senSlope, "desc") || compareByTotal(a, b);
+}
+
+/** Overview order for sortBy = "name". */
+export function compareByName(a: { topic: string }, b: { topic: string }): number {
+  return a.topic.localeCompare(b.topic);
+}
+
+/** Comparator of a sortBy value; unknown values fall back to the verdict order. */
+export function topicComparator(sortBy: TrendTopicSort | undefined): (a: SortableTopic, b: SortableTopic) => number {
+  if (sortBy === "total") return compareByTotal;
+  if (sortBy === "slope") return compareBySlope;
+  if (sortBy === "name") return compareByName;
+  return compareByTrend;
+}
+
+type PageableTopic = {
+  topic: string;
+  taxonomy?: { fieldName?: string; subfieldName?: string } | null;
+  classification: TrendClassification;
+};
+
+/** Whether a topic matches the free-text query: its name, field or subfield contains it (case-insensitive). */
+export function matchesTopicQuery(topic: PageableTopic, q: string | undefined): boolean {
+  const needle = q?.trim().toLowerCase();
+  if (!needle) return true;
+  return [topic.topic, topic.taxonomy?.fieldName, topic.taxonomy?.subfieldName].some((value) => value?.toLowerCase().includes(needle));
+}
+
 /**
- * The requested page of the sorted tested topics: only `verdict` when given,
- * `limit` topics from `offset`. `matchedTopicCount` counts the topics of that
- * verdict (all tested topics when none), so the page can say "x of N".
+ * The requested page of the sorted tested topics: only `verdict` and topics
+ * matching `q` when given, `limit` topics from `offset`. `matchedTopicCount`
+ * counts the topics that pass both (all tested topics when none), so the page
+ * can say "x of N". Verdict counts are never affected.
  */
-export function pageTopics<T extends { classification: TrendClassification }>(
+export function pageTopics<T extends PageableTopic>(
   topics: T[],
-  query: { verdict?: TrendVerdict; offset: number; limit: number },
+  query: { verdict?: TrendVerdict; q?: string; offset: number; limit: number },
 ): { topics: T[]; matchedTopicCount: number } {
-  const matched = query.verdict ? topics.filter((topic) => topic.classification.verdict === query.verdict) : topics;
+  const matched = topics.filter((topic) => (!query.verdict || topic.classification.verdict === query.verdict) && matchesTopicQuery(topic, query.q));
   return { topics: matched.slice(query.offset, query.offset + query.limit), matchedTopicCount: matched.length };
+}
+
+/** The rising topic with the largest Sen's slope among all tested topics; null when none rises. */
+export function fastestRising(topics: Array<{ topic: string; classification: TrendClassification }>): { topic: string; senSlope: number } | null {
+  let best: { topic: string; senSlope: number } | null = null;
+  for (const { topic, classification } of topics) {
+    if (classification.verdict !== "rising" || classification.senSlope === null) continue;
+    if (!best || classification.senSlope > best.senSlope) best = { topic, senSlope: classification.senSlope };
+  }
+  return best;
 }
 
 /** Number of topics per verdict, every verdict present (0 when none). */

@@ -43,7 +43,8 @@ class _FakeProjectsApi extends Fake implements ProjectsApi {
   Object? createError;
   Completer<void>? createGate;
   int listCalls = 0;
-  final List<({String title, String? description, String? key})> creates = [];
+  final List<({String title, String? description, String area, String? key})>
+      creates = [];
 
   @override
   Future<List<ProjectView>> list() async {
@@ -57,9 +58,15 @@ class _FakeProjectsApi extends Fake implements ProjectsApi {
   Future<ProjectView> create(
     String title,
     String? description, {
+    required String researchField,
     String? idempotencyKey,
   }) async {
-    creates.add((title: title, description: description, key: idempotencyKey));
+    creates.add((
+      title: title,
+      description: description,
+      area: researchField,
+      key: idempotencyKey,
+    ));
     await createGate?.future;
     // ignore: only_throw_errors, the test injects whatever the API may throw
     if (createError != null) throw createError!;
@@ -177,6 +184,8 @@ Future<_FakeProjectsApi> _pumpProjects(
             .overrideWith(() => FakeAuthController(user ?? testUser())),
         projectsApiProvider.overrideWithValue(fake),
         notificationsProvider.overrideWith((ref) async => <AppNotification>[]),
+        projectResearchAreasProvider
+            .overrideWith((ref) async => ['Robotics', 'software  engineering']),
       ],
     ),
   );
@@ -289,6 +298,29 @@ void main() {
       expect(
         validateProjectDescription('a' * 5001),
         'Description must be at most 5000 characters',
+      );
+    });
+
+    test('a primary research area is required, as createProjectSchema asks', () {
+      expect(validateProjectResearchArea(null, ''), 'Select a primary research area.');
+      expect(validateProjectResearchArea('', ''), 'Select a primary research area.');
+      expect(validateProjectResearchArea('Education', ''), isNull);
+      expect(
+        validateProjectResearchArea(projectCustomResearchArea, '   '),
+        'Enter a research field.',
+      );
+      expect(validateProjectResearchArea(projectCustomResearchArea, 'a' * 120), isNull);
+      expect(
+        validateProjectResearchArea(projectCustomResearchArea, 'a' * 121),
+        'Research area must be at most 120 characters',
+      );
+      expect(resolveProjectResearchArea(projectCustomResearchArea, ' HCI '), 'HCI');
+      expect(resolveProjectResearchArea('Education', 'ignored'), 'Education');
+      expect(resolveProjectResearchArea(null, 'HCI'), isNull);
+      // Case and spacing never make a second area; blanks and long ones are dropped.
+      expect(
+        projectResearchAreaOptions(['robotics', ' EDUCATION ', '', 'a' * 121, 'Robotics']),
+        [...defaultProjectResearchAreas, 'robotics'],
       );
     });
 
@@ -500,13 +532,60 @@ void main() {
           matching: find.byType(TextField),
         );
 
+    Future<void> pickArea(WidgetTester tester, String area) async {
+      await tester.tap(find.byKey(const ValueKey('project-research-area')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(area).last);
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('empty title is refused under the field, nothing is sent',
         (tester) async {
       final api = await open(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Create'));
       await tester.pump();
       expect(find.text('Please enter a project title'), findsOneWidget);
+      // The backend refuses a project without a primary research area.
+      expect(find.text('Select a primary research area.'), findsOneWidget);
       expect(api.creates, isEmpty);
+    });
+
+    testWidgets('a title without a research area is refused, nothing is sent',
+        (tester) async {
+      final api = await open(tester);
+      await tester.enterText(field('Project title'), 'Federated learning');
+      await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+      await tester.pump();
+      expect(find.text('Select a primary research area.'), findsOneWidget);
+      expect(api.creates, isEmpty);
+    });
+
+    testWidgets('areas: the defaults, then the platform ones, each once',
+        (tester) async {
+      await open(tester);
+      await tester.tap(find.byKey(const ValueKey('project-research-area')));
+      await tester.pumpAndSettle();
+      expect(find.text('Robotics'), findsWidgets);
+      // "software  engineering" is the default "Software Engineering".
+      expect(find.text('software  engineering'), findsNothing);
+      expect(find.text('Software Engineering'), findsWidgets);
+      expect(find.text('Custom research field'), findsWidgets);
+    });
+
+    testWidgets('a custom research field is required, then sent trimmed',
+        (tester) async {
+      final api = await open(tester);
+      await tester.enterText(field('Project title'), 'HCI study');
+      await pickArea(tester, 'Custom research field');
+      await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+      await tester.pump();
+      expect(find.text('Enter a research field.'), findsOneWidget);
+      expect(api.creates, isEmpty);
+
+      await tester.enterText(field('Enter research field'), '  Quantum HCI ');
+      await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+      await tester.pumpAndSettle();
+      expect(api.creates.single.area, 'Quantum HCI');
     });
 
     testWidgets('success: trimmed values, sheet closes, list reloads, opens it',
@@ -514,10 +593,12 @@ void main() {
       final api = await open(tester);
       await tester.enterText(field('Project title'), '  Federated learning ');
       await tester.enterText(field('Description'), '   ');
+      await pickArea(tester, 'Software Engineering');
       await tester.tap(find.widgetWithText(FilledButton, 'Create'));
       await tester.pumpAndSettle();
 
       expect(api.creates.single.title, 'Federated learning');
+      expect(api.creates.single.area, 'Software Engineering');
       // A blank description is not sent at all.
       expect(api.creates.single.description, isNull);
       expect(api.creates.single.key, isNotNull);
@@ -529,6 +610,7 @@ void main() {
       final gate = Completer<void>();
       final api = await open(tester, api: _FakeProjectsApi()..createGate = gate);
       await tester.enterText(field('Project title'), 'One');
+      await pickArea(tester, 'Robotics');
       final create = find.widgetWithText(FilledButton, 'Create');
       await tester.tap(create);
       await tester.tap(create);
@@ -547,6 +629,7 @@ void main() {
       final api =
           await open(tester, api: _FakeProjectsApi()..createError = networkFailure());
       await tester.enterText(field('Project title'), 'Draft');
+      await pickArea(tester, 'Data Science');
       await tester.tap(find.widgetWithText(FilledButton, 'Create'));
       await tester.pumpAndSettle();
       expect(

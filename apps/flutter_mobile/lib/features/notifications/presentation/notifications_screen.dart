@@ -34,6 +34,18 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   /// True while "Read all" runs, so a second tap cannot send it twice.
   bool _markingAll = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // The bell keeps the list alive, so it may be older than the last
+    // notification: opening the screen reloads it (what is known stays on
+    // screen meanwhile). After the first frame: invalidating during build
+    // would rebuild the bell in the middle of it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(notificationsProvider);
+    });
+  }
+
   void _showError(Object error) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

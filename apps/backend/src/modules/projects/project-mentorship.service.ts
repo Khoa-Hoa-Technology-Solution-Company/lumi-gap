@@ -1,4 +1,5 @@
 import { mailboxPolicyForUser, mailboxPolicyForUsers } from "../identity/email-ownership.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { readResearchClassification, resolveResearchClassification } from "../taxonomy/research-classification.service.js";
 import { mentorshipTopicSuggestions } from "./mentorship-topic-suggestions.service.js";
 import { safeEvidenceLink, lecturerMatchEvidence } from "./lecturer-match-evidence.js";
@@ -1255,10 +1256,7 @@ export const projectMentorshipService = {
         projectTitle: live.title,
         actorId: a.id,
         recipients: [live.ownerId],
-        customMessage: {
-          vi: `${a.fullName} đã đề xuất ${mentor.fullName} làm cố vấn cho dự án ${live.title}.`,
-          en: `${a.fullName} suggested ${mentor.fullName} as a mentor for ${live.title}.`,
-        },
+        text: notificationText("mentorship.suggested_detail", { actor: a.fullName, mentor: mentor.fullName, project: live.title }),
       });
       return { id: row.id };
     });
@@ -1277,7 +1275,7 @@ export const projectMentorshipService = {
       await tx.mentorSuggestion.update({ where: { id: row.id }, data: { status: "DISMISSED", resolvedBy: a.id, resolvedAt: new Date() } });
       await record(tx, live, a.id, "MENTORSHIP_SUGGESTION_DISMISSED", row.id, trimmedReason ? { reason: trimmedReason } : {});
       if (row.suggestedBy !== a.id) {
-        const mentorName = mentorUser?.fullName ?? "giảng viên";
+        const mentorName = mentorUser?.fullName ?? { label: "mentorship.unknown_lecturer" as const };
         await mentorshipNotification(tx, {
           event: "MENTORSHIP_SUGGESTION_DISMISSED",
           recordId: row.id,
@@ -1285,10 +1283,9 @@ export const projectMentorshipService = {
           projectTitle: live.title,
           actorId: a.id,
           recipients: [row.suggestedBy],
-          customMessage: {
-            vi: `Chủ dự án đã bỏ qua đề xuất mời ${mentorName} cho dự án ${live.title}.${trimmedReason ? ` Ghi chú: ${trimmedReason}` : ""}`,
-            en: `The project owner dismissed your mentor suggestion for ${mentorName} in ${live.title}.${trimmedReason ? ` Note: ${trimmedReason}` : ""}`,
-          },
+          text: trimmedReason
+            ? notificationText("mentorship.suggestion_dismissed_with_note", { mentor: mentorName, project: live.title, note: trimmedReason })
+            : notificationText("mentorship.suggestion_dismissed_detail", { mentor: mentorName, project: live.title }),
         });
       }
       return { id: row.id, notify: row.suggestedBy !== a.id };
@@ -1982,10 +1979,7 @@ export const projectMentorshipService = {
                 projectTitle: live.title,
                 actorId: a.id,
                 recipients: [s.suggestedBy],
-                customMessage: {
-                  vi: `Chủ dự án đã gửi lời mời chính thức đến ${mentor.fullName} cho dự án ${live.title}.`,
-                  en: `The project owner sent an official mentorship invitation to ${mentor.fullName} for ${live.title}.`,
-                },
+                text: notificationText("mentorship.suggestion_invited_detail", { mentor: mentor.fullName, project: live.title }),
               });
             }
           }

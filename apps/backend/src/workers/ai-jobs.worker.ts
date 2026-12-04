@@ -17,6 +17,7 @@ import { QUALITY_EVALUATION_JOB, qualityJobs, type QualityEvaluationPayload } fr
 import { CONTRIBUTION_EVALUATION_JOB, contributionEvaluationService, enqueueEvaluation } from "../modules/projects/contribution-evaluation.service.js";
 import { MANUSCRIPT_WRITING_JOB, manuscriptWritingService, enqueueWritingReport } from "../modules/workspaces/manuscript-writing.service.js";
 
+import { AGENT_MEMORY_JOB, processMemoryExtraction } from "../modules/agent/agent.memory.js";
 import { SCREENING_AI_JOB, screeningAiService, enqueueScreeningAi } from "../modules/projects/screening-ai.service.js";
 
 enforcePostgresOnlyRuntime();
@@ -139,7 +140,7 @@ async function main() {
   }
   const worker = new Worker(
     QUEUE_NAMES.aiJobs,
-    async (job) => job.name === MENTOR_TOPICS_JOB ? mentorshipTopicSuggestions.process(job.data) : job.name === SCREENING_AI_JOB ? screeningAiService.process(job.data.id as string) : job.name === MANUSCRIPT_WRITING_JOB ? manuscriptWritingService.process(job.data.runId as string) : job.name === CONTRIBUTION_EVALUATION_JOB ? contributionEvaluationService.process(job.data.runId as string) : job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
+    async (job) => job.name === AGENT_MEMORY_JOB ? processMemoryExtraction(job.data as { userId: string; conversationId: string }) : job.name === MENTOR_TOPICS_JOB ? mentorshipTopicSuggestions.process(job.data) : job.name === SCREENING_AI_JOB ? screeningAiService.process(job.data.id as string) : job.name === MANUSCRIPT_WRITING_JOB ? manuscriptWritingService.process(job.data.runId as string) : job.name === CONTRIBUTION_EVALUATION_JOB ? contributionEvaluationService.process(job.data.runId as string) : job.name === PDF_IMPORT_JOB ? manuscriptPdfImport.process(job.id!) : job.name === MANUSCRIPT_AI_JOB ? manuscriptAiService.process(job.data.runId as string) : job.name === AI_PRE_REVIEW_JOB
       ? submissionService.processAiPreReview(job.data as AiPreReviewJob)
       : job.name === QUALITY_EVALUATION_JOB
       ? qualityJobs.process(job.data as QualityEvaluationPayload)

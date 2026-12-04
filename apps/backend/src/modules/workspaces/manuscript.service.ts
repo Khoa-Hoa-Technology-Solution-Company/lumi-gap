@@ -17,6 +17,7 @@ import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/pro
 import { assertReviewerInTransaction } from "../reviews/peer-review-access.js";
 import { readableReviewAssignments } from "../reviews/mentor-review-access.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { notificationText } from "../notifications/notification-messages.js";
 import { hashBytes, sourceState, sourceDocument, sourceText, validateDocument, manuscriptPath, manuscriptTemplate, citationKey, bibtexEntry, MAX_CRDT_BYTES } from "./manuscript-source.js";
 import type { ManuscriptEngine, CreateManuscriptSnapshot, ManuscriptSyncQuery, ManuscriptSyncLocation } from "@trend/shared-types";
 import { env } from "../../config/env.js";
@@ -788,7 +789,7 @@ export const manuscriptService = {
       await workspaceEvent(context, context.role ? "MANUSCRIPT_COMMENTED" : "MANUSCRIPT_FEEDBACK_PROVIDED", "MANUSCRIPT", id, { snapshotId: input.snapshotId ?? null }, `manuscript:comment:${row.id}`);
       if (input.mentorRelationshipId) {
         const relation = await context.tx.mentorRelationship.findUniqueOrThrow({ where: { id: input.mentorRelationshipId } });
-        await notificationService.create({ userId: relation.mentorUserId, type: "MANUSCRIPT_FEEDBACK_REQUEST", title: "Manuscript feedback requested", message: "A research team shared an immutable manuscript version for your feedback.", targetKind: "project", targetId: projectId, eventKey: `manuscript:feedback:${row.id}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId: id, snapshotId: input.snapshotId! } }, context.tx);
+        await notificationService.create({ userId: relation.mentorUserId, type: "MANUSCRIPT_FEEDBACK_REQUEST", ...notificationText("manuscript.feedback_requested"), targetKind: "project", targetId: projectId, eventKey: `manuscript:feedback:${row.id}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId: id, snapshotId: input.snapshotId! } }, context.tx);
       }
       return { id: row.id };
     };

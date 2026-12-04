@@ -228,8 +228,10 @@ export function TrendsPage() {
   }, [data, datasetMode, resolvedMetricMode, displayedTopicsYearlyData, yearFrom, yearTo]);
 
   const peakYear = useMemo(() => {
-    return [...timelineChartData].sort((a, b) => b.value - a.value)[0] ?? null;
-  }, [timelineChartData]);
+    // The running year is still being indexed: it is never the peak, as in the takeaway ("among complete years").
+    const complete = timelineChartData.filter((point) => data?.lastCompleteYear === undefined || Number(point.year) <= data.lastCompleteYear);
+    return [...complete].sort((a, b) => b.value - a.value)[0] ?? null;
+  }, [timelineChartData, data?.lastCompleteYear]);
 
   // Transform data for top topics bar chart
   const barChartData = useMemo<TrendBarChartDatum[]>(() => {
@@ -440,8 +442,10 @@ export function TrendsPage() {
       tested: formatNumber(tested),
       falling: formatNumber(summary.falling),
     });
-    return summary.fastest
-      ? `${counts} ${t("{{topic}} grows fastest, adding {{slope}} percentage points a year.", { topic: summary.fastest.topic, slope: formatSigned(summary.fastest.slope, 2) })}`
+    // The server picks the fastest riser among all tested topics; the page holds only the first few (older cached answers lack the field).
+    const fastest = data.fastestRising !== undefined ? (data.fastestRising ? { topic: data.fastestRising.topic, slope: data.fastestRising.senSlope } : null) : summary.fastest;
+    return fastest
+      ? `${counts} ${t("{{topic}} grows fastest, adding {{slope}} percentage points a year.", { topic: fastest.topic, slope: formatSigned(fastest.slope, 2) })}`
       : counts;
   }, [data, topicRows, t]);
 

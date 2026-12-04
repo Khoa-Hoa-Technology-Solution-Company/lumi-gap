@@ -22,7 +22,8 @@ import { deliverReviewEmail } from "../modules/reviews/review-mail.service.js";
 import { trendFollowService } from "../modules/trends/trend-follow.service.js";
 import { trendService } from "../modules/trends/trend.service.js";
 import { env } from "../config/env.js";
-import { deliverPush } from "../modules/notifications/push-delivery.js";
+import { deliverLocalizedPush } from "../modules/notifications/push-delivery.js";
+import { renderNotification } from "../modules/notifications/notification-messages.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -77,19 +78,21 @@ async function sendPush(notificationId: string): Promise<void> {
     return;
   }
 
-  const outcome = await deliverPush(tokens, {
-    title: notification.title,
-    body: notification.message,
-    // FCM data values must be strings; absent values are left out.
-    data: Object.fromEntries(
-      Object.entries({
-        notificationId: publicDatabaseId(notification),
-        type: notification.type,
-        paperId: notification.paperId ?? undefined,
-        targetKind: notification.targetKind ?? (notification.paperId ? "paper" : undefined),
-        targetId: notification.targetLegacyMongoId ?? notification.targetUuid ?? notification.paperId ?? undefined,
-      }).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0),
-    ),
+  const data = Object.fromEntries(
+    Object.entries({
+      notificationId: publicDatabaseId(notification),
+      type: notification.type,
+      paperId: notification.paperId ?? undefined,
+      targetKind: notification.targetKind ?? (notification.paperId ? "paper" : undefined),
+      targetId: notification.targetLegacyMongoId ?? notification.targetUuid ?? notification.paperId ?? undefined,
+    }).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0),
+  );
+  // Each device gets the text in its app language.
+  const outcome = await deliverLocalizedPush(tokens, (locale) => {
+    const text = renderNotification(notification, locale);
+    return { title: text.title, body: text.message,
+      // FCM data values must be strings; absent values are left out.
+      data };
   });
 
   if (outcome.disable.length > 0) {

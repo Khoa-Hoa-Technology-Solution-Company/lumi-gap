@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_mobile/features/auth/data/auth_models.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -12,7 +13,24 @@ class SecureTokenStore {
   static int _sessionVersion = 0;
   static Future<void> _pending = Future<void>.value();
 
+  // Every API request reads the tokens, and a Keystore read costs tens of
+  // milliseconds on Android. After the first read the tokens are kept in
+  // memory; this store is the only writer of the key, and every write and
+  // delete updates the copy inside the same serialized step, so the copy never
+  // differs from storage. A failed write leaves the copy unknown, so the next
+  // read goes back to storage.
+  static bool _loaded = false;
+  static AuthTokens? _memory;
+
   int get sessionVersion => _sessionVersion;
+
+  /// Forgets the in-memory copy, so the next read goes to storage. For tests
+  /// that reset the mocked storage between cases.
+  @visibleForTesting
+  static void clearMemoryCache() {
+    _loaded = false;
+    _memory = null;
+  }
 
   // All instances use the same storage key. Serialize operations so a delayed
   // refresh write cannot finish after a newer sign-in or logout write.
@@ -22,22 +40,24 @@ class SecureTokenStore {
     return result;
   }
 
+  Future<void> _write(AuthTokens tokens) async {
+    clearMemoryCache();
+    await _storage.write(key: _keyTokens, value: jsonEncode(tokens.toJson()));
+    _memory = tokens;
+    _loaded = true;
+  }
+
   Future<void> save(AuthTokens tokens) {
     final version = ++_sessionVersion;
     return _serialize(() async {
-      if (version == _sessionVersion) {
-        await _storage.write(
-          key: _keyTokens,
-          value: jsonEncode(tokens.toJson()),
-        );
-      }
+      if (version == _sessionVersion) await _write(tokens);
     });
   }
 
   Future<bool> saveForSession(AuthTokens tokens, int version) {
     return _serialize(() async {
       if (version != _sessionVersion) return false;
-      await _storage.write(key: _keyTokens, value: jsonEncode(tokens.toJson()));
+      await _write(tokens);
       return version == _sessionVersion;
     });
   }
@@ -45,19 +65,30 @@ class SecureTokenStore {
   Future<AuthTokens?> read() => _serialize(_read);
 
   Future<AuthTokens?> _read() async {
+    if (_loaded) return _memory;
     final jsonString = await _storage.read(key: _keyTokens);
-    if (jsonString == null) return null;
-    try {
-      final map = jsonDecode(jsonString) as Map<String, dynamic>;
-      return AuthTokens.fromJson(map);
-    } on Object catch (_) {
-      return null;
+    AuthTokens? tokens;
+    if (jsonString != null) {
+      try {
+        tokens = AuthTokens.fromJson(
+          jsonDecode(jsonString) as Map<String, dynamic>,
+        );
+      } on Object catch (_) {
+        tokens = null;
+      }
     }
+    _memory = tokens;
+    _loaded = true;
+    return tokens;
   }
 
   Future<void> delete() {
     ++_sessionVersion;
-    return _serialize(() => _storage.delete(key: _keyTokens));
+    return _serialize(() async {
+      clearMemoryCache();
+      await _storage.delete(key: _keyTokens);
+      _loaded = true;
+    });
   }
 
   Future<void> deleteForSession(int version) {

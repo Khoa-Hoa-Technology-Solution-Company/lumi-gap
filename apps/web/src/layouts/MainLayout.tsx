@@ -39,6 +39,7 @@ import { AppNav, AppSidebarHeader, MobileNavDrawer, SidebarAccountCard, TopbarBr
 import "./app-header.css";
 
 const NotificationMenu = lazy(() => import("@/features/notifications/components/notification-menu"));
+const AgentLauncher = lazy(() => import("@/features/agent/components/agent-launcher").then((m) => ({ default: m.AgentLauncher })));
 
 function PageLoadingFallback() {
   return <RouteAwarePageSkeleton />;
@@ -228,6 +229,7 @@ export function MainLayout() {
           </div>
         </footer> : null}
       </div>
+      {isAuthed && currentUserData?.user ? <Suspense fallback={null}><AgentLauncher /></Suspense> : null}
     </div>
   );
 }

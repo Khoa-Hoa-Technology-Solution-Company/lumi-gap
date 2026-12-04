@@ -13,16 +13,19 @@ vi.mock("@/features/home/hooks/use-home-overview", () => ({ useHomeOverview: () 
 vi.mock("@/features/home/hooks/use-home-featured-papers", () => ({
   useHomeFeaturedPapers: () => ({ ...mocks.query, data: mocks.query.data ? { papers: mocks.query.data.recentPapers } : undefined }),
 }));
+vi.mock("@/features/agent/components/home-agent-chat", () => ({ HomeAgentChat: () => <div data-testid="home-agent-chat" /> }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, unknown>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 
 let root: Root | undefined;
 let container: HTMLDivElement;
 function Location() { const location = useLocation(); return <output data-location>{location.pathname}{location.search}</output>; }
-async function render() {
+async function render(searchMode = true) {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root!.render(<MemoryRouter initialEntries={["/home"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ResearchEntry /><Location /></MemoryRouter>));
+  // The agent chat is the default entry; the search composer is one tab away.
+  if (searchMode) await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((tab) => tab.textContent === "Search papers")!.click());
 }
 async function fillQuery(value: string) {
   const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -50,6 +53,14 @@ beforeEach(() => { mocks.query.data = overview; mocks.query.isLoading = false; m
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; container?.remove(); vi.clearAllMocks(); });
 
 describe("Focused research home", () => {
+  it("opens on the LumiGap Agent chat box and switches to paper search", async () => {
+    await render(false);
+    expect(container.querySelector('[data-testid="home-agent-chat"]')).not.toBeNull();
+    expect(container.querySelector('input[type="search"]')).toBeNull();
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((tab) => tab.textContent === "Search papers")!.click());
+    expect(container.querySelector('[data-testid="home-agent-chat"]')).toBeNull();
+    expect(container.querySelector('input[type="search"]')).not.toBeNull();
+  });
   it("submits a trimmed question with encoded reserved characters and preserves research routes", async () => {
     await render();
     await fillQuery(" LLM evaluation & evidence? ");
