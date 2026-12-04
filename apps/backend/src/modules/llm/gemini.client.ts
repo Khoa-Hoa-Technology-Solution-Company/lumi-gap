@@ -4,7 +4,7 @@ import { logger } from "../../infrastructure/logger.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { aiModel, personalAiRuntime, resolveAiConnection } from "../user-ai/user-ai.runtime.js";
 import { refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
-import { personalGenerate, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
+import { personalGenerate, personalGenerateImage, personalOpenAiTools } from "../user-ai/personal-ai.client.js";
 import { apiKeyPoolSpreads, msUntilApiKeyReady, withApiKey, type ApiKeyPurpose, type EmbeddingKeyPurpose } from "../api-keys/api-key-pool.js";
 import { classifyGeminiKeyError, geminiRateLimitMs } from "../api-keys/api-key-errors.js";
 
@@ -255,12 +255,21 @@ export async function generateJSON<T = unknown>(
 export interface GeneratedImage { mimeType: string; data: Buffer }
 
 /**
- * Generates one image with a Gemini image model (GEMINI_IMAGE_MODEL) through the platform key pool. Personal and
- * OpenAI-compatible connections are not used: image output is a Gemini-only feature. Callers must treat a failure as
- * optional (the content can be published without an illustration).
+ * Generates one image. Inside a connection (personal, agent or platform) the image goes to that connection: an
+ * OpenAI-compatible gateway uses /images/generations with AI_IMAGE_MODEL, a Gemini connection uses GEMINI_IMAGE_MODEL.
+ * Without one, the Gemini key pool and GEMINI_IMAGE_MODEL are used. Callers must treat a failure as optional (the
+ * content can be published without an illustration).
  */
 export async function generateImage(prompt: string, opts: { model?: string; timeoutMs?: number } = {}): Promise<GeneratedImage> {
-  const model = opts.model ?? env.GEMINI_IMAGE_MODEL;
+  const connection = resolveAiConnection(opts.model ?? "");
+  if (connection) {
+    const model = opts.model || (connection.provider === "gemini" ? env.GEMINI_IMAGE_MODEL : env.AI_IMAGE_MODEL);
+    const t0 = Date.now();
+    const image = await personalGenerateImage(connection, prompt, model);
+    logger.debug({ model, provider: connection.provider, ms: Date.now() - t0, bytes: image.data.length }, "ai.image");
+    return image;
+  }
+  const model = opts.model || env.GEMINI_IMAGE_MODEL;
   const t0 = Date.now();
   const result = await withGenerationRetry(model, () => client.models.generateContent({
     model,

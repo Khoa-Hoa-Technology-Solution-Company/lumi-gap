@@ -72,6 +72,6 @@ export function scheduleToInput(schedule: CommunityPostSchedule): CommunityPostS
   return {
     name: schedule.name, categoryId: schedule.categoryId, researchCommunityId: schedule.researchCommunityId, times: schedule.times,
     daysOfWeek: schedule.daysOfWeek, timezone: schedule.timezone, topics: schedule.topics, useLumigap: schedule.useLumigap,
-    rssFeeds: schedule.rssFeeds, generateImage: schedule.generateImage, language: schedule.language, instructions: schedule.instructions, enabled: schedule.enabled,
+    rssFeeds: schedule.rssFeeds, generateImage: schedule.generateImage, imageModel: schedule.imageModel, language: schedule.language, instructions: schedule.instructions, enabled: schedule.enabled,
   };
 }

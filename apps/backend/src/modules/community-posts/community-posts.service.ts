@@ -15,6 +15,8 @@ import { uploadCloudinaryBuffer } from "../../infrastructure/cloudinary-storage.
 import { auditService } from "../audit/audit.service.js";
 import { forumService } from "../forum/forum.service.js";
 import { generateImage } from "../llm/gemini.client.js";
+import { withAgentAi } from "../agent/agent-ai.runtime.js";
+import { refreshPlatformAi } from "../user-ai/platform-ai.runtime.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
 import { redactSensitive } from "../agent/agent.memory.js";
 import { nextRunAfter } from "./schedule.js";
@@ -91,6 +93,7 @@ async function presentSchedules(rows: ScheduleRow[]): Promise<CommunityPostSched
     useLumigap: row.useLumigap,
     rssFeeds: row.rssFeeds,
     generateImage: row.generateImage,
+    imageModel: row.imageModel,
     language: row.language === "en" ? "en" : "vi",
     instructions: row.instructions,
     enabled: row.enabled,
@@ -126,6 +129,7 @@ function scheduleData(input: CommunityPostScheduleInput) {
     useLumigap: input.useLumigap,
     rssFeeds: [...new Set(input.rssFeeds.map((feed) => feed.trim()).filter(Boolean))],
     generateImage: input.generateImage,
+    imageModel: input.imageModel?.trim() || null,
     language: input.language,
     instructions: input.instructions?.trim() || null,
     enabled: input.enabled,
@@ -374,8 +378,16 @@ export const communityPostsService = {
     return queued;
   },
 
-  /** Writes and publishes one post. Never throws for content problems: the outcome is recorded on the run. */
+  /**
+   * Writes and publishes one post on the admin's agent AI connection (the same API as the LumiGap agent), else on the
+   * platform AI. Never throws for content problems: the outcome is recorded on the run.
+   */
   async execute(runId: string): Promise<void> {
+    await refreshPlatformAi();
+    return withAgentAi(() => communityPostsService.executeRun(runId));
+  },
+
+  async executeRun(runId: string): Promise<void> {
     const prisma = getPrisma();
     const { count } = await prisma.communityPostRun.updateMany({ where: { id: runId, status: "QUEUED" }, data: { status: "RUNNING", startedAt: new Date() } });
     if (!count) return;
@@ -418,7 +430,7 @@ export const communityPostsService = {
       let image: { id: string; url: string } | null = null;
       if (schedule.generateImage && draft.imagePrompt) {
         try {
-          image = await storeImage(await generateImage(draft.imagePrompt));
+          image = await storeImage(await generateImage(draft.imagePrompt, { model: schedule.imageModel ?? undefined }));
         } catch (error) {
           const reason = redactSensitive(error instanceof Error ? error.message : String(error)).slice(0, 200);
           logger.warn({ runId, reason }, "community post image failed");

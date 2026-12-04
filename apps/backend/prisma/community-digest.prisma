@@ -23,6 +23,7 @@ model CommunityPostSchedule {
   useLumigap          Boolean   @default(true) @map("use_lumigap")
   rssFeeds            String[]  @map("rss_feeds")
   generateImage       Boolean   @default(true) @map("generate_image")
+  imageModel          String?   @map("image_model")
   /** vi | en */
   language            String    @default("vi") @db.VarChar(8)
   /** Extra editorial guidance for the writer (tone, focus). */

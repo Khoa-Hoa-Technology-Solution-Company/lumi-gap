@@ -62,6 +62,12 @@ export const communityPostsVi = {
   "theo lịch": "theo lịch",
   "Time zone": "Múi giờ",
   "Xóa lịch đăng bài?": "Xóa lịch đăng bài?",
+  "Cần chạy worker community-summary. Bài viết và ảnh dùng kết nối AI của Agent (nếu chưa có thì dùng AI nền tảng). Khung giờ trễ quá 30 phút (worker tắt) sẽ được bỏ qua.": "Cần chạy worker community-summary. Bài viết và ảnh dùng kết nối AI của Agent (nếu chưa có thì dùng AI nền tảng). Khung giờ trễ quá 30 phút (worker tắt) sẽ được bỏ qua.",
+  "Requires the community-summary worker. Posts and images use the agent's AI connection (else the platform AI). Slots more than 30 minutes late (worker down) are skipped.": "Cần chạy worker community-summary. Bài viết và ảnh dùng kết nối AI của Agent (nếu chưa có thì dùng AI nền tảng). Khung giờ trễ quá 30 phút (worker tắt) sẽ được bỏ qua.",
+  "Để trống sẽ dùng AI_IMAGE_MODEL (kết nối OpenAI-compatible) hoặc GEMINI_IMAGE_MODEL (kết nối Gemini).": "Để trống sẽ dùng AI_IMAGE_MODEL (kết nối OpenAI-compatible) hoặc GEMINI_IMAGE_MODEL (kết nối Gemini).",
+  "Empty uses AI_IMAGE_MODEL (OpenAI-compatible connection) or GEMINI_IMAGE_MODEL (Gemini connection).": "Để trống sẽ dùng AI_IMAGE_MODEL (kết nối OpenAI-compatible) hoặc GEMINI_IMAGE_MODEL (kết nối Gemini).",
+  "Image model (optional)": "Model ảnh (tùy chọn)",
+  "Model ảnh (tùy chọn)": "Model ảnh (tùy chọn)",
 } as const;
 
 export const communityPostsEn: Record<keyof typeof communityPostsVi, string> = Object.fromEntries(

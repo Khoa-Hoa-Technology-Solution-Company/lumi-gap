@@ -75,7 +75,7 @@ export class AiProviderHttpError extends AppError {
 /** How long a provider has to accept the TCP connection, separate from the time it may take to answer. */
 export const PROVIDER_CONNECT_TIMEOUT_MS = 10_000;
 
-export async function providerJson(urlValue: string, apiKey: string, provider: string, body?: unknown, timeoutMs: number = body ? env.AI_PROVIDER_TIMEOUT_MS : 20000): Promise<any> {
+export async function providerJson(urlValue: string, apiKey: string, provider: string, body?: unknown, timeoutMs: number = body ? env.AI_PROVIDER_TIMEOUT_MS : 20000, maxBytes = 4 * 1024 * 1024): Promise<any> {
   const originalUrl = new URL(urlValue);
   const url = resolveAiEndpointUrl(urlValue);
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
@@ -108,7 +108,7 @@ export async function providerJson(urlValue: string, apiKey: string, provider: s
       let bytes = 0;
       res.on("data", (chunk: Buffer) => {
         bytes += chunk.length;
-        if (bytes > 4 * 1024 * 1024) req.destroy(new Error("response too large"));
+        if (bytes > maxBytes) req.destroy(new Error("response too large"));
         else chunks.push(chunk);
       });
       res.on("error", () => reject(AppError.serviceUnavailable("AI provider response was interrupted")));

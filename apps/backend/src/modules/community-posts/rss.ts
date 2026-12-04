@@ -1,61 +1,25 @@
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
-import { request } from "node:https";
-import { isPublicAiAddress } from "../user-ai/provider-http.js";
+import { assertPublicHttpsUrl, fetchPublicBytes } from "../../infrastructure/public-fetch.js";
 
 export interface FeedItem { title: string; link: string; summary: string; publishedAt: Date | null; source: string }
 
-const MAX_BYTES = 2 * 1024 * 1024;
-const TIMEOUT_MS = 12_000;
-const MAX_REDIRECTS = 2;
-
 /** Rejects anything but a public HTTPS URL without credentials. */
 export function assertFeedUrl(value: string): URL {
-  const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password) throw new Error("Feeds must be public HTTPS URLs");
-  return url;
+  try {
+    return assertPublicHttpsUrl(value);
+  } catch {
+    throw new Error("Feeds must be public HTTPS URLs");
+  }
 }
 
-/**
- * GET a public HTTPS URL. DNS is resolved once, every address must be public, and the connection is pinned to the
- * checked address so a second lookup cannot point it at the private network (same guard as AI provider calls).
- */
-async function fetchPublicText(value: string, redirects = 0): Promise<string> {
-  const url = assertFeedUrl(value);
-  const hostname = url.hostname.replace(/^\[|\]$/g, "");
-  const addresses = isIP(hostname) ? [{ address: hostname, family: isIP(hostname) }] : await lookup(hostname, { all: true });
-  if (!addresses.length || addresses.some((item) => !isPublicAiAddress(item.address))) throw new Error("Feed host is not on the public internet");
-  const pinned = addresses[0]!;
-  return await new Promise<string>((resolve, reject) => {
-    const req = request(url, {
-      method: "GET",
-      headers: { accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9", "user-agent": "LumiGap-CommunityDigest/1.0" },
-      lookup: (_host, options, callback) => {
-        if (typeof options === "object" && options.all) callback(null, [pinned] as never);
-        else callback(null, pinned.address, pinned.family);
-      },
-    }, (res) => {
-      const status = res.statusCode ?? 0;
-      if (status >= 300 && status < 400 && res.headers.location && redirects < MAX_REDIRECTS) {
-        res.resume();
-        fetchPublicText(new URL(res.headers.location, url).toString(), redirects + 1).then(resolve, reject);
-        return;
-      }
-      if (status < 200 || status >= 300) { res.resume(); reject(new Error(`Feed answered HTTP ${status}`)); return; }
-      const chunks: Buffer[] = [];
-      let bytes = 0;
-      res.on("data", (chunk: Buffer) => {
-        bytes += chunk.length;
-        if (bytes > MAX_BYTES) req.destroy(new Error("Feed is too large"));
-        else chunks.push(chunk);
-      });
-      res.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-      res.on("error", reject);
-    });
-    req.setTimeout(TIMEOUT_MS, () => req.destroy(new Error("Feed timed out")));
-    req.on("error", reject);
-    req.end();
+async function fetchPublicText(value: string): Promise<string> {
+  assertFeedUrl(value);
+  const { data } = await fetchPublicBytes(value, {
+    accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9",
+    maxBytes: 2 * 1024 * 1024,
+    timeoutMs: 12_000,
+    maxRedirects: 2,
   });
+  return data.toString("utf8");
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };

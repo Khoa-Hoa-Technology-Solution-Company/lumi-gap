@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   createPost: vi.fn(),
   generateJson: vi.fn(),
   generateImage: vi.fn(),
+  insideAgent: { value: false },
 }));
 
 vi.mock("../../../infrastructure/database/prisma.js", () => ({
@@ -31,6 +32,13 @@ vi.mock("../../../infrastructure/cloudinary-storage.service.js", () => ({ upload
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: vi.fn() } }));
 vi.mock("../../forum/forum.service.js", () => ({ forumService: { createPost: mocks.createPost } }));
 vi.mock("../../llm/gemini.client.js", () => ({ generateImage: mocks.generateImage }));
+vi.mock("../../user-ai/platform-ai.runtime.js", () => ({ refreshPlatformAi: vi.fn(async () => null) }));
+vi.mock("../../agent/agent-ai.runtime.js", () => ({
+  withAgentAi: async <T>(operation: () => Promise<T>) => {
+    mocks.insideAgent.value = true;
+    try { return await operation(); } finally { mocks.insideAgent.value = false; }
+  },
+}));
 vi.mock("../../llm/llm.run.js", () => ({
   cachedGenerateJSON: (args: { validate: (value: unknown) => unknown }) => mocks.generateJson(args).then(args.validate),
 }));
@@ -147,7 +155,7 @@ describe("tick and execution", () => {
 
   const schedule = {
     id: "s1", authorId: "admin-1", categoryId: "cat-1", researchCommunityId: null, topics: ["rag"], useLumigap: true, rssFeeds: [],
-    generateImage: true, language: "vi", instructions: null,
+    generateImage: true, imageModel: "gpt-image-1", language: "vi", instructions: null,
   };
   function primeRun() {
     mocks.run.updateMany.mockResolvedValue({ count: 1 });
@@ -165,10 +173,16 @@ describe("tick and execution", () => {
       { id: "p2", title: "Second paper", abstract_text: "B", publication_year: 2026, citation_count: 2 },
     ]);
     mocks.generateJson.mockResolvedValue({ title: "RAG this week", body: "x".repeat(120), imagePrompt: "abstract network", tags: ["RAG"] });
-    mocks.generateImage.mockResolvedValue({ mimeType: "image/png", data: Buffer.from("png") });
+    const seenInsideAgent: boolean[] = [];
+    mocks.generateJson.mockImplementation(async (args) => { seenInsideAgent.push(mocks.insideAgent.value); return { title: "RAG this week", body: "x".repeat(120), imagePrompt: "abstract network", tags: ["RAG"] }; });
+    mocks.generateImage.mockImplementation(async () => { seenInsideAgent.push(mocks.insideAgent.value); return { mimeType: "image/png", data: Buffer.from("png") }; });
     mocks.createPost.mockResolvedValue({ id: "post-1" });
 
     await communityPostsService.execute("run-1");
+
+    // Writing and the illustration both run on the agent's AI connection, with the schedule's image model.
+    expect(seenInsideAgent).toEqual([true, true]);
+    expect(mocks.generateImage).toHaveBeenCalledWith("abstract network", { model: "gpt-image-1" });
 
     const [input, author] = mocks.createPost.mock.calls[0]!;
     expect(author).toBe("admin-1");

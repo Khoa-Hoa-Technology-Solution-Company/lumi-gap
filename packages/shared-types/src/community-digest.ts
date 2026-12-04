@@ -39,6 +39,8 @@ export interface CommunityPostSchedule {
   useLumigap: boolean;
   rssFeeds: string[];
   generateImage: boolean;
+  /** Image model for this schedule; null uses the server default for the AI connection. */
+  imageModel: string | null;
   language: CommunityPostLanguage;
   instructions: string | null;
   enabled: boolean;
@@ -59,6 +61,7 @@ export interface CommunityPostScheduleInput {
   useLumigap: boolean;
   rssFeeds: string[];
   generateImage: boolean;
+  imageModel?: string | null;
   language: CommunityPostLanguage;
   instructions?: string | null;
   enabled: boolean;

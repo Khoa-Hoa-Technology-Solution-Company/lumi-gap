@@ -21,6 +21,7 @@ export const ScheduleInputSchema = z.object({
   useLumigap: z.boolean(),
   rssFeeds: z.array(feedUrl).max(10),
   generateImage: z.boolean(),
+  imageModel: z.string().trim().max(120).regex(/^[A-Za-z0-9._:/-]*$/, "Use a model id such as gpt-image-1").nullable().optional(),
   language: z.enum(["vi", "en"]),
   instructions: z.string().trim().max(1000).nullable().optional(),
   enabled: z.boolean(),
