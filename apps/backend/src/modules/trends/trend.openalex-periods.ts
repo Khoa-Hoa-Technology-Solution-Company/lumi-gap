@@ -12,9 +12,10 @@ export const DEFAULT_PERIODS = { month: 12, quarter: 8 } as const;
 /**
  * GET /trends/periods from OpenAlex: the yearly method (share of the IT scope,
  * Mann–Kendall, BH) on months or quarters, so a short or recent window still
- * has enough points. Shares, not raw counts, are tested on purpose: works
- * dated only by year carry 1 January, and the last months are still being
- * indexed, which inflates or deflates topic and scope alike.
+ * has enough points. Shares, not raw counts, are tested on purpose: the last
+ * months are still being indexed, which deflates topic and scope alike. Works
+ * dated only by year carry 1 January and do not affect topics alike (arXiv-heavy
+ * topics have few of them), so they are left out of January and Q1 (countsByPeriod).
  *
  * Unlike the yearly overview, not every topic of the scope is tested: period
  * counts cannot be cached across windows, so the candidates are the largest
@@ -25,7 +26,8 @@ export const DEFAULT_PERIODS = { month: 12, quarter: 8 } as const;
  * Cost of an uncached default request (12 months, no taxonomy filter): about
  * 150 OpenAlex requests (4 window pages, one topic page per subfield of the
  * scope, and per period 2 scope totals and one topic request per 10
- * candidates). Every response is cached for 7 days by the client.
+ * candidates; the period that starts on 1 January costs as much again). Every
+ * response is cached for 7 days by the client.
  */
 export async function getOpenAlexTrendPeriods(query: TrendPeriodsQuery): Promise<TrendPeriodsOverview> {
   const now = new Date();
