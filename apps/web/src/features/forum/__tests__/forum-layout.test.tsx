@@ -39,7 +39,12 @@ describe("Forum workspace layout", () => {
     expect(markup).toContain("overflow-y-auto");
     expect(markup).toContain("overscroll-y-contain");
     expect(markup).toContain('aria-label="Forum navigation"');
-    expect(markup).toContain('aria-label="Open forum navigation"');
+    // The mobile trigger is labelled text in the page flow, never a second icon-only menu floating over the page title.
+    const trigger = markup.match(/<div class="forum-navigation-mobile[^"]*">[\s\S]*?<\/button>/)?.[0] ?? "";
+    expect(trigger).toContain('aria-haspopup="dialog"');
+    expect(trigger).toContain("<span>Browse forum</span>");
+    expect(trigger.match(/^<div class="([^"]*)"/)?.[1].split(" ")).not.toContain("absolute");
+    expect(trigger).not.toContain("aria-label=");
     expect(markup).toContain("lg:hidden");
     expect(markup).toContain("bg-background lg:block");
   });

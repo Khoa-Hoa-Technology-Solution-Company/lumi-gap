@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Layers, Menu, SquarePen, Shield, Users } from "lucide-react";
+import { Layers, PanelLeftOpen, SquarePen, Shield, Users } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import type { ForumCategoryView } from "../api/forum.api";
@@ -219,9 +219,11 @@ export function ForumSidebar({
           {navigation}
         </div>
       </aside>
-      <div className="forum-navigation-mobile absolute left-6 top-6 z-10 sm:left-9 sm:top-8 lg:hidden">
-        <Button type="button" variant="ghost" size="icon" className="h-11 w-11" onClick={() => setOpen(true)} aria-label={t("Open forum navigation")} aria-expanded={open} aria-haspopup="dialog">
-          <Menu aria-hidden="true" className="h-[18px] w-[18px] text-muted-foreground" />
+      {/* In the page flow, with a text label: the app header already owns the icon-only menu button on small screens. */}
+      <div className="forum-navigation-mobile px-3 pt-2 sm:px-5 sm:pt-4 lg:hidden">
+        <Button type="button" variant="outline" size="sm" className="h-11 gap-2 px-3.5" onClick={() => setOpen(true)} aria-expanded={open} aria-haspopup="dialog">
+          <PanelLeftOpen aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+          <span>{t("Browse forum")}</span>
         </Button>
       </div>
       <Sheet open={open} onOpenChange={setOpen}>

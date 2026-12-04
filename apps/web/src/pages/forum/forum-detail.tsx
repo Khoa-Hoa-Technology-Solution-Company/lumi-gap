@@ -472,7 +472,7 @@ export function ForumDetailPage() {
       sidebar={<ForumSidebar communities={communities} communitiesLoading={communitiesLoading} communitiesError={communitiesError} onRetryCommunities={() => void retryCommunities()} isAuthed={isAuthed} />}
     >
         <ForumSurface className="forum-detail-surface forum-content-ready px-4 pb-8 pt-4">
-              <div className="mb-3 flex min-h-11 items-center pl-12 lg:hidden"><Link to="/forum" className="rounded text-sm font-semibold text-muted-foreground hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">{t("Research Forum")}</Link></div>
+              <div className="mb-3 flex min-h-11 items-center lg:hidden"><Link to="/forum" className="rounded text-sm font-semibold text-muted-foreground hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">{t("Research Forum")}</Link></div>
               <header id="thread-title" className="forum-detail-title scroll-mt-[calc(var(--app-header-offset)+1rem)] pb-4">
                 <h1 className="forum-thread-title max-w-full break-words">{post.title}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
