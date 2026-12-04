@@ -162,6 +162,8 @@ export const EnvSchema = z.object({
   GEMINI_MODEL_FAST: z.string().default("gemini-3.1-flash-lite"),
   GEMINI_MODEL_DEEP: z.string().default("gemini-3.1-flash-lite"),
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-2"),
+  /** Image model for the illustrations of scheduled community posts (Gemini image output through generateContent). */
+  GEMINI_IMAGE_MODEL: z.string().min(1).default("gemini-2.5-flash-image"),
   GEMINI_EMBEDDING_VERSION: z.string().min(1).default("1"),
   GEMINI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
 

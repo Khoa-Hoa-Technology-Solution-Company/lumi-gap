@@ -59,6 +59,7 @@ const AdminUsersPage = lazy(() => import("@/pages/admin/users").then((m) => ({ d
 const AdminAcademicVerificationsPage = lazy(() => import("@/pages/admin/academic-verifications").then((m) => ({ default: m.AdminAcademicVerificationsPage })));
 const AdminCorpusValidationPage = lazy(() => import("@/pages/admin/corpus-validation").then((m) => ({ default: m.AdminCorpusValidationPage })));
 const AdminCommunityPage = lazy(() => import("@/pages/admin/community").then((m) => ({ default: m.AdminCommunityPage })));
+const AdminCommunityPostsPage = lazy(() => import("@/pages/admin/community-posts").then((m) => ({ default: m.AdminCommunityPostsPage })));
 const AdminAiJobsPage = lazy(() => import("@/pages/admin/ai-jobs").then((m) => ({ default: m.AdminAiJobsPage })));
 const AdminAuditLogsPage = lazy(() => import("@/pages/admin/audit-logs").then((m) => ({ default: m.AdminAuditLogsPage })));
 const AdminTrustSafetyPage = lazy(() => import("@/pages/admin/trust-safety").then((m) => ({ default: m.AdminTrustSafetyPage })));
@@ -148,6 +149,7 @@ export function AppRoutes() {
             <Route path="pipeline" element={<AdminPipelinePage />} />
             <Route path="corpus-validation" element={<AdminCorpusValidationPage />} />
             <Route path="community" element={<AdminCommunityPage />} />
+            <Route path="community-posts" element={<AdminCommunityPostsPage />} />
             <Route path="ai-jobs" element={<AdminAiJobsPage />} />
             <Route path="evaluation" element={<AdminEvaluationPage />} />
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />

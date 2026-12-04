@@ -60,6 +60,7 @@ import { qualityEvaluationEn } from "./quality-evaluation";
 import { adminCatalogEn } from "./admin-catalog";
 import { adminApiKeysEn } from "./admin-api-keys";
 import { agentEn } from "./agent";
+import { communityPostsEn } from "./community-posts";
 import { personalizationStrings } from "./personalization";
 import { loadingUxEn } from "./loading-ux";
 import { settingsRedesignEn } from "./settings-redesign";
@@ -83,6 +84,7 @@ export const en = {
   ...adminCatalogEn,
   ...adminApiKeysEn,
   ...agentEn,
+  ...communityPostsEn,
   ...qualityEvaluationEn,
   ...researchTasksEn,
   ...livingPlanEn,

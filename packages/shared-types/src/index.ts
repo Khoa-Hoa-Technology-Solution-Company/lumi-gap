@@ -66,3 +66,4 @@ export * from "./manuscript-outline.js";
 
 export * from "./academic-safety.js";
 export * from "./agent.js";
+export * from "./community-digest.js";

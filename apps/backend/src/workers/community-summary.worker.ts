@@ -2,9 +2,10 @@ import { UnrecoverableError, Worker } from "bullmq";
 import { enforcePostgresOnlyRuntime } from "../infrastructure/database/postgres-only-runtime.js";
 import { connectPostgres, disconnectPostgres } from "../infrastructure/database/prisma.js";
 import { logger } from "../infrastructure/logger.js";
-import { makeConnection, QUEUE_NAMES } from "../infrastructure/queue.js";
+import { communityPostsQueue, makeConnection, QUEUE_NAMES } from "../infrastructure/queue.js";
 import { startWorkerHeartbeat } from "../infrastructure/worker-heartbeat.js";
 import { communitySummaryService } from "../modules/communities/community-summary.service.js";
+import { communityPostsService, RUN_JOB, TICK_JOB } from "../modules/community-posts/community-posts.service.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -32,6 +33,19 @@ async function main() {
     { connection: makeConnection(), concurrency: 2 },
   );
 
+  // Scheduled AI community posts share this process: a minute tick finds due schedules, each run writes one post.
+  const postsWorker = new Worker(
+    QUEUE_NAMES.communityPosts,
+    async (job) => {
+      if (job.name === TICK_JOB) return { queued: await communityPostsService.tick() };
+      if (job.name === RUN_JOB) return communityPostsService.execute((job.data as { runId: string }).runId);
+      return undefined;
+    },
+    { connection: makeConnection(), concurrency: 2 },
+  );
+  postsWorker.on("failed", (job, error) => logger.error({ jobId: job?.id, error }, "community posts job failed"));
+  await communityPostsQueue.upsertJobScheduler("community-posts-tick", { every: 60_000 }, { name: TICK_JOB, opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 50 } } });
+
   worker.on("completed", (job) => logger.info({ jobId: job.id }, "community summary completed"));
   worker.on("failed", (job, error) => logger.error({ jobId: job?.id, error }, "community summary failed"));
   logger.info("Community summary worker listening on community-summary queue");
@@ -40,6 +54,7 @@ async function main() {
     logger.info({ signal }, "Community summary worker shutting down");
     await stopHeartbeat();
     await worker.close();
+    await postsWorker.close();
     await disconnectPostgres();
     process.exit(0);
   };
