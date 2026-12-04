@@ -702,7 +702,8 @@ export const openapiSpec = {
           { name: "yearTo", in: "query", schema: { type: "integer" }, description: "Default: current year" },
           { name: "limit", in: "query", schema: { type: "integer", default: 10, maximum: 50 } },
           { name: "minPapers", in: "query", schema: { type: "integer", default: 3 }, description: "Hide topics with fewer total papers (noise filter)" },
-          { name: "sortBy", in: "query", schema: { type: "string", enum: ["trend", "total"], default: "trend" }, description: "trend = verdict order (rising, saturated, stable, past_peak, declining, insufficient)." },
+          { name: "sortBy", in: "query", schema: { type: "string", enum: ["trend", "total", "slope", "name"], default: "trend" }, description: "trend = verdict order (rising, saturated, stable, past_peak, declining, insufficient); total = papers; slope = Sen's slope, steepest rise first; name = A-Z." },
+          { name: "q", in: "query", schema: { type: "string", maxLength: 100 }, description: "Only topics whose name, field or subfield contains this text (case-insensitive). Verdict counts are not affected." },
           { name: "sizeBands", in: "query", schema: { type: "string" }, description: "Comma-separated size bands (small, medium, large): tertiles of total papers among the topics of the IT scope (crossTopic.bandCutoffs). Empty = all." },
         ],
         responses: {

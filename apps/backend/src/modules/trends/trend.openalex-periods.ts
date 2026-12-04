@@ -4,7 +4,7 @@ import { openAlexGroupBy } from "./trend.openalex-client.js";
 import { buildOpenAlexScope, datesClause, withScope } from "./trend.openalex-scope.js";
 import { buildShareTopics, scopeTotalsByPeriod, selectScopeCandidates, selectTopicCandidates, subYearPeriods, totalsByPeriod } from "./trend.openalex-topics.js";
 import { IT_SCOPE_VERSION, widerThanItScope } from "./trend.scope.js";
-import { compareByTotal, compareByTrend, countVerdicts, pageTopics } from "./trend.verdict.js";
+import { countVerdicts, pageTopics, topicComparator } from "./trend.verdict.js";
 
 /** Default length of a rolling window, in complete periods. */
 export const DEFAULT_PERIODS = { month: 12, quarter: 8 } as const;
@@ -50,7 +50,7 @@ export async function getOpenAlexTrendPeriods(query: TrendPeriodsQuery): Promise
     periodBreakdown: periods.map((period, index) => ({ period: period.key, count: row.counts[index] ?? 0 })),
     classification: row.classification,
   }));
-  topics.sort(query.sortBy === "total" ? compareByTotal : compareByTrend);
+  topics.sort(topicComparator(query.sortBy));
 
   return {
     dataSource: "openalex",

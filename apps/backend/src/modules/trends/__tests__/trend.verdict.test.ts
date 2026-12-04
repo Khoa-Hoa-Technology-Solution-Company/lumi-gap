@@ -17,7 +17,10 @@ import {
   compareByTotal,
   compareByTrend,
   countVerdicts,
+  fastestRising,
+  pageTopics,
   plateauStatistics,
+  topicComparator,
   shareTrendStatistics,
   type ShareTrendStatistics,
 } from "../trend.verdict.js";
@@ -319,5 +322,60 @@ describe("buildRecommendedComparisons", () => {
 
   it("recommends nothing with fewer than two rising topics", () => {
     expect(buildRecommendedComparisons([topic("r1", "rising", 5, 10), topic("s", "stable", 0, 10)])).toEqual([]);
+  });
+});
+
+function withSlope(name: string, verdict: TrendClassification["verdict"], senSlope: number | null, totalPapers: number, subfieldName?: string): TrendingTopic {
+  const base = topic(name, verdict, null, totalPapers);
+  return { ...base, ...(subfieldName ? { taxonomy: { fieldName: "Computer Science", subfieldName } } : {}), classification: { ...base.classification, senSlope } };
+}
+
+describe("fastestRising", () => {
+  it("picks the largest Sen slope among rising topics only, over the whole list", () => {
+    const topics = [
+      withSlope("rising small slope", "rising", 0.1, 100),
+      withSlope("declining", "declining", 0.9, 100),
+      withSlope("rising big slope", "rising", 0.26, 50),
+      withSlope("saturated", "saturated", 0.5, 100),
+    ];
+    expect(fastestRising(topics)).toEqual({ topic: "rising big slope", senSlope: 0.26 });
+  });
+
+  it("is null when no topic rises", () => {
+    expect(fastestRising([withSlope("stable", "stable", 0.3, 10)])).toBeNull();
+  });
+});
+
+describe("topicComparator", () => {
+  const topics = [withSlope("b", "rising", 0.1, 30), withSlope("a", "stable", null, 10), withSlope("c", "declining", -0.2, 20)];
+
+  it("sorts by slope with missing slopes last", () => {
+    expect([...topics].sort(topicComparator("slope")).map((row) => row.topic)).toEqual(["b", "c", "a"]);
+  });
+
+  it("sorts by total papers and by name", () => {
+    expect([...topics].sort(topicComparator("total")).map((row) => row.topic)).toEqual(["b", "c", "a"]);
+    expect([...topics].sort(topicComparator("name")).map((row) => row.topic)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("pageTopics with q", () => {
+  const topics = [
+    withSlope("Blockchain Technology Applications", "saturated", 0.05, 900, "Information Systems"),
+    withSlope("Topic Modeling", "rising", 0.13, 800, "Artificial Intelligence"),
+    withSlope("Blockchain in Education", "saturated", 0.01, 10, "Information Systems"),
+  ];
+
+  it("matches the name case-insensitively and counts every match", () => {
+    expect(pageTopics(topics, { q: "  blockCHAIN ", offset: 0, limit: 1 })).toEqual({ topics: [topics[0]], matchedTopicCount: 2 });
+  });
+
+  it("matches the subfield and combines with the verdict", () => {
+    expect(pageTopics(topics, { q: "artificial", offset: 0, limit: 10 }).topics.map((row) => row.topic)).toEqual(["Topic Modeling"]);
+    expect(pageTopics(topics, { q: "blockchain", verdict: "rising", offset: 0, limit: 10 }).matchedTopicCount).toBe(0);
+  });
+
+  it("an empty query keeps every topic", () => {
+    expect(pageTopics(topics, { q: "", offset: 0, limit: 10 }).matchedTopicCount).toBe(3);
   });
 });

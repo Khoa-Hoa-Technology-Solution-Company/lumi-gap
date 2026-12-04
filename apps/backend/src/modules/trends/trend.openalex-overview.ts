@@ -16,7 +16,7 @@ import { buildOpenAlexScope, withScope, yearsClause, type OpenAlexScope } from "
 import { analyseCrossTopics } from "./trend.cross-topic.js";
 import { buildScopeShareTopics, groupByMerged, runAll, yearPeriods } from "./trend.openalex-topics.js";
 import { IT_SCOPE_VERSION, isItScopeSubfield, itScopeWorkClauses, widerThanItScope } from "./trend.scope.js";
-import { FULL_WINDOW_YEARS, buildRecommendedComparisons, compareByTotal, countVerdicts, compareByTrend, pageTopics } from "./trend.verdict.js";
+import { FULL_WINDOW_YEARS, buildRecommendedComparisons, countVerdicts, fastestRising, pageTopics, topicComparator } from "./trend.verdict.js";
 
 /**
  * GET /trends computed from OpenAlex aggregate counts (no work records are
@@ -140,6 +140,7 @@ export async function getOpenAlexTrendsOverview(query: TrendsOverviewQuery): Pro
     },
     taxonomyCoverage: taxonomyCoverage(totalPapersInWindow, groups.domains),
     recommendedComparisons: buildRecommendedComparisons(topics),
+    fastestRising: fastestRising(topics),
     ...pageTopics(topics, query),
     risingKeywords,
     crossTopic: cross?.analysis ?? null,
@@ -184,7 +185,7 @@ function listTopics(
     .filter((row) => (!listed || listed.has(row.id)) && row.totalPapers >= query.minPapers)
     .map(({ id: _id, ...topic }) => (labelsOf ? { ...topic, crossTopic: labelsOf(topic) } : topic))
     .filter((topic) => !query.sizeBands?.length || (topic.crossTopic !== undefined && query.sizeBands.includes(topic.crossTopic.sizeBand)));
-  topics.sort(query.sortBy === "total" ? compareByTotal : compareByTrend);
+  topics.sort(topicComparator(query.sortBy));
   return topics;
 }
 

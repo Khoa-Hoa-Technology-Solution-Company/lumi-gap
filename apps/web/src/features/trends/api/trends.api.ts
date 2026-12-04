@@ -23,7 +23,10 @@ export interface TrendsOverviewParams {
   yearTo?: number;
   limit?: number;
   minPapers?: number;
-  sortBy?: "trend" | "total";
+  /** "slope" = Sen's slope, steepest rise first; "name" = A-Z. */
+  sortBy?: "trend" | "total" | "slope" | "name";
+  /** Only topics whose name, field or subfield contains this text (counts stay over all tested topics). */
+  q?: string;
   /** Only topics with this verdict in `topics` (counts stay over all tested topics). */
   verdict?: TrendVerdict;
   /** First topic of the page, for paging with `limit`. */

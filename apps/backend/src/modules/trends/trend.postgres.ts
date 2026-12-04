@@ -19,7 +19,7 @@ import {
 import { fillMissingYears, truncateToCompleteYears } from "./trend.formulas.js";
 import { keywordShifts, risingShifts, splitPeriods } from "./trend.keywords.js";
 import { benjaminiHochberg } from "./trend.statistics.js";
-import { buildRecommendedComparisons, classifyTrend, compareByTotal, compareByTrend, countVerdicts, pageTopics, shareTrendStatistics } from "./trend.verdict.js";
+import { buildRecommendedComparisons, classifyTrend, countVerdicts, fastestRising, pageTopics, topicComparator, shareTrendStatistics } from "./trend.verdict.js";
 import type { TrendPeriodsQuery, TrendsOverviewQuery } from "./dto/trends.schema.js";
 import type { TrendScopeFilters } from "./trend.openalex-scope.js";
 import { DEFAULT_PERIODS } from "./trend.openalex-periods.js";
@@ -154,6 +154,7 @@ export async function getPostgresTrendsOverview(query: TrendsOverviewQuery): Pro
     facets,
     taxonomyCoverage: coverage,
     recommendedComparisons: buildRecommendedComparisons(topics),
+    fastestRising: fastestRising(topics),
     ...pageTopics(topics, query),
     risingKeywords,
     computedAt: now.toISOString(),
@@ -240,7 +241,7 @@ export async function getPostgresTrendPeriods(query: TrendPeriodsQuery): Promise
     periodBreakdown: periods.map((period, p) => ({ period: period.key, count: row.group.counts[p] ?? 0 })),
     classification: classifyTrend({ ...row.stats, source: "local", qValue: qValues[i] ?? null }),
   }));
-  topics.sort(query.sortBy === "total" ? compareByTotal : compareByTrend);
+  topics.sort(topicComparator(query.sortBy));
 
   return {
     granularity: query.granularity,
@@ -492,7 +493,7 @@ function buildTopics(
     ...row.topic,
     classification: classifyTrend({ ...row.stats, source: "local", qValue: qValues[index] ?? null }),
   }));
-  topics.sort(sortBy === "total" ? compareByTotal : compareByTrend);
+  topics.sort(topicComparator(sortBy));
   return topics;
 }
 
