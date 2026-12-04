@@ -47,6 +47,7 @@ import {
   deriveCurrentRoundNumber,
   hasOfficialRubricScore,
   humanizeCriterionFallback,
+  isMentorReviewReady,
   isRevisionItemVerifiable,
   rubricMaxScale,
   selectRevisionResponses,
@@ -93,7 +94,7 @@ function returnLabelKey(returnTo?: string): string {
 }
 
 export function ReadOnlyAssignmentView({ workspace, assignmentId }: { workspace: ReviewWorkspace; assignmentId: string }) {
-  const { param, href } = useReviewPageNavigation();
+  const { param, href, returnTo } = useReviewPageNavigation();
   const { t } = useI18n();
   const oldReview = workspace.previousReviews?.find(review =>
     param("reviewId") ? review.id === param("reviewId") : review.revisionId === param("revisionId"),
@@ -126,7 +127,7 @@ export function ReadOnlyAssignmentView({ workspace, assignmentId }: { workspace:
       projectTitle={workspace.projectTitle}
       text={version.contentSnapshot ?? undefined}
       roundNumber={oldReview?.roundNumber ?? workspace.roundNumber}
-      backHref={href(workspace.request?.id ? `/review-requests/${workspace.request.id}` : `/reviews/${assignmentId}`)}
+      backHref={returnTo ?? href(workspace.request?.id ? `/review-requests/${workspace.request.id}` : `/reviews/${assignmentId}`)}
     />
   );
 }
@@ -148,6 +149,9 @@ export function MentorReviewFollowUp({
     detail.assignment.status === "accepted" &&
     ["ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(detail.status);
   const canAccept = detail.status === "REQUESTED" && detail.assignment.status === "assigned";
+  const canDecline = canAccept && detail.origin !== "MENTOR_GUIDANCE" && !detail.directMentorDelivery;
+  const readyForFeedback = isMentorReviewReady(detail);
+  const pendingActionLabel = readyForFeedback ? "mentorLifecycle.startFeedback" : "mentorLifecycle.accept";
 
   const versions = useSubmissionRevisions(detail.artifact.submissionId, canRead ? detail.artifact.revisionId : undefined);
   const actions = useReviewRequestAction();
@@ -269,15 +273,15 @@ export function MentorReviewFollowUp({
 
   const versionFor = (id: string) => versions.data?.find(version => version._id === id || version.id === id);
   const date = (value: string) => new Date(value).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" });
-  const statusBadgeClass = STATUS_BADGE_CLASSES[detail.status] ?? STATUS_BADGE_CLASSES.CANCELLED;
-  const statusShortLabel = t(`reviewCenter.status.${detail.status}`);
+  const statusBadgeClass = STATUS_BADGE_CLASSES[readyForFeedback ? "ACCEPTED" : detail.status] ?? STATUS_BADGE_CLASSES.CANCELLED;
+  const statusShortLabel = t(readyForFeedback ? "mentorLifecycle.readyForFeedback" : `reviewCenter.status.${detail.status}`);
 
   async function invitation(accept: boolean) {
     setActionError(false);
     try {
       if (accept) {
         await actions.accept.mutateAsync(detail.id);
-        navigate(href(`/reviews/${encodeURIComponent(detail.assignment.id)}`));
+        navigate(`/reviews/${encodeURIComponent(detail.assignment.id)}`);
       } else {
         await actions.decline.mutateAsync({ id: detail.id });
         navigate(returnTo ?? "/mentor-workspace?view=work");
@@ -331,12 +335,12 @@ export function MentorReviewFollowUp({
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-6 space-y-4">
             <div className="space-y-1.5">
               <h1 className="text-lg font-semibold text-foreground">{detail.artifact.title}</h1>
-              <p className="text-sm text-muted-foreground">{t("mentorLifecycle.pendingReadNotice")}</p>
+              <p className="text-sm text-muted-foreground">{t(readyForFeedback ? "mentorLifecycle.readyForFeedbackBody" : "mentorLifecycle.pendingReadNotice")}</p>
             </div>
             {actionError ? <p role="alert" className="text-sm text-destructive">{t("mentorWorkspace.reviewResponseError")}</p> : null}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" disabled={actions.accept.isPending || actions.decline.isPending} onClick={() => void invitation(true)}>
-                {t("mentorLifecycle.accept")}
+                {t(pendingActionLabel)}
               </Button>
               <Button asChild size="sm" variant="outline">
                 <Link to={requestHref("overview")}>{t("mentorLifecycle.backRequest")}</Link>
@@ -501,11 +505,8 @@ export function MentorReviewFollowUp({
       submitted.find(r => r.revisionId === targetId)?.roundNumber ??
       (targetId === detail.artifact.revisionId ? currentRound : undefined);
 
-    const fromResources = Boolean(
-      !historical &&
-      returnTo &&
-      new URLSearchParams(returnTo.slice(returnTo.indexOf("?") + 1)).get("view") === "resources",
-    );
+    const returnParams = new URLSearchParams(returnTo?.split("?")[1]);
+    const fromResources = !historical && (returnParams.get("view") === "resources" || returnParams.get("tab") === "papers");
 
     return (
       <ReadOnlyReviewManuscript
@@ -553,8 +554,8 @@ export function MentorReviewFollowUp({
             ? "completed"
             : "feedbackCompleted"
           : undefined;
-  const bodyKey = statusKey ? `${statusKey}Body` : canAccept ? "pendingBody" : canReview ? "activeBody" : "closedBody";
-  const statusTitle = statusKey ? t(`mentorLifecycle.${statusKey}Title`) : t(`reviewCenter.status.${detail.status}`);
+  const bodyKey = statusKey ? `${statusKey}Body` : readyForFeedback ? "readyForFeedbackBody" : canAccept ? "pendingBody" : canReview ? "activeBody" : "closedBody";
+  const statusTitle = statusKey ? t(`mentorLifecycle.${statusKey}Title`) : statusShortLabel;
 
   const visibleTimeline = showFullTimeline ? fullTimeline : fullTimeline.slice(-6);
 
@@ -642,31 +643,31 @@ export function MentorReviewFollowUp({
                       ? "mentorLifecycle.continue"
                       : detail.status === "RESUBMITTED"
                         ? "mentorLifecycle.reviewRevision"
-                        : "mentorLifecycle.start",
+                        : readyForFeedback ? "mentorLifecycle.startFeedback" : "mentorLifecycle.start",
                   )}
                 </Link>
               </Button>
             ) : null}
             {canAccept ? (
-              <>
-                <Button
-                  size="sm"
-                  className="h-8 text-xs"
-                  disabled={actions.accept.isPending || actions.decline.isPending}
-                  onClick={() => void invitation(true)}
-                >
-                  {t("mentorLifecycle.accept")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8 text-xs"
-                  disabled={actions.accept.isPending || actions.decline.isPending}
-                  onClick={() => void invitation(false)}
-                >
-                  {t("mentorLifecycle.decline")}
-                </Button>
-              </>
+              <Button
+                size="sm"
+                className="h-8 text-xs"
+                disabled={actions.accept.isPending || actions.decline.isPending}
+                onClick={() => void invitation(true)}
+              >
+                {t(pendingActionLabel)}
+              </Button>
+            ) : null}
+            {canDecline ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                disabled={actions.accept.isPending || actions.decline.isPending}
+                onClick={() => void invitation(false)}
+              >
+                {t("mentorLifecycle.decline")}
+              </Button>
             ) : null}
           </div>
         </div>

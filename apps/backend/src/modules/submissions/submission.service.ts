@@ -1,4 +1,4 @@
-import { mentorReviewScopeView } from "./mentor-review-artifact.js";
+import { mentorReviewScopeView, reviewDocumentView } from "./mentor-review-artifact.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import type { MentorArtifactPreviewInput } from "@trend/shared-types";
 import type { z } from "zod";
@@ -141,11 +141,21 @@ async function canManageSubmission(submission: SubmissionRow, userId: string, ro
   return Boolean(author || project?.ownerId === userId);
 }
 
-async function accessibleRevisionIds(submissionId: string, userId: string) {
+async function accessibleReviewerRevisions(submissionId: string, userId: string) {
   const prisma = getPrisma();
   const assignments = await readableReviewAssignments(prisma, submissionId, userId);
-  const reviews = await prisma.humanReview.findMany({ where: { assignmentId: { in: assignments.map((item) => item.id) }, status: "SUBMITTED" }, select: { revisionId: true } });
-  return [...new Set([...assignments.flatMap((item) => item.artifactRevisionId ? [item.artifactRevisionId] : []), ...reviews.map((item) => item.revisionId)])];
+  const guidanceByAssignment = new Map(assignments.map(item => [item.id, item.mentorGuidance]));
+  const reviews = await prisma.humanReview.findMany({ where: { assignmentId: { in: [...guidanceByAssignment.keys()] }, status: "SUBMITTED" }, select: { revisionId: true, assignmentId: true } });
+  const revisions = new Map<string, boolean>();
+  for (const { revisionId, assignmentId } of [
+    ...assignments.flatMap(item => item.artifactRevisionId ? [{ revisionId: item.artifactRevisionId, assignmentId: item.id }] : []),
+    ...reviews,
+  ]) revisions.set(revisionId, Boolean(revisions.get(revisionId) || guidanceByAssignment.get(assignmentId)));
+  return revisions;
+}
+
+async function accessibleRevisionIds(submissionId: string, userId: string) {
+  return [...(await accessibleReviewerRevisions(submissionId, userId)).keys()];
 }
 
 function sanitizeSharedIntegrityChecks(raw: unknown): Record<string, { status: string; note?: string }> | null {
@@ -758,14 +768,14 @@ export const submissionService = {
   async history(submissionInput: string, actorInput: string, actorRole: UserRole) {
     const actor = await resolveUser(actorInput); const submission = await getSubmissionOrThrow(submissionInput);
     const access = await assertSubmissionAccess(submission, actor.id, actorRole); const prisma = getPrisma();
-    const allowed = access === "blind" ? await accessibleRevisionIds(submission.id, actor.id) : undefined;
+    const allowed = access === "blind" ? await accessibleReviewerRevisions(submission.id, actor.id) : undefined;
     const reviews = await prisma.humanReview.findMany({ where: { submissionId: submission.id, status: "SUBMITTED", ...(access === "blind" ? { reviewerId: actor.id } : {}) }, orderBy: [{ submittedAt: "asc" }, { roundNumber: "asc" }] });
     const assignments = await prisma.reviewerAssignment.findMany({ where: { submissionId: submission.id } });
     const visibleAssignments = access === "blind" ? assignments.filter((item) => item.reviewerId === actor.id) : assignments;
     const requests = await prisma.reviewRequest.findMany({ where: { submissionId: submission.id, ...(access === "blind" ? { id: { in: visibleAssignments.flatMap((item) => item.reviewRequestId ? [item.reviewRequestId] : []) } } : {}) }, orderBy: { createdAt: "desc" } });
     const users = await prisma.user.findMany({ where: { id: { in: [...new Set([...reviews.map((item) => item.reviewerId), ...visibleAssignments.map((item) => item.reviewerId)])] } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true, role: true } });
     const userMap = new Map(users.map((item) => [item.id, item.fullName]));
-    const versions = await prisma.submissionRevision.findMany({ where: { submissionId: submission.id, ...(allowed ? { id: { in: allowed } } : {}) }, orderBy: { revisionNumber: "desc" } });
+    const versions = await prisma.submissionRevision.findMany({ where: { submissionId: submission.id, ...(allowed ? { id: { in: [...allowed.keys()] } } : {}) }, orderBy: { revisionNumber: "desc" } });
     const reviewIds = reviews.map(review => review.id);
     const templateVersionIds = [...new Set(reviews.flatMap((review) => (review.templateVersionId ? [review.templateVersionId] : [])))];
     const [responses, revisionItems, templateVersions, templateCriteria] = await Promise.all([
@@ -888,6 +898,8 @@ export const submissionService = {
           revisionNumber,
           revisionId: request.artifactRevisionId,
           origin: request.origin,
+          directMentorDelivery: request.origin === "MENTOR_GUIDANCE" && Boolean(assignment.mentorAccessId),
+          respondedAt: request.respondedAt?.toISOString(),
           createdAt: request.createdAt.toISOString(),
           updatedAt: request.updatedAt.toISOString(),
           dueAt: request.dueAt,
@@ -899,14 +911,12 @@ export const submissionService = {
       versions: versions.map((item) => ({
         id: item.id,
         revisionNumber: item.revisionNumber,
-        contentType: item.contentType,
-        contentSnapshot: item.contentSnapshot,
+        ...reviewDocumentView(item, Boolean(allowed?.get(item.id))),
         reviewScope: mentorReviewScopeView(item.reviewScope),
         checksumSha256: item.checksumSha256,
         sizeBytes: item.sizeBytes,
         originalFileName: access === "blind" ? null : item.originalFileName ?? null,
         sourceRevisionId: item.sourceRevisionId,
-        manuscriptSnapshotId: item.manuscriptSnapshotId,
         responseToReview: item.responseToReview,
         createdAt: item.createdAt,
         hasPdf: Boolean(item.storageUri),
@@ -992,7 +1002,19 @@ export const submissionService = {
     } catch (error) { await pdfStorageService.deletePdf(stored.uri).catch(() => undefined); if (isUniqueViolation(error)) throw AppError.conflict("Another revision was uploaded at the same time; retry the request"); throw error; }
   },
 
-  async listRevisions(submissionInput: string, actorInput: string, actorRole: UserRole) { const actor = await resolveUser(actorInput); const submission = await getSubmissionOrThrow(submissionInput); const access = await assertSubmissionAccess(submission, actor.id, actorRole); const allowed = access === "blind" ? await accessibleRevisionIds(submission.id, actor.id) : undefined; const rows = await getPrisma().submissionRevision.findMany({ where: { submissionId: submission.id, ...(allowed ? { id: { in: allowed } } : {}) }, orderBy: { revisionNumber: "desc" } }); return rows.map((row) => { const dto = revisionDto(row); if (access === "blind") { const { uploadedById: _uploadedById, uploadedBy: _uploadedBy, originalFileName: _originalFileName, ...safe } = dto; return safe; } return dto; }); },
+  async listRevisions(submissionInput: string, actorInput: string, actorRole: UserRole) {
+    const actor = await resolveUser(actorInput);
+    const submission = await getSubmissionOrThrow(submissionInput);
+    const access = await assertSubmissionAccess(submission, actor.id, actorRole);
+    const allowed = access === "blind" ? await accessibleReviewerRevisions(submission.id, actor.id) : undefined;
+    const rows = await getPrisma().submissionRevision.findMany({ where: { submissionId: submission.id, ...(allowed ? { id: { in: [...allowed.keys()] } } : {}) }, orderBy: { revisionNumber: "desc" } });
+    return rows.map(row => {
+      const dto = revisionDto(row);
+      if (!allowed) return dto;
+      const { uploadedById: _uploadedById, uploadedBy: _uploadedBy, originalFileName: _originalFileName, ...safe } = dto;
+      return { ...safe, ...reviewDocumentView(row, Boolean(allowed.get(row.id))) };
+    });
+  },
 
   async resolveDownload(submissionInput: string, revisionInput: string, actorInput: string, actorRole: UserRole) {
     const actor = await resolveUser(actorInput), submission = await getSubmissionOrThrow(submissionInput);

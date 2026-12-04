@@ -1,3 +1,4 @@
+import { ReadOnlyAssignmentView } from "@/features/reviews/components/mentor-review-follow-up";
 import { MentorReviewScopeNote } from "@/features/submissions/components/mentor-review-scope";
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -161,6 +162,19 @@ function formatScoreValue(score: number, language: string): string {
 function formatPctValue(pct: number, language: string): string {
   const text = Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
   return language === "vi" ? text.replace(".", ",") : text;
+}
+
+export function ReviewAssignmentReaderPage() {
+  const { href, param, returnTo } = useReviewPageNavigation();
+  const assignmentId = param("assignmentId") ?? "";
+  const query = useReviewWorkspace(assignmentId);
+  const { t } = useI18n();
+  if (query.isLoading) return <p role="status" className="py-6 text-sm">{t("loading.reviewCenter")}</p>;
+  if (query.error || !query.data) return <div role="alert" className="space-y-3 py-6 text-sm">
+    <p>{t("mentorLifecycle.unavailable")}</p>
+    <Link className="text-primary underline" to={returnTo ?? href("/reviews")}>{t("Back")}</Link>
+  </div>;
+  return <ReadOnlyAssignmentView workspace={query.data} assignmentId={assignmentId} />;
 }
 
 export function ReviewWorkspacePage() {
@@ -523,6 +537,10 @@ export function ReviewWorkspacePage() {
   }
 
   const workspace = query.data;
+  const assignedType = workspace.artifactRevision?.contentType;
+  const assignedContentType = isMentorGuidance && assignedType === "LATEX" ? "PDF" : assignedType;
+  const assignedPdf = assignedContentType === "PDF";
+  const artifactText = assignedPdf ? undefined : workspace.artifactContent;
   const mode = workspace.templateVersion?.reviewMode ?? "GUIDED_FEEDBACK";
   const systemRubric = isLumiGapSystemRubric(workspace.templateVersion?.guidelines);
   const rubricContext = {
@@ -1109,7 +1127,7 @@ export function ReviewWorkspacePage() {
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t("reviewWorkspace.guidelines")}</span>
           </Button>
-          {workspace.manuscriptSource ? (
+          {!isMentorGuidance && workspace.manuscriptSource ? (
             <Button asChild variant="outline" size="sm" className="h-8 text-xs">
               <Link
                 to={`/projects/${workspace.manuscriptSource.projectId}/manuscripts/${workspace.manuscriptSource.manuscriptId}?snapshot=${workspace.manuscriptSource.snapshotId}`}
@@ -1118,13 +1136,13 @@ export function ReviewWorkspacePage() {
               </Link>
             </Button>
           ) : null}
-          {workspace.artifactContent ? (
+          {artifactText ? (
             <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setArtifactOpen(true)}>
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("reviewWorkspace.viewArtifact")}</span>
             </Button>
           ) : null}
-          {workspace.artifactRevision?.contentType === "PDF" ? (
+          {assignedPdf ? (
             <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={handleDownloadPdf}>
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("reviewWorkspace.downloadPdf")}</span>
@@ -1233,8 +1251,8 @@ export function ReviewWorkspacePage() {
                 compact
                 submissionId={workspace.assignment.submissionId.id}
                 revisionId={workspace.artifactRevision?.id}
-                contentType={workspace.artifactRevision?.contentType}
-                text={workspace.artifactContent}
+                contentType={assignedContentType}
+                text={artifactText}
                 cachedBlob={cachedBlobForAssigned}
                 onBlobLoaded={handleAssignedBlobLoaded}
                 initialPage={assignedPdfViewRef.current?.page}
@@ -1244,7 +1262,7 @@ export function ReviewWorkspacePage() {
                 onViewStateChange={state => {
                   assignedPdfViewRef.current = state;
                 }}
-                onDownload={workspace.artifactRevision?.contentType === "PDF" ? handleDownloadPdf : undefined}
+                onDownload={assignedPdf ? handleDownloadPdf : undefined}
               />
             </aside>
 
@@ -1374,7 +1392,7 @@ export function ReviewWorkspacePage() {
                     verificationErrors={verificationErrors}
                     onVerifyItem={handleVerifyRevisionItem}
                     onOpenCompare={() => setWorkspaceView("compare")}
-                    onJumpToPage={workspace.artifactRevision?.contentType === "PDF" ? handleJumpToPdfPage : undefined}
+                    onJumpToPage={assignedPdf ? handleJumpToPdfPage : undefined}
                     onProceedToAssessment={() => setRoundPanel("current")}
                   />
                 ) : (
@@ -3032,14 +3050,14 @@ export function ReviewWorkspacePage() {
       </Dialog>
 
       {/* Text Artifact Dialog */}
-      <Dialog open={artifactOpen} onOpenChange={setArtifactOpen}>
+      <Dialog open={Boolean(artifactText) && artifactOpen} onOpenChange={setArtifactOpen}>
         <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t("reviewWorkspace.submittedArtifact")}</DialogTitle>
             <DialogDescription>{t("reviewWorkspace.artifactSnapshot", { version: revisionNum })}</DialogDescription>
           </DialogHeader>
           <div className="whitespace-pre-wrap rounded-xl border bg-muted/20 p-5 text-sm leading-7">
-            {workspace.artifactContent}
+            {artifactText}
           </div>
         </DialogContent>
       </Dialog>

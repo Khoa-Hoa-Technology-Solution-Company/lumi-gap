@@ -51,7 +51,7 @@ export function createApp(): Express {
         callback(null, isAllowedCorsOrigin(origin, allowedCorsOrigins, env.NODE_ENV));
       },
       credentials: true,
-      exposedHeaders: ["Retry-After"],
+      exposedHeaders: ["Retry-After", "X-Review-Artifact-Proof", "X-Review-Artifact-Scope"],
     }),
   );
   app.use(compression());

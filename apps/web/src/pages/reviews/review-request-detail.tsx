@@ -1,5 +1,6 @@
 import { MentorReviewFollowUp } from "@/features/reviews/components/mentor-review-follow-up";
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
+import { isMentorReviewReady } from "@/features/reviews/mentor-follow-up-helpers";
 import { resolveManuscriptDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -207,6 +208,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
   }
 
   const canAccept = isReviewer && detail.status === "REQUESTED" && detail.assignment?.status === "assigned";
+  const readyForFeedback = isMentorReviewReady(detail);
   const canReviewerRead =
     isReviewer &&
     ["accepted", "completed"].includes(detail.assignment?.status ?? "") &&
@@ -235,7 +237,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
     try {
       if (accept) {
         await actions.accept.mutateAsync(detail.id);
-        navigate(`/reviews/${detail.assignment.id}`);
+        navigate(`/reviews/${encodeURIComponent(detail.assignment.id)}`);
       } else {
         await actions.decline.mutateAsync({ id: detail.id });
         navigate(reviewBackPath);
@@ -246,16 +248,16 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
     }
   }
 
-  // Mirrors the backend rule: cancel before acceptance, or after the deadline of an accepted review.
+  // Direct mentor requests can be cancelled until the mentor starts a review.
   const deadline = detail.dueAt
     ? new Date(detail.dueAt)
     : new Date(new Date(detail.createdAt).getTime() + DEFAULT_REVIEW_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const acceptedNotOverdue = ["ACCEPTED", "IN_REVIEW"].includes(detail.status) && deadline.getTime() >= Date.now();
-  const canCancel = isRequester && (detail.status === "REQUESTED" || (["ACCEPTED", "IN_REVIEW"].includes(detail.status) && !acceptedNotOverdue));
+  const acceptedNotOverdue = !readyForFeedback && ["ACCEPTED", "IN_REVIEW"].includes(detail.status) && deadline.getTime() >= Date.now();
+  const canCancel = isRequester && (readyForFeedback || detail.status === "REQUESTED" || (["ACCEPTED", "IN_REVIEW"].includes(detail.status) && !acceptedNotOverdue));
   const canResubmit = (detail.canRespond ?? isRequester) && detail.status === "REVISION_REQUESTED" && openItems.length > 0;
   const pdfOptions = revisions.data?.filter((item) => item.revisionNumber > detail.artifact.revisionNumber) ?? [];
 
-  const statusMeta = REQUEST_STATUS_META[detail.status] ?? {
+  const statusMeta = REQUEST_STATUS_META[readyForFeedback ? "ACCEPTED" : detail.status] ?? {
     label: detail.status.replaceAll("_", " "),
     className: "border-border bg-muted/60 text-muted-foreground",
     dot: "bg-muted-foreground/50",
@@ -346,7 +348,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
           <div className="flex flex-wrap items-center gap-2">
             {canOpenWorkspace && (
               <Button size="sm" className="h-8 text-xs" asChild>
-                <Link to={href(`/reviews/${encodeURIComponent(detail.assignment.id)}`)}>{t("Open review workspace")}</Link>
+                <Link to={href(`/reviews/${encodeURIComponent(detail.assignment.id)}`)}>{t(readyForFeedback ? "mentorLifecycle.startFeedback" : "Open review workspace")}</Link>
               </Button>
             )}
             {canCancel && (
@@ -368,7 +370,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
               </h1>
               <Badge variant="outline" className={`h-5 gap-1.5 px-2 text-[11px] font-medium ${statusMeta.className}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} aria-hidden="true" />
-                {statusMeta.label}
+                {readyForFeedback ? t("mentorLifecycle.readyForFeedback") : statusMeta.label}
               </Badge>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -463,15 +465,17 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
       {/* Mentor Accept / Decline Invitation Card (Reviewer only) */}
       {canAccept && (
         <section className="rounded-xl border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-foreground">{t("mentorWorkspace.reviewInvitationTitle")}</h2>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">{t("mentorWorkspace.reviewInvitationHint")}</p>
+          <h2 className="text-sm font-semibold text-foreground">{t(readyForFeedback ? "mentorLifecycle.readyForFeedback" : "mentorWorkspace.reviewInvitationTitle")}</h2>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{t(readyForFeedback ? "mentorLifecycle.readyForFeedbackBody" : "mentorWorkspace.reviewInvitationHint")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => void respondToInvitation(true)} disabled={actions.accept.isPending || actions.decline.isPending}>
-              {t("mentorWorkspace.acceptReview")}
+              {t(readyForFeedback ? "mentorLifecycle.startFeedback" : "mentorWorkspace.acceptReview")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void respondToInvitation(false)} disabled={actions.accept.isPending || actions.decline.isPending}>
-              {t("mentorWorkspace.declineReview")}
-            </Button>
+            {detail.origin !== "MENTOR_GUIDANCE" && !detail.directMentorDelivery && (
+              <Button size="sm" variant="outline" onClick={() => void respondToInvitation(false)} disabled={actions.accept.isPending || actions.decline.isPending}>
+                {t("mentorWorkspace.declineReview")}
+              </Button>
+            )}
           </div>
         </section>
       )}

@@ -100,12 +100,14 @@ export interface AiPreReview {
 }
 
 export const submissionsApi = {
-  async mentorFeedbackContext(input: { projectId: string; manuscriptId?: string; submissionId?: string; snapshotId?: string; compilationId?: string; pages?: string; scope?: "FULL" | "FOCUSED" | "EXCERPT" }): Promise<MentorManuscriptContext> { return (await api.get("/submissions/mentor-feedback/context", { params: input, timeout: 20000 })).data.data; },
-  async previewMentorArtifact(input: import("@trend/shared-types").MentorArtifactPreviewInput): Promise<{ blob: Blob; checksum: string }> {
+  async mentorFeedbackContext(input: { projectId: string; manuscriptId?: string; submissionId?: string; snapshotId?: string; compilationId?: string; pages?: string; sectionScopeKey?: string; scope?: "FULL" | "FOCUSED" | "EXCERPT" }): Promise<MentorManuscriptContext> { return (await api.get("/submissions/mentor-feedback/context", { params: input, timeout: 20000 })).data.data; },
+  async previewMentorArtifact(input: import("@trend/shared-types").MentorArtifactPreviewInput): Promise<{ blob: Blob; checksum: string; previewProof?: string; sectionScopeKey?: string }> {
     try {
-      const response = await api.post<Blob>("/submissions/mentor-feedback/preview", input, { responseType: "blob", timeout: 30000 });
+      const response = await api.post<Blob>("/submissions/mentor-feedback/preview", input, { responseType: "blob", timeout: input.reviewScope?.mode === "EXCERPT" && input.reviewScope.sections?.length ? 90000 : 30000 });
       const checksum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await response.data.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, "0")).join("");
-      return { blob: response.data, checksum };
+      const proof = response.headers["x-review-artifact-proof"];
+      const sectionScopeKey = response.headers["x-review-artifact-scope"];
+      return { blob: response.data, checksum, previewProof: typeof proof === "string" ? proof : undefined, sectionScopeKey: typeof sectionScopeKey === "string" ? sectionScopeKey : undefined };
     } catch (error) {
       const err = error as { response?: { data?: unknown } };
       if (err?.response?.data instanceof Blob) {

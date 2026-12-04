@@ -140,9 +140,17 @@ submissionRouter.get("/active-mentors", validate(z.object({ projectId: objectIdS
 submissionRouter.get("/mentor-feedback/context", validate(mentorManuscriptContextSchema, "query"), async (req, res) => {
   res.json({ success: true, data: await submissionService.mentorFeedbackContext(mentorManuscriptContextSchema.parse(req.query), req.user!.sub, req.user!.role) });
 });
-submissionRouter.post("/mentor-feedback/preview", requirePermission("submission:create"), createRateLimiter("submissions:mentor-artifact-preview", { windowMs: 60_000, limit: 20 }), validate(mentorArtifactPreviewSchema), async (req, res) => {
+const sectionPreviewLimit = createRateLimiter("submissions:mentor-section-preview", {
+  windowMs: 60_000, limit: 5,
+  keyGenerator: req => req.user!.sub,
+  skip: req => req.body.reviewScope?.mode !== "EXCERPT" || !req.body.reviewScope.sections?.length,
+});
+submissionRouter.post("/mentor-feedback/preview", requirePermission("submission:create"), createRateLimiter("submissions:mentor-artifact-preview", { windowMs: 60_000, limit: 20 }), validate(mentorArtifactPreviewSchema), sectionPreviewLimit, async (req, res) => {
   const artifact = await submissionService.previewMentorArtifact(req.body, req.user!.sub, req.user!.role);
   res.set({ "Content-Type": "application/pdf", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Review-Artifact-Sha256": artifact.checksum });
+  if (artifact.previewProof && artifact.scopeKey) {
+    res.set({ "X-Review-Artifact-Proof": artifact.previewProof, "X-Review-Artifact-Scope": artifact.scopeKey });
+  }
   res.send(artifact.bytes);
 });
 submissionRouter.post("/mentor-feedback", requirePermission("submission:create"), createRateLimiter("submissions:mentor-feedback", { windowMs: 60_000, limit: 10 }), uploadSinglePdf, async (req, res) => {

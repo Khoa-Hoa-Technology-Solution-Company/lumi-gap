@@ -16,12 +16,12 @@ import { getPrisma } from "../../../infrastructure/database/prisma.js";
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { projectMentorshipService as consent } from "../../projects/project-mentorship.service.js";
 import { manuscriptService as writing } from "../../workspaces/manuscript.service.js";
-import { processCompilation } from "../../workspaces/manuscript-compiler.js";
+import * as compiler from "../../workspaces/manuscript-compiler.js";
 import { submissionService as submissions } from "../submission.service.js";
 import { reviewRequestService as requests } from "../../reviews/review-request.service.js";
 import { reviewService as reviews } from "../../reviews/review.service.js";
 import { sourceState } from "../../workspaces/manuscript-source.js";
-import { scientificIntegrityChecks, type MentorManuscriptSendInput } from "@trend/shared-types";
+import { manuscriptReviewSections, scientificIntegrityChecks, type ManuscriptManifest, type MentorManuscriptSendInput } from "@trend/shared-types";
 const storage = vi.hoisted(() => ({ directory: "", files: new Map<string, string>(), bytes: new Map<string, Buffer>() }));
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn() }, aiJobsQueue: { add: vi.fn() }, manuscriptCompileQueue: { add: vi.fn() } }));
 vi.mock("../../../infrastructure/pdf-storage.service.js", () => ({ pdfStorageService: {
@@ -54,7 +54,7 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
       return { snapshot: sealed.id, compilation: job.id };
     }
     const job = await writing.compile(project, owner, draft, sealed.id);
-    if (job.status !== "SUCCESS") await processCompilation(job.id);
+    if (job.status !== "SUCCESS") await compiler.processCompilation(job.id);
     const output = await db.manuscriptCompilation.findUniqueOrThrow({ where: { id: job.id } });
     expect(output.status).toBe("SUCCESS"); return { snapshot: sealed.id, compilation: job.id };
   }
@@ -88,6 +88,57 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     const cached = await writing.compile(project, owner, draft, snapshot, "pdflatex", "2022");
     expect(cached.id).toBe(compilation); expect(cached.status).toBe("SUCCESS");
   });
+  it.skipIf(process.env.MENTOR_ARTIFACT_ISOLATED === "1")("compiles only the selected section and stores precisely the preview bytes", async () => {
+    const document = await writing.create(project, owner, { title: "Excerpt selection", documentType: "RESEARCH_PAPER", template: "ARTICLE", description: "", clientKey: randomUUID() });
+    const latex = [
+      "\\documentclass{article}", "\\begin{document}", "\\section{Introduction}",
+      "VISIBLE INTRODUCTION.", "\\subsection{Research questions}", "VISIBLE RESEARCH QUESTION.",
+      "\\section{Results}", "PRIVATE ADJACENT RESULT.", "\\end{document}",
+    ].join("\n");
+    await db.manuscriptFile.update({ where: { id: document.mainFileId! }, data: { crdtState: sourceState(latex), version: { increment: 1 }, sequence: { increment: 1 } } });
+    await db.draftWorkspace.update({ where: { id: document.id }, data: { version: { increment: 1 } } });
+    const saved = await writing.snapshot(project, owner, document.id, { label: "One section", clientKey: randomUUID(), minimumSequences: {} });
+    const manifest = (await db.manuscriptSnapshot.findUniqueOrThrow({ where: { id: saved.id } })).manifest as unknown as ManuscriptManifest;
+    const sections = manuscriptReviewSections(manifest);
+    const scope = { mode: "EXCERPT" as const, sections: [sections.find(section => section.title === "Introduction")!] };
+    const compile = vi.spyOn(compiler, "compileSourceFiles");
+    try {
+      const authorization = `Bearer ${await token(owner)}`;
+      const previewResponse = await fetch(`${origin}/submissions/mentor-feedback/preview`, {
+        method: "POST", headers: { Authorization: authorization, "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: project, manuscriptSnapshotId: saved.id, reviewScope: scope }),
+      });
+      expect(previewResponse.status).toBe(200);
+      const previewProof = previewResponse.headers.get("x-review-artifact-proof")!;
+      const sectionScopeKey = previewResponse.headers.get("x-review-artifact-scope")!;
+      const bytes = Buffer.from(await previewResponse.arrayBuffer());
+      const { files } = compile.mock.calls[0]![0];
+      expect(files).toHaveLength(1);
+      const isolated = Buffer.from(files[0]!.data, "base64").toString("utf8");
+      expect(isolated).toContain("VISIBLE INTRODUCTION.");
+      expect(isolated).toContain("VISIBLE RESEARCH QUESTION.");
+      expect(isolated).not.toContain("PRIVATE ADJACENT RESULT.");
+      expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+      const payload = input({ manuscriptSnapshotId: saved.id, compilationId: undefined, reviewScope: scope, previewChecksum: artifactDigest(bytes), previewProof });
+      const altered = Buffer.concat([bytes, Buffer.from("\n% changed")]);
+      await expect(submissions.sendMentorFeedback(payload, { buffer: altered, size: altered.length, originalname: "excerpt.pdf" }, owner, "USER")).rejects.toMatchObject({ statusCode: 409 });
+      const form = new FormData();
+      for (const [key, value] of Object.entries(payload)) if (value !== undefined) form.set(key, typeof value === "object" ? JSON.stringify(value) : String(value));
+      form.set("pdf", new Blob([bytes], { type: "application/pdf" }), "excerpt.pdf");
+      const sentResponse = await fetch(`${origin}/submissions/mentor-feedback`, { method: "POST", headers: { Authorization: authorization }, body: form });
+      expect(sentResponse.status).toBe(201);
+      const { data: sent } = await sentResponse.json();
+      const revision = await db.submissionRevision.findUniqueOrThrow({ where: { id: sent.revisionId } });
+      expect(revision).toMatchObject({ contentType: "PDF", manuscriptSnapshotId: null, contentSnapshot: null, reviewScope: scope });
+      expect(storage.bytes.get(revision.storageUri!)).toEqual(bytes);
+      expect(compile).toHaveBeenCalledOnce();
+      const context = await fetch(`${origin}/submissions/mentor-feedback/context?${new URLSearchParams({ projectId: project, manuscriptId: document.id, scope: "EXCERPT", sectionScopeKey })}`, { headers: { Authorization: authorization } });
+      expect(context.status).toBe(200);
+      expect((await context.json()).data.submission.id).toBe(sent.submissionId);
+    } finally {
+      compile.mockRestore();
+    }
+  });
   it("rejects compilation/snapshot mismatches, pending mentors and unauthorized authors", async () => {
     await expect(submissions.sendMentorFeedback(input({ compilationId: randomUUID() }), undefined, owner, "USER")).rejects.toMatchObject({ statusCode: 409 });
     await expect(submissions.sendMentorFeedback(input({ mentorId: pendingMentor }), undefined, owner, "USER")).rejects.toMatchObject({ statusCode: 403 });
@@ -110,13 +161,23 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     expect((await fetch(`${origin}/submissions/mentor-feedback`, { method: "POST", headers: { Authorization: `Bearer ${auth}` }, body: form })).status).toBe(400);
   });
   it("pins Mentor access and v1 PDF while the live source changes", async () => {
-    await requests.accept(result.requestId, mentor);
-    expect((await reviews.getReview(result.assignmentId, mentor)).artifactRevision?.id).toBe(result.revisionId);
+    const workspace = await reviews.getReview(result.assignmentId, mentor);
+    expect(workspace.artifactRevision).toMatchObject({ id: result.revisionId, contentType: "PDF" });
+    expect(workspace.artifactContent).toBeUndefined();
+    expect(workspace.manuscriptSource).toBeUndefined();
+    expect(workspace.comparisonVersions[0]).toMatchObject({ id: result.revisionId, contentType: "PDF", contentSnapshot: null, hasPdf: true });
+    expect((await requests.detail(result.requestId, mentor)).artifactContent).toBeUndefined();
+    expect((await submissions.listRevisions(result.submissionId, mentor, "USER"))[0]).toMatchObject({ contentType: "PDF", contentSnapshot: null });
+    const mentorVersion = (await submissions.history(result.submissionId, mentor, "USER")).versions[0]!;
+    expect(mentorVersion).toMatchObject({ id: result.revisionId, contentType: "PDF", contentSnapshot: null, hasPdf: true });
+    expect(mentorVersion.manuscriptSnapshotId).toBeUndefined();
+    expect((await submissions.history(result.submissionId, owner, "USER")).versions[0]!.contentSnapshot).toContain("\\documentclass");
+    await expect(writing.viewSnapshot(project, mentor, draft, snapshot)).rejects.toMatchObject({ statusCode: 404 });
     const download = await submissions.resolveDownload(result.submissionId, result.revisionId, mentor, "USER");
     expect(download.kind).toBe("buffer");
-    if (download.kind === "buffer") expect(Buffer.from(download.content).subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    if (download.kind === "buffer") expect(Buffer.from(download.content)).toEqual(firstPdf);
     await expect(writing.detail(project, mentor, draft)).rejects.toThrow();
-    await db.manuscriptFile.update({ where: { id: main }, data: { crdtState: sourceState("\\documentclass{article}\n\\begin{document}Revised methods and evaluation.\\end{document}"), sequence: { increment: 1 }, version: { increment: 1 } } });
+    await db.manuscriptFile.update({ where: { id: main }, data: { crdtState: sourceState("\\documentclass{article}\n\\begin{document}Revised methods and evaluation.\n\\newpage\nDetailed evaluation protocol.\n\\end{document}"), sequence: { increment: 1 }, version: { increment: 1 } } });
     await db.draftWorkspace.update({ where: { id: draft }, data: { version: { increment: 1 } } });
     expect(storage.bytes.get((await db.submissionRevision.findUniqueOrThrow({ where: { id: result.revisionId } })).storageUri!)).toEqual(firstPdf);
   });
@@ -194,7 +255,7 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     await reviews.saveReview(sent.assignmentId, mentor, { expectedRevisionId: sent.revisionId, expectedRoundNumber: workspace.roundNumber, clientKey: randomUUID(), overallAssessment: "MAJOR_REVISION", overallComment: "Clarify the method on the selected page.", responses: workspace.criteria.map(c => ({ criterionKey: c.key, performanceLevelId: c.levels.find(level => level.score === 4)!.id, comment: "Review applies only to the shared excerpt." })), integrityChecks: Object.fromEntries(scientificIntegrityChecks.map(check => [check.key, { status: "CHECKED" as const }])), requiredRevisions: [{ priority: "MAJOR", description: "Clarify the selected-page method.", locator: "Excerpt page 1, original page 2" }] }, true);
     const revisionContext = await submissions.mentorFeedbackContext({ projectId: project, submissionId: sent.submissionId }, owner, "USER");
     const issue = revisionContext.requests[0]!.items[0]!;
-    await db.manuscriptFile.update({ where: { id: main }, data: { crdtState: sourceState("\\documentclass{article}\n\\begin{document}Updated selected-page method.\\end{document}"), sequence: { increment: 1 }, version: { increment: 1 } } });
+    await db.manuscriptFile.update({ where: { id: main }, data: { crdtState: sourceState("\\documentclass{article}\n\\begin{document}Study overview.\n\\newpage\nUpdated selected-page method.\n\\end{document}"), sequence: { increment: 1 }, version: { increment: 1 } } });
     await db.draftWorkspace.update({ where: { id: draft }, data: { version: { increment: 1 } } });
     const next = await prepare();
     const nextPreview = await submissions.previewMentorArtifact({ projectId: project, manuscriptSnapshotId: next.snapshot, compilationId: next.compilation, reviewScope: { mode: "EXCERPT", pages: [2] } }, owner, "USER");

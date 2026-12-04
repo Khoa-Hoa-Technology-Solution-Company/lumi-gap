@@ -14,7 +14,8 @@ import { normalizeEmail } from "../identity/identity-foundation.rules.js";
 import { createOpaqueToken, hashOpaqueToken } from "../auth/token.service.js";
 import { hydrateReviewTemplateSummary, hydrateReviewTemplateVersion } from "./review-template.service.js";
 import { ACTIVE_REVIEW_REQUEST_STATUSES } from "./review.constants.js";
-import { assertMentorReviewAccess, acceptedMentorReviewPolicy, visibleMentorReviewAssignments } from "./mentor-review-access.js";
+import { assertMentorReviewAccess, acceptedMentorReviewPolicy, isMentorReviewAssignment, visibleMentorReviewAssignments } from "./mentor-review-access.js";
+import { reviewDocumentView } from "../submissions/mentor-review-artifact.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import {
   canCancelReviewRequest,
@@ -220,14 +221,15 @@ async function summary(row: Awaited<ReturnType<typeof requestRecord>>, viewerId?
   ]);
   return {
     id: publicDatabaseId(row), origin: row.origin, status: row.status, message: row.message ?? undefined, dueAt: row.dueAt ?? undefined,
+    directMentorDelivery: row.origin === "MENTOR_GUIDANCE" && Boolean(assignment.mentorAccessId),
     createdAt: row.createdAt, updatedAt: row.updatedAt, respondedAt: row.respondedAt ?? undefined, completedAt: row.completedAt ?? undefined,
     requester: { ...requester, id: publicDatabaseId(requester) }, reviewer: { ...reviewer, id: publicDatabaseId(reviewer) },
     mentorRelationshipActive: Boolean(await prisma.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: assignment.reviewerId, status: "ACTIVE" } })),
     assignment: { id: publicDatabaseId(assignment), status: assignment.status, dueAt: assignment.dueAt ?? undefined },
     artifact: {
       submissionId: publicDatabaseId(submission), title: submission.title, type: submission.submissionType,
-      projectId: publicDatabaseId(project), projectTitle: project.title, revisionId: publicDatabaseId(revision), revisionNumber: revision.revisionNumber,
-      contentType: revision.contentType, sourceReportId: sourceReport ? publicDatabaseId(sourceReport) : undefined,
+      projectId: publicDatabaseId(project), projectUuid: project.id, projectTitle: project.title, revisionId: publicDatabaseId(revision), revisionNumber: revision.revisionNumber,
+      contentType: reviewDocumentView(revision, isMentorReviewAssignment(assignment, row.origin)).contentType, sourceReportId: sourceReport ? publicDatabaseId(sourceReport) : undefined,
     },
     latestReview: reviews.at(-1) ? {
       id: publicDatabaseId(reviews.at(-1)!), roundNumber: reviews.at(-1)!.roundNumber,
@@ -433,13 +435,14 @@ export const reviewRequestService = {
         submissionId: submission.id, projectId: submission.projectId, requesterId: actor.id,
         templateVersionId: version.id, artifactRevisionId: revision.id,
         message: input.message?.trim() || undefined, dueAt: input.dueAt ? new Date(input.dueAt) : undefined,
-        expiresAt: new Date(Date.now() + env.ACADEMIC_RELATIONSHIP_REQUEST_EXPIRY_DAYS * 86400000),
+        status: mentorGuidance ? "ACCEPTED" : "REQUESTED",
+        expiresAt: mentorGuidance ? null : new Date(Date.now() + env.ACADEMIC_RELATIONSHIP_REQUEST_EXPIRY_DAYS * 86400000),
         origin: mentorGuidance ? "MENTOR_GUIDANCE" : "DIRECT_INVITATION",
       } });
       const assignmentData = {
         submissionId: submission.id, reviewRequestId: request.id, artifactRevisionId: request.artifactRevisionId, reviewerId: reviewer.id, assignedById: actor.id,
         mentorAccessId: mentorPolicy?.id ?? null,
-        anonymousCode: `R-${crypto.randomBytes(12).toString("hex")}`, status: "assigned", dueAt: request.dueAt,
+        anonymousCode: `R-${crypto.randomBytes(12).toString("hex")}`, status: mentorGuidance ? "accepted" : "assigned", dueAt: request.dueAt,
         conflictChecks: { selfOrAuthor: false, projectContributor: false, checkedAt: new Date().toISOString() },
       };
       const assignment = legacy ? await tx.reviewerAssignment.update({ where: { id: legacy.id }, data: assignmentData }) : await tx.reviewerAssignment.create({ data: assignmentData });
@@ -448,7 +451,9 @@ export const reviewRequestService = {
       await markArtifactReviewing(tx, submission, actor.id);
       const notification = await createReviewNotification({
         userId: reviewer.id,
-        ...notificationText("reviews.requested", { actor: actor.fullName, title: submission.title }),
+        ...(mentorGuidance
+          ? notificationText("reviews.mentor_review_requested", { title: submission.title, revision: revision.revisionNumber })
+          : notificationText("reviews.requested", { actor: actor.fullName, title: submission.title })),
         type: "REVIEW_REQUESTED",
         targetKind: "review_request",
         targetId: request.id,
@@ -535,7 +540,9 @@ export const reviewRequestService = {
         draftResponseCount,
         submittedRoundCount,
       },
-      artifactContent: actor.id === assignment.reviewerId && !canWork ? undefined : revision.contentSnapshot ?? undefined,
+      artifactContent: actor.id === assignment.reviewerId
+        ? canWork ? reviewDocumentView(revision, isMentorReviewAssignment(assignment, request.origin)).contentSnapshot ?? undefined : undefined
+        : revision.contentSnapshot ?? undefined,
       reviews: reviewDetails,
     };
   },
@@ -547,18 +554,24 @@ export const reviewRequestService = {
     if (request.origin === "MENTOR_GUIDANCE") await assertMentorReviewAccess(getPrisma(), request.projectId, actor.id, request.submissionId, assignment.id);
     if (["ACCEPTED","IN_REVIEW","REVISION_REQUESTED","RESUBMITTED","COMPLETED"].includes(request.status) && ["accepted","completed"].includes(assignment.status)) return;
     if (request.status !== "REQUESTED" || assignment.status !== "assigned") throw AppError.conflict("This review request can no longer be accepted");
+    const directMentorDelivery = request.origin === "MENTOR_GUIDANCE" && Boolean(assignment.mentorAccessId);
     const changed = await getPrisma().$transaction(async (tx) => {
       await lockReviewerAndSubmission(tx, actor.id, request.submissionId);
       const live = await tx.reviewRequest.findUniqueOrThrow({where:{id:request.id}});
       if (["ACCEPTED","IN_REVIEW","REVISION_REQUESTED","RESUBMITTED","COMPLETED"].includes(live.status)) return false;
       await assertReviewAdmission(tx, request.submissionId, actor.id, { excludeAssignmentId: assignment.id, mentorGuidance: request.origin === "MENTOR_GUIDANCE" });
       if (request.origin === "MENTOR_GUIDANCE") await assertMentorReviewAccess(tx, request.projectId, actor.id, request.submissionId, assignment.id);
-      const claimed = await tx.reviewRequest.updateMany({ where: { id: request.id, status: "REQUESTED", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, data: { status: "ACCEPTED", respondedAt: new Date() } });
+      // Older scoped deliveries become ready when the mentor opens them. Only
+      // invitations record an explicit acceptance and notify the requester.
+      const claimed = await tx.reviewRequest.updateMany({
+        where: { id: request.id, status: "REQUESTED", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+        data: { status: "ACCEPTED", ...(directMentorDelivery ? { expiresAt: null } : { respondedAt: new Date() }) },
+      });
       if (claimed.count !== 1) throw AppError.conflict("This request was already handled");
       await tx.reviewerAssignment.update({ where: { id: assignment.id }, data: { status: "accepted", artifactRevisionId: request.artifactRevisionId } });
       return true;
     });
-    if (!changed) return;
+    if (!changed || directMentorDelivery) return;
     await Promise.all([
       auditService.log("REVIEW_REQUEST_ACCEPTED", { userId: actor.id, targetTableName: "review_requests", targetRecordId: request.id }),
       createReviewNotification({
@@ -652,6 +665,7 @@ export const reviewRequestService = {
   async decline(requestInput: string, actorInput: string, reason?: string) {
     const actor = await resolveUser(actorInput); const request = await requestRecord(requestInput); const assignment = await assignmentForRequest(request.id);
     if (assignment.reviewerId !== actor.id) throw AppError.forbidden();
+    if (isMentorReviewAssignment(assignment, request.origin)) throw AppError.forbidden("Mentors cannot decline feedback requests from their project");
     if (request.status === "DECLINED" && assignment.status === "declined") return;
     let replayed = false;
     const submittedReviews = await getPrisma().humanReview.count({ where: { assignmentId: assignment.id, status: "SUBMITTED" } });
@@ -701,7 +715,8 @@ export const reviewRequestService = {
     if (request.requesterId !== actor.id) throw AppError.forbidden();
     if (request.status === "CANCELLED" && assignment.status === "cancelled") return;
     let replayed = false;
-    if (!canCancelReviewRequest({ status: request.status as never, dueAt: request.dueAt, createdAt: request.createdAt })) {
+    const unopenedMentorDelivery = request.origin === "MENTOR_GUIDANCE" && Boolean(assignment.mentorAccessId) && request.status === "ACCEPTED" && !request.respondedAt;
+    if (!unopenedMentorDelivery && !canCancelReviewRequest({ status: request.status as never, dueAt: request.dueAt, createdAt: request.createdAt })) {
       throw AppError.conflict(["ACCEPTED", "IN_REVIEW"].includes(request.status)
         ? `The reviewer has accepted this request. You can cancel it only if the review is still not delivered after ${reviewDeadline(request).toISOString().slice(0, 10)}.`
         : "This review request can no longer be cancelled");

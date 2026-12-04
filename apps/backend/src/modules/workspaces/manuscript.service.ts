@@ -930,7 +930,7 @@ async function withSnapshot<T>(projectId: string, actorId: string, id: string, s
         const revisions = await tx.submissionRevision.findMany({ where: { manuscriptSnapshotId: snapshotId }, select: { id: true, submissionId: true } });
         for (const revision of revisions) {
           const assignments = await readableReviewAssignments(tx, revision.submissionId, actorId);
-          if (assignments.some(assignment => assignment.artifactRevisionId === revision.id)) { reviewer = true; break; }
+          if (assignments.some(assignment => !assignment.mentorGuidance && assignment.artifactRevisionId === revision.id)) { reviewer = true; break; }
         }
         if (reviewer) await assertReviewerInTransaction(tx, actorId);
       }

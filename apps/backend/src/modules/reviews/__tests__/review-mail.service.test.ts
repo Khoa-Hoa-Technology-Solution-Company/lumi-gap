@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AppError } from "../../../common/exceptions/app-error.js";
 import { buildReviewMail, deliverReviewEmail } from "../review-mail.service.js";
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     reviewerAssignment: { findFirst: vi.fn() },
   },
   membership: vi.fn(),
+  mentorAccess: vi.fn(),
   mail: vi.fn(),
   env: { EMAIL_DELIVERY_MODE: "smtp" },
 }));
@@ -23,6 +25,7 @@ vi.mock("../../../config/env.js", () => ({ env: mocks.env }));
 vi.mock("../../authorization/project-membership.js", () => ({
   currentProjectMembership: (...args: unknown[]) => mocks.membership(...args),
 }));
+vi.mock("../mentor-review-access.js", () => ({ assertMentorReviewAccess: mocks.mentorAccess }));
 vi.mock("../../auth/auth-mail.service.js", async (original) => ({
   ...(await original<typeof import("../../auth/auth-mail.service.js")>()),
   webOrigin: () => "https://lumigap.io.vn",
@@ -131,6 +134,27 @@ describe("review transactional email delivery", () => {
     });
     await deliverReviewEmail(notificationId);
     expect(mocks.mail).not.toHaveBeenCalled();
+  });
+
+  it("delivers ready mentor feedback requests only while the scoped grant is active", async () => {
+    mocks.db.reviewRequest.findUnique.mockResolvedValue({
+      id: requestId, submissionId: "sub-1", projectId, requesterId: "student-1",
+      artifactRevisionId: "rev-3", origin: "MENTOR_GUIDANCE", status: "ACCEPTED", respondedAt: null, expiresAt: null,
+    });
+    mocks.db.reviewerAssignment.findFirst.mockResolvedValue({
+      id: "assignment-1", reviewerId: "reviewer-1", status: "accepted", mentorAccessId: "grant-1",
+    });
+    await deliverReviewEmail(notificationId);
+    expect(mocks.mentorAccess).toHaveBeenCalledWith(mocks.db, projectId, "reviewer-1", "sub-1", "assignment-1");
+    expect(mocks.mail).toHaveBeenCalledTimes(1);
+
+    mocks.mentorAccess.mockRejectedValueOnce(AppError.forbidden());
+    await deliverReviewEmail(notificationId);
+    expect(mocks.mail).toHaveBeenCalledTimes(1);
+    expect(mocks.db.notification.updateMany).toHaveBeenLastCalledWith({
+      where: { id: notificationId, emailStatus: "PENDING" },
+      data: { emailStatus: "SKIPPED" },
+    });
   });
 
   it("marks permanent 5xx failures as FAILED and ambiguous timeouts as UNCERTAIN", async () => {

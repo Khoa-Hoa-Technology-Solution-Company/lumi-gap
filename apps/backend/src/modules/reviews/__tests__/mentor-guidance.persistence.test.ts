@@ -64,8 +64,9 @@ describe.skipIf(!enabled).sequential("mentor manuscript guidance with real Postg
     const created = await fetch(`${url}/review-requests`,{method:"POST",headers:headers(owner),body:JSON.stringify({submissionId:submission,reviewerId:mentor,templateVersionId:template,purpose:"MENTOR_GUIDANCE",dueAt:new Date(Date.now()+7*86400000).toISOString()})});
     expect(created.status).toBe(201); const row = (await created.json()).data;
     request = row.id; assignment = row.assignment.id;
-    expect(row.artifact.revisionId).toBe(v1); expect(row.origin).toBe("MENTOR_GUIDANCE");
-    await requests.accept(request, mentor);
+    expect(row.artifact.revisionId).toBe(v1);
+    expect(row).toMatchObject({ origin: "MENTOR_GUIDANCE", status: "ACCEPTED", directMentorDelivery: true });
+    expect(row.respondedAt).toBeUndefined();
     expect((await fetch(`${url}/reviews/${assignment}`)).status).toBe(401);
     const response = await fetch(`${url}/reviews/${assignment}`, {headers:headers(mentor)}); expect(response.status).toBe(200);
     expect((await fetch(`${url}/reviews/${assignment}`,{headers:headers(outsider)})).status).toBe(404);

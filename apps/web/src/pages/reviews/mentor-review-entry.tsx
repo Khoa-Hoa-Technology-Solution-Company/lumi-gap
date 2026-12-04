@@ -8,7 +8,7 @@ import { useI18n } from "@/i18n";
 
 /** Converts only a retained, sender-assigned legacy delivery via the existing API. */
 export function MentorReviewEntryPage() {
-  const { embedded, param, navigate } = useReviewPageNavigation();
+  const { embedded, param, navigate, returnTo } = useReviewPageNavigation();
   const Container = embedded ? "section" : "main";
   const submissionId = param("submissionId") ?? "";
   const client = useQueryClient(), { t } = useI18n();
@@ -25,7 +25,7 @@ export function MentorReviewEntryPage() {
     return () => { active = false; };
   }, [submissionId, navigate, client, attempt]);
   return <Container className="mx-auto max-w-3xl space-y-4 px-4 py-10" data-no-i18n>
-    <Link to="/mentor-workspace?view=work" className="text-sm text-primary underline">{t("mentorWorkspace.backGlobal")}</Link>
+    <Link to={returnTo ?? "/mentor-workspace?view=work"} className="text-sm text-primary underline">{t("mentorWorkspace.backGlobal")}</Link>
     {error ? <div role="alert"><p>{t("mentorWorkspace.reviewEntryError")}</p><Button className="mt-3" variant="outline" onClick={() => { preparation.current = undefined; setAttempt(n => n + 1); }}>{t("Try again")}</Button></div>
       : <p role="status">{t("mentorWorkspace.preparingReview")}</p>}
   </Container>;

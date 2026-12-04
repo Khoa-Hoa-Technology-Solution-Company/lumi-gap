@@ -360,6 +360,19 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     });
   }
 
+  it("loads the assigned PDF for a mentor even when an older workspace payload contains LaTeX source", async () => {
+    await renderWorkspace(makeRound2Workspace({
+      artifactRevision: { id: "rev-4", revisionNumber: 4, contentType: "LATEX" },
+      artifactContent: "\\documentclass{article}",
+      manuscriptSource: { projectId: "project", manuscriptId: "manuscript", snapshotId: "snapshot" },
+    }));
+
+    expect(mocks.revisionBlob).toHaveBeenCalledWith("sub-1", "rev-4", expect.any(AbortSignal));
+    expect(document.querySelector('[data-testid="review-mode-reader"]')).not.toBeNull();
+    expect(document.querySelector('a[href*="/manuscripts/"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("\\documentclass");
+  });
+
   it("defaults to Revision-First on Round 2+, renders only 1 PDF in Review Mode, lazy-loads v1 ONLY in Compare Mode (2 PDFs max), and preserves rubric state (LAYOUT-01..06, STATE-01..06)", async () => {
     await renderWorkspace(makeRound2Workspace());
 

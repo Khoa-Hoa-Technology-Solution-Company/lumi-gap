@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../infrastructure/logger.js";
 import { authMailService, buildBrandedMail, webOrigin } from "../auth/auth-mail.service.js";
 import { currentProjectMembership } from "../authorization/project-membership.js";
+import { assertMentorReviewAccess } from "./mentor-review-access.js";
 import { emailUrls } from "../../infrastructure/mail/email-url.js";
 import {
   classifySmtpFailure,
@@ -241,7 +243,7 @@ export async function deliverReviewEmail(notificationId: string): Promise<void> 
       : Promise.resolve(null),
     db.reviewerAssignment.findFirst({
       where: { reviewRequestId: request.id },
-      select: { reviewerId: true, status: true, dueAt: true },
+      select: { id: true, reviewerId: true, status: true, dueAt: true, mentorAccessId: true },
     }),
   ]);
 
@@ -253,9 +255,13 @@ export async function deliverReviewEmail(notificationId: string): Promise<void> 
   // Do not send stale action requests if the review request has already expired, been cancelled, or been superseded.
   const isInitialRequestEvent =
     parsed.data.event === "REVIEW_REQUESTED" || parsed.data.event === "MENTOR_FEEDBACK_REQUESTED";
+  const isReadyMentorDelivery = parsed.data.event === "MENTOR_FEEDBACK_REQUESTED"
+    && request.origin === "MENTOR_GUIDANCE" && request.status === "ACCEPTED" && !request.respondedAt
+    && assignment?.status === "accepted" && Boolean(assignment.mentorAccessId);
+  const isPendingInvitation = request.status === "REQUESTED" && (!request.expiresAt || request.expiresAt > new Date());
   if (
     isInitialRequestEvent
-    && (request.status !== "REQUESTED" || (request.expiresAt && request.expiresAt <= new Date()))
+    && !isPendingInvitation && !isReadyMentorDelivery
   ) {
     await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SKIPPED" } });
     return;
@@ -270,6 +276,16 @@ export async function deliverReviewEmail(notificationId: string): Promise<void> 
 
   // Revalidate recipient authorization before delayed delivery.
   const isAssignedReviewer = assignment?.reviewerId === user.id;
+  if (parsed.data.event === "MENTOR_FEEDBACK_REQUESTED" && assignment?.mentorAccessId) {
+    try {
+      if (!isAssignedReviewer) throw AppError.forbidden();
+      await assertMentorReviewAccess(db, request.projectId, user.id, request.submissionId, assignment.id);
+    } catch (error) {
+      if (!(error instanceof AppError) || ![403, 404].includes(error.statusCode)) throw error;
+      await db.notification.updateMany({ where: { id: notificationId, emailStatus: "PENDING" }, data: { emailStatus: "SKIPPED" } });
+      return;
+    }
+  }
   const isRequester = request.requesterId === user.id;
   const isProjectMember = Boolean(await currentProjectMembership(request.projectId, user.id));
   if (!isAssignedReviewer && !isRequester && !isProjectMember) {

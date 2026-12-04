@@ -58,7 +58,7 @@ Published versions are unchanged when drafts are edited. Draft replacement and p
 
 Students keep the existing PDF, text and sealed manuscript-snapshot submission paths. AI pre-review remains optional, explicitly initiated, advisory and revision-bound. A successful human review does not run AI or copy AI suggestions into mentor scores.
 
-The existing invitation UI recommends the matching scientific template and identifies assigned mentors. The existing Review Center handles acceptance, deadlines and the review inbox. A mentor relationship alone grants neither project membership nor unrestricted manuscript access.
+The request form recommends the matching scientific template and identifies assigned mentors. A delivery to an active project mentor is immediately available for feedback on the pinned version. The Review Center tracks review deadlines, incoming requests and responses to external invitations.
 
 The mentor workspace places the exact assigned immutable text/PDF beside the review on desktop, and stacks the layout on narrower screens. Criteria expand individually; integrity and comparison are disclosed progressively. PDF reading uses the existing authenticated revision-download API and releases blob URLs when the revision changes. Native PDF controls provide page navigation. A page/section locator is the fallback when reliable text anchoring is unavailable.
 
@@ -106,7 +106,7 @@ The project-wide package is an overview, not a replacement for snapshot-specific
 
 Existing request/review APIs are reused with additive `purpose`, `clientKey`, integrity checklist and revision-item metadata fields. New endpoints:
 
-- `POST /api/v1/submissions/:id/mentor-review`: upgrade an explicitly assigned legacy mentor task to the canonical revision-pinned request. The operation does not manufacture scores or delete old feedback. Pending canonical invitations must first be accepted in the Review Center.
+- `POST /api/v1/submissions/:id/mentor-review`: upgrade an explicitly assigned legacy mentor task to the canonical revision-pinned request and preserve its existing feedback. Older scoped requests still awaiting a response can be opened with **Start feedback** on the request detail page.
 - `PUT /api/v1/review-requests/:requestId/responses`: save private author response drafts against a newer revision. Existing resubmission freezes those responses as addressed.
 
 **Legacy write adapter:** `POST /submissions/:id/feedback` remains routed and accepts the existing payload. It preserves comments, paragraph references and original criterion values as clearly labeled notes in a canonical review draft, returning HTTP 201 with `submitted:false`, `requiresCompletion:true` and assignment/request/review IDs. Legacy scores are not translated into different modern criteria, and an integrity score never becomes a completed checklist. The client must open the returned workspace to finish and submit. An already populated structured draft is protected from overwrite (409 with workspace IDs). Historical reads remain compatible. This preserves the endpoint and entered feedback while intentionally requiring the new mandatory checks for formal submission.

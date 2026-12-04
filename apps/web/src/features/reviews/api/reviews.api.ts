@@ -39,6 +39,7 @@ export interface ReviewAssignmentSummary {
 export interface ReviewCenterItem {
   respondedAt?: string;
   origin?: string;
+  directMentorDelivery?: boolean;
   mentorRelationshipActive?: boolean;
   id: string;
   status: ReviewRequestStatus;
@@ -50,7 +51,7 @@ export interface ReviewCenterItem {
   requester: { id: string; fullName: string; avatarUrl?: string };
   reviewer: { id: string; fullName: string; avatarUrl?: string; institution?: string };
   assignment: { id: string; status: string; dueAt?: string };
-  artifact: { submissionId: string; title: string; type?: string; projectId: string; projectTitle?: string; revisionId: string; revisionNumber: number; contentType: string; sourceReportId?: string };
+  artifact: { submissionId: string; title: string; type?: string; projectId: string; projectUuid?: string; projectTitle?: string; revisionId: string; revisionNumber: number; contentType: string; sourceReportId?: string };
   latestReview?: { id: string; roundNumber: number; status: string; overallAssessment?: string; submittedAt?: string };
 }
 

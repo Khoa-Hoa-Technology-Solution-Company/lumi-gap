@@ -59,11 +59,13 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 
 it("opens the exact assigned review from Review Center while retaining the mentor URL", async () => {
   await mount();
-  await act(async () => [...host.querySelectorAll('button')].find(el => el.textContent?.startsWith('In Progress'))!.click());
+  const filter = host.querySelector<HTMLSelectElement>("select")!;
+  await act(async () => { filter.value = "progress"; filter.dispatchEvent(new Event("change", { bubbles: true })); });
   await click('Start Review');
-  expect(host.querySelector('output')?.textContent).toBe('/mentor-workspace?view=review&assignmentId=assignment');
+  const url = new URL(host.querySelector("output")!.textContent!, "http://localhost");
+  expect(Object.fromEntries(url.searchParams)).toEqual({ view: "review", assignmentId: "assignment", returnTo: "/mentor-workspace?view=reviews&reviewFilter=progress" });
   expect(host.textContent).toContain('Assigned review: assignment');
-  expect(host.querySelector('a[href="/mentor-workspace?view=reviews"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/mentor-workspace?view=reviews&reviewFilter=progress"]')).not.toBeNull();
 });
 it("creates a template with the existing API then opens its edit screen in the mentor shell", async () => {
   await mount('templates'); await click('Create Review Template');

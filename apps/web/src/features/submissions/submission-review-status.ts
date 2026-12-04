@@ -95,6 +95,7 @@ export function formatReviewVerdictLabel(assessment?: string | null): string {
 export function normalizeReviewStatus(params: {
   documentScope?: ResearchVersion["reviewScope"];
   requestStatus?: string | null;
+  readyForMentorFeedback?: boolean;
   latestReview?: SubmittedVersionReview | null;
   submissionStatus?: string | null;
   hasAssignedMentor?: boolean;
@@ -105,6 +106,9 @@ export function normalizeReviewStatus(params: {
 
   // 1. Authoritative ReviewRequest status (Single Source of Truth when present)
   if (req) {
+    if (params.readyForMentorFeedback && ["REQUESTED", "ACCEPTED"].includes(req)) {
+      return { state: "PENDING", label: "Đã gửi cho giảng viên góp ý", tone: "blue", isActiveOpen: true, needsRevision: false, hasFeedback: Boolean(review), isUnavailable: false };
+    }
     if (req === "REVISION_REQUESTED") {
       return {
         state: "REVISION_REQUESTED",
@@ -483,6 +487,7 @@ export function resolveVersionReviewContext(params: {
     const status = normalizeReviewStatus({
       documentScope: version.reviewScope,
       requestStatus: entry.request?.status,
+      readyForMentorFeedback: Boolean(entry.request?.directMentorDelivery && !entry.request.respondedAt),
       latestReview,
       submissionStatus: isCurrentVersion ? submissionStatus : undefined,
       hasAssignedMentor: Boolean(history?.assignedMentor),

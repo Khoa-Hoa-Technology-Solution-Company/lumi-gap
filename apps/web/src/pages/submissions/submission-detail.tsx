@@ -424,6 +424,9 @@ export function SubmissionDetailPage({
                 }),
               );
             }
+            if (result.submissionId !== id) {
+              navigate(projectSubmissionPath(effectiveProjectId, result.submissionId));
+            }
           }}
         />
       )}

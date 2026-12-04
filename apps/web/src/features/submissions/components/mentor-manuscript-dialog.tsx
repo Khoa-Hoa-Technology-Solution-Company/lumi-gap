@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useLatest } from "@/hooks/use-latest";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { manuscriptReviewSections, parseMentorReviewPages, type MentorReviewScope, type MentorManuscriptSendInput, type MentorManuscriptSendResult } from "@trend/shared-types";
+import { manuscriptReviewSections, parseMentorReviewPages, type MentorReviewScope, type MentorReviewSection, type MentorManuscriptSendInput, type MentorManuscriptSendResult } from "@trend/shared-types";
 import {
   MANUSCRIPT_DOCUMENT_TYPES,
   MANUSCRIPT_PDF_MAX_BYTES,
@@ -22,6 +22,7 @@ import { manuscriptsApi } from "@/features/manuscripts/manuscripts.api";
 import { refreshMentorReviewQueries } from "@/features/reviews/hooks/use-reviews";
 import { submissionsApi } from "../api/submissions.api";
 import { useRevisionResponseDrafts } from "../revision-response-drafts";
+import { MentorReviewSectionPicker, mentorReviewSectionKey } from "./mentor-review-section-picker";
 import "@/features/manuscripts/manuscripts.css";
 import "../mentor-manuscript.css";
 
@@ -108,6 +109,12 @@ function formatFileSize(bytes: number): string {
 
 const MAX_PAGE_CHIPS = 24;
 
+interface SavedManuscript {
+  snapshotId: string;
+  version: number;
+  manuscriptId: string;
+}
+
 function formatPageRanges(pages: number[]): string {
   if (!pages.length) return "";
   const sorted = [...new Set(pages)].sort((a, b) => a - b);
@@ -177,13 +184,12 @@ function MentorManuscriptForm(props: Props) {
   const [fileError, setFileError] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [message, setMessage] = useState("");
-  const [prepared, setPrepared] = useState<{
-    snapshotId: string;
-    compilationId: string;
-    version: number;
-    manuscriptId: string;
-  }>();
-  const [mode, setMode] = useState<MentorReviewScope["mode"]>(props.initialReviewScope?.mode ?? (props.initialSection ? "FOCUSED" : "FULL"));
+  const [prepared, setPrepared] = useState<SavedManuscript & { compilationId: string }>();
+  const [savedManuscript, setSavedManuscript] = useState<SavedManuscript>();
+  const [mode, setMode] = useState<MentorReviewScope["mode"]>(props.initialReviewScope?.mode ?? (props.initialSection ? "EXCERPT" : "FULL"));
+  const [threadMode, setThreadMode] = useState(props.initialReviewScope?.mode);
+  const matchingThread = !threadMode || (threadMode === "EXCERPT") === (mode === "EXCERPT");
+  const threadSubmissionId = matchingThread ? props.submissionId : undefined;
   const [pageInput, setPageInput] = useState(props.initialReviewScope?.pages?.join(", ") ?? "");
   const [locator, setLocator] = useState(props.initialReviewScope?.locator ?? "");
   const [sectionKeys, setSectionKeys] = useState<string[]>(props.initialSection ? [`${props.initialSection.filePath}:${props.initialSection.fromLine}`] : props.initialReviewScope?.sections?.map(section => `${section.filePath}:${section.fromLine}`) ?? []);
@@ -194,12 +200,23 @@ function MentorManuscriptForm(props: Props) {
   const [fullPreviewCache, setFullPreviewCache] = useState<{ compilationId: string; blob: Blob } | null>(null);
   const [referenceModeRequested, setReferenceModeRequested] = useState(false);
   const [referencePage, setReferencePage] = useState(1);
-  const [confirmedShare, setConfirmedShare] = useState(false);
+  const [showFocusPages, setShowFocusPages] = useState(false);
+  const [excerptBySection, setExcerptBySection] = useState(Boolean(props.initialSection || (props.initialReviewScope?.mode === "EXCERPT" && props.initialReviewScope.sections?.length)));
+  const focusPreviewRef = useRef<HTMLDetailsElement>(null);
   const sourceTouched = useRef(false), scopeInitialized = useRef(Boolean(props.initialReviewScope || props.initialSection));
-  const savedSnapshot = useQuery({ queryKey: ["mentor-send-sections", userId, projectId, prepared?.manuscriptId, prepared?.snapshotId], queryFn: () => manuscriptsApi.viewSnapshot(projectId, prepared!.manuscriptId, prepared!.snapshotId), enabled: Boolean(prepared && mode === "FOCUSED" && source === "SNAPSHOT"), retry: false });
+  const sectionSnapshot = savedManuscript?.manuscriptId === manuscriptId ? savedManuscript : undefined;
+  const savedSnapshot = useQuery({
+    queryKey: ["mentor-send-sections", userId, projectId, sectionSnapshot?.manuscriptId, sectionSnapshot?.snapshotId],
+    queryFn: () => manuscriptsApi.viewSnapshot(projectId, sectionSnapshot!.manuscriptId, sectionSnapshot!.snapshotId),
+    enabled: Boolean(sectionSnapshot && mode !== "FULL" && source === "SNAPSHOT"),
+    retry: false,
+  });
   const availableSections = savedSnapshot.data?.manifest ? manuscriptReviewSections(savedSnapshot.data.manifest) : [];
+  const selectedSections = availableSections.filter(section => sectionKeys.includes(mentorReviewSectionKey(section)));
+  const sectionExcerpt = mode === "EXCERPT" && excerptBySection;
+  const documentSnapshot = sectionExcerpt ? sectionSnapshot : prepared;
   let pages: number[] = [], pageError = "", pageErrorText = "";
-  if (mode === "EXCERPT") {
+  if (mode === "EXCERPT" && !sectionExcerpt) {
     try {
       pages = parseMentorReviewPages(pageInput);
       if (compiledPageCount && pages.some((page) => page > compiledPageCount)) {
@@ -211,7 +228,7 @@ function MentorManuscriptForm(props: Props) {
       pageErrorText = t(pageError);
     }
   }
-  const reviewScope: MentorReviewScope = mode === "EXCERPT" ? { mode, pages } : mode === "FOCUSED" ? { mode, sections: source === "SNAPSHOT" ? availableSections.filter(section => sectionKeys.includes(`${section.filePath}:${section.fromLine}`)) : [], ...(locator.trim() ? { locator: locator.trim() } : {}) } : { mode };
+  const reviewScope: MentorReviewScope = mode === "EXCERPT" ? sectionExcerpt ? { mode, sections: selectedSections } : { mode, pages } : mode === "FOCUSED" ? { mode, sections: source === "SNAPSHOT" ? selectedSections : [], ...(locator.trim() ? { locator: locator.trim() } : {}) } : { mode };
   const scopeSignature = JSON.stringify(reviewScope);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
@@ -237,28 +254,6 @@ function MentorManuscriptForm(props: Props) {
     return () => clearTimeout(timer);
   }, [preparedId]);
 
-  const context = useQuery({
-    queryKey: ["mentor-send-context", userId, projectId, source === "SNAPSHOT" ? manuscriptId : "", props.submissionId, mode, mode === "EXCERPT" ? pageInput : "", prepared?.snapshotId, appliedScope],
-    queryFn: () =>
-      submissionsApi.mentorFeedbackContext({
-        projectId,
-        scope: mode,
-        ...(mode === "EXCERPT" && prepared && !pageError && appliedScope === scopeSignature ? { snapshotId: prepared.snapshotId, compilationId: prepared.compilationId, pages: pageInput } : {}),
-        ...(props.submissionId ? { submissionId: props.submissionId } : source === "SNAPSHOT" ? { manuscriptId } : {}),
-      }),
-    enabled: Boolean(props.submissionId || (source === "SNAPSHOT" && manuscriptId)),
-    retry: false,
-  });
-
-  useEffect(() => {
-    const current = context.data?.submission;
-    if (!props.submissionId || !current || sourceTouched.current) return;
-    if (current.sourceManuscriptId) { setSource("SNAPSHOT"); setChoice(current.sourceManuscriptId); }
-    else setSource("PDF");
-    if (!scopeInitialized.current && current.reviewScope) {
-      scopeInitialized.current = true; setMode(current.reviewScope.mode); setPageInput(current.reviewScope.pages?.join(", ") ?? ""); setLocator(current.reviewScope.locator ?? ""); setSectionKeys(current.reviewScope.sections?.map(section => `${section.filePath}:${section.fromLine}`) ?? []);
-    }
-  }, [context.data, props.submissionId]);
   const compilation = useQuery({
     queryKey: ["mentor-send-compile", userId, projectId, prepared?.manuscriptId, prepared?.snapshotId, prepared?.compilationId],
     queryFn: () => manuscriptsApi.compilations(projectId, prepared!.manuscriptId, prepared!.snapshotId, prepared!.compilationId),
@@ -275,26 +270,96 @@ function MentorManuscriptForm(props: Props) {
     ),
   );
   const isCompiling = Boolean(prepared && !successful && !compilationFailed);
-  const syncLocations = useMutation({ mutationFn: async () => {
-    const key = `${prepared?.compilationId}:${scopeSignature}`, sections = reviewScope.sections?.slice(0, 5) ?? [];
-    const hints = await Promise.all(sections.map(async section => {
-      const locations = await manuscriptsApi.syncTex(projectId, prepared!.manuscriptId, prepared!.compilationId, { direction: "forward", path: section.filePath, line: section.fromLine });
-      const unique = [...new Set(locations.map(location => location.page).filter((page): page is number => Number.isInteger(page) && Number(page) > 0))];
-      return unique.length === 1 ? `${section.title}: ${t("Original PDF pages")} ${unique[0]}` : null;
-    }));
-    return { key, hints: hints.filter((hint): hint is string => Boolean(hint)) };
-  } });
-  const validScope = mode === "FULL" || mode === "EXCERPT" && !pageError && source === "SNAPSHOT" || mode === "FOCUSED" && Boolean(reviewScope.sections?.length || reviewScope.locator);
-  const pdf = useQuery({
-    queryKey: ["mentor-send-pdf", userId, projectId, prepared?.manuscriptId, prepared?.compilationId, scopeSignature],
-    queryFn: () => submissionsApi.previewMentorArtifact({ projectId, manuscriptSnapshotId: prepared!.snapshotId, compilationId: prepared!.compilationId, reviewScope }),
-    enabled: Boolean(successful && source === "SNAPSHOT" && validScope && (mode !== "EXCERPT" || appliedScope === scopeSignature)), retry: false, gcTime: 0,
+  const focusKey = `${preparedId}:${JSON.stringify(selectedSections)}`;
+  const syncLocations = useMutation({
+    mutationFn: async ({ key, compilationId, manuscriptId, sections, pageCount }: {
+      key: string; compilationId: string; manuscriptId: string; sections: MentorReviewSection[]; pageCount: number;
+    }) => {
+      const currentGeneration = generation.current;
+      const pageFor = new Map<string, Promise<number | undefined>>();
+      function locate(path: string, line: number) {
+        const key = `${path}:${line}`;
+        const cached = pageFor.get(key);
+        if (cached) return cached;
+        const result = manuscriptsApi.syncTex(projectId, manuscriptId, compilationId, { direction: "forward", path, line }).then(locations => {
+          const pages = [...new Set(locations.map(location => location.page).filter((page): page is number => Number.isInteger(page) && Number(page) >= 1 && Number(page) <= pageCount))];
+          return pages.length === 1 ? pages[0] : undefined;
+        }).catch(() => undefined);
+        pageFor.set(key, result);
+        return result;
+      }
+      const matches = new Set<number>();
+      const incomplete: string[] = [];
+      for (let index = 0; index < sections.length && currentGeneration === generation.current; index += 2) {
+        await Promise.all(sections.slice(index, index + 2).map(async section => {
+          const [start, end] = await Promise.all([locate(section.filePath, section.fromLine), locate(section.filePath, section.toLine)]);
+          if (!start || !end || start > end) {
+            if (start) matches.add(start);
+            incomplete.push(section.title);
+            return;
+          }
+          for (let page = start; page <= end; page++) matches.add(page);
+        }));
+      }
+      return { key, pages: [...matches].sort((a, b) => a - b), incomplete };
+    },
   });
+  const focusResult = mode === "FOCUSED" && syncLocations.data?.key === focusKey ? syncLocations.data : undefined;
+  const focusPages = showFocusPages && focusResult?.pages.length ? focusResult.pages : undefined;
+  useEffect(() => {
+    const preview = focusPreviewRef.current;
+    if (focusPages && preview) {
+      preview.open = true;
+      preview.querySelector("summary")?.focus({ preventScroll: true });
+      preview.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [focusPages]);
+  const validScope = mode === "FULL" || mode === "EXCERPT" && source === "SNAPSHOT" && (sectionExcerpt ? selectedSections.length > 0 : !pageError) || mode === "FOCUSED" && Boolean(reviewScope.sections?.length || reviewScope.locator);
+  // Full and focused reviews send the same PDF bytes. Section selections are validated when sending.
+  const isExcerpt = mode === "EXCERPT";
+  const pdf = useQuery({
+    queryKey: ["mentor-send-pdf", userId, projectId, documentSnapshot?.manuscriptId, documentSnapshot?.snapshotId, sectionExcerpt ? null : prepared?.compilationId, isExcerpt ? scopeSignature : "FULL"],
+    queryFn: () => submissionsApi.previewMentorArtifact({ projectId, manuscriptSnapshotId: documentSnapshot!.snapshotId, ...(sectionExcerpt ? {} : { compilationId: prepared!.compilationId }), reviewScope: isExcerpt ? reviewScope : { mode: "FULL" } }),
+    enabled: Boolean((sectionExcerpt ? sectionSnapshot : successful) && source === "SNAPSHOT" && (!isExcerpt || validScope && appliedScope === scopeSignature)), retry: false, gcTime: 0,
+  });
+  const sectionScopeKey = sectionExcerpt && appliedScope === scopeSignature ? pdf.data?.sectionScopeKey : undefined;
+  const context = useQuery({
+    queryKey: ["mentor-send-context", userId, projectId, source === "SNAPSHOT" ? manuscriptId : "", threadSubmissionId, mode, prepared?.compilationId, appliedScope, sectionScopeKey],
+    queryFn: () =>
+      submissionsApi.mentorFeedbackContext({
+        projectId,
+        scope: mode,
+        ...(sectionScopeKey ? { sectionScopeKey } : {}),
+        ...(mode === "EXCERPT" && !sectionExcerpt && prepared && !pageError && appliedScope === scopeSignature
+          ? { snapshotId: prepared.snapshotId, compilationId: prepared.compilationId, pages: pageInput }
+          : {}),
+        ...(threadSubmissionId ? { submissionId: threadSubmissionId } : source === "SNAPSHOT" ? { manuscriptId } : {}),
+      }),
+    enabled: Boolean(threadSubmissionId || (source === "SNAPSHOT" && manuscriptId)),
+    retry: false,
+  });
+
+  useEffect(() => {
+    const current = context.data?.submission;
+    if (!threadSubmissionId || !current) return;
+    setThreadMode(current.reviewScope?.mode ?? "FULL");
+    if (sourceTouched.current) return;
+    if (current.sourceManuscriptId) { setSource("SNAPSHOT"); setChoice(current.sourceManuscriptId); }
+    else setSource("PDF");
+    if (!scopeInitialized.current && current.reviewScope) {
+      scopeInitialized.current = true;
+      setMode(current.reviewScope.mode);
+      setExcerptBySection(current.reviewScope.mode === "EXCERPT" && Boolean(current.reviewScope.sections?.length));
+      setPageInput(current.reviewScope.pages?.join(", ") ?? "");
+      setLocator(current.reviewScope.locator ?? "");
+      setSectionKeys(current.reviewScope.sections?.map(mentorReviewSectionKey) ?? []);
+    }
+  }, [context.data, threadSubmissionId]);
   const hasCachedFullPreview = Boolean(prepared && fullPreviewCache?.compilationId === prepared.compilationId);
   const referencePdf = useQuery({
     queryKey: ["mentor-send-reference-pdf", userId, projectId, prepared?.manuscriptId, prepared?.compilationId],
     queryFn: () => submissionsApi.previewMentorArtifact({ projectId, manuscriptSnapshotId: prepared!.snapshotId, compilationId: prepared!.compilationId, reviewScope: { mode: "FULL" } }),
-    enabled: Boolean(successful && source === "SNAPSHOT" && mode === "EXCERPT" && referenceModeRequested && !hasCachedFullPreview),
+    enabled: Boolean(successful && source === "SNAPSHOT" && mode === "EXCERPT" && !sectionExcerpt && referenceModeRequested && !hasCachedFullPreview),
     retry: false,
     gcTime: 0,
   });
@@ -322,7 +387,6 @@ function MentorManuscriptForm(props: Props) {
     const count = extractOutOfRangePageCount(pdf.error);
     if (count !== null) setCompiledPageCount(count);
   }, [pdf.error]);
-  useEffect(() => { setConfirmedShare(false); }, [blob, mentorId, scopeSignature]);
 
   const request = context.data?.requests.find((item) => item.mentorId === mentorId);
   const waiting = request && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status);
@@ -334,7 +398,7 @@ function MentorManuscriptForm(props: Props) {
       : context.data?.submission?.title ?? file?.name.replace(/\.pdf$/i, "") ?? "";
 
   // Shared scoped draft persistence synced with SubmissionFeedbackPanel
-  const effectiveSubmissionId = context.data?.submission?.id ?? props.submissionId;
+  const effectiveSubmissionId = context.data?.submission?.id ?? threadSubmissionId;
   const { drafts: responses, setDraft, clearDrafts } = useRevisionResponseDrafts({
     userId,
     projectId,
@@ -373,28 +437,41 @@ function MentorManuscriptForm(props: Props) {
   });
 
   const busy = preparing || send.isPending;
+  const editingLocked = busy || (sectionExcerpt && pdf.isFetching);
 
-  async function prepare() {
-    if (preparing || !manuscriptId) return;
+  async function prepare(kind: "pdf" | "sections" = "pdf") {
+    if (preparing || !manuscriptId) return false;
+    const previousSnapshotId = sectionSnapshot?.snapshotId;
     const current = ++generation.current;
     setPreparing(true);
     setError("");
-    setPrepared(undefined);
-    setValidatedBlob(undefined);
-    setCompiledPageCount(null);
-    setFullPreviewCache(null);
+    if (kind === "pdf") {
+      setPrepared(undefined);
+      setValidatedBlob(undefined);
+      setCompiledPageCount(null);
+      setFullPreviewCache(null);
+      setShowFocusPages(false);
+    }
     try {
-      const detail = await manuscriptsApi.detail(projectId, manuscriptId);
-      const snapshot =
+      const [detail, snapshot] = await Promise.all([
+        kind === "pdf" ? manuscriptsApi.detail(projectId, manuscriptId) : undefined,
         props.prepareSnapshot && manuscriptId === props.manuscriptId
-          ? await props.prepareSnapshot()
-          : await manuscriptsApi.snapshot(projectId, manuscriptId, {
-              label: t("Mentor feedback snapshot"),
-              clientKey: crypto.randomUUID(),
-              minimumSequences: {},
-              reuseUnchanged: true,
-            });
-      if (current !== generation.current) return;
+          ? props.prepareSnapshot()
+          : manuscriptsApi.snapshot(projectId, manuscriptId, {
+            label: t("Mentor feedback snapshot"),
+            clientKey: crypto.randomUUID(),
+            minimumSequences: {},
+            reuseUnchanged: true,
+          }),
+      ]);
+      if (current !== generation.current) return false;
+      if (previousSnapshotId && previousSnapshotId !== snapshot.id) {
+        setSectionKeys([]);
+        setAppliedScope("");
+      }
+      const saved = { snapshotId: snapshot.id, version: snapshot.sourceVersion, manuscriptId };
+      setSavedManuscript(saved);
+      if (!detail) return true;
       const availableVersions = detail.compiler?.versions ?? [];
       const preferredRelease = detail.compilerSettings?.texLiveVersion;
       const texLiveVersion =
@@ -409,16 +486,18 @@ function MentorManuscriptForm(props: Props) {
         texLiveVersion,
       );
       if (current === generation.current)
-        setPrepared({ snapshotId: snapshot.id, compilationId: job.id, version: snapshot.sourceVersion, manuscriptId });
+        setPrepared({ ...saved, compilationId: job.id });
+      return current === generation.current;
     } catch (failure) {
       if (current === generation.current)
         setError(
           formatUploadError(
             failure,
-            failure instanceof Error ? failure.message : t("Could not prepare the PDF. Your manuscript is retained."),
+            failure instanceof Error ? failure.message : t(kind === "sections" ? "Could not load saved sections." : "Could not prepare the PDF. Your manuscript is retained."),
             t,
           ),
         );
+      return false;
     } finally {
       if (current === generation.current) setPreparing(false);
     }
@@ -428,13 +507,14 @@ function MentorManuscriptForm(props: Props) {
   useEffect(() => {
     if (source === "SNAPSHOT" && props.manuscriptId && manuscript && !autoPrepared.current) {
       autoPrepared.current = true;
-      void prepareRef.current();
+      void prepareRef.current(sectionExcerpt ? "sections" : "pdf");
     }
-  }, [source, props.manuscriptId, manuscript, prepareRef]);
+  }, [source, props.manuscriptId, sectionExcerpt, manuscript, prepareRef]);
 
   function reset() {
     generation.current++;
     setPrepared(undefined);
+    setSavedManuscript(undefined);
     setValidatedBlob(undefined);
     setAppliedScope("");
     setCompiledPageCount(null);
@@ -442,6 +522,7 @@ function MentorManuscriptForm(props: Props) {
     setFullPreviewCache(null);
     setReferenceModeRequested(false);
     setReferencePage(1);
+    setShowFocusPages(false);
     setPageInputTouched(false);
     setError("");
     setFileError("");
@@ -449,6 +530,21 @@ function MentorManuscriptForm(props: Props) {
   }
 
   const selectedPageSet = new Set(pages);
+
+  function startSectionExcerpt() {
+    if (!sectionSnapshot || !selectedSections.length || editingLocked) return;
+    scopeInitialized.current = true;
+    setError("");
+    const requestedScope = JSON.stringify({ mode: "EXCERPT", sections: selectedSections });
+    if (sectionExcerpt && appliedScope === requestedScope) {
+      void pdf.refetch();
+      return;
+    }
+    setMode("EXCERPT");
+    setExcerptBySection(true);
+    setShowFocusPages(false);
+    setAppliedScope(requestedScope);
+  }
 
   function applyPageSelection(nextPages: number[]) {
     setPageInputTouched(true);
@@ -476,6 +572,7 @@ function MentorManuscriptForm(props: Props) {
 
   function openReferencePdf() {
     if (!manuscript || preparing || isCompiling) return;
+    setError("");
     setReferenceModeRequested(true);
     setAppliedScope("");
     if (!successful) {
@@ -488,6 +585,7 @@ function MentorManuscriptForm(props: Props) {
   function previewSelectedPages() {
     setPageInputTouched(true);
     if (!manuscript || pageError || preparing || isCompiling || pdf.isFetching) return;
+    setError("");
     if (!successful) {
       setAppliedScope(scopeSignature);
       void prepare();
@@ -533,6 +631,7 @@ function MentorManuscriptForm(props: Props) {
   }
 
   const missingMandatory = missingMandatoryItems.length > 0;
+  const sectionPreviewReady = Boolean(pdf.data?.previewProof && sectionScopeKey);
 
   // Explicit submit readiness reasons (Section 10: never silently disable submit!)
   const readinessReasons: string[] = [];
@@ -541,12 +640,11 @@ function MentorManuscriptForm(props: Props) {
     else if (!pdfValid) readinessReasons.push(t("Bản PDF chưa hoàn tất kiểm tra xem trước."));
   } else {
     if (!manuscriptId) readinessReasons.push(t("Chưa chọn bản thảo LaTeX."));
-    else if (!prepared || !successful) readinessReasons.push(t("Bản LaTeX chưa được biên dịch thành công."));
-    else if (validScope && !pdf.data) readinessReasons.push(t("Preview the exact PDF for this scope before sending."));
+    else if (!sectionExcerpt && !successful) readinessReasons.push(t("Bản LaTeX chưa được biên dịch thành công."));
+    else if (validScope && (!pdf.data || sectionExcerpt && !sectionPreviewReady)) readinessReasons.push(t("Preview the exact PDF for this scope before sending."));
     else if (!pdfValid) readinessReasons.push(t("Bản PDF biên dịch chưa hoàn tất kiểm tra xem trước."));
   }
-  if (!validScope) readinessReasons.push(mode === "EXCERPT" ? pageErrorText : t("Choose a section or describe the feedback focus."));
-  if (!confirmedShare) readinessReasons.push(t("Confirm the PDF and sharing scope before sending."));
+  if (!validScope) readinessReasons.push(mode === "EXCERPT" && !sectionExcerpt ? pageErrorText : t(sectionExcerpt ? "Choose sections" : "Choose a section or describe the feedback focus."));
   if (!mentorId) readinessReasons.push(t("Chưa chọn giảng viên nhận bản thảo."));
   if (waiting) readinessReasons.push(t("Giảng viên đang đánh giá phiên bản hiện tại."));
   if (missingMandatoryItems.length > 0) {
@@ -559,11 +657,12 @@ function MentorManuscriptForm(props: Props) {
   }
 
   const submitDisabled =
-    busy ||
+    editingLocked ||
     !mentorId ||
     Boolean(waiting) ||
     !pdfValid ||
-    !blob || !validScope || !confirmedShare ||
+    !blob || !validScope ||
+    (sectionExcerpt && !sectionPreviewReady) ||
     context.isFetching ||
     Boolean(context.error || mentors.error) ||
     missingMandatory;
@@ -579,11 +678,11 @@ function MentorManuscriptForm(props: Props) {
     if (submitting.current || submitDisabled) return;
 
     submitting.current = true;
-    if (source === "SNAPSHOT" && prepared && props.prepareSnapshot && manuscriptId === props.manuscriptId) {
+    if (source === "SNAPSHOT" && documentSnapshot && props.prepareSnapshot && manuscriptId === props.manuscriptId) {
       setPreparing(true);
       try {
         const current = await props.prepareSnapshot();
-        if (current.id !== prepared.snapshotId) { setPrepared(undefined); setError(t("The manuscript changed after preview. Prepare and preview the current version again.")); submitting.current = false; return; }
+        if (current.id !== documentSnapshot.snapshotId) { setPrepared(undefined); setSavedManuscript(undefined); setAppliedScope(""); setError(t("The manuscript changed after preview. Prepare and preview the current version again.")); submitting.current = false; return; }
       } catch (failure) { setError(failure instanceof Error ? failure.message : t("Could not save the latest edits.")); submitting.current = false; return; } finally { setPreparing(false); }
     }
     const preparedResponses = items
@@ -598,13 +697,13 @@ function MentorManuscriptForm(props: Props) {
     const values: Omit<MentorManuscriptSendInput, "clientKey"> = {
       projectId,
       mentorId,
-      source, reviewScope, ...(source === "SNAPSHOT" ? { previewChecksum: pdf.data?.checksum } : {}),
+      source, reviewScope, ...(source === "SNAPSHOT" ? { previewChecksum: pdf.data?.checksum, previewProof: sectionExcerpt ? pdf.data?.previewProof : undefined } : {}),
       message: message.trim() || undefined,
       ...(context.data?.submission
         ? { submissionId: context.data.submission.id, expectedRevisionNumber: context.data.submission.currentRevisionNumber }
         : {}),
-      ...(source === "SNAPSHOT" && prepared
-        ? { manuscriptSnapshotId: prepared.snapshotId, compilationId: prepared.compilationId }
+      ...(source === "SNAPSHOT" && documentSnapshot
+        ? { manuscriptSnapshotId: documentSnapshot.snapshotId, compilationId: sectionExcerpt ? undefined : prepared?.compilationId }
         : { title: (title && title.trim().length >= 2 ? title : file!.name).slice(0, 300) }),
       ...(preparedResponses.length ? { responses: preparedResponses } : {}),
     };
@@ -617,7 +716,7 @@ function MentorManuscriptForm(props: Props) {
     try {
       await send.mutateAsync({
         input: { ...values, clientKey: retry.current.key },
-        upload: source === "PDF" ? file : undefined,
+        upload: sectionExcerpt ? new File([blob!], "manuscript-section-excerpt.pdf", { type: "application/pdf" }) : source === "PDF" ? file : undefined,
       });
     } catch (failure) {
       setError(
@@ -658,8 +757,8 @@ function MentorManuscriptForm(props: Props) {
 
       <FormRequiredLegend className="-mt-1" />
 
-      <form onSubmit={submit} aria-busy={busy} className="mentor-send-form" noValidate>
-        <fieldset disabled={busy}>
+      <form onSubmit={submit} aria-busy={editingLocked} className="mentor-send-form" noValidate>
+        <fieldset disabled={editingLocked}>
           {title ? (
             <div className="mentor-send-metadata">
               <strong>{title}</strong>
@@ -695,7 +794,7 @@ function MentorManuscriptForm(props: Props) {
                 checked={source === "PDF"}
                 onChange={() => {
                   reset();
-                  sourceTouched.current = true; setMode("FULL"); setSource("PDF");
+                  sourceTouched.current = true; setMode("FULL"); setSectionKeys([]); setSource("PDF");
                 }}
               />
               {t("Upload a PDF from your computer")}
@@ -717,6 +816,7 @@ function MentorManuscriptForm(props: Props) {
                     value={manuscriptId}
                     onChange={(event) => {
                       reset();
+                      setSectionKeys([]);
                       setChoice(event.target.value);
                     }}
                   >
@@ -749,20 +849,20 @@ function MentorManuscriptForm(props: Props) {
                   {t("Source revision")} {prepared.version} · LaTeX Snapshot
                 </p>
               ) : null}
-              <Button type="button" variant="outline" disabled={!manuscript || preparing} onClick={() => void prepare()}>
+              {!sectionExcerpt && <Button type="button" variant="outline" disabled={!manuscript || preparing} onClick={() => void prepare()}>
                 {t(preparing ? "Saving snapshot…" : prepared ? "Prepare PDF again" : "Save snapshot and preview PDF")}
-              </Button>
+              </Button>}
               {prepared &&
-              !successful &&
-              !timedOut &&
-              !["FAILED", "TIMED_OUT", "BLOCKED"].includes(compilation.data?.latest?.status ?? "") ? (
+                !successful &&
+                !timedOut &&
+                !["FAILED", "TIMED_OUT", "BLOCKED"].includes(compilation.data?.latest?.status ?? "") ? (
                 <p role="status" aria-busy={compilation.isFetching}>
                   {t("Compiling the selected snapshot…")}
                 </p>
               ) : null}
               {prepared &&
-              ((timedOut && !successful) ||
-                ["FAILED", "TIMED_OUT", "BLOCKED"].includes(compilation.data?.latest?.status ?? "")) ? (
+                ((timedOut && !successful) ||
+                  ["FAILED", "TIMED_OUT", "BLOCKED"].includes(compilation.data?.latest?.status ?? "")) ? (
                 <div role="alert">
                   <p>{t("The snapshot did not compile. Your source is retained; fix it and prepare the PDF again.")}</p>
                   {compilation.data?.latest?.diagnostics ? (
@@ -800,13 +900,12 @@ function MentorManuscriptForm(props: Props) {
                     setIsDragging(false);
                     handleSelectedFile(e.dataTransfer.files?.[0]);
                   }}
-                  className={`rounded-lg border border-dashed p-3.5 transition-colors ${
-                    isDragging
+                  className={`rounded-lg border border-dashed p-3.5 transition-colors ${isDragging
                       ? "border-primary bg-primary/5"
                       : fileError
                         ? "border-destructive/60 bg-destructive/5"
                         : "border-border bg-muted/15"
-                  }`}
+                    }`}
                 >
                   <input
                     ref={fileInputRef}
@@ -883,22 +982,76 @@ function MentorManuscriptForm(props: Props) {
           )}
 
           <section className="mentor-send-review-scope" aria-label={t("Review scope")}>
-            <label><span>{t("Review scope")}</span><select value={mode} onChange={event => { const nextMode = event.target.value as MentorReviewScope["mode"]; scopeInitialized.current = true; setMode(nextMode); setConfirmedShare(false); if (nextMode === "EXCERPT") setPageInputTouched(false); }}>
+            <label><span>{t("Review scope")}</span><select value={mode} onChange={event => { const nextMode = event.target.value as MentorReviewScope["mode"]; scopeInitialized.current = true; setMode(nextMode); if (nextMode === "EXCERPT") setPageInputTouched(false); }}>
               <option value="FULL">{t("Entire manuscript")}</option><option value="FOCUSED">{t("Full manuscript, selected feedback focus")}</option>
-              {source === "SNAPSHOT" && <option value="EXCERPT">{t("Share selected PDF pages only")}</option>}
+              {source === "SNAPSHOT" && <option value="EXCERPT">{t("Share a PDF excerpt")}</option>}
             </select></label>
+            {mode === "FOCUSED" && (
+              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+                {t("The lecturer receives the full PDF. Selected sections indicate feedback focus only.")}
+              </p>
+            )}
+            {source === "SNAPSHOT" && mode !== "FULL" && <>
+              {!sectionSnapshot && manuscript && (
+                <Button type="button" variant="outline" size="sm" onClick={() => void prepare("sections")}>
+                  {t(preparing ? "Loading manuscript sections…" : "Load manuscript sections")}
+                </Button>
+              )}
+              {savedSnapshot.isFetching && <p role="status" className="mentor-send-hint">{t("Loading manuscript sections…")}</p>}
+              {availableSections.length > 0 && <MentorReviewSectionPicker
+                key={sectionSnapshot?.snapshotId} sections={availableSections} selected={sectionKeys}
+                onToggle={key => {
+                  setShowFocusPages(false);
+                  setSectionKeys(keys => keys.includes(key) ? keys.filter(item => item !== key) : keys.length < 20 ? [...keys, key] : keys);
+                  if (mode === "EXCERPT") {
+                    setPageInput("");
+                    setPageInputTouched(false);
+                    setAppliedScope("");
+                  }
+                }}
+              />}
+              {selectedSections.length > 0 && (
+                <div className="mentor-focus-actions">
+                  <Button type="button" size="sm" variant={mode === "EXCERPT" ? "default" : "outline"} disabled={syncLocations.isPending || pdf.isFetching} onClick={startSectionExcerpt}>
+                    {t("Build PDF excerpt from selected sections")}
+                  </Button>
+                  {sectionExcerpt && pdf.isFetching && <p role="status" className="mentor-send-hint">{t("Building selected sections…")}</p>}
+                </div>
+              )}
+              {savedSnapshot.isError && <p role="alert">{t("Could not load saved sections.")}{" "}
+                <button type="button" className="underline" onClick={() => void savedSnapshot.refetch()}>{t("Retry")}</button>
+              </p>}
+              {savedSnapshot.isSuccess && availableSections.length === 0 && (
+                <p className="mentor-send-hint">{t(mode === "EXCERPT" ? "No sections found. Choose PDF pages below." : "No sections found. Enter a feedback locator below.")}</p>
+              )}
+            </>}
             {mode === "FOCUSED" && <>
-              <p className="mentor-send-hint">{t("The lecturer receives the full PDF. Selected sections indicate feedback focus only.")}</p>
-              {source === "SNAPSHOT" && availableSections.length > 0 && <div className="mentor-send-section-list">{availableSections.map(section => { const key = `${section.filePath}:${section.fromLine}`; return <label key={key}><input type="checkbox" checked={sectionKeys.includes(key)} onChange={event => setSectionKeys(keys => event.target.checked ? [...keys, key] : keys.filter(item => item !== key))} /><span>{section.title}<small>{section.filePath} · {section.fromLine}–{section.toLine}</small></span></label>; })}</div>}
-              {prepared && Boolean(reviewScope.sections?.length) && <div>
-                <Button type="button" variant="outline" disabled={syncLocations.isPending} onClick={() => syncLocations.mutate()}>{t("Locate selected sections in PDF")}</Button>
-                {syncLocations.data?.key === `${prepared.compilationId}:${scopeSignature}` && syncLocations.data.hints.length > 0 && <p className="mentor-send-hint">{syncLocations.data.hints.join(" · ")}</p>}
-                {(syncLocations.isError || syncLocations.data?.key === `${prepared.compilationId}:${scopeSignature}` && !syncLocations.data.hints.length) && <p className="mentor-send-hint">{t("Reliable PDF locations are unavailable. Use the preview and a manual locator.")}</p>}
+              {successful && prepared && Boolean(reviewScope.sections?.length) && <div className="mentor-focus-actions">
+                <Button type="button" variant="outline" size="sm" disabled={syncLocations.isPending || !pdfValid || !compiledPageCount} onClick={() => {
+                  if (!compiledPageCount) return;
+                  setShowFocusPages(true);
+                  if (!focusResult?.pages.length || focusResult.incomplete.length) {
+                    syncLocations.mutate({ key: focusKey, compilationId: prepared.compilationId, manuscriptId: prepared.manuscriptId, sections: reviewScope.sections ?? [], pageCount: compiledPageCount });
+                  } else if (focusPages) {
+                    focusPreviewRef.current?.querySelector("summary")?.focus();
+                  }
+                }}>
+                  {t(syncLocations.isPending ? "Finding focus pages…" : "Preview selected sections in PDF")}
+                </Button>
+                {focusResult && !focusResult.pages.length && <p role="status" className="mentor-send-hint">{t("Reliable PDF locations are unavailable. Use the preview and a manual locator.")}</p>}
+                {focusResult && focusResult.pages.length > 0 && focusResult.incomplete.length > 0 && <p role="status" className="mentor-send-hint">
+                  {t("Could not locate the full page range for {{sections}}.", { sections: focusResult.incomplete.join(", ") })}
+                </p>}
               </div>}
               <label><span>{t("Additional section or page locator")}</span><input value={locator} maxLength={500} onChange={event => setLocator(event.target.value)} placeholder={t("For example: Methods, pages 4–6")} /></label>
-              {savedSnapshot.isError && <p role="alert">{t("Could not load saved sections. Enter a manual locator or retry.")}</p>}
             </>}
-            {mode === "EXCERPT" && <>
+            {mode === "EXCERPT" && props.submissionId && !threadSubmissionId && <p className="mentor-send-hint">{t("This PDF excerpt will have its own feedback request.")}</p>}
+            {sectionExcerpt && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setExcerptBySection(false); setAppliedScope(""); }}>
+                {t("Pick PDF pages instead")}
+              </Button>
+            )}
+            {mode === "EXCERPT" && !sectionExcerpt && <>
               <div className="space-y-3 rounded-xl border border-border bg-muted/15 p-3.5">
                 <label>
                   <span className="flex flex-wrap items-center justify-between gap-2">
@@ -974,11 +1127,10 @@ function MentorManuscriptForm(props: Props) {
                             type="button"
                             aria-pressed={selected}
                             onClick={event => togglePage(pageNumber, event.shiftKey)}
-                            className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-xs font-semibold tabular-nums transition-colors ${
-                              selected
+                            className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-xs font-semibold tabular-nums transition-colors ${selected
                                 ? "border-primary bg-primary text-primary-foreground shadow-xs"
                                 : "border-border bg-background text-foreground hover:border-primary/60 hover:bg-primary/5"
-                            }`}
+                              }`}
                           >
                             {pageNumber}
                           </button>
@@ -1069,7 +1221,7 @@ function MentorManuscriptForm(props: Props) {
               </div>
             </>}
           </section>
-          {referencePdf.error && mode === "EXCERPT" && !referenceBlob ? (
+          {referencePdf.error && mode === "EXCERPT" && !sectionExcerpt && !referenceBlob ? (
             <p role="alert" className="text-destructive">
               {formatPreviewError(referencePdf.error, t)}{" "}
               <button type="button" className="underline" onClick={() => void referencePdf.refetch()}>
@@ -1085,7 +1237,7 @@ function MentorManuscriptForm(props: Props) {
               </button>
             </p>
           ) : null}
-          {mode === "EXCERPT" && !blob && referenceBlob ? (
+          {mode === "EXCERPT" && !sectionExcerpt && !blob && referenceBlob ? (
             <div className="space-y-2.5 rounded-xl border border-dashed border-border bg-muted/10 p-3" data-testid="excerpt-reference-preview">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1125,17 +1277,29 @@ function MentorManuscriptForm(props: Props) {
             </div>
           ) : null}
           {blob ? (
-            <details className="mentor-send-preview" open>
+            <details className="mentor-send-preview" ref={focusPreviewRef} open>
               <summary className="flex flex-wrap items-center gap-2">
-                <span>{t("Preview PDF to be shared")}</span>
+                <span>{t(focusPages ? "Preview focus pages" : "Preview PDF to be shared")}</span>
+                {sectionExcerpt && <Badge variant="outline">{t("Selected sections only")}</Badge>}
                 {mode === "EXCERPT" && pages.length > 0 ? (
                   <Badge variant="outline" className="border-emerald-300/80 bg-emerald-500/10 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
                     {t("Pages {{pages}}", { pages: formatPageRanges(pages) })}
                   </Badge>
                 ) : null}
               </summary>
+              {mode === "FOCUSED" && Boolean(focusResult?.pages.length) && <div className="mentor-focus-preview-tools">
+                <div>
+                  <p className="mentor-send-hint">{t("Focus pages in the original PDF: {{pages}}", { pages: formatPageRanges(focusResult!.pages) })}</p>
+                  {focusPages && <p className="mentor-send-hint">{t("Whole pages are shown and may include nearby text.")}</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowFocusPages(value => !value)}>
+                    {t(focusPages ? "Show full PDF" : "Show focus pages")}
+                  </Button>
+                </div>
+              </div>}
               <Suspense fallback={<p role="status">{t("Loading private PDF…")}</p>}>
-                <PdfPreview blob={blob} compact zoomable onValidation={validatePreview} onPageCount={handlePreviewPageCount} />
+                <PdfPreview blob={blob} compact zoomable pageNumbers={focusPages} onValidation={validatePreview} onPageCount={handlePreviewPageCount} />
               </Suspense>
             </details>
           ) : null}
@@ -1342,11 +1506,6 @@ function MentorManuscriptForm(props: Props) {
             </div>
           )}
 
-          <p className="mentor-send-hint">
-            {t(
-              "The mentor receives this request in Mentor Workspace and can only read and review the version you share. This is internal feedback, not a conference or journal submission.",
-            )}
-          </p>
         </fieldset>
 
         {error ? (
@@ -1356,20 +1515,19 @@ function MentorManuscriptForm(props: Props) {
         ) : null}
 
         {/* Explicit Submit Readiness Summary when button is disabled */}
-        {!busy && submitDisabled && readinessReasons.length > 0 && (
+        {!editingLocked && submitDisabled && readinessReasons.length > 0 && (
           <div className="rounded-lg border border-border/80 bg-muted/25 px-3 py-2 text-xs text-muted-foreground" role="status">
             <span className="font-medium text-foreground">{t("Chưa thể gửi:")} </span>
             {readinessReasons.join(" · ")}
           </div>
         )}
 
-        <label className="mentor-send-confirm"><input type="checkbox" checked={confirmedShare} onChange={event => setConfirmedShare(event.target.checked)} disabled={!blob || !pdfValid || !validScope || busy} /><span>{t(mode === "EXCERPT" ? "I confirm sharing only the selected pages shown in this preview." : "I confirm sharing the full PDF shown in this preview with the selected lecturer.")}</span></label>
         <footer>
           <Button type="button" variant="outline" disabled={busy} onClick={() => props.onOpenChange(false)}>
             {t("Cancel")}
           </Button>
           <Button type="submit" disabled={submitDisabled}>
-            {t(send.isPending ? "Sending…" : "Send for mentor feedback")}
+            {t(send.isPending ? "Sending…" : mode === "FOCUSED" ? "Send full PDF" : mode === "EXCERPT" ? "Send PDF excerpt" : "Send for mentor feedback")}
           </Button>
         </footer>
       </form>

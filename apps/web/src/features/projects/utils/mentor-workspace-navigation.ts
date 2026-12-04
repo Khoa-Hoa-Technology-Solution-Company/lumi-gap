@@ -1,5 +1,17 @@
 import { mentorWorkKinds, type MentorProjectFilter, type MentorProjectSort, type MentorResourceCategory, type MentorResourceSort, type MentorWorkQuery } from "@trend/shared-types";
 
+export function canonicalMentorProjectQuery(params: URLSearchParams): URLSearchParams {
+  if (params.get("section") === "resources" || params.get("view") === "resources") return params;
+  const tab = params.get("tab");
+  if (tab && tab !== "overview") return params;
+  if (!params.has("feedback") && !(params.get("guidance") === "1" && params.has("guidanceSection"))) return params;
+  const canonical = new URLSearchParams(params);
+  canonical.set("tab", "chat");
+  canonical.set("channel", "mentors");
+  canonical.set("guidance", "1");
+  return canonical;
+}
+
 /** Retire the standalone support page while keeping old invitations and bookmarks usable. */
 export function legacyAcademicSupportDestination(params: URLSearchParams, lecturer: boolean, hash = ""): string {
   const projectId = params.get("projectId");
@@ -92,13 +104,30 @@ export function writeMentorWorkFilters(params: URLSearchParams, filters: MentorW
 }
 const UUID_PATTERN = /^[a-f0-9-]{24,36}$/i;
 
+export const mentorReviewFilters = ["incoming", "progress", "sent", "completed"] as const;
+export type MentorReviewFilter = typeof mentorReviewFilters[number];
+
+export function readMentorReviewFilter(params: URLSearchParams): MentorReviewFilter {
+  return mentorReviewFilters.find(filter => filter === params.get("reviewFilter")) ?? "incoming";
+}
+
+export function mentorProjectDocumentsHref(projectId: string, tab: "papers" | "submissions") {
+  return `/mentor-workspace?${new URLSearchParams({ view: "project", projectId, tab })}`;
+}
+
+export function buildMentorReviewsReturn(params: URLSearchParams, projectId?: string) {
+  const base = projectId ? mentorProjectDocumentsHref(projectId, "submissions") : "/mentor-workspace?view=reviews";
+  const filter = readMentorReviewFilter(params);
+  return filter === "incoming" ? base : `${base}&reviewFilter=${filter}`;
+}
+
 /** Build a sanitized return URL for the Mentor Shared Resources library. */
-export function buildMentorResourcesReturn(params: URLSearchParams): string {
-  const result = new URLSearchParams({ view: "resources" });
+export function buildMentorResourcesReturn(params: URLSearchParams, scopeProjectId?: string): string {
+  const result = new URLSearchParams(scopeProjectId ? { view: "project", projectId: scopeProjectId, tab: "papers" } : { view: "resources" });
   const q = params.get("q")?.trim();
   if (q) result.set("q", q.slice(0, 160));
   const projectId = params.get("projectId");
-  if (projectId && UUID_PATTERN.test(projectId)) result.set("projectId", projectId);
+  if (!scopeProjectId && projectId && UUID_PATTERN.test(projectId)) result.set("projectId", projectId);
   const category = params.get("category");
   if (category && (RESOURCE_CATEGORIES as readonly string[]).includes(category) && category !== "ALL") {
     result.set("category", category);
@@ -121,7 +150,8 @@ export function safeMentorWorkReturn(value: string | null | undefined): string |
   if (queryStart < 0) return;
   const search = new URLSearchParams(value.slice(queryStart + 1));
   const view = search.get("view");
-  if (view === "reviews" || view === "overview") {
+  if (view === "reviews") return buildMentorReviewsReturn(search);
+  if (view === "overview") {
     return `/mentor-workspace?${new URLSearchParams({ view })}`;
   }
   if (view === "projects") {
@@ -130,6 +160,16 @@ export function safeMentorWorkReturn(value: string | null | undefined): string |
   if (view === "resources") {
     return buildMentorResourcesReturn(search);
   }
+  if (view === "messages") {
+    const result = new URLSearchParams({ view });
+    const project = search.get("projectId");
+    const access = search.get("mentorAccess");
+    if (project && access && UUID_PATTERN.test(project) && UUID_PATTERN.test(access)) {
+      result.set("projectId", project);
+      result.set("mentorAccess", access);
+    }
+    return `/mentor-workspace?${result}`;
+  }
   if (view !== "work" && view !== "project") return;
   const result = writeMentorWorkFilters(new URLSearchParams({ view }), readMentorWorkFilters(search));
   const group = search.get("workGroup");
@@ -137,13 +177,15 @@ export function safeMentorWorkReturn(value: string | null | undefined): string |
   if (view === "project") {
     const project = search.get("projectId");
     if (!project || !UUID_PATTERN.test(project)) return;
+    if (search.get("tab") === "papers") return buildMentorResourcesReturn(search, project);
+    if (search.get("tab") === "submissions") return buildMentorReviewsReturn(search, project);
     result.set("projectId", project); result.set("tab", "tasks");
   }
   return `/mentor-workspace?${result}`;
 }
 export function withMentorWorkReturn(target: string, returnTo?: string): string {
   const safe = safeMentorWorkReturn(returnTo);
-  if (!safe || !target.startsWith("/mentor-workspace?")) return target;
+  if (!safe || target === safe || !target.startsWith("/mentor-workspace?")) return target;
   const params = new URLSearchParams(target.slice(target.indexOf("?") + 1));
   params.set("returnTo", safe);
   return `/mentor-workspace?${params}`;
@@ -195,7 +237,7 @@ export function resolveManuscriptDestination(input: ManuscriptDestinationInput):
 
 /** Keep mentor navigation in its shell without granting access to any resource. */
 export function mentorWorkspaceDestination(href: string): string {
-  if (href === "/reviews") return "/mentor-workspace?view=reviews";
+  if (/^\/reviews\/?(?:\?[^#]*)?$/.test(href)) return buildMentorReviewsReturn(new URLSearchParams(href.split("?")[1]));
   if (href === "/review-templates") return "/mentor-workspace?view=templates";
   if (href === "/review-templates/new") return "/mentor-workspace?view=template-builder";
   const review = /^\/(reviews\/mentor-entry|reviews|review-requests|review-templates)\/([^/?#]+)(\/edit)?$/.exec(href.split("?")[0]!);
