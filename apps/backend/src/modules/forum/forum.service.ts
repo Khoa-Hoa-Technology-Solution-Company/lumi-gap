@@ -644,7 +644,8 @@ async function presentTopicRows(posts: TopicListRow[], viewerInput?: string) {
           ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY activity DESC, author_id) AS rank FROM distinct_authors
       ) SELECT post_id AS "postId", author_id AS "authorId", total AS "participantCount" FROM ranked WHERE rank <= 4 ORDER BY post_id, rank`,
     viewerId ? prisma.forumThreadFollow.findMany({ where: { userId: viewerId, postId: { in: ids } }, select: { postId: true, notificationLevel: true } }) : [],
-    prisma.$queryRaw<Array<{ id: string; excerpt: string }>>`SELECT id, LEFT(body, 240) AS excerpt FROM forum_posts WHERE id = ANY(${ids}::uuid[])`,
+    // `|| ''` decompresses the value before LEFT(): on PostgreSQL 16.12, LEFT() on a compressed (TOAST) text can stop mid-character and fail with "invalid byte sequence for encoding UTF8".
+    prisma.$queryRaw<Array<{ id: string; excerpt: string }>>`SELECT id, LEFT(body || '', 240) AS excerpt FROM forum_posts WHERE id = ANY(${ids}::uuid[])`,
     publicIdsFor("comment", posts.map((post) => post.acceptedCommentId)),
   ]);
   const authors = await academicAuthors([...posts.map((post) => post.authorId), ...participants.map((row) => row.authorId)], viewerId);
