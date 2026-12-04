@@ -3,9 +3,13 @@ import {
   type AcademicReviewInput,
   type ReviewTemplateVersionDetail,
 } from "@trend/shared-types";
-import type { ReviewRequestDetail } from "./api/reviews.api";
+import type { ReviewCenterItem, ReviewRequestDetail } from "./api/reviews.api";
 import { compareCriterionScore, compareReviewScores, type ReviewScoreInput } from "@/features/submissions/score-comparison";
 import { localizeIntegrityTitle } from "./system-rubric-i18n";
+
+export function isMentorReviewReady(request: Pick<ReviewCenterItem, "directMentorDelivery" | "status" | "respondedAt">) {
+  return Boolean(request.directMentorDelivery && !request.respondedAt && ["REQUESTED", "ACCEPTED"].includes(request.status));
+}
 
 export type SubmittedRoundReview = ReviewRequestDetail["reviews"][number];
 export type RevisionItemRecord = SubmittedRoundReview["requiredRevisions"][number];
@@ -317,7 +321,7 @@ export function buildVerifiedTimeline(
   if (detail.createdAt) {
     events.push({ id: "requested", at: detail.createdAt, kind: "requested" });
   }
-  if (detail.respondedAt) {
+  if (detail.respondedAt && ["ACCEPTED", "IN_REVIEW", "REVISION_REQUESTED", "RESUBMITTED", "COMPLETED"].includes(detail.status)) {
     events.push({ id: "accepted", at: detail.respondedAt, kind: "accepted" });
   }
 

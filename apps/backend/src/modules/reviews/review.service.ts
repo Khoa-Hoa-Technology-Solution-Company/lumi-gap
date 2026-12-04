@@ -1,4 +1,4 @@
-import { mentorReviewScopeView } from "../submissions/mentor-review-artifact.js";
+import { mentorReviewScopeView, reviewDocumentView } from "../submissions/mentor-review-artifact.js";
 import { createReviewNotification, dispatchReviewNotifications, reviewTeamRecipients } from "./review-notifications.js";
 import type {
   AcademicReviewInput,
@@ -17,7 +17,7 @@ import { hydrateReviewTemplateVersion } from "./review-template.service.js";
 import { decodeFeedbackItem, encodeFeedbackPriority, isLowRubricScore, isSuggestionRevisionItem, reviewOutcome, weightedRubricScore } from "./academic-review.rules.js";
 import { resolveFeaturedWorks } from "../academic-profiles/academic-featured-works.service.js";
 import { createHash } from "node:crypto";
-import { assertMentorReviewAccess, visibleMentorReviewAssignments } from "./mentor-review-access.js";
+import { assertMentorReviewAccess, isMentorReviewAssignment, visibleMentorReviewAssignments } from "./mentor-review-access.js";
 import { validateScientificIntegrity } from "./scientific-review.rules.js";
 
 export function sanitizeIntegrityChecks(checks: AcademicReviewInput["integrityChecks"]): AcademicReviewInput["integrityChecks"] {
@@ -833,7 +833,9 @@ export const reviewService = {
     const templateVersion = request ? await hydrateReviewTemplateVersion(request.templateVersionId) : undefined;
     const oldRevisionIds = [...new Set(reviews.filter(review => review.status === "SUBMITTED").map(review => review.revisionId))];
     const previousVersions = await prisma.submissionRevision.findMany({ where: { submissionId: assignment.submissionId, id: { in: oldRevisionIds } }, orderBy: { revisionNumber: "asc" } });
-    const manuscriptSnapshot = revision.manuscriptSnapshotId ? await prisma.manuscriptSnapshot.findUnique({ where: { id: revision.manuscriptSnapshotId }, select: { id: true, projectId: true, workspaceId: true } }) : null;
+    const mentorGuidance = isMentorReviewAssignment(assignment, request?.origin);
+    const artifact = reviewDocumentView(revision, mentorGuidance);
+    const manuscriptSnapshot = !mentorGuidance && artifact.manuscriptSnapshotId ? await prisma.manuscriptSnapshot.findUnique({ where: { id: artifact.manuscriptSnapshotId }, select: { id: true, projectId: true, workspaceId: true } }) : null;
     const manuscriptSource: ManuscriptSourceVersionLink | undefined = manuscriptSnapshot ? { projectId: manuscriptSnapshot.projectId, manuscriptId: manuscriptSnapshot.workspaceId, snapshotId: manuscriptSnapshot.id } : undefined;
     const authorLinks = request?.origin === "MENTOR_GUIDANCE" ? await prisma.submissionAuthor.findMany({ where: { submissionId: submission.id }, orderBy: { position: "asc" }, select: { userId: true } }) : [];
     const authorPeople = authorLinks.length ? await prisma.user.findMany({ where: { id: { in: authorLinks.map(row => row.userId) } }, select: { id: true, fullName: true } }) : [];
@@ -879,12 +881,15 @@ export const reviewService = {
         submittedRoundCount,
       },
       criteria: templateVersion?.criteria ?? defaultReviewCriteria.map(([key, label, description], order) => ({ key, title: label, description, order, required: true, allowNotApplicable: false, levels: [] })),
-      artifactContent: revision?.contentSnapshot ?? undefined,
-      artifactRevision: revision ? { id: revision.id, revisionNumber: revision.revisionNumber, contentType: revision.contentType, reviewScope: mentorReviewScopeView(revision.reviewScope) } : undefined,
+      artifactContent: artifact.contentSnapshot ?? undefined,
+      artifactRevision: { id: revision.id, revisionNumber: revision.revisionNumber, contentType: artifact.contentType, reviewScope: mentorReviewScopeView(revision.reviewScope) },
       manuscriptSource,
       integrityEvidence,
       delivery: request?.origin === "MENTOR_GUIDANCE" ? { sentAt: request.createdAt.toISOString(), authors: authorLinks.map(row => authorPeople.find(person => person.id === row.userId)?.fullName).filter(Boolean) } : undefined,
-      comparisonVersions: [...previousVersions, ...(previousVersions.some(item => item.id === revision.id) ? [] : [revision])].map(item => ({ id: item.id, revisionNumber: item.revisionNumber, contentType: item.contentType, contentSnapshot: item.contentSnapshot, reviewScope: mentorReviewScopeView(item.reviewScope), checksumSha256: item.checksumSha256, sizeBytes: item.sizeBytes, sourceRevisionId: item.sourceRevisionId, responseToReview: item.responseToReview, createdAt: item.createdAt.toISOString(), hasPdf: Boolean(item.storageUri), reviews: [] })),
+      comparisonVersions: [...previousVersions, ...(previousVersions.some(item => item.id === revision.id) ? [] : [revision])].map(item => {
+        const { contentType, contentSnapshot } = reviewDocumentView(item, mentorGuidance);
+        return { id: item.id, revisionNumber: item.revisionNumber, contentType, contentSnapshot, reviewScope: mentorReviewScopeView(item.reviewScope), checksumSha256: item.checksumSha256, sizeBytes: item.sizeBytes, sourceRevisionId: item.sourceRevisionId, responseToReview: item.responseToReview, createdAt: item.createdAt.toISOString(), hasPdf: Boolean(item.storageUri), reviews: [] };
+      }),
       previousReviews: previousSubmittedReviews,
       previousRevisionItems,
       roundNumber: currentRoundNumber,

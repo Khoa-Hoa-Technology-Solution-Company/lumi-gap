@@ -662,6 +662,7 @@ it("does not display another revision's AI feedback as the current revision's an
 
 it("maps all review statuses and primary action plans accurately without fabricating publication acceptance", () => {
   expect(normalizeReviewStatus({ requestStatus: "REQUESTED" }).label).toBe("Chờ giảng viên phản hồi");
+  expect(normalizeReviewStatus({ requestStatus: "ACCEPTED", readyForMentorFeedback: true }).label).toBe("Đã gửi cho giảng viên góp ý");
   expect(normalizeReviewStatus({ requestStatus: "IN_REVIEW" }).label).toBe("Giảng viên đang đánh giá");
   expect(normalizeReviewStatus({ requestStatus: "SUBMITTED" }).hasFeedback).toBe(false);
   expect(normalizeReviewStatus({ requestStatus: "ACCEPTED" }).state).toBe("PENDING");

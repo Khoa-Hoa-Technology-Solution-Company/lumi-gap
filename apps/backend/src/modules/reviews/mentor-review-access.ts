@@ -2,6 +2,10 @@ import { Prisma, type ReviewerAssignment } from "../../generated/prisma/client.j
 import { AppError } from "../../common/exceptions/app-error.js";
 import { effectiveMentorAccess } from "../projects/mentor-access.service.js";
 
+export function isMentorReviewAssignment(assignment: Pick<ReviewerAssignment, "mentorAccessId" | "anonymousCode">, origin?: string | null) {
+  return origin === "MENTOR_GUIDANCE" || Boolean(assignment.mentorAccessId) || assignment.anonymousCode.startsWith("mentor-");
+}
+
 /** List endpoints must enforce the same live mentor grant as the detail reader.
  * Batch the scope check so a queue does not issue one policy query per review. */
 export async function visibleMentorReviewAssignments(tx: Prisma.TransactionClient, assignments: ReviewerAssignment[]) {
@@ -102,15 +106,16 @@ export async function readableReviewAssignments(tx: Prisma.TransactionClient, su
   if (!project || project.deletedAt) return [];
   const rows = await tx.reviewerAssignment.findMany({ where: { submissionId, reviewerId, OR: [{ status: { in: ["accepted", "completed"] } }, { status: "assigned", reviewRequestId: null, anonymousCode: { startsWith: "mentor-" } }] } });
   const requests = await tx.reviewRequest.findMany({ where: { id: { in: rows.flatMap(row => row.reviewRequestId ? [row.reviewRequestId] : []) } } });
-  const visible: typeof rows = [];
+  const visible: Array<ReviewerAssignment & { mentorGuidance: boolean }> = [];
   for (const row of rows) {
     const request = requests.find(item => item.id === row.reviewRequestId);
     if (row.reviewRequestId && (!request || !["ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED", "COMPLETED"].includes(request.status) || request.submissionId !== submissionId || request.projectId !== submission.projectId || request.artifactRevisionId !== row.artifactRevisionId)) continue;
-    if (row.mentorAccessId || request?.origin === "MENTOR_GUIDANCE" || row.anonymousCode.startsWith("mentor-")) {
+    const mentorGuidance = isMentorReviewAssignment(row, request?.origin);
+    if (mentorGuidance) {
       try { await assertMentorReviewAccess(tx, submission.projectId, reviewerId, submissionId, row.id); }
       catch (error) { if (error instanceof AppError && [403, 404].includes(error.statusCode)) continue; throw error; }
     }
-    visible.push(row);
+    visible.push({ ...row, mentorGuidance });
   }
   return visible;
 }

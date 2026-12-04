@@ -55,6 +55,30 @@ it("keeps compact manuscript page and zoom controls functional", async () => {
   } finally { await act(async () => root.unmount()); container.remove(); context.mockRestore(); vi.unstubAllGlobals(); }
 });
 
+it("renders the selected original pages and skips the intervening pages", async () => {
+  const pdfPage = { getViewport: ({ scale }: { scale: number }) => ({ width: 500 * scale, height: 700 * scale }), render: mocks.render };
+  const getPage = vi.fn().mockResolvedValue(pdfPage);
+  mocks.load.mockReturnValue({ promise: Promise.resolve({ numPages: 8, getPage, cleanup: mocks.cleanup }), destroy: mocks.destroy });
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+  const blob = { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } as Blob;
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<PrivateEvidencePdfPreview blob={blob} compact pageNumbers={[3, 7]} />));
+    expect(container.querySelector('canvas[aria-label="Private PDF page 3"]')).not.toBeNull();
+    const next = container.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!;
+    await act(async () => next.click());
+    expect(container.querySelector('canvas[aria-label="Private PDF page 7"]')).not.toBeNull();
+    expect(next.disabled).toBe(true);
+    expect(getPage.mock.calls.map(([number]) => number)).toEqual([3, 7]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    context.mockRestore();
+  }
+});
+
 it("scrolls through consecutive pages, updates the page counter and releases offscreen canvases", async () => {
   const pdfPage = { getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale }), render: mocks.render };
   const getPage = vi.fn().mockResolvedValue(pdfPage);

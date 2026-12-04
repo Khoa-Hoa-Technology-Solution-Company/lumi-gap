@@ -152,7 +152,7 @@ export async function enqueueCompilation(id: string) {
 
 const compilerResult = z.object({ success: z.boolean(), errorCode: z.literal("TIMED_OUT").optional(), diagnostics: z.string().max(100000), toolchain: z.string().max(150), pdf: z.string().max(27000000).nullable(), synctex: z.string().max(2700000).nullable().optional() });
 
-/** Worker-only compiler client, shared by saved manuscripts and temporary import previews. */
+/** Sends bounded source files to the isolated compiler. */
 export async function compileSourceFiles(payload: { engine: ManuscriptEngine; mainFile: string; files: { path: string; data: string }[] }, version: ManuscriptTexLive) {
   const endpoint = compilerEndpoint(version);
   const response = await fetch(new URL("compile", `${endpoint.replace(/\/$/, "")}/`), {

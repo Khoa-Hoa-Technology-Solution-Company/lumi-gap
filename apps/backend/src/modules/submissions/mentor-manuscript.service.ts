@@ -14,7 +14,7 @@ import { reviewRequestService } from "../reviews/review-request.service.js";
 import { decodeFeedbackItem } from "../reviews/academic-review.rules.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { mentorManuscriptSendSchema } from "./dto/mentor-manuscript.schema.js";
-import { prepareMentorArtifact, mentorReviewScopeView } from "./mentor-review-artifact.js";
+import { prepareMentorArtifact, mentorReviewScopeView, signSectionPreview, verifySectionPreview } from "./mentor-review-artifact.js";
 import { parseMentorReviewPages, type MentorArtifactPreviewInput } from "@trend/shared-types";
 import type { z } from "zod";
 import type { mentorManuscriptContextSchema } from "./dto/mentor-manuscript.schema.js";
@@ -76,8 +76,9 @@ export const mentorManuscriptService = {
     const db = getPrisma();
     if (input.manuscriptId && !await db.draftWorkspace.findFirst({ where: { id: input.manuscriptId, projectId: project.id, writingMode: "LATEX", deletedAt: null } })) throw AppError.notFound("Manuscript not found");
     const artifact = input.scope === "EXCERPT" && input.snapshotId && input.compilationId && input.pages
-      ? await prepareMentorArtifact(db, project.id, { projectId: project.id, manuscriptSnapshotId: input.snapshotId, compilationId: input.compilationId, reviewScope: { mode: "EXCERPT", pages: parseMentorReviewPages(input.pages) } }, false) : undefined;
-    const submission = input.scope === "EXCERPT" && !input.submissionId && !artifact ? null : await thread(db, project.id, input.manuscriptId, input.submissionId, artifact?.scopeKey);
+      ? await prepareMentorArtifact(db, project.id, { projectId: project.id, manuscriptSnapshotId: input.snapshotId, compilationId: input.compilationId, reviewScope: { mode: "EXCERPT", pages: parseMentorReviewPages(input.pages) } }, { render: false }) : undefined;
+    const scopeKey = input.scope === "EXCERPT" ? input.sectionScopeKey ?? artifact?.scopeKey : undefined;
+    const submission = input.scope === "EXCERPT" && !input.submissionId && !scopeKey ? null : await thread(db, project.id, input.manuscriptId, input.submissionId, scopeKey);
     if (input.submissionId && !submission) throw AppError.notFound("Submission not found");
     return contextFor(db, submission);
   },
@@ -87,7 +88,10 @@ export const mentorManuscriptService = {
     const artifact = await prepareMentorArtifact(getPrisma(), project.id, input);
     await access.user(actor.id);
     await access.project(project.id, actor.id, role);
-    return artifact;
+    return {
+      ...artifact,
+      previewProof: artifact.sectionExcerpt && artifact.scopeKey ? signSectionPreview(actor.id, artifact.scopeKey, artifact.checksum) : undefined,
+    };
   },
 
   async send(raw: MentorManuscriptSendInput, file: Pdf | undefined, actorInput: string, role: UserRole, access: MentorSubmissionAccess): Promise<MentorManuscriptSendResult> {
@@ -102,11 +106,14 @@ export const mentorManuscriptService = {
     let preparedArtifact: Awaited<ReturnType<typeof prepareMentorArtifact>> | undefined;
     const scope = input.reviewScope ?? { mode: "FULL" as const };
     const excerpt = scope.mode === "EXCERPT";
+    const sectionExcerpt = excerpt && Boolean(scope.sections?.length);
     const validateStart = performance.now();
     if (input.source === "SNAPSHOT") {
-      if (file) throw AppError.badRequest("Choose one manuscript source only");
-      preparedArtifact = await prepareMentorArtifact(db, project.id, { ...input, manuscriptSnapshotId: input.manuscriptSnapshotId!, compilationId: input.compilationId! });
+      if (sectionExcerpt && (!file || file.size !== file.buffer.length)) throw AppError.badRequest("Attach the exact preview PDF of the selected sections.");
+      if (!sectionExcerpt && file) throw AppError.badRequest("Choose one manuscript source only");
+      preparedArtifact = await prepareMentorArtifact(db, project.id, { ...input, manuscriptSnapshotId: input.manuscriptSnapshotId! }, { sectionPdf: file?.buffer });
       const { snapshot, manuscript, manifest, bytes } = preparedArtifact;
+      if (sectionExcerpt) verifySectionPreview(input.previewProof, actor.id, preparedArtifact.scopeKey!, preparedArtifact.checksum);
       title = manifest.title; manuscriptId = manuscript.id; snapshotDigest = snapshot.checksum;
       if (!excerpt) sourceText = manifest.files.filter(item => typeof item.text === "string").map(item => `% File: ${item.path}\n${item.text}`).join("\n\n");
       pdf = { buffer: bytes, size: bytes.length, originalname: `${title.slice(0, 220)}${excerpt ? "-excerpt" : ""}.pdf` };
@@ -172,7 +179,8 @@ export const mentorManuscriptService = {
         if (submission && ["accepted", "rejected", "withdrawn"].includes(submission.status)) throw AppError.conflict("This submission no longer accepts versions");
         if (submission && Boolean(submission.reviewScopeKey) !== excerpt) throw AppError.badRequest("Full manuscripts and excerpts must keep separate review histories.");
         if (submission?.reviewSourceManuscriptId && submission.reviewSourceManuscriptId !== manuscriptId) throw AppError.badRequest("Select a version of the original manuscript.");
-        if (preparedArtifact && !await tx.manuscriptCompilation.findFirst({ where: { id: input.compilationId, snapshotId: input.manuscriptSnapshotId, status: "SUCCESS", checksum: preparedArtifact.sourceChecksum, toolchain: preparedArtifact.metadata.compilerConfiguration as string | null }, select: { id: true } })) throw AppError.conflict("The source compilation changed. Preview again.");
+        if (preparedArtifact?.sourceChecksum && !await tx.manuscriptCompilation.findFirst({ where: { id: input.compilationId, snapshotId: input.manuscriptSnapshotId, status: "SUCCESS", checksum: preparedArtifact.sourceChecksum, toolchain: preparedArtifact.metadata.compilerConfiguration as string | null }, select: { id: true } })) throw AppError.conflict("The source compilation changed. Preview again.");
+        if (preparedArtifact?.sectionExcerpt && !await tx.manuscriptSnapshot.findFirst({ where: { id: input.manuscriptSnapshotId, workspaceId: manuscriptId, projectId: project.id, checksum: preparedArtifact.snapshot.checksum }, select: { id: true } })) throw AppError.conflict("The saved manuscript changed. Preview the selected sections again.");
         if (submission?.sourceReportId || submission?.sourceManuscriptId && manuscriptId && submission.sourceManuscriptId !== manuscriptId) throw AppError.badRequest("Select a version of the original manuscript");
         const canonical = manuscriptId && !excerpt ? await tx.submission.findUnique({ where: { sourceManuscriptId: manuscriptId } }) : null;
         if (canonical && submission && canonical.id !== submission.id) throw AppError.conflict("This manuscript already has a different review history");

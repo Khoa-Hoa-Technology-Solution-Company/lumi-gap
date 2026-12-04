@@ -1,8 +1,9 @@
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
-import { withMentorWorkReturn } from "@/features/projects/utils/mentor-workspace-navigation";
+import { isMentorReviewReady } from "@/features/reviews/mentor-follow-up-helpers";
+import { buildMentorReviewsReturn, mentorWorkspaceDestination, readMentorReviewFilter, withMentorWorkReturn, type MentorReviewFilter } from "@/features/projects/utils/mentor-workspace-navigation";
 import { useVerifiedLecturer } from "@/features/academic-profile/hooks/use-verified-lecturer";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, BookOpenCheck, Check, Clock3, FileCheck2, Inbox, Send, Shapes } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useReviewCenter, useReviewRequestAction, type ReviewCenterItem } from "@/features/reviews";
 import { useI18n } from "@/i18n";
 
-type CenterTab = "incoming" | "sent" | "progress" | "completed";
+type CenterTab = MentorReviewFilter;
 const activeStatuses = new Set(["ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED"]);
 const finalStatuses = new Set(["COMPLETED", "DECLINED", "CANCELLED", "EXPIRED"]);
 
@@ -42,19 +43,38 @@ function artifactLabelKey(type?: string | null): string {
   return known.includes(type) ? `reviewTemplates.artifact.${type}` : type.replaceAll("_", " ");
 }
 
-export function ReviewDashboardPage() {
+export function ReviewDashboardPage({ projectId }: { projectId?: string } = {}) {
   const { t, language } = useI18n();
-  const { embedded, href } = useReviewPageNavigation();
+  const navigation = useReviewPageNavigation();
+  const embedded = navigation.embedded || Boolean(projectId);
   const Container = embedded ? "section" : "main";
+  const [params, setParams] = useSearchParams();
+  const [localTab, setLocalTab] = useState<CenterTab>("incoming");
+  const tab = embedded ? readMentorReviewFilter(params) : localTab;
+  const changeTab = (nextTab: CenterTab) => {
+    if (!embedded) { setLocalTab(nextTab); return; }
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (nextTab === "incoming") next.delete("reviewFilter");
+      else next.set("reviewFilter", nextTab);
+      return next;
+    });
+  };
   const canReview = useVerifiedLecturer();
   const centerHref = (path: string) =>
-    embedded ? withMentorWorkReturn(href(path), "/mentor-workspace?view=reviews") : href(path);
+    embedded ? withMentorWorkReturn(mentorWorkspaceDestination(path), buildMentorReviewsReturn(params, projectId)) : navigation.href(path);
   const query = useReviewCenter();
   const actions = useReviewRequestAction();
-  const [tab, setTab] = useState<CenterTab>("incoming");
   const [declining, setDeclining] = useState<ReviewCenterItem>();
   const [declineReason, setDeclineReason] = useState("");
-  const data = query.data ?? { incoming: [], sent: [] };
+  const withdrawing = declining && declining.status !== "REQUESTED";
+  const data = useMemo(() => {
+    const incoming = query.data?.incoming ?? [];
+    const sent = query.data?.sent ?? [];
+    if (!projectId) return { incoming, sent };
+    const inProject = (item: ReviewCenterItem) => item.artifact.projectId === projectId || item.artifact.projectUuid === projectId;
+    return { incoming: incoming.filter(inProject), sent: sent.filter(inProject) };
+  }, [query.data, projectId]);
 
   const items = useMemo(() => {
     if (tab === "incoming") return data.incoming.filter((item) => item.status === "REQUESTED");
@@ -92,18 +112,22 @@ export function ReviewDashboardPage() {
   }
 
   async function accept(item: ReviewCenterItem) {
+    const readyForFeedback = isMentorReviewReady(item);
     try {
       await actions.accept.mutateAsync(item.id);
+      if (readyForFeedback) {
+        navigation.navigate(centerHref(`/reviews/${encodeURIComponent(item.assignment.id)}`));
+        return;
+      }
       toast.success(t("reviewCenter.toast.accepted"));
-      setTab("progress");
+      changeTab("progress");
     } catch {
-      toast.error(t("reviewCenter.toast.acceptError"));
+      toast.error(t(readyForFeedback ? "mentorWorkspace.reviewResponseError" : "reviewCenter.toast.acceptError"));
     }
   }
 
   async function decline() {
     if (!declining) return;
-    const withdrawing = declining.status !== "REQUESTED";
     try {
       await actions.decline.mutateAsync({ id: declining.id, reason: declineReason || undefined });
       toast.success(t(withdrawing ? "reviewCenter.toast.withdrawn" : "reviewCenter.toast.declined"));
@@ -117,12 +141,29 @@ export function ReviewDashboardPage() {
 
   // Withdrawing is allowed after accepting, as long as no review round has been submitted.
   const canWithdraw = (item: ReviewCenterItem) =>
+    item.origin !== "MENTOR_GUIDANCE" && !item.directMentorDelivery &&
     ["ACCEPTED", "IN_REVIEW"].includes(item.status) &&
     (!item.latestReview || (item.latestReview.status === "DRAFT" && item.latestReview.roundNumber === 1));
 
   return (
     <Container className={embedded ? "min-w-0 w-full space-y-6" : "mx-auto min-w-0 w-full max-w-6xl py-4 sm:py-8"} data-no-i18n>
-      <header className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+      {embedded ? (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <label className="grid gap-1 text-sm font-medium">
+            <span>{t("mentorWorkspace.reviewFilter")}</span>
+            <select value={tab} onChange={event => changeTab(event.target.value as CenterTab)}
+              className="min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="incoming">{t("mentorWorkspace.reviewAwaiting")} ({counts.incoming})</option>
+              <option value="progress">{t("reviewCenter.tab.progress")} ({counts.progress})</option>
+              <option value="completed">{t("mentorWorkspace.reviewHistory")} ({counts.completed})</option>
+              <option value="sent">{t("reviewCenter.tab.sent")} ({counts.sent})</option>
+            </select>
+          </label>
+          <Button asChild variant="ghost" size="sm">
+            <Link to={centerHref("/review-templates")}><Shapes className="h-4 w-4" aria-hidden="true" />{t("reviewTemplates.title")}</Link>
+          </Button>
+        </div>
+      ) : <header className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("reviewCenter.title")}</h1>
@@ -140,15 +181,15 @@ export function ReviewDashboardPage() {
             </Button>
           ) : null}
           <Button asChild variant="outline" size="sm">
-            <Link to={href("/review-templates")}>
+            <Link to={centerHref("/review-templates")}>
               <Shapes className="h-4 w-4" aria-hidden="true" />
               <span>{t("reviewTemplates.title")}</span>
             </Link>
           </Button>
         </div>
-      </header>
+      </header>}
 
-      <nav
+      {!embedded && <nav
         className="flex w-full max-w-full gap-1 overflow-x-auto overscroll-x-contain border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         aria-label={t("reviewCenter.title")}
       >
@@ -163,7 +204,7 @@ export function ReviewDashboardPage() {
           <button
             key={value}
             type="button"
-            onClick={() => setTab(value)}
+            onClick={() => changeTab(value)}
             className={`flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
               tab === value
                 ? "border-primary text-primary"
@@ -175,7 +216,7 @@ export function ReviewDashboardPage() {
             <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{counts[value]}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {items.length ? (
         <div className="divide-y rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
@@ -185,8 +226,8 @@ export function ReviewDashboardPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline">{t(artifactLabelKey(item.artifact.type))}</Badge>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusClass(item.status)}`}>
-                      {t(`reviewCenter.status.${item.status}`)}
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusClass(isMentorReviewReady(item) ? "ACCEPTED" : item.status)}`}>
+                      {t(isMentorReviewReady(item) ? "mentorLifecycle.readyForFeedback" : `reviewCenter.status.${item.status}`)}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {t("reviewCenter.revision", { version: item.artifact.revisionNumber })}
@@ -194,7 +235,8 @@ export function ReviewDashboardPage() {
                   </div>
                   <h2 className="mt-2.5 text-base font-semibold text-foreground">{item.artifact.title}</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {tab === "sent"
+                    {!projectId && item.artifact.projectTitle && <>{item.artifact.projectTitle} · </>}
+                    {tab === "sent" || data.sent.some(sent => sent.id === item.id)
                       ? t("reviewCenter.reviewerLabel", { name: item.reviewer.fullName })
                       : t("reviewCenter.requesterLabel", { name: item.requester.fullName })}
                     {item.dueAt
@@ -209,12 +251,15 @@ export function ReviewDashboardPage() {
                 <div className="flex shrink-0 flex-wrap gap-2">
                   {canReview && tab === "incoming" && item.status === "REQUESTED" ? (
                     <>
-                      <Button variant="outline" size="sm" onClick={() => setDeclining(item)}>
-                        {t("reviewCenter.decline")}
-                      </Button>
+                      <Button asChild variant="ghost" size="sm"><Link to={centerHref(`/review-requests/${encodeURIComponent(item.id)}`)}>{t("reviewCenter.viewDetails")}</Link></Button>
+                      {item.origin !== "MENTOR_GUIDANCE" && !item.directMentorDelivery && (
+                        <Button variant="outline" size="sm" onClick={() => setDeclining(item)}>
+                          {t("reviewCenter.decline")}
+                        </Button>
+                      )}
                       <Button size="sm" onClick={() => accept(item)} disabled={actions.accept.isPending}>
                         <Check className="h-4 w-4" aria-hidden="true" />
-                        <span>{t("reviewCenter.accept")}</span>
+                        <span>{t(isMentorReviewReady(item) ? "mentorLifecycle.startFeedback" : "reviewCenter.accept")}</span>
                       </Button>
                     </>
                   ) : canReview && tab !== "sent" && activeStatuses.has(item.status) && item.status !== "REVISION_REQUESTED" ? (
@@ -230,9 +275,9 @@ export function ReviewDashboardPage() {
                         </Link>
                       </Button>
                       <Button asChild size="sm">
-                        <Link to={href(`/reviews/${encodeURIComponent(item.assignment.id)}`)}>
+                        <Link to={centerHref(`/reviews/${encodeURIComponent(item.assignment.id)}`)}>
                           <span>
-                            {t(item.latestReview?.status === "DRAFT" ? "reviewCenter.continueReview" : "reviewCenter.startReview")}
+                            {t(item.latestReview?.status === "DRAFT" ? "reviewCenter.continueReview" : isMentorReviewReady(item) ? "mentorLifecycle.startFeedback" : "reviewCenter.startReview")}
                           </span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
@@ -268,7 +313,7 @@ export function ReviewDashboardPage() {
           <DialogHeader>
             <DialogTitle>
               {t(
-                declining && declining.status !== "REQUESTED"
+                withdrawing
                   ? "reviewCenter.dialog.withdrawTitle"
                   : "reviewCenter.dialog.declineTitle",
               )}
@@ -291,7 +336,7 @@ export function ReviewDashboardPage() {
             </Button>
             <Button variant="destructive" onClick={decline} disabled={actions.decline.isPending}>
               {t(
-                declining && declining.status !== "REQUESTED"
+                withdrawing
                   ? "reviewCenter.dialog.confirmWithdraw"
                   : "reviewCenter.dialog.confirmDecline",
               )}

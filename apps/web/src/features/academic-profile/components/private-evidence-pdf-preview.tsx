@@ -7,7 +7,7 @@ import { useI18n } from "@/i18n";
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** Render pixels only: no scripting, annotation links, forms, attachments or iframe document. */
-export default function PrivateEvidencePdfPreview({ blob, zoomable = false, compact = false, continuous = false, target, onPoint, onValidation, onPageCount, onPageChange, onError }: { blob: Blob; zoomable?: boolean; compact?: boolean; continuous?: boolean; target?: { page: number; x: number; y: number; key: number }; onPoint?: (page: number, x: number, y: number) => void; onValidation?: (valid: boolean) => void; onPageCount?: (count: number) => void; onPageChange?: (page: number) => void; onError?: () => void }) {
+export default function PrivateEvidencePdfPreview({ blob, zoomable = false, compact = false, continuous = false, target, pageNumbers, onPoint, onValidation, onPageCount, onPageChange, onError }: { blob: Blob; zoomable?: boolean; compact?: boolean; continuous?: boolean; target?: { page: number; x: number; y: number; key: number }; pageNumbers?: readonly number[]; onPoint?: (page: number, x: number, y: number) => void; onValidation?: (valid: boolean) => void; onPageCount?: (count: number) => void; onPageChange?: (page: number) => void; onError?: () => void }) {
   const { t } = useI18n();
   const [document, setDocument] = useState<PDFDocumentProxy>(), [page, setPage] = useState(1), [error, setError] = useState(false);
   const [zoom, setZoom] = useState(1), [fitWidth, setFitWidth] = useState(true), [fitScale, setFitScale] = useState(1);
@@ -17,7 +17,13 @@ export default function PrivateEvidencePdfPreview({ blob, zoomable = false, comp
   const pageCount = useRef(onPageCount); pageCount.current = onPageCount;
   const pageChange = useRef(onPageChange); pageChange.current = onPageChange;
   const failure = useRef(onError); failure.current = onError;
-  useEffect(() => { if (document) pageChange.current?.(page); }, [document, page]);
+  const selectedPages = pageNumbers?.filter(value => Number.isInteger(value) && value >= 1 && value <= (document?.numPages ?? 0));
+  const pageIndex = selectedPages?.indexOf(page) ?? -1;
+  const visiblePage = pageIndex < 0 ? selectedPages?.[0] ?? page : page;
+  const visibleIndex = Math.max(pageIndex, 0);
+  const previousPage = selectedPages ? selectedPages[visibleIndex - 1] : visiblePage > 1 ? visiblePage - 1 : undefined;
+  const nextPage = selectedPages ? selectedPages[visibleIndex + 1] : visiblePage < (document?.numPages ?? 1) ? visiblePage + 1 : undefined;
+  useEffect(() => { if (document) pageChange.current?.(visiblePage); }, [document, visiblePage]);
   const rememberPosition = () => {
     const root = scrollRoot.current;
     if (!continuous || !root) return;
@@ -80,12 +86,13 @@ export default function PrivateEvidencePdfPreview({ blob, zoomable = false, comp
   }, [blob]);
   if (error) return <p role="alert" className="text-sm text-destructive">{t("Could not preview this PDF. Download the private document to inspect it.")}</p>;
   if (!document) return <p role="status" className="text-sm text-muted-foreground">{t("Loading private PDF…")}</p>;
+  if (selectedPages && !selectedPages.length) return <p role="status">{t("No focus pages could be located.")}</p>;
   return <div className={compact ? "writing-pdf-viewer" : "space-y-3"}>
     {compact ? <div className="writing-pdf-controls" role="group" aria-label={t("PDF navigation")}>
-      {continuous ? <span className="tabular-nums">{page} / {document.numPages}</span> : <><Button type="button" size="sm" variant="ghost" aria-label={t("Previous page")} disabled={page <= 1} onClick={() => setPage(value => value - 1)}>‹</Button><span className="tabular-nums">{page} / {document.numPages}</span><Button type="button" size="sm" variant="ghost" aria-label={t("Next page")} disabled={page >= document.numPages} onClick={() => setPage(value => value + 1)}>›</Button></>}
+      {continuous ? <span className="tabular-nums">{page} / {document.numPages}</span> : <><Button type="button" size="sm" variant="ghost" aria-label={t("Previous page")} disabled={previousPage === undefined} onClick={() => previousPage !== undefined && setPage(previousPage)}>‹</Button><span className="tabular-nums">{visiblePage} / {document.numPages}</span><Button type="button" size="sm" variant="ghost" aria-label={t("Next page")} disabled={nextPage === undefined} onClick={() => nextPage !== undefined && setPage(nextPage)}>›</Button></>}
       {zoomable ? <><span className="writing-pdf-control-space" /><Button type="button" size="sm" variant="ghost" aria-label={t("Zoom out")} disabled={currentScale <= 0.25} onClick={() => changeZoom(-0.25)}>−</Button><span>{Math.round(currentScale * 100)}%</span><Button type="button" size="sm" variant="ghost" aria-label={t("Zoom in")} disabled={currentScale >= 3} onClick={() => changeZoom(0.25)}>+</Button><Button type="button" size="sm" variant="ghost" aria-pressed={fitWidth} onClick={fitToWidth}>{t("Fit width")}</Button></> : null}
     </div> : <>
-    <div className="flex items-center justify-between gap-2 text-sm">{continuous ? <span className="tabular-nums">{page} / {document.numPages}</span> : <><Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>{t("Previous page")}</Button><span className="tabular-nums">{page} / {document.numPages}</span><Button type="button" size="sm" variant="outline" disabled={page >= document.numPages} onClick={() => setPage(value => value + 1)}>{t("Next page")}</Button></>}</div>
+    <div className="flex items-center justify-between gap-2 text-sm">{continuous ? <span className="tabular-nums">{page} / {document.numPages}</span> : <><Button type="button" size="sm" variant="outline" disabled={previousPage === undefined} onClick={() => previousPage !== undefined && setPage(previousPage)}>{t("Previous page")}</Button><span className="tabular-nums">{visiblePage} / {document.numPages}</span><Button type="button" size="sm" variant="outline" disabled={nextPage === undefined} onClick={() => nextPage !== undefined && setPage(nextPage)}>{t("Next page")}</Button></>}</div>
     {zoomable ? <div className="flex items-center justify-center gap-2 text-sm"><Button type="button" size="sm" variant="ghost" aria-label={t("Zoom out")} disabled={currentScale <= 0.25} onClick={() => changeZoom(-0.25)}>−</Button><span>{Math.round(currentScale * 100)}%</span><Button type="button" size="sm" variant="ghost" aria-label={t("Zoom in")} disabled={currentScale >= 3} onClick={() => changeZoom(0.25)}>+</Button><Button type="button" size="sm" variant="ghost" aria-pressed={fitWidth} onClick={fitToWidth}>{t("Fit width")}</Button></div> : null}
     </>}
     <div ref={scrollRoot} tabIndex={continuous ? 0 : undefined} role={continuous ? "region" : undefined} aria-label={continuous ? t("PDF pages") : undefined} className={compact ? "writing-pdf-canvas" : "max-h-[65dvh] overflow-auto rounded-md bg-muted p-2"} onScroll={continuous ? () => {
@@ -96,7 +103,7 @@ export default function PrivateEvidencePdfPreview({ blob, zoomable = false, comp
       const current = pages.find(element => element.getBoundingClientRect().bottom > readingLine);
       if (current) setPage(Number(current.dataset.pdfPage));
     } : undefined}>
-      {continuous ? <div className="writing-pdf-pages">{Array.from({ length: document.numPages }, (_, index) => <PdfPage key={index + 1} document={document} page={index + 1} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={index + 1 === page ? setFitScale : undefined} scrollRoot={scrollRoot} onPoint={onPoint} />)}</div> : <PdfPage key={page} document={document} page={page} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={setFitScale} onPoint={onPoint} />}
+      {continuous ? <div className="writing-pdf-pages">{Array.from({ length: document.numPages }, (_, index) => <PdfPage key={index + 1} document={document} page={index + 1} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={index + 1 === page ? setFitScale : undefined} scrollRoot={scrollRoot} onPoint={onPoint} />)}</div> : <PdfPage key={visiblePage} document={document} page={visiblePage} zoom={zoomable ? zoom : undefined} fitWidth={fitWidth} onFitScale={setFitScale} onPoint={onPoint} />}
     </div>
   </div>;
 }

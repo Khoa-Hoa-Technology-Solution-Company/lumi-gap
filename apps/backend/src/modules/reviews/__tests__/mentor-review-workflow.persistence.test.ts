@@ -27,7 +27,7 @@ import { dispatchReviewNotifications, reviewNotificationRecoveryConditions } fro
 import { requireAuth } from "../../../common/middleware/auth.js";
 import { academicProfileRouter } from "../../academic-profiles/academic-profile.routes.js";
 const storage = vi.hoisted(() => ({ path: "" }));
-vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) }, aiJobsQueue: { add: vi.fn().mockResolvedValue({}) } }));
+vi.mock("../../../infrastructure/queue.js", async importOriginal => ({ ...(await importOriginal<typeof import("../../../infrastructure/queue.js")>()), notificationQueue: { add: vi.fn().mockResolvedValue({}) }, aiJobsQueue: { add: vi.fn().mockResolvedValue({}) } }));
 vi.mock("../../../infrastructure/pdf-storage.service.js", () => ({ pdfStorageService: { savePdf: vi.fn(async () => ({ uri: "test:pinned-pdf" })), deletePdf: vi.fn(), getSignedDownloadUrl: vi.fn(async () => null), resolveLocalPath: vi.fn(() => storage.path) } }));
 const enabled = process.env.MENTOR_REVIEW_WORKFLOW_INTEGRATION === "1";
 if (enabled && new URL(process.env.DATABASE_URL!).pathname !== "/codex_mentorship_gap_import_test" && !/^\/codex_mentor_workspace_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname)) throw Error("Use the isolated mentor workspace runner");
@@ -92,21 +92,47 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     const created = await submissions.create({ projectId: project, title: "Reproducible methods", submissionType: "RESEARCH_PAPER", mentorId: mentor }, { buffer: Buffer.from("%PDF-1.4\nPinned manuscript v1\n%%EOF"), originalname: "study.pdf", size: 40 }, owner, "user");
     submission = created.submission.id; v1 = created.revision.id;
     const sent = await db.reviewerAssignment.findFirstOrThrow({ where: { submissionId: submission, reviewerId: mentor } }); assignment = sent.id; request = sent.reviewRequestId!;
-    expect(sent).toMatchObject({ mentorAccessId: policy, artifactRevisionId: v1, status: "assigned" });
+    expect(sent).toMatchObject({ mentorAccessId: policy, artifactRevisionId: v1, status: "accepted" });
+    expect(await db.reviewRequest.findUniqueOrThrow({ where: { id: request } })).toMatchObject({ status: "ACCEPTED", respondedAt: null, expiresAt: null });
     expect((await db.mentorAccess.findUniqueOrThrow({ where: { id: policy } })).permissions).toEqual(["MENTOR_CHAT"]);
     expect(await db.mentorResourceShare.count({ where: { accessId: policy } })).toBe(0);
     expect(await db.projectTask.count({ where: { targetId: submission } })).toBe(0);
     expect((await read()).items[0]).toMatchObject({ kind: "MANUSCRIPT_REVIEW", version: 1, href: `/review-requests/${request}` });
-    expect((await fetch(`${base}/submissions/${submission}`, { headers: headers(mentor) })).status).toBe(403);
+    const scopedSubmission = await fetch(`${base}/submissions/${submission}`, { headers: headers(mentor) });
+    expect(scopedSubmission.status).toBe(200);
+    const scopedData = (await scopedSubmission.json()).data;
+    expect(scopedData.revisions.map((revision: { id: string }) => revision.id)).toEqual([v1]);
+    expect(scopedData.authors).toBeUndefined();
+    expect((await fetch(`${base}/submissions/${submission}`, { headers: headers(stranger) })).status).toBe(403);
     expect(await db.notification.count({ where: { userId: mentor, targetUuid: request, type: "REVIEW_REQUESTED" } })).toBe(1);
     const timeline = await submissions.history(submission, owner, "user");
     expect(timeline.sourceManuscriptWritable).toBe(false);
     expect(timeline.versions[0]).toMatchObject({ id: v1, originalFileName: "study.pdf", hasPdf: true });
-    expect(timeline.reviewRequests[0]).toMatchObject({ id: request, revisionId: v1, revisionNumber: 1, origin: "MENTOR_GUIDANCE", reviewerId: mentor, status: "REQUESTED", canView: true });
+    expect(timeline.reviewRequests[0]).toMatchObject({ id: request, revisionId: v1, revisionNumber: 1, origin: "MENTOR_GUIDANCE", reviewerId: mentor, status: "ACCEPTED", canView: true });
     expect(timeline.reviewRequests[0]!.createdAt).toBeTruthy();
+
+    const policyState = await db.mentorAccess.findUniqueOrThrow({ where: { id: policy } });
+    await mentorAccessService.configure(project, owner, policy, {
+      preset: "ADVISOR", permissions: ["MENTOR_CHAT", "SUBMISSIONS_VIEW"], expiresAt: null,
+      expectedVersion: policyState.version, reason: "Share an approved excerpt independently",
+    });
+    const excerpt = await mentorAccessService.share(project, owner, policy, {
+      kind: "SUBMISSION", resourceId: submission, sectionKey: "", title: "Approved excerpt",
+      content: "Only this excerpt is shared.", expectedVersion: policyState.version + 1,
+    });
+    const item = (await mentorAccessService.inbox(mentor)).items.find(row => row.resource.id === excerpt.id);
+    expect(item?.reviewRequests).toContainEqual(expect.objectContaining({ requestId: request, revisionId: v1, status: "ACCEPTED" }));
+    await mentorAccessService.unshare(project, owner, policy, excerpt.id, {
+      expectedVersion: policyState.version + 2, reason: "Close the excerpt grant", confirmed: true,
+    });
+    await mentorAccessService.configure(project, owner, policy, {
+      preset: "ADVISOR", permissions: ["MENTOR_CHAT"], expiresAt: null,
+      expectedVersion: policyState.version + 3, reason: "Restore fixture permissions",
+    });
   });
   it("opens the assigned PDF through authenticated endpoints and refuses other reviewers, edits, and guessed versions", async () => {
-    expect((await fetch(`${base}/review-requests/${request}/accept`, { method: "POST", headers: headers(mentor) })).status).toBe(204);
+    expect(await requests.detail(request, mentor)).toMatchObject({ status: "ACCEPTED", directMentorDelivery: true });
+    expect(await db.notification.count({ where: { userId: owner, targetUuid: request, type: "REVIEW_REQUEST_ACCEPTED" } })).toBe(0);
     expect((await fetch(`${base}/reviews/${assignment}`)).status).toBe(401);
     expect((await fetch(`${base}/reviews/${assignment}`, { headers: headers(mentor) })).status).toBe(200);
     expect((await fetch(`${base}/reviews/${assignment}`, { headers: headers(stranger) })).status).toBe(404);
@@ -122,6 +148,88 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     vi.mocked(pdfStorageService.getSignedDownloadUrl).mockReset().mockResolvedValue(null);
 
   });
+  it.skipIf(process.env.MENTOR_DOCUMENTS_BROWSER !== "1")("navigates the combined documents and review entry on desktop and mobile", async () => {
+    const { chromium, expect: uiExpect } = await import("@playwright/test");
+    const { createApp } = await import("../../../app.js");
+    const origin = process.env.MENTOR_DOCUMENTS_WEB_ORIGIN ?? "http://127.0.0.1:4377";
+    if (!/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(origin)) throw Error("Use a local web origin");
+    const app = createApp().listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => app.once("listening", resolve));
+    const apiOrigin = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
+    const browser = await chromium.launch();
+    let closing = false;
+    const errors: string[] = [];
+    try {
+      for (const [language, width, academicLabel, resourcesLabel, reviewLabel, progressLabel] of [
+        ["en", 1440, "Documents & reviews", "Shared resources", "Review requests", "In Progress"],
+        ["vi", 390, "Tài liệu & đánh giá", "Tài liệu chia sẻ", "Yêu cầu đánh giá", "Đang đánh giá"],
+      ] as const) {
+        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        const token = headers(mentor).Authorization.slice(7);
+        await context.addInitScript(({ language, id, token, origin }) => {
+          if (location.origin !== origin) return;
+          localStorage.setItem("lumigap.uiLanguage", language);
+          localStorage.setItem("trend-auth", JSON.stringify({ state: { user: { id, systemRole: "USER", onboarding: { completed: true } }, tokens: { accessToken: token, refreshToken: "isolated-document-fixture" } }, version: 1 }));
+        }, { language, id: mentor, token, origin });
+        await context.route(`${origin}/api/v1/**`, async route => {
+          const url = new URL(route.request().url());
+          try {
+            const response = await route.fetch({ url: `${apiOrigin}${url.pathname}${url.search}` });
+            await route.fulfill({ response });
+          } catch {
+            if (!closing) await route.abort().catch(() => undefined);
+          }
+        });
+        const page = await context.newPage();
+        page.on("pageerror", error => errors.push(error.message));
+        page.on("console", message => {
+          if (message.type() === "error" && message.text().startsWith("[LumiGap] Rendering failed")) errors.push(message.text());
+        });
+        try {
+          await page.goto(`${origin}/mentor-workspace?view=resources`);
+          const workspace = page.getByRole("main");
+          await uiExpect(workspace.getByRole("heading", { name: academicLabel, exact: true })).toBeVisible({ timeout: 25_000 });
+          const nav = workspace.getByRole("navigation", { name: academicLabel });
+          await uiExpect(nav.getByRole("link", { name: resourcesLabel })).toHaveAttribute("aria-current", "page");
+          if (language === "en") {
+            await uiExpect(page.locator(".mentor-shell-sidebar").getByRole("link", { name: academicLabel })).toHaveAttribute("aria-current", "page");
+          }
+          const document = workspace.getByRole("link", { name: "Reproducible methods", exact: true });
+          await uiExpect(document).toHaveAttribute("href", new RegExp(`requestId=${request}.*revisionId=${v1}`), { timeout: 25_000 });
+          await nav.getByRole("link", { name: reviewLabel }).click();
+          await uiExpect(nav.getByRole("link", { name: reviewLabel })).toHaveAttribute("aria-current", "page");
+          const filter = workspace.locator("select").filter({ has: page.locator('option[value="progress"]') });
+          await filter.selectOption({ label: `${progressLabel} (1)` });
+          const review = workspace.locator("article").filter({ hasText: "Reproducible methods" });
+          await uiExpect(review).toBeVisible();
+          await uiExpect(review.locator(`a[href*="requestId=${request}"]`)).toBeVisible();
+          await page.reload();
+          await uiExpect(filter).toHaveValue("progress");
+          await page.goBack();
+          await uiExpect(filter).toHaveValue("incoming");
+          await page.goBack();
+          await uiExpect(document).toBeVisible();
+          await page.goForward();
+          await uiExpect(nav.getByRole("link", { name: reviewLabel })).toHaveAttribute("aria-current", "page");
+          await page.goForward();
+          await uiExpect(filter).toHaveValue("progress");
+          await review.locator(`a[href*="requestId=${request}"]`).click();
+          await uiExpect(page).toHaveURL(new RegExp(`view=review-request.*requestId=${request}`));
+          await uiExpect(workspace.getByText("Reproducible methods", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+          if (width === 390) expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        } finally {
+          await context.close();
+        }
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      closing = true;
+      await browser.close();
+      app.closeAllConnections();
+      await new Promise<void>((resolve, reject) => app.close(error => error ? reject(error) : resolve()));
+    }
+  }, 150_000);
+
   it("keeps version-bound review access after a direct paper share is revoked", async () => {
     const p=await db.paper.create({data:{title:"Independently shared paper",publicationYear:2026,primaryProvider:"user",abstractText:"Study methods"}});
     await db.projectPaper.create({data:{projectId:project,paperId:p.id,addedById:owner}});
@@ -189,7 +297,12 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect(await db.projectTask.count({ where: { targetId: sent.submission.id } })).toBe(0);
     const delivered = await db.reviewRequest.findFirstOrThrow({ where: { submissionId: sent.submission.id } });
     expect(await db.notification.count({ where: { targetUuid: delivered.id, type: "REVIEW_REQUESTED" } })).toBe(1);
-    await requests.decline(delivered.id, mentor, "Concurrency verification complete");
+    const decline = await fetch(`${base}/review-requests/${delivered.id}/decline`, {
+      method: "POST", headers: headers(mentor), body: JSON.stringify({ reason: "Concurrency verification complete" }),
+    });
+    expect(decline.status).toBe(403);
+    expect(await db.reviewRequest.findUniqueOrThrow({ where: { id: delivered.id } })).toMatchObject({ status: "ACCEPTED", respondedAt: null });
+    await requests.cancel(delivered.id, owner);
   });
   it("resubmits v2, retains immutable v1 feedback and exposes only the newly delivered version", async () => {
     await requests.resubmit(request, owner, { revisionId: v2, responses: [{ revisionItemId: revisionItem, responseText: "Comparison group criteria are now recorded in Methods." }] });
@@ -234,7 +347,7 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect((await reviews.getReview(b.assignment.id, secondMentor)).review!.overallComment).toBe("Second mentor's private draft");
     await expect(reviews.getReview(b.assignment.id, mentor)).rejects.toMatchObject({ statusCode: 404 });
   });
-  it("reads the exact delivered LaTeX snapshot while refusing the live editor and other snapshots", async () => {
+  it("keeps a legacy LaTeX review pinned without exposing its source snapshot", async () => {
     const manuscript = await writing.create(project, owner, { title: "Source-bound study", documentType: "RESEARCH_PROPOSAL", template: "PROPOSAL", description: "", clientKey: randomUUID() });
     sourceWorkspace = manuscript.id;
     sourceSnapshot = (await writing.snapshot(project, owner, sourceWorkspace, { label: "Delivered v1", clientKey: randomUUID(), minimumSequences: {} })).id;
@@ -252,9 +365,11 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
       await mkdir(dirname(process.env.MENTOR_REVIEW_QA_OUTPUT), { recursive: true });
       await writeFile(process.env.MENTOR_REVIEW_QA_OUTPUT, JSON.stringify(workspace));
     }
-    expect(workspace.artifactContent).toContain("\\documentclass");
-    expect(workspace.artifactContent).not.toMatch(/^% Manuscript Snapshot/);
-    expect((await writing.viewSnapshot(project, mentor, sourceWorkspace, sourceSnapshot)).canComment).toBe(false);
+    expect(workspace.artifactRevision).toMatchObject({ id: sent.revision.id, contentType: "PDF" });
+    expect(workspace.artifactContent).toBeUndefined();
+    expect(workspace.manuscriptSource).toBeUndefined();
+    expect((await writing.viewSnapshot(project, owner, sourceWorkspace, sourceSnapshot)).manifest).toBeTruthy();
+    await expect(writing.viewSnapshot(project, mentor, sourceWorkspace, sourceSnapshot)).rejects.toMatchObject({ statusCode: 404 });
     await expect(writing.detail(project, mentor, sourceWorkspace)).rejects.toMatchObject({ statusCode: 404 });
     const privateSnapshot = await writing.snapshot(project, owner, sourceWorkspace, { label: "Not sent to reviewer", clientKey: randomUUID(), minimumSequences: {} });
     await expect(writing.viewSnapshot(project, mentor, sourceWorkspace, privateSnapshot.id)).rejects.toMatchObject({ statusCode: 404 });
@@ -305,12 +420,28 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect(persistedChecks.data).toEqual({ status: "CONCERN", note: "Clarify raw dataset provenance and preprocessing steps." });
   });
   it("blocks cancelled, expired and revoked review grants without deleting submitted evidence", async () => {
-    const pending = await db.reviewRequest.findFirstOrThrow({ where: { projectId: { not: project }, requesterId: owner, status: "REQUESTED" } });
+    const pending = await db.reviewRequest.findFirstOrThrow({ where: { projectId: { not: project }, requesterId: owner, status: "ACCEPTED", respondedAt: null } });
     await requests.cancel(pending.id, owner);
     await expect(requests.accept(pending.id, mentor)).rejects.toMatchObject({ statusCode: 403 });
+    const legacySubmission = await submissions.create({ projectId: pending.projectId, title: "Previously delivered feedback", contentSnapshot: "A private draft", submissionType: "RESEARCH_PAPER", mentorId: mentor }, undefined, owner, "user");
+    const legacy = await db.reviewRequest.findFirstOrThrow({ where: { submissionId: legacySubmission.submission.id } });
+    await db.reviewRequest.update({ where: { id: legacy.id }, data: { status: "REQUESTED", expiresAt: new Date(Date.now() + 86_400_000) } });
+    const legacyAssignment = await db.reviewerAssignment.findFirstOrThrow({ where: { reviewRequestId: legacy.id } });
+    await db.reviewerAssignment.update({ where: { id: legacyAssignment.id }, data: { status: "assigned" } });
+    expect(await requests.detail(legacy.id, mentor)).toMatchObject({ status: "REQUESTED", directMentorDelivery: true });
+    await expect(requests.decline(legacy.id, mentor)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(requests.accept(legacy.id, stranger)).rejects.toMatchObject({ statusCode: 403 });
+    await requests.accept(legacy.id, mentor);
+    await requests.accept(legacy.id, mentor);
+    expect(await db.reviewRequest.findUniqueOrThrow({ where: { id: legacy.id } })).toMatchObject({ status: "ACCEPTED", respondedAt: null, expiresAt: null });
+    expect(await db.notification.count({ where: { userId: owner, targetUuid: legacy.id, type: "REVIEW_REQUEST_ACCEPTED" } })).toBe(0);
+    expect((await reviews.getReview(legacyAssignment.id, mentor)).artifactRevision?.id).toBe(legacy.artifactRevisionId);
+    await requests.cancel(legacy.id, owner);
+
     const expiredSubmission = await submissions.create({ projectId: pending.projectId, title: "Expiring review", contentSnapshot: "A private draft", submissionType: "RESEARCH_PAPER", mentorId: mentor }, undefined, owner, "user");
     const expiring = await db.reviewRequest.findFirstOrThrow({ where: { submissionId: expiredSubmission.submission.id } });
-    await db.reviewRequest.update({ where: { id: expiring.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await db.reviewRequest.update({ where: { id: expiring.id }, data: { status: "REQUESTED", expiresAt: new Date(Date.now() - 1000) } });
+    await db.reviewerAssignment.updateMany({ where: { reviewRequestId: expiring.id }, data: { status: "assigned" } });
     await expect(requests.accept(expiring.id, mentor)).rejects.toMatchObject({ statusCode: 403 });
     expect((await db.reviewRequest.findUniqueOrThrow({ where: { id: expiring.id } })).status).toBe("EXPIRED");
     await db.mentorAccess.update({ where: { id: policy }, data: { revokedAt: new Date() } });

@@ -83,6 +83,8 @@ export interface SubmissionHistoryReviewRequest {
   revisionNumber: number;
   revisionId?: string;
   origin?: string;
+  directMentorDelivery?: boolean;
+  respondedAt?: string;
   createdAt?: string;
   updatedAt?: string;
   dueAt: string | null;

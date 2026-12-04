@@ -19,7 +19,7 @@ export type PdfValidationErrorCode =
 export interface MentorManuscriptSendInput {
   projectId: string; mentorId: string; clientKey: string; source: "SNAPSHOT" | "PDF";
   manuscriptSnapshotId?: string; compilationId?: string; submissionId?: string;
-  reviewScope?: MentorReviewScope; previewChecksum?: string;
+  reviewScope?: MentorReviewScope; previewChecksum?: string; previewProof?: string;
   expectedRevisionNumber?: number; title?: string; message?: string;
   responses?: Array<{ revisionItemId: string; responseText: string }>;
 }
@@ -49,7 +49,7 @@ export interface MentorManuscriptContext {
 export interface MentorReviewSection { filePath: string; title: string; fromLine: number; toLine: number }
 export interface MentorReviewScope { mode: "FULL" | "FOCUSED" | "EXCERPT"; sections?: MentorReviewSection[]; locator?: string; pages?: number[] }
 export interface MentorReviewScopeView extends MentorReviewScope { sourceVersion?: number; originalPageCount?: number; checksum?: string }
-export interface MentorArtifactPreviewInput { projectId: string; manuscriptSnapshotId: string; compilationId: string; reviewScope?: MentorReviewScope }
+export interface MentorArtifactPreviewInput { projectId: string; manuscriptSnapshotId: string; compilationId?: string; reviewScope?: MentorReviewScope }
 
 export function parseMentorReviewPages(value: string): number[] {
   if (!value.trim() || value.length > 500) throw new Error("Enter page numbers, for example 1, 3-5.");

@@ -11,19 +11,20 @@ vi.mock("../api/submissions.api", () => ({ submissionsApi: api }));
 vi.mock("@/features/projects/hooks/use-projects", () => ({ useProject: () => ({ data: { title: "Research project" } }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (value: unknown) => unknown) => select({ user: { id: "author" } }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({ default: function MockPdfPreview({ onValidation, onPageCount, onPageChange }: { onValidation?: (valid: boolean) => void; onPageCount?: (count: number) => void; onPageChange?: (page: number) => void }) { useEffect(() => { if (pdfMock.pageCount) onPageCount?.(pdfMock.pageCount); onPageChange?.(pdfMock.currentPage); onValidation?.(true); }, [onValidation, onPageCount, onPageChange]); return <p>Actual PDF renderer placeholder for component testing</p>; } }));
+vi.mock("@/features/academic-profile/components/private-evidence-pdf-preview", () => ({ default: function MockPdfPreview({ onValidation, onPageCount, onPageChange, pageNumbers }: { onValidation?: (valid: boolean) => void; onPageCount?: (count: number) => void; onPageChange?: (page: number) => void; pageNumbers?: number[] }) { useEffect(() => { if (pdfMock.pageCount) onPageCount?.(pdfMock.pageCount); onPageChange?.(pdfMock.currentPage); onValidation?.(true); }, [onValidation, onPageCount, onPageChange]); return <p data-focus-pages={pageNumbers?.join(",")}>Actual PDF renderer placeholder for component testing</p>; } }));
 import { MentorManuscriptDialog } from "../components/mentor-manuscript-dialog";
 let host: HTMLDivElement, root: Root, client: QueryClient;
 const result = { submissionId: "submission", revisionId: "revision", revisionNumber: 1, requestId: "request", assignmentId: "assignment", reused: false };
-const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent === name)!;
+const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent?.trim() === name)!;
+const submitButton = () => document.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
 async function render(manuscriptId?: string, prepareSnapshot?: () => Promise<{ id: string; sourceVersion: number }>, onSent = vi.fn(), extra: { submissionId?: string } = {}) {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><MentorManuscriptDialog open projectId="project" manuscriptId={manuscriptId} onOpenChange={vi.fn()} onSent={onSent} prepareSnapshot={prepareSnapshot} {...extra} /></MemoryRouter></QueryClientProvider>));
   await act(async () => { await vi.dynamicImportSettled(); });
   return onSent;
 }
 async function ready() {
-  await vi.waitFor(async () => { await act(async () => undefined); const confirm=document.querySelector<HTMLInputElement>('.mentor-send-confirm input')!; expect(confirm.disabled).toBe(false); if(!confirm.checked)await act(async()=>confirm.click()); });
-  await vi.waitFor(async () => { await act(async () => undefined); expect(button("Send for mentor feedback").disabled).toBe(false); }); }
+  await vi.waitFor(async () => { await act(async () => undefined); expect(submitButton().disabled).toBe(false); });
+}
 async function upload(file = new File(["%PDF-fixture"], "External study.pdf", { type: "application/pdf" })) {
   await act(async () => document.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]!.click());
   await act(async () => { const input = document.querySelector<HTMLInputElement>('input[type="file"]')!; Object.defineProperty(input, "files", { configurable: true, value: [file] }); input.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -52,6 +53,8 @@ it("saves through the editor durability callback, previews and sends the exact s
   expect(api.compile).toHaveBeenCalledWith("project", "manuscript", "snapshot", "xelatex", "2022");
   expect(api.previewMentorArtifact).toHaveBeenCalledWith({ projectId: "project", manuscriptSnapshotId: "snapshot", compilationId: "compilation", reviewScope: { mode: "FULL" } });
   expect(document.querySelector('input[type="text"]')).toBeNull();
+  expect(document.querySelector('.mentor-send-confirm')).toBeNull();
+  expect(document.body.textContent).not.toContain("The mentor receives this request in Mentor Workspace");
   await act(async () => button("Send for mentor feedback").click());
   expect(api.sendMentorFeedback).toHaveBeenCalledWith(expect.objectContaining({ source: "SNAPSHOT", manuscriptSnapshotId: "snapshot", compilationId: "compilation", mentorId: "mentor" }), undefined, expect.anything());
   expect(sent).toHaveBeenCalledWith(result);
@@ -139,21 +142,24 @@ async function setField(selector: string, value: string) {
 }
 it("keeps full document visibility separate from selected immutable sections", async () => {
   await render("manuscript"); await ready(); await selectScope("FOCUSED");
+  await vi.waitFor(() => expect(button("Choose sections")).toBeDefined());
+  expect(document.querySelector(".mentor-send-section-list")).toBeNull();
+  await act(async () => button("Choose sections").click());
   await vi.waitFor(() => expect(document.querySelectorAll('.mentor-send-section-list input')).toHaveLength(2));
   await act(async () => document.querySelector<HTMLInputElement>('.mentor-send-section-list input')!.click());
-  await ready(); await act(async () => button("Send for mentor feedback").click());
+  await ready(); await act(async () => button("Send full PDF").click());
   expect(api.sendMentorFeedback.mock.calls[0]![0]).toMatchObject({ source: "SNAPSHOT", reviewScope: { mode: "FOCUSED", sections: [{ filePath: "main.tex", title: "Methods", fromLine: 1, toLine: 2 }] } });
   expect(document.body.textContent).toContain("The lecturer receives the full PDF");
 });
-it("previews only selected pages, requires renewed confirmation and sends their exact artifact checksum", async () => {
+it("previews only selected pages and sends their exact artifact checksum without requiring a confirmation checkbox", async () => {
   await render("manuscript"); await ready(); await selectScope("EXCERPT");
   await setField('.mentor-send-review-scope input', '2, 4-5');
-  expect(button("Send for mentor feedback").disabled).toBe(true);
+  expect(button("Send PDF excerpt").disabled).toBe(true);
   expect(document.body.textContent).toContain("Preview the exact PDF for this scope before sending.");
   expect(document.body.textContent).not.toContain("Bản LaTeX chưa được biên dịch thành công.");
   await act(async () => button("Preview selected pages").click()); await ready();
   expect(api.previewMentorArtifact).toHaveBeenLastCalledWith(expect.objectContaining({ reviewScope: { mode: "EXCERPT", pages: [2,4,5] } }));
-  await act(async () => button("Send for mentor feedback").click());
+  await act(async () => button("Send PDF excerpt").click());
   expect(api.sendMentorFeedback.mock.calls[0]![0]).toMatchObject({ source: "SNAPSHOT", previewChecksum: "a".repeat(64), reviewScope: { mode: "EXCERPT", pages: [2,4,5] } });
 });
 it("keeps the compiled source when the compiler is unavailable and rejects edits after preview", async () => {
@@ -172,17 +178,131 @@ it("prefers the linked LumiGap source on resubmission even when the caller omitt
   expect(document.querySelector('input[type="file"]')).toBeNull();
 });
 
-it("uses reliable SyncTeX locations only as focus hints and keeps manual fallback", async () => {
-  api.syncTex.mockResolvedValueOnce([{ page: 2 }]).mockResolvedValueOnce([]);
+it("previews the pages containing a selected section without changing the full PDF sent to the mentor", async () => {
+  pdfMock.pageCount = 8;
+  api.syncTex.mockResolvedValueOnce([{ page: 2 }]).mockResolvedValueOnce([{ page: 4 }]);
   await render("manuscript"); await ready(); await selectScope("FOCUSED");
+  await vi.waitFor(() => expect(button("Choose sections")).toBeDefined());
+  await act(async () => button("Choose sections").click());
+  await setField('.mentor-focus-search input', 'Methods');
+  expect(document.querySelectorAll('.mentor-send-section-list input')).toHaveLength(1);
+  await act(async () => document.querySelector<HTMLInputElement>('.mentor-send-section-list input')!.click());
+  await act(async () => button("Choose sections").click());
+  expect(document.querySelector(".mentor-focus-chips")?.textContent).toContain("Methods");
+  await act(async () => button("Preview selected sections in PDF").click());
+  await vi.waitFor(() => expect(document.querySelector('[data-focus-pages="2,3,4"]')).not.toBeNull());
+  expect(api.syncTex).toHaveBeenCalledWith("project", "manuscript", "compilation", { direction: "forward", path: "main.tex", line: 1 });
+  expect(api.syncTex).toHaveBeenCalledWith("project", "manuscript", "compilation", { direction: "forward", path: "main.tex", line: 2 });
+  expect(api.previewMentorArtifact).toHaveBeenCalledTimes(1);
+  await act(async () => button("Show full PDF").click());
+  expect(document.querySelector("[data-focus-pages]")).toBeNull();
+  await act(async () => button("Show focus pages").click());
+  expect(document.querySelector('[data-focus-pages="2,3,4"]')).not.toBeNull();
+  await ready();
+  await act(async () => button("Send full PDF").click());
+  expect(api.sendMentorFeedback.mock.calls[0]![0]).toMatchObject({ reviewScope: { mode: "FOCUSED", sections: [{ title: "Methods" }] }, previewChecksum: "a".repeat(64) });
+});
+
+it("retains the manual locator and clears old focus pages when section selection changes", async () => {
+  pdfMock.pageCount = 8;
+  api.syncTex.mockResolvedValueOnce([{ page: 2 }]).mockResolvedValueOnce([{ page: 2 }]).mockResolvedValue([]);
+  await render("manuscript"); await ready(); await selectScope("FOCUSED");
+  await vi.waitFor(() => expect(button("Choose sections")).toBeDefined());
+  await act(async () => button("Choose sections").click());
   await vi.waitFor(() => expect(document.querySelectorAll('.mentor-send-section-list input')).toHaveLength(2));
   await act(async () => document.querySelector<HTMLInputElement>('.mentor-send-section-list input')!.click());
-  await act(async () => button("Locate selected sections in PDF").click());
-  await vi.waitFor(() => expect(document.body.textContent).toContain("Methods: Original PDF pages 2"));
-  expect(api.syncTex).toHaveBeenCalledWith("project", "manuscript", "compilation", { direction: "forward", path: "main.tex", line: 1 });
-  expect(document.querySelector<HTMLSelectElement>('.mentor-send-review-scope select')!.value).toBe("FOCUSED");
-  await act(async () => button("Locate selected sections in PDF").click());
+  await act(async () => button("Preview selected sections in PDF").click());
+  await vi.waitFor(() => expect(document.querySelector('[data-focus-pages="2"]')).not.toBeNull());
+  await act(async () => document.querySelector<HTMLButtonElement>(".mentor-focus-chips button")!.click());
+  expect(document.querySelector("[data-focus-pages]")).toBeNull();
+  await act(async () => document.querySelectorAll<HTMLInputElement>('.mentor-send-section-list input')[1]!.click());
+  await act(async () => button("Preview selected sections in PDF").click());
   await vi.waitFor(() => expect(document.body.textContent).toContain("Reliable PDF locations are unavailable"));
+  expect(document.querySelector("[data-focus-pages]")).toBeNull();
+  expect(button("Build PDF excerpt from selected sections")).toBeDefined();
+  expect(document.querySelector('input[placeholder="For example: Methods, pages 4–6"]')).not.toBeNull();
+});
+
+it("builds a section-only excerpt independently of the original page locations", async () => {
+  pdfMock.pageCount = 8;
+  api.syncTex.mockResolvedValueOnce([{ page: 2 }]).mockResolvedValueOnce([{ page: 4 }]);
+  await render("manuscript");
+  await ready();
+  await selectScope("FOCUSED");
+  await vi.waitFor(() => expect(button("Choose sections")).toBeDefined());
+  await act(async () => button("Choose sections").click());
+  await act(async () => document.querySelector<HTMLInputElement>('.mentor-send-section-list input')!.click());
+  await act(async () => button("Preview selected sections in PDF").click());
+  await vi.waitFor(() => expect(document.querySelector('[data-focus-pages="2,3,4"]')).not.toBeNull());
+
+  const excerpt = { blob: new Blob(["%PDF-excerpt"], { type: "application/pdf" }), checksum: "b".repeat(64), previewProof: "signed-preview", sectionScopeKey: "c".repeat(64) };
+  let finishPreview!: (value: typeof excerpt) => void;
+  api.previewMentorArtifact.mockImplementationOnce(() => new Promise(resolve => { finishPreview = resolve; }));
+  await act(async () => button("Build PDF excerpt from selected sections").click());
+  expect(document.querySelector<HTMLSelectElement>('.mentor-send-review-scope select')?.value).toBe("EXCERPT");
+  expect(button("Send PDF excerpt").disabled).toBe(true);
+  expect(api.previewMentorArtifact).toHaveBeenLastCalledWith({
+    projectId: "project", manuscriptSnapshotId: "snapshot", reviewScope: { mode: "EXCERPT", sections: [{ filePath: "main.tex", title: "Methods", fromLine: 1, toLine: 2 }] },
+  });
+
+  await act(async () => finishPreview(excerpt));
+  await ready();
+  expect(api.mentorFeedbackContext).toHaveBeenLastCalledWith(expect.objectContaining({ scope: "EXCERPT", sectionScopeKey: excerpt.sectionScopeKey }));
+  expect(document.body.textContent).toContain("Selected sections only");
+  expect(document.querySelector(".mentor-send-review-scope input[placeholder='1, 3-5']")).toBeNull();
+  await act(async () => button("Send PDF excerpt").click());
+  const [payload, upload] = api.sendMentorFeedback.mock.calls[0]!;
+  expect(payload).toMatchObject({ reviewScope: { mode: "EXCERPT", sections: [{ title: "Methods" }] }, previewChecksum: excerpt.checksum, previewProof: excerpt.previewProof });
+  expect(upload).toMatchObject({ type: "application/pdf", size: excerpt.blob.size });
+  expect(api.sendMentorFeedback.mock.calls[0]![0].submissionId).toBeUndefined();
+});
+
+it("chooses sections before compiling and sends the PDF excerpt in its own request from a full submission", async () => {
+  api.mentorFeedbackContext.mockImplementation(async ({ submissionId }) => ({
+    submission: submissionId ? {
+      id: "full-submission", sourceManuscriptId: "manuscript", currentRevisionNumber: 2, reviewScope: { mode: "FULL" },
+    } : null,
+    requests: [],
+  }));
+  api.previewMentorArtifact.mockResolvedValueOnce({ blob: new Blob(["%PDF-excerpt"]), checksum: "a".repeat(64), previewProof: "signed-preview", sectionScopeKey: "c".repeat(64) });
+  await render(undefined, undefined, vi.fn(), { submissionId: "full-submission" });
+  await selectScope("FOCUSED");
+  await act(async () => button("Load manuscript sections").click());
+  await vi.waitFor(() => expect(button("Choose sections")).toBeDefined());
+  await act(async () => button("Choose sections").click());
+  await act(async () => document.querySelector<HTMLInputElement>(".mentor-send-section-list input")!.click());
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
+  expect(api.compile).not.toHaveBeenCalled();
+  expect(api.previewMentorArtifact).not.toHaveBeenCalled();
+
+  await act(async () => button("Build PDF excerpt from selected sections").click());
+  await ready();
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
+  expect(api.compile).not.toHaveBeenCalled();
+  expect(api.syncTex).not.toHaveBeenCalled();
+  expect(api.previewMentorArtifact).toHaveBeenCalledTimes(1);
+  expect(api.previewMentorArtifact).toHaveBeenCalledWith(expect.objectContaining({ reviewScope: { mode: "EXCERPT", sections: [{ filePath: "main.tex", title: "Methods", fromLine: 1, toLine: 2 }] } }));
+  expect(document.body.textContent).toContain("This PDF excerpt will have its own feedback request.");
+  await act(async () => button("Send PDF excerpt").click());
+  const payload = api.sendMentorFeedback.mock.calls[0]![0];
+  expect(payload).toMatchObject({ reviewScope: { mode: "EXCERPT", sections: [{ title: "Methods" }] }, previewChecksum: "a".repeat(64), previewProof: "signed-preview" });
+  expect(payload.submissionId).toBeUndefined();
+});
+
+it("keeps sending disabled if the selected sections cannot compile independently", async () => {
+  api.previewMentorArtifact.mockRejectedValueOnce(new Error("The selected sections could not compile on their own."));
+  await render();
+  await selectScope("EXCERPT");
+  await act(async () => button("Load manuscript sections").click());
+  await vi.waitFor(() => expect(button("Choose sections")).toBeDefined());
+  await act(async () => button("Choose sections").click());
+  await act(async () => document.querySelector<HTMLInputElement>(".mentor-send-section-list input")!.click());
+  await act(async () => button("Build PDF excerpt from selected sections").click());
+  await vi.waitFor(() => expect(document.body.textContent).toContain("The selected sections could not compile on their own."));
+  expect(api.previewMentorArtifact).toHaveBeenCalledTimes(1);
+  expect(button("Send PDF excerpt").disabled).toBe(true);
+  expect(button("Pick PDF pages instead").matches(":disabled")).toBe(false);
+  expect(api.sendMentorFeedback).not.toHaveBeenCalled();
 });
 
 it("auto-compiles and previews selected pages when opened from submissions/new without prior compilation", async () => {
@@ -227,7 +347,7 @@ it("syncs page picker chips and reference PDF page toggle two-way without unlock
   expect(chips).toHaveLength(6);
   // Reference full PDF is visible for browsing, but submit remains disabled until excerpt is previewed
   expect(document.querySelector('[data-testid="excerpt-reference-preview"]')).not.toBeNull();
-  expect(button("Send for mentor feedback").disabled).toBe(true);
+  expect(button("Send PDF excerpt").disabled).toBe(true);
   // Click page 1, click page 3, Shift+click page 5 -> "1, 3-5"
   await act(async () => chips[0]!.click());
   await act(async () => chips[2]!.click());
@@ -239,7 +359,7 @@ it("syncs page picker chips and reference PDF page toggle two-way without unlock
   await act(async () => toggleCurrent.click());
   expect(input.value).toBe("1-5");
   // Still disabled until exact excerpt preview is loaded and confirmed
-  expect(button("Send for mentor feedback").disabled).toBe(true);
+  expect(button("Send PDF excerpt").disabled).toBe(true);
   await act(async () => button("Preview selected pages").click());
   await ready();
   expect(api.previewMentorArtifact).toHaveBeenLastCalledWith(expect.objectContaining({ reviewScope: { mode: "EXCERPT", pages: [1, 2, 3, 4, 5] } }));
