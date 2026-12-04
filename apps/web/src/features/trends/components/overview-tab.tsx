@@ -169,6 +169,10 @@ export function OverviewTab({
 
   const takeaway = describeTimelineTakeaway(metricMode, timelineChartData, data.lastCompleteYear, t);
   const yearToIsYtd = Boolean(data.yearTo && data.yearTo > data.lastCompleteYear);
+  // The "may look lower" warning only holds while the running year is still below the last complete one.
+  const ytdCount = data.yearlyTotalPapers?.find((row) => row.year === data.yearTo)?.count;
+  const lastCompleteCount = data.yearlyTotalPapers?.find((row) => row.year === data.lastCompleteYear)?.count;
+  const ytdAlreadyHigher = ytdCount !== undefined && lastCompleteCount !== undefined && ytdCount >= lastCompleteCount;
 
   return (
     <div className="space-y-5">
@@ -225,7 +229,13 @@ export function OverviewTab({
               </span>
             ) : null}
             {metricMode !== "papers" ? <span>{t("Citation modes use full current dataset only.")}</span> : null}
-            {yearToIsYtd ? <span>{t("{{year}} is year-to-date, so the final point may look lower until the year completes.", { year: data.yearTo })}</span> : null}
+            {yearToIsYtd ? (
+              <span>
+                {ytdAlreadyHigher
+                  ? t("{{year}} is still running and OpenAlex keeps adding works to it, so it is left out of the peak and of every test.", { year: data.yearTo })
+                  : t("{{year}} is year-to-date, so the final point may look lower until the year completes.", { year: data.yearTo })}
+              </span>
+            ) : null}
           </div>
           {takeaway ? <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-foreground-2">{takeaway}</p> : null}
           <div role="img" aria-label={timelineTitle(metricMode, datasetMode, t)} className="h-[280px] w-full">

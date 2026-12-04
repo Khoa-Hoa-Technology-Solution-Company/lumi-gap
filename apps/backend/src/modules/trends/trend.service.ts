@@ -30,9 +30,35 @@ const EXPLAIN_OVERVIEW = { limit: 10, minPapers: 3 };
 const EMPTY_FACETS = { paperKinds: [], openAccessStatuses: [], providers: [], topSources: [], languages: [], citationBands: [], domains: [], fields: [], subfields: [], topics: [] };
 
 /** Only the columns the trend computations read; abstracts and raw metadata stay in the database. */
-const PAPER_SELECT = { id: true, legacyMongoId: true, title: true, publicationYear: true, citationCount: true, journalName: true, citationNormalizedPercentile: true } as const;
+const PAPER_SELECT = { id: true, legacyMongoId: true, doi: true, title: true, publicationYear: true, citationCount: true, journalName: true, citationNormalizedPercentile: true } as const;
 
 type TopicRows = Awaited<ReturnType<typeof topicRows>>;
+type LocalPaper = TopicRows["papers"][number];
+
+/** Title folded for duplicate detection: case, accents and punctuation ignored ("BERT: Pre-training…" arXiv vs NAACL). */
+function titleKey(title: string): string {
+  return title.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/**
+ * Papers listed for a topic (most-cited list, AI explanation context): only those whose primary topic it is, as in
+ * the OpenAlex counts (a paper carries up to three topics, so without this the same landmark papers show up under
+ * every neighbouring topic), with one record per work (a preprint and its published version share a title; the
+ * more cited record is kept). Falls back to every paper of the topic when none has it as primary.
+ */
+export function topicPaperPool<P extends { id: string; doi?: string | null; title: string; citationCount: number }>(papers: P[], topics: Array<{ paperId: string; isPrimary: boolean }>): P[] {
+  const primary = new Set(topics.filter((row) => row.isPrimary).map((row) => row.paperId));
+  const pool = papers.some((paper) => primary.has(paper.id)) ? papers.filter((paper) => primary.has(paper.id)) : papers;
+  const seen = new Set<string>();
+  const unique: P[] = [];
+  for (const paper of [...pool].sort((a, b) => b.citationCount - a.citationCount)) {
+    const keys = [`t:${titleKey(paper.title)}`, ...(paper.doi ? [`d:${paper.doi.toLowerCase()}`] : [])];
+    if (keys.some((key) => seen.has(key))) continue;
+    keys.forEach((key) => seen.add(key));
+    unique.push(paper);
+  }
+  return unique;
+}
 type TopicRow = TopicRows["topics"][number];
 
 function years(input: { yearFrom?: number; yearTo?: number }) {
@@ -140,18 +166,19 @@ async function preferOpenAlex<T extends object>(label: string, openAlex: () => P
   return { ...(await local()), dataSource: "local" };
 }
 
-/** Topic detail with statistics and top papers, plus the local rows it was computed from (reused by explain). */
+/** Topic detail with statistics and top papers, plus the local rows it was computed from and the listed paper pool (reused by explain). */
 async function topicWithRows(topic: string, query: TopicTrendQuery) {
   const span = years(query);
   const local = await topicRows(topic, query);
   const detail = await preferOpenAlex("topic", () => getOpenAlexTopicDetail(topic, query), () => topicDetail(topic, local));
   const scope = detail.taxonomy ?? taxonomy(local.topics);
   const statistics = await computeTopicStatistics({ topic, topicId: scope?.openalexTopicId ?? query.topicId, fieldId: scope?.fieldId, fieldName: scope?.fieldName, subfieldId: scope?.subfieldId, papers: local.papers, yearFrom: span.yearFrom, yearTo: span.yearTo, lastCompleteYear: span.lastCompleteYear });
-  const topPapers = [...local.papers]
-    .sort((a, b) => b.citationCount - a.citationCount)
+  // Already sorted by citations, most cited first.
+  const pool: LocalPaper[] = topicPaperPool(local.papers, local.topics);
+  const topPapers = pool
     .slice(0, TOP_PAPERS)
     .map((paper) => ({ id: publicDatabaseId(paper), title: paper.title, publicationYear: paper.publicationYear, citationCount: paper.citationCount }));
-  return { detail: { ...detail, statistics, topPapers }, papers: local.papers };
+  return { detail: { ...detail, statistics, topPapers }, papers: local.papers, pool };
 }
 
 type TrendsOverviewResult = Awaited<ReturnType<typeof getOpenAlexTrendsOverview>> & { dataSource: "openalex" | "local" };
@@ -171,7 +198,7 @@ const overviewInFlight = new Map<string, Promise<TrendsOverviewResult>>();
  */
 export function trendOverviewCacheKey(query: TrendsOverviewQuery, now = new Date()): string {
   const normalized = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
-  return `trends:overview:${IT_SCOPE_VERSION}:v1:${hashKey({ query: normalized, year: now.getFullYear() })}`;
+  return `trends:overview:${IT_SCOPE_VERSION}:v2:${hashKey({ query: normalized, year: now.getFullYear() })}`;
 }
 
 /** Internal user id of a token subject (UUID or migrated legacy id), or null when there is no such user. */
@@ -303,7 +330,7 @@ export const trendService = {
     ]);
     const topicDetail = topicResult?.detail ?? null;
     // Representative papers are context for "possible drivers" only; they never supply figures.
-    const picked = topicResult ? pickRepresentativePapers(topicResult.papers, topicResult.detail.yearlyBreakdown) : [];
+    const picked = topicResult ? pickRepresentativePapers(topicResult.pool, topicResult.detail.yearlyBreakdown) : [];
     const abstracts = picked.length ? new Map((await getPrisma().paper.findMany({ where: { id: { in: picked.map((paper) => paper.id) } }, select: { id: true, abstractText: true } })).map((row) => [row.id, row.abstractText])) : new Map<string, string | null>();
     const papers = picked.map((paper) => ({ id: publicDatabaseId(paper), title: paper.title, abstractText: abstracts.get(paper.id) ?? null, publicationYear: paper.publicationYear, citationCount: paper.citationCount }));
 

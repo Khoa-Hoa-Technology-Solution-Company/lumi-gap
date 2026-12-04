@@ -3,25 +3,23 @@ import { Search } from "lucide-react";
 import type { TrendsOverview } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelHeader } from "@/components/ui/panel";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useI18n } from "@/i18n";
 import { VERDICT_PAGE_SIZE, useVerdictListCaption, type VerdictFilter } from "./verdict-filter";
 import type { TrendsOverviewParams } from "../api/trends.api";
 import { useTrendsOverviewPages } from "../hooks/use-trends";
 import { getTopicActionTargets, getTopicTrendTarget } from "../trend-navigation";
-import { buildTopicRows, type TrendTopicRow } from "../trend-workspace";
+import { buildTopicRows } from "../trend-workspace";
 import { TrendDetailPanel, type TrendExplainScope } from "./trend-detail-panel";
 import { TrendLandscape } from "./trend-landscape";
 import { TrendTopicTable } from "./trend-topic-table";
 import { TrendWaves } from "./trend-waves";
 
-/** "trend" keeps the order of the response: the verdict ranking. */
+/** "trend" is the verdict ranking. */
 type TopicSort = "trend" | "slope" | "papers" | "name";
 
-const SORTERS: Record<Exclude<TopicSort, "trend">, (a: TrendTopicRow, b: TrendTopicRow) => number> = {
-  slope: (a, b) => (b.slope ?? -Infinity) - (a.slope ?? -Infinity),
-  papers: (a, b) => b.totalPapers - a.totalPapers,
-  name: (a, b) => a.topic.localeCompare(b.topic),
-};
+/** Sorting and the text filter run on the server, over every tested topic, not only the rows loaded so far. */
+const SERVER_SORT: Record<TopicSort, NonNullable<TrendsOverviewParams["sortBy"]>> = { trend: "trend", slope: "slope", papers: "total", name: "name" };
 
 interface TrendTopicWorkspaceProps {
   data: TrendsOverview;
@@ -38,23 +36,27 @@ export function TrendTopicWorkspace({ data, overviewParams, verdictFilter, onCle
   const [sort, setSort] = useState<TopicSort>("trend");
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const filtered = verdictFilter !== "all";
-  const pages = useTrendsOverviewPages({ ...overviewParams, limit: VERDICT_PAGE_SIZE, verdict: filtered ? verdictFilter : undefined }, { enabled: filtered });
+  const needle = useDebouncedValue(query.trim(), 300);
+  const narrowed = filtered || needle.length > 0;
+  const pages = useTrendsOverviewPages({
+    ...overviewParams,
+    limit: VERDICT_PAGE_SIZE,
+    verdict: filtered ? verdictFilter : undefined,
+    sortBy: SERVER_SORT[sort],
+    q: needle || undefined,
+  });
 
+  // Until the first page arrives, the overview's own topics stand in when they are the same list (all topics, verdict order).
   const sourceTopics = useMemo(
-    () => (filtered ? pages.data?.pages.flatMap((page) => page.topics) ?? [] : data.topics),
-    [filtered, pages.data, data.topics],
+    () => pages.data?.pages.flatMap((page) => page.topics) ?? (!narrowed && sort === "trend" ? data.topics : []),
+    [pages.data, narrowed, sort, data.topics],
   );
-  const matched = filtered ? pages.data?.pages[0]?.matchedTopicCount ?? sourceTopics.length : data.matchedTopicCount ?? data.testedTopicCount ?? data.topics.length;
-  const allRows = useMemo(() => buildTopicRows(sourceTopics, data.yearlyTotalPapers, data.lastCompleteYear), [sourceTopics, data.yearlyTotalPapers, data.lastCompleteYear]);
-  const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const list = needle ? allRows.filter((row) => `${row.topic} ${row.path}`.toLowerCase().includes(needle)) : [...allRows];
-    return sort === "trend" ? list : list.sort(SORTERS[sort]);
-  }, [allRows, query, sort]);
+  const matched = pages.data?.pages[0]?.matchedTopicCount ?? (narrowed ? sourceTopics.length : data.matchedTopicCount ?? data.testedTopicCount ?? data.topics.length);
+  const rows = useMemo(() => buildTopicRows(sourceTopics, data.yearlyTotalPapers, data.lastCompleteYear), [sourceTopics, data.yearlyTotalPapers, data.lastCompleteYear]);
   const selected = rows.find((row) => row.topic === selectedTopic) ?? rows[0] ?? null;
 
   const { yearFrom, yearTo } = data;
-  const firstYear = allRows.find((row) => row.years.length > 0)?.years[0] ?? yearFrom;
+  const firstYear = rows.find((row) => row.years.length > 0)?.years[0] ?? yearFrom;
   const lastYear = data.lastCompleteYear ?? yearTo;
   const scope: TrendExplainScope = {
     minPapers: overviewParams.minPapers,
@@ -107,17 +109,17 @@ export function TrendTopicWorkspace({ data, overviewParams, verdictFilter, onCle
             </select>
           </div>
           {rows.length > 0 ? (
-            <TrendTopicTable rows={rows} selectedTopic={selected?.topic ?? null} onSelect={setSelectedTopic} yearRange={`${firstYear}–${lastYear}`} />
+            <TrendTopicTable rows={rows} selectedTopic={selected?.topic ?? null} onSelect={setSelectedTopic} yearRange={`${firstYear}–${lastYear}`} papersRange={{ from: yearFrom, to: yearTo }} />
           ) : (
             <p className="border-t border-border px-5 py-10 text-center text-sm text-muted-foreground">
-              {filtered && pages.isLoading ? t("Loading...") : t("No topic matches. Try removing a filter or changing the keyword.")}
+              {pages.isLoading || pages.isFetching ? t("Loading...") : t("No topic matches. Try removing a filter or changing the keyword.")}
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
             <span>{verdictCaption(rows.length, matched, verdictFilter)}</span>
             <span className="flex gap-2">
               {filtered ? <Button type="button" variant="ghost" size="sm" onClick={onClearVerdict}>{t("Clear filter")}</Button> : null}
-              {filtered && pages.hasNextPage ? (
+              {pages.hasNextPage ? (
                 <Button type="button" variant="outline" size="sm" loading={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>{t("Show more")}</Button>
               ) : null}
             </span>

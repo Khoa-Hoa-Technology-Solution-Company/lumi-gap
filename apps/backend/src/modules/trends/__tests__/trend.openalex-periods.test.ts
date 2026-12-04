@@ -10,7 +10,7 @@ const prisma = vi.hoisted(() => ({ paperTopic: { findMany: vi.fn(async () => [])
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => prisma }));
 
 import { getOpenAlexTrendPeriods } from "../trend.openalex-periods.js";
-import { subYearPeriods } from "../trend.openalex-topics.js";
+import { countsByPeriod, subYearPeriods } from "../trend.openalex-topics.js";
 import { IT_SCOPE_VERSION, itScopeWorkClauses } from "../trend.scope.js";
 import { TrendPeriodsQuerySchema } from "../dto/trends.schema.js";
 
@@ -52,6 +52,38 @@ describe("subYearPeriods", () => {
   });
 });
 
+describe("works dated 1 January", () => {
+  it("marks the month and the quarter that start on 1 January", () => {
+    const months = subYearPeriods("month", "rolling", 3, new Date("2026-02-10T00:00:00Z"));
+    expect(months.map((period) => period.yearOnlyDate)).toEqual([undefined, undefined, "2026-01-01", undefined]);
+    const quarters = subYearPeriods("quarter", "rolling", 2, new Date("2026-05-10T00:00:00Z"));
+    expect(quarters.map((period) => [period.key, period.yearOnlyDate])).toEqual([
+      ["2025-Q4", undefined],
+      ["2026-Q1", "2026-01-01"],
+      ["2026-Q2", undefined],
+    ]);
+  });
+
+  it("subtracts them from that period, per group and chunk, never below zero", async () => {
+    vi.clearAllMocks();
+    const periods = subYearPeriods("month", "rolling", 2, new Date("2026-02-10T00:00:00Z"));
+    client.openAlexGroupBy.mockImplementation(async (filter: string) => {
+      if (filter.includes("publication_date:2026-01-01") && !filter.includes("from_")) {
+        // 1 January: T1 holds many year-only works, T3 is missing from the month page (cut at 200 groups).
+        return { groups: [{ key: "T1", name: "T1", count: 70 }, { key: "T3", name: "T3", count: 4 }], nextCursor: null };
+      }
+      return { groups: [{ key: "T1", name: "T1", count: 100 }, { key: "T2", name: "T2", count: 50 }], nextCursor: null };
+    });
+    const counts = await countsByPeriod("type:article", periods, "primary_topic.id", ["primary_topic.id:T1|T2|T3"]);
+    expect(counts.get("T1")).toEqual([100, 30, 100]);
+    expect(counts.get("T2")).toEqual([50, 50, 50]);
+    expect(counts.get("T3")).toEqual([0, 0, 0]);
+    expect(client.openAlexGroupBy).toHaveBeenCalledWith("type:article,primary_topic.id:T1|T2|T3,publication_date:2026-01-01", "primary_topic.id");
+    // One extra request, for January only.
+    expect(client.openAlexGroupBy).toHaveBeenCalledTimes(periods.length + 1);
+  });
+});
+
 describe("getOpenAlexTrendPeriods", () => {
   const periods = subYearPeriods("month", "rolling", 12, NOW);
 
@@ -62,6 +94,8 @@ describe("getOpenAlexTrendPeriods", () => {
     client.openAlexGroupBy.mockImplementation(async (filter: string, key: string) => {
       // The scope is queried in OR chunks (subfields, then layer-3 topics); the fixtures put every paper in the first one.
       if (inOtherChunk(filter)) return { groups: [], nextCursor: null };
+      // Works dated exactly 1 January (known only by their year): none unless a test says so.
+      if (/(^|,)publication_date:/.test(filter)) return { groups: [], nextCursor: null };
       const month = /from_publication_date:(\d{4}-\d{2})-01,to_publication_date:\1-\d{2}$/.exec(filter)?.[1];
       const index = month ? periods.findIndex((period) => period.key === month) : -1;
       if (key === "type" && index >= 0) return { groups: [{ key: "article", name: "article", count: 900 }, { key: "review", name: "review", count: 100 }], nextCursor: null };

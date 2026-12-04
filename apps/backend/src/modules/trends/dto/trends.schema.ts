@@ -29,6 +29,8 @@ const citationBandListSchema = z.preprocess(
 const topicPageSchema = {
   verdict: z.enum(["rising", "saturated", "past_peak", "stable", "declining", "insufficient"]).optional(),
   offset: z.coerce.number().int().min(0).max(1000).default(0),
+  /** Only topics whose name, field or subfield contains this text (case-insensitive). */
+  q: z.string().trim().max(100).optional(),
 };
 
 const trendFacetFiltersSchema = {
@@ -56,8 +58,8 @@ export const TrendsOverviewQuerySchema = z
     limit: z.coerce.number().int().min(1).max(50).default(10),
     /** Topics with fewer total papers than this are noise — hide them. */
     minPapers: z.coerce.number().int().min(1).max(1000).default(3),
-    /** "trend" = verdict order (trend.verdict.ts compareByTrend). */
-    sortBy: z.enum(["trend", "total"]).default("trend"),
+    /** "trend" = verdict order (trend.verdict.ts compareByTrend); "slope" = Sen's slope, steepest rise first. */
+    sortBy: z.enum(["trend", "total", "slope", "name"]).default("trend"),
     /** Only topics of these size bands (trend.cross-topic.ts), comma-separated; empty = all. */
     sizeBands: z.preprocess(
       (value) => {
@@ -85,7 +87,7 @@ export const TrendPeriodsQuerySchema = z.object({
   periods: z.coerce.number().int().min(5).max(24).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(10),
   minPapers: z.coerce.number().int().min(1).max(1000).default(3),
-  sortBy: z.enum(["trend", "total"]).default("trend"),
+  sortBy: z.enum(["trend", "total", "slope", "name"]).default("trend"),
   ...topicPageSchema,
   ...trendFacetFiltersSchema,
 });

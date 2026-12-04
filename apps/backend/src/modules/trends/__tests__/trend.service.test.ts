@@ -30,7 +30,7 @@ vi.mock("../trend-explain.prompt.js", () => ({
   generateTrendExplanationWithRetry: (generate: (prompt: string, options: { bypassCache: boolean }) => unknown, prompt: string) => generate(prompt, { bypassCache: false }),
 }));
 
-import { trendService } from "../trend.service.js";
+import { topicPaperPool, trendService } from "../trend.service.js";
 
 const TOPIC_ROW = { paperId: "p1", topicName: "Graph Neural Networks", openalexTopicId: "T1254", domainId: "3", domainName: "Physical Sciences", fieldId: "17", fieldName: "Computer Science", subfieldId: "1702", subfieldName: "Artificial Intelligence" };
 const PAPER = { id: "11111111-1111-4111-8111-111111111111", title: "GNN survey", publicationYear: 2022, citationCount: 10, journalName: "J", dataStatus: "active" };
@@ -80,5 +80,35 @@ describe("trend explanation", () => {
       if (args.where.openalexTopicId || args.where.topicName?.equals) expect(args.where).toEqual({ openalexTopicId: { equals: "T1254", mode: "insensitive" } });
     }
     expect(mocks.generate.mock.calls[0]![0].keyParts).toMatchObject({ topic: "Graph Neural Networks", topicId: "https://openalex.org/T1254" });
+  });
+});
+
+describe("topicPaperPool", () => {
+  const paper = (id: string, title: string, citationCount: number, doi: string | null = null) => ({ id, title, citationCount, doi });
+
+  it("keeps only papers whose primary topic it is, most cited first", () => {
+    const papers = [paper("a", "Attention Is All You Need", 900), paper("b", "Latent Dirichlet Allocation", 400), paper("c", "Auto-Encoding Variational Bayes", 500)];
+    const topics = [
+      { paperId: "a", isPrimary: false },
+      { paperId: "b", isPrimary: true },
+      { paperId: "c", isPrimary: false },
+    ];
+    expect(topicPaperPool(papers, topics).map((row) => row.id)).toEqual(["b"]);
+  });
+
+  it("drops a second record of the same work by title or DOI, keeping the more cited one", () => {
+    const papers = [
+      paper("arxiv", "BERT: Pre-training of Deep Bidirectional Transformers", 640, "10.48550/arXiv.1810.04805"),
+      paper("naacl", "BERT — pre-training of deep bidirectional transformers", 960, "10.18653/v1/n19-1423"),
+      paper("copy", "A different title", 10, "10.18653/V1/N19-1423"),
+      paper("other", "RoBERTa", 420),
+    ];
+    const topics = papers.map((row) => ({ paperId: row.id, isPrimary: true }));
+    expect(topicPaperPool(papers, topics).map((row) => row.id)).toEqual(["naacl", "other"]);
+  });
+
+  it("falls back to every paper of the topic when none has it as primary", () => {
+    const papers = [paper("a", "One", 1), paper("b", "Two", 2)];
+    expect(topicPaperPool(papers, [{ paperId: "a", isPrimary: false }, { paperId: "b", isPrimary: false }]).map((row) => row.id)).toEqual(["b", "a"]);
   });
 });

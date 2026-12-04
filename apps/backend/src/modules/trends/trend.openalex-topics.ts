@@ -37,6 +37,16 @@ export interface AnalysisPeriod {
   /** False for the period still running (or not started): never tested. */
   complete: boolean;
   clause: string;
+  /**
+   * Sub-year periods that start on 1 January: that date ("YYYY-01-01"). OpenAlex dates a work known only by its year
+   * on 1 January, so such a day holds about 20 times the works of an ordinary day; they are subtracted (countsByPeriod).
+   */
+  yearOnlyDate?: string;
+}
+
+/** Filter clause of the works OpenAlex dates on exactly that day. */
+function dayClause(date: string): string {
+  return `publication_date:${date}`;
 }
 
 export interface ShareTopic {
@@ -89,7 +99,7 @@ export function subYearPeriods(granularity: TrendGranularity, window: TrendPerio
     const key = granularity === "month"
       ? from.slice(0, 7)
       : `${start.getUTCFullYear()}-Q${Math.floor(start.getUTCMonth() / 3) + 1}`;
-    return { key, from, to, complete: offset < 0, clause: datesClause(from, to) };
+    return { key, from, to, complete: offset < 0, clause: datesClause(from, to), ...(from.endsWith("-01-01") ? { yearOnlyDate: from } : {}) };
   });
 }
 
@@ -192,20 +202,33 @@ export async function groupByMerged(filters: string[], groupBy: string): Promise
 /**
  * Counts per period of every group of `groupBy`, one request per period (and
  * per OR chunk when `orChunks` restricts the groups). Keys are upper-cased.
+ *
+ * In a period with a `yearOnlyDate`, the works dated on that 1 January are
+ * counted too (one more request per chunk) and subtracted: they are mostly
+ * works known only by their year, not works of January, and topics hold them in
+ * unequal proportions, so they would distort the topic's share of January (or
+ * Q1) and with it the trend test. The ordinary works of 1 January go with them:
+ * about one day's worth, a few percent of the month, taken from topic and scope
+ * alike, so shares barely move.
  */
 export async function countsByPeriod(filter: string, periods: AnalysisPeriod[], groupBy: string, orChunks: Array<string | undefined> = [undefined]): Promise<Map<string, number[]>> {
-  const tasks = periods.flatMap((period, index) => orChunks.map((chunk) => ({ index, filter: withScope(filter, chunk, period.clause) })));
+  const tasks = periods.flatMap((period, index) => [
+    ...orChunks.map((chunk) => ({ index, sign: 1, filter: withScope(filter, chunk, period.clause) })),
+    ...(period.yearOnlyDate ? orChunks.map((chunk) => ({ index, sign: -1, filter: withScope(filter, chunk, dayClause(period.yearOnlyDate!)) })) : []),
+  ]);
   const pages = await runAll(tasks.map((task) => () => openAlexGroupBy(task.filter, groupBy)));
   const counts = new Map<string, number[]>();
   pages.forEach((page, taskIndex) => {
-    const periodIndex = tasks[taskIndex]!.index;
+    const { index: periodIndex, sign } = tasks[taskIndex]!;
     for (const group of page.groups) {
       const key = group.key.toUpperCase();
       const row = counts.get(key) ?? new Array<number>(periods.length).fill(0);
-      row[periodIndex] = (row[periodIndex] ?? 0) + group.count;
+      row[periodIndex] = (row[periodIndex] ?? 0) + sign * group.count;
       counts.set(key, row);
     }
   });
+  // A group_by page lists at most 200 groups, so a group can appear in the day's page and not in the period's.
+  for (const row of counts.values()) for (let index = 0; index < row.length; index++) row[index] = Math.max(0, row[index] ?? 0);
   return counts;
 }
 
