@@ -20,6 +20,12 @@ vi.mock("../../../infrastructure/queue.js", () => {
 });
 const enabled = process.env.MENTOR_WORKSPACE_INTEGRATION === "1";
 if (enabled && new URL(process.env.DATABASE_URL!).pathname !== "/codex_mentorship_gap_import_test" && !/^codex_mentor_workspace_[a-f0-9]{12}_test$/.test(new URL(process.env.DATABASE_URL!).pathname.slice(1))) throw new Error("Isolated supervisor database required");
+// Invitations sent by a project to a lecturer expire after mentorshipPolicy.expiryDays (7 days, mentorship-positions.ts).
+function expectSevenDayExpiry(expiresAt: string | undefined, sentAt: number) {
+  expect(expiresAt).toBeDefined();
+  const ms = new Date(expiresAt!).getTime() - sentAt;
+  expect(ms).toBeGreaterThanOrEqual(7 * 86400000 - 60000); expect(ms).toBeLessThanOrEqual(7 * 86400000 + 60000);
+}
 describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () => {
   const db = getPrisma(); afterAll(disconnectPostgres);
   async function user(lecturer = false, name?: string) {
@@ -77,8 +83,8 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     expect(await db.reviewRequest.count({ where: { projectId: f.p.id } })).toBe(0); expect(await db.projectTask.count({ where: { projectId: f.p.id } })).toBe(0); await expect(service.request(f.p.id, f.owner.id, input(f.mentor.id))).rejects.toMatchObject({ statusCode: 409 });
     const changed = structuredClone(body); changed.dossier.researchSummary += " Changed"; await expect(service.request(f.p.id, f.owner.id, changed)).rejects.toMatchObject({ statusCode: 409 });
   });
-  it("reject and cancel never grant access; new invitations have no automatic expiry and archive rules remain effective", async () => {
-    const f = await fixture(), request = await service.request(f.p.id, f.owner.id, input(f.mentor.id)); expect(request.expiresAt).toBeUndefined();
+  it("reject and cancel never grant access; new invitations expire after 7 days and archive rules remain effective", async () => {
+    const f = await fixture(), sentAt = Date.now(), request = await service.request(f.p.id, f.owner.id, input(f.mentor.id)); expectSevenDayExpiry(request.expiresAt, sentAt);
     await service.decline(f.p.id, request.id, f.mentor.id); expect(await canAccessProjectAsMentor(f.p.id, f.mentor.id)).toBe(false);
     const next = await service.request(f.p.id, f.owner.id, input(f.other.id)); await service.cancel(f.p.id, next.id, f.owner.id); expect(await canAccessProjectAsMentor(f.p.id, f.other.id)).toBe(false);
     await db.project.update({ where: { id: f.p.id }, data: { status: "ARCHIVED" } }); await expect(service.request(f.p.id, f.owner.id, input((await user(true)).id))).rejects.toMatchObject({ statusCode: 409 });
@@ -101,16 +107,25 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
       expect(requestMentorshipSchema.safeParse(body).success).toBe(true);
     } finally { app.server.closeAllConnections(); app.server.close(); await once(app.server, "close"); }
   });
-  it("allows independent pending invitations, no default expiry and only two concurrent acceptances", async () => {
-    const f = await fixture(), third = await user(true);
-    const requests = await Promise.all([f.mentor, f.other, third].map(m => service.request(f.p.id, f.owner.id, { ...input(m.id), message: "Please guide our methods.", dossier: { ...input(m.id).dossier, researchSummary: "Study clinical AI.", expectations: { supportAreas: [] } } })));
-    expect(requests.every(r => r.mentorRole === "UNASSIGNED" && !r.expiresAt)).toBe(true);
-    await db.mentorshipRequest.updateMany({ where: { projectId: f.p.id }, data: { createdAt: new Date(Date.now() - 20 * 86400000) } });
-    await service.expireRequests(); expect(await db.mentorshipRequest.count({ where: { projectId: f.p.id, status: "PENDING" } })).toBe(3);
-    const results = await Promise.allSettled(requests.map((r, i) => service.accept(f.p.id, r.id, [f.mentor, f.other, third][i]!.id)));
+  it("counts active mentors and pending invitations against 2 slots, expires invitations after 7 days and accepts two at once", async () => {
+    const f = await fixture(), third = await user(true), sentAt = Date.now();
+    const send = (m: { id: string }) => service.request(f.p.id, f.owner.id, { ...input(m.id), message: "Please guide our methods.", dossier: { ...input(m.id).dossier, researchSummary: "Study clinical AI.", expectations: { supportAreas: [] } } });
+    const requests = await Promise.all([f.mentor, f.other].map(send));
+    expect(requests.every(r => r.mentorRole === "UNASSIGNED")).toBe(true);
+    for (const r of requests) expectSevenDayExpiry(r.expiresAt, sentAt);
+    // Two pending invitations use both slots, so a third invitation is refused until one closes.
+    await expect(send(third)).rejects.toMatchObject({ statusCode: 409 });
+    await service.expireRequests(); expect(await db.mentorshipRequest.count({ where: { projectId: f.p.id, status: "PENDING" } })).toBe(2);
+    await db.mentorshipRequest.update({ where: { id: requests[0]!.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await service.expireRequests();
+    expect(await db.mentorshipRequest.findUniqueOrThrow({ where: { id: requests[0]!.id } })).toMatchObject({ status: "EXPIRED" });
+    await expect(service.accept(f.p.id, requests[0]!.id, f.mentor.id)).rejects.toMatchObject({ statusCode: 409 });
+    const replacement = await send(third);
+    const results = await Promise.allSettled([service.accept(f.p.id, requests[1]!.id, f.other.id), service.accept(f.p.id, replacement.id, third.id)]);
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(2);
     expect(await db.mentorRelationship.count({ where: { projectId: f.p.id, status: "ACTIVE", mentorRole: "UNASSIGNED" } })).toBe(2);
-    expect(await db.mentorshipRequest.count({ where: { projectId: f.p.id, status: "PENDING" } })).toBe(1);
+    expect(await db.mentorshipRequest.count({ where: { projectId: f.p.id, status: "PENDING" } })).toBe(0);
+    await expect(send(await user(true))).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.projectMember.count({ where: { projectId: f.p.id, userId: { in: [f.mentor.id, f.other.id, third.id] } } })).toBe(0);
   });
   it("preserves historical named invitations and their explicit expiry without rewriting their snapshots", async () => {
@@ -118,7 +133,7 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     const old = await db.mentorshipRequest.create({ data: { projectId: f.p.id, mentorUserId: f.mentor.id, requestedBy: f.owner.id, mentorRole: "PRIMARY", message: "Historical invitation", expiresAt: new Date(Date.now() - 1000), invitationSnapshot: { historical: true }, createdAt: new Date(Date.now() - 7 * 86400000) } });
     await service.expireRequests();
     expect(await db.mentorshipRequest.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ status: "EXPIRED", mentorRole: "PRIMARY", message: old.message, createdAt: old.createdAt, expiresAt: old.expiresAt, invitationSnapshot: old.invitationSnapshot });
-    const fresh = await service.request(f.p.id, f.owner.id, input(f.other.id)); expect(fresh.expiresAt).toBeUndefined();
+    const sentAt = Date.now(), fresh = await service.request(f.p.id, f.owner.id, input(f.other.id)); expectSevenDayExpiry(fresh.expiresAt, sentAt);
   });
   it("retires new role operations and preserves pending legacy proposal history", async () => {
     const f = await fixture();

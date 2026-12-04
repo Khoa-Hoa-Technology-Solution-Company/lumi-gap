@@ -217,7 +217,9 @@ describe.skipIf(!isolated).sequential("project creation and team integration (di
     const discovered = await projectMentorshipService.discovery(lecturer, { q: marker });
     const item = discovered.items.find(item => item.id === row._id);
     expect(item).toMatchObject({ summary: "Approved mentor discovery summary", expertise: ["Study design"] });
-    expect(Object.keys(item!).sort()).toEqual(["discovery", "expertise", "id", "researchField", "stage", "summary", "title"].sort());
+    // The approved brief plus aggregate counts only: no member names, e-mails or private project fields.
+    expect(Object.keys(item!).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "teamMemberCount", "title"].sort());
+    expect(typeof item!.teamMemberCount).toBe("number"); expect(typeof item!.sharedProfileCount).toBe("number");
     expect(await db.projectMember.count({ where: { projectId: row._id, userId: lecturer } })).toBe(0);
     await expect(projectService.getProjectById(row._id, lecturer)).rejects.toMatchObject({ statusCode: 404 });
   });
