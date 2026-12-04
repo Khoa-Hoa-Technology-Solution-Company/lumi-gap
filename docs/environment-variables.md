@@ -37,6 +37,7 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `GEMINI_MODEL_FAST` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_MODEL_DEEP` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_EMBEDDING_MODEL` | `EnvSchema` / backend | Default / optional (see template) |
+| `GEMINI_IMAGE_MODEL` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_EMBEDDING_VERSION` | `EnvSchema` / backend | Default / optional (see template) |
 | `GEMINI_EMBEDDING_DIMENSIONS` | `EnvSchema` / backend | Default / optional (see template) |
 | `LLM_PROVIDER` | `EnvSchema` / backend | Default / optional (see template) |

@@ -1,7 +1,7 @@
 import { STALE_SYNC_RUN_MS } from "../api-sync/stale-runs.js";
 import type { Job } from "bullmq";
 import type { Queue } from "bullmq";
-import { aiJobsQueue, apiSyncQueue, communitySummaryQueue, corpusValidationQueue, embeddingQueue, gapsQueue, notificationQueue, openAlexIngestQueue, paperAnalysisQueue, reportQueue, taggingQueue, topicBackfillQueue } from "../../infrastructure/queue.js";
+import { aiJobsQueue, apiSyncQueue, communityPostsQueue, communitySummaryQueue, corpusValidationQueue, embeddingQueue, gapsQueue, notificationQueue, openAlexIngestQueue, paperAnalysisQueue, reportQueue, taggingQueue, topicBackfillQueue } from "../../infrastructure/queue.js";
 import { readWorkerHeartbeats, type WorkerHeartbeatRecord } from "../../infrastructure/worker-heartbeat.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -24,6 +24,7 @@ export type PipelineQueueName =
   | "notifications"
   | "ai-jobs"
   | "community-summary"
+  | "community-posts"
   | "tagging"
   | "topic-backfill";
 
@@ -499,6 +500,7 @@ export const pipelineService = createPipelineStatusService({
     queueAdapter("notifications", "Notifications", notificationQueue),
     queueAdapter("ai-jobs", "AI Runs", aiJobsQueue),
     queueAdapter("community-summary", "Community Summaries", communitySummaryQueue),
+    queueAdapter("community-posts", "Scheduled Community Posts", communityPostsQueue),
     queueAdapter("tagging", "Paper Tagging", taggingQueue),
     queueAdapter("topic-backfill", "Topic Backfill", topicBackfillQueue),
   ],

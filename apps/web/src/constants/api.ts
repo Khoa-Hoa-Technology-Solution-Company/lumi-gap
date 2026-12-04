@@ -254,6 +254,13 @@ export const API_ROUTES = {
     userSessions: (id: string) => `/admin/users/${id}/revoke-sessions`,
     stats: "/admin/stats",
     opsAlerts: "/admin/ops/alerts",
+    communityPosts: {
+      root: "/admin/community-posts",
+      targets: "/admin/community-posts/targets",
+      schedule: (id: string) => `/admin/community-posts/${id}`,
+      runs: (id: string) => `/admin/community-posts/${id}/runs`,
+      run: (id: string) => `/admin/community-posts/${id}/run`,
+    },
     pipelineStatus: "/admin/pipeline/status",
     triggerPaperAnalysis: "/admin/pipeline/paper-analysis",
     openAlexIngestPreflight: "/admin/openalex-ingest/preflight",

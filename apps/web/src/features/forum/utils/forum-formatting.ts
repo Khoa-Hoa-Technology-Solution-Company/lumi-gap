@@ -2,8 +2,18 @@ export const FORUM_WRAP_TYPES = ["note", "aside", "warning"] as const;
 export type ForumWrapType = (typeof FORUM_WRAP_TYPES)[number];
 export const forumWrapType = (value: unknown): ForumWrapType => FORUM_WRAP_TYPES.includes(value as ForumWrapType) ? value as ForumWrapType : "note";
 
-/** No data/blob/javascript URLs, credentials, or locally hosted image requests. */
+/** Illustrations of scheduled AI posts, served by the LumiGap API itself (relative to the API origin). */
+const COMMUNITY_POST_IMAGE = /^\/api\/v1\/community-post-images\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function apiOriginImage(path: string): string | undefined {
+  const base = (import.meta.env?.VITE_API_BASE as string | undefined)?.trim();
+  if (!base || base.startsWith("/")) return path;
+  try { return new URL(path, base).href; } catch { return path; }
+}
+
+/** No data/blob/javascript URLs, credentials, or locally hosted image requests (except LumiGap's own post images). */
 export function safeForumImageUrl(value: unknown): string | undefined {
+  if (typeof value === "string" && COMMUNITY_POST_IMAGE.test(value)) return apiOriginImage(value);
   if (typeof value !== "string" || value.length > 2000 || [...value].some((character) => { const code = character.charCodeAt(0); return code <= 0x20 || code === 0x7f; })) return;
   try {
     const url = new URL(value);

@@ -32,6 +32,7 @@ export const QUEUE_NAMES = {
   notifications: "notifications",
   aiJobs: "ai-jobs",
   communitySummary: "community-summary",
+  communityPosts: "community-posts",
   manuscriptCompile: "manuscript-compile",
   tagging: "tagging",
   topicBackfill: "topic-backfill",
@@ -128,6 +129,12 @@ export const communitySummaryQueue = new Queue(QUEUE_NAMES.communitySummary, {
     ...defaultJobOptions,
     attempts: 3,
   },
+});
+
+/** Scheduled AI community posts: a minute tick plus one job per run. A run is never retried, so a post cannot be published twice. */
+export const communityPostsQueue = new Queue(QUEUE_NAMES.communityPosts, {
+  connection: makeConnection(),
+  defaultJobOptions: { ...defaultJobOptions, attempts: 1 },
 });
 
 /** BullMQ states in which a job will still be (re)processed by a worker. */

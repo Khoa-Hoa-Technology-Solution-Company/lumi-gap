@@ -252,6 +252,29 @@ export async function generateJSON<T = unknown>(
   }
 }
 
+export interface GeneratedImage { mimeType: string; data: Buffer }
+
+/**
+ * Generates one image with a Gemini image model (GEMINI_IMAGE_MODEL) through the platform key pool. Personal and
+ * OpenAI-compatible connections are not used: image output is a Gemini-only feature. Callers must treat a failure as
+ * optional (the content can be published without an illustration).
+ */
+export async function generateImage(prompt: string, opts: { model?: string; timeoutMs?: number } = {}): Promise<GeneratedImage> {
+  const model = opts.model ?? env.GEMINI_IMAGE_MODEL;
+  const t0 = Date.now();
+  const result = await withGenerationRetry(model, () => client.models.generateContent({
+    model,
+    contents: prompt,
+    config: { responseModalities: ["IMAGE"], httpOptions: { timeout: opts.timeoutMs ?? 90_000 } },
+  }));
+  const part = result.candidates?.[0]?.content?.parts?.find((item) => item.inlineData?.data);
+  if (!part?.inlineData?.data) throw new LlmContentError(`Image model ${model} returned no image`);
+  const mimeType = part.inlineData.mimeType ?? "image/png";
+  const data = Buffer.from(part.inlineData.data, "base64");
+  logger.debug({ model, ms: Date.now() - t0, bytes: data.length }, "gemini.image");
+  return { mimeType, data };
+}
+
 function stripJsonFence(s: string): string {
   return s
     .trim()

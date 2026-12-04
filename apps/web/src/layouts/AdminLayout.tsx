@@ -28,6 +28,7 @@ import {
   Network,
   Tags,
   Tag,
+  CalendarClock,
   GraduationCap,
   FolderOpen,
   CalendarSearch,
@@ -141,6 +142,7 @@ export function AdminLayout() {
       titleEn: "Community & Safety",
       items: [
         { to: "/admin/community", labelVi: "Cộng đồng & Diễn đàn", labelEn: "Communities & Forum", icon: MessageSquare },
+        { to: "/admin/community-posts", labelVi: "Lịch đăng bài AI", labelEn: "Scheduled AI posts", icon: CalendarClock },
         {
           to: "/admin/trust-safety",
           labelVi: "Tin cậy & An toàn",

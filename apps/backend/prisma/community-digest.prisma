@@ -1,0 +1,73 @@
+/**
+ * Scheduled AI community posts: an admin picks a community, the days and times, and the sources (LumiGap papers and
+ * gaps, RSS feeds). At each slot the community-summary worker writes a news digest with an AI illustration and posts
+ * it to the forum as the admin who owns the schedule. Foreign keys to communities, users and forum_posts are declared
+ * in the SQL migration (20261204090000_community_post_schedules), so those models need no back-relations.
+ */
+model CommunityPostSchedule {
+  id                  String    @id @default(uuid()) @db.Uuid
+  name                String    @db.VarChar(120)
+  /** Forum category the post is filed under (communities.is_forum_category = true). */
+  categoryId          String    @map("category_id") @db.Uuid
+  /** Optional research community the post appears in. */
+  researchCommunityId String?   @map("research_community_id") @db.Uuid
+  /** Admin the posts are published as. */
+  authorId            String    @map("author_id") @db.Uuid
+  /** Local "HH:mm" slots in `timezone`. */
+  times               String[]
+  /** 0 = Sunday ... 6 = Saturday; empty means every day. */
+  daysOfWeek          Int[]     @map("days_of_week")
+  timezone            String    @default("Asia/Ho_Chi_Minh") @db.VarChar(64)
+  /** Topics to cover; empty uses the research community's topics. */
+  topics              String[]
+  useLumigap          Boolean   @default(true) @map("use_lumigap")
+  rssFeeds            String[]  @map("rss_feeds")
+  generateImage       Boolean   @default(true) @map("generate_image")
+  /** vi | en */
+  language            String    @default("vi") @db.VarChar(8)
+  /** Extra editorial guidance for the writer (tone, focus). */
+  instructions        String?
+  enabled             Boolean   @default(true)
+  nextRunAt           DateTime? @map("next_run_at") @db.Timestamptz(6)
+  lastRunAt           DateTime? @map("last_run_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  runs                CommunityPostRun[]
+
+  @@index([enabled, nextRunAt])
+  @@map("community_post_schedules")
+}
+
+/** One attempt to write and publish a scheduled post. */
+model CommunityPostRun {
+  id          String                @id @default(uuid()) @db.Uuid
+  scheduleId  String                @map("schedule_id") @db.Uuid
+  /** QUEUED | RUNNING | PUBLISHED | SKIPPED | FAILED */
+  status      String                @default("QUEUED") @db.VarChar(16)
+  /** SCHEDULE | MANUAL */
+  trigger     String                @default("SCHEDULE") @db.VarChar(16)
+  postId      String?               @map("post_id") @db.Uuid
+  title       String?               @db.VarChar(240)
+  imageId     String?               @map("image_id") @db.Uuid
+  /** paper:<id>, gap:<id> or url:<link>, so the next run does not repeat the same items. */
+  sourceKeys  String[]              @map("source_keys")
+  /** Why the run was skipped or failed (redacted). Also notes a missing image. */
+  message     String?
+  startedAt   DateTime?             @map("started_at") @db.Timestamptz(6)
+  finishedAt  DateTime?             @map("finished_at") @db.Timestamptz(6)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  schedule    CommunityPostSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, createdAt])
+  @@map("community_post_runs")
+}
+
+/** AI illustration of a scheduled post, served publicly at GET /api/v1/community-post-images/:id. */
+model CommunityPostImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  mimeType  String   @map("mime_type") @db.VarChar(32)
+  data      Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("community_post_images")
+}
