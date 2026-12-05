@@ -16,7 +16,7 @@ class FakeCreditsApi implements CreditsApi {
   @override
   Future<CreditSummary> summary() async => summaryValue;
 
-  /// Orders created here; [orderStatus] is what [orders] reports for them.
+  /// Orders created here; [orderStatus] is what [orders] and [syncOrder] report for them.
   final List<int> createdTopUps = [];
   String orderStatus = 'pending';
 
@@ -41,6 +41,21 @@ class FakeCreditsApi implements CreditsApi {
         status: orderStatus,
       ),
   ];
+
+  /// Order codes the screen asked the server to check with PayOS.
+  final List<int> syncedOrders = [];
+
+  @override
+  Future<TopUpOrder> syncOrder(int orderCode) async {
+    syncedOrders.add(orderCode);
+    final amount = createdTopUps[orderCode - 1001];
+    return TopUpOrder(
+      orderCode: orderCode,
+      amountVnd: amount,
+      credits: amount ~/ creditPriceVnd,
+      status: orderStatus,
+    );
+  }
 
   @override
   Future<CreditPage> transactions(CreditFilter filter, int page) async {

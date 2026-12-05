@@ -102,9 +102,9 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
     }
   }
 
-  /// What became of the order opened from here. Credits are added by the
-  /// PayOS webhook on the server, never by this screen: a still pending
-  /// order stays watched and is checked again on the next return.
+  /// What became of the order opened from here. The server asks PayOS and
+  /// adds the credits itself, never this screen: a still pending order stays
+  /// watched and is checked again on the next return.
   Future<void> _checkPendingOrder() async {
     final code = _pendingOrder;
     if (code == null || _checkingOrder) return;
@@ -118,12 +118,9 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen>
       notPaid: context.t('The payment was not completed.'),
     );
     try {
-      final orders = await ref.read(creditsApiProvider).orders();
+      final order = await ref.read(creditsApiProvider).syncOrder(code);
       if (!mounted || _pendingOrder != code) return;
-      final status = orders
-          .where((o) => o.orderCode == code)
-          .firstOrNull
-          ?.status;
+      final status = order.status;
       final String text;
       switch (status) {
         case 'paid':

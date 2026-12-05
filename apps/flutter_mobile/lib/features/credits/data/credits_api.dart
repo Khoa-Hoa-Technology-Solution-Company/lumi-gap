@@ -132,7 +132,8 @@ const topUpAmountsVnd = [10000, 20000, 50000, 100000];
 const creditPriceVnd = 100;
 
 /// A PayOS order: created here, paid on the PayOS page, and marked paid only
-/// by the PayOS webhook on the server (which also adds the credits).
+/// by the server (PayOS webhook, or the server asking PayOS on [CreditsApi.syncOrder]),
+/// which also adds the credits.
 class TopUpOrder {
   const TopUpOrder({
     required this.orderCode,
@@ -204,6 +205,16 @@ class CreditsApi {
     return [
       for (final row in jMaps(res.data?['data'])) TopUpOrder.fromJson(row),
     ];
+  }
+
+  /// Has the server ask PayOS what became of the order and apply it: a paid
+  /// order is credited even if its webhook never arrived, and a cancelled or
+  /// expired link is closed. Returns the order as it stands afterwards.
+  Future<TopUpOrder> syncOrder(int orderCode) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/credits/payos/orders/$orderCode/sync',
+    );
+    return TopUpOrder.fromJson(jMap(res.data?['data']));
   }
 
   Future<CreditPage> transactions(CreditFilter filter, int page) async {

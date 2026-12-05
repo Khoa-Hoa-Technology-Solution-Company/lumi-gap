@@ -168,6 +168,7 @@ void main() {
         await tester.pumpAndSettle();
         api.orderStatus = status;
         await _resume(tester);
+        expect(api.syncedOrders, [1001]);
         expect(find.text(message), findsOneWidget);
       });
     }
