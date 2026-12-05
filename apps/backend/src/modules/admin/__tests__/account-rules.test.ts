@@ -13,7 +13,7 @@ const prisma = vi.hoisted(() => {
     refreshToken: { findFirst: vi.fn(), updateMany: vi.fn() },
     academicProfile: { findUnique: vi.fn(), create: vi.fn() },
     userCapability: { create: vi.fn() },
-    $queryRaw: vi.fn(),
+    $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(),
   };
   client.$transaction.mockImplementation(async (work: (tx: typeof client) => Promise<unknown>) => work(client));
@@ -108,15 +108,16 @@ describe("BR-61 last active administrator", () => {
     accounts(account(ADMIN_A, "ADMIN"), account(ADMIN_B, "ADMIN"));
     prisma.user.count.mockResolvedValue(1);
     await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", "rotation")).rejects.toThrow();
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     expect(prisma.user.count).toHaveBeenCalledWith({ where: { systemRole: "ADMIN", accountStatus: "ACTIVE" } });
+    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prisma.user.count.mock.invocationCallOrder[0]!);
   });
 
   it("demotes an admin while another active admin remains", async () => {
     accounts(account(ADMIN_A, "ADMIN"), account(ADMIN_B, "ADMIN"));
     prisma.user.count.mockResolvedValue(2);
     prisma.user.update.mockResolvedValue({ ...account(ADMIN_B, "USER"), role: "user", fullName: "B", createdAt: new Date(), updatedAt: new Date() });
-    await adminService.updateRole(ADMIN_A, ADMIN_B, "USER", "rotation").catch(() => undefined);
+    await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", "rotation")).resolves.toMatchObject({ role: "USER" });
     expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: ADMIN_B }, data: { systemRole: "USER", role: "user" } }));
   });
 
