@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AxiosError } from "axios";
+import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -27,7 +29,7 @@ import { InlineLoader, SectionEmptyState, SectionErrorState, SkeletonList } from
 import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { formatNumber } from "@/utils";
-import { useCreditSummary, useCreditTransactions, usePaymentOrders } from "../hooks/use-credits";
+import { creditKeys, useCreditSummary, useCreditTransactions, usePaymentOrders } from "../hooks/use-credits";
 import { creditsApi } from "../api/credits.api";
 import { SettingsPageHeader, SettingsSection } from "@/features/settings/components/settings-primitives";
 
@@ -86,6 +88,43 @@ export function CreditHistory() {
   });
 
   useEffect(() => setPage(1), [type]);
+
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [busyOrder, setBusyOrder] = useState<number | null>(null);
+  const returnHandled = useRef(false);
+
+  const runOrderAction = async (orderCode: number, action: "sync" | "cancel", quiet = false) => {
+    setBusyOrder(orderCode);
+    try {
+      const response = action === "sync" ? await creditsApi.syncOrder(orderCode) : await creditsApi.cancelOrder(orderCode);
+      const status = response.success ? response.data.status : undefined;
+      if (status === "paid") toast.success(t("Payment confirmed. Credits added."));
+      else if (status === "cancelled") toast(t("Payment cancelled."));
+      else if (status === "expired") toast(t("This payment link has expired."));
+      else if (!quiet) toast(t("Payment is still pending."));
+    } catch (error) {
+      const requestError = error as AxiosError<{ error?: { message?: string } }>;
+      toast.error(requestError.response?.data?.error?.message ?? t("Unable to update the payment."));
+    } finally {
+      setBusyOrder(null);
+      await queryClient.invalidateQueries({ queryKey: creditKeys.all });
+    }
+  };
+
+  // Back from the PayOS page: PayOS appends ?orderCode=...; check it right away instead of waiting for the webhook.
+  useEffect(() => {
+    if (returnHandled.current) return;
+    const orderCode = Number(searchParams.get("orderCode"));
+    if (!Number.isSafeInteger(orderCode) || orderCode <= 0) return;
+    returnHandled.current = true;
+    setView("topups");
+    const next = new URLSearchParams(searchParams);
+    for (const key of ["orderCode", "status", "cancel", "id", "code", "mock"]) next.delete(key);
+    setSearchParams(next, { replace: true });
+    void runOrderAction(orderCode, "sync", true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const transactions = useMemo(() => history.data?.data ?? [], [history.data]);
   const total = history.data?.meta.total ?? 0;
@@ -407,6 +446,27 @@ export function CreditHistory() {
                       <p className="mt-0.5 text-xs font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
                         +{formatNumber(order.credits)} {t("credits")}
                       </p>
+                      {order.status === "pending" ? (
+                        <div className="mt-2 flex gap-2 sm:justify-end">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busyOrder !== null}
+                            onClick={() => void runOrderAction(order.orderCode, "sync")}
+                          >
+                            {busyOrder === order.orderCode ? <InlineLoader /> : <RotateCcw className="h-3.5 w-3.5" />}
+                            {t("Check status")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busyOrder !== null}
+                            onClick={() => void runOrderAction(order.orderCode, "cancel")}
+                          >
+                            {t("Cancel payment")}
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 ))}

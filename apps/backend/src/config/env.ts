@@ -186,6 +186,8 @@ export const EnvSchema = z.object({
   PAYOS_CHECKSUM_KEY: optionalEnvString,
   CREDIT_PRICE_VND: z.coerce.number().int().positive().default(100),
   MIN_TOPUP_VND: z.coerce.number().int().positive().default(10000),
+  // Minutes a PayOS payment link stays payable; pending orders past it are reconciled and expired.
+  PAYOS_ORDER_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(15),
   TRANSLATION_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
   TRANSLATION_MAX_PER_HOUR: z.coerce.number().int().positive().default(30),
   CHAT_MAX_PER_HOUR: z.coerce.number().int().positive().default(40),

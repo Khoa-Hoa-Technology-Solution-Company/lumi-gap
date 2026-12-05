@@ -24,6 +24,7 @@ import { trendService } from "../modules/trends/trend.service.js";
 import { env } from "../config/env.js";
 import { deliverLocalizedPush } from "../modules/notifications/push-delivery.js";
 import { renderNotification } from "../modules/notifications/notification-messages.js";
+import { payosService } from "../modules/credits/payos.service.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -172,9 +173,21 @@ async function main() {
     } catch (err) { logger.warn({ err }, "Notification recovery will retry on the next maintenance tick"); }
     finally { maintenanceRunning = false; }
   };
-  const maintenanceTimer = setInterval(() => void maintenance(), 60000);
+  // PayOS orders past their link expiry: credit missed payments, close cancelled or expired links.
+  let paymentSweepRunning = false;
+  const paymentSweep = async () => {
+    if (paymentSweepRunning) return;
+    paymentSweepRunning = true;
+    try {
+      const result = await payosService.expireStaleOrders();
+      if (result.checked > 0) logger.info(result, "stale PayOS orders reconciled");
+    } catch (err) { logger.warn({ err }, "PayOS order sweep will retry on the next maintenance tick"); }
+    finally { paymentSweepRunning = false; }
+  };
+  const maintenanceTimer = setInterval(() => { void maintenance(); void paymentSweep(); }, 60000);
   maintenanceTimer.unref();
   void maintenance();
+  void paymentSweep();
 
   logger.info("notification worker listening on notifications queue");
 

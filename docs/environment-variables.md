@@ -85,6 +85,7 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `PAYOS_CHECKSUM_KEY` | `EnvSchema` / backend | Default / optional (see template) |
 | `CREDIT_PRICE_VND` | `EnvSchema` / backend | Default / optional (see template) |
 | `MIN_TOPUP_VND` | `EnvSchema` / backend | Default / optional (see template) |
+| `PAYOS_ORDER_TTL_MINUTES` | `EnvSchema` / backend | Default / optional (see template) |
 | `VITE_API_BASE` | Vite / Docker web build | Default / optional (see template) |
 | `API_BASE_URL` | Flutter launcher | Optional. Backend API the mobile app calls; http(s), trailing `/` removed. Default `https://api.lumigap.io.vn/api/v1` (deployed). Local backend from the emulator: `http://10.0.2.2:4000/api/v1` |
 | `WEB_ORIGIN` | Flutter launcher | Optional. Web origin the mobile app opens for links without a mobile screen; http(s), no query/fragment, trailing `/` removed. Default `https://lumigap.io.vn`. Emulator: `http://10.0.2.2:3000` |
