@@ -5,13 +5,15 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   Activity, ArrowUpRight, Bookmark, BookmarkMinus, Brain, Check, CheckCheck, Copy, FileText, FolderPen, FolderPlus,
-  Loader2, MessageSquareReply, MessagesSquare, Radar, Sparkles, UserPlus, Wrench, X, type LucideIcon,
+  Loader2, MessageSquareReply, MessagesSquare, Radar, UserPlus, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import type { AgentAction, AgentMessage } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n";
 import { agentApi, agentErrorMessage, agentKeys } from "../api/agent.api";
+import { LumiCrocMascot, type LumiMascotVariant } from "./lumi-croc-mascot";
+import { LumiOwlMascot, type LumiOwlMood } from "./lumi-owl-mascot";
 
 /** Starter questions shown before the first message (English i18n keys). */
 export const AGENT_SUGGESTIONS = [
@@ -38,17 +40,39 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
 };
 
 const STATUS_STYLE: Record<AgentAction["status"], { label: string; badge: string; card: string }> = {
-  PENDING: { label: "Waiting for your confirmation", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200", card: "border-primary/30 bg-primary/[0.03]" },
-  CONFIRMED: { label: "Done", badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200", card: "border-emerald-200 dark:border-emerald-900" },
-  REJECTED: { label: "Cancelled", badge: "bg-muted text-muted-foreground", card: "border-border opacity-80" },
+  PENDING: { label: "Waiting for your confirmation", badge: "bg-apricot-soft text-apricot", card: "border-primary/25 bg-card" },
+  CONFIRMED: { label: "Done", badge: "bg-teal-soft text-teal", card: "border-teal/25 bg-card" },
+  REJECTED: { label: "Cancelled", badge: "bg-surface-3 text-muted-foreground", card: "border-border opacity-80" },
   FAILED: { label: "Failed", badge: "bg-destructive/10 text-destructive", card: "border-destructive/30" },
-  EXPIRED: { label: "Expired", badge: "bg-muted text-muted-foreground", card: "border-border opacity-80" },
+  EXPIRED: { label: "Expired", badge: "bg-surface-3 text-muted-foreground", card: "border-border opacity-80" },
 };
 
-export function AgentAvatar({ className }: { className?: string }) {
+export function AgentAvatar({
+  mascot = "owl",
+  mood = "reading",
+  staticOnly = false,
+  className,
+}: {
+  mascot?: LumiMascotVariant;
+  mood?: LumiOwlMood;
+  staticOnly?: boolean;
+  className?: string;
+}) {
+  const Mascot = mascot === "croc" ? LumiCrocMascot : LumiOwlMascot;
   return (
-    <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-500 to-violet-500 text-white shadow-sm shadow-indigo-500/30 ring-1 ring-white/20", className)} aria-hidden="true">
-      <Sparkles className="h-4 w-4" />
+    <span
+      className={cn(
+        "relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2 p-0.5",
+        className,
+      )}
+      aria-hidden="true"
+    >
+      <Mascot
+        mood={mood}
+        size="sm"
+        staticOnly={staticOnly}
+        className="h-full w-full"
+      />
     </span>
   );
 }
@@ -67,14 +91,14 @@ function ActionCard({ action, conversationId }: { action: AgentAction; conversat
   const style = STATUS_STYLE[action.status];
   const Icon = ACTION_ICONS[action.toolName] ?? Wrench;
   return (
-    <div className={cn("mt-3 overflow-hidden rounded-2xl border bg-card shadow-sm", style.card)}>
-      <div className="flex items-start gap-3 p-3.5">
-        <span className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", pending ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
-          <Icon className="h-4.5 w-4.5 h-[18px] w-[18px]" aria-hidden="true" />
+    <div className={cn("mt-3 overflow-hidden rounded-xl border shadow-glass", style.card)}>
+      <div className="flex items-start gap-3 p-3">
+        <span className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", pending ? "bg-primary-soft text-primary" : "bg-surface-3 text-muted-foreground")}>
+          <Icon className="h-4 w-4" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium leading-snug text-foreground" data-no-i18n>{action.summary}</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <p className="text-[13px] font-medium leading-snug text-foreground" data-no-i18n>{action.summary}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
             <span className={cn("rounded-full px-2 py-0.5 font-medium", style.badge)}>{t(style.label)}</span>
             {action.resultMessage && <span className="text-muted-foreground" data-no-i18n>{action.resultMessage}</span>}
           </div>
@@ -82,17 +106,19 @@ function ActionCard({ action, conversationId }: { action: AgentAction; conversat
         </div>
       </div>
       {(pending || (action.status === "CONFIRMED" && action.resultPath)) && (
-        <div className="flex flex-wrap justify-end gap-2 border-t bg-muted/30 px-3.5 py-2.5">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-2/80 px-3 py-2">
           {pending && <>
-            <Button size="sm" variant="ghost" className="h-8 rounded-lg" disabled={resolve.isPending} onClick={() => resolve.mutate("reject")}>
+            <Button size="sm" variant="ghost" className="h-7 rounded-md px-2.5 text-xs" disabled={resolve.isPending} onClick={() => resolve.mutate("reject")}>
               <X className="mr-1 h-3.5 w-3.5" />{t("Cancel")}
             </Button>
-            <Button size="sm" className="h-8 rounded-lg px-4" disabled={resolve.isPending} onClick={() => resolve.mutate("confirm")}>
+            <Button size="sm" className="h-7 rounded-md px-3 text-xs" disabled={resolve.isPending} onClick={() => resolve.mutate("confirm")}>
               {resolve.isPending && resolve.variables === "confirm" ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}{t("Confirm")}
             </Button>
           </>}
           {action.status === "CONFIRMED" && action.resultPath && (
-            <Button size="sm" variant="outline" className="h-8 rounded-lg" onClick={() => navigate(action.resultPath!)}>{t("Open")}<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button>
+            <Button size="sm" variant="outline" className="h-7 rounded-md px-2.5 text-xs" onClick={() => navigate(action.resultPath!)}>
+              {t("Open")}<ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+            </Button>
           )}
         </div>
       )}
@@ -104,44 +130,72 @@ function CopyButton({ text }: { text: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   return (
-    <button type="button" aria-label={t("Copy answer")} title={t("Copy answer")}
+    <button
+      type="button"
+      aria-label={t("Copy answer")}
+      title={t("Copy answer")}
       onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }); }}
-      className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground transition hover:bg-muted hover:text-foreground">
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+      className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      {copied ? <Check className="h-3 w-3 text-teal" /> : <Copy className="h-3 w-3" />}
       <span>{t(copied ? "Copied" : "Copy")}</span>
     </button>
   );
 }
 
 const PROSE = cn(
-  "break-words text-[0.9rem] leading-relaxed text-foreground",
+  "break-words text-[0.875rem] leading-[1.6] text-foreground",
   "[&_p+p]:mt-2.5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5",
-  "[&_h1]:mb-1.5 [&_h1]:mt-3 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mb-1.5 [&_h2]:mt-3 [&_h2]:text-[0.95rem] [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2.5 [&_h3]:font-semibold",
+  "[&_h1]:mb-1.5 [&_h1]:mt-3 [&_h1]:text-[0.95rem] [&_h1]:font-semibold [&_h2]:mb-1.5 [&_h2]:mt-3 [&_h2]:text-[0.9rem] [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2.5 [&_h3]:font-semibold",
   "[&_strong]:font-semibold [&_a]:font-medium [&_a]:text-primary [&_a]:underline-offset-2 hover:[&_a]:underline",
-  "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.8rem] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3",
-  "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[0.82rem] [&_th]:border-b [&_th]:bg-muted/60 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:px-2.5 [&_td]:py-1.5",
+  "[&_code]:rounded [&_code]:bg-surface-3 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.78rem] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-surface-2 [&_pre]:p-3",
+  "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[0.8rem] [&_th]:border-b [&_th]:bg-surface-2 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:px-2.5 [&_td]:py-1.5",
   "[&_blockquote]:border-l-2 [&_blockquote]:border-primary/40 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_hr]:my-3",
 );
 
-export function MessageBubble({ message, onNavigate }: { message: AgentMessage; onNavigate: () => void }) {
+export function MessageBubble({
+  message,
+  onNavigate,
+  mascot = "owl",
+  speaking = false,
+}: {
+  message: AgentMessage;
+  onNavigate: () => void;
+  mascot?: LumiMascotVariant;
+  speaking?: boolean;
+}) {
   const { t } = useI18n();
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9rem] leading-relaxed text-primary-foreground shadow-sm" data-no-i18n>{message.content}</div>
+        <div
+          className="max-w-[82%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-[0.875rem] leading-relaxed text-primary-foreground"
+          data-no-i18n
+        >
+          {message.content}
+        </div>
       </div>
     );
   }
   const metadata = message.metadata;
   const tools = (metadata?.toolsUsed ?? []).filter((name) => TOOL_LABELS[name]);
   return (
-    <div className="group flex gap-3">
-      <AgentAvatar className="mt-0.5" />
+    <div className="group flex gap-2.5">
+      <AgentAvatar
+        mascot={mascot}
+        mood={speaking ? "speaking" : "reading"}
+        staticOnly={!speaking}
+        className="mt-0.5"
+      />
       <div className="min-w-0 flex-1">
         {!!tools.length && (
           <div className="mb-1.5 flex flex-wrap items-center gap-1">
-            <Activity className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-            {tools.map((name) => <span key={name} className="rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] text-muted-foreground">{t(TOOL_LABELS[name]!)}</span>)}
+            <Activity className="h-3 w-3 text-teal" aria-hidden="true" />
+            {tools.map((name) => (
+              <span key={name} className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                {t(TOOL_LABELS[name]!)}
+              </span>
+            ))}
           </div>
         )}
         <div className={PROSE} data-no-i18n>
@@ -151,31 +205,48 @@ export function MessageBubble({ message, onNavigate }: { message: AgentMessage; 
           }}>{message.content}</Markdown>
         </div>
         {!!metadata?.papers?.length && (
-          <div className="mt-3 overflow-hidden rounded-xl border bg-card">
+          <div className="mt-2.5 overflow-hidden rounded-xl border border-border bg-card">
             {metadata.papers.slice(0, 6).map((paper) => (
-              <Link key={paper.id} to={`/papers/${paper.id}`} onClick={onNavigate} title={paper.title}
-                className="flex items-center gap-2.5 border-b px-3 py-2 text-xs transition last:border-b-0 hover:bg-muted/50" data-no-i18n>
+              <Link
+                key={paper.id}
+                to={`/papers/${paper.id}`}
+                onClick={onNavigate}
+                title={paper.title}
+                className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs transition-colors last:border-b-0 hover:bg-surface-2"
+                data-no-i18n
+              >
                 <FileText className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate font-medium text-foreground">{paper.title}</span>
-                {paper.year ? <span className="shrink-0 tabular-nums text-muted-foreground">{paper.year}</span> : null}
+                {paper.year ? <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{paper.year}</span> : null}
                 <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
               </Link>
             ))}
           </div>
         )}
         {!!metadata?.navigation?.length && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {metadata.navigation.map((link) => (
-              <Link key={link.path} to={link.path} onClick={onNavigate} className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/5 px-3 py-1 text-xs font-medium text-primary transition hover:bg-primary/10" data-no-i18n>
+              <Link
+                key={link.path}
+                to={link.path}
+                onClick={onNavigate}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary-soft/60 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary-soft"
+                data-no-i18n
+              >
                 {link.label}<ArrowUpRight className="h-3 w-3" />
               </Link>
             ))}
           </div>
         )}
         {message.actions.map((action) => <ActionCard key={action.id} action={action} conversationId={message.conversationId} />)}
-        <div className="mt-1 flex items-center gap-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+        <div className="mt-1.5 flex items-center gap-2 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
           <CopyButton text={message.content} />
-          {!!metadata?.memoriesUsed && <span className="flex items-center gap-1 text-[11px] text-muted-foreground"><Brain className="h-3 w-3" />{t("Personalized with your memory")}</span>}
+          {!!metadata?.memoriesUsed && (
+            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Brain className="h-3 w-3 text-teal" aria-hidden="true" />
+              {t("Personalized with your memory")}
+            </span>
+          )}
         </div>
       </div>
     </div>

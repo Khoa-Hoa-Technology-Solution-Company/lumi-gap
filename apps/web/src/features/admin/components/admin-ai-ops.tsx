@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronRight, Info, MessageSquarePlus, RefreshCw, Sparkles,
+  AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronRight, Info, MessageSquarePlus, PanelLeft, RefreshCw, Sparkles,
 } from "lucide-react";
 import type { AdminOpsAlert, AdminOpsAlerts, AdminOpsSeverity, AdminOpsWindow } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,10 @@ import { cn } from "@/utils/cn";
 import { formatNumber } from "@/utils";
 import { useI18n } from "@/i18n";
 import { useAgentChat } from "@/features/agent/hooks/use-agent-chat";
+import { AgentAvatar } from "@/features/agent/components/agent-message";
 import { AgentComposer, AgentThread, AgentWelcome, type AgentComposerHandle } from "@/features/agent/components/agent-conversation";
+import { AgentPersonaPicker } from "@/features/agent/components/agent-persona-picker";
+import { AgentSessionDrawer } from "@/features/agent/components/agent-sessions";
 
 const ADMIN_CONVERSATION_KEY = "lumigap.agent.adminConversation";
 
@@ -100,12 +103,21 @@ export function AdminAiOps({ alerts, loading, error, refreshing, onRefresh }: {
   const { t, language } = useI18n();
   const isVi = language === "vi";
   const chat = useAgentChat(ADMIN_CONVERSATION_KEY);
+  const { reset, setConversationId } = chat;
   const composerRef = useRef<AgentComposerHandle>(null);
+  const [showSessions, setShowSessions] = useState(false);
   const overall = alerts ? OVERALL[alerts.overall] : null;
   const OverallIcon = overall?.icon ?? Sparkles;
   const counts = alerts?.alerts.reduce<Record<AdminOpsSeverity, number>>((acc, item) => ({ ...acc, [item.severity]: acc[item.severity] + 1 }), { critical: 0, warning: 0, info: 0 });
 
+  const startNewChat = useCallback(() => {
+    reset();
+    setShowSessions(false);
+    composerRef.current?.focus();
+  }, [reset]);
+
   function askAbout(alert: AdminOpsAlert) {
+    setShowSessions(false);
     chat.submit(isVi
       ? `Giải thích cảnh báo "${alert.title}" (${alert.detail}): nguyên nhân có thể là gì, mức độ khẩn cấp và các bước xử lý cụ thể.`
       : `Explain the alert "${alert.title}" (${alert.detail}): the likely cause, how urgent it is and the concrete steps to fix it.`);
@@ -168,26 +180,115 @@ export function AdminAiOps({ alerts, loading, error, refreshing, onRefresh }: {
       </div>
 
       {/* Operations assistant */}
-      <div className="flex h-[560px] flex-col overflow-hidden rounded-2xl border bg-[hsl(var(--content-bg))] shadow-glass xl:col-span-5">
-        <div className="relative flex items-center gap-2.5 overflow-hidden bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-4 py-3 text-white">
-          <span className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
-          <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25"><Sparkles className="h-4 w-4" /></span>
-          <div className="relative min-w-0 flex-1">
-            <h2 className="text-sm font-semibold">{t("Operations assistant")}</h2>
-            <p className="truncate text-[11px] text-white/80" data-no-i18n>{chat.title ?? (isVi ? "Báo cáo, phân tích và cảnh báo bằng AI" : "AI reports, analysis and alerts")}</p>
-          </div>
-          {(chat.messages.length > 0 || chat.pendingText) && (
-            <Button type="button" size="sm" variant="ghost" className="relative h-8 rounded-lg text-white hover:bg-white/20 hover:text-white"
-              onClick={() => { chat.reset(); composerRef.current?.focus(); }}>
-              <MessageSquarePlus className="mr-1.5 h-4 w-4" />{t("New chat")}
-            </Button>
+      <div className="flex h-[580px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-glass xl:col-span-5">
+        <header className="flex shrink-0 items-center gap-1.5 border-b border-border bg-card px-2.5 py-2">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-pressed={showSessions}
+            aria-label={t(showSessions ? "Hide sessions" : "Show sessions")}
+            title={t(showSessions ? "Hide sessions" : "Show sessions")}
+            onClick={() => setShowSessions((value) => !value)}
+            className={cn(
+              "h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:bg-surface-3 hover:text-foreground",
+              showSessions && "bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary",
+            )}
+          >
+            <PanelLeft className="h-4 w-4" />
+          </Button>
+
+          <button
+            type="button"
+            onClick={() => setShowSessions((value) => !value)}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <AgentAvatar
+              mascot="croc"
+              mood={chat.sending ? "thinking" : chat.speaking ? "speaking" : chat.error ? "sad" : "idle"}
+              className="h-8 w-8"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <h2 className="truncate text-[13px] font-semibold leading-tight text-foreground">{t("Operations assistant")}</h2>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+              </div>
+              <p className="truncate text-[11px] leading-tight text-muted-foreground" data-no-i18n>
+                {chat.title ?? (isVi ? "Báo cáo, phân tích và cảnh báo bằng AI" : "AI reports, analysis and alerts")}
+              </p>
+            </div>
+          </button>
+
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:bg-surface-3 hover:text-foreground"
+            aria-label={t("New conversation")}
+            title={t("New conversation")}
+            onClick={startNewChat}
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+          </Button>
+        </header>
+
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          {showSessions && (
+            <div className="absolute inset-0 z-20 flex">
+              <div className="h-full w-[min(288px,86%)] border-r border-border bg-surface-2 shadow-float">
+                <AgentSessionDrawer
+                  activeId={chat.conversationId}
+                  enabled={showSessions}
+                  onSelect={(id) => {
+                    setConversationId(id);
+                    setShowSessions(false);
+                  }}
+                  onNewChat={startNewChat}
+                  onClose={() => setShowSessions(false)}
+                />
+              </div>
+              <button
+                type="button"
+                aria-label={t("Hide sessions")}
+                onClick={() => setShowSessions(false)}
+                className="flex-1 bg-foreground/15 backdrop-blur-[1px] transition-opacity"
+              />
+            </div>
           )}
+
+          <div className="flex min-w-0 flex-1 flex-col bg-card">
+            <AgentThread
+              chat={chat}
+              assistantKind="admin"
+              className="flex-1"
+              empty={(
+                <AgentWelcome
+                  chat={chat}
+                  mascot="croc"
+                  compact
+                  title={t("Operations assistant")}
+                  description={t("Ask for a health report, an explanation of an alert or a usage trend. I read live platform data and never change settings.")}
+                  suggestions={ADMIN_AGENT_SUGGESTIONS}
+                />
+              )}
+            />
+            <div className="border-t border-border bg-card">
+              <AgentComposer
+                ref={composerRef}
+                chat={chat}
+                embedded
+                maxHeight={120}
+                placeholder={t("Ask about platform health, alerts or usage…")}
+                toolbarLeft={<AgentPersonaPicker variant="dropdown" side="top" align="start" mascot="croc" />}
+                toolbarRight={(
+                  <span className="hidden text-[11px] text-muted-foreground/80 sm:inline">
+                    {t("Enter to send")}
+                  </span>
+                )}
+              />
+            </div>
+          </div>
         </div>
-        <AgentThread chat={chat} className="flex-1"
-          empty={<AgentWelcome chat={chat} compact title={t("Operations assistant")}
-            description={t("Ask for a health report, an explanation of an alert or a usage trend. I read live platform data and never change settings.")}
-            suggestions={ADMIN_AGENT_SUGGESTIONS} />} />
-        <AgentComposer ref={composerRef} chat={chat} className="border-t bg-muted/20" maxHeight={120} placeholder={t("Ask about platform health, alerts or usage…")} />
       </div>
     </section>
   );
