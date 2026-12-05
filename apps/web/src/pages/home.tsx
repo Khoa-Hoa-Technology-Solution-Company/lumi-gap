@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { BookOpen, Search, Sparkles } from "lucide-react";
+import { BookOpen, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HomeHeroStage } from "@/features/home/components/home-hero-stage";
 import { ResearchComposer } from "@/features/home/components/research-composer";
 import { HomeDiscovery } from "@/features/home/components/home-discovery";
 import { HomeAgentChat } from "@/features/agent/components/home-agent-chat";
+import { LumiOwlMascot } from "@/features/agent/components/lumi-owl-mascot";
 import { cn } from "@/utils/cn";
 import { hasHomeSearch, LITERATURE_PATH } from "@/features/home/utils/home-search";
 import { useAuthStore } from "@/stores/auth-store";
@@ -24,8 +25,8 @@ export function HomePage() {
 }
 
 const HOME_ENTRY_MODES = [
-  { value: "agent", label: "Ask LumiGap Agent", icon: Sparkles },
-  { value: "search", label: "Search papers", icon: Search },
+  { value: "agent", label: "Ask LumiGap Agent" },
+  { value: "search", label: "Search papers" },
 ] as const;
 type HomeEntryMode = (typeof HOME_ENTRY_MODES)[number]["value"];
 
@@ -48,13 +49,35 @@ export function ResearchEntry() {
         title={t("What are you researching today?")}
         lede={t("Pick up a thought. Follow the evidence. See where it leads.")}
       >
-        <div role="tablist" aria-label={t("Home entry mode")} className="mb-3 flex justify-center gap-1">
-          {HOME_ENTRY_MODES.map(({ value, label, icon: Icon }) => (
-            <button key={value} type="button" role="tab" aria-selected={mode === value} onClick={() => setMode(value)}
-              className={cn("inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition", mode === value ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground-2 hover:bg-card hover:text-foreground")}>
-              <Icon className="size-4" aria-hidden="true" />{t(label)}
-            </button>
-          ))}
+        <div className="mb-3.5 flex justify-center">
+          <div
+            role="tablist"
+            aria-label={t("Home entry mode")}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-card/90 p-1 shadow-glass"
+          >
+            {HOME_ENTRY_MODES.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={mode === value}
+                onClick={() => setMode(value)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  mode === value
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-foreground-2 hover:bg-surface-3/70 hover:text-foreground",
+                )}
+              >
+                {value === "agent" ? (
+                  <LumiOwlMascot size="xs" staticOnly className="h-4 w-4" />
+                ) : (
+                  <Search className="size-3.5" aria-hidden="true" />
+                )}
+                {t(label)}
+              </button>
+            ))}
+          </div>
         </div>
         {mode === "agent" ? <HomeAgentChat /> : <ResearchComposer canRerank />}
       </HomeHeroStage>

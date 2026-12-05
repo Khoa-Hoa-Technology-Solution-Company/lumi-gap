@@ -1,21 +1,27 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Brain, CheckCircle2, ListChecks, Loader2, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Brain, CheckCircle2, ListChecks, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import type { AgentMemoryKind } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { useI18n } from "@/i18n";
 import { agentApi, agentErrorMessage, agentKeys } from "../api/agent.api";
+import { useAgentMascotStore } from "../hooks/use-agent-mascot";
 import { AgentPersonaPicker } from "./agent-persona-picker";
+import { LumiOwlMascot } from "./lumi-owl-mascot";
 
 const card = "space-y-4 rounded-2xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-4 shadow-sm sm:p-6 dark:border-white/10";
 const KIND_LABEL: Record<AgentMemoryKind, string> = { fact: "Fact", preference: "Preference", habit: "Habit", goal: "Goal" };
 
 /** Settings → Assistant: how LumiGap Agent personalizes answers for the signed-in user. */
 export function AgentSettingsSection() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
+  const mascotAnimated = useAgentMascotStore((state) => state.animated);
+  const setMascotAnimated = useAgentMascotStore((state) => state.setAnimated);
   const settings = useQuery({ queryKey: agentKeys.settings, queryFn: agentApi.settings });
   const memories = useQuery({ queryKey: agentKeys.memories, queryFn: agentApi.memories });
   const [instructions, setInstructions] = useState("");
@@ -47,7 +53,10 @@ export function AgentSettingsSection() {
     <div className="space-y-5">
       <section className={card}>
         <header>
-          <h2 className="flex items-center gap-2 text-sm font-bold"><Sparkles className="h-4 w-4 text-blue-600" />LumiGap Agent</h2>
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <LumiOwlMascot size="xs" staticOnly className="h-5 w-5" />
+            LumiGap Agent
+          </h2>
           <p className="mt-1 max-w-2xl text-xs text-muted-foreground">The assistant in the corner of every page. It searches LumiGap data for you, proposes changes that run only after you confirm, and learns your preferences to personalize answers.</p>
         </header>
         <div className="flex gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
@@ -63,6 +72,25 @@ export function AgentSettingsSection() {
             <p className="mt-1 text-xs text-muted-foreground">Choose how the agent talks with you. Privacy rules and confirmation stay the same for every persona.</p>
           </div>
           <AgentPersonaPicker variant="cards" onSaved={() => { setError(""); setNotice("Persona saved."); }} />
+        </div>
+
+        <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2">
+              <LumiOwlMascot mood="idle" size="md" interactive />
+            </div>
+            <div>
+              <Label htmlFor="agent-mascot-animated" className="text-sm font-medium">{t("Animated 3D Owl mascot")}</Label>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t("Show Professor Owl waving, reading and thinking animations during chat. Turn off for a calm, static look.")}
+              </p>
+            </div>
+          </div>
+          <Switch
+            id="agent-mascot-animated"
+            checked={mascotAnimated}
+            onCheckedChange={setMascotAnimated}
+          />
         </div>
 
         <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
