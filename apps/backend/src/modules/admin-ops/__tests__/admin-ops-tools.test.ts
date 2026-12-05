@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prisma = vi.hoisted(() => ({
   report: { findMany: vi.fn() }, gapAnalysis: { findMany: vi.fn() }, aiRun: { findMany: vi.fn() }, apiSyncRun: { findMany: vi.fn() },
+  user: { findUnique: vi.fn() },
 }));
 const pipeline = vi.hoisted(() => ({ getStatus: vi.fn() }));
+const queueOps = vi.hoisted(() => ({ retryFailed: vi.fn(), pause: vi.fn(), resume: vi.fn(), cleanFailed: vi.fn() }));
+const auditLog = vi.hoisted(() => vi.fn());
+const aiRuns = vi.hoisted(() => ({ retryAiJob: vi.fn(), cancelAiJob: vi.fn() }));
+const backlog = vi.hoisted(() => vi.fn());
 const listFailed = vi.hoisted(() => vi.fn());
 const admin = vi.hoisted(() => ({ stats: vi.fn(), listUsers: vi.fn(), listAuditLogs: vi.fn(), listAiOperations: vi.fn() }));
 
@@ -12,10 +17,16 @@ vi.mock("../../admin/admin.service.js", () => ({ adminService: admin }));
 vi.mock("../../agent/agent.memory.js", () => ({ redactSensitive: (text: string) => text.replace(/sk-\w+/g, "[redacted key]") }));
 vi.mock("../../api-sync/stale-runs.js", () => ({ STALE_SYNC_RUN_MS: 2 * 60 * 60_000 }));
 vi.mock("../../pipeline/pipeline.service.js", () => ({
-  pipelineService: pipeline, listPipelineFailedJobs: listFailed, PIPELINE_QUEUE_NAMES: ["embedding", "report", "community-posts"],
+  pipelineService: pipeline, listPipelineFailedJobs: listFailed, PIPELINE_QUEUE_NAMES: ["embedding", "report", "community-posts"], pipelineQueueOps: queueOps,
 }));
+vi.mock("../../../infrastructure/queue.js", () => ({
+  embeddingQueue: { name: "embedding" }, paperAnalysisQueue: { name: "paper-analysis" }, EMBEDDING_BACKLOG_JOB: { deduplication: { id: "embedding-backlog" } }, PAPER_ANALYSIS_BACKLOG_JOB: {},
+}));
+vi.mock("../../../infrastructure/queue-maintenance.js", () => ({ queueBacklogNow: backlog }));
+vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: auditLog } }));
+vi.mock("../../ai-jobs/ai-run.service.js", () => ({ aiRunService: aiRuns }));
 
-const { adminOpsService, resetAdminOpsCache } = await import("../admin-ops.service.js");
+const { adminOpsActions, adminOpsService, resetAdminOpsCache } = await import("../admin-ops.service.js");
 
 const queue = (name: string, overrides: Record<string, unknown> = {}) => ({
   name, label: name, waiting: 0, active: 0, delayed: 0, failed: 0, completed: 0, paused: 0, oldestPendingJobAgeSeconds: null, isBacklogged: false, hasFailures: false, ...overrides,
@@ -98,5 +109,46 @@ describe("admin operations tools", () => {
     const from = Date.parse(admin.listAuditLogs.mock.calls[0]![0].from);
     expect(before - from).toBeGreaterThanOrEqual(3 * 24 * 60 * 60_000 - 1000);
     expect(result).toMatchObject({ days: 3, targetTables: ["users"] });
+  });
+});
+
+describe("admin operations actions", () => {
+  const ADMIN = "11111111-1111-4111-8111-111111111111";
+  const activeAdmin = () => prisma.user.findUnique.mockResolvedValue({ systemRole: "ADMIN", accountStatus: "ACTIVE" });
+
+  it("refuses demoted or locked admins before touching a queue", async () => {
+    prisma.user.findUnique.mockResolvedValue({ systemRole: "USER", accountStatus: "ACTIVE" });
+    await expect(adminOpsActions.pauseQueue(ADMIN, { queue: "embedding", reason: "quota" })).rejects.toThrow("Only active platform administrators");
+    prisma.user.findUnique.mockResolvedValue({ systemRole: "ADMIN", accountStatus: "SUSPENDED" });
+    await expect(adminOpsActions.retryFailedJobs(ADMIN, { queue: "embedding" })).rejects.toThrow("Only active platform administrators");
+    expect(queueOps.pause).not.toHaveBeenCalled();
+    expect(queueOps.retryFailed).not.toHaveBeenCalled();
+    expect(auditLog).not.toHaveBeenCalled();
+  });
+
+  it("audits queue changes as agent actions, and skips the audit when nothing changed", async () => {
+    activeAdmin();
+    queueOps.pause.mockResolvedValue({ paused: true, alreadyPaused: false });
+    await adminOpsActions.pauseQueue(ADMIN, { queue: "embedding", reason: "Gemini quota exhausted" });
+    expect(auditLog).toHaveBeenCalledWith("admin.queue.paused", { userId: ADMIN, targetTableName: "bullmq_queues", targetRecordId: "embedding", details: { reason: "Gemini quota exhausted", via: "agent" } });
+    auditLog.mockClear();
+    queueOps.resume.mockResolvedValue({ paused: false, wasPaused: false });
+    await adminOpsActions.resumeQueue(ADMIN, { queue: "embedding" });
+    expect(auditLog).not.toHaveBeenCalled();
+  });
+
+  it("starts a deduplicated backlog run and records it", async () => {
+    activeAdmin();
+    backlog.mockResolvedValue({ jobId: "embedding-backlog", status: "queued" });
+    await expect(adminOpsActions.triggerBacklog(ADMIN, "embedding")).resolves.toEqual({ jobId: "embedding-backlog", status: "queued" });
+    expect(backlog).toHaveBeenCalledWith({ name: "embedding" }, "manual-embedding", { deduplication: { id: "embedding-backlog" } });
+    expect(auditLog).toHaveBeenCalledWith("admin.queue.backlog_triggered", expect.objectContaining({ targetRecordId: "embedding" }));
+  });
+
+  it("retries AI runs through the AI run service as an admin", async () => {
+    activeAdmin();
+    aiRuns.retryAiJob.mockResolvedValue({ status: "queued" });
+    await expect(adminOpsActions.retryAiRun(ADMIN, "run-1")).resolves.toEqual({ status: "queued" });
+    expect(aiRuns.retryAiJob).toHaveBeenCalledWith("run-1", ADMIN, "admin");
   });
 });

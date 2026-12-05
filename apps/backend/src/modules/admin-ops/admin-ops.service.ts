@@ -1,11 +1,16 @@
 import type { AccountStatus, AdminOpsAlert, AdminOpsAlerts, AdminOpsSeverity, AdminOpsWindow, AdminStats, SystemRole } from "@trend/shared-types";
-import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
+import { AppError } from "../../common/exceptions/app-error.js";
+import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
+import { aiRunService } from "../ai-jobs/ai-run.service.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
+import { EMBEDDING_BACKLOG_JOB, embeddingQueue, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue } from "../../infrastructure/queue.js";
+import { queueBacklogNow } from "../../infrastructure/queue-maintenance.js";
 import { adminService } from "../admin/admin.service.js";
 import { redactSensitive } from "../agent/agent.memory.js";
 import { STALE_SYNC_RUN_MS } from "../api-sync/stale-runs.js";
-import { listPipelineFailedJobs, PIPELINE_QUEUE_NAMES, pipelineService, type PipelineQueueName, type PipelineStatus } from "../pipeline/pipeline.service.js";
+import { auditService } from "../audit/audit.service.js";
+import { listPipelineFailedJobs, PIPELINE_QUEUE_NAMES, pipelineQueueOps, pipelineService, type PipelineQueueName, type PipelineStatus } from "../pipeline/pipeline.service.js";
 
 export type OpsLang = "en" | "vi";
 const DAY_MS = 24 * 60 * 60_000;
@@ -56,6 +61,94 @@ export function resetAdminOpsCache(): void {
   cached = null;
   cachedPipeline = null;
 }
+
+/**
+ * The role in the access token can be up to 15 minutes old; admin operations re-read the account so a demoted or
+ * locked admin cannot confirm an action proposed earlier.
+ */
+export async function assertActiveAdmin(userId: string): Promise<void> {
+  const user = await getPrisma().user.findUnique({ where: { id: userId }, select: { systemRole: true, accountStatus: true } });
+  if (!user || user.systemRole !== "ADMIN" || user.accountStatus !== "ACTIVE") throw AppError.forbidden("Only active platform administrators can run this action");
+}
+
+const BACKLOG_PIPELINES = {
+  embedding: { queue: embeddingQueue, jobName: "manual-embedding", opts: EMBEDDING_BACKLOG_JOB },
+  paper_analysis: { queue: paperAnalysisQueue, jobName: "manual-paper-analysis", opts: PAPER_ANALYSIS_BACKLOG_JOB },
+} as const;
+export type BacklogPipeline = keyof typeof BACKLOG_PIPELINES;
+
+async function audit(actorId: string, action: string, queue: string, details: Record<string, unknown>) {
+  await auditService.log(action, { userId: actorId, targetTableName: "bullmq_queues", targetRecordId: queue, details: { ...details, via: "agent" } });
+}
+
+/** Queue operations run by the admin agent after the admin confirms them. Each one re-checks the admin and is audited. */
+export const adminOpsActions = {
+  async retryFailedJobs(actorId: string, input: { queue: string; jobIds?: string[]; reason?: string }) {
+    await assertActiveAdmin(actorId);
+    const result = await pipelineQueueOps.retryFailed(input.queue, input.jobIds);
+    await audit(actorId, "admin.queue.failed_jobs_retried", input.queue, { ...result, jobIds: input.jobIds ?? "newest", reason: input.reason });
+    cachedPipeline = null;
+    return result;
+  },
+  async pauseQueue(actorId: string, input: { queue: string; reason: string }) {
+    await assertActiveAdmin(actorId);
+    const result = await pipelineQueueOps.pause(input.queue);
+    if (!result.alreadyPaused) await audit(actorId, "admin.queue.paused", input.queue, { reason: input.reason });
+    cachedPipeline = null;
+    return result;
+  },
+  async resumeQueue(actorId: string, input: { queue: string; reason?: string }) {
+    await assertActiveAdmin(actorId);
+    const result = await pipelineQueueOps.resume(input.queue);
+    if (result.wasPaused) await audit(actorId, "admin.queue.resumed", input.queue, { reason: input.reason });
+    cachedPipeline = null;
+    return result;
+  },
+  async cleanFailedJobs(actorId: string, input: { queue: string; olderThanHours: number; reason?: string }) {
+    await assertActiveAdmin(actorId);
+    const result = await pipelineQueueOps.cleanFailed(input.queue, input.olderThanHours);
+    await audit(actorId, "admin.queue.failed_jobs_cleaned", input.queue, { ...result, olderThanHours: input.olderThanHours, reason: input.reason });
+    cachedPipeline = null;
+    return result;
+  },
+  /** Starts a "work through the backlog" run now; deduplication keeps it to one waiting or running job. */
+  async triggerBacklog(actorId: string, pipeline: BacklogPipeline) {
+    await assertActiveAdmin(actorId);
+    const target = BACKLOG_PIPELINES[pipeline];
+    const result = await queueBacklogNow(target.queue, target.jobName, target.opts);
+    await audit(actorId, "admin.queue.backlog_triggered", target.queue.name, { pipeline, ...result });
+    cachedPipeline = null;
+    return result;
+  },
+  // The services below audit the change themselves and enforce their own rules (attempt limit, no self-lock,
+  // never the last active admin).
+  async retryAiRun(actorId: string, runId: string) {
+    await assertActiveAdmin(actorId);
+    const run = await aiRunService.retryAiJob(runId, actorId, "admin");
+    return { status: run.status };
+  },
+  async cancelAiRun(actorId: string, runId: string) {
+    await assertActiveAdmin(actorId);
+    const run = await aiRunService.cancelAiJob(runId, actorId, "admin");
+    return { status: run.status };
+  },
+  async setAccountStatus(actorId: string, input: { userId: string; accountStatus: AccountStatus; reason: string }) {
+    await assertActiveAdmin(actorId);
+    const user = await adminService.updateStatus(actorId, input.userId, input.accountStatus, input.reason);
+    return { userId: user.id, accountStatus: user.accountStatus };
+  },
+  async revokeSessions(actorId: string, input: { userId: string; reason: string }) {
+    await assertActiveAdmin(actorId);
+    return adminService.revokeSessions(actorId, input.userId, input.reason);
+  },
+  /** Name and email of a user for a confirmation card, so the admin sees who an action targets. */
+  async describeUser(userId: string): Promise<string | null> {
+    const parsed = parseDatabaseId(userId);
+    if (!parsed) return null;
+    const user = await getPrisma().user.findUnique({ where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value }, select: { fullName: true, email: true } });
+    return user ? `${user.fullName} <${user.email}>` : null;
+  },
+};
 
 async function windowCount(count: (from: Date, to: Date) => Promise<number>, now: Date): Promise<AdminOpsWindow> {
   const [last24h, previous24h] = await Promise.all([
