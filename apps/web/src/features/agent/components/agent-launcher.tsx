@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n";
 import { AGENT_OPEN_EVENT, readAgentStorage, useAgentChat, writeAgentStorage } from "../hooks/use-agent-chat";
-import { AGENT_SUGGESTIONS, AgentAvatar } from "./agent-message";
+import { ADMIN_AGENT_SUGGESTIONS, AGENT_SUGGESTIONS, AgentAvatar } from "./agent-message";
 import { AgentComposer, AgentThread, AgentWelcome, type AgentComposerHandle } from "./agent-conversation";
 import { AgentPersonaPicker } from "./agent-persona-picker";
 import { AgentSessionDrawer } from "./agent-sessions";
@@ -276,9 +276,11 @@ export function AgentLauncher() {
                 chat={chat}
                 mascot={mascot}
                 compact={!expanded}
-                title={t("How can I help with your research?")}
-                description={t("I can search papers, explain trends and gaps, manage your Library and reports, and guide you around LumiGap. I remember your preferences to personalize answers.")}
-                suggestions={AGENT_SUGGESTIONS}
+                title={t(isAdminRoute ? "Operations assistant" : "How can I help with your research?")}
+                description={t(isAdminRoute
+                  ? "Ask for a health report, why a worker is down or what to retry. I read live platform data, and changes such as retrying jobs or pausing a queue run only after you confirm them."
+                  : "I can search papers, explain trends and gaps, manage your Library and reports, and guide you around LumiGap. I remember your preferences to personalize answers.")}
+                suggestions={isAdminRoute ? ADMIN_AGENT_SUGGESTIONS : AGENT_SUGGESTIONS}
               />
             )}
           />

@@ -1,4 +1,6 @@
 import { STALE_SYNC_RUN_MS } from "../api-sync/stale-runs.js";
+import { AppError } from "../../common/exceptions/app-error.js";
+import { RETRYABLE_QUEUE_NAMES } from "./pipeline.queues.js";
 import type { Job } from "bullmq";
 import type { Queue } from "bullmq";
 import { aiJobsQueue, apiSyncQueue, communityPostsQueue, communitySummaryQueue, corpusValidationQueue, embeddingQueue, gapsQueue, notificationQueue, openAlexIngestQueue, paperAnalysisQueue, reportQueue, taggingQueue, topicBackfillQueue } from "../../infrastructure/queue.js";
@@ -488,22 +490,98 @@ function queueAdapter(name: PipelineQueueName, label: string, queue: Queue): Que
   };
 }
 
+/** Every BullMQ queue the pipeline inspects, in display order. */
+const PIPELINE_QUEUES: ReadonlyArray<{ name: PipelineQueueName; label: string; queue: Queue }> = [
+  { name: "api-sync", label: "API Sync", queue: apiSyncQueue },
+  { name: "openalex-ingest", label: "OpenAlex Campaign Ingest", queue: openAlexIngestQueue },
+  { name: "corpus-validation", label: "Corpus Validation", queue: corpusValidationQueue },
+  { name: "embedding", label: "Embeddings", queue: embeddingQueue },
+  { name: "paper-analysis", label: "Paper Analysis", queue: paperAnalysisQueue },
+  { name: "report", label: "Reports", queue: reportQueue },
+  { name: "gaps", label: "Research Gaps", queue: gapsQueue },
+  { name: "notifications", label: "Notifications", queue: notificationQueue },
+  { name: "ai-jobs", label: "AI Runs", queue: aiJobsQueue },
+  { name: "community-summary", label: "Community Summaries", queue: communitySummaryQueue },
+  { name: "community-posts", label: "Scheduled Community Posts", queue: communityPostsQueue },
+  { name: "tagging", label: "Paper Tagging", queue: taggingQueue },
+  { name: "topic-backfill", label: "Topic Backfill", queue: topicBackfillQueue },
+];
+
+export const PIPELINE_QUEUE_NAMES: readonly PipelineQueueName[] = PIPELINE_QUEUES.map((entry) => entry.name);
+
+/**
+ * Failed jobs of one queue (or every queue), newest first, for operations tooling. Only job metadata is returned,
+ * never job data, which can hold user input.
+ */
+export async function listPipelineFailedJobs(input: { queue?: PipelineQueueName; limit: number }): Promise<PipelineFailedJob[]> {
+  const limit = Math.min(50, Math.max(1, Math.round(input.limit)));
+  const queues = PIPELINE_QUEUES.filter((entry) => !input.queue || entry.name === input.queue);
+  const perQueue = await Promise.all(queues.map(async (entry) => (await entry.queue.getFailed(0, limit - 1)).map((job) => {
+    const maxAttempts = getMaxAttempts(job);
+    return {
+      queue: entry.name, jobId: String(job.id ?? ""), name: job.name, failedReason: sanitizeReason(job.failedReason),
+      attemptsMade: job.attemptsMade, maxAttempts, isExhausted: job.attemptsMade >= maxAttempts,
+      timestamp: job.finishedOn ? new Date(job.finishedOn).toISOString() : job.timestamp ? new Date(job.timestamp).toISOString() : undefined,
+    } satisfies PipelineFailedJob;
+  })));
+  return perQueue.flat().sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? "")).slice(0, limit);
+}
+
+const MAX_RETRY_BATCH = 100;
+
+function pipelineQueue(name: string): Queue {
+  const entry = PIPELINE_QUEUES.find((item) => item.name === name);
+  if (!entry) throw AppError.badRequest(`Unknown queue "${name}"`);
+  return entry.queue;
+}
+
+/** Operator actions on BullMQ queues. Callers must check that the actor is an active admin. */
+export const pipelineQueueOps = {
+  /** Retries failed jobs of one retryable queue: the given ids, or the newest MAX_RETRY_BATCH failed jobs. */
+  async retryFailed(queueName: string, jobIds?: string[]): Promise<{ retried: number; skipped: string[] }> {
+    if (!(RETRYABLE_QUEUE_NAMES as readonly string[]).includes(queueName)) {
+      throw AppError.badRequest(`Failed jobs of "${queueName}" cannot be retried from here. Retryable queues: ${RETRYABLE_QUEUE_NAMES.join(", ")}`);
+    }
+    const queue = pipelineQueue(queueName);
+    const jobs = jobIds?.length
+      ? await Promise.all(jobIds.slice(0, MAX_RETRY_BATCH).map(async (id) => ({ id, job: await queue.getJob(id) })))
+      : (await queue.getFailed(0, MAX_RETRY_BATCH - 1)).map((job) => ({ id: String(job.id), job }));
+    let retried = 0;
+    const skipped: string[] = [];
+    for (const { id, job } of jobs) {
+      // A job may have been retried or removed since the admin looked; only failed ones are touched.
+      if (!job || (await job.getState()) !== "failed") { skipped.push(id); continue; }
+      await job.retry("failed", { resetAttemptsMade: true, resetAttemptsStarted: true });
+      retried += 1;
+    }
+    return { retried, skipped };
+  },
+
+  /** Pauses a queue for every worker: jobs keep arriving but none start until it is resumed. */
+  async pause(queueName: string): Promise<{ paused: boolean; alreadyPaused: boolean }> {
+    const queue = pipelineQueue(queueName);
+    if (await queue.isPaused()) return { paused: true, alreadyPaused: true };
+    await queue.pause();
+    return { paused: true, alreadyPaused: false };
+  },
+
+  async resume(queueName: string): Promise<{ paused: boolean; wasPaused: boolean }> {
+    const queue = pipelineQueue(queueName);
+    if (!(await queue.isPaused())) return { paused: false, wasPaused: false };
+    await queue.resume();
+    return { paused: false, wasPaused: true };
+  },
+
+  /** Permanently removes failed jobs older than `olderThanHours` (at most 1000 per call). */
+  async cleanFailed(queueName: string, olderThanHours: number): Promise<{ removed: number }> {
+    const queue = pipelineQueue(queueName);
+    const removed = await queue.clean(Math.max(1, olderThanHours) * 3_600_000, 1000, "failed");
+    return { removed: removed.length };
+  },
+};
+
 export const pipelineService = createPipelineStatusService({
-  queueAdapters: [
-    queueAdapter("api-sync", "API Sync", apiSyncQueue),
-    queueAdapter("openalex-ingest", "OpenAlex Campaign Ingest", openAlexIngestQueue),
-    queueAdapter("corpus-validation", "Corpus Validation", corpusValidationQueue),
-    queueAdapter("embedding", "Embeddings", embeddingQueue),
-    queueAdapter("paper-analysis", "Paper Analysis", paperAnalysisQueue),
-    queueAdapter("report", "Reports", reportQueue),
-    queueAdapter("gaps", "Research Gaps", gapsQueue),
-    queueAdapter("notifications", "Notifications", notificationQueue),
-    queueAdapter("ai-jobs", "AI Runs", aiJobsQueue),
-    queueAdapter("community-summary", "Community Summaries", communitySummaryQueue),
-    queueAdapter("community-posts", "Scheduled Community Posts", communityPostsQueue),
-    queueAdapter("tagging", "Paper Tagging", taggingQueue),
-    queueAdapter("topic-backfill", "Topic Backfill", topicBackfillQueue),
-  ],
+  queueAdapters: PIPELINE_QUEUES.map((entry) => queueAdapter(entry.name, entry.label, entry.queue)),
   corpusRepository: {
     countTotalPapers: () => getPrisma().paper.count(),
     countActivePapers: () => getPrisma().paper.count({ where: { dataStatus: "active" } }),

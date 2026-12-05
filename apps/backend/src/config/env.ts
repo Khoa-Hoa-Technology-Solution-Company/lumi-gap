@@ -372,6 +372,12 @@ export const EnvSchema = z.object({
   // Re-fetches the yearly series of every IT-scope topic (notification worker) so GET /trends reads them from the
   // cache. The series are cached for 7 days: keep the interval shorter than that. About 340 OpenAlex requests a run.
   TREND_WARM_CRON: z.string().default("0 3 */3 * *"),
+  // Operations monitor (notification worker): re-evaluates the admin early-warning rules on this interval and
+  // notifies admins when an alert starts, escalates or (for critical ones) clears. Also records worker lost/back events.
+  OPS_MONITOR_ENABLED: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
+  OPS_MONITOR_INTERVAL_MS: z.coerce.number().int().min(60_000).max(3_600_000).default(300_000),
+  // Daily operations digest for admins (UTC). Default 01:00 UTC = 08:00 in Vietnam.
+  OPS_DIGEST_CRON: z.string().default("0 1 * * *"),
   // Community "did you mean" suggestions embed the raw query on every cache miss
   // (Gemini, shared quota), so the route is throttled per user/IP.
   COMMUNITY_SUGGEST_MAX_PER_MINUTE: z.coerce.number().int().min(1).default(20),

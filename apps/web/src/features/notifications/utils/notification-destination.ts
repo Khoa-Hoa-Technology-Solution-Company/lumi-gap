@@ -62,6 +62,8 @@ export function getNotificationDestination(
   }
   if (notification.type.startsWith("affiliation_")) return "/settings/academic";
   if (isAdmin && ["submission_pending", "paper_submission"].includes(notification.type)) return "/admin/papers";
+  // Operations monitor alerts and the daily digest open the admin dashboard, which shows the live alerts and the operations assistant.
+  if (notification.type.startsWith("ADMIN_OPS_")) return isAdmin ? "/admin" : null;
   const adminReviewRoutes: Record<string, string> = {
     FORUM_REPORT_REVIEW: "/admin/trust-safety?tab=reports&status=all",
     FORUM_REPORT_ESCALATED: "/admin/trust-safety?tab=reports&status=escalated",
