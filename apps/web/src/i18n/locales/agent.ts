@@ -15,6 +15,8 @@ export const agentVi = {
   "Try asking:": "Thử hỏi:",
   // Launcher
   "LumiGap Agent": "LumiGap Agent",
+  "LumiGap Ops Crocodile": "LumiGap Ops Crocodile",
+  "LumiGap Professor Owl": "LumiGap Professor Owl",
   "Memory": "Bộ nhớ",
   "Remember": "Ghi nhớ",
   "Delete all": "Xóa tất cả",

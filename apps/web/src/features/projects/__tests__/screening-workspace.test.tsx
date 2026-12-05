@@ -578,17 +578,24 @@ it("uses the saved proposal timestamp for the next edit without reporting a fals
   await render(<CollaborativeLibrary projectId="p" readOnly={false} />);
   const reason = "Bài cung cấp minh chứng cho câu hỏi nghiên cứu thứ hai";
   const savedAt = "2026-10-29T02:00:00.000Z";
-  await fill("Bài này liên quan câu hỏi nghiên cứu nào?", reason);
-  mocks.proposal.mockResolvedValue({ id: "link", updatedAt: savedAt });
-  mocks.board.mockResolvedValue({ ...board, items: [{ ...own, proposalReason: reason, updatedAt: savedAt }] });
-  await click("Lưu lý do đề xuất");
-  await act(async () => { await vi.waitFor(() => expect(client.isMutating()).toBe(0)); });
-  expect(document.body.textContent).not.toContain("Tôi đã kiểm tra thay đổi, dùng phiên bản hiện tại");
-  await fill("Bài này liên quan câu hỏi nghiên cứu nào?", `${reason}, đã đọc toàn văn`);
-  await click("Lưu lý do đề xuất");
-  await act(async () => { await vi.waitFor(() => expect(client.isMutating()).toBe(0)); });
+  const saveProposal = async (nextReason: string, updatedAt: string, expectedCalls: number) => {
+    await fill("Bài này liên quan câu hỏi nghiên cứu nào?", nextReason);
+    mocks.proposal.mockResolvedValueOnce({ id: "link", updatedAt });
+    mocks.board.mockResolvedValue({ ...board, items: [{ ...own, proposalReason: nextReason, updatedAt }] });
+    await click("Lưu lý do đề xuất");
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(mocks.proposal).toHaveBeenCalledTimes(expectedCalls);
+      const form = document.querySelector(".paper-proposal-details form");
+      expect(form?.querySelector("textarea")?.disabled).toBe(false);
+      expect(form?.querySelector<HTMLButtonElement>('button:not([type="button"])')?.disabled).toBe(true);
+      expect(form?.textContent).not.toContain("Tôi đã kiểm tra thay đổi, dùng phiên bản hiện tại");
+    }, { timeout: 4_000 });
+  };
+  await saveProposal(reason, savedAt, 1);
+  await saveProposal(`${reason}, đã đọc toàn văn`, "2026-10-29T03:00:00.000Z", 2);
   expect(mocks.proposal).toHaveBeenLastCalledWith("p", "paper", expect.objectContaining({ expectedUpdatedAt: savedAt }));
-});
+}, 10_000);
 it("retains a review draft when access was granted after the detail first opened", async () => {
   const unassigned = { ...round, canReview: false, myAssignmentId: null };
   mocks.detail.mockResolvedValue(unassigned); mocks.board.mockResolvedValue({ ...board, items: [{ ...board.items[0], round: unassigned }] });
