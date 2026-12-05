@@ -21,7 +21,8 @@ import { forumService } from "../forum/forum.service.js";
 import { AnalyzeGapSchema } from "../gaps/dto/gaps.schema.js";
 import { gapsService } from "../gaps/gaps.service.js";
 import { createProjectSchema, updateProjectSchema } from "../projects/project.controller.js";
-import { adminOpsService } from "../admin-ops/admin-ops.service.js";
+import { adminOpsActions, adminOpsService } from "../admin-ops/admin-ops.service.js";
+import { RETRYABLE_QUEUE_NAMES } from "../pipeline/pipeline.queues.js";
 import { saveMemory } from "./agent.memory.js";
 
 /** How long a proposed action can still be confirmed. */
@@ -38,6 +39,17 @@ const PAGES = {
   dashboard: "/dashboard", profile: "/profile",
 } as const;
 type PageName = keyof typeof PAGES;
+/** Admin console pages, offered to platform admins only. */
+const ADMIN_PAGES = {
+  admin: "/admin", admin_workers: "/admin/workers", admin_pipeline: "/admin/pipeline", admin_ai_jobs: "/admin/ai-jobs", admin_sync: "/admin/sync",
+  admin_corpus_validation: "/admin/corpus-validation", admin_users: "/admin/users", admin_audit_logs: "/admin/audit-logs",
+  admin_trust_safety: "/admin/trust-safety", admin_academic_verifications: "/admin/academic-verifications", admin_papers: "/admin/papers",
+  admin_settings: "/admin/settings", admin_api_keys: "/admin/api-keys", admin_community: "/admin/community",
+} as const;
+type AdminPageName = keyof typeof ADMIN_PAGES;
+const ADMIN_PAGE_PATHS = new Set<string>(Object.values(ADMIN_PAGES));
+/** An admin link from an operations tool, e.g. "/admin/ai-jobs?status=failed": a known admin page plus a plain query string. */
+const ADMIN_LINK = /^(\/admin(?:\/[a-z-]+)?)(\?[A-Za-z0-9_=&-]{1,120})?$/;
 
 type Tool = { name: string; description: string; parameters: { type: "object"; properties: Record<string, unknown>; required?: string[] } };
 
@@ -162,25 +174,108 @@ const WRITE_TOOLS: Tool[] = [
 ];
 
 /** Read-only operations tools, offered only to platform admins (role "admin", derived from systemRole ADMIN). */
+// Admin actions that change state are in ADMIN_WRITE_TOOLS below.
 const ADMIN_TOOLS: Tool[] = [
   { name: "admin_platform_overview", description: "ADMIN ONLY. Live platform snapshot: users, 24h activity vs previous 24h, projects, AI operations, corpus coverage, queues needing attention and dependency health (DB, Redis, workers, AI and embedding providers).", parameters: { type: "object", properties: {} } },
   { name: "admin_early_warnings", description: "ADMIN ONLY. Current early-warning alerts from deterministic rules (critical / warning / info) with the measured value and the admin page to open.", parameters: { type: "object", properties: {} } },
   { name: "admin_recent_failures", description: "ADMIN ONLY. Most recent failed AI runs, reports and gap analyses with redacted error messages, to diagnose causes.", parameters: { type: "object", properties: { limit: { type: "number", description: "1-30, default 15" } } } },
   { name: "admin_activity_trend", description: "ADMIN ONLY. Daily sign-ups, active users, AI runs, AI failures and content reports for the last N days (default 7, max 30).", parameters: { type: "object", properties: { days: { type: "number" } } } },
+  {
+    name: "admin_worker_status",
+    description: "ADMIN ONLY. Every background worker process: alive / stale / missing, seconds since its last heartbeat, start time and uptime, host and pid, plus the job counts of the queue it consumes. Use for any question about workers being down, stuck or restarted.",
+    parameters: { type: "object", properties: { worker: { type: "string", description: "Optional worker or queue name filter, e.g. embedding, report" } } },
+  },
+  {
+    name: "admin_queue_status",
+    description: "ADMIN ONLY. BullMQ job queues: waiting, active, delayed, failed and paused counts, age of the oldest waiting job, backlog flags and recommendations.",
+    parameters: { type: "object", properties: { queue: { type: "string", description: "Optional queue name filter" } } },
+  },
+  {
+    name: "admin_failed_jobs",
+    description: "ADMIN ONLY. Background jobs that failed in BullMQ (queue, job id and name, redacted reason, attempts, whether retries are exhausted), newest first.",
+    parameters: { type: "object", properties: { queue: { type: "string", description: "Optional exact queue name, e.g. embedding" }, limit: { type: "number", description: "1-30, default 15" } } },
+  },
+  { name: "admin_stuck_work", description: "ADMIN ONLY. Reports, gap analyses, AI runs and OpenAlex sync runs queued or running far longer than expected, oldest first, with ids and minutes since their last update.", parameters: { type: "object", properties: {} } },
+  {
+    name: "admin_ai_operations",
+    description: "ADMIN ONLY. Status totals of AI runs, reports and gap analyses, and the latest operations with model, duration, cost and redacted error. Filter by kind, status (e.g. failed, running) or search (job type, model, error code, owner name or email).",
+    parameters: { type: "object", properties: { kind: { type: "string", enum: ["all", "ai_run", "report", "gap_analysis"] }, status: { type: "string" }, search: { type: "string" }, limit: { type: "number", description: "1-25, default 10" } } },
+  },
+  {
+    name: "admin_audit_logs",
+    description: "ADMIN ONLY. Audit log of administrative and sensitive actions in the last N days (default 7, max 90), newest first, with the actor's name and email. Filter by free-text search, action name or target table.",
+    parameters: { type: "object", properties: { search: { type: "string" }, actionName: { type: "string" }, targetTable: { type: "string" }, days: { type: "number" }, limit: { type: "number", description: "1-30, default 15" } } },
+  },
+  { name: "admin_moderation_queue", description: "ADMIN ONLY. Trust & safety and review backlog: open content reports by status and reason, the oldest open reports, pending appeals, academic verifications and paper requests.", parameters: { type: "object", properties: {} } },
+  {
+    name: "admin_find_users",
+    description: "ADMIN ONLY. Look up user accounts by email, name or institution, or list them by accountStatus (ACTIVE, SUSPENDED, DISABLED) or role (USER, ADMIN). Returns at most 10 users with status, role, verification and last login. Use only when the admin asks about specific accounts.",
+    parameters: { type: "object", properties: { search: { type: "string" }, accountStatus: { type: "string", enum: ["ACTIVE", "SUSPENDED", "DISABLED"] }, role: { type: "string", enum: ["USER", "ADMIN"] }, limit: { type: "number", description: "1-10, default 5" } } },
+  },
 ];
-const ADMIN_TOOL_NAMES = new Set(ADMIN_TOOLS.map((tool) => tool.name));
+/**
+ * Admin operations that change state. Like WRITE_TOOLS they only propose: each runs after the admin presses Confirm,
+ * re-checks the admin against the database and leaves an audit log entry.
+ */
+const ADMIN_WRITE_TOOLS: Tool[] = [
+  {
+    name: "admin_retry_failed_jobs",
+    description: `ADMIN ONLY. Propose retrying failed BullMQ jobs of one queue with a fresh attempt count: the given job ids (from admin_failed_jobs), or the newest 100 failed jobs. Retryable queues: ${RETRYABLE_QUEUE_NAMES.join(", ")}. Not for report / gaps (the user re-creates them), ai-jobs (use admin_retry_ai_run) or community-posts. Fix the cause first (e.g. a dead worker or provider quota), or the jobs fail again.`,
+    parameters: { type: "object", properties: { queue: { type: "string" }, jobIds: { type: "array", items: { type: "string" }, description: "Up to 100 job ids; omit for the newest failed jobs" }, reason: { type: "string" } }, required: ["queue"] },
+  },
+  {
+    name: "admin_pause_queue",
+    description: "ADMIN ONLY. Propose pausing a BullMQ queue for every worker: new jobs keep arriving but none start until resumed. Use to stop a failure storm (e.g. provider quota exhausted). Needs a reason.",
+    parameters: { type: "object", properties: { queue: { type: "string" }, reason: { type: "string", description: "Why, at least 3 characters" } }, required: ["queue", "reason"] },
+  },
+  { name: "admin_resume_queue", description: "ADMIN ONLY. Propose resuming a paused BullMQ queue.", parameters: { type: "object", properties: { queue: { type: "string" }, reason: { type: "string" } }, required: ["queue"] } },
+  {
+    name: "admin_clean_failed_jobs",
+    description: "ADMIN ONLY. Propose PERMANENTLY deleting failed jobs of one queue older than N hours (default 24, at most 1000 jobs). They can no longer be inspected or retried. Only when the admin asks to clean up.",
+    parameters: { type: "object", properties: { queue: { type: "string" }, olderThanHours: { type: "number" }, reason: { type: "string" } }, required: ["queue"] },
+  },
+  {
+    name: "admin_trigger_backlog",
+    description: "ADMIN ONLY. Propose starting a backlog run now instead of waiting for its schedule: embedding (papers missing vectors) or paper_analysis (papers missing structured AI analysis; uses the platform AI quota). At most one run waits or runs at a time.",
+    parameters: { type: "object", properties: { pipeline: { type: "string", enum: ["embedding", "paper_analysis"] } }, required: ["pipeline"] },
+  },
+  { name: "admin_retry_ai_run", description: "ADMIN ONLY. Propose retrying one failed AI run (id from admin_ai_operations or admin_recent_failures, kind ai_run) if it has attempts left.", parameters: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"] } },
+  { name: "admin_cancel_ai_run", description: "ADMIN ONLY. Propose cancelling one queued or running AI run (e.g. stuck work from admin_stuck_work).", parameters: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"] } },
+  {
+    name: "admin_set_account_status",
+    description: "ADMIN ONLY. Propose changing a user's account status: SUSPENDED or DISABLED locks the account and signs it out everywhere, ACTIVE unlocks it. User id from admin_find_users. Needs a reason, which the user may see. Never on the admin's own account. Only when the admin explicitly asks.",
+    parameters: { type: "object", properties: { userId: { type: "string" }, accountStatus: { type: "string", enum: ["ACTIVE", "SUSPENDED", "DISABLED"] }, reason: { type: "string" } }, required: ["userId", "accountStatus", "reason"] },
+  },
+  {
+    name: "admin_revoke_sessions",
+    description: "ADMIN ONLY. Propose signing a user out of every device (revokes refresh tokens; the account stays active). User id from admin_find_users. Needs a reason.",
+    parameters: { type: "object", properties: { userId: { type: "string" }, reason: { type: "string" } }, required: ["userId", "reason"] },
+  },
+];
+const ADMIN_TOOL_NAMES = new Set([...ADMIN_TOOLS, ...ADMIN_WRITE_TOOLS].map((tool) => tool.name));
 
 export const AGENT_TOOLS: readonly Tool[] = [...READ_TOOLS, ...WRITE_TOOLS];
-const ADMIN_AGENT_TOOLS: readonly Tool[] = [...AGENT_TOOLS, ...ADMIN_TOOLS];
+/** Admins see the same open_page tool, extended with the admin console pages and the exact links from operations tools. */
+const ADMIN_OPEN_PAGE: Tool = {
+  name: "open_page",
+  description: `${READ_TOOLS.find((tool) => tool.name === "open_page")!.description} Admin pages: ${Object.keys(ADMIN_PAGES).join(", ")}. For an admin link returned by an operations tool (e.g. "/admin/ai-jobs?status=failed"), pass page "admin" and that link as path.`,
+  parameters: { type: "object", properties: { page: { type: "string" }, id: { type: "string" }, topic: { type: "string" }, query: { type: "string" }, path: { type: "string", description: "Exact /admin link from an operations tool" }, label: { type: "string", description: "Short button label in the user's language" } }, required: ["page"] },
+};
+const ADMIN_AGENT_TOOLS: readonly Tool[] = [...AGENT_TOOLS.map((tool) => (tool.name === "open_page" ? ADMIN_OPEN_PAGE : tool)), ...ADMIN_TOOLS, ...ADMIN_WRITE_TOOLS];
 export const isAgentAdmin = (role: string) => role === "admin";
 /** The tools offered to the model for this caller: admins also get the operations tools. */
 export function agentToolsFor(role: string): readonly Tool[] {
   return isAgentAdmin(role) ? ADMIN_AGENT_TOOLS : AGENT_TOOLS;
 }
-export const WRITE_TOOL_NAMES = new Set(WRITE_TOOLS.map((tool) => tool.name));
+export const WRITE_TOOL_NAMES = new Set([...WRITE_TOOLS, ...ADMIN_WRITE_TOOLS].map((tool) => tool.name));
 
 const id = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Invalid id");
 const year = z.coerce.number().int().min(1900).max(2100).optional();
+const queueName = z.string().trim().regex(/^[a-z][a-z-]{1,39}$/, "Invalid queue name");
+/** BullMQ ids can be custom, e.g. "ai-run-<uuid>-attempt-2" or "repeat:<key>:<ts>". */
+const jobId = z.string().trim().min(1).max(200).regex(/^[A-Za-z0-9:_.-]+$/, "Invalid job id");
+const reason = z.string().trim().min(3).max(500);
+const optionalReason = reason.optional();
 const WRITE_ARGS = {
   add_bookmark: z.object({ targetKind: z.enum(["paper", "report"]), targetId: id, note: z.string().trim().max(500).optional() }),
   remove_bookmark: z.object({ bookmarkId: id }),
@@ -203,6 +298,15 @@ const WRITE_ARGS = {
     type: z.enum(["QUESTION", "DISCUSSION", "PAPER_DISCUSSION"]).default("DISCUSSION"), tags: z.array(z.string().trim().min(1).max(80)).max(5).default([]), linkedPaperId: id.optional(),
   }),
   comment_on_forum_post: z.object({ postId: id, content: z.string().trim().min(1).max(10000) }),
+  admin_retry_failed_jobs: z.object({ queue: queueName, jobIds: z.array(jobId).min(1).max(100).optional(), reason: optionalReason }),
+  admin_pause_queue: z.object({ queue: queueName, reason }),
+  admin_resume_queue: z.object({ queue: queueName, reason: optionalReason }),
+  admin_clean_failed_jobs: z.object({ queue: queueName, olderThanHours: z.coerce.number().int().min(1).max(24 * 30).default(24), reason: optionalReason }),
+  admin_trigger_backlog: z.object({ pipeline: z.enum(["embedding", "paper_analysis"]) }),
+  admin_retry_ai_run: z.object({ runId: id }),
+  admin_cancel_ai_run: z.object({ runId: id }),
+  admin_set_account_status: z.object({ userId: id, accountStatus: z.enum(["ACTIVE", "SUSPENDED", "DISABLED"]), reason }),
+  admin_revoke_sessions: z.object({ userId: id, reason }),
 } as const;
 type WriteToolName = keyof typeof WRITE_ARGS;
 
@@ -228,9 +332,20 @@ async function paperTitle(paperId: string): Promise<string | null> {
   try { return (await paperService.getSummariesByIds([paperId]))[0]?.title ?? null; } catch { return null; }
 }
 
-function navigationFor(args: Record<string, unknown>): AgentNavigationLink | { error: string } {
+function navigationFor(args: Record<string, unknown>, role: string): AgentNavigationLink | { error: string } {
   const page = str(args.page) ?? "";
   const label = (str(args.label) ?? "").slice(0, 60);
+  if (page.startsWith("admin")) {
+    if (!isAgentAdmin(role)) return { error: "Admin pages are only available to platform administrators." };
+    const path = str(args.path)?.trim();
+    if (path) {
+      const match = ADMIN_LINK.exec(path);
+      if (!match || !ADMIN_PAGE_PATHS.has(match[1]!)) return { error: `Unknown admin link. Use one of: ${[...ADMIN_PAGE_PATHS].join(", ")} (optionally with a ?query)` };
+      return { path, label: label || "Open admin page" };
+    }
+    if (!(page in ADMIN_PAGES)) return { error: `Unknown admin page. Use one of: ${Object.keys(ADMIN_PAGES).join(", ")}` };
+    return { path: ADMIN_PAGES[page as AdminPageName], label: label || page.replace(/_/g, " ") };
+  }
   const safeId = id.safeParse(args.id);
   if (page === "paper" || page === "report" || page === "project") {
     if (!safeId.success) return { error: `${page} needs a valid id` };
@@ -259,6 +374,16 @@ async function runReadTool(name: string, args: Record<string, unknown>, ctx: Age
     }
     case "admin_recent_failures": return { failures: await adminOpsService.recentFailures(num(args.limit) ?? 15) };
     case "admin_activity_trend": return { days: await adminOpsService.activityTrend(num(args.days) ?? 7) };
+    case "admin_worker_status": return adminOpsService.workerStatus(str(args.worker));
+    case "admin_queue_status": return adminOpsService.queueStatus(str(args.queue));
+    case "admin_failed_jobs": return adminOpsService.failedJobs({ queue: str(args.queue), limit: num(args.limit) });
+    case "admin_stuck_work": return adminOpsService.stuckWork();
+    case "admin_ai_operations": return adminOpsService.aiOperations({
+      kind: z.enum(["all", "ai_run", "report", "gap_analysis"]).catch("all").parse(args.kind ?? "all"), status: str(args.status), search: str(args.search), limit: num(args.limit),
+    });
+    case "admin_audit_logs": return adminOpsService.auditLogs({ search: str(args.search), actionName: str(args.actionName), targetTable: str(args.targetTable), days: num(args.days), limit: num(args.limit) });
+    case "admin_moderation_queue": return adminOpsService.moderationQueue();
+    case "admin_find_users": return adminOpsService.findUsers({ search: str(args.search), accountStatus: str(args.accountStatus), role: str(args.role), limit: num(args.limit) });
     case "search_papers": {
       if (str(args.query)) ctx.collected.topics.push(str(args.query)!);
       const result = await executeMcpTool({ name, args: { query: str(args.query) ?? "", yearFrom: num(args.yearFrom), yearTo: num(args.yearTo), limit: Math.min(10, Math.max(1, num(args.limit) ?? 6)) } }, { userId: ctx.userId }) as { papers?: Array<{ id: string; title: string; publicationYear?: unknown; abstractText?: unknown }> };
@@ -313,7 +438,7 @@ async function runReadTool(name: string, args: Record<string, unknown>, ctx: Age
       return { posts: rows.map((row) => ({ id: row._id ?? row.id, title: row.title, type: row.type, category: (row.community as { name?: string } | undefined)?.name ?? row.communityName, replies: row.commentCount ?? row.replyCount, createdAt: row.createdAt })) };
     }
     case "open_page": {
-      const link = navigationFor(args);
+      const link = navigationFor(args, ctx.role);
       if ("error" in link) return link;
       if (!ctx.collected.navigation.some((item) => item.path === link.path)) ctx.collected.navigation.push(link);
       return { shown: true, path: link.path };
@@ -356,7 +481,32 @@ async function describeAction(name: WriteToolName, args: Record<string, unknown>
       const text = String(args.content).replace(/\s+/g, " ");
       return `Reply to forum post ${String(args.postId)}: "${text.slice(0, 120)}${text.length > 120 ? "…" : ""}"`;
     }
+    case "admin_retry_failed_jobs": {
+      const ids = args.jobIds as string[] | undefined;
+      return `[Admin] Retry ${ids?.length ? `${ids.length} failed job(s)` : "the newest failed jobs (up to 100)"} in queue "${String(args.queue)}" with a fresh attempt count`;
+    }
+    case "admin_pause_queue": return `[Admin] Pause queue "${String(args.queue)}" for every worker until it is resumed (reason: ${String(args.reason).slice(0, 200)})`;
+    case "admin_resume_queue": return `[Admin] Resume queue "${String(args.queue)}"`;
+    case "admin_clean_failed_jobs": return `[Admin] PERMANENTLY delete failed jobs older than ${String(args.olderThanHours)}h in queue "${String(args.queue)}" (cannot be undone)`;
+    case "admin_trigger_backlog": return args.pipeline === "embedding"
+      ? "[Admin] Start embedding the papers that are missing vectors now"
+      : "[Admin] Start AI analysis of the papers that are missing it now (uses the platform AI quota)";
+    case "admin_retry_ai_run": return `[Admin] Retry failed AI run ${String(args.runId)}`;
+    case "admin_cancel_ai_run": return `[Admin] Cancel AI run ${String(args.runId)}`;
+    case "admin_set_account_status": {
+      const who = await describeUser(String(args.userId));
+      const status = String(args.accountStatus);
+      const effect = status === "ACTIVE" ? "unlock the account" : "lock the account and sign it out everywhere";
+      return `[Admin] Set ${who} to ${status}: ${effect} (reason: ${String(args.reason).slice(0, 200)})`;
+    }
+    case "admin_revoke_sessions": return `[Admin] Sign ${await describeUser(String(args.userId))} out of every device (reason: ${String(args.reason).slice(0, 200)})`;
   }
+}
+
+/** "Name <email> (id)" for admin confirmation cards; falls back to the id alone. */
+async function describeUser(userId: string): Promise<string> {
+  const who = await adminOpsActions.describeUser(userId).catch(() => null);
+  return who ? `${who.slice(0, 200)} (${userId})` : `user ${userId}`;
 }
 
 async function proposeAction(name: WriteToolName, rawArgs: Record<string, unknown>, ctx: AgentToolContext): Promise<unknown> {
@@ -374,6 +524,8 @@ async function proposeAction(name: WriteToolName, rawArgs: Record<string, unknow
 /** Executes one tool call from the model. Errors become `{ error }` so the model can recover. */
 export async function executeAgentTool(call: { name: string; args: Record<string, unknown> }, ctx: AgentToolContext): Promise<unknown> {
   if (!ctx.collected.toolsUsed.includes(call.name)) ctx.collected.toolsUsed.push(call.name);
+  // Checked here as well as in the tool list: a model could name an admin tool it was never offered.
+  if (ADMIN_TOOL_NAMES.has(call.name) && !isAgentAdmin(ctx.role)) return { error: "This tool is only available to platform administrators." };
   try {
     if (WRITE_TOOL_NAMES.has(call.name)) return await proposeAction(call.name as WriteToolName, call.args ?? {}, ctx);
     return compact(await runReadTool(call.name, call.args ?? {}, ctx));
@@ -387,8 +539,56 @@ export async function executeAgentTool(call: { name: string; args: Record<string
 /** Runs a confirmed action with the confirming user's identity. Returns a short, displayable outcome. */
 export async function runConfirmedAction(toolName: string, rawArgs: unknown, userId: string, role: string): Promise<{ message: string; path?: string }> {
   if (!(toolName in WRITE_ARGS)) throw AppError.badRequest("Unknown action");
+  // The confirming user's current role decides, not the role at proposal time; adminOpsActions re-checks the database.
+  if (ADMIN_TOOL_NAMES.has(toolName) && !isAgentAdmin(role)) throw AppError.forbidden("Only platform administrators can run this action");
   const args = WRITE_ARGS[toolName as WriteToolName].parse(rawArgs) as Record<string, never>;
   switch (toolName as WriteToolName) {
+    case "admin_retry_failed_jobs": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_retry_failed_jobs>;
+      const result = await adminOpsActions.retryFailedJobs(userId, input);
+      const skipped = result.skipped.length ? ` ${result.skipped.length} job(s) were skipped because they are no longer failed.` : "";
+      return { message: `${result.retried} job(s) in "${input.queue}" were sent back to the queue.${skipped}`, path: "/admin/pipeline" };
+    }
+    case "admin_pause_queue": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_pause_queue>;
+      const result = await adminOpsActions.pauseQueue(userId, input);
+      return { message: result.alreadyPaused ? `Queue "${input.queue}" was already paused.` : `Queue "${input.queue}" is paused. Resume it when the cause is fixed.`, path: "/admin/pipeline" };
+    }
+    case "admin_resume_queue": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_resume_queue>;
+      const result = await adminOpsActions.resumeQueue(userId, input);
+      return { message: result.wasPaused ? `Queue "${input.queue}" is running again.` : `Queue "${input.queue}" was not paused.`, path: "/admin/pipeline" };
+    }
+    case "admin_clean_failed_jobs": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_clean_failed_jobs>;
+      const result = await adminOpsActions.cleanFailedJobs(userId, input);
+      return { message: `${result.removed} failed job(s) older than ${input.olderThanHours}h were deleted from "${input.queue}".`, path: "/admin/pipeline" };
+    }
+    case "admin_trigger_backlog": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_trigger_backlog>;
+      const result = await adminOpsActions.triggerBacklog(userId, input.pipeline);
+      return { message: result.status === "running" ? "A backlog run is already in progress." : `The ${input.pipeline.replace("_", " ")} backlog run is ${result.status}.`, path: "/admin/pipeline" };
+    }
+    case "admin_retry_ai_run": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_retry_ai_run>;
+      await adminOpsActions.retryAiRun(userId, input.runId);
+      return { message: "The AI run is queued again.", path: "/admin/ai-jobs" };
+    }
+    case "admin_cancel_ai_run": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_cancel_ai_run>;
+      await adminOpsActions.cancelAiRun(userId, input.runId);
+      return { message: "The AI run is cancelled.", path: "/admin/ai-jobs" };
+    }
+    case "admin_set_account_status": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_set_account_status>;
+      const result = await adminOpsActions.setAccountStatus(userId, input);
+      return { message: `The account is now ${result.accountStatus}.`, path: "/admin/users" };
+    }
+    case "admin_revoke_sessions": {
+      const input = args as unknown as z.infer<typeof WRITE_ARGS.admin_revoke_sessions>;
+      const result = await adminOpsActions.revokeSessions(userId, input);
+      return { message: `${result.revoked} session(s) were signed out.`, path: "/admin/users" };
+    }
     case "add_bookmark": {
       const input = args as unknown as z.infer<typeof WRITE_ARGS.add_bookmark>;
       await bookmarkService.create(userId, { targetKind: input.targetKind, targetId: input.targetId, note: input.note ?? null });

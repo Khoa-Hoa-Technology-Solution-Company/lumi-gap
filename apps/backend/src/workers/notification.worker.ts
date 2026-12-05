@@ -24,11 +24,14 @@ import { trendService } from "../modules/trends/trend.service.js";
 import { env } from "../config/env.js";
 import { deliverLocalizedPush } from "../modules/notifications/push-delivery.js";
 import { renderNotification } from "../modules/notifications/notification-messages.js";
+import { runOpsMonitorTick, sendOpsDigest } from "../modules/admin-ops/ops-monitor.service.js";
 
 enforcePostgresOnlyRuntime();
 
 const TREND_FOLLOW_JOB = "check-trend-follows";
 const TREND_WARM_JOB = "warm-trend-scope";
+const OPS_MONITOR_JOB = "ops-monitor-tick";
+const OPS_DIGEST_JOB = "ops-daily-digest";
 
 interface NotificationJob {
   notificationId: string;
@@ -126,6 +129,15 @@ async function main() {
         logger.info({ jobId: job.id, ...result }, "trend scope series warmed");
         return;
       }
+      if (job.name === OPS_MONITOR_JOB) {
+        const result = await runOpsMonitorTick();
+        if (result.raised.length || result.resolved.length || result.workerEvents) logger.info({ jobId: job.id, ...result }, "operations monitor tick");
+        return;
+      }
+      if (job.name === OPS_DIGEST_JOB) {
+        logger.info({ jobId: job.id, ...(await sendOpsDigest()) }, "operations digest sent");
+        return;
+      }
       const { notificationId } = job.data as NotificationJob;
       logger.info({ jobId: job.id, notificationId, attempt: job.attemptsMade + 1 }, "notification push job received");
       await sendPush(notificationId);
@@ -142,6 +154,16 @@ async function main() {
   await notificationQueue.add(TREND_FOLLOW_JOB, {}, { repeat: { pattern: env.TREND_FOLLOW_CRON } });
   // Keeps the trend overview fast: its per-topic series are re-fetched before their cache entries expire.
   await notificationQueue.add(TREND_WARM_JOB, {}, { repeat: { pattern: env.TREND_WARM_CRON }, attempts: 2 });
+  // Operations monitor and daily digest for admins. Schedulers are upserted by id, so restarts and config changes
+  // replace the schedule instead of stacking one; a failed tick is not retried because the next one runs anyway.
+  if (env.OPS_MONITOR_ENABLED) {
+    const once = { attempts: 1, removeOnComplete: { count: 20 }, removeOnFail: { count: 50 } };
+    await notificationQueue.upsertJobScheduler(OPS_MONITOR_JOB, { every: env.OPS_MONITOR_INTERVAL_MS }, { name: OPS_MONITOR_JOB, opts: once });
+    await notificationQueue.upsertJobScheduler(OPS_DIGEST_JOB, { pattern: env.OPS_DIGEST_CRON }, { name: OPS_DIGEST_JOB, opts: { ...once, attempts: 2 } });
+  } else {
+    await notificationQueue.removeJobScheduler(OPS_MONITOR_JOB);
+    await notificationQueue.removeJobScheduler(OPS_DIGEST_JOB);
+  }
 
   let maintenanceRunning = false;
   const maintenance = async () => {

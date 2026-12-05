@@ -10,20 +10,12 @@ import { cn } from "@/utils/cn";
 import { formatNumber } from "@/utils";
 import { useI18n } from "@/i18n";
 import { useAgentChat } from "@/features/agent/hooks/use-agent-chat";
-import { AgentAvatar } from "@/features/agent/components/agent-message";
+import { ADMIN_AGENT_SUGGESTIONS, AgentAvatar } from "@/features/agent/components/agent-message";
 import { AgentComposer, AgentThread, AgentWelcome, type AgentComposerHandle } from "@/features/agent/components/agent-conversation";
 import { AgentPersonaPicker } from "@/features/agent/components/agent-persona-picker";
 import { AgentSessionDrawer } from "@/features/agent/components/agent-sessions";
 
 const ADMIN_CONVERSATION_KEY = "lumigap.agent.adminConversation";
-
-/** Starter prompts of the operations assistant (English i18n keys). */
-export const ADMIN_AGENT_SUGGESTIONS = [
-  "Create today's operations report",
-  "Explain the current alerts and what to fix first",
-  "User and AI activity trend for the last 7 days",
-  "Recent AI failures and how to fix them",
-] as const;
 
 const SEVERITY: Record<AdminOpsSeverity, { icon: typeof Info; row: string; icon_: string; chip: string; vi: string; en: string }> = {
   critical: {
@@ -267,7 +259,7 @@ export function AdminAiOps({ alerts, loading, error, refreshing, onRefresh }: {
                   mascot="croc"
                   compact
                   title={t("Operations assistant")}
-                  description={t("Ask for a health report, an explanation of an alert or a usage trend. I read live platform data and never change settings.")}
+                  description={t("Ask for a health report, why a worker is down or what to retry. I read live platform data, and changes such as retrying jobs or pausing a queue run only after you confirm them.")}
                   suggestions={ADMIN_AGENT_SUGGESTIONS}
                 />
               )}

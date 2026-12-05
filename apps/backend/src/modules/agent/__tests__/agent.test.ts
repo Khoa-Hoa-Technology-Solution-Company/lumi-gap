@@ -22,8 +22,18 @@ vi.mock("../../forum/forum.service.js", () => ({ forumService: forum }));
 vi.mock("../../forum/forum-category.service.js", () => ({ forumCategoryService: { list: vi.fn() } }));
 vi.mock("../../communities/community.service.js", () => ({ communityService: { list: vi.fn(), join: vi.fn() } }));
 vi.mock("../../gaps/gaps.service.js", () => ({ gapsService: gaps }));
-const adminOps = vi.hoisted(() => ({ overview: vi.fn().mockResolvedValue({ users: { total: 3 } }), alerts: vi.fn(), recentFailures: vi.fn(), activityTrend: vi.fn() }));
-vi.mock("../../admin-ops/admin-ops.service.js", () => ({ adminOpsService: adminOps }));
+const adminOps = vi.hoisted(() => ({
+  overview: vi.fn().mockResolvedValue({ users: { total: 3 } }), alerts: vi.fn(), recentFailures: vi.fn(), activityTrend: vi.fn(),
+  workerStatus: vi.fn().mockResolvedValue({ summary: { alive: 1 } }), queueStatus: vi.fn(), failedJobs: vi.fn().mockResolvedValue({ jobs: [] }), stuckWork: vi.fn(),
+  aiOperations: vi.fn().mockResolvedValue({ items: [] }), auditLogs: vi.fn(), moderationQueue: vi.fn(), findUsers: vi.fn().mockResolvedValue({ users: [] }),
+}));
+const adminActions = vi.hoisted(() => ({
+  retryFailedJobs: vi.fn().mockResolvedValue({ retried: 2, skipped: ["9"] }), pauseQueue: vi.fn().mockResolvedValue({ paused: true, alreadyPaused: false }),
+  resumeQueue: vi.fn(), cleanFailedJobs: vi.fn(), triggerBacklog: vi.fn(), retryAiRun: vi.fn(), cancelAiRun: vi.fn(),
+  setAccountStatus: vi.fn().mockResolvedValue({ userId: "u2", accountStatus: "SUSPENDED" }), revokeSessions: vi.fn(),
+  describeUser: vi.fn().mockResolvedValue("Spam Bot <bot@example.com>"),
+}));
+vi.mock("../../admin-ops/admin-ops.service.js", () => ({ adminOpsService: adminOps, adminOpsActions: adminActions }));
 vi.mock("../../gaps/dto/gaps.schema.js", () => ({ AnalyzeGapSchema: { parse: (value: unknown) => value } }));
 vi.mock("../../reports/report.service.js", () => ({ reportService: { list: vi.fn(), create: vi.fn() } }));
 
@@ -90,9 +100,15 @@ describe("agent privacy helpers", () => {
 describe("agent tools", () => {
   it("declares every write tool so it needs confirmation", () => {
     expect([...WRITE_TOOL_NAMES].sort()).toEqual([
-      "add_bookmark", "add_paper_to_project", "analyze_research_gaps", "comment_on_forum_post", "create_forum_post", "create_project",
+      "add_bookmark", "add_paper_to_project",
+      "admin_cancel_ai_run", "admin_clean_failed_jobs", "admin_pause_queue", "admin_resume_queue", "admin_retry_ai_run", "admin_retry_failed_jobs",
+      "admin_revoke_sessions", "admin_set_account_status", "admin_trigger_backlog",
+      "analyze_research_gaps", "comment_on_forum_post", "create_forum_post", "create_project",
       "create_report", "join_community", "mark_all_notifications_read", "remove_bookmark", "update_project",
     ]);
+    // Every admin tool that changes state goes through the confirmation card too.
+    const adminWrites = agentToolsFor("admin").map((tool) => tool.name).filter((name) => /^admin_(retry|pause|resume|clean|trigger|cancel|set|revoke)/.test(name));
+    expect(adminWrites.every((name) => WRITE_TOOL_NAMES.has(name))).toBe(true);
     expect(AGENT_TOOLS.map((tool) => tool.name)).toContain("open_page");
   });
 
@@ -156,6 +172,74 @@ describe("agent tools", () => {
     expect(await executeAgentTool({ name: "admin_platform_overview", args: {} }, context())).toHaveProperty("error");
     expect(adminOps.overview).not.toHaveBeenCalled();
     expect(await executeAgentTool({ name: "admin_platform_overview", args: {} }, { ...context(), role: "admin" })).toEqual({ users: { total: 3 } });
+  });
+
+  it("keeps every worker, queue and lookup tool behind the admin role", async () => {
+    Object.values(adminOps).forEach((fn) => fn.mockClear());
+    const operations = ["admin_worker_status", "admin_queue_status", "admin_failed_jobs", "admin_stuck_work", "admin_ai_operations", "admin_audit_logs", "admin_moderation_queue", "admin_find_users"];
+    expect(agentToolsFor("admin").map((tool) => tool.name)).toEqual(expect.arrayContaining(operations));
+    expect(agentToolsFor("admin").filter((tool) => tool.name === "open_page")).toHaveLength(1);
+    for (const name of operations) expect(await executeAgentTool({ name, args: { search: "a" } }, context())).toHaveProperty("error");
+    for (const fn of Object.values(adminOps)) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("passes the admin's filters to the operations service", async () => {
+    const admin = { ...context(), role: "admin" };
+    await executeAgentTool({ name: "admin_worker_status", args: { worker: "embedding" } }, admin);
+    expect(adminOps.workerStatus).toHaveBeenCalledWith("embedding");
+    await executeAgentTool({ name: "admin_failed_jobs", args: { queue: "report", limit: "5" } }, admin);
+    expect(adminOps.failedJobs).toHaveBeenCalledWith({ queue: "report", limit: 5 });
+    await executeAgentTool({ name: "admin_ai_operations", args: { kind: "bogus", status: "failed" } }, admin);
+    expect(adminOps.aiOperations).toHaveBeenCalledWith(expect.objectContaining({ kind: "all", status: "failed" }));
+    await executeAgentTool({ name: "admin_find_users", args: { search: "nguyen", accountStatus: "SUSPENDED" } }, admin);
+    expect(adminOps.findUsers).toHaveBeenCalledWith(expect.objectContaining({ search: "nguyen", accountStatus: "SUSPENDED" }));
+  });
+
+  it("lets only admins propose admin actions, and validates them before a card is shown", async () => {
+    Object.values(adminActions).forEach((fn) => fn.mockClear());
+    prisma.agentAction.create.mockResolvedValue({ id: "action-2" });
+    expect(agentToolsFor("user").some((tool) => tool.name === "admin_pause_queue")).toBe(false);
+    expect(await executeAgentTool({ name: "admin_pause_queue", args: { queue: "embedding", reason: "quota exhausted" } }, context())).toHaveProperty("error");
+    expect(prisma.agentAction.create).not.toHaveBeenCalled();
+
+    const admin = { ...context(), role: "admin" };
+    expect(await executeAgentTool({ name: "admin_pause_queue", args: { queue: "embedding" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "admin_pause_queue", args: { queue: "Embedding; DROP", reason: "x y z" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "admin_retry_failed_jobs", args: { queue: "embedding", jobIds: ["bad id!"] } }, admin)).toHaveProperty("error");
+    expect(prisma.agentAction.create).not.toHaveBeenCalled();
+
+    const output = await executeAgentTool({ name: "admin_pause_queue", args: { queue: "embedding", reason: "Gemini quota exhausted" } }, admin);
+    expect(output).toMatchObject({ status: "awaiting_user_confirmation", summary: expect.stringContaining('Pause queue "embedding"') });
+    expect(adminActions.pauseQueue).not.toHaveBeenCalled();
+  });
+
+  it("names the target account on account-status cards", async () => {
+    prisma.agentAction.create.mockResolvedValue({ id: "action-3" });
+    const output = await executeAgentTool({ name: "admin_set_account_status", args: { userId: "u2", accountStatus: "SUSPENDED", reason: "Posting spam links" } }, { ...context(), role: "admin" });
+    expect(output).toMatchObject({ summary: expect.stringContaining("Spam Bot <bot@example.com> (u2) to SUSPENDED") });
+  });
+
+  it("runs a confirmed admin action only when the confirming user is still an admin", async () => {
+    Object.values(adminActions).forEach((fn) => fn.mockClear());
+    await expect(runConfirmedAction("admin_pause_queue", { queue: "embedding", reason: "quota" }, USER, "student")).rejects.toThrow("Only platform administrators");
+    expect(adminActions.pauseQueue).not.toHaveBeenCalled();
+
+    await expect(runConfirmedAction("admin_pause_queue", { queue: "embedding", reason: "quota" }, USER, "admin")).resolves.toMatchObject({ path: "/admin/pipeline" });
+    expect(adminActions.pauseQueue).toHaveBeenCalledWith(USER, { queue: "embedding", reason: "quota" });
+    await expect(runConfirmedAction("admin_retry_failed_jobs", { queue: "embedding" }, USER, "admin")).resolves.toMatchObject({ message: expect.stringContaining("2 job(s)") });
+    await expect(runConfirmedAction("admin_set_account_status", { userId: "u2", accountStatus: "SUSPENDED", reason: "Posting spam links" }, USER, "admin")).resolves.toMatchObject({ message: "The account is now SUSPENDED." });
+    expect(adminActions.setAccountStatus).toHaveBeenCalledWith(USER, { userId: "u2", accountStatus: "SUSPENDED", reason: "Posting spam links" });
+  });
+
+  it("links admin pages for admins only and accepts only known admin links", async () => {
+    const admin = { ...context(), role: "admin" };
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin_workers" } }, admin)).toMatchObject({ path: "/admin/workers" });
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "/admin/ai-jobs?status=failed" } }, admin)).toMatchObject({ path: "/admin/ai-jobs?status=failed" });
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "/admin/unknown" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "/admin/users?x=<script>" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "//evil.example/admin" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin_workers" } }, context())).toHaveProperty("error");
+    expect(admin.collected.navigation).toHaveLength(2);
   });
 
   it("builds in-app navigation links and refuses unknown pages", async () => {

@@ -36,6 +36,28 @@ export const NOTIFICATION_LABELS = {
   "mentorship.unknown_lecturer": { en: "a lecturer", vi: "giảng viên" },
   "screening.other_reviewer": { en: "The other reviewer", vi: "Reviewer còn lại" },
   "screening.paper": { en: "the paper", vi: "bài báo" },
+  // Operations monitor (admins). One label per early-warning rule id, see admin-ops.service evaluateAlerts.
+  "ops.severity.critical": { en: "critical", vi: "Nghiêm trọng" },
+  "ops.severity.warning": { en: "warning", vi: "Cảnh báo" },
+  "ops.status.ok": { en: "all clear", vi: "ổn định" },
+  "ops.status.warning": { en: "warnings open", vi: "có cảnh báo" },
+  "ops.status.critical": { en: "critical issues open", vi: "có sự cố nghiêm trọng" },
+  "ops.alert.database.unhealthy": { en: "database is not healthy", vi: "cơ sở dữ liệu không ổn định" },
+  "ops.alert.redis.unhealthy": { en: "Redis / job queue is not healthy", vi: "Redis / hàng đợi tác vụ không ổn định" },
+  "ops.alert.workers.unhealthy": { en: "workers are down or stale", vi: "worker ngừng chạy hoặc mất nhịp" },
+  "ops.alert.ai_provider.unhealthy": { en: "AI generation provider is unavailable", vi: "nhà cung cấp AI sinh nội dung không khả dụng" },
+  "ops.alert.embedding_provider.unhealthy": { en: "embedding provider is unavailable", vi: "nhà cung cấp embedding không khả dụng" },
+  "ops.alert.ai_failures.spike": { en: "spike in failed AI work", vi: "tác vụ AI lỗi tăng đột biến" },
+  "ops.alert.ai_failures.recent": { en: "failed AI work in the last 24h", vi: "có tác vụ AI lỗi trong 24 giờ qua" },
+  "ops.alert.queue.failed_jobs": { en: "background jobs ran out of retries", vi: "job nền đã hết lượt thử lại" },
+  "ops.alert.ai_jobs.stale": { en: "AI jobs look stuck", vi: "tác vụ AI có dấu hiệu bị treo" },
+  "ops.alert.sync.latest_failed": { en: "latest OpenAlex sync failed", vi: "lượt đồng bộ OpenAlex gần nhất bị lỗi" },
+  "ops.alert.moderation.spike": { en: "surge in content reports", vi: "báo cáo vi phạm tăng mạnh" },
+  "ops.alert.moderation.backlog": { en: "moderation backlog is growing", vi: "hàng đợi kiểm duyệt đang tồn đọng" },
+  "ops.alert.signups.spike": { en: "unusual spike in sign-ups", vi: "lượng đăng ký tăng bất thường" },
+  "ops.alert.agent.failed_actions": { en: "agent actions are failing", vi: "thao tác của trợ lý AI đang lỗi" },
+  "ops.alert.telemetry.incomplete": { en: "some metrics could not be read", vi: "một số chỉ số không đọc được" },
+  "ops.alert.other": { en: "operations alert", vi: "cảnh báo vận hành" },
 } as const satisfies Record<string, LocalizedText>;
 
 export type NotificationLabelKey = keyof typeof NOTIFICATION_LABELS;
@@ -606,6 +628,24 @@ const CATALOG = {
   "manuscript.feedback_requested": {
     title: { en: "Manuscript feedback requested", vi: "Yêu cầu góp ý bản thảo" },
     message: { en: "A research team shared an immutable manuscript version for your feedback.", vi: "Một nhóm nghiên cứu đã chia sẻ một phiên bản bản thảo cố định để bạn góp ý." },
+  },
+  "admin.ops_alert": {
+    title: { en: "{severity} alert: {alert}", vi: "{severity}: {alert}" },
+    message: {
+      en: "Measured value: {value}. Open the admin dashboard or ask the operations assistant for the cause and the first step.",
+      vi: "Giá trị đo được: {value}. Mở bảng điều khiển quản trị hoặc hỏi trợ lý vận hành để biết nguyên nhân và bước xử lý đầu tiên.",
+    },
+  },
+  "admin.ops_resolved": {
+    title: { en: "Resolved: {alert}", vi: "Đã hết: {alert}" },
+    message: { en: "This critical alert is no longer active.", vi: "Cảnh báo nghiêm trọng này không còn xuất hiện." },
+  },
+  "admin.ops_digest": {
+    title: { en: "Daily operations digest: {status}", vi: "Báo cáo vận hành hằng ngày: {status}" },
+    message: {
+      en: "{critical} critical and {warning} warning alerts · workers alive {alive}/{expected} · last 24h: {restarts} worker restarts, {failed} failed AI tasks, {signups} new users.",
+      vi: "{critical} cảnh báo nghiêm trọng và {warning} cảnh báo · worker đang chạy {alive}/{expected} · 24 giờ qua: {restarts} lần worker khởi động lại, {failed} tác vụ AI lỗi, {signups} người dùng mới.",
+    },
   },
 } as const satisfies Record<string, CatalogEntry>;
 
