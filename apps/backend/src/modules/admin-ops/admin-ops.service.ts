@@ -6,6 +6,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { EMBEDDING_BACKLOG_JOB, embeddingQueue, PAPER_ANALYSIS_BACKLOG_JOB, paperAnalysisQueue } from "../../infrastructure/queue.js";
 import { queueBacklogNow } from "../../infrastructure/queue-maintenance.js";
+import { readWorkerEvents, type WorkerEvent } from "../../infrastructure/worker-heartbeat.js";
 import { adminService } from "../admin/admin.service.js";
 import { redactSensitive } from "../agent/agent.memory.js";
 import { STALE_SYNC_RUN_MS } from "../api-sync/stale-runs.js";
@@ -315,14 +316,26 @@ export const adminOpsService = {
     const status = await pipelineSnapshot();
     const queues = new Map(status.queues.map((queue) => [queue.name, queue]));
     const generatedAt = Date.parse(status.generatedAt);
-    const workers = status.workers.heartbeats.filter((row) => matches(worker, row.workerName, row.queueName)).map((row) => {
+    const selected = status.workers.heartbeats.filter((row) => matches(worker, row.workerName, row.queueName));
+    // History is optional context: a Redis hiccup must not hide the live status.
+    const history = await readWorkerEvents(selected.map((row) => row.workerName), 20).catch(() => ({} as Record<string, WorkerEvent[]>));
+    const dayAgo = generatedAt - DAY_MS;
+    const workers = selected.map((row) => {
       const queue = queues.get(row.queueName);
+      const events = history[row.workerName] ?? [];
+      const lastOf = (type: WorkerEvent["type"]) => events.find((event) => event.type === type)?.at ?? null;
       return {
         worker: row.workerName, queue: row.queueName, status: row.status,
         lastHeartbeatSecondsAgo: row.ageSeconds, lastSeenAt: row.lastSeenAt, startedAt: row.startedAt,
         uptimeMinutes: row.startedAt && row.status !== "missing" ? Math.max(0, Math.round((generatedAt - Date.parse(row.startedAt)) / 60_000)) : null,
         host: row.hostname ?? null, pid: row.pid ?? null,
         queueJobs: queue ? { waiting: queue.waiting, active: queue.active, delayed: queue.delayed, failed: queue.failed, paused: queue.paused, oldestWaitingSeconds: queue.oldestPendingJobAgeSeconds } : null,
+        history: {
+          startsLast24h: events.filter((event) => event.type === "started" && Date.parse(event.at) >= dayAgo).length,
+          lostLast24h: events.filter((event) => event.type === "lost" && Date.parse(event.at) >= dayAgo).length,
+          lastStartedAt: lastOf("started"), lastLostAt: lastOf("lost"), lastStoppedAt: lastOf("stopped"),
+          recent: events.slice(0, 6).map((event) => ({ type: event.type, at: event.at, ...(event.detail ? { detail: event.detail.slice(0, 160) } : {}) })),
+        },
       };
     });
     const consumed = new Set(status.workers.heartbeats.map((row) => row.queueName));
@@ -331,6 +344,7 @@ export const adminOpsService = {
       redis: status.redis,
       summary: { expected: status.workers.expected, alive: status.workers.alive, stale: status.workers.stale, missing: status.workers.missing },
       statusMeaning: "alive = heartbeat within 2 minutes; stale = last heartbeat older than that (process hung, crashed or lost Redis); missing = no heartbeat at all (process not started or stopped cleanly).",
+      historyMeaning: "History is kept 14 days: started = process (re)started, stopped = clean shutdown, lost = heartbeat disappeared without a shutdown (crash, hang or kill), back = heartbeat returned. Several starts or losses in 24h mean the worker is crash-looping.",
       workers,
       queuesWithoutExpectedWorker: status.queues.filter((queue) => !consumed.has(queue.name)).map((queue) => queue.name),
       ...(worker && workers.length === 0 ? { error: `No worker matches "${worker}". Workers: ${status.workers.heartbeats.map((row) => row.workerName).join(", ")}` } : {}),

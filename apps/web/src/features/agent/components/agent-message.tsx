@@ -4,8 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  Activity, ArrowUpRight, Bookmark, BookmarkMinus, Brain, Check, CheckCheck, Copy, FileText, FolderPen, FolderPlus,
-  Loader2, MessageSquareReply, MessagesSquare, Radar, UserPlus, Wrench, X, type LucideIcon,
+  Activity, ArrowUpRight, Ban, Bookmark, BookmarkMinus, Brain, Check, CheckCheck, Copy, FileText, FolderPen, FolderPlus,
+  Loader2, LogOut, MessageSquareReply, MessagesSquare, Pause, Play, Radar, RotateCcw, Trash2, UserCog, UserPlus, Wrench, X, Zap, type LucideIcon,
 } from "lucide-react";
 import type { AgentAction, AgentMessage } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,17 @@ export const AGENT_SUGGESTIONS = [
   "Summarize my Library",
 ];
 
+/** Starter prompts of the operations assistant, used on the admin dashboard and in the launcher on admin pages (English i18n keys). */
+export const ADMIN_AGENT_SUGGESTIONS = [
+  "Create today's operations report",
+  "Explain the current alerts and what to fix first",
+  "Which workers are down, since when, and have they restarted?",
+  "Why are background jobs failing, and what should I retry?",
+  "Is anything stuck in reports, gap analyses or AI runs?",
+  "User and AI activity trend for the last 7 days",
+  "Recent AI failures and how to fix them",
+] as const;
+
 /** Short, human labels for the tools the agent used (English i18n keys). */
 const TOOL_LABELS: Record<string, string> = {
   search_papers: "Searched papers", get_trends: "Checked trends", count_papers: "Counted papers", get_paper: "Read a paper",
@@ -31,12 +42,18 @@ const TOOL_LABELS: Record<string, string> = {
   search_communities: "Searched communities", list_forum_categories: "Read forum categories", search_forum_posts: "Searched the forum",
   admin_platform_overview: "Platform overview", admin_early_warnings: "Early warnings", admin_recent_failures: "Recent failures",
   admin_activity_trend: "Activity trend",
+  admin_worker_status: "Checked workers", admin_queue_status: "Checked job queues", admin_failed_jobs: "Read failed jobs",
+  admin_stuck_work: "Looked for stuck work", admin_ai_operations: "Read AI operations", admin_audit_logs: "Read audit logs",
+  admin_moderation_queue: "Read moderation backlog", admin_find_users: "Looked up accounts",
 };
 
 const ACTION_ICONS: Record<string, LucideIcon> = {
   add_bookmark: Bookmark, remove_bookmark: BookmarkMinus, mark_all_notifications_read: CheckCheck, create_report: FileText,
   add_paper_to_project: FolderPlus, create_project: FolderPlus, update_project: FolderPen, analyze_research_gaps: Radar,
   join_community: UserPlus, create_forum_post: MessagesSquare, comment_on_forum_post: MessageSquareReply,
+  admin_retry_failed_jobs: RotateCcw, admin_pause_queue: Pause, admin_resume_queue: Play, admin_clean_failed_jobs: Trash2,
+  admin_trigger_backlog: Zap, admin_retry_ai_run: RotateCcw, admin_cancel_ai_run: Ban, admin_set_account_status: UserCog,
+  admin_revoke_sessions: LogOut,
 };
 
 const STATUS_STYLE: Record<AgentAction["status"], { label: string; badge: string; card: string }> = {

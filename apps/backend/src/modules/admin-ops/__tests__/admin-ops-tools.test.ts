@@ -24,6 +24,8 @@ vi.mock("../../../infrastructure/queue.js", () => ({
 }));
 vi.mock("../../../infrastructure/queue-maintenance.js", () => ({ queueBacklogNow: backlog }));
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: auditLog } }));
+const workerEvents = vi.hoisted(() => vi.fn());
+vi.mock("../../../infrastructure/worker-heartbeat.js", () => ({ readWorkerEvents: workerEvents }));
 vi.mock("../../ai-jobs/ai-run.service.js", () => ({ aiRunService: aiRuns }));
 
 const { adminOpsActions, adminOpsService, resetAdminOpsCache } = await import("../admin-ops.service.js");
@@ -49,6 +51,7 @@ beforeEach(() => {
   resetAdminOpsCache();
   vi.clearAllMocks();
   pipeline.getStatus.mockResolvedValue(status);
+  workerEvents.mockResolvedValue({});
 });
 
 describe("admin operations tools", () => {
@@ -60,6 +63,20 @@ describe("admin operations tools", () => {
       expect.objectContaining({ worker: "worker:embedding", status: "missing", uptimeMinutes: null, queueJobs: expect.objectContaining({ waiting: 120 }) }),
     ]);
     expect(result.queuesWithoutExpectedWorker).toEqual(["community-posts"]);
+  });
+
+  it("adds each worker's restart and crash history, and still answers when the history is unreadable", async () => {
+    workerEvents.mockResolvedValue({
+      "worker:report": [
+        { type: "started", at: "2026-12-05T09:57:00.000Z" }, { type: "lost", at: "2026-12-05T09:50:00.000Z", detail: "heartbeat stale" },
+        { type: "started", at: "2026-12-05T08:00:00.000Z" }, { type: "started", at: "2026-12-01T08:00:00.000Z" },
+      ],
+    });
+    const result = await adminOpsService.workerStatus("report");
+    expect(result.workers[0]!.history).toMatchObject({ startsLast24h: 2, lostLast24h: 1, lastStartedAt: "2026-12-05T09:57:00.000Z", lastLostAt: "2026-12-05T09:50:00.000Z", lastStoppedAt: null });
+    resetAdminOpsCache();
+    workerEvents.mockRejectedValue(new Error("redis down"));
+    expect((await adminOpsService.workerStatus("report")).workers[0]!.history.recent).toEqual([]);
   });
 
   it("filters workers by name and explains an unknown filter", async () => {

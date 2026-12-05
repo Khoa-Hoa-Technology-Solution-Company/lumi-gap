@@ -7,6 +7,7 @@ vi.mock("../../admin/admin.service.js", () => ({ adminService: { stats: vi.fn() 
 vi.mock("../../../infrastructure/queue.js", () => ({ embeddingQueue: {}, paperAnalysisQueue: {}, EMBEDDING_BACKLOG_JOB: {}, PAPER_ANALYSIS_BACKLOG_JOB: {} }));
 vi.mock("../../../infrastructure/queue-maintenance.js", () => ({ queueBacklogNow: vi.fn() }));
 vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: vi.fn() } }));
+vi.mock("../../../infrastructure/worker-heartbeat.js", () => ({ readWorkerEvents: vi.fn() }));
 vi.mock("../../ai-jobs/ai-run.service.js", () => ({ aiRunService: {} }));
 vi.mock("../../pipeline/pipeline.service.js", () => ({ pipelineService: {}, pipelineQueueOps: {}, listPipelineFailedJobs: vi.fn(), PIPELINE_QUEUE_NAMES: [] }));
 vi.mock("../../agent/agent.memory.js", () => ({ redactSensitive: (text: string) => text.replace(/sk-\w+/g, "[redacted key]") }));
