@@ -1,4 +1,8 @@
 import {
+  feedbackRequiresAction,
+  hasIntegrityExplanation,
+  hasLinkedReviewFeedback,
+  isFeedbackItemComplete,
   requiresScientificIntegrity,
   scientificIntegrityChecks,
   type AcademicReviewInput,
@@ -21,6 +25,8 @@ export type RevisionItemDraft = {
   description: string;
   locator?: string;
   criterionKey?: string;
+  integrityCheckKey?: string;
+  requiresAction?: boolean;
   quotation?: string;
 };
 
@@ -129,7 +135,9 @@ export function computeRubricReadiness(params: {
   integrityChecks: NonNullable<AcademicReviewInput["integrityChecks"]>;
   guidelines: string[];
   origin?: string;
-  previousRevisionItems: Array<{ status: string; priority?: FeedbackItemPriority }>;
+  previousRevisionItems: Array<{ status: string; priority?: FeedbackItemPriority; requiresAction?: boolean | null }>;
+  assessmentPolicy?: Parameters<typeof requiresScientificIntegrity>[2];
+  optionalIntegrityInSummary?: boolean;
 }): RubricReadinessResult {
   const {
     criteria,
@@ -144,13 +152,15 @@ export function computeRubricReadiness(params: {
     guidelines,
     origin,
     previousRevisionItems,
+    assessmentPolicy,
+    optionalIntegrityInSummary,
   } = params;
 
   const issues: ReadinessIssue[] = [];
-  const validRevisions = requiredRevisions.filter(item => item.description.trim().length > 0);
-  const mandatoryRevisionCount = validRevisions.filter(item => item.priority !== "SUGGESTION").length;
-  const suggestionCount = validRevisions.filter(item => item.priority === "SUGGESTION").length;
-  const mandatoryPreviousItems = previousRevisionItems.filter(item => item.priority !== "SUGGESTION");
+  const validRevisions = requiredRevisions.filter(isFeedbackItemComplete);
+  const mandatoryRevisionCount = validRevisions.filter(feedbackRequiresAction).length;
+  const suggestionCount = validRevisions.length - mandatoryRevisionCount;
+  const mandatoryPreviousItems = previousRevisionItems.filter(feedbackRequiresAction);
   const unresolvedPreviousCount = mandatoryPreviousItems.filter(item => item.status !== "ACCEPTED").length;
   const addressedPreviousCount = mandatoryPreviousItems.filter(item => item.status === "ADDRESSED").length;
 
@@ -158,10 +168,11 @@ export function computeRubricReadiness(params: {
     criterion => criterion.required && !isCriterionAssessed(criterion, responses[criterion.key], reviewMode),
   );
   const lowScoreMissingCommentCriteria = criteria.filter(criterion =>
-    criterionNeedsLowScoreComment(criterion, responses[criterion.key], reviewMode),
+    criterionNeedsLowScoreComment(criterion, responses[criterion.key], reviewMode) &&
+    !(origin === "MENTOR_GUIDANCE" && hasLinkedReviewFeedback(validRevisions, criterion.key)),
   );
 
-  const integrityRequired = requiresScientificIntegrity(guidelines, origin);
+  const integrityRequired = requiresScientificIntegrity(guidelines, origin, assessmentPolicy);
   let integrityAnsweredCount = 0;
   let integrityCompleteCount = 0;
   let integrityCheckedCount = 0;
@@ -189,11 +200,11 @@ export function computeRubricReadiness(params: {
     } else if (item.status === "NOT_APPLICABLE") {
       integrityNotApplicableCount += 1;
       integrityCompleteCount += 1;
-    } else if (item.status === "CONCERN") {
+    } else if (item.status === "CONCERN" || item.status === "INSUFFICIENT_EVIDENCE") {
       hasIntegrityConcern = true;
       integrityConcernCount += 1;
       integrityConcernKeys.push(check.key);
-      if ((item.note?.trim().length ?? 0) < 10) {
+      if (!hasIntegrityExplanation({ integrityChecks, requiredRevisions }, check.key)) {
         integrityConcernMissingNoteKeys.push(check.key);
         continue;
       }
@@ -210,6 +221,24 @@ export function computeRubricReadiness(params: {
       targetSection: "previous",
       labelKey: "reviewWorkspace.readiness.verifyPreviousAddressed",
       labelValues: { count: addressedPreviousCount },
+    });
+  }
+  if (requiredRevisions.some(item => item.description.trim() && !isFeedbackItemComplete(item))) {
+    issues.push({
+      id: "feedback-too-short",
+      category: "revisions",
+      targetSection: "summary",
+      focusElementId: "review-feedback-items",
+      labelKey: "reviewWorkspace.feedbackFirst.itemTooShort",
+    });
+  }
+  if (overallAssessment === "COMPLETE" && unresolvedPreviousCount > 0 && addressedPreviousCount === 0) {
+    issues.push({
+      id: "verify-before-close",
+      category: "previous_round",
+      targetSection: "previous",
+      labelKey: "reviewWorkspace.readiness.resolvePreviousForCommentOnly",
+      labelValues: { count: unresolvedPreviousCount },
     });
   }
 
@@ -288,17 +317,6 @@ export function computeRubricReadiness(params: {
           labelValues: { count: integrityUncheckedCount },
         });
       }
-      if (integrityConcernMissingNoteKeys.length > 0) {
-        issues.push({
-          id: "integrity-concern-note",
-          category: "integrity",
-          targetSection: "integrity",
-          integrityCheckKey: integrityConcernMissingNoteKeys[0],
-          focusElementId: `integrity-note-${integrityConcernMissingNoteKeys[0]}`,
-          labelKey: "reviewWorkspace.readiness.integrityConcernNote",
-          labelValues: { count: integrityConcernMissingNoteKeys.length },
-        });
-      }
       if (overallAssessment === "STRONG" && hasIntegrityConcern) {
         issues.push({
           id: "integrity-blocks-approval",
@@ -310,6 +328,18 @@ export function computeRubricReadiness(params: {
         });
       }
     }
+    if (integrityConcernMissingNoteKeys.length > 0) {
+      const key = integrityConcernMissingNoteKeys[0];
+      issues.push({
+        id: "integrity-concern-note",
+        category: "integrity",
+        targetSection: optionalIntegrityInSummary ? "summary" : "integrity",
+        integrityCheckKey: key,
+        focusElementId: `integrity-note-${key}`,
+        labelKey: "reviewWorkspace.readiness.integrityConcernNote",
+        labelValues: { count: integrityConcernMissingNoteKeys.length },
+      });
+    }
 
     const isRevisionDecision =
       overallAssessment === "MINOR_REVISION" ||
@@ -319,7 +349,8 @@ export function computeRubricReadiness(params: {
       issues.push({
         id: "revision-item-required",
         category: "revisions",
-        targetSection: "revisions",
+        targetSection: "summary",
+        focusElementId: "review-feedback-items",
         labelKey: "reviewWorkspace.readiness.revisionItemRequired",
       });
     }
@@ -328,7 +359,8 @@ export function computeRubricReadiness(params: {
       issues.push({
         id: "approval-has-revisions",
         category: "revisions",
-        targetSection: mandatoryRevisionCount > 0 ? "revisions" : "previous",
+        targetSection: mandatoryRevisionCount > 0 ? "summary" : "previous",
+        ...(mandatoryRevisionCount > 0 ? { focusElementId: "review-feedback-items" } : {}),
         labelKey: "reviewWorkspace.readiness.approvalBlockedByRevisions",
         labelValues: { count: mandatoryRevisionCount + unresolvedPreviousCount },
       });

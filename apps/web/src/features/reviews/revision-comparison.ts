@@ -1,4 +1,4 @@
-import type { ResearchVersion } from "@trend/shared-types";
+import { feedbackRequiresAction, type ResearchVersion } from "@trend/shared-types";
 import type { ReviewWorkspace } from "./api/reviews.api";
 
 export type ComparisonBaselineResolution =
@@ -152,9 +152,9 @@ export interface PreviousRevisionStats {
  * while REOPENED or OPEN mandatory items remain.
  */
 export function computePreviousRevisionStats(
-  items: Array<{ status: string; priority?: "MAJOR" | "MINOR" | "SUGGESTION" }>,
+  items: Array<{ status: string; priority?: "MAJOR" | "MINOR" | "SUGGESTION"; requiresAction?: boolean | null }>,
 ): PreviousRevisionStats {
-  const mandatory = items.filter(item => item.priority !== "SUGGESTION");
+  const mandatory = items.filter(feedbackRequiresAction);
   const suggestionCount = items.length - mandatory.length;
   const acceptedMandatory = mandatory.filter(item => item.status === "ACCEPTED").length;
   const reopenedMandatory = mandatory.filter(item => item.status === "REOPENED").length;

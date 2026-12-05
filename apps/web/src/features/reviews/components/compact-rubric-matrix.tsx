@@ -109,6 +109,8 @@ export function CompactRubricMatrix({
   isCriterionComplete,
   needsLowScoreComment,
   isNarrowPanel,
+  preferAccordion = false,
+  renderFeedbackItems,
   previousCriteriaMap,
 }: {
   criteria: MatrixCriterion[];
@@ -146,6 +148,8 @@ export function CompactRubricMatrix({
   isCriterionComplete: (criterion: MatrixCriterion) => boolean;
   needsLowScoreComment: (criterion: MatrixCriterion) => boolean;
   isNarrowPanel: boolean;
+  preferAccordion?: boolean;
+  renderFeedbackItems?: (criterionKey: string) => React.ReactNode;
   previousCriteriaMap?: Record<string, CompatiblePriorCriterionRef>;
 }) {
   const { t, language } = useI18n();
@@ -583,6 +587,7 @@ export function CompactRubricMatrix({
           ) : null}
         </div>
 
+        {renderFeedbackItems ? renderFeedbackItems(criterion.key) : <>
         {/* Linked Revision Requests inside this Criterion (shared requiredRevisions source of truth) */}
         {linkedEntries.length > 0 ? (
           <div className="rw-criterion-revisions">
@@ -839,6 +844,7 @@ export function CompactRubricMatrix({
             </div>
           </div>
         ) : null}
+        </>}
       </div>
     );
   };
@@ -852,7 +858,7 @@ export function CompactRubricMatrix({
   }
 
   // Case 1: Compact Rubric Matrix table for uniform RUBRIC_ASSESSMENT on comfortable width
-  if (isRubricAssessment && uniformScores && !isNarrowPanel) {
+  if (isRubricAssessment && uniformScores && !isNarrowPanel && !preferAccordion) {
     const colCount = uniformScores.length + (anyAllowNA ? 1 : 0) + 2;
     return (
       <div className="rw-matrix-card">
@@ -1182,7 +1188,14 @@ export function CompactRubricMatrix({
                         {t("reviewWorkspace.weightShort", { weight: criterion.weight })}
                       </span>
                     ) : null}
-                    {!allCriteriaRequired ? (
+                    {preferAccordion && isRubricAssessment && !isExpanded ? (
+                      <span className="rw-score-badge" data-assessed={complete ? "true" : undefined}>
+                        {state.notApplicable ? t("reviewWorkspace.notApplicable") : criterion.levels.find(level => level.id === state.performanceLevelId)?.label
+                          ? shortLevelLabel(criterion.levels.find(level => level.id === state.performanceLevelId)!.label, language)
+                          : t("Not assessed")}
+                      </span>
+                    ) : null}
+                    {!allCriteriaRequired && !preferAccordion ? (
                       <span className="rw-matrix-weight">
                         ·{" "}
                         {criterion.required
@@ -1229,7 +1242,7 @@ export function CompactRubricMatrix({
               </button>
             </div>
 
-            {isRubricAssessment && criterion.levels.length > 0 ? (
+            {isRubricAssessment && criterion.levels.length > 0 && (!preferAccordion || isExpanded) ? (
               <div className="rw-compact-score-row" role="group" aria-label={loc.title}>
                 {criterion.levels.map(level => {
                   const selected = !state.notApplicable && state.performanceLevelId === level.id;

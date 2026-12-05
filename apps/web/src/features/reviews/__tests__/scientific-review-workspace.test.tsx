@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mocks=vi.hoisted(()=>({save:vi.fn(),submit:vi.fn(),workspace:{data:{assignment:{submissionId:{id:"submission",title:"Pinned study",currentRevisionNumber:1}},artifactRevision:{id:"v1",revisionNumber:1,contentType:"MARKDOWN"},artifactContent:"Immutable methods",roundNumber:1,review:{status:"DRAFT",overallAssessment:null},responses:[{criterionKey:"method",comment:"",evidence:null,assessment:null,performanceLevelId:null,notApplicable:false}],requiredRevisions:[] as Array<{priority:"MINOR";description:string;locator:null;criterionKey:null;quotation:null}>,previousRevisionItems:[],criteria:[{id:"c",key:"method",title:"Methods",required:true,allowNotApplicable:false,weight:1,levels:[{id:"good",label:"Good",score:4}]}],templateVersion:{reviewMode:"RUBRIC_ASSESSMENT",guidelines:[]}}}}));
+const mocks=vi.hoisted(()=>({save:vi.fn(),submit:vi.fn(),workspace:{data:{assignment:{submissionId:{id:"submission",title:"Pinned study",currentRevisionNumber:1}},artifactRevision:{id:"v1",revisionNumber:1,contentType:"MARKDOWN"},artifactContent:"Immutable methods",roundNumber:1,review:{status:"DRAFT",overallAssessment:null},responses:[{criterionKey:"method",comment:"",evidence:null,assessment:null,performanceLevelId:null,notApplicable:false}],requiredRevisions:[] as Array<{priority:"MINOR";description:string;locator:null;criterionKey:null;quotation:null}>,previousRevisionItems:[],criteria:[{id:"c",key:"method",title:"Methods",required:true,allowNotApplicable:false,weight:1,levels:[{id:"good",label:"Good",score:4}]}],templateVersion:{reviewMode:"RUBRIC_ASSESSMENT",guidelines:[]} as {reviewMode:string;guidelines:never[]} | undefined}}}));
 vi.mock("@/features/reviews",()=>({useReviewWorkspace:()=>mocks.workspace,useSaveReview:()=>({mutateAsync:mocks.save,isPending:false}),useSubmitReview:()=>({mutateAsync:mocks.submit,isPending:false})}));
 vi.mock("@/i18n",()=>({useI18n:()=>({t:(s:string)=>s})}));
 vi.mock("sonner",()=>({toast:{success:vi.fn(),error:vi.fn()}}));
@@ -97,11 +97,13 @@ it("keeps PEER_REVIEW locked to rubric mode without exposing feedback-only toggl
   expect(host.textContent).not.toContain("reviewWorkspace.modeTab.feedback");
 });
 
-it("defaults fresh MENTOR_GUIDANCE reviews to Feedback-First mode and saves feedbackOnly payload", async () => {
+it("opens the shared summary directly and saves a free-form draft", async () => {
   const prev = mocks.workspace.data;
   mocks.workspace.data = {
     ...prev,
-    request: { id: "req-1", status: "IN_REVIEW", origin: "MENTOR_GUIDANCE", message: "Please check section 3" },
+    request: { id: "req-1", status: "IN_REVIEW", origin: "MENTOR_GUIDANCE", templateVersionId: null, message: "Please check section 3" },
+    templateVersion: undefined,
+    criteria: [],
     artifactRevision: { ...prev.artifactRevision, id: "v-guidance" },
   } as typeof prev;
 
@@ -115,7 +117,8 @@ it("defaults fresh MENTOR_GUIDANCE reviews to Feedback-First mode and saves feed
     ),
   );
 
-  expect(host.textContent).toContain("reviewWorkspace.modeTab.feedback");
+  expect(host.textContent).toContain("reviewTemplates.selector.noTemplateShort");
+  expect(host.querySelector(".rw-subnav")).toBeNull();
   expect(host.textContent).toContain("Please check section 3");
   const commentBox = host.querySelector("textarea")!;
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(commentBox, "Great progress on methods");
@@ -125,7 +128,8 @@ it("defaults fresh MENTOR_GUIDANCE reviews to Feedback-First mode and saves feed
   });
   expect(mocks.save).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      feedbackOnly: true,
+      expectedTemplateVersionId: null,
+      mentorOutcome: "SEND_FEEDBACK",
       overallComment: "Great progress on methods",
     }),
   );

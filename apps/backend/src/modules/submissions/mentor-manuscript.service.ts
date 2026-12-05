@@ -11,7 +11,7 @@ import { acceptedMentorReviewPolicy } from "../reviews/mentor-review-access.js";
 import { createAssignedMentorReview } from "../reviews/mentor-review-request.js";
 import { dispatchReviewNotifications } from "../reviews/review-notifications.js";
 import { reviewRequestService } from "../reviews/review-request.service.js";
-import { decodeFeedbackItem } from "../reviews/academic-review.rules.js";
+import { decodeFeedbackItem, revisionItemRequiresAction } from "../reviews/academic-review.rules.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
 import { mentorManuscriptSendSchema } from "./dto/mentor-manuscript.schema.js";
 import { prepareMentorArtifact, mentorReviewScopeView, signSectionPreview, verifySectionPreview } from "./mentor-review-artifact.js";
@@ -55,14 +55,14 @@ async function contextFor(db: Db, submission: Submission | null): Promise<Mentor
   return { submission: { id: submission.id, title: submission.title, currentRevisionNumber: submission.currentRevisionNumber, sourceManuscriptId: submission.sourceManuscriptId ?? submission.reviewSourceManuscriptId, reviewScope: mentorReviewScopeView(latest?.reviewScope) }, requests: requests.flatMap(request => {
     const assignment = assignments.find(item => item.reviewRequestId === request.id); if (!assignment) return [];
     const ids = new Set(reviews.filter(item => item.assignmentId === assignment.id).map(item => item.id));
-    return [{ id: request.id, mentorId: assignment.reviewerId, status: request.status === "REQUESTED" && request.expiresAt && request.expiresAt <= new Date() ? "EXPIRED" : request.status, revisionId: request.artifactRevisionId,
+    return [{ id: request.id, mentorId: assignment.reviewerId, status: request.status === "REQUESTED" && request.expiresAt && request.expiresAt <= new Date() ? "EXPIRED" : request.status, revisionId: request.artifactRevisionId, formalReviewRequired: request.formalReviewRequired,
       items: items.filter(item => ids.has(item.reviewId)).map(item => {
         const decoded = decodeFeedbackItem(item);
         return {
           id: item.id,
           description: item.description,
           priority: decoded.priority,
-          optional: decoded.priority === "SUGGESTION",
+          optional: !revisionItemRequiresAction(item),
           locator: item.locator ?? null,
           criterionKey: decoded.criterionKey ?? null,
         };
@@ -186,6 +186,10 @@ export const mentorManuscriptService = {
         if (canonical && submission && canonical.id !== submission.id) throw AppError.conflict("This manuscript already has a different review history");
         const context = await contextFor(tx, submission);
         const request = context.requests.find(item => item.mentorId === mentor.id);
+        const active = request && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status);
+        if (request && (active || request.status === "REVISION_REQUESTED") && input.formalReviewRequired !== undefined && input.formalReviewRequired !== request.formalReviewRequired) {
+          throw AppError.conflict("The purpose of an active review cannot be changed");
+        }
         const current = submission?.currentRevisionId ? await tx.submissionRevision.findUnique({ where: { id: submission.currentRevisionId } }) : null;
         const currentSnapshot = current?.manuscriptSnapshotId ? await tx.manuscriptSnapshot.findUnique({ where: { id: current.manuscriptSnapshotId }, select: { checksum: true } }) : null;
         const priorScope = mentorReviewScopeView(current?.reviewScope);
@@ -196,7 +200,7 @@ export const mentorManuscriptService = {
           && (!input.manuscriptSnapshotId || excerpt || current.manuscriptSnapshotId === input.manuscriptSnapshotId || currentSnapshot?.checksum === snapshotDigest);
         let revision = same ? current : null;
         let resume: string | undefined;
-        if (request && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status) && !same) throw AppError.conflict("This mentor is still reviewing the previous version. Open that request before sending another version.");
+        if (active && !same) throw AppError.conflict("This mentor is still reviewing the previous version. Open that request before sending another version.");
         if (request?.status === "REVISION_REQUESTED") {
           const responses = new Map((input.responses ?? []).map(item => [item.revisionItemId, item.responseText.trim()]));
           if (same && current?.id === request.revisionId) throw AppError.badRequest("The revised manuscript must differ from the reviewed version");
@@ -216,10 +220,10 @@ export const mentorManuscriptService = {
         if (!submission) throw AppError.conflict("Manuscript history is unavailable");
         let requestId = request?.id, assignmentId: string | undefined;
         let notification: Awaited<ReturnType<typeof createAssignedMentorReview>>["notification"] | null = null;
-        if (request && same && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED", "COMPLETED"].includes(request.status)) {
+        if (request && same && (active || (request.status === "COMPLETED" && (!input.formalReviewRequired || request.formalReviewRequired)))) {
           assignmentId = (await tx.reviewerAssignment.findFirstOrThrow({ where: { reviewRequestId: request.id, reviewerId: mentor.id } })).id;
         } else if (resume) assignmentId = (await tx.reviewerAssignment.findFirstOrThrow({ where: { reviewRequestId: resume, reviewerId: mentor.id } })).id;
-        else { const created = await createAssignedMentorReview(tx, { submissionId: submission.id, revisionId: revision.id, reviewerId: mentor.id, senderId: actor.id, message: input.message }); requestId = created.request.id; assignmentId = created.assignment.id; notification = created.notification; }
+        else { const created = await createAssignedMentorReview(tx, { submissionId: submission.id, revisionId: revision.id, reviewerId: mentor.id, senderId: actor.id, message: input.message, formalReviewRequired: input.formalReviewRequired }); requestId = created.request.id; assignmentId = created.assignment.id; notification = created.notification; }
         const result: MentorManuscriptSendResult = { submissionId: submission.id, revisionId: revision.id, revisionNumber: revision.revisionNumber, requestId: requestId!, assignmentId: assignmentId!, reused: Boolean(same && request && !notification && !resume) };
         await tx.projectActivity.create({ data: { projectId: project.id, actorId: actor.id, type: "MENTOR_MANUSCRIPT_PREPARED", entityKind: "SUBMISSION", entityId: submission.id, sourceModule: "submissions", artifactVersion: revision.revisionNumber, idempotencyKey: receiptKey, metadata: JSON.parse(JSON.stringify({ fingerprint, result, resume })) } });
         await researchLedgerService.record({ tx, projectId: project.id, actorId: actor.id, eventType: "MENTOR_MANUSCRIPT_PREPARED", resourceKind: "SUBMISSION_REVISION", resourceId: revision.id, checksumSha256: checksum, visibility: "PROJECT_TEAM", retentionClass: "RESEARCH_EVIDENCE", metadata: { source: input.source, snapshotId: input.manuscriptSnapshotId, compilationId: input.compilationId } });

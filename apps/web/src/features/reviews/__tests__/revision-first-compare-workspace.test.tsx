@@ -78,7 +78,7 @@ vi.mock("@/i18n", () => ({
         "reviewWorkspace.revisionFirst.markAccepted": "Đạt yêu cầu",
         "reviewWorkspace.revisionFirst.markReopened": "Cần sửa tiếp",
         "reviewWorkspace.roundTab.previous": "Rà soát chỉnh sửa ({{count}})",
-        "reviewWorkspace.modeTab.rubric": "Đánh giá theo tiêu chí",
+        "reviewWorkspace.roundTab.current": "Đánh giá hiện tại",
         "reviewWorkspace.modeTab.feedback": "Góp ý bản thảo",
         "reviewWorkspace.priorRound.scoreBadge": "Vòng trước: {{score}}/{{max}}",
       };
@@ -389,10 +389,11 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
 
     // Switch to Rubric tab, verify prior reference "Vòng trước: 3/5" appears WITHOUT auto-selecting score, select score 4
     const rubricTab = Array.from(document.querySelectorAll('[role="tab"]')).find(el =>
-      el.textContent?.includes("Đánh giá theo tiêu chí"),
+      el.textContent?.includes("Đánh giá hiện tại"),
     ) as HTMLButtonElement;
     await act(async () => rubricTab.click());
-    expect(document.body.textContent).toContain("Vòng trước: 3/5");
+    await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());
+    expect(host.querySelector("#rw-criterion-detail-methodology")?.textContent).toContain("3/5");
 
     const score4Btn = Array.from(document.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(
       b => b.textContent?.trim() === "4",
@@ -443,9 +444,10 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     const workspace = makeRound2Workspace();
     await renderWorkspace(workspace);
     const rubricTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(b =>
-      b.textContent?.includes("Đánh giá theo tiêu chí"),
+      b.textContent?.includes("Đánh giá hiện tại"),
     )!;
     await act(async () => rubricTab.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());
     const score4 = Array.from(host.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(b => b.textContent?.trim() === "4")!;
     await act(async () => score4.click());
     const previousTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(b => b.textContent?.includes("Rà soát chỉnh sửa"))!;
@@ -469,6 +471,9 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     await act(async () => selected.click());
     expect(mocks.verifyRevision).toHaveBeenCalledTimes(1);
     await act(async () => rubricTab.click());
+    if (!host.querySelector(".rw-matrix-score-btn")) {
+      await act(async () => host.querySelector<HTMLButtonElement>(".rw-matrix-title-btn")!.click());
+    }
     const restoredScore4 = Array.from(host.querySelectorAll<HTMLButtonElement>(".rw-matrix-score-btn")).find(b => b.textContent?.trim() === "4")!;
     expect(restoredScore4.getAttribute("aria-pressed")).toBe("true");
   });

@@ -28,9 +28,11 @@ import { resolveManuscriptDestination } from "@/features/projects/utils/mentor-w
 import type { ReviewRequestDetail, ReviewWorkspace } from "../api/reviews.api";
 import { useReviewRequestAction, useVerifyReviewRevision } from "../hooks/use-reviews";
 import { useReviewPageNavigation } from "../hooks/use-review-page-navigation";
+import { feedbackRequiresAction } from "@trend/shared-types";
 import { internalAssessmentLabel } from "../scientific-review-model";
 import { ReadOnlyReviewManuscript } from "./assigned-revision-reader";
 import { ReviewIntegrityChecklist } from "./review-integrity-checklist";
+import { RevisionResponseText } from "./revision-response-text";
 import {
   formatFriendlyTemplateName,
   ReviewTemplatePreviewDialog,
@@ -47,6 +49,7 @@ import {
   deriveCurrentRoundNumber,
   hasOfficialRubricScore,
   humanizeCriterionFallback,
+  isAdvisoryReview,
   isMentorReviewReady,
   isRevisionItemVerifiable,
   rubricMaxScale,
@@ -193,7 +196,8 @@ export function MentorReviewFollowUp({
       : artifactType;
 
   const feedbackLabel = (review: ReviewRequestDetail["reviews"][number]) =>
-    t(internalAssessmentLabel(review.overallAssessment, review.status, review.recommendation));
+    t(internalAssessmentLabel(review.overallAssessment, review.status, review.recommendation, review.mentorAction));
+  const requestTemplate = detail.templateVersion;
 
   const formatScore = (value: number) =>
     value.toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -477,10 +481,10 @@ export function MentorReviewFollowUp({
         <div>
           <dt className="text-[11px] font-medium text-muted-foreground">{t("mentorLifecycle.templateInfo")}</dt>
           <dd className="mt-0.5 font-medium text-foreground">
-            {t("mentorLifecycle.templateValue", {
-              version: detail.templateVersion.versionNumber,
-              count: detail.templateVersion.criteria.length,
-            })}
+            {requestTemplate ? t("mentorLifecycle.templateValue", {
+              version: requestTemplate.versionNumber,
+              count: requestTemplate.criteria.length,
+            }) : t("reviewTemplates.selector.noTemplateShort")}
           </dd>
         </div>
         <div>
@@ -576,7 +580,7 @@ export function MentorReviewFollowUp({
     if (event.kind === "completed") return t("mentorLifecycle.timelineCompleted");
     const base = t("mentorLifecycle.sentRound", { round: event.roundNumber ?? "—", version: event.versionNumber ?? "—" });
     const outcome = event.assessment || event.recommendation
-      ? t(internalAssessmentLabel(event.assessment ?? undefined, event.status ?? "SUBMITTED", event.recommendation))
+      ? t(internalAssessmentLabel(event.assessment ?? undefined, event.status ?? "SUBMITTED", event.recommendation, event.mentorAction))
       : null;
     return outcome ? `${base} · ${outcome}` : base;
   };
@@ -698,12 +702,12 @@ export function MentorReviewFollowUp({
             <dd className="space-y-1">
               <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
                 <span className="truncate">
-                  {detail.templateVersion.templateName
-                    ? formatFriendlyTemplateName(detail.templateVersion.templateName, detail.artifact.type, t)
-                    : t("mentorLifecycle.templateValue", {
-                        version: detail.templateVersion.versionNumber,
-                        count: detail.templateVersion.criteria.length,
-                      })}
+                  {requestTemplate?.templateName
+                    ? formatFriendlyTemplateName(requestTemplate.templateName, detail.artifact.type, t)
+                    : requestTemplate ? t("mentorLifecycle.templateValue", {
+                        version: requestTemplate.versionNumber,
+                        count: requestTemplate.criteria.length,
+                      }) : t("reviewTemplates.selector.noTemplateShort")}
                 </span>
                 {detail.templateSelection?.mandatoryProjectTemplate ? (
                   <Badge variant="outline" className="h-4 gap-0.5 px-1.5 text-[10px] text-amber-800 dark:text-amber-300">
@@ -712,24 +716,19 @@ export function MentorReviewFollowUp({
                   </Badge>
                 ) : null}
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                {t("mentorLifecycle.templateValue", {
-                  version: detail.templateVersion.versionNumber,
-                  count: detail.templateVersion.criteria.length,
-                })}
-                {detail.templateVersion.reviewMode
-                  ? ` · ${t(`reviewTemplates.mode.${detail.templateVersion.reviewMode}`)}`
-                  : ""}
-              </p>
+              {requestTemplate && <p className="text-[11px] text-muted-foreground">
+                {t("mentorLifecycle.templateValue", { version: requestTemplate.versionNumber, count: requestTemplate.criteria.length })}
+                {" · " + t("reviewTemplates.mode." + requestTemplate.reviewMode)}
+              </p>}
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <button
+                {requestTemplate && <button
                   type="button"
                   onClick={() => setTemplatePreviewOpen(true)}
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                 >
                   <Eye className="h-3 w-3" aria-hidden="true" />
                   <span>{t("reviewTemplates.selector.previewAction")}</span>
-                </button>
+                </button>}
                 {detail.templateSelection?.canChangeTemplate ? (
                   <button
                     type="button"
@@ -1359,11 +1358,11 @@ export function MentorReviewFollowUp({
                   <section className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-foreground">
-                        {t("mentorLifecycle.roundRevisionsTitle", { round: review.roundNumber })}
+                        {isAdvisoryReview(review) ? t("reviewWorkspace.feedbackFirst.issuesTitle") : t("mentorLifecycle.roundRevisionsTitle", { round: review.roundNumber })}
                       </h3>
-                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => selectTab("revisions")}>
+                      {!isAdvisoryReview(review) && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => selectTab("revisions")}>
                         {t("mentorLifecycle.openRevisionTracking")}
-                      </Button>
+                      </Button>}
                     </div>
                     <ul className="divide-y divide-border/70 rounded-lg border border-border/75">
                       {review.requiredRevisions.map((item, idx) => {
@@ -1382,12 +1381,13 @@ export function MentorReviewFollowUp({
                               </p>
                               {item.locator ? <p className="text-muted-foreground">{item.locator}</p> : null}
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {isAdvisoryReview(review) && feedbackRequiresAction(item) && <span className="text-muted-foreground">{t("reviewWorkspace.feedbackFirst.selfRevisionItem")}</span>}
+                            {!isAdvisoryReview(review) && <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                               <span className="text-[11px] text-muted-foreground">{t("mentorLifecycle.currentResolutionStatus")}:</span>
                               <Badge variant="outline" className={`text-[11px] ${REV_STATE_BADGE_CLASSES[st] ?? ""}`}>
                                 {t(`mentorLifecycle.${st}`)}
                               </Badge>
-                            </div>
+                            </div>}
                           </li>
                         );
                       })}
@@ -1539,7 +1539,7 @@ export function MentorReviewFollowUp({
                           <span aria-hidden="true">·</span>
                           <Badge variant="outline" className={`h-5 px-2 text-[11px] font-medium ${PRIORITY_BADGE_CLASSES[item.priority] ?? ""}`}>
                             {t(
-                              item.priority === "SUGGESTION"
+                              !feedbackRequiresAction(item)
                                 ? "mentorLifecycle.optional"
                                 : item.priority === "MAJOR"
                                   ? "Major revision"
@@ -1584,7 +1584,7 @@ export function MentorReviewFollowUp({
                             </Link>
                           ) : null}
                         </div>
-                        <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/90">{displayResponse.responseText}</p>
+                        <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/90"><RevisionResponseText text={displayResponse.responseText} /></p>
                       </div>
                     ) : (
                       <p className="rounded-lg border border-dashed border-border/80 bg-muted/15 px-3.5 py-2.5 text-xs text-muted-foreground">
@@ -1606,7 +1606,7 @@ export function MentorReviewFollowUp({
                                 <p className="font-semibold text-muted-foreground">
                                   {t("mentorLifecycle.teamResponse", { version: hVer?.revisionNumber ?? "—" })}
                                 </p>
-                                <p className="whitespace-pre-wrap text-foreground/85">{hr.responseText}</p>
+                                <p className="whitespace-pre-wrap text-foreground/85"><RevisionResponseText text={hr.responseText} /></p>
                               </div>
                             );
                           })}

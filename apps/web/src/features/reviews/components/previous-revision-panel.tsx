@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { FeedbackItemPriority } from "@trend/shared-types";
+import { RevisionResponseText } from "./revision-response-text";
+import { feedbackRequiresAction, type FeedbackItemPriority } from "@trend/shared-types";
 import {
   AlertCircle,
   AlertTriangle,
@@ -100,7 +101,7 @@ export function PreviousRevisionPanel({
   const renderItemCard = (item: ReviewWorkspace["previousRevisionItems"][number], index: number, compactDefault = false) => {
     const sev = severityMeta(item.priority ?? "MINOR", t);
     const SevIcon = sev.Icon;
-    const isSuggestion = item.priority === "SUGGESTION";
+    const isSuggestion = !feedbackRequiresAction(item);
     const isSaving = Boolean(verifyingItemIds[item.id]);
     const isLongDesc = item.description.length > LONG_DESCRIPTION_THRESHOLD;
     const descOpen = Boolean(expandedLongDescs[item.id]);
@@ -218,7 +219,7 @@ export function PreviousRevisionPanel({
                 ) : null}
               </div>
               {currentResponse ? (
-                <p className="whitespace-pre-wrap leading-5 text-foreground/90">{currentResponse.responseText}</p>
+                <p className="whitespace-pre-wrap leading-5 text-foreground/90"><RevisionResponseText text={currentResponse.responseText} /></p>
               ) : (
                 <p className="italic text-muted-foreground">
                   {t("reviewWorkspace.revisionFirst.noCurrentVersionResponse")}
@@ -235,7 +236,7 @@ export function PreviousRevisionPanel({
                 <ul className="mt-1.5 space-y-1.5 border-t border-border/60 pt-1.5">
                   {olderResponses.map(resp => (
                     <li key={resp.submissionRevisionId} className="text-muted-foreground whitespace-pre-wrap leading-5">
-                      {resp.responseText}
+                      <RevisionResponseText text={resp.responseText} />
                     </li>
                   ))}
                 </ul>

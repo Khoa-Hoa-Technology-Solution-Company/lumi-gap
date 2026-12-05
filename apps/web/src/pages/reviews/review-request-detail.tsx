@@ -1,4 +1,5 @@
 import { MentorReviewFollowUp } from "@/features/reviews/components/mentor-review-follow-up";
+import { RevisionResponseText } from "@/features/reviews/components/revision-response-text";
 import { useReviewPageNavigation } from "@/features/reviews/hooks/use-review-page-navigation";
 import { isMentorReviewReady } from "@/features/reviews/mentor-follow-up-helpers";
 import { resolveManuscriptDestination } from "@/features/projects/utils/mentor-workspace-navigation";
@@ -34,7 +35,7 @@ import { isLumiGapSystemRubric, localizeSystemCriterion } from "@/features/revie
 import { formatSubmissionTypeLabel } from "@/features/submissions/submission-review-status";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
-import type { FeedbackItemPriority } from "@trend/shared-types";
+import { feedbackRequiresAction, type FeedbackItemPriority } from "@trend/shared-types";
 
 const SEVERITY_SORT: Record<FeedbackItemPriority, number> = {
   MAJOR: 0,
@@ -262,16 +263,16 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
     className: "border-border bg-muted/60 text-muted-foreground",
     dot: "bg-muted-foreground/50",
   };
-  const reviewModeLabel = REVIEW_MODE_LABELS[detail.templateVersion.reviewMode] ?? detail.templateVersion.reviewMode.replaceAll("_", " ");
+  const reviewModeLabel = detail.templateVersion ? REVIEW_MODE_LABELS[detail.templateVersion.reviewMode] ?? detail.templateVersion.reviewMode.replaceAll("_", " ") : t("reviewTemplates.selector.noTemplateShort");
   const artifactTypeLabel = formatSubmissionTypeLabel(detail.artifact.type);
   const canOpenWorkspace = isReviewer && ["ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(detail.status) && Boolean(detail.assignment?.id);
 
   async function resubmit() {
     if (!detail) return;
     if (!selectedVersion) return toast.error("Vui lòng chọn phiên bản bản thảo đã chỉnh sửa");
-    const requiredOpen = openItems.filter((item) => item.priority !== "SUGGESTION");
+    const requiredOpen = openItems.filter(feedbackRequiresAction);
     if (requiredOpen.some((item) => !responses[item.id]?.trim())) {
-      return toast.error("Vui lòng phản hồi đầy đủ các mục chỉnh sửa lớn và chỉnh sửa nhỏ");
+      return toast.error("Vui lòng phản hồi đầy đủ các mục cần xử lý");
     }
     try {
       await actions.resubmit.mutateAsync({
@@ -279,7 +280,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         input: {
           revisionId: selectedVersion,
           responses: openItems
-            .filter((item) => item.priority !== "SUGGESTION" || Boolean(responses[item.id]?.trim()))
+            .filter((item) => feedbackRequiresAction(item) || Boolean(responses[item.id]?.trim()))
             .map((item) => ({ revisionItemId: item.id, responseText: (responses[item.id] ?? "").trim() })),
         },
       });
@@ -431,7 +432,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
               Biểu mẫu đánh giá
             </dt>
             <dd className="font-medium text-foreground">
-              Mẫu v{detail.templateVersion.versionNumber} · {detail.templateVersion.criteria.length} tiêu chí
+              {detail.templateVersion ? "v" + detail.templateVersion.versionNumber + " · " + t("reviewTemplates.criteriaCount", { count: detail.templateVersion.criteria.length }) : t("reviewTemplates.selector.noTemplateShort")}
             </dd>
           </div>
         </dl>
@@ -495,7 +496,8 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
         {detail.reviews.length > 0 ? (
           <div className="divide-y divide-border/75">
             {[...detail.reviews].reverse().map((review, index) => {
-              const revNumber = revisions.data?.find((item) => item._id === review.revisionId)?.revisionNumber;
+              const revNumber = review.artifactRevision?.revisionNumber ?? revisions.data?.find((item) => item._id === review.revisionId)?.revisionNumber;
+              const pinnedTemplate = review.templateVersion ?? detail.templateVersion;
               return (
                 <article key={review.id}>
                   <details open={index === 0}>
@@ -504,10 +506,10 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                         <p className="text-xs text-muted-foreground">
                           Vòng {review.roundNumber}
                           {revNumber ? ` · Phiên bản v${revNumber}` : ""}
-                          {review.weightedScore != null ? ` · Điểm ${review.weightedScore.toFixed(2)} / 5.0` : ""}
+                          {review.weightedScore != null ? ` · Điểm ${review.weightedScore.toFixed(2)}` : ""}
                         </p>
                         <p className="text-sm font-semibold text-foreground">
-                          {t(internalAssessmentLabel(review.overallAssessment, review.status)) || review.status}
+                          {t(internalAssessmentLabel(review.overallAssessment, review.status, review.recommendation, review.mentorAction)) || review.status}
                         </p>
                       </div>
                       {review.submittedAt && (
@@ -544,16 +546,17 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                         </div>
                       )}
 
-                      {detail.templateVersion.criteria.some((c) => review.responses.some((r) => r.criterionKey === c.key)) && (
-                        <div className="divide-y divide-border/70 rounded-lg border border-border/75">
-                          {detail.templateVersion.criteria.map((criterion) => {
+                      {pinnedTemplate?.criteria.some((c) => review.responses.some((r) => r.criterionKey === c.key)) && (
+                        <details className="divide-y divide-border/70 rounded-lg border border-border/75">
+                          <summary className="cursor-pointer px-3.5 py-2.5 text-sm font-medium">{t("reviewWorkspace.subTab.criteria")}</summary>
+                          {pinnedTemplate.criteria.map((criterion) => {
                             const response = review.responses.find((item) => item.criterionKey === criterion.key);
                             if (!response) return null;
-                            const isSys = isLumiGapSystemRubric(detail.templateVersion.guidelines);
+                            const isSys = isLumiGapSystemRubric(pinnedTemplate.guidelines, pinnedTemplate.templateSource);
                             const loc = localizeSystemCriterion(criterion, language, isSys, {
                               artifactType: detail.artifact.type,
-                              versionNumber: detail.templateVersion.versionNumber,
-                              guidelines: detail.templateVersion.guidelines,
+                              versionNumber: pinnedTemplate.versionNumber,
+                              guidelines: pinnedTemplate.guidelines,
                             });
                             return (
                               <div key={criterion.key} className="p-3.5 space-y-1.5">
@@ -567,7 +570,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                                     )}
                                     {response.score !== undefined && response.score !== null && (
                                       <Badge variant="secondary" className="h-5 px-2 text-[11px] font-semibold">
-                                        {response.score} / 5
+                                        {response.score}{criterion.levels.length > 0 ? " / " + Math.max(...criterion.levels.map(level => level.score)) : ""}
                                       </Badge>
                                     )}
                                   </div>
@@ -582,11 +585,14 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                               </div>
                             );
                           })}
-                        </div>
+                        </details>
                       )}
 
                       {review.integrityChecks && Object.keys(review.integrityChecks).length > 0 && (
-                        <ReviewIntegrityChecklist variant="readonly" disabled value={review.integrityChecks} onChange={() => { }} />
+                        <details className="rounded-lg border px-3.5 py-2.5">
+                          <summary className="cursor-pointer text-sm font-medium">{t("reviewWorkspace.subTab.integrity")}</summary>
+                          <div className="mt-3"><ReviewIntegrityChecklist variant="readonly" disabled value={review.integrityChecks} onChange={() => { }} /></div>
+                        </details>
                       )}
 
                       {review.requiredRevisions.length > 0 && (
@@ -612,6 +618,11 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                                     </span>
                                     <div className="min-w-0 flex-1 space-y-1">
                                       <p className="text-sm text-foreground leading-5">{item.description}</p>
+                                      {detail.origin === "MENTOR_GUIDANCE" && (
+                                        <p className="text-xs text-muted-foreground">
+                                          {t(feedbackRequiresAction(item) ? "reviewWorkspace.feedbackFirst.requiresAction" : "reviewWorkspace.feedbackFirst.feedbackOnlyItem")}
+                                        </p>
+                                      )}
                                       {item.locator && <span className="block text-xs text-muted-foreground">Vị trí: {item.locator}</span>}
                                       {item.quotation && <q className="block text-xs italic text-muted-foreground">{item.quotation}</q>}
                                       {item.responses
@@ -619,7 +630,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                                         .map((response) => (
                                           <p key={response.submissionRevisionId} className="pt-1 text-xs text-muted-foreground">
                                             <span className="font-medium text-foreground">Phản hồi của nhóm: </span>
-                                            {response.responseText}
+                                            <RevisionResponseText text={response.responseText} />
                                           </p>
                                         ))}
                                     </div>
@@ -707,7 +718,7 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
             {openItems.map((item, idx) => {
               const sev = severityDisplay(item.priority);
               const SevIcon = sev.Icon;
-              const isOptional = item.priority === "SUGGESTION";
+              const isOptional = !feedbackRequiresAction(item);
               const fieldId = `request-revision-response-${item.id}`;
               return (
                 <div key={item.id} className="rounded-lg border border-border bg-background p-3.5 text-xs space-y-2">
@@ -761,8 +772,8 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                     className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal"
                     placeholder={
                       isOptional
-                        ? "Ghi chú ngắn cách nhóm đã xử lý hoặc lý do chưa áp dụng (không bắt buộc)..."
-                        : "Mô tả thay đổi và vị trí trong bản thảo mới..."
+                        ? "Ghi chú cách nhóm đã xử lý hoặc lý do chưa áp dụng. Có thể kèm liên kết minh chứng."
+                        : "Mô tả thay đổi, vị trí trong bản thảo mới và liên kết minh chứng nếu có."
                     }
                   />
                 </div>

@@ -39,6 +39,7 @@ export interface ReviewAssignmentSummary {
 export interface ReviewCenterItem {
   respondedAt?: string;
   origin?: string;
+  formalReviewRequired?: boolean;
   directMentorDelivery?: boolean;
   mentorRelationshipActive?: boolean;
   id: string;
@@ -90,6 +91,7 @@ export interface PreviousReviewRevisionItem {
   quotation?: string;
   description: string;
   status: string;
+  requiresAction?: boolean | null;
   createdAt?: string;
   responses: Array<{
     submissionRevisionId: string;
@@ -135,15 +137,19 @@ export interface ReviewWorkspace {
   delivery?: { sentAt: string; authors: string[] };
   comparisonVersions?: import("@trend/shared-types").ResearchVersion[];
   assignment: ReviewAssignmentSummary;
-  request?: { id: string; origin?: string; status: ReviewRequestStatus; message?: string; dueAt?: string };
+  request?: { id: string; origin?: string; status: ReviewRequestStatus; message?: string; dueAt?: string; formalReviewRequired?: boolean; templateVersionId?: string | null };
   review?: {
     recommendation?: string | null;
     integrityChecks?: AcademicReviewInput["integrityChecks"];
+    feedbackIntegrityChecks?: AcademicReviewInput["feedbackIntegrityChecks"];
+    feedbackOnly?: boolean | null;
+    mentorAction?: AcademicReviewInput["mentorAction"] | null;
+    updatedAt?: string;
     id: string; status: "DRAFT" | "SUBMITTED"; roundNumber: number; keyStrengths?: string; keyConcerns?: string;
     overallComment?: string; overallAssessment?: AcademicReviewInput["overallAssessment"]; weightedScore?: number;
   };
   responses: Array<{ criterionKey: string; comment: string; evidence?: string; assessment?: string; performanceLevelId?: string; score?: number; notApplicable: boolean }>;
-  requiredRevisions: Array<{ id: string; priority: "MAJOR" | "MINOR" | "SUGGESTION"; description: string; locator?: string; criterionKey?: string; quotation?: string; status: string; responses?: Array<{ submissionRevisionId: string; responseText: string; status: string }> }>;
+  requiredRevisions: Array<{ id: string; priority: "MAJOR" | "MINOR" | "SUGGESTION"; description: string; requiresAction?: boolean | null; locator?: string; criterionKey?: string; integrityCheckKey?: string; quotation?: string; status: string; responses?: Array<{ submissionRevisionId: string; responseText: string; status: string }> }>;
   templateVersion?: ReviewTemplateVersionDetail;
   templateSelection?: ReviewTemplateSelectionState;
   criteria: ReviewTemplateVersionDetail["criteria"];
@@ -158,7 +164,7 @@ export interface ReviewWorkspace {
 
 export interface ReviewRequestDetail extends ReviewCenterItem {
   canRespond?: boolean;
-  templateVersion: ReviewTemplateVersionDetail;
+  templateVersion?: ReviewTemplateVersionDetail;
   templateSelection?: ReviewTemplateSelectionState;
   artifactContent?: string;
   reviews: Array<{
@@ -169,7 +175,8 @@ export interface ReviewRequestDetail extends ReviewCenterItem {
     recommendation?: string | null;
     integrityChecks?: AcademicReviewInput["integrityChecks"];
     overallAssessment?: string; submittedAt?: string; responses: ReviewWorkspace["responses"];
-    requiredRevisions: Array<{ id: string; priority: "MAJOR" | "MINOR" | "SUGGESTION"; description: string; locator?: string; criterionKey?: string; quotation?: string; status: string; responses?: Array<{ submissionRevisionId: string; responseText: string; status: string }> }>;
+    mentorAction?: AcademicReviewInput["mentorAction"] | null;
+    requiredRevisions: Array<{ id: string; priority: "MAJOR" | "MINOR" | "SUGGESTION"; description: string; requiresAction?: boolean | null; locator?: string; criterionKey?: string; quotation?: string; status: string; responses?: Array<{ submissionRevisionId: string; responseText: string; status: string }> }>;
   }>;
 }
 

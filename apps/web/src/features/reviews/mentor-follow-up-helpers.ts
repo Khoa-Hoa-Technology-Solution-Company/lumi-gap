@@ -1,4 +1,5 @@
 import {
+  feedbackRequiresAction,
   scientificIntegrityChecks,
   type AcademicReviewInput,
   type ReviewTemplateVersionDetail,
@@ -57,6 +58,7 @@ export interface LifecycleTimelineEvent {
   versionNumber?: number;
   assessment?: string | null;
   recommendation?: string | null;
+  mentorAction?: SubmittedRoundReview["mentorAction"];
   status?: string;
 }
 
@@ -104,6 +106,7 @@ export function collectTrackedRevisionItems(
   let order = 0;
 
   for (const review of chronological) {
+    if (isAdvisoryReview(review)) continue;
     const revNum =
       review.artifactRevision?.revisionNumber ??
       versions?.find(v => v._id === review.revisionId || v.id === review.revisionId)?.revisionNumber;
@@ -128,6 +131,12 @@ export function collectTrackedRevisionItems(
       b.roundNumber - a.roundNumber ||
       a.displayOrder - b.displayOrder,
   );
+}
+
+export function isAdvisoryReview(review: SubmittedRoundReview): boolean {
+  return review.mentorAction === "CONTINUE" || review.mentorAction === "SELF_REVISE" ||
+    review.recommendation === "COMMENT_ONLY" || review.recommendation === "SELF_REVISION" ||
+    review.overallAssessment === "COMPLETE";
 }
 
 /**
@@ -180,7 +189,7 @@ export function computeRevisionProgress(
   let reviewedCurrentCount = 0;
 
   for (const item of items) {
-    if (item.priority === "SUGGESTION") {
+    if (!feedbackRequiresAction(item)) {
       suggestionTotal += 1;
       continue;
     }
@@ -339,6 +348,7 @@ export function buildVerifiedTimeline(
       versionNumber: revNum,
       assessment: review.overallAssessment,
       recommendation: review.recommendation,
+      mentorAction: review.mentorAction,
       status: review.status,
     });
   }

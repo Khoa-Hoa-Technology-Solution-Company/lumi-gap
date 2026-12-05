@@ -15,7 +15,7 @@ import { createOpaqueToken, hashOpaqueToken } from "../auth/token.service.js";
 import { hydrateReviewTemplateSummary, hydrateReviewTemplateVersion } from "./review-template.service.js";
 import { ACTIVE_REVIEW_REQUEST_STATUSES } from "./review.constants.js";
 import { assertMentorReviewAccess, acceptedMentorReviewPolicy, isMentorReviewAssignment, visibleMentorReviewAssignments } from "./mentor-review-access.js";
-import { reviewDocumentView } from "../submissions/mentor-review-artifact.js";
+import { mentorReviewScopeView, reviewDocumentView } from "../submissions/mentor-review-artifact.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import {
   canCancelReviewRequest,
@@ -24,7 +24,7 @@ import {
   decodeFeedbackItem,
   eligiblePeerReviewer,
   isArtifactTypeCompatible,
-  isSuggestionRevisionItem,
+  revisionItemRequiresAction,
   planDraftResponseMigration,
   reviewDeadline,
 } from "./academic-review.rules.js";
@@ -221,6 +221,7 @@ async function summary(row: Awaited<ReturnType<typeof requestRecord>>, viewerId?
   ]);
   return {
     id: publicDatabaseId(row), origin: row.origin, status: row.status, message: row.message ?? undefined, dueAt: row.dueAt ?? undefined,
+    formalReviewRequired: row.formalReviewRequired,
     directMentorDelivery: row.origin === "MENTOR_GUIDANCE" && Boolean(assignment.mentorAccessId),
     createdAt: row.createdAt, updatedAt: row.updatedAt, respondedAt: row.respondedAt ?? undefined, completedAt: row.completedAt ?? undefined,
     requester: { ...requester, id: publicDatabaseId(requester) }, reviewer: { ...reviewer, id: publicDatabaseId(reviewer) },
@@ -429,6 +430,8 @@ export const reviewRequestService = {
       const mentorPolicy = mentorGuidance ? await acceptedMentorReviewPolicy(tx, submission.projectId, reviewer.id) : null;
       const revision = await tx.submissionRevision.findFirst({ where: { id: input.revisionId ?? liveSubmission.currentRevisionId ?? "", submissionId: submission.id } });
       if (!revision) throw AppError.badRequest("Select a saved manuscript revision before requesting review");
+      const formalReviewRequired = mentorGuidance && input.purpose !== "MENTOR_GUIDANCE";
+      if (formalReviewRequired && mentorReviewScopeView(revision.reviewScope).mode === "EXCERPT") throw AppError.badRequest("Formal assessment requires the full manuscript");
       const template = await tx.reviewTemplate.findUniqueOrThrow({ where: { id: version.templateId } });
       if (template.artifactType && template.artifactType !== "MANUSCRIPT" && submission.submissionType && template.artifactType !== submission.submissionType) throw AppError.badRequest("Choose a template appropriate to this artifact type");
       const request = await tx.reviewRequest.create({ data: {
@@ -438,6 +441,7 @@ export const reviewRequestService = {
         status: mentorGuidance ? "ACCEPTED" : "REQUESTED",
         expiresAt: mentorGuidance ? null : new Date(Date.now() + env.ACADEMIC_RELATIONSHIP_REQUEST_EXPIRY_DAYS * 86400000),
         origin: mentorGuidance ? "MENTOR_GUIDANCE" : "DIRECT_INVITATION",
+        formalReviewRequired,
       } });
       const assignmentData = {
         submissionId: submission.id, reviewRequestId: request.id, artifactRevisionId: request.artifactRevisionId, reviewerId: reviewer.id, assignedById: actor.id,
@@ -507,7 +511,7 @@ export const reviewRequestService = {
     const canWork = ["accepted", "completed"].includes(assignment.status) && isVerifiedAssignedLecturer && !["cancelled", "declined"].includes(assignment.status);
     const [base, revision, templateVersion, reviews] = await Promise.all([
       summary(request, canWork ? actor.id : undefined), prisma.submissionRevision.findUniqueOrThrow({ where: { id: request.artifactRevisionId } }),
-      hydrateReviewTemplateVersion(request.templateVersionId),
+      request.templateVersionId ? hydrateReviewTemplateVersion(request.templateVersionId) : undefined,
       prisma.humanReview.findMany({ where: { assignmentId: assignment.id, ...(canWork ? {} : { status: "SUBMITTED" }) }, orderBy: { roundNumber: "asc" } }),
     ]);
     if (revision.submissionId !== request.submissionId || assignment.submissionId !== request.submissionId || assignment.artifactRevisionId !== request.artifactRevisionId) throw AppError.conflict("Review assignment does not match the target artifact");
@@ -521,8 +525,10 @@ export const reviewRequestService = {
     const activeDraft = reviewDetails.find(r => r.status === "DRAFT" && r.revisionId === request.artifactRevisionId);
     const draftResponseCount = activeDraft?.responses.length ?? 0;
     const submittedRoundCount = reviewDetails.filter(r => r.status === "SUBMITTED").length;
-    const mandatoryProjectTemplate = templateVersion?.templateSource === "PROJECT";
+    const mandatoryProjectTemplate = request.origin !== "MENTOR_GUIDANCE" && templateVersion?.templateSource === "PROJECT";
     const canChangeTemplate = Boolean(
+      !request.formalReviewRequired &&
+      (request.origin !== "MENTOR_GUIDANCE" || mentorReviewScopeView(revision.reviewScope).mode !== "EXCERPT" || Boolean(templateVersion)) &&
       isVerifiedAssignedLecturer &&
       ["assigned", "accepted"].includes(assignment.status) &&
       ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status) &&
@@ -532,7 +538,7 @@ export const reviewRequestService = {
     return {
       ...base,
       canRespond,
-      templateVersion,
+      templateVersion: request.status === "COMPLETED" && reviewDetails.at(-1)?.feedbackOnly ? undefined : templateVersion,
       templateSelection: {
         canChangeTemplate,
         mandatoryProjectTemplate,
@@ -801,24 +807,24 @@ export const reviewRequestService = {
       }
       if (!revised || revised.revisionNumber <= previous.revisionNumber) throw AppError.badRequest("Select a newer artifact revision");
       if (revised.checksumSha256 && revised.checksumSha256 === previous.checksumSha256) throw AppError.badRequest("The revised manuscript must differ from the reviewed version");
-      const submittedReviews = await tx.humanReview.findMany({ where: { assignmentId: assignment.id, status: "SUBMITTED" }, select: { id: true } });
+      const submittedReviews = await tx.humanReview.findMany({ where: { assignmentId: assignment.id, status: "SUBMITTED" }, orderBy: { roundNumber: "desc" }, select: { id: true, feedbackOnly: true } });
       if (!submittedReviews.length) throw AppError.conflict("No submitted review exists");
       const items = await tx.reviewRevisionItem.findMany({ where: { reviewId: { in: submittedReviews.map((review) => review.id) }, status: { in: ["OPEN", "REOPENED"] } } });
       const responseMap = new Map(input.responses.map((item) => [item.revisionItemId, item.responseText.trim()]));
       if (responseMap.size !== input.responses.length || input.responses.some((response) => !items.some((item) => item.id === response.revisionItemId || publicDatabaseId(item) === response.revisionItemId))) {
         throw AppError.badRequest("Revision responses must refer to this request's open revision items");
       }
-      const missing = items.filter((item) => !isSuggestionRevisionItem(item) && !responseMap.get(publicDatabaseId(item)) && !responseMap.get(item.id));
+      const missing = items.filter((item) => revisionItemRequiresAction(item) && !responseMap.get(publicDatabaseId(item)) && !responseMap.get(item.id));
       if (missing.length) throw AppError.badRequest("Respond to every required revision before resubmitting", { missingRevisionItemIds: missing.map(publicDatabaseId) });
       for (const item of items) {
         const text = responseMap.get(publicDatabaseId(item)) ?? responseMap.get(item.id);
-        if (!text && isSuggestionRevisionItem(item)) continue;
+        if (!text && !revisionItemRequiresAction(item)) continue;
         const existingResponse = await tx.reviewRevisionResponse.findUnique({where:{revisionItemId_submissionRevisionId:{revisionItemId:item.id,submissionRevisionId:revised.id}}});
         if (existingResponse && existingResponse.status !== "DRAFT") throw AppError.conflict("A submitted response is immutable");
         await tx.reviewRevisionResponse.upsert({where:{revisionItemId_submissionRevisionId:{revisionItemId:item.id,submissionRevisionId:revised.id}}, create:{revisionItemId:item.id,submissionRevisionId:revised.id,responseText:text!,status:"ADDRESSED"},update:{responseText:text!,status:"ADDRESSED"}});
         await tx.reviewRevisionItem.update({ where: { id: item.id }, data: { status: "ADDRESSED" } });
       }
-      await tx.reviewRequest.update({ where: { id: request.id }, data: { status: "RESUBMITTED", artifactRevisionId: revised.id } });
+      await tx.reviewRequest.update({ where: { id: request.id }, data: { status: "RESUBMITTED", artifactRevisionId: revised.id, ...(current.origin === "MENTOR_GUIDANCE" && !current.formalReviewRequired && submittedReviews[0]?.feedbackOnly ? { templateVersionId: null } : {}) } });
       await tx.reviewerAssignment.update({ where: { id: assignment.id }, data: { status: "accepted", completedAt: null, artifactRevisionId: revised.id } });
       await tx.submission.updateMany({ where: { id: submission.id, currentRevisionNumber: { lt: revised.revisionNumber } }, data: { currentRevisionId: revised.id, currentRevisionNumber: revised.revisionNumber } });
       await refreshSubmissionReviewStatus(tx, submission.id);
@@ -885,24 +891,31 @@ export const reviewRequestService = {
     if (request.origin === "MENTOR_GUIDANCE") {
       await assertMentorReviewAccess(prisma, request.projectId, user.id, request.submissionId, assignment.id);
     }
-    const [project, submission, currentVersion, reviews] = await Promise.all([
+    const [project, submission, currentVersion, reviews, revision] = await Promise.all([
       prisma.project.findUnique({ where: { id: request.projectId }, select: { id: true, ownerId: true, status: true, deletedAt: true } }),
       prisma.submission.findUniqueOrThrow({ where: { id: request.submissionId }, select: { id: true, submissionType: true } }),
-      prisma.reviewTemplateVersion.findUnique({ where: { id: request.templateVersionId }, select: { id: true, templateId: true } }),
-      prisma.humanReview.findMany({ where: { assignmentId: assignment.id }, select: { id: true, status: true, revisionId: true } }),
+      request.templateVersionId ? prisma.reviewTemplateVersion.findUnique({ where: { id: request.templateVersionId }, select: { id: true, templateId: true } }) : null,
+      prisma.humanReview.findMany({ where: { assignmentId: assignment.id }, select: { id: true, status: true, revisionId: true, updatedAt: true, feedbackOnly: true } }),
+      prisma.submissionRevision.findUniqueOrThrow({ where: { id: request.artifactRevisionId }, select: { reviewScope: true } }),
     ]);
     if (!project || project.deletedAt) throw AppError.notFound("Project not found");
 
     const currentTemplate = currentVersion
       ? await prisma.reviewTemplate.findUnique({ where: { id: currentVersion.templateId }, select: { source: true } })
       : null;
-    const mandatoryProjectTemplate = currentTemplate?.source === "PROJECT";
+    const isMentor = request.origin === "MENTOR_GUIDANCE";
+    const excerpt = isMentor && mentorReviewScopeView(revision.reviewScope).mode === "EXCERPT";
+    const mandatoryProjectTemplate = !isMentor && currentTemplate?.source === "PROJECT";
     const activeDraft = reviews.find(r => r.status === "DRAFT" && r.revisionId === request.artifactRevisionId);
-    const draftResponseCount = activeDraft
-      ? await prisma.reviewResponse.count({ where: { reviewId: activeDraft.id } })
-      : 0;
+    const [responseCount, draftItems] = activeDraft ? await Promise.all([
+      prisma.reviewResponse.count({ where: { reviewId: activeDraft.id } }),
+      isMentor ? prisma.reviewRevisionItem.findMany({ where: { reviewId: activeDraft.id }, select: { criterionKey: true, priority: true } }) : [],
+    ]) : [0, []] as const;
+    const draftResponseCount = responseCount + draftItems.filter(item => decodeFeedbackItem(item).criterionKey).length;
     const submittedRoundCount = reviews.filter(r => r.status === "SUBMITTED").length;
     const canChangeTemplate = Boolean(
+      !request.formalReviewRequired &&
+      (!excerpt || Boolean(currentVersion)) &&
       ["assigned", "accepted"].includes(assignment.status) &&
       ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status) &&
       !["ARCHIVED", "COMPLETED"].includes(project.status) &&
@@ -942,7 +955,11 @@ export const reviewRequestService = {
 
     return {
       requestId: publicDatabaseId(request),
-      currentTemplateVersionId: request.templateVersionId,
+      currentTemplateVersionId: activeDraft?.feedbackOnly ? null : request.templateVersionId,
+      assignedTemplateVersionId: request.templateVersionId,
+      canUseNoTemplate: isMentor && canChangeTemplate,
+      artifactRevisionId: request.artifactRevisionId,
+      draftUpdatedAt: activeDraft?.updatedAt.toISOString() ?? null,
       suggestedTemplateVersionId,
       artifactType: submission.submissionType ?? undefined,
       canChangeTemplate,
@@ -950,7 +967,7 @@ export const reviewRequestService = {
       hasDraftResponses: draftResponseCount > 0,
       draftResponseCount,
       submittedRoundCount,
-      templates: hydrated.filter(item => item.activeVersion?.status === "PUBLISHED"),
+      templates: excerpt ? [] : hydrated.filter(item => item.activeVersion?.status === "PUBLISHED"),
     };
   },
 
@@ -967,23 +984,6 @@ export const reviewRequestService = {
     const prisma = getPrisma();
     if (request.origin === "MENTOR_GUIDANCE") {
       await assertMentorReviewAccess(prisma, request.projectId, user.id, request.submissionId, assignment.id);
-    }
-
-    const targetVersion = await prisma.reviewTemplateVersion.findFirst({
-      where: { ...whereId(input.templateVersionId), status: "PUBLISHED" },
-    });
-    if (!targetVersion) {
-      throw AppError.badRequest("Select a published review template version");
-    }
-    const targetTemplate = await prisma.reviewTemplate.findUnique({ where: { id: targetVersion.templateId } });
-    if (!targetTemplate || !targetTemplate.active || targetTemplate.status !== "PUBLISHED") {
-      throw AppError.forbidden("This review template is archived or unpublished and cannot be selected");
-    }
-    if (targetTemplate.source === "PERSONAL" && targetTemplate.ownerId !== user.id) {
-      throw AppError.forbidden("You do not have access to another lecturer's private template");
-    }
-    if (targetTemplate.source === "PROJECT" && targetTemplate.projectId !== request.projectId) {
-      throw AppError.forbidden("Project templates can only be used within their own project");
     }
 
     const reason = input.reason?.trim() || undefined;
@@ -1010,118 +1010,109 @@ export const reviewRequestService = {
         await assertMentorReviewAccess(tx, liveRequest.projectId, user.id, liveRequest.submissionId, liveAssignment.id);
       }
 
-      // Mandatory project template guard: project owner's chosen project template cannot be replaced by reviewer
-      const currentVersion = await tx.reviewTemplateVersion.findUnique({
-        where: { id: liveRequest.templateVersionId },
-        select: { id: true, templateId: true },
-      });
-      const currentTemplate = currentVersion
-        ? await tx.reviewTemplate.findUnique({ where: { id: currentVersion.templateId }, select: { id: true, source: true } })
-        : null;
+      const isMentor = liveRequest.origin === "MENTOR_GUIDANCE";
+      if (liveAssignment.reviewerId !== user.id || liveAssignment.artifactRevisionId !== liveRequest.artifactRevisionId ||
+        (input.expectedRevisionId && input.expectedRevisionId !== liveRequest.artifactRevisionId) ||
+        liveRequest.artifactRevisionId !== request.artifactRevisionId ||
+        liveRequest.templateVersionId !== (input.expectedTemplateVersionId === undefined ? request.templateVersionId : input.expectedTemplateVersionId)) {
+        throw AppError.conflict("The assigned revision or template changed; refresh the workspace");
+      }
+      if (!input.templateVersionId && (!isMentor || liveRequest.formalReviewRequired)) throw AppError.forbidden("This review requires its assigned template");
+      if (liveRequest.formalReviewRequired) {
+        if (liveRequest.templateVersionId === input.templateVersionId) return { changed: false };
+        throw AppError.forbidden("Use the template pinned to this academic assessment");
+      }
+
+      const currentVersion = liveRequest.templateVersionId ? await tx.reviewTemplateVersion.findUnique({ where: { id: liveRequest.templateVersionId } }) : null;
+      const currentTemplate = currentVersion && !isMentor
+        ? await tx.reviewTemplate.findUnique({ where: { id: currentVersion.templateId }, select: { source: true } }) : null;
       if (currentTemplate?.source === "PROJECT" && liveProject.ownerId !== user.id) {
         throw AppError.forbidden("This project requires its configured project template, which cannot be replaced");
       }
 
-      if (!isArtifactTypeCompatible(targetTemplate.artifactType ?? targetTemplate.submissionType, liveSubmission.submissionType)) {
-        throw AppError.badRequest("Choose a template compatible with this manuscript document type");
-      }
-
-      // No-op when selecting the already active template version
-      if (liveRequest.templateVersionId === targetVersion.id) {
-        return { changed: false, previousTemplateVersionId: liveRequest.templateVersionId, resetResponseCount: 0, submittedRoundCount: 0 };
+      const targetVersion = input.templateVersionId
+        ? await tx.reviewTemplateVersion.findFirst({ where: { ...whereId(input.templateVersionId), status: "PUBLISHED" } })
+        : null;
+      if (input.templateVersionId && !targetVersion) throw AppError.badRequest("Select a published review template version");
+      const targetTemplate = targetVersion ? await tx.reviewTemplate.findUnique({ where: { id: targetVersion.templateId } }) : null;
+      if (targetVersion && (!targetTemplate?.active || targetTemplate.status !== "PUBLISHED")) throw AppError.forbidden("This review template is archived or unpublished");
+      if (targetTemplate?.source === "PERSONAL" && targetTemplate.ownerId !== user.id) throw AppError.forbidden("You do not have access to another lecturer's private template");
+      if (targetTemplate?.source === "PROJECT" && targetTemplate.projectId !== liveRequest.projectId) throw AppError.forbidden("Project templates can only be used within their own project");
+      if (targetTemplate && !isArtifactTypeCompatible(targetTemplate.artifactType ?? targetTemplate.submissionType, liveSubmission.submissionType)) throw AppError.badRequest("Choose a template compatible with this manuscript document type");
+      if (targetTemplate && isMentor) {
+        const revision = await tx.submissionRevision.findUniqueOrThrow({ where: { id: liveRequest.artifactRevisionId } });
+        if (mentorReviewScopeView(revision.reviewScope).mode === "EXCERPT") throw AppError.badRequest("Assess the full manuscript before applying a template");
       }
 
       const reviews = await tx.humanReview.findMany({
         where: { assignmentId: liveAssignment.id },
         orderBy: { roundNumber: "asc" },
       });
+      const activeDraft = reviews.find(r => r.status === "DRAFT" && r.revisionId === liveRequest.artifactRevisionId);
+      if (input.expectedDraftUpdatedAt !== undefined && input.expectedDraftUpdatedAt !== (activeDraft?.updatedAt.toISOString() ?? null)) {
+        throw AppError.conflict("This review draft changed in another session; reload before switching templates");
+      }
+      const targetVersionId = targetVersion?.id ?? null;
+      const switchedVersion = liveRequest.templateVersionId !== targetVersionId;
+      if (!switchedVersion && !(targetVersion && isMentor && activeDraft?.feedbackOnly)) return { changed: false };
+
       const submittedRoundCount = reviews.filter(r => r.status === "SUBMITTED").length;
       if (submittedRoundCount > 0 && (!reason || reason.length < 5)) {
         throw AppError.badRequest("Provide a brief academic reason (at least 5 characters) when changing templates for a subsequent review round");
       }
 
-      const activeDraft = reviews.find(r => r.status === "DRAFT" && r.revisionId === liveRequest.artifactRevisionId);
-      const targetCriteria = await tx.reviewCriterion.findMany({
-        where: { versionId: targetVersion.id },
-        orderBy: { order: "asc" },
-      });
-      const targetLevels = targetVersion.reviewMode === "RUBRIC_ASSESSMENT"
-        ? await tx.reviewCriterionLevel.findMany({
-            where: { criterionId: { in: targetCriteria.map(c => c.id) } },
-            select: { id: true, criterionId: true, score: true },
-          })
-        : [];
-      const levelsByCrit = new Map<string, Array<{ id: string; score: number }>>();
-      for (const lv of targetLevels) {
-        levelsByCrit.set(lv.criterionId, [...(levelsByCrit.get(lv.criterionId) ?? []), { id: lv.id, score: lv.score }]);
-      }
-      const targetCriteriaMeta = targetCriteria.map(c => ({
-        key: c.key,
-        allowNotApplicable: c.allowNotApplicable,
-        levels: levelsByCrit.get(c.id) ?? [],
-      }));
-      const targetKeySet = new Set(targetCriteria.map(c => c.key));
-
       let resetResponseCount = 0;
       if (activeDraft) {
-        const draftResponses = await tx.reviewResponse.findMany({ where: { reviewId: activeDraft.id } });
-        if (draftResponses.length > 0) {
-          const plan = planDraftResponseMigration(
-            draftResponses,
-            targetCriteriaMeta,
-            targetVersion.reviewMode as AcademicReviewMode,
-          );
-          if (!input.confirmDraftReset) {
-            throw AppError.conflict(
-              "This review already has saved draft criterion responses. Confirm replacement to migrate compatible notes and reset incompatible fields.",
-              {
-                code: "DRAFT_CONFIRMATION_REQUIRED",
-                affectedResponseCount: draftResponses.length,
-                incompatibleResponseCount: plan.incompatibleCount,
-              },
-            );
-          }
-          if (plan.deleteIds.length > 0) {
-            await tx.reviewResponse.deleteMany({ where: { id: { in: plan.deleteIds } } });
-          }
-          for (const patch of plan.updates) {
-            await tx.reviewResponse.update({
-              where: { id: patch.id },
-              data: {
-                performanceLevelId: patch.performanceLevelId,
-                score: patch.score,
-                assessment: patch.assessment,
-                notApplicable: patch.notApplicable,
-              },
-            });
-          }
+        const [draftResponses, draftRevisions, targetCriteria] = await Promise.all([
+          tx.reviewResponse.findMany({ where: { reviewId: activeDraft.id } }),
+          tx.reviewRevisionItem.findMany({ where: { reviewId: activeDraft.id } }),
+          targetVersion ? tx.reviewCriterion.findMany({ where: { versionId: targetVersion.id } }) : [],
+        ]);
+        const linkedRevisions = draftRevisions.filter(item => Boolean(decodeFeedbackItem(item).criterionKey));
+        if ((draftResponses.length > 0 || (isMentor && linkedRevisions.length > 0)) && !input.confirmDraftReset) {
+          throw AppError.conflict("Confirm the reset of draft criterion responses and links before changing the template", {
+            code: "DRAFT_CONFIRMATION_REQUIRED", affectedResponseCount: draftResponses.length + linkedRevisions.length,
+          });
+        }
+        if (isMentor) {
+          const canRetainNotes = currentVersion?.templateId && currentVersion.templateId === targetVersion?.templateId;
+          const targetKeys = new Set(targetCriteria.map(item => item.key));
+          const deleted = draftResponses.filter(item => !canRetainNotes || !targetKeys.has(item.criterionKey));
+          await tx.reviewResponse.deleteMany({ where: { id: { in: deleted.map(item => item.id) } } });
+          await tx.reviewResponse.updateMany({ where: { reviewId: activeDraft.id }, data: { performanceLevelId: null, score: null, assessment: null, notApplicable: false } });
+          resetResponseCount = draftResponses.length;
+        } else if (targetVersion && draftResponses.length) {
+          const targetLevels = targetVersion.reviewMode === "RUBRIC_ASSESSMENT"
+            ? await tx.reviewCriterionLevel.findMany({ where: { criterionId: { in: targetCriteria.map(item => item.id) } } }) : [];
+          const plan = planDraftResponseMigration(draftResponses, targetCriteria.map(item => ({
+            key: item.key, allowNotApplicable: item.allowNotApplicable, levels: targetLevels.filter(level => level.criterionId === item.id),
+          })), targetVersion.reviewMode as AcademicReviewMode);
+          await tx.reviewResponse.deleteMany({ where: { id: { in: plan.deleteIds } } });
+          for (const { id, ...fields } of plan.updates) await tx.reviewResponse.update({ where: { id }, data: fields });
           resetResponseCount = plan.deleteIds.length + plan.updates.length;
         }
-        // Preserve all draft revision requests; only unlink criterionKey if it no longer exists in the new template
-        const draftRevisions = await tx.reviewRevisionItem.findMany({ where: { reviewId: activeDraft.id } });
-        for (const revItem of draftRevisions) {
-          const decoded = decodeFeedbackItem(revItem);
-          if (decoded.criterionKey && !targetKeySet.has(decoded.criterionKey)) {
-            await tx.reviewRevisionItem.update({
-              where: { id: revItem.id },
-              data: { criterionKey: decoded.priority === "SUGGESTION" ? "__suggestion__" : null },
-            });
+        const targetKeys = new Set(targetCriteria.map(item => item.key));
+        for (const item of linkedRevisions) {
+          const decoded = decodeFeedbackItem(item);
+          if ((isMentor && switchedVersion) || !targetKeys.has(decoded.criterionKey!)) {
+            await tx.reviewRevisionItem.update({ where: { id: item.id }, data: { criterionKey: decoded.priority === "SUGGESTION" ? "__suggestion__" : null } });
           }
         }
         await tx.humanReview.update({
           where: { id: activeDraft.id },
           data: {
-            templateId: targetTemplate.id,
-            templateVersionId: targetVersion.id,
+            templateId: targetTemplate?.id ?? null,
+            templateVersionId: targetVersionId,
             weightedScore: null,
+            ...(isMentor ? {
+              feedbackOnly: !targetVersion,
+              overallAssessment: activeDraft.overallAssessment === "STRONG" ? null : activeDraft.overallAssessment,
+            } : {}),
           },
         });
       }
 
-      await tx.reviewRequest.update({
-        where: { id: liveRequest.id },
-        data: { templateVersionId: targetVersion.id },
-      });
+      await tx.reviewRequest.update({ where: { id: liveRequest.id }, data: { templateVersionId: targetVersionId } });
 
       if (submittedRoundCount > 0) {
         for (const recipientId of await reviewTeamRecipients(liveRequest.projectId, liveRequest.submissionId, tx)) {
@@ -1129,7 +1120,9 @@ export const reviewRequestService = {
             await createReviewNotification(
               {
                 userId: recipientId,
-                ...notificationText("reviews.template_changed", { title: liveSubmission.title, template: targetTemplate.name }),
+                ...(targetTemplate
+                  ? notificationText("reviews.template_changed", { title: liveSubmission.title, template: targetTemplate.name })
+                  : notificationText("reviews.template_removed", { title: liveSubmission.title })),
                 type: "REVIEW_TEMPLATE_CHANGED",
                 targetKind: "review_request",
                 targetId: liveRequest.id,
@@ -1142,13 +1135,14 @@ export const reviewRequestService = {
 
       return {
         changed: true,
+        targetVersion, targetTemplate,
         previousTemplateVersionId: liveRequest.templateVersionId,
         resetResponseCount,
         submittedRoundCount,
       };
     });
 
-    if (result.changed) {
+    if (result.changed && "submittedRoundCount" in result) {
       await Promise.all([
         auditService.log("REVIEW_TEMPLATE_CHANGED", {
           userId: user.id,
@@ -1156,9 +1150,9 @@ export const reviewRequestService = {
           targetRecordId: request.id,
           details: {
             previousTemplateVersionId: result.previousTemplateVersionId,
-            newTemplateVersionId: targetVersion.id,
-            newTemplateId: targetTemplate.id,
-            newReviewMode: targetVersion.reviewMode,
+            newTemplateVersionId: result.targetVersion?.id ?? null,
+            newTemplateId: result.targetTemplate?.id ?? null,
+            newReviewMode: result.targetVersion?.reviewMode ?? null,
             submittedRoundCount: result.submittedRoundCount,
             resetResponseCount: result.resetResponseCount,
             ...(reason ? { reason } : {}),

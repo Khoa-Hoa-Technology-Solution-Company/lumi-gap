@@ -1,8 +1,9 @@
-import type {
-  ResearchVersion,
-  SubmissionHistory,
-  SubmissionHistoryReviewRequest,
-  SubmittedVersionReview,
+import {
+  feedbackRequiresAction,
+  type ResearchVersion,
+  type SubmissionHistory,
+  type SubmissionHistoryReviewRequest,
+  type SubmittedVersionReview,
 } from "@trend/shared-types";
 
 export type NormalizedReviewState =
@@ -74,7 +75,10 @@ export function formatSubmissionTypeLabel(type?: string | null): string {
   return SUBMISSION_TYPE_LABELS[type] ?? type.replaceAll("_", " ");
 }
 
-export function formatReviewVerdictLabel(assessment?: string | null): string {
+export function formatReviewVerdictLabel(assessment?: string | null, mentorAction?: string | null, recommendation?: string | null): string {
+  if (mentorAction) return "reviewWorkspace.feedbackFirst.action." + mentorAction;
+  if (recommendation === "SELF_REVISION") return "reviewWorkspace.feedbackFirst.action.SELF_REVISE";
+  if (assessment === "COMPLETE") return "mentorWorkspace.outcome.complete";
   if (!assessment) return "Đã gửi góp ý";
   const norm = assessment.toUpperCase();
   if (norm === "REVISION_REQUESTED" || norm === "MAJOR_REVISION" || norm === "MINOR_REVISION" || norm === "NEEDS_REVISION") {
@@ -126,7 +130,7 @@ export function normalizeReviewStatus(params: {
       );
       return {
         state: "COMPLETED",
-        label: internalApproval ? "Chấp thuận nội bộ" : "Đã hoàn tất góp ý",
+        label: internalApproval ? "Chấp thuận nội bộ" : assessment === "COMPLETE" ? "mentorWorkspace.outcome.complete" : "Đã hoàn tất góp ý",
         tone: "emerald",
         isActiveOpen: false,
         needsRevision: false,
@@ -384,7 +388,7 @@ function buildSummarySentence(versionNumber: number, thread?: VersionMentorThrea
       return multiPrefix + t("Đã gửi bản v{{version}} cho {{mentor}}. Giảng viên đang đánh giá bản thảo.", values);
     case "REVISION_REQUESTED": {
       const openMandatory = (thread.latestReview?.requiredRevisions ?? []).filter(
-        (item) => item.priority !== "SUGGESTION" && ["OPEN", "REOPENED"].includes(item.status),
+        (item) => feedbackRequiresAction(item) && ["OPEN", "REOPENED"].includes(item.status),
       ).length;
       if (openMandatory > 0) {
         return multiPrefix + t("{{mentor}} đã gửi phản hồi cho bản v{{version}}. Có {{count}} yêu cầu chỉnh sửa cần nhóm xử lý.", { ...values, count: openMandatory });

@@ -1,22 +1,47 @@
-import type { OverallAcademicAssessment } from "@trend/shared-types";
+import type { MentorReviewOutcome as Outcome, ReviewRevisionSeverity } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 
-export function MentorReviewOutcome({ commentOnly, assessment, disabled, onChange }: {
-  commentOnly: boolean; assessment?: OverallAcademicAssessment; disabled: boolean;
-  onChange: (commentOnly: boolean, assessment?: OverallAcademicAssessment) => void;
+const outcomes: Outcome[] = ["SEND_FEEDBACK", "REQUEST_RESUBMISSION", "INTERNAL_APPROVAL"];
+
+export function MentorReviewOutcome({ value, disabled, canApprove, onChange, revisionSeverity = "MINOR_REVISION", onRevisionSeverityChange }: {
+  value?: Outcome;
+  disabled: boolean;
+  canApprove: boolean;
+  onChange: (outcome: Outcome) => void;
+  revisionSeverity?: ReviewRevisionSeverity;
+  onRevisionSeverityChange?: (severity: ReviewRevisionSeverity) => void;
 }) {
   const { t } = useI18n();
-  const selected = commentOnly ? "COMMENT" : assessment === "STRONG" ? "APPROVE" : assessment ? "CHANGES" : "";
-  const options = [
-    { value: "COMMENT", label: "comment", hint: "commentHint" },
-    { value: "CHANGES", label: "changes", hint: "changesHint" },
-    { value: "APPROVE", label: "approve", hint: "approveHint" },
-  ] as const;
-  return <fieldset className="mt-5" disabled={disabled}><legend className="text-sm font-medium">{t("mentorWorkspace.outcome")}</legend>
-    <div className="mt-3 grid gap-2 sm:grid-cols-3">{options.map(option => <label key={option.value} className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm ${selected === option.value ? "border-primary bg-primary/5" : "border-border"}`}>
-      <input className="mt-1 accent-primary" type="radio" name="mentor-feedback-outcome" value={option.value} checked={selected === option.value} onChange={() => onChange(option.value === "COMMENT", option.value === "APPROVE" ? "STRONG" : option.value === "CHANGES" ? "MINOR_REVISION" : undefined)} />
-      <span><strong className="block font-medium">{t(`mentorWorkspace.outcome.${option.label}`)}</strong><span className="mt-1 block text-xs leading-5 text-muted-foreground">{t(`mentorWorkspace.outcome.${option.hint}`)}</span></span>
-    </label>)}</div>
-    {selected === "CHANGES" && <label className="mt-3 block text-sm">{t("mentorWorkspace.revisionLevel")}<select className="ml-3 h-9 rounded-md border bg-background px-3" value={assessment} onChange={e => onChange(false, e.target.value as OverallAcademicAssessment)}><option value="MINOR_REVISION">{t("Minor revision")}</option><option value="MAJOR_REVISION">{t("Major revision")}</option><option value="NOT_READY">{t("Not ready")}</option></select></label>}
-  </fieldset>;
+  return (
+    <fieldset id="review-decision-section" className="space-y-3 border-t pt-4" disabled={disabled}>
+      <legend className="text-sm font-semibold">{t("reviewWorkspace.finalDecision")}</legend>
+      <div className="grid gap-2">
+        {outcomes.filter(outcome => canApprove || outcome !== "INTERNAL_APPROVAL").map(outcome => (
+          <div key={outcome}>
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input type="radio" name="mentor-review-outcome" value={outcome} checked={value === outcome}
+                className="mt-0.5 accent-primary" onChange={() => onChange(outcome)} />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{t("reviewWorkspace.outcome." + outcome)}</span>
+                {value === outcome && <span className="block text-xs leading-5 text-muted-foreground">{t("reviewWorkspace.outcome." + outcome + "_HINT")}</span>}
+              </span>
+            </label>
+            {outcome === "REQUEST_RESUBMISSION" && value === outcome && onRevisionSeverityChange && (
+              <details className="ml-5 mt-2 space-y-2 text-sm">
+                <summary className="cursor-pointer text-muted-foreground">{t("reviewWorkspace.resubmitOptions")}</summary>
+                <label className="flex flex-wrap items-center gap-2">
+                  {t("reviewWorkspace.revisionSeverity")}
+                  <select className="h-9 rounded-md border bg-background px-2" value={revisionSeverity}
+                    onChange={event => onRevisionSeverityChange(event.target.value as ReviewRevisionSeverity)}>
+                    <option value="MINOR_REVISION">{t("reviewWorkspace.revisionSeverity.minor")}</option>
+                    <option value="MAJOR_REVISION">{t("reviewWorkspace.revisionSeverity.major")}</option>
+                  </select>
+                </label>
+              </details>
+            )}
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
 }

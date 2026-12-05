@@ -12,6 +12,24 @@ import {
  */
 
 const SYSTEM_TITLE_VI: Record<string, string> = {
+  "Research Problem": "Vấn đề nghiên cứu",
+  "Novelty / Contribution": "Tính mới và đóng góp",
+  "Research Questions": "Câu hỏi nghiên cứu",
+  "Methodological Rigor": "Mức độ chặt chẽ của phương pháp",
+  "Results": "Kết quả",
+  "Threats to Validity": "Nguy cơ ảnh hưởng tính hợp lệ",
+  "Discussion": "Thảo luận",
+  "Reproducibility": "Khả năng tái lập",
+  "Citation Quality": "Chất lượng trích dẫn",
+  "Presentation / Clarity": "Trình bày và độ rõ ràng",
+  "Research Gap": "Khoảng trống nghiên cứu",
+  "Contribution": "Đóng góp",
+  "Novelty": "Tính mới",
+  "Methodology": "Phương pháp nghiên cứu",
+  "Validity": "Tính hợp lệ",
+  "Evidence": "Minh chứng",
+  "Citation": "Trích dẫn",
+  "Presentation": "Trình bày",
   "Research Problem & Research Questions": "Vấn đề & Câu hỏi nghiên cứu",
   "Originality & Scientific Contributions": "Tính mới & Đóng góp khoa học",
   "Synthesis Contribution": "Đóng góp tổng hợp & Phân tích học thuật",
@@ -280,8 +298,8 @@ export interface SystemRubricContext {
   guidelines?: readonly string[];
 }
 
-export function isLumiGapSystemRubric(guidelines?: readonly string[]): boolean {
-  return Boolean(guidelines && SCIENTIFIC_REVIEW_POLICIES.some(policy => guidelines.includes(policy)));
+export function isLumiGapSystemRubric(guidelines?: readonly string[], templateSource?: string | null): boolean {
+  return Boolean((!templateSource || templateSource === "SYSTEM") && guidelines && SCIENTIFIC_REVIEW_POLICIES.some(policy => guidelines.includes(policy)));
 }
 
 export function isSystemRubricV2(context?: SystemRubricContext): boolean {

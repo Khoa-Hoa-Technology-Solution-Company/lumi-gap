@@ -23,6 +23,7 @@ export const mentorManuscriptContextSchema = z.object({
 }).strict();
 export const mentorManuscriptSendSchema = z.object({
   projectId: databaseIdSchema, mentorId: databaseIdSchema, clientKey: z.string().uuid(),
+  formalReviewRequired: z.union([z.boolean(), z.enum(["true", "false"]).transform(value => value === "true")]).optional(),
   source: z.enum(["SNAPSHOT", "PDF"]), manuscriptSnapshotId: z.string().uuid().optional(), compilationId: z.string().uuid().optional(),
   submissionId: databaseIdSchema.optional(), expectedRevisionNumber: z.coerce.number().int().min(1).optional(),
   title: z.string().trim().min(2).max(300).optional(), message: z.string().trim().max(5000).optional(),
@@ -30,6 +31,7 @@ export const mentorManuscriptSendSchema = z.object({
   responses: z.array(z.object({ revisionItemId: z.string().uuid(), responseText: z.string().trim().min(1).max(10000) }).strict()).max(100).optional(),
 }).strict().superRefine((input, context) => {
   const sectionExcerpt = input.reviewScope?.mode === "EXCERPT" && Boolean(input.reviewScope.sections?.length);
+  if (input.formalReviewRequired && input.reviewScope?.mode === "EXCERPT") context.addIssue({ code: "custom", message: "Formal assessment requires the full manuscript." });
   if (input.source === "SNAPSHOT" && (!input.manuscriptSnapshotId || (!input.compilationId && !sectionExcerpt))) context.addIssue({ code: "custom", message: "Select the compiled PDF of a saved manuscript snapshot." });
   if (sectionExcerpt && !input.previewProof) context.addIssue({ code: "custom", message: "Preview the selected sections before sending." });
   if (input.source === "PDF" && (input.manuscriptSnapshotId || input.compilationId)) context.addIssue({ code: "custom", message: "An uploaded PDF cannot claim a LaTeX snapshot." });

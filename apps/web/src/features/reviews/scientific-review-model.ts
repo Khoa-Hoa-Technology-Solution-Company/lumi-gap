@@ -61,7 +61,12 @@ export const internalAssessmentLabel = (
   assessment?: string | null,
   reviewStatus?: string,
   recommendation?: string | null,
+  mentorAction?: string | null,
 ) => {
+  if (mentorAction === "CONTINUE") return "reviewWorkspace.feedbackFirst.action.CONTINUE";
+  if (mentorAction === "SELF_REVISE") return "reviewWorkspace.feedbackFirst.action.SELF_REVISE";
+  if (mentorAction === "RESUBMIT") return "reviewWorkspace.feedbackFirst.action.RESUBMIT";
+  if (assessment === "COMPLETE") return "mentorWorkspace.outcome.complete";
   if (!assessment && recommendation === "SELF_REVISION") return "Needs self-revision";
   if (!assessment && (reviewStatus === "SUBMITTED" || recommendation === "COMMENT_ONLY")) return "Comment only";
   if (assessment === "STRONG" || assessment === "READY_TO_ADVANCE") return "Ready to advance internally";

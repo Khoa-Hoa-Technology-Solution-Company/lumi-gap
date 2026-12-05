@@ -116,7 +116,8 @@ export type OverallAcademicAssessment =
   | "STRONG"
   | "MINOR_REVISION"
   | "MAJOR_REVISION"
-  | "NOT_READY";
+  | "NOT_READY"
+  | "COMPLETE";
 
 export type ReviewRevisionStatus = "OPEN" | "ADDRESSED" | "ACCEPTED" | "REOPENED";
 
@@ -189,7 +190,10 @@ export interface ReviewTemplateVersionDetail {
 }
 
 export interface ChangeReviewTemplateInput {
-  templateVersionId: string;
+  templateVersionId: string | null;
+  expectedTemplateVersionId?: string | null;
+  expectedRevisionId?: string;
+  expectedDraftUpdatedAt?: string | null;
   confirmDraftReset?: boolean;
   reason?: string;
 }
@@ -204,7 +208,11 @@ export interface ReviewTemplateSelectionState {
 
 export interface EligibleReviewTemplatesPayload extends ReviewTemplateSelectionState {
   requestId: string;
-  currentTemplateVersionId: string;
+  currentTemplateVersionId: string | null;
+  assignedTemplateVersionId?: string | null;
+  canUseNoTemplate?: boolean;
+  artifactRevisionId?: string;
+  draftUpdatedAt?: string | null;
   suggestedTemplateVersionId?: string;
   artifactType?: string;
   templates: ReviewTemplateSummary[];
@@ -242,11 +250,17 @@ export interface RequiredRevisionInput {
   priority: FeedbackItemPriority;
   description: string;
   criterionKey?: string;
+  integrityCheckKey?: string;
+  requiresAction?: boolean;
   locator?: string;
   quotation?: string;
 }
 
 export type MentorFeedbackAction = "CONTINUE" | "SELF_REVISE" | "RESUBMIT";
+export type MentorReviewOutcome = "SEND_FEEDBACK" | "REQUEST_RESUBMISSION" | "INTERNAL_APPROVAL";
+export type ReviewRevisionSeverity = "MINOR_REVISION" | "MAJOR_REVISION";
+
+export type IntegrityReviewStatus = "CHECKED" | "CONCERN" | "NOT_APPLICABLE" | "INSUFFICIENT_EVIDENCE";
 
 export interface AcademicReviewInput {
   /** Submit mentor comments without a readiness assessment or requested changes. */
@@ -255,9 +269,15 @@ export interface AcademicReviewInput {
   feedbackOnly?: boolean;
   /** Mentor next-step recommendation when using feedback-first mode. */
   mentorAction?: MentorFeedbackAction;
+  mentorOutcome?: MentorReviewOutcome;
+  revisionSeverity?: ReviewRevisionSeverity;
   clientKey?: string;
-  integrityChecks?: Record<string, { status: "CHECKED" | "CONCERN" | "NOT_APPLICABLE"; note?: string }>;
+  integrityChecks?: Record<string, { status: IntegrityReviewStatus; note?: string }>;
+  feedbackIntegrityChecks?: Record<string, { status: "CONCERN"; note?: string }>;
+  /** null means the reviewer started from a workspace with no saved draft. */
+  expectedDraftUpdatedAt?: string | null;
   expectedRevisionId?: string;
+  expectedTemplateVersionId?: string | null;
   expectedRoundNumber?: number;
   keyStrengths?: string;
   keyConcerns?: string;
@@ -265,6 +285,39 @@ export interface AcademicReviewInput {
   overallAssessment?: OverallAcademicAssessment;
   responses: ReviewCriterionResponseInput[];
   requiredRevisions?: RequiredRevisionInput[];
+}
+
+export function isFeedbackItemComplete(item: Pick<RequiredRevisionInput, "description">): boolean {
+  return item.description.trim().length >= 3;
+}
+
+export function feedbackRequiresAction(item: { priority?: string | null; requiresAction?: boolean | null }): boolean {
+  return item.requiresAction ?? item.priority !== "SUGGESTION";
+}
+
+export function hasLinkedReviewFeedback(items: RequiredRevisionInput[] | undefined, criterionKey: string): boolean {
+  return Boolean(items?.some(item => item.criterionKey === criterionKey && isFeedbackItemComplete(item)));
+}
+
+export function hasIntegrityExplanation(input: Pick<AcademicReviewInput, "integrityChecks" | "requiredRevisions">, key: string): boolean {
+  return (input.integrityChecks?.[key]?.note?.trim().length ?? 0) >= 10
+    || Boolean(input.requiredRevisions?.some(item => item.integrityCheckKey === key && item.description.trim().length >= 10));
+}
+
+export function mentorFeedbackIssue(
+  input: Pick<AcademicReviewInput, "overallComment" | "requiredRevisions" | "feedbackIntegrityChecks">,
+  action: MentorFeedbackAction,
+  previous: { unresolved: number; awaitingVerification: number; verified: number },
+) {
+  const items = input.requiredRevisions ?? [];
+  const hasRequiredItem = items.some(item => feedbackRequiresAction(item) && isFeedbackItemComplete(item));
+  if (previous.awaitingVerification) return "verifyPrevious";
+  if (action !== "RESUBMIT" && previous.unresolved) return "unresolvedPrevious";
+  if (action === "RESUBMIT" && !hasRequiredItem && !previous.unresolved) return "resubmitNeedsItem";
+  if (action === "SELF_REVISE" && !hasRequiredItem) return "selfReviseNeedsItem";
+  const hasClarification = Object.keys(input.feedbackIntegrityChecks ?? {}).some(key => hasIntegrityExplanation({ integrityChecks: input.feedbackIntegrityChecks, requiredRevisions: items }, key));
+  if (!input.overallComment?.trim() && !items.some(isFeedbackItemComplete) && !hasClarification && !previous.unresolved && !previous.verified) return "missingComment";
+  return null;
 }
 
 export interface ReviewCriterionDefinition {

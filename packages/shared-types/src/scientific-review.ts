@@ -34,6 +34,7 @@ export interface IntegrityEvidencePreview {
 
 export type ReviewIntegrityEvidenceMap = Partial<Record<ScientificIntegrityCheckKey, IntegrityEvidencePreview>>;
 
-export function requiresScientificIntegrity(guidelines: readonly string[] = [], origin?: string) {
-  return origin === "MENTOR_GUIDANCE" || SCIENTIFIC_REVIEW_POLICIES.some(policy => guidelines.includes(policy));
+export function requiresScientificIntegrity(guidelines: readonly string[] = [], origin?: string, assessment?: { formalReviewRequired?: boolean; internalApproval?: boolean }) {
+  return (assessment ? Boolean(assessment.formalReviewRequired || assessment.internalApproval) : origin === "MENTOR_GUIDANCE")
+    || SCIENTIFIC_REVIEW_POLICIES.some(policy => guidelines.includes(policy));
 }
