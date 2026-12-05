@@ -120,7 +120,8 @@ function maskIp(ip?: string | null): string | undefined {
 
 async function withUserManagementLock<T>(work: (tx: ReturnType<typeof getPrisma>) => Promise<T>): Promise<T> {
   return getPrisma().$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(73194025)`;
+    // $executeRaw, not $queryRaw: pg_advisory_xact_lock returns void, a column type Prisma cannot read back.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(73194025)`;
     return work(tx as ReturnType<typeof getPrisma>);
   });
 }
