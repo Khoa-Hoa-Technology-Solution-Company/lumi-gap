@@ -89,12 +89,15 @@ beforeEach(() => {
   window.localStorage.clear();
   useAgentMascotStore.setState({ animated: true });
   apiMocks.conversations.mockResolvedValue(sampleConversations);
-  apiMocks.conversation.mockImplementation(async (id) => ({
-    ...(sampleConversations.find((c) => c.id === id) ?? sampleConversations[0]),
-    messages: [
-      { id: `m-${id}`, conversationId: id, role: "assistant", content: `Loaded ${id}`, metadata: null, actions: [], createdAt: new Date().toISOString() },
-    ],
-  }));
+  apiMocks.conversation.mockImplementation(async (id) => {
+    const base = sampleConversations.find((c) => c.id === id) ?? sampleConversations[0]!;
+    return {
+      ...base,
+      messages: [
+        { id: `m-${id}`, conversationId: id, role: "assistant", content: `Loaded ${id}`, metadata: null, actions: [], createdAt: new Date().toISOString() },
+      ],
+    };
+  });
   apiMocks.deleteConversation.mockResolvedValue(undefined);
   apiMocks.clearConversations.mockResolvedValue(undefined);
   apiMocks.settings.mockResolvedValue(sampleSettings);
