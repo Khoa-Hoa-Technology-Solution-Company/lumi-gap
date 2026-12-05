@@ -488,22 +488,45 @@ function queueAdapter(name: PipelineQueueName, label: string, queue: Queue): Que
   };
 }
 
+/** Every BullMQ queue the pipeline inspects, in display order. */
+const PIPELINE_QUEUES: ReadonlyArray<{ name: PipelineQueueName; label: string; queue: Queue }> = [
+  { name: "api-sync", label: "API Sync", queue: apiSyncQueue },
+  { name: "openalex-ingest", label: "OpenAlex Campaign Ingest", queue: openAlexIngestQueue },
+  { name: "corpus-validation", label: "Corpus Validation", queue: corpusValidationQueue },
+  { name: "embedding", label: "Embeddings", queue: embeddingQueue },
+  { name: "paper-analysis", label: "Paper Analysis", queue: paperAnalysisQueue },
+  { name: "report", label: "Reports", queue: reportQueue },
+  { name: "gaps", label: "Research Gaps", queue: gapsQueue },
+  { name: "notifications", label: "Notifications", queue: notificationQueue },
+  { name: "ai-jobs", label: "AI Runs", queue: aiJobsQueue },
+  { name: "community-summary", label: "Community Summaries", queue: communitySummaryQueue },
+  { name: "community-posts", label: "Scheduled Community Posts", queue: communityPostsQueue },
+  { name: "tagging", label: "Paper Tagging", queue: taggingQueue },
+  { name: "topic-backfill", label: "Topic Backfill", queue: topicBackfillQueue },
+];
+
+export const PIPELINE_QUEUE_NAMES: readonly PipelineQueueName[] = PIPELINE_QUEUES.map((entry) => entry.name);
+
+/**
+ * Failed jobs of one queue (or every queue), newest first, for operations tooling. Only job metadata is returned,
+ * never job data, which can hold user input.
+ */
+export async function listPipelineFailedJobs(input: { queue?: PipelineQueueName; limit: number }): Promise<PipelineFailedJob[]> {
+  const limit = Math.min(50, Math.max(1, Math.round(input.limit)));
+  const queues = PIPELINE_QUEUES.filter((entry) => !input.queue || entry.name === input.queue);
+  const perQueue = await Promise.all(queues.map(async (entry) => (await entry.queue.getFailed(0, limit - 1)).map((job) => {
+    const maxAttempts = getMaxAttempts(job);
+    return {
+      queue: entry.name, jobId: String(job.id ?? ""), name: job.name, failedReason: sanitizeReason(job.failedReason),
+      attemptsMade: job.attemptsMade, maxAttempts, isExhausted: job.attemptsMade >= maxAttempts,
+      timestamp: job.finishedOn ? new Date(job.finishedOn).toISOString() : job.timestamp ? new Date(job.timestamp).toISOString() : undefined,
+    } satisfies PipelineFailedJob;
+  })));
+  return perQueue.flat().sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? "")).slice(0, limit);
+}
+
 export const pipelineService = createPipelineStatusService({
-  queueAdapters: [
-    queueAdapter("api-sync", "API Sync", apiSyncQueue),
-    queueAdapter("openalex-ingest", "OpenAlex Campaign Ingest", openAlexIngestQueue),
-    queueAdapter("corpus-validation", "Corpus Validation", corpusValidationQueue),
-    queueAdapter("embedding", "Embeddings", embeddingQueue),
-    queueAdapter("paper-analysis", "Paper Analysis", paperAnalysisQueue),
-    queueAdapter("report", "Reports", reportQueue),
-    queueAdapter("gaps", "Research Gaps", gapsQueue),
-    queueAdapter("notifications", "Notifications", notificationQueue),
-    queueAdapter("ai-jobs", "AI Runs", aiJobsQueue),
-    queueAdapter("community-summary", "Community Summaries", communitySummaryQueue),
-    queueAdapter("community-posts", "Scheduled Community Posts", communityPostsQueue),
-    queueAdapter("tagging", "Paper Tagging", taggingQueue),
-    queueAdapter("topic-backfill", "Topic Backfill", topicBackfillQueue),
-  ],
+  queueAdapters: PIPELINE_QUEUES.map((entry) => queueAdapter(entry.name, entry.label, entry.queue)),
   corpusRepository: {
     countTotalPapers: () => getPrisma().paper.count(),
     countActivePapers: () => getPrisma().paper.count({ where: { dataStatus: "active" } }),

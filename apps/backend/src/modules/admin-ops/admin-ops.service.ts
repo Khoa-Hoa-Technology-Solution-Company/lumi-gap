@@ -1,8 +1,11 @@
-import type { AdminOpsAlert, AdminOpsAlerts, AdminOpsSeverity, AdminOpsWindow, AdminStats } from "@trend/shared-types";
+import type { AccountStatus, AdminOpsAlert, AdminOpsAlerts, AdminOpsSeverity, AdminOpsWindow, AdminStats, SystemRole } from "@trend/shared-types";
+import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { logger } from "../../infrastructure/logger.js";
 import { adminService } from "../admin/admin.service.js";
 import { redactSensitive } from "../agent/agent.memory.js";
+import { STALE_SYNC_RUN_MS } from "../api-sync/stale-runs.js";
+import { listPipelineFailedJobs, PIPELINE_QUEUE_NAMES, pipelineService, type PipelineQueueName, type PipelineStatus } from "../pipeline/pipeline.service.js";
 
 export type OpsLang = "en" | "vi";
 const DAY_MS = 24 * 60 * 60_000;
@@ -11,6 +14,48 @@ const SNAPSHOT_TTL_MS = 30_000;
 
 type Signals = AdminOpsAlerts["signals"];
 let cached: { at: number; stats: AdminStats; signals: Signals } | null = null;
+
+/** Worker, queue and failed-job tools often run together in one agent turn; they share one pipeline read. */
+const PIPELINE_TTL_MS = 15_000;
+let cachedPipeline: { at: number; status: PipelineStatus } | null = null;
+/** Same thresholds as the pipeline status: queued work is stuck after 30 min, running work after 5 min. */
+const STUCK_QUEUED_MS = 30 * 60_000;
+const STUCK_RUNNING_MS = 5 * 60_000;
+/** AI runs can legitimately take longer than one report section, so they are listed after 30 minutes. */
+const STUCK_AI_RUN_MS = 30 * 60_000;
+const ACCOUNT_STATUSES: readonly AccountStatus[] = ["ACTIVE", "SUSPENDED", "DISABLED"];
+const SYSTEM_ROLES: readonly SystemRole[] = ["USER", "ADMIN"];
+
+const clip = (value: number | undefined, min: number, max: number, fallback: number) =>
+  Math.min(max, Math.max(min, Math.round(value !== undefined && Number.isFinite(value) ? value : fallback)));
+const cleanError = (message: string | null | undefined) => (message ? redactSensitive(message).slice(0, 300) : null);
+const trimmed = (value: string | undefined, max: number) => value?.trim().slice(0, max) || undefined;
+
+async function pipelineSnapshot(): Promise<PipelineStatus> {
+  if (cachedPipeline && Date.now() - cachedPipeline.at < PIPELINE_TTL_MS) return cachedPipeline.status;
+  const status = await pipelineService.getStatus();
+  cachedPipeline = { at: Date.now(), status };
+  return status;
+}
+
+/** Case-insensitive substring filter; "worker:embedding" and "embedding" both match the embedding worker. */
+function matches(filter: string | undefined, ...values: string[]): boolean {
+  const needle = filter?.trim().toLowerCase().replace(/^worker:/, "");
+  return !needle || values.some((value) => value.toLowerCase().includes(needle));
+}
+
+/** Audit details are already redacted; keep them short so a page of entries fits in one tool result. */
+function compactDetails(details: unknown): unknown {
+  if (details == null) return null;
+  const json = JSON.stringify(details);
+  return json.length <= 400 ? details : `${json.slice(0, 400)}…`;
+}
+
+/** Test hook: forget cached snapshots. */
+export function resetAdminOpsCache(): void {
+  cached = null;
+  cachedPipeline = null;
+}
 
 async function windowCount(count: (from: Date, to: Date) => Promise<number>, now: Date): Promise<AdminOpsWindow> {
   const [last24h, previous24h] = await Promise.all([
@@ -170,5 +215,165 @@ export const adminOpsService = {
       logger.warn({ err: error }, "admin ops activity trend failed");
       return { error: "Activity trend is unavailable" };
     }
+  },
+
+  /** Every expected worker with its heartbeat and the counts of the queue it consumes. `worker` filters by worker or queue name. */
+  async workerStatus(worker?: string) {
+    const status = await pipelineSnapshot();
+    const queues = new Map(status.queues.map((queue) => [queue.name, queue]));
+    const generatedAt = Date.parse(status.generatedAt);
+    const workers = status.workers.heartbeats.filter((row) => matches(worker, row.workerName, row.queueName)).map((row) => {
+      const queue = queues.get(row.queueName);
+      return {
+        worker: row.workerName, queue: row.queueName, status: row.status,
+        lastHeartbeatSecondsAgo: row.ageSeconds, lastSeenAt: row.lastSeenAt, startedAt: row.startedAt,
+        uptimeMinutes: row.startedAt && row.status !== "missing" ? Math.max(0, Math.round((generatedAt - Date.parse(row.startedAt)) / 60_000)) : null,
+        host: row.hostname ?? null, pid: row.pid ?? null,
+        queueJobs: queue ? { waiting: queue.waiting, active: queue.active, delayed: queue.delayed, failed: queue.failed, paused: queue.paused, oldestWaitingSeconds: queue.oldestPendingJobAgeSeconds } : null,
+      };
+    });
+    const consumed = new Set(status.workers.heartbeats.map((row) => row.queueName));
+    return {
+      generatedAt: status.generatedAt,
+      redis: status.redis,
+      summary: { expected: status.workers.expected, alive: status.workers.alive, stale: status.workers.stale, missing: status.workers.missing },
+      statusMeaning: "alive = heartbeat within 2 minutes; stale = last heartbeat older than that (process hung, crashed or lost Redis); missing = no heartbeat at all (process not started or stopped cleanly).",
+      workers,
+      queuesWithoutExpectedWorker: status.queues.filter((queue) => !consumed.has(queue.name)).map((queue) => queue.name),
+      ...(worker && workers.length === 0 ? { error: `No worker matches "${worker}". Workers: ${status.workers.heartbeats.map((row) => row.workerName).join(", ")}` } : {}),
+    };
+  },
+
+  /** BullMQ queue counts, backlog flags and the pipeline's own recommendations. `queue` filters by queue name or label. */
+  async queueStatus(queue?: string) {
+    const status = await pipelineSnapshot();
+    const queues = status.queues.filter((row) => matches(queue, row.name, row.label));
+    return {
+      generatedAt: status.generatedAt,
+      redis: status.redis,
+      queues: queues.map((row) => ({
+        queue: row.name, label: row.label, waiting: row.waiting, active: row.active, delayed: row.delayed, failed: row.failed,
+        completedRetained: row.completed, paused: row.paused, oldestWaitingSeconds: row.oldestPendingJobAgeSeconds,
+        backlogged: row.isBacklogged, hasFailures: row.hasFailures,
+      })),
+      recommendations: status.recommendations,
+      ...(queue && queues.length === 0 ? { error: `No queue matches "${queue}". Queues: ${status.queues.map((row) => row.name).join(", ")}` } : {}),
+    };
+  },
+
+  /** Failed BullMQ jobs (metadata and redacted reason only), newest first. */
+  async failedJobs(input: { queue?: string; limit?: number } = {}) {
+    const queue = input.queue?.trim();
+    if (queue && !PIPELINE_QUEUE_NAMES.includes(queue as PipelineQueueName)) return { error: `Unknown queue "${queue}". Queues: ${PIPELINE_QUEUE_NAMES.join(", ")}` };
+    const jobs = await listPipelineFailedJobs({ queue: queue as PipelineQueueName | undefined, limit: clip(input.limit, 1, 30, 15) });
+    return {
+      jobs: jobs.map((job) => ({ ...job, failedReason: cleanError(job.failedReason) })),
+      note: "isExhausted=true means BullMQ will not retry the job on its own. Failed jobs are kept for 7 days.",
+    };
+  },
+
+  /** Reports, gap analyses, AI runs and sync runs that have been queued or running far longer than expected. */
+  async stuckWork() {
+    const prisma = getPrisma();
+    const now = Date.now();
+    const queuedBefore = new Date(now - STUCK_QUEUED_MS);
+    const runningBefore = new Date(now - STUCK_RUNNING_MS);
+    const take = 10;
+    const select = { id: true, legacyMongoId: true, status: true, createdAt: true, updatedAt: true } as const;
+    const [reports, gaps, aiRuns, syncRuns] = await Promise.all([
+      prisma.report.findMany({ where: { OR: [{ status: "queued", updatedAt: { lt: queuedBefore } }, { status: "generating", updatedAt: { lt: runningBefore } }] }, orderBy: { updatedAt: "asc" }, take, select }),
+      prisma.gapAnalysis.findMany({ where: { OR: [{ status: "queued", updatedAt: { lt: queuedBefore } }, { status: "analyzing", updatedAt: { lt: runningBefore } }] }, orderBy: { updatedAt: "asc" }, take, select }),
+      prisma.aiRun.findMany({ where: { status: { in: ["queued", "running"] }, updatedAt: { lt: new Date(now - STUCK_AI_RUN_MS) } }, orderBy: { updatedAt: "asc" }, take, select: { ...select, jobType: true } }),
+      prisma.apiSyncRun.findMany({ where: { runStatus: "running", startedAt: { lt: new Date(now - STALE_SYNC_RUN_MS) } }, orderBy: { startedAt: "asc" }, take, select: { id: true, legacyMongoId: true, searchText: true, startedAt: true } }),
+    ]);
+    const minutesSince = (date: Date) => Math.round((now - date.getTime()) / 60_000);
+    const item = (row: { id: string; legacyMongoId: string | null; status: string; createdAt: Date; updatedAt: Date }) =>
+      ({ id: publicDatabaseId(row), status: row.status, createdAt: row.createdAt.toISOString(), minutesSinceLastUpdate: minutesSince(row.updatedAt) });
+    return {
+      thresholdsMinutes: { queued: STUCK_QUEUED_MS / 60_000, running: STUCK_RUNNING_MS / 60_000, aiRun: STUCK_AI_RUN_MS / 60_000, syncRunning: STALE_SYNC_RUN_MS / 60_000 },
+      reports: reports.map(item),
+      gapAnalyses: gaps.map(item),
+      aiRuns: aiRuns.map((row) => ({ ...item(row), jobType: row.jobType })),
+      syncRuns: syncRuns.map((row) => ({ id: publicDatabaseId(row), searchText: row.searchText?.slice(0, 120) ?? null, startedAt: row.startedAt.toISOString(), minutesRunning: minutesSince(row.startedAt) })),
+      note: `Each list shows at most ${take} items, oldest first. Stuck work usually means the worker of that queue is stale or missing.`,
+    };
+  },
+
+  /** AI runs, reports and gap analyses with status, model, duration, cost and redacted errors (no user ids). */
+  async aiOperations(input: { kind?: "all" | "ai_run" | "report" | "gap_analysis"; status?: string; search?: string; limit?: number } = {}) {
+    const result = await adminService.listAiOperations({
+      kind: input.kind ?? "all", status: trimmed(input.status, 32), search: trimmed(input.search, 120), page: 1, pageSize: clip(input.limit, 1, 25, 10),
+    });
+    return {
+      summary: result.summary,
+      total: result.meta.total,
+      items: result.items.map((op) => ({
+        kind: op.kind, id: op.id, type: op.operationType, status: op.status, model: op.modelVersion, attempts: op.attempts, maxAttempts: op.maxAttempts,
+        durationMs: op.durationMs, costUsd: op.costUsd, creditCost: op.creditCost, errorCode: op.errorCode, error: cleanError(op.errorMessage), createdAt: op.createdAt,
+      })),
+    };
+  },
+
+  /** Audit log entries of the last `days` days, newest first, with the acting user's name and email. */
+  async auditLogs(input: { search?: string; actionName?: string; targetTable?: string; days?: number; limit?: number } = {}) {
+    const days = clip(input.days, 1, 90, 7);
+    const result = await adminService.listAuditLogs({
+      search: trimmed(input.search, 120), actionName: trimmed(input.actionName, 120), targetTableName: trimmed(input.targetTable, 80),
+      from: new Date(Date.now() - days * DAY_MS).toISOString(), page: 1, pageSize: clip(input.limit, 1, 30, 15),
+    });
+    return {
+      days,
+      total: result.meta.total,
+      entries: result.data.map((entry) => ({
+        action: entry.actionName, table: entry.targetTableName, recordId: entry.targetRecordId, at: entry.createdAt,
+        actor: entry.user ? { name: entry.user.fullName, email: entry.user.email } : null,
+        details: compactDetails(entry.details),
+      })),
+      targetTables: result.meta.facets?.targetTables ?? [],
+    };
+  },
+
+  /** Trust & safety and review backlogs: open content reports, appeals, verifications and paper requests, oldest first. */
+  async moderationQueue() {
+    const prisma = getPrisma();
+    const openStatuses = ["open", "claimed", "under_review", "escalated"];
+    const [byStatus, byReason, oldestReports, oldestAppeals, pendingAppeals, pendingPaperRequests, attention] = await Promise.all([
+      prisma.contentReport.groupBy({ by: ["status"], where: { status: { in: openStatuses } }, _count: { _all: true } }),
+      prisma.contentReport.groupBy({ by: ["reason"], where: { status: { in: openStatuses } }, _count: { _all: true } }),
+      prisma.contentReport.findMany({ where: { status: { in: openStatuses } }, orderBy: { createdAt: "asc" }, take: 10, select: { id: true, legacyMongoId: true, reason: true, targetType: true, status: true, createdAt: true, escalatedAt: true } }),
+      prisma.moderationAppeal.findMany({ where: { status: "SUBMITTED" }, orderBy: { submittedAt: "asc" }, take: 10, select: { id: true, submittedAt: true } }),
+      prisma.moderationAppeal.count({ where: { status: "SUBMITTED" } }),
+      prisma.paper.count({ where: { paperStatus: "pending" } }),
+      // Verification requests use a shared filter inside the admin stats; reuse the cached snapshot instead of copying it.
+      snapshot().then((value) => value.stats.attention).catch(() => null),
+    ]);
+    const hoursSince = (date: Date) => Math.round((Date.now() - date.getTime()) / 3_600_000);
+    const tally = (rows: Array<{ _count: { _all: number } } & Record<string, unknown>>, key: string) =>
+      Object.fromEntries(rows.map((row) => [String(row[key]), row._count._all]));
+    return {
+      openReports: { total: byStatus.reduce((sum, row) => sum + row._count._all, 0), byStatus: tally(byStatus, "status"), byReason: tally(byReason, "reason") },
+      oldestOpenReports: oldestReports.map((row) => ({ id: publicDatabaseId(row), reason: row.reason, targetType: row.targetType, status: row.status, ageHours: hoursSince(row.createdAt), escalated: row.escalatedAt !== null })),
+      appeals: { pending: pendingAppeals, oldest: oldestAppeals.map((row) => ({ id: row.id, ageHours: hoursSince(row.submittedAt) })) },
+      pendingVerifications: attention?.pendingVerifications ?? null,
+      pendingPaperRequests,
+      pages: { reports: "/admin/trust-safety?tab=reports&status=open", appeals: "/admin/trust-safety?tab=appeals", verifications: "/admin/academic-verifications", paperRequests: "/admin/papers" },
+    };
+  },
+
+  /** Admin user lookup by email, name or institution, and/or by account status or role. At most 10 users. */
+  async findUsers(input: { search?: string; accountStatus?: string; role?: string; limit?: number } = {}) {
+    const search = trimmed(input.search, 120);
+    const accountStatus = ACCOUNT_STATUSES.find((value) => value === input.accountStatus?.trim().toUpperCase());
+    const role = SYSTEM_ROLES.find((value) => value === input.role?.trim().toUpperCase());
+    if (!search && !accountStatus && !role) return { error: `Give a search text (email, name or institution), an accountStatus (${ACCOUNT_STATUSES.join(", ")}) or a role (${SYSTEM_ROLES.join(", ")}).` };
+    const result = await adminService.listUsers({ search, accountStatus, role, page: 1, pageSize: clip(input.limit, 1, 10, 5), sortBy: "createdAt", sortOrder: "desc" });
+    return {
+      total: result.meta.total,
+      users: result.data.map((user) => ({
+        id: user.id, name: user.fullName, email: user.email, role: user.role, accountStatus: user.accountStatus, statusReason: user.statusReason ?? null,
+        academicRole: user.academicRole ?? null, verificationStatus: user.verificationStatus ?? null, institution: user.institution ?? null,
+        emailVerified: Boolean(user.emailVerifiedAt), lastLoginAt: user.lastLoginAt ?? null, createdAt: user.createdAt,
+      })),
+    };
   },
 };

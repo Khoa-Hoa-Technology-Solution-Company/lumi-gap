@@ -38,6 +38,17 @@ const PAGES = {
   dashboard: "/dashboard", profile: "/profile",
 } as const;
 type PageName = keyof typeof PAGES;
+/** Admin console pages, offered to platform admins only. */
+const ADMIN_PAGES = {
+  admin: "/admin", admin_workers: "/admin/workers", admin_pipeline: "/admin/pipeline", admin_ai_jobs: "/admin/ai-jobs", admin_sync: "/admin/sync",
+  admin_corpus_validation: "/admin/corpus-validation", admin_users: "/admin/users", admin_audit_logs: "/admin/audit-logs",
+  admin_trust_safety: "/admin/trust-safety", admin_academic_verifications: "/admin/academic-verifications", admin_papers: "/admin/papers",
+  admin_settings: "/admin/settings", admin_api_keys: "/admin/api-keys", admin_community: "/admin/community",
+} as const;
+type AdminPageName = keyof typeof ADMIN_PAGES;
+const ADMIN_PAGE_PATHS = new Set<string>(Object.values(ADMIN_PAGES));
+/** An admin link from an operations tool, e.g. "/admin/ai-jobs?status=failed": a known admin page plus a plain query string. */
+const ADMIN_LINK = /^(\/admin(?:\/[a-z-]+)?)(\?[A-Za-z0-9_=&-]{1,120})?$/;
 
 type Tool = { name: string; description: string; parameters: { type: "object"; properties: Record<string, unknown>; required?: string[] } };
 
@@ -167,11 +178,49 @@ const ADMIN_TOOLS: Tool[] = [
   { name: "admin_early_warnings", description: "ADMIN ONLY. Current early-warning alerts from deterministic rules (critical / warning / info) with the measured value and the admin page to open.", parameters: { type: "object", properties: {} } },
   { name: "admin_recent_failures", description: "ADMIN ONLY. Most recent failed AI runs, reports and gap analyses with redacted error messages, to diagnose causes.", parameters: { type: "object", properties: { limit: { type: "number", description: "1-30, default 15" } } } },
   { name: "admin_activity_trend", description: "ADMIN ONLY. Daily sign-ups, active users, AI runs, AI failures and content reports for the last N days (default 7, max 30).", parameters: { type: "object", properties: { days: { type: "number" } } } },
+  {
+    name: "admin_worker_status",
+    description: "ADMIN ONLY. Every background worker process: alive / stale / missing, seconds since its last heartbeat, start time and uptime, host and pid, plus the job counts of the queue it consumes. Use for any question about workers being down, stuck or restarted.",
+    parameters: { type: "object", properties: { worker: { type: "string", description: "Optional worker or queue name filter, e.g. embedding, report" } } },
+  },
+  {
+    name: "admin_queue_status",
+    description: "ADMIN ONLY. BullMQ job queues: waiting, active, delayed, failed and paused counts, age of the oldest waiting job, backlog flags and recommendations.",
+    parameters: { type: "object", properties: { queue: { type: "string", description: "Optional queue name filter" } } },
+  },
+  {
+    name: "admin_failed_jobs",
+    description: "ADMIN ONLY. Background jobs that failed in BullMQ (queue, job id and name, redacted reason, attempts, whether retries are exhausted), newest first.",
+    parameters: { type: "object", properties: { queue: { type: "string", description: "Optional exact queue name, e.g. embedding" }, limit: { type: "number", description: "1-30, default 15" } } },
+  },
+  { name: "admin_stuck_work", description: "ADMIN ONLY. Reports, gap analyses, AI runs and OpenAlex sync runs queued or running far longer than expected, oldest first, with ids and minutes since their last update.", parameters: { type: "object", properties: {} } },
+  {
+    name: "admin_ai_operations",
+    description: "ADMIN ONLY. Status totals of AI runs, reports and gap analyses, and the latest operations with model, duration, cost and redacted error. Filter by kind, status (e.g. failed, running) or search (job type, model, error code, owner name or email).",
+    parameters: { type: "object", properties: { kind: { type: "string", enum: ["all", "ai_run", "report", "gap_analysis"] }, status: { type: "string" }, search: { type: "string" }, limit: { type: "number", description: "1-25, default 10" } } },
+  },
+  {
+    name: "admin_audit_logs",
+    description: "ADMIN ONLY. Audit log of administrative and sensitive actions in the last N days (default 7, max 90), newest first, with the actor's name and email. Filter by free-text search, action name or target table.",
+    parameters: { type: "object", properties: { search: { type: "string" }, actionName: { type: "string" }, targetTable: { type: "string" }, days: { type: "number" }, limit: { type: "number", description: "1-30, default 15" } } },
+  },
+  { name: "admin_moderation_queue", description: "ADMIN ONLY. Trust & safety and review backlog: open content reports by status and reason, the oldest open reports, pending appeals, academic verifications and paper requests.", parameters: { type: "object", properties: {} } },
+  {
+    name: "admin_find_users",
+    description: "ADMIN ONLY. Look up user accounts by email, name or institution, or list them by accountStatus (ACTIVE, SUSPENDED, DISABLED) or role (USER, ADMIN). Returns at most 10 users with status, role, verification and last login. Use only when the admin asks about specific accounts.",
+    parameters: { type: "object", properties: { search: { type: "string" }, accountStatus: { type: "string", enum: ["ACTIVE", "SUSPENDED", "DISABLED"] }, role: { type: "string", enum: ["USER", "ADMIN"] }, limit: { type: "number", description: "1-10, default 5" } } },
+  },
 ];
 const ADMIN_TOOL_NAMES = new Set(ADMIN_TOOLS.map((tool) => tool.name));
 
 export const AGENT_TOOLS: readonly Tool[] = [...READ_TOOLS, ...WRITE_TOOLS];
-const ADMIN_AGENT_TOOLS: readonly Tool[] = [...AGENT_TOOLS, ...ADMIN_TOOLS];
+/** Admins see the same open_page tool, extended with the admin console pages and the exact links from operations tools. */
+const ADMIN_OPEN_PAGE: Tool = {
+  name: "open_page",
+  description: `${READ_TOOLS.find((tool) => tool.name === "open_page")!.description} Admin pages: ${Object.keys(ADMIN_PAGES).join(", ")}. For an admin link returned by an operations tool (e.g. "/admin/ai-jobs?status=failed"), pass page "admin" and that link as path.`,
+  parameters: { type: "object", properties: { page: { type: "string" }, id: { type: "string" }, topic: { type: "string" }, query: { type: "string" }, path: { type: "string", description: "Exact /admin link from an operations tool" }, label: { type: "string", description: "Short button label in the user's language" } }, required: ["page"] },
+};
+const ADMIN_AGENT_TOOLS: readonly Tool[] = [...AGENT_TOOLS.map((tool) => (tool.name === "open_page" ? ADMIN_OPEN_PAGE : tool)), ...ADMIN_TOOLS];
 export const isAgentAdmin = (role: string) => role === "admin";
 /** The tools offered to the model for this caller: admins also get the operations tools. */
 export function agentToolsFor(role: string): readonly Tool[] {
@@ -228,9 +277,20 @@ async function paperTitle(paperId: string): Promise<string | null> {
   try { return (await paperService.getSummariesByIds([paperId]))[0]?.title ?? null; } catch { return null; }
 }
 
-function navigationFor(args: Record<string, unknown>): AgentNavigationLink | { error: string } {
+function navigationFor(args: Record<string, unknown>, role: string): AgentNavigationLink | { error: string } {
   const page = str(args.page) ?? "";
   const label = (str(args.label) ?? "").slice(0, 60);
+  if (page.startsWith("admin")) {
+    if (!isAgentAdmin(role)) return { error: "Admin pages are only available to platform administrators." };
+    const path = str(args.path)?.trim();
+    if (path) {
+      const match = ADMIN_LINK.exec(path);
+      if (!match || !ADMIN_PAGE_PATHS.has(match[1]!)) return { error: `Unknown admin link. Use one of: ${[...ADMIN_PAGE_PATHS].join(", ")} (optionally with a ?query)` };
+      return { path, label: label || "Open admin page" };
+    }
+    if (!(page in ADMIN_PAGES)) return { error: `Unknown admin page. Use one of: ${Object.keys(ADMIN_PAGES).join(", ")}` };
+    return { path: ADMIN_PAGES[page as AdminPageName], label: label || page.replace(/_/g, " ") };
+  }
   const safeId = id.safeParse(args.id);
   if (page === "paper" || page === "report" || page === "project") {
     if (!safeId.success) return { error: `${page} needs a valid id` };
@@ -259,6 +319,16 @@ async function runReadTool(name: string, args: Record<string, unknown>, ctx: Age
     }
     case "admin_recent_failures": return { failures: await adminOpsService.recentFailures(num(args.limit) ?? 15) };
     case "admin_activity_trend": return { days: await adminOpsService.activityTrend(num(args.days) ?? 7) };
+    case "admin_worker_status": return adminOpsService.workerStatus(str(args.worker));
+    case "admin_queue_status": return adminOpsService.queueStatus(str(args.queue));
+    case "admin_failed_jobs": return adminOpsService.failedJobs({ queue: str(args.queue), limit: num(args.limit) });
+    case "admin_stuck_work": return adminOpsService.stuckWork();
+    case "admin_ai_operations": return adminOpsService.aiOperations({
+      kind: z.enum(["all", "ai_run", "report", "gap_analysis"]).catch("all").parse(args.kind ?? "all"), status: str(args.status), search: str(args.search), limit: num(args.limit),
+    });
+    case "admin_audit_logs": return adminOpsService.auditLogs({ search: str(args.search), actionName: str(args.actionName), targetTable: str(args.targetTable), days: num(args.days), limit: num(args.limit) });
+    case "admin_moderation_queue": return adminOpsService.moderationQueue();
+    case "admin_find_users": return adminOpsService.findUsers({ search: str(args.search), accountStatus: str(args.accountStatus), role: str(args.role), limit: num(args.limit) });
     case "search_papers": {
       if (str(args.query)) ctx.collected.topics.push(str(args.query)!);
       const result = await executeMcpTool({ name, args: { query: str(args.query) ?? "", yearFrom: num(args.yearFrom), yearTo: num(args.yearTo), limit: Math.min(10, Math.max(1, num(args.limit) ?? 6)) } }, { userId: ctx.userId }) as { papers?: Array<{ id: string; title: string; publicationYear?: unknown; abstractText?: unknown }> };
@@ -313,7 +383,7 @@ async function runReadTool(name: string, args: Record<string, unknown>, ctx: Age
       return { posts: rows.map((row) => ({ id: row._id ?? row.id, title: row.title, type: row.type, category: (row.community as { name?: string } | undefined)?.name ?? row.communityName, replies: row.commentCount ?? row.replyCount, createdAt: row.createdAt })) };
     }
     case "open_page": {
-      const link = navigationFor(args);
+      const link = navigationFor(args, ctx.role);
       if ("error" in link) return link;
       if (!ctx.collected.navigation.some((item) => item.path === link.path)) ctx.collected.navigation.push(link);
       return { shown: true, path: link.path };

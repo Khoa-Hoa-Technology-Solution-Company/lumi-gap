@@ -22,7 +22,11 @@ vi.mock("../../forum/forum.service.js", () => ({ forumService: forum }));
 vi.mock("../../forum/forum-category.service.js", () => ({ forumCategoryService: { list: vi.fn() } }));
 vi.mock("../../communities/community.service.js", () => ({ communityService: { list: vi.fn(), join: vi.fn() } }));
 vi.mock("../../gaps/gaps.service.js", () => ({ gapsService: gaps }));
-const adminOps = vi.hoisted(() => ({ overview: vi.fn().mockResolvedValue({ users: { total: 3 } }), alerts: vi.fn(), recentFailures: vi.fn(), activityTrend: vi.fn() }));
+const adminOps = vi.hoisted(() => ({
+  overview: vi.fn().mockResolvedValue({ users: { total: 3 } }), alerts: vi.fn(), recentFailures: vi.fn(), activityTrend: vi.fn(),
+  workerStatus: vi.fn().mockResolvedValue({ summary: { alive: 1 } }), queueStatus: vi.fn(), failedJobs: vi.fn().mockResolvedValue({ jobs: [] }), stuckWork: vi.fn(),
+  aiOperations: vi.fn().mockResolvedValue({ items: [] }), auditLogs: vi.fn(), moderationQueue: vi.fn(), findUsers: vi.fn().mockResolvedValue({ users: [] }),
+}));
 vi.mock("../../admin-ops/admin-ops.service.js", () => ({ adminOpsService: adminOps }));
 vi.mock("../../gaps/dto/gaps.schema.js", () => ({ AnalyzeGapSchema: { parse: (value: unknown) => value } }));
 vi.mock("../../reports/report.service.js", () => ({ reportService: { list: vi.fn(), create: vi.fn() } }));
@@ -156,6 +160,38 @@ describe("agent tools", () => {
     expect(await executeAgentTool({ name: "admin_platform_overview", args: {} }, context())).toHaveProperty("error");
     expect(adminOps.overview).not.toHaveBeenCalled();
     expect(await executeAgentTool({ name: "admin_platform_overview", args: {} }, { ...context(), role: "admin" })).toEqual({ users: { total: 3 } });
+  });
+
+  it("keeps every worker, queue and lookup tool behind the admin role", async () => {
+    Object.values(adminOps).forEach((fn) => fn.mockClear());
+    const operations = ["admin_worker_status", "admin_queue_status", "admin_failed_jobs", "admin_stuck_work", "admin_ai_operations", "admin_audit_logs", "admin_moderation_queue", "admin_find_users"];
+    expect(agentToolsFor("admin").map((tool) => tool.name)).toEqual(expect.arrayContaining(operations));
+    expect(agentToolsFor("admin").filter((tool) => tool.name === "open_page")).toHaveLength(1);
+    for (const name of operations) expect(await executeAgentTool({ name, args: { search: "a" } }, context())).toHaveProperty("error");
+    for (const fn of Object.values(adminOps)) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("passes the admin's filters to the operations service", async () => {
+    const admin = { ...context(), role: "admin" };
+    await executeAgentTool({ name: "admin_worker_status", args: { worker: "embedding" } }, admin);
+    expect(adminOps.workerStatus).toHaveBeenCalledWith("embedding");
+    await executeAgentTool({ name: "admin_failed_jobs", args: { queue: "report", limit: "5" } }, admin);
+    expect(adminOps.failedJobs).toHaveBeenCalledWith({ queue: "report", limit: 5 });
+    await executeAgentTool({ name: "admin_ai_operations", args: { kind: "bogus", status: "failed" } }, admin);
+    expect(adminOps.aiOperations).toHaveBeenCalledWith(expect.objectContaining({ kind: "all", status: "failed" }));
+    await executeAgentTool({ name: "admin_find_users", args: { search: "nguyen", accountStatus: "SUSPENDED" } }, admin);
+    expect(adminOps.findUsers).toHaveBeenCalledWith(expect.objectContaining({ search: "nguyen", accountStatus: "SUSPENDED" }));
+  });
+
+  it("links admin pages for admins only and accepts only known admin links", async () => {
+    const admin = { ...context(), role: "admin" };
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin_workers" } }, admin)).toMatchObject({ path: "/admin/workers" });
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "/admin/ai-jobs?status=failed" } }, admin)).toMatchObject({ path: "/admin/ai-jobs?status=failed" });
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "/admin/unknown" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "/admin/users?x=<script>" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin", path: "//evil.example/admin" } }, admin)).toHaveProperty("error");
+    expect(await executeAgentTool({ name: "open_page", args: { page: "admin_workers" } }, context())).toHaveProperty("error");
+    expect(admin.collected.navigation).toHaveLength(2);
   });
 
   it("builds in-app navigation links and refuses unknown pages", async () => {
