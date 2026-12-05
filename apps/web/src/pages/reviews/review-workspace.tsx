@@ -15,11 +15,18 @@ import { reviewsApi } from "@/features/reviews/api/reviews.api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLatest } from "@/hooks/use-latest";
 import {
+  feedbackRequiresAction,
+  isFeedbackItemComplete,
+  hasIntegrityExplanation,
+  hasLinkedReviewFeedback,
+  mentorFeedbackIssue,
   requiresScientificIntegrity,
   scientificIntegrityChecks,
   type AcademicReviewInput,
   type FeedbackItemPriority,
-  type MentorFeedbackAction,
+  type MentorReviewOutcome as MentorOutcome,
+  type ReviewRevisionSeverity,
+  type RequiredRevisionInput,
   type OverallAcademicAssessment,
   type ScientificIntegrityCheckKey,
   type StructuredAssessment,
@@ -27,7 +34,6 @@ import {
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -39,7 +45,6 @@ import {
   FileText,
   GripVertical,
   History,
-  Lightbulb,
   Lock,
   MessageSquareText,
   Plus,
@@ -47,7 +52,6 @@ import {
   Save,
   Send,
   Shapes,
-  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -57,8 +61,9 @@ import { PageSkeleton, SectionErrorState } from "@/components/loading";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useReviewWorkspace, useSaveReview, useSubmitReview } from "@/features/reviews";
 import { CompactRubricMatrix } from "@/features/reviews/components/compact-rubric-matrix";
+import { ReviewFeedbackItems } from "@/features/reviews/components/review-feedback-items";
 import { ReviewIntegrityChecklist } from "@/features/reviews/components/review-integrity-checklist";
-import { ReviewTemplateSelectorDialog } from "@/features/reviews/components/review-template-selector-dialog";
+import { formatFriendlyTemplateName, ReviewTemplateSelectorDialog } from "@/features/reviews/components/review-template-selector-dialog";
 import {
   computeRubricReadiness,
   criterionNeedsLowScoreComment,
@@ -87,15 +92,8 @@ type CriterionState = {
   notApplicable: boolean;
 };
 type ResponseState = Record<string, CriterionState>;
-type RevisionDraft = {
-  priority: FeedbackItemPriority;
-  description: string;
-  locator?: string;
-  criterionKey?: string;
-  quotation?: string;
-};
-type WorkspaceMode = "feedback" | "rubric";
-type RubricSection = "criteria" | "integrity" | "revisions" | "summary";
+type RevisionDraft = RequiredRevisionInput;
+type RubricSection = "criteria" | "integrity" | "summary";
 type CriteriaViewMode = "compact" | "full";
 type CriteriaFilter = "all" | "unscored";
 type MobileTab = "manuscript" | "feedback";
@@ -110,12 +108,6 @@ const assessmentOptions: Array<{ value: StructuredAssessment; key: string }> = [
   { value: "STRONG", key: "reviewWorkspace.assessment.STRONG" },
   { value: "NOT_APPLICABLE", key: "reviewWorkspace.assessment.NOT_APPLICABLE" },
 ];
-
-const SEVERITY_ORDER: Record<FeedbackItemPriority, number> = {
-  MAJOR: 0,
-  MINOR: 1,
-  SUGGESTION: 2,
-};
 
 function shortLevelLabel(rawLabel: string, language: string): string {
   const parts = rawLabel.split(/\s*\/\s*/).map(p => p.trim()).filter(Boolean);
@@ -132,36 +124,9 @@ function modeLabel(mode: string, t: (key: string) => string): string {
   return mode.replaceAll("_", " ");
 }
 
-function severityBadgeMeta(priority: FeedbackItemPriority, t: (key: string) => string) {
-  if (priority === "MAJOR") {
-    return {
-      label: t("reviewWorkspace.feedbackFirst.severity.MAJOR"),
-      Icon: AlertCircle,
-      tone: "major" as const,
-    };
-  }
-  if (priority === "SUGGESTION") {
-    return {
-      label: t("reviewWorkspace.feedbackFirst.severity.SUGGESTION"),
-      Icon: Lightbulb,
-      tone: "suggestion" as const,
-    };
-  }
-  return {
-    label: t("reviewWorkspace.feedbackFirst.severity.MINOR"),
-    Icon: AlertTriangle,
-    tone: "minor" as const,
-  };
-}
-
 function formatScoreValue(score: number, language: string): string {
   const fixed = score.toFixed(2);
   return language === "vi" ? fixed.replace(".", ",") : fixed;
-}
-
-function formatPctValue(pct: number, language: string): string {
-  const text = Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
-  return language === "vi" ? text.replace(".", ",") : text;
 }
 
 export function ReviewAssignmentReaderPage() {
@@ -199,8 +164,10 @@ export function ReviewWorkspacePage() {
   const [keyConcerns, setKeyConcerns] = useState("");
   const [overallComment, setOverallComment] = useState("");
   const [overallAssessment, setOverallAssessment] = useState<OverallAcademicAssessment>();
-  const [commentOnly, setCommentOnly] = useState(false);
-  const [mentorAction, setMentorAction] = useState<MentorFeedbackAction | undefined>("SELF_REVISE");
+  const [feedbackIntegrityChecks, setFeedbackIntegrityChecks] = useState<NonNullable<AcademicReviewInput["feedbackIntegrityChecks"]>>({});
+  const [mentorOutcome, setMentorOutcome] = useState<MentorOutcome>();
+  const [revisionSeverity, setRevisionSeverity] = useState<ReviewRevisionSeverity>("MINOR_REVISION");
+  const draftUpdatedAt = useRef<string | null>(null);
   const [requiredRevisions, setRequiredRevisions] = useState<RevisionDraft[]>([]);
 
   // Workspace mode & UI state
@@ -212,7 +179,7 @@ export function ReviewWorkspacePage() {
   const [jumpToPageRequest, setJumpToPageRequest] = useState<{ page: number; nonce: number } | null>(null);
   const [assignedPdfCache, setAssignedPdfCache] = useState<{ revisionId: string; blob: Blob } | null>(null);
   const assignedPdfViewRef = useRef<PdfViewState | null>(null);
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("rubric");
+  const initializedDocument = useRef("");
   const [rubricSection, setRubricSection] = useState<RubricSection>("criteria");
   const [criteriaViewMode, setCriteriaViewMode] = useState<CriteriaViewMode>("compact");
   const [roundPanel, setRoundPanel] = useState<RoundPanel>("current");
@@ -246,71 +213,59 @@ export function ReviewWorkspacePage() {
 
   useUnsavedWorkspace(dirty);
 
+  const isMentorGuidance = query.data?.request?.origin === "MENTOR_GUIDANCE";
+  const effectiveFeedbackMode = isMentorGuidance && !query.data?.request?.formalReviewRequired &&
+    (!query.data?.templateVersion || query.data.review?.feedbackOnly === true || query.data.review?.recommendation === "COMMENT_ONLY");
+  const templatePin = query.data?.request?.templateVersionId === undefined ? query.data?.templateVersion?.id : query.data.request.templateVersionId;
+  const allowsFormalAssessment = query.data?.artifactRevision?.reviewScope?.mode !== "EXCERPT";
+  const commentOnly = !isMentorGuidance && query.data?.review?.recommendation === "COMMENT_ONLY";
+
   const paramRef = useLatest(param);
   useEffect(() => {
-    const initKey = `${assignmentId}:${query.data?.roundNumber}:${query.data?.artifactRevision?.id}:${query.data?.templateVersion?.id ?? ""}`;
+    const initKey = `${assignmentId}:${query.data?.roundNumber}:${query.data?.artifactRevision?.id}:${query.data?.templateVersion?.id ?? ""}:${effectiveFeedbackMode}`;
     if (!query.data || initialized.current === initKey) return;
     initialized.current = initKey;
     setVerificationErrors({});
 
-    const isGuidance = query.data.request?.origin === "MENTOR_GUIDANCE";
-    const templateMode = query.data.templateVersion?.reviewMode ?? "GUIDED_FEEDBACK";
-    const customChosenTemplate =
-      query.data.templateVersion?.templateSource === "PERSONAL" ||
-      query.data.templateVersion?.templateSource === "PROJECT";
-    const hasStartedRubric = query.data.responses.some(
-      r => Boolean(r.performanceLevelId) || Boolean(r.assessment) || Boolean(r.notApplicable),
-    );
-    const wasCommentOnly =
-      isGuidance &&
-      (query.data.review?.recommendation === "COMMENT_ONLY" ||
-        (query.data.review?.status === "SUBMITTED" && !query.data.review.overallAssessment));
-
-    const initialMode: WorkspaceMode = !isGuidance
-      ? "rubric"
-      : customChosenTemplate && templateMode !== "GUIDED_FEEDBACK" && !wasCommentOnly
-        ? "rubric"
-        : templateMode === "GUIDED_FEEDBACK" || wasCommentOnly || !hasStartedRubric
-          ? "feedback"
-          : "rubric";
-
-    const requestedCompare =
-      paramRef.current("mode") === "compare" &&
-      (query.data.comparisonVersions?.length ?? 0) >= 2 &&
-      Boolean(query.data.artifactRevision?.id);
-    setWorkspaceView(requestedCompare ? "compare" : "review");
-    setSelectedBaselineId("");
-    setJumpToPageRequest(null);
-    assignedPdfViewRef.current = null;
-    setWorkspaceMode(initialMode);
-    setRubricSection("criteria");
+    const documentKey = assignmentId + ":" + query.data.artifactRevision?.id;
+    const sameDocument = initializedDocument.current === documentKey;
+    if (!sameDocument) {
+      initializedDocument.current = documentKey;
+      const requestedCompare = paramRef.current("mode") === "compare" &&
+        (query.data.comparisonVersions?.length ?? 0) >= 2 && Boolean(query.data.artifactRevision?.id);
+      setWorkspaceView(requestedCompare ? "compare" : "review");
+      setSelectedBaselineId("");
+      setJumpToPageRequest(null);
+      assignedPdfViewRef.current = null;
+    }
+    setRubricSection(effectiveFeedbackMode ? "summary" : "criteria");
     const hasPendingPreviousItems = query.data.previousRevisionItems.some(
-      item => item.priority !== "SUGGESTION" && item.status !== "ACCEPTED",
+      item => feedbackRequiresAction(item) && item.status !== "ACCEPTED",
     );
-    setRoundPanel(hasPendingPreviousItems ? "previous" : "current");
+    setRoundPanel(!sameDocument && hasPendingPreviousItems ? "previous" : "current");
     setAttemptedSubmit(false);
     setCriteriaFilter("all");
     setExpandedCriterionKey(null);
 
-    setIntegrityChecks(query.data.review?.integrityChecks ?? {});
+    const savedReview = query.data.review;
+    const completedFeedback = savedReview?.status === "SUBMITTED" && effectiveFeedbackMode;
+    setIntegrityChecks(completedFeedback ? {} : savedReview?.integrityChecks ?? {});
+    setFeedbackIntegrityChecks(completedFeedback
+      ? Object.fromEntries(Object.entries(savedReview.integrityChecks ?? {}).flatMap(([key, value]) => value.status === "CONCERN" ? [[key, { status: "CONCERN", note: value.note } as const]] : []))
+      : savedReview?.feedbackIntegrityChecks ?? {});
+    draftUpdatedAt.current = savedReview?.status === "DRAFT" ? savedReview.updatedAt ?? null : null;
     submitKey.current = crypto.randomUUID();
     setKeyStrengths(query.data.review?.keyStrengths ?? "");
     setKeyConcerns(query.data.review?.keyConcerns ?? "");
     setOverallComment(query.data.review?.overallComment ?? "");
-    setOverallAssessment(query.data.review?.overallAssessment ?? undefined);
-    setCommentOnly(wasCommentOnly);
-
-    // Derive mentor feedback-first action cleanly from saved review state
-    if (wasCommentOnly) {
-      setMentorAction(query.data.requiredRevisions.length > 0 ? "SELF_REVISE" : "CONTINUE");
-    } else if (
-      query.data.review?.overallAssessment === "MINOR_REVISION" ||
-      query.data.review?.overallAssessment === "MAJOR_REVISION" ||
-      query.data.review?.overallAssessment === "NOT_READY"
-    ) {
-      setMentorAction("RESUBMIT");
+    setOverallAssessment(savedReview?.overallAssessment ?? undefined);
+    setRevisionSeverity(savedReview?.overallAssessment === "MAJOR_REVISION" || savedReview?.overallAssessment === "NOT_READY" ? "MAJOR_REVISION" : "MINOR_REVISION");
+    if (savedReview?.mentorAction === "RESUBMIT" || ["MINOR_REVISION", "MAJOR_REVISION", "NOT_READY"].includes(savedReview?.overallAssessment ?? "")) {
+      setMentorOutcome("REQUEST_RESUBMISSION");
+    } else if (savedReview?.overallAssessment === "STRONG" && !effectiveFeedbackMode) {
+      setMentorOutcome("INTERNAL_APPROVAL");
     } else {
-      setMentorAction("SELF_REVISE");
+      setMentorOutcome(effectiveFeedbackMode || savedReview?.overallAssessment === "COMPLETE" ? "SEND_FEEDBACK" : undefined);
     }
 
     setRequiredRevisions(
@@ -319,6 +274,8 @@ export function ReviewWorkspacePage() {
         description: item.description,
         locator: item.locator ?? undefined,
         criterionKey: item.criterionKey ?? undefined,
+        integrityCheckKey: item.integrityCheckKey ?? undefined,
+        requiresAction: item.requiresAction ?? undefined,
         quotation: item.quotation ?? undefined,
       })),
     );
@@ -344,89 +301,45 @@ export function ReviewWorkspacePage() {
     setOpenKeys(firstKey ? { [firstKey]: true } : {});
     setDirty(false);
     setSaveState("saved");
-  }, [assignmentId, query.data, paramRef]);
+  }, [assignmentId, query.data, paramRef, effectiveFeedbackMode]);
 
-  const isMentorGuidance = query.data?.request?.origin === "MENTOR_GUIDANCE";
-  const effectiveFeedbackMode = isMentorGuidance && workspaceMode === "feedback";
-
-  const payload = useCallback((): AcademicReviewInput => {
-    const cleanedIntegrityChecks = Object.fromEntries(
-      Object.entries(integrityChecks).map(([key, entry]) => [
-        key,
-        entry.status === "CONCERN"
-          ? { status: entry.status, ...(entry.note?.trim() ? { note: entry.note.trim() } : {}) }
-          : { status: entry.status },
-      ]),
-    );
-    const cleanedRevisions = requiredRevisions
-      .filter(item => item.description.trim())
-      .map(item => ({
-        priority: item.priority,
-        description: item.description.trim(),
-        ...(item.locator?.trim() ? { locator: item.locator.trim() } : {}),
-        ...(item.criterionKey ? { criterionKey: item.criterionKey } : {}),
-        ...(item.quotation?.trim() ? { quotation: item.quotation.trim() } : {}),
-      }));
-
-    if (effectiveFeedbackMode) {
-      const action = mentorAction ?? "SELF_REVISE";
-      const hasMajor = cleanedRevisions.some(item => item.priority === "MAJOR");
-      return {
-        integrityChecks: cleanedIntegrityChecks,
-        expectedRevisionId: query.data?.artifactRevision?.id,
-        expectedRoundNumber: query.data?.roundNumber,
-        keyStrengths: keyStrengths.trim() || undefined,
-        keyConcerns: keyConcerns.trim() || undefined,
-        overallComment: overallComment.trim() || undefined,
-        feedbackOnly: true,
-        mentorAction: action,
-        commentOnly: action !== "RESUBMIT" ? true : undefined,
-        overallAssessment: action === "RESUBMIT" ? (hasMajor ? "MAJOR_REVISION" : "MINOR_REVISION") : undefined,
-        responses: (query.data?.criteria ?? []).map(criterion => ({
-          criterionKey: criterion.key,
-          comment: responses[criterion.key]?.comment.trim() || undefined,
-          evidence: responses[criterion.key]?.evidence.trim() || undefined,
-          assessment: responses[criterion.key]?.assessment ?? undefined,
-          performanceLevelId: responses[criterion.key]?.performanceLevelId ?? undefined,
-          notApplicable: responses[criterion.key]?.notApplicable,
-        })),
-        requiredRevisions: cleanedRevisions,
-      };
-    }
-
+  const payload = useCallback((submitting = false): AcademicReviewInput => {
+    const quickSubmission = submitting && effectiveFeedbackMode;
     return {
-      integrityChecks: cleanedIntegrityChecks,
       expectedRevisionId: query.data?.artifactRevision?.id,
+      expectedTemplateVersionId: templatePin,
       expectedRoundNumber: query.data?.roundNumber,
+      expectedDraftUpdatedAt: draftUpdatedAt.current,
+      overallComment: overallComment.trim() || undefined,
+      overallAssessment: isMentorGuidance ? undefined : overallAssessment,
       keyStrengths: keyStrengths.trim() || undefined,
       keyConcerns: keyConcerns.trim() || undefined,
-      overallComment: overallComment.trim() || undefined,
-      overallAssessment: overallAssessment ?? undefined,
-      commentOnly: commentOnly || undefined,
-      responses: (query.data?.criteria ?? []).map(criterion => ({
+      feedbackOnly: effectiveFeedbackMode && templatePin ? true : undefined,
+      mentorOutcome: isMentorGuidance ? mentorOutcome : undefined,
+      ...(isMentorGuidance && mentorOutcome === "REQUEST_RESUBMISSION" ? { revisionSeverity } : {}),
+      integrityChecks: quickSubmission ? undefined : integrityChecks,
+      feedbackIntegrityChecks: isMentorGuidance ? feedbackIntegrityChecks : undefined,
+      responses: effectiveFeedbackMode ? [] : (query.data?.criteria ?? []).map(criterion => ({
         criterionKey: criterion.key,
         comment: responses[criterion.key]?.comment.trim() || undefined,
         evidence: responses[criterion.key]?.evidence.trim() || undefined,
-        assessment: responses[criterion.key]?.assessment ?? undefined,
-        performanceLevelId: responses[criterion.key]?.performanceLevelId ?? undefined,
+        assessment: responses[criterion.key]?.assessment,
+        performanceLevelId: responses[criterion.key]?.performanceLevelId,
         notApplicable: responses[criterion.key]?.notApplicable,
       })),
-      requiredRevisions: commentOnly ? [] : cleanedRevisions,
+      requiredRevisions: requiredRevisions
+        .filter(item => !submitting || item.description.trim())
+        .map(item => ({
+          ...item,
+          description: item.description.trim(),
+          locator: item.locator?.trim() || undefined,
+          quotation: item.quotation?.trim() || undefined,
+        })),
     };
   }, [
-    commentOnly,
-    effectiveFeedbackMode,
-    integrityChecks,
-    keyConcerns,
-    keyStrengths,
-    mentorAction,
-    overallAssessment,
-    overallComment,
-    query.data?.artifactRevision?.id,
-    query.data?.criteria,
-    query.data?.roundNumber,
-    requiredRevisions,
-    responses,
+    effectiveFeedbackMode, feedbackIntegrityChecks, integrityChecks, isMentorGuidance, keyConcerns,
+    keyStrengths, mentorOutcome, revisionSeverity, overallAssessment, overallComment, query.data?.artifactRevision?.id,
+    query.data?.criteria, query.data?.roundNumber, templatePin, requiredRevisions, responses,
   ]);
 
   useEffect(() => {
@@ -436,7 +349,8 @@ export function ReviewWorkspacePage() {
       if (save.isPending || sending.current) return;
       setSaveState("saving");
       try {
-        await save.mutateAsync(payload());
+        const saved = await save.mutateAsync(payload());
+        draftUpdatedAt.current = saved?.review?.updatedAt ?? draftUpdatedAt.current;
         if (editGeneration.current === generation) {
           setDirty(false);
           setSaveState("saved");
@@ -542,7 +456,7 @@ export function ReviewWorkspacePage() {
   const assignedPdf = assignedContentType === "PDF";
   const artifactText = assignedPdf ? undefined : workspace.artifactContent;
   const mode = workspace.templateVersion?.reviewMode ?? "GUIDED_FEEDBACK";
-  const systemRubric = isLumiGapSystemRubric(workspace.templateVersion?.guidelines);
+  const systemRubric = isLumiGapSystemRubric(workspace.templateVersion?.guidelines, workspace.templateVersion?.templateSource);
   const rubricContext = {
     artifactType: workspace.assignment.submissionId.submissionType,
     versionNumber: workspace.templateVersion?.versionNumber,
@@ -558,13 +472,18 @@ export function ReviewWorkspacePage() {
     if (first == null || maxes.some(m => m !== first)) return null;
     return first;
   })();
-  const integrityRequired = requiresScientificIntegrity(workspace.templateVersion?.guidelines, workspace.request?.origin);
+  const mentorPolicy = isMentorGuidance ? { formalReviewRequired: workspace.request?.formalReviewRequired, internalApproval: mentorOutcome === "INTERNAL_APPROVAL" } : undefined;
+  const integrityRequired = !effectiveFeedbackMode && requiresScientificIntegrity(workspace.templateVersion?.guidelines, workspace.request?.origin, mentorPolicy);
+  const showIntegrity = integrityRequired || (!effectiveFeedbackMode && Object.keys(integrityChecks).length > 0);
+  const decisionAssessment = !isMentorGuidance ? overallAssessment :
+    mentorOutcome === "INTERNAL_APPROVAL" ? "STRONG" :
+    mentorOutcome === "SEND_FEEDBACK" ? "COMPLETE" :
+    mentorOutcome === "REQUEST_RESUBMISSION" ? revisionSeverity : undefined;
   const completed = workspace.review?.status === "SUBMITTED" && workspace.request?.status !== "RESUBMITTED";
   const revisionNum = workspace.artifactRevision?.revisionNumber ?? workspace.assignment.submissionId.currentRevisionNumber;
   const allExpanded = workspace.criteria.length > 0 && workspace.criteria.every(c => openKeys[c.key]);
   const totalCriteria = workspace.criteria.length;
   const unscoredCount = totalCriteria - completedCount;
-  const countPct = totalCriteria > 0 ? Math.round((completedCount / totalCriteria) * 1000) / 10 : 0;
 
   const hasPreviousRound =
     workspace.previousRevisionItems.length > 0 || (workspace.previousReviews?.length ?? 0) > 0;
@@ -643,9 +562,7 @@ export function ReviewWorkspacePage() {
       ? workspace.criteria.filter(c => !isCriterionComplete(c))
       : workspace.criteria;
 
-  const nonEmptyIssues = requiredRevisions.filter(item => item.description.trim());
-  const mandatoryIssues = nonEmptyIssues.filter(item => item.priority !== "SUGGESTION");
-  const suggestionIssues = nonEmptyIssues.filter(item => item.priority === "SUGGESTION");
+  const nonEmptyIssues = requiredRevisions.filter(isFeedbackItemComplete);
   const allCriteriaOrderMap = new Map(workspace.criteria.map((c, idx) => [c.key, idx]));
   const revisionCountByCriterion = nonEmptyIssues.reduce<Record<string, number>>((acc, item) => {
     if (item.criterionKey) acc[item.criterionKey] = (acc[item.criterionKey] ?? 0) + 1;
@@ -658,10 +575,12 @@ export function ReviewWorkspacePage() {
     responses,
     reviewMode: mode,
     commentOnly,
-    overallAssessment: overallAssessment ?? "",
+    overallAssessment: decisionAssessment ?? "",
+    assessmentPolicy: mentorPolicy,
+    optionalIntegrityInSummary: isMentorGuidance && !showIntegrity,
     overallComment,
     requiredRevisions,
-    integrityChecks,
+    integrityChecks: { ...feedbackIntegrityChecks, ...integrityChecks },
     guidelines: workspace.templateVersion?.guidelines ?? [],
     origin: workspace.request?.origin,
     previousRevisionItems: workspace.previousRevisionItems,
@@ -669,12 +588,6 @@ export function ReviewWorkspacePage() {
 
   const criteriaIssueCount =
     readiness.missingRequiredCriteria.length + readiness.lowScoreMissingCommentCriteria.length;
-  const nonCriteriaIssueCount = readiness.issues.length - criteriaIssueCount;
-  const isRevisionAssessment =
-    overallAssessment === "MINOR_REVISION" ||
-    overallAssessment === "MAJOR_REVISION" ||
-    overallAssessment === "NOT_READY";
-
   function switchRubricSection(next: RubricSection) {
     setRoundPanel("current");
     setRubricSection(next);
@@ -753,16 +666,6 @@ export function ReviewWorkspacePage() {
     markDirty();
   }
 
-  function jumpToCriterion(criterionKey: string) {
-    setRoundPanel("current");
-    setRubricSection("criteria");
-    setCriteriaFilter("all");
-    setExpandedCriterionKey(criterionKey);
-    setActiveKey(criterionKey);
-    setOpenKeys(current => ({ ...current, [criterionKey]: true }));
-    window.requestAnimationFrame(() => scrollInnerTo(`criterion-${criterionKey}`));
-  }
-
   function handleCreateRevisionFromConcern(draft: {
     description: string;
     priority: FeedbackItemPriority;
@@ -809,7 +712,7 @@ export function ReviewWorkspacePage() {
       return;
     }
     setRoundPanel("current");
-    setRubricSection(issue.targetSection);
+    setRubricSection(issue.targetSection === "revisions" ? "summary" : issue.targetSection);
     if (issue.criterionKey) {
       setCriteriaFilter("all");
       setExpandedCriterionKey(issue.criterionKey);
@@ -820,37 +723,49 @@ export function ReviewWorkspacePage() {
     }
     if (issue.focusElementId) {
       window.requestAnimationFrame(() => {
-        scrollInnerTo(issue.focusElementId!);
         const el = document.getElementById(issue.focusElementId!);
         if (!el) return;
-        const details = el.querySelector("details");
+        const details = el.closest("details");
         if (details) details.open = true;
-        if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement || el instanceof HTMLSelectElement) {
-          el.focus();
-        }
+        scrollInnerTo(issue.focusElementId!);
+        el.focus({ preventScroll: true });
       });
     }
   }
 
-  const feedbackValidationError = (() => {
-    if (!effectiveFeedbackMode) return null;
-    if (readiness.addressedPreviousCount > 0) {
-      return t("reviewWorkspace.readiness.verifyPreviousAddressed", { count: readiness.addressedPreviousCount });
+  const feedbackIssues = (): ReadinessIssue[] => {
+    const action = mentorOutcome === "REQUEST_RESUBMISSION" ? "RESUBMIT" : "CONTINUE";
+    const issue = mentorFeedbackIssue({ overallComment, requiredRevisions, feedbackIntegrityChecks }, action, {
+      unresolved: readiness.unresolvedPreviousCount,
+      awaitingVerification: readiness.addressedPreviousCount,
+      verified: workspace.previousRevisionItems.filter(item => feedbackRequiresAction(item) && item.status === "ACCEPTED").length,
+    });
+    if (issue === "verifyPrevious" || issue === "unresolvedPrevious") {
+      return [{
+        id: issue, category: "previous_round", targetSection: "previous",
+        labelKey: issue === "verifyPrevious" ? "reviewWorkspace.readiness.verifyPreviousAddressed" : "reviewWorkspace.readiness.resolvePreviousForCommentOnly",
+        labelValues: { count: issue === "verifyPrevious" ? readiness.addressedPreviousCount : readiness.unresolvedPreviousCount },
+      }];
     }
-    if (mentorAction !== "RESUBMIT" && readiness.unresolvedPreviousCount > 0) {
-      return t("reviewWorkspace.readiness.resolvePreviousForCommentOnly", { count: readiness.unresolvedPreviousCount });
-    }
-    if (!overallComment.trim() && nonEmptyIssues.length === 0 && readiness.unresolvedPreviousCount === 0) {
-      return t("reviewWorkspace.feedbackFirst.missingComment");
-    }
-    if (!mentorAction) {
-      return t("reviewWorkspace.feedbackFirst.missingAction");
-    }
-    if (mentorAction === "RESUBMIT" && mandatoryIssues.length === 0 && readiness.unresolvedPreviousCount === 0) {
-      return t("reviewWorkspace.feedbackFirst.resubmitNeedsItem");
-    }
-    return null;
-  })();
+    const issues: ReadinessIssue[] = [];
+    const shortItem = requiredRevisions.some(item => item.description.trim() && !isFeedbackItemComplete(item));
+    const concern = Object.keys(feedbackIntegrityChecks).find(key => !hasIntegrityExplanation({ integrityChecks: feedbackIntegrityChecks, requiredRevisions }, key));
+    if (issue && (issue !== "missingComment" || (!shortItem && !concern))) issues.push({
+      id: issue, category: issue === "missingComment" ? "summary" : "revisions", targetSection: "summary",
+      focusElementId: issue === "missingComment" ? "review-overall-comment" : "review-feedback-items",
+      labelKey: "reviewWorkspace.feedbackFirst." + issue,
+    });
+    if (shortItem) issues.push({
+      id: "feedback-length", category: "revisions", targetSection: "summary",
+      focusElementId: "review-feedback-items", labelKey: "reviewWorkspace.feedbackFirst.itemTooShort",
+    });
+    if (concern) issues.push({
+      id: "feedback-integrity-note", category: "integrity", targetSection: "summary",
+      focusElementId: `integrity-note-${concern}`, labelKey: "reviewWorkspace.feedbackFirst.concernNoteMin",
+    });
+    return issues;
+  };
+  const submissionIssues = effectiveFeedbackMode ? feedbackIssues() : readiness.issues;
 
   const handleDownloadPdf = () => {
     if (!workspace.artifactRevision) return;
@@ -904,42 +819,31 @@ export function ReviewWorkspacePage() {
     }
   }
 
-  function applyLocationPrefix(index: number, prefix: string, replaceAll = false) {
-    setRequiredRevisions(current =>
-      current.map((item, i) => {
-        if (i !== index) return item;
-        if (replaceAll) return { ...item, locator: prefix };
-        const existing = (item.locator ?? "").trim();
-        if (!existing || existing === t("reviewWorkspace.feedbackFirst.location.whole")) {
-          return { ...item, locator: prefix };
-        }
-        if (existing.toLowerCase().startsWith(prefix.trim().toLowerCase())) return item;
-        return { ...item, locator: `${prefix}${existing}` };
-      }),
-    );
-    markDirty();
-  }
-
   async function saveNow() {
     const generation = editGeneration.current;
     setSaveState("saving");
     try {
-      await save.mutateAsync(payload());
+      const saved = await save.mutateAsync(payload());
+      draftUpdatedAt.current = saved?.review?.updatedAt ?? draftUpdatedAt.current;
       if (editGeneration.current === generation) {
         setDirty(false);
         setSaveState("saved");
       }
       toast.success(t("reviewWorkspace.toast.saved"));
+      return true;
     } catch {
       if (editGeneration.current === generation) setSaveState("error");
       toast.error(t("reviewWorkspace.toast.saveError"));
+      return false;
     }
   }
 
   function requestOpenSubmit() {
     setAttemptedSubmit(true);
-    if (effectiveFeedbackMode && feedbackValidationError) {
-      toast.error(feedbackValidationError);
+    if (save.isPending) return;
+    if (submissionIssues.length > 0) {
+      jumpToReadinessIssue(submissionIssues[0]!);
+      setMissingListOpen(true);
       return;
     }
     setSubmitOpen(true);
@@ -949,8 +853,7 @@ export function ReviewWorkspacePage() {
     if (sending.current) return;
     sending.current = true;
     try {
-      if (dirty) await save.mutateAsync(payload());
-      const submitted = await submit.mutateAsync({ ...payload(), clientKey: submitKey.current });
+      const submitted = await submit.mutateAsync({ ...payload(true), clientKey: submitKey.current });
       toast.success(t("reviewWorkspace.toast.submitted"));
       setDirty(false);
       setSaveState("saved");
@@ -969,9 +872,60 @@ export function ReviewWorkspacePage() {
     }
   }
 
-  const sortedPreviousItems = [...workspace.previousRevisionItems].sort(
-    (a, b) => (SEVERITY_ORDER[a.priority ?? "MINOR"] ?? 1) - (SEVERITY_ORDER[b.priority ?? "MINOR"] ?? 1),
+  const saveIndicator = (
+          <span className="rw-save-pill" data-state={saveState} role="status" aria-live="polite">
+            <span className="rw-save-dot" aria-hidden="true" />
+            <span>
+              {saveState === "saving"
+                ? t("reviewWorkspace.savingDraft")
+                : saveState === "error"
+                  ? t("reviewWorkspace.autosaveFailed")
+                  : t("reviewWorkspace.draftSaved")}
+            </span>
+          </span>
   );
+  const reviewComment = (
+    <label className="block space-y-1 text-sm font-semibold">
+      <span id="review-overall-heading">{t("reviewWorkspace.feedbackFirst.overallLabel")}</span>
+      <textarea id="review-overall-comment" disabled={completed} value={overallComment} maxLength={20000}
+        onChange={event => { setOverallComment(event.target.value); markDirty(); }}
+        placeholder={t("reviewWorkspace.feedbackFirst.overallPlaceholder")}
+        className="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm font-normal leading-6 focus-visible:ring-2 focus-visible:ring-ring" />
+    </label>
+  );
+  const resubmission = mentorOutcome === "REQUEST_RESUBMISSION";
+  const firstRequiredDraftIndex = resubmission
+    ? requiredRevisions.findIndex(item => feedbackRequiresAction(item) && !item.description.trim())
+    : -1;
+  const renderFeedbackItems = (scope?: Pick<RequiredRevisionInput, "criterionKey" | "integrityCheckKey">) => {
+    const criterionKey = scope?.criterionKey;
+    const criterionComment = criterionKey ? responses[criterionKey]?.comment.trim() : undefined;
+    const canMoveComment = criterionKey && criterionComment && mode !== "GUIDED_FEEDBACK"
+      && isFeedbackItemComplete({ description: criterionComment })
+      && !requiredRevisions.some(item => item.criterionKey === criterionKey && item.description.trim() === criterionComment);
+    return <ReviewFeedbackItems
+      key={scope ? undefined : resubmission ? "resubmission" : "feedback"}
+      startEditingIndex={!scope && firstRequiredDraftIndex >= 0 ? firstRequiredDraftIndex : undefined}
+      items={requiredRevisions} disabled={completed}
+      scope={scope}
+      getPage={assignedPdf ? () => assignedPdfViewRef.current?.page : undefined}
+      canEditQuotation={Boolean(artifactText)}
+      takeCriterionComment={canMoveComment ? () => {
+        updateResponse(criterionKey, { comment: "" });
+        return criterionComment;
+      } : undefined}
+      canSetAction={isMentorGuidance}
+      newItemsRequireAction={!scope && resubmission}
+      compactEditor={isMentorGuidance && !scope}
+      criteria={effectiveFeedbackMode ? [] : workspace.criteria.map(criterion => ({
+        key: criterion.key, title: localizeSystemCriterion(criterion, language, systemRubric, rubricContext).title,
+      }))}
+      onOpenCriterion={criterionKey => jumpToReadinessIssue({
+        id: criterionKey, category: "criterion", targetSection: "criteria", criterionKey, labelKey: "",
+      })}
+      onChange={update => { setRequiredRevisions(update); markDirty(); }} />;
+  };
+  const feedbackItems = renderFeedbackItems();
 
   const showProjectSubtitle =
     Boolean(workspace.projectTitle) &&
@@ -995,7 +949,7 @@ export function ReviewWorkspacePage() {
       <header className="rw-header">
         <div className="rw-header-main">
           <div className="rw-header-title-row">
-            <h1 className="truncate">{workspace.assignment.submissionId.title}</h1>
+            <h1 className="truncate" title={workspace.assignment.submissionId.title}>{workspace.assignment.submissionId.title}</h1>
             <Badge variant="secondary" className="h-5 px-2 text-[11px] font-semibold">
               v{revisionNum}
             </Badge>
@@ -1013,10 +967,10 @@ export function ReviewWorkspacePage() {
               }
             >
               {effectiveFeedbackMode
-                ? t("reviewWorkspace.modeBadge.feedback")
+                ? t("reviewTemplates.selector.noTemplateShort")
                 : !isMentorGuidance
                   ? t("reviewWorkspace.modeBadge.peerReview")
-                  : modeLabel(mode, t)}
+                  : workspace.templateVersion ? formatFriendlyTemplateName(workspace.templateVersion.templateName, workspace.assignment.submissionId.submissionType, t) + " · v" + workspace.templateVersion.versionNumber : modeLabel(mode, t)}
             </Badge>
           </div>
           <div className="rw-header-meta">
@@ -1039,16 +993,7 @@ export function ReviewWorkspacePage() {
         </div>
 
         <div className="rw-header-actions">
-          <span className="rw-save-pill" data-state={saveState} role="status" aria-live="polite">
-            <span className="rw-save-dot" aria-hidden="true" />
-            <span>
-              {saveState === "saving"
-                ? t("reviewWorkspace.savingDraft")
-                : saveState === "error"
-                  ? t("reviewWorkspace.autosaveFailed")
-                  : t("reviewWorkspace.draftSaved")}
-            </span>
-          </span>
+          {saveIndicator}
 
           {/* Compact Compare Mode Toggle (Review Mode only — Compare Mode has its own Back to review bar) */}
           {workspaceView === "review" && comparisonBaseline.status === "available" ? (
@@ -1111,21 +1056,16 @@ export function ReviewWorkspacePage() {
           ) : null}
 
           {workspace.templateSelection?.canChangeTemplate && workspace.request && !completed ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-              onClick={() => setTemplateSelectorOpen(true)}
-            >
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" disabled={save.isPending || submit.isPending}
+              onClick={async () => { if (!dirty || await saveNow()) setTemplateSelectorOpen(true); }}>
               <Shapes className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("reviewTemplates.selector.changeAction")}</span>
             </Button>
           ) : null}
 
-          <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setGuidelinesOpen(true)}>
+          <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2 text-xs sm:px-3" aria-label={t("reviewWorkspace.guidelines")} title={t("reviewWorkspace.guidelines")} onClick={() => setGuidelinesOpen(true)}>
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t("reviewWorkspace.guidelines")}</span>
+            <span className="hidden sm:inline">{t("reviewWorkspace.guidelines")}</span>
           </Button>
           {!isMentorGuidance && workspace.manuscriptSource ? (
             <Button asChild variant="outline" size="sm" className="h-8 text-xs">
@@ -1143,16 +1083,16 @@ export function ReviewWorkspacePage() {
             </Button>
           ) : null}
           {assignedPdf ? (
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={handleDownloadPdf}>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2 text-xs sm:px-3" aria-label={t("reviewWorkspace.downloadPdf")} title={t("reviewWorkspace.downloadPdf")} onClick={handleDownloadPdf}>
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t("reviewWorkspace.downloadPdf")}</span>
+              <span className="hidden sm:inline">{t("reviewWorkspace.downloadPdf")}</span>
             </Button>
           ) : null}
           {workspace.request ? (
-            <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-              <Link to={href(`/review-requests/${encodeURIComponent(workspace.request.id)}`)}>
+            <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 px-2 text-xs sm:px-3">
+              <Link to={href(`/review-requests/${encodeURIComponent(workspace.request.id)}`)} aria-label={t("reviewWorkspace.reviewHistory")} title={t("reviewWorkspace.reviewHistory")}>
                 <History className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t("reviewWorkspace.reviewHistory")}</span>
+                <span className="hidden sm:inline">{t("reviewWorkspace.reviewHistory")}</span>
               </Link>
             </Button>
           ) : null}
@@ -1302,7 +1242,7 @@ export function ReviewWorkspacePage() {
             {/* Right Evaluation & Feedback Pane */}
             <div ref={evalPaneRef} className="rw-eval-pane">
               {/* Mode Switcher + Revision-First Tab Bar (no duplicate tab layers) */}
-              {isMentorGuidance || hasPreviousRound ? (
+              {hasPreviousRound ? (
                 <div className="rw-pane-switcher">
                   <div className="rw-segmented" role="tablist" aria-label={t("reviewWorkspace.modeTab.feedback")}>
                     {hasPreviousRound ? (
@@ -1324,42 +1264,6 @@ export function ReviewWorkspacePage() {
                       </button>
                     ) : null}
 
-                    {isMentorGuidance ? (
-                      <>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={workspaceMode === "feedback" && roundPanel === "current"}
-                          className="rw-segmented-btn"
-                          data-active={workspaceMode === "feedback" && roundPanel === "current" ? "true" : undefined}
-                          onClick={() => {
-                            setWorkspaceMode("feedback");
-                            setRoundPanel("current");
-                          }}
-                        >
-                          <MessageSquareText size={14} aria-hidden="true" />
-                          <span>{t("reviewWorkspace.modeTab.feedback")}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={workspaceMode === "rubric" && roundPanel === "current"}
-                          className="rw-segmented-btn"
-                          data-active={workspaceMode === "rubric" && roundPanel === "current" ? "true" : undefined}
-                          onClick={() => {
-                            setWorkspaceMode("rubric");
-                            setRoundPanel("current");
-                          }}
-                        >
-                          <ClipboardCheck size={14} aria-hidden="true" />
-                          <span>
-                            {mode === "RUBRIC_ASSESSMENT"
-                              ? t("reviewWorkspace.modeTab.rubric")
-                              : modeLabel(mode, t)}
-                          </span>
-                        </button>
-                      </>
-                    ) : (
                       <button
                         type="button"
                         role="tab"
@@ -1371,7 +1275,6 @@ export function ReviewWorkspacePage() {
                         <ClipboardCheck size={14} aria-hidden="true" />
                         <span>{t("reviewWorkspace.roundTab.current")}</span>
                       </button>
-                    )}
                   </div>
                 </div>
               ) : null}
@@ -1414,331 +1317,9 @@ export function ReviewWorkspacePage() {
                       </section>
                     ) : null}
 
-                    {/* ====================================================== */}
-                    {/* MODE A: FEEDBACK-FIRST (MENTOR GUIDANCE DEFAULT)       */}
-                    {/* ====================================================== */}
-                    {effectiveFeedbackMode ? (
-                      <div className="space-y-3">
-                        <section className="rw-card p-4 sm:p-5 space-y-4">
-                          <div>
-                            <h2 className="text-sm font-semibold text-foreground">
-                              {t("reviewWorkspace.feedbackFirst.overallLabel")}
-                            </h2>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {t("reviewWorkspace.feedbackFirst.hint")}
-                            </p>
-                          </div>
-
-                          <textarea
-                            disabled={completed}
-                            aria-label={t("reviewWorkspace.feedbackFirst.overallLabel")}
-                            value={overallComment}
-                            onChange={event => {
-                              setOverallComment(event.target.value);
-                              markDirty();
-                            }}
-                            placeholder={t("reviewWorkspace.feedbackFirst.overallPlaceholder")}
-                            className="min-h-[120px] w-full rounded-lg border bg-background px-3.5 py-2.5 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-ring"
-                          />
-                        </section>
-
-                        {/* Specific Issues & Suggestions */}
-                        <section className="rw-card p-4 sm:p-5 space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <h2 className="text-sm font-semibold text-foreground">
-                                {t("reviewWorkspace.feedbackFirst.issuesTitle")}
-                              </h2>
-                              <p className="mt-0.5 text-xs text-muted-foreground">
-                                {t("reviewWorkspace.feedbackFirst.issuesHint")}
-                              </p>
-                            </div>
-                            {!completed ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-8 gap-1.5 text-xs"
-                                onClick={() => {
-                                  setRequiredRevisions(current => [...current, { priority: "MINOR", description: "" }]);
-                                  markDirty();
-                                }}
-                              >
-                                <Plus size={14} aria-hidden="true" />
-                                <span>{t("reviewWorkspace.feedbackFirst.addIssue")}</span>
-                              </Button>
-                            ) : null}
-                          </div>
-
-                          {requiredRevisions.length > 0 ? (
-                            <div className="space-y-2.5">
-                              {requiredRevisions.map((item, index) => (
-                                <div key={index} className="rw-feedback-item-card" data-tone={item.priority.toLowerCase()}>
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("mentorWorkspace.revisionLevel")}>
-                                      {(["MAJOR", "MINOR", "SUGGESTION"] as const).map(level => {
-                                        const meta = severityBadgeMeta(level, t);
-                                        const Icon = meta.Icon;
-                                        const active = item.priority === level;
-                                        return (
-                                          <button
-                                            key={level}
-                                            type="button"
-                                            disabled={completed}
-                                            aria-pressed={active}
-                                            className="rw-severity-btn"
-                                            data-tone={meta.tone}
-                                            data-active={active ? "true" : undefined}
-                                            onClick={() => {
-                                              setRequiredRevisions(current =>
-                                                current.map((cur, i) => (i === index ? { ...cur, priority: level } : cur)),
-                                              );
-                                              markDirty();
-                                            }}
-                                          >
-                                            <Icon size={12} aria-hidden="true" />
-                                            <span>{meta.label}</span>
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                    {!completed ? (
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                        aria-label={t("Remove revision item")}
-                                        onClick={() => {
-                                          setRequiredRevisions(current => current.filter((_, i) => i !== index));
-                                          markDirty();
-                                        }}
-                                      >
-                                        <Trash2 size={14} aria-hidden="true" />
-                                      </Button>
-                                    ) : null}
-                                  </div>
-
-                                  <textarea
-                                    disabled={completed}
-                                    aria-label={t("Required change")}
-                                    value={item.description}
-                                    onChange={event => {
-                                      setRequiredRevisions(current =>
-                                        current.map((cur, i) =>
-                                          i === index ? { ...cur, description: event.target.value } : cur,
-                                        ),
-                                      );
-                                      markDirty();
-                                    }}
-                                    placeholder={t("reviewWorkspace.revisionPlaceholder")}
-                                    className="min-h-[68px] w-full rounded-md border bg-background px-3 py-2 text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-ring"
-                                  />
-
-                                  <div className="rw-location-bar">
-                                    <div className="rw-location-chips">
-                                      <button
-                                        type="button"
-                                        disabled={completed}
-                                        className="rw-location-chip"
-                                        onClick={() => applyLocationPrefix(index, language === "vi" ? "Trang " : "Page ")}
-                                      >
-                                        {t("reviewWorkspace.feedbackFirst.location.page")}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={completed}
-                                        className="rw-location-chip"
-                                        onClick={() => applyLocationPrefix(index, language === "vi" ? "Mục " : "Section ")}
-                                      >
-                                        {t("reviewWorkspace.feedbackFirst.location.section")}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={completed}
-                                        className="rw-location-chip"
-                                        onClick={() => applyLocationPrefix(index, language === "vi" ? "Bảng/Hình " : "Table/Figure ")}
-                                      >
-                                        {t("reviewWorkspace.feedbackFirst.location.figure")}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={completed}
-                                        className="rw-location-chip"
-                                        onClick={() =>
-                                          applyLocationPrefix(index, t("reviewWorkspace.feedbackFirst.location.whole"), true)
-                                        }
-                                      >
-                                        {t("reviewWorkspace.feedbackFirst.location.whole")}
-                                      </button>
-                                    </div>
-                                    <Input
-                                      disabled={completed}
-                                      aria-label={t("Page or section reference")}
-                                      value={item.locator ?? ""}
-                                      maxLength={500}
-                                      placeholder={t("reviewWorkspace.feedbackFirst.locatorPlaceholder")}
-                                      className="h-8 text-xs"
-                                      onChange={event => {
-                                        setRequiredRevisions(current =>
-                                          current.map((cur, i) =>
-                                            i === index ? { ...cur, locator: event.target.value } : cur,
-                                          ),
-                                        );
-                                        markDirty();
-                                      }}
-                                    />
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="rounded-lg border border-dashed p-3.5 text-xs text-muted-foreground">
-                              {t("reviewWorkspace.feedbackFirst.emptyIssues")}
-                            </p>
-                          )}
-                        </section>
-
-                        {/* Final Next-Step Recommendation (3 clean radio cards) */}
-                        <section className="rw-card p-4 sm:p-5 space-y-3">
-                          <h2 className="text-sm font-semibold text-foreground">
-                            {t("reviewWorkspace.feedbackFirst.nextStepTitle")}
-                          </h2>
-                          <div className="grid gap-2" role="radiogroup" aria-label={t("reviewWorkspace.feedbackFirst.nextStepTitle")}>
-                            {(["CONTINUE", "SELF_REVISE", "RESUBMIT"] as const).map(action => {
-                              const selected = mentorAction === action;
-                              return (
-                                <label
-                                  key={action}
-                                  className="rw-action-card"
-                                  data-selected={selected ? "true" : undefined}
-                                >
-                                  <input
-                                    type="radio"
-                                    name="mentor-feedback-action"
-                                    className="mt-0.5 accent-primary"
-                                    disabled={completed}
-                                    checked={selected}
-                                    onChange={() => {
-                                      setMentorAction(action);
-                                      markDirty();
-                                    }}
-                                  />
-                                  <span className="min-w-0">
-                                    <span className="block text-sm font-medium text-foreground">
-                                      {t(`reviewWorkspace.feedbackFirst.action.${action}`)}
-                                    </span>
-                                    <span className="mt-0.5 block text-xs text-muted-foreground leading-5">
-                                      {t(`reviewWorkspace.feedbackFirst.action.${action}_DESC`)}
-                                    </span>
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </section>
-                      </div>
-                    ) : (
-                      /* ====================================================== */
-                      /* MODE B: COMPACT RUBRIC REVIEW WORKSPACE                */
-                      /* ====================================================== */
+                    {!effectiveFeedbackMode && (
                       <>
-                        {/* Single Primary Compact Progress Header */}
-                        {totalCriteria > 0 ? (
-                          <section className="rw-rubric-summary" aria-label={t("reviewWorkspace.jumpBarLabel")}>
-                            <div className="rw-rubric-summary-top">
-                              <div className="min-w-0 flex-1 space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-                                  <span className="font-semibold text-foreground tabular-nums">
-                                    {t("reviewWorkspace.criteriaProgress", {
-                                      completed: completedCount,
-                                      total: totalCriteria,
-                                      pct: formatPctValue(countPct, language),
-                                    })}
-                                  </span>
-                                  {mode === "RUBRIC_ASSESSMENT" ? (
-                                    <span className="text-muted-foreground tabular-nums">
-                                      · {t("reviewWorkspace.weightCoverage", { pct: metrics.weightCoveragePct })}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className="rw-progress-track" aria-hidden="true">
-                                  <div
-                                    className="rw-progress-fill"
-                                    data-complete={completedCount === totalCriteria ? "true" : undefined}
-                                    style={{ width: `${Math.min(100, countPct)}%` }}
-                                  />
-                                </div>
-
-                                {/* Explicit 3-tier readiness separation: criteria vs required fields vs ready to submit */}
-                                <div className="rw-readiness-row">
-                                  {!commentOnly ? (
-                                    <span
-                                      className="rw-readiness-chip"
-                                      data-state={readiness.allCriteriaScored ? "done" : attemptedSubmit ? "warn" : undefined}
-                                    >
-                                      {readiness.allCriteriaScored ? (
-                                        <Check size={11} aria-hidden="true" />
-                                      ) : null}
-                                      {readiness.allCriteriaScored
-                                        ? t("reviewWorkspace.readiness.criteriaDone")
-                                        : t("reviewWorkspace.readiness.criteriaPending", { count: criteriaIssueCount })}
-                                    </span>
-                                  ) : null}
-                                  <span
-                                    className="rw-readiness-chip"
-                                    data-state={
-                                      readiness.requiredFieldsCompleted ? "done" : attemptedSubmit ? "warn" : undefined
-                                    }
-                                  >
-                                    {readiness.requiredFieldsCompleted ? (
-                                      <Check size={11} aria-hidden="true" />
-                                    ) : null}
-                                    {readiness.requiredFieldsCompleted
-                                      ? t("reviewWorkspace.readiness.fieldsDone")
-                                      : t("reviewWorkspace.readiness.fieldsPending", { count: nonCriteriaIssueCount })}
-                                  </span>
-                                  {readiness.isReadyToSubmit ? (
-                                    <span className="rw-readiness-chip" data-state="done">
-                                      <CheckCircle2 size={11} aria-hidden="true" />
-                                      {t("reviewWorkspace.readiness.readyToSubmit")}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </div>
-
-                              {mode === "RUBRIC_ASSESSMENT" ? (
-                                <div
-                                  className="rw-score-summary-pill"
-                                  title={t("reviewWorkspace.scoringFormula")}
-                                  data-provisional={metrics.isProvisional ? "true" : undefined}
-                                  data-complete={metrics.isComplete ? "true" : undefined}
-                                >
-                                  <span className="text-[11px] font-medium opacity-80">
-                                    {metrics.score === null
-                                      ? t("reviewWorkspace.weightedScore")
-                                      : metrics.isProvisional
-                                        ? t("reviewWorkspace.provisionalScore")
-                                        : t("reviewWorkspace.weightedScore")}
-                                  </span>
-                                  <strong className="text-sm font-bold tabular-nums">
-                                    {metrics.score === null
-                                      ? t("Not assessed")
-                                      : `${formatScoreValue(metrics.score, language)}${uniformMaxScore != null ? ` / ${uniformMaxScore}` : ""}`}
-                                  </strong>
-                                </div>
-                              ) : null}
-                            </div>
-
-                            {mode === "RUBRIC_ASSESSMENT" && metrics.isProvisional ? (
-                              <p className="text-[11px] leading-4 text-muted-foreground">
-                                {t("reviewWorkspace.scoreIncompleteHint", { weightPct: metrics.weightCoveragePct })}
-                              </p>
-                            ) : null}
-                          </section>
-                        ) : null}
-
-                        {/* Compact Review Panel Sub-Navigation (Criteria | Integrity | Revision Requests | Summary) */}
+                        {/* The assessment panes share one feedback list in Summary. */}
                         <nav className="rw-subnav" role="tablist" aria-label={t("reviewWorkspace.jumpBarLabel")}>
                           <button
                             type="button"
@@ -1763,7 +1344,7 @@ export function ReviewWorkspacePage() {
                             </span>
                           </button>
 
-                          {integrityRequired ? (
+                          {showIntegrity ? (
                             <button
                               type="button"
                               role="tab"
@@ -1795,48 +1376,25 @@ export function ReviewWorkspacePage() {
                           <button
                             type="button"
                             role="tab"
-                            aria-selected={rubricSection === "revisions"}
-                            className="rw-subnav-tab"
-                            data-active={rubricSection === "revisions" ? "true" : undefined}
-                            onClick={() => switchRubricSection("revisions")}
-                          >
-                            <span className="truncate">{t("reviewWorkspace.subTab.revisions")}</span>
-                            <span
-                              className="rw-subnav-badge"
-                              data-tone={
-                                attemptedSubmit && readiness.issues.some(i => i.category === "revisions")
-                                  ? "warn"
-                                  : undefined
-                              }
-                            >
-                              {nonEmptyIssues.length}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            role="tab"
                             aria-selected={rubricSection === "summary"}
                             className="rw-subnav-tab"
                             data-active={rubricSection === "summary" ? "true" : undefined}
                             onClick={() => switchRubricSection("summary")}
                           >
                             <span className="truncate">{t("reviewWorkspace.subTab.summary")}</span>
-                            {readiness.requiredFieldsCompleted ? (
-                              <span className="rw-subnav-badge" data-tone="done" aria-hidden="true">
-                                <Check size={10} />
-                              </span>
-                            ) : attemptedSubmit && nonCriteriaIssueCount > 0 ? (
-                              <span className="rw-subnav-badge" data-tone="warn">
-                                {nonCriteriaIssueCount}
-                              </span>
-                            ) : null}
                           </button>
                         </nav>
 
                         {/* SUB-TAB 1: CRITERIA */}
                         {rubricSection === "criteria" ? (
                           <div role="tabpanel" className="space-y-2.5">
+                            {mode === "RUBRIC_ASSESSMENT" && workspace.criteria.some(criterion => criterion.levels.length > 0) && (
+                              <p className="rw-score-summary-pill text-sm" title={t("reviewWorkspace.scoringFormula")}>
+                                <span>{t(metrics.isProvisional ? "reviewWorkspace.provisionalScore" : "reviewWorkspace.weightedScore")}</span>
+                                <strong>{metrics.score === null ? t("Not assessed") :
+                                  `${formatScoreValue(metrics.score, language)}${uniformMaxScore == null ? "" : " / " + uniformMaxScore}`}</strong>
+                              </p>
+                            )}
                             {totalCriteria > 0 ? (
                               <div className="flex items-center justify-between flex-wrap gap-2">
                                 <div className="flex items-center gap-1.5" role="group">
@@ -1858,7 +1416,7 @@ export function ReviewWorkspacePage() {
                                   </button>
                                 </div>
 
-                                <div className="flex items-center gap-1.5">
+                                {!isMentorGuidance && <div className="flex items-center gap-1.5">
                                   {criteriaViewMode === "full" ? (
                                     <button type="button" className="rw-jump-toggle" onClick={toggleExpandAll}>
                                       {allExpanded ? t("reviewWorkspace.collapseOthers") : t("reviewWorkspace.expandAll")}
@@ -1875,7 +1433,7 @@ export function ReviewWorkspacePage() {
                                       ? t("reviewWorkspace.viewMode.full")
                                       : t("reviewWorkspace.viewMode.compact")}
                                   </button>
-                                </div>
+                                </div>}
                               </div>
                             ) : null}
 
@@ -1900,14 +1458,16 @@ export function ReviewWorkspacePage() {
                                 onCreateRevisionRequest={handleCreateRevisionFromCriterion}
                                 onUpdateRevisionRequest={handleUpdateRevisionFromCriterion}
                                 onDeleteRevisionRequest={handleDeleteRevisionFromCriterion}
-                                onNavigateToRevisions={() => switchRubricSection("revisions")}
+                                onNavigateToRevisions={() => switchRubricSection("summary")}
                                 disabled={completed}
                                 showMissingHighlight={attemptedSubmit && !commentOnly}
                                 isCriterionComplete={isCriterionComplete}
                                 needsLowScoreComment={criterion =>
-                                  criterionNeedsLowScoreComment(criterion, responses[criterion.key], mode)
+                                  !hasLinkedReviewFeedback(requiredRevisions, criterion.key) && criterionNeedsLowScoreComment(criterion, responses[criterion.key], mode)
                                 }
                                 isNarrowPanel={isNarrowPanel}
+                                preferAccordion={isMentorGuidance}
+                                renderFeedbackItems={isMentorGuidance ? criterionKey => renderFeedbackItems({ criterionKey }) : undefined}
                                 previousCriteriaMap={priorCriteriaMap}
                               />
                             ) : (
@@ -2235,19 +1795,20 @@ export function ReviewWorkspacePage() {
                         ) : null}
 
                         {/* SUB-TAB 2: INTEGRITY & RESEARCH ETHICS */}
-                        {rubricSection === "integrity" && integrityRequired ? (
+                        {rubricSection === "integrity" && showIntegrity ? (
                           <div role="tabpanel" className="space-y-3">
                             <ReviewIntegrityChecklist
                               disabled={completed}
-                              value={integrityChecks}
+                              value={{ ...feedbackIntegrityChecks, ...integrityChecks }}
                               evidence={workspace.integrityEvidence}
-                              isNarrowPanel={isNarrowPanel}
                               focusedCheckKey={focusedIntegrityKey}
                               showMissingHighlight={attemptedSubmit && !commentOnly}
                               commentOnly={commentOnly}
                               previousIntegrity={priorIntegrity}
                               onCreateRevisionFromConcern={handleCreateRevisionFromConcern}
-                              onNavigateToRevisions={() => switchRubricSection("revisions")}
+                              renderFeedbackItems={isMentorGuidance ? integrityCheckKey => renderFeedbackItems({ integrityCheckKey }) : undefined}
+                              hasLinkedExplanation={isMentorGuidance ? key => hasIntegrityExplanation({ requiredRevisions }, key) : undefined}
+                              onNavigateToRevisions={() => switchRubricSection("summary")}
                               onChange={value => {
                                 setIntegrityChecks(value);
                                 markDirty();
@@ -2256,621 +1817,97 @@ export function ReviewWorkspacePage() {
                           </div>
                         ) : null}
 
-                        {/* SUB-TAB 3: REVISION REQUESTS */}
-                        {rubricSection === "revisions" ? (
-                          <div role="tabpanel" className="space-y-3">
-                            <section className="rw-card p-4 space-y-3">
-                              <div className="flex items-start justify-between gap-3 flex-wrap">
-                                <div>
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                    <h2 className="text-sm font-semibold text-foreground">
-                                      {t("reviewWorkspace.revisions.currentTitle")}
-                                    </h2>
-                                    <Badge variant="secondary" className="h-5 text-[11px] tabular-nums">
-                                      {nonEmptyIssues.length}
-                                    </Badge>
-                                  </div>
-                                  <p className="mt-0.5 text-xs text-muted-foreground">
-                                    {t("reviewWorkspace.revisions.currentHint")}
-                                  </p>
-                                </div>
-                                {!completed ? (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-8 gap-1.5 text-xs"
-                                    onClick={() => {
-                                      setRequiredRevisions(current => [...current, { priority: "MAJOR", description: "" }]);
-                                      markDirty();
-                                    }}
-                                  >
-                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>{t("reviewWorkspace.revisions.addCta")}</span>
-                                  </Button>
-                                ) : null}
-                              </div>
-
-                              {commentOnly ? (
-                                <div className="rw-decision-callout" data-tone="info">
-                                  <span>{t("reviewWorkspace.revisions.commentOnlyNotice")}</span>
-                                </div>
-                              ) : null}
-
-                              {requiredRevisions.length > 0 ? (
-                                <div className="space-y-2.5">
-                                  {requiredRevisions.map((item, index) => {
-                                    const sev = severityBadgeMeta(item.priority, t);
-                                    const linkedCriterion = item.criterionKey
-                                      ? workspace.criteria.find(c => c.key === item.criterionKey)
-                                      : undefined;
-                                    return (
-                                      <div key={index} className="rw-revision-card" data-tone={sev.tone}>
-                                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="rw-severity-pill" data-tone={sev.tone}>
-                                              <sev.Icon size={11} aria-hidden="true" />
-                                              {sev.label}
-                                            </span>
-                                            {linkedCriterion ? (
-                                              <span className="rw-weight-tag">
-                                                {localizeSystemCriterion(linkedCriterion, language, systemRubric, rubricContext).title}
-                                              </span>
-                                            ) : null}
-                                          </div>
-                                          {!completed ? (
-                                            <Button
-                                              type="button"
-                                              variant="ghost"
-                                              size="icon"
-                                              className="h-7 w-7 text-destructive hover:text-destructive"
-                                              aria-label={t("Remove revision item")}
-                                              onClick={() => {
-                                                setRequiredRevisions(current => current.filter((_, i) => i !== index));
-                                                markDirty();
-                                              }}
-                                            >
-                                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                            </Button>
-                                          ) : null}
-                                        </div>
-
-                                        <div className="rw-revision-row-1">
-                                          <select
-                                            disabled={completed}
-                                            aria-label={t("reviewWorkspace.matrix.priorityLabel")}
-                                            value={item.priority}
-                                            onChange={event => {
-                                              setRequiredRevisions(current =>
-                                                current.map((cur, i) =>
-                                                  i === index
-                                                    ? { ...cur, priority: event.target.value as FeedbackItemPriority }
-                                                    : cur,
-                                                ),
-                                              );
-                                              markDirty();
-                                            }}
-                                            className="h-9 rounded-md border bg-background px-2.5 text-xs font-medium"
-                                          >
-                                            <option value="MAJOR">{t("reviewWorkspace.feedbackFirst.severity.MAJOR")}</option>
-                                            <option value="MINOR">{t("reviewWorkspace.feedbackFirst.severity.MINOR")}</option>
-                                            <option value="SUGGESTION">{t("reviewWorkspace.feedbackFirst.severity.SUGGESTION")}</option>
-                                          </select>
-                                          <Input
-                                            disabled={completed}
-                                            aria-label={t("Required change")}
-                                            value={item.description}
-                                            onChange={event => {
-                                              setRequiredRevisions(current =>
-                                                current.map((cur, i) =>
-                                                  i === index ? { ...cur, description: event.target.value } : cur,
-                                                ),
-                                              );
-                                              markDirty();
-                                            }}
-                                            placeholder={t("reviewWorkspace.revisionPlaceholder")}
-                                            className="h-9 text-sm"
-                                          />
-                                        </div>
-
-                                        <div className="rw-revision-row-2">
-                                          <select
-                                            disabled={completed}
-                                            aria-label={t("Related rubric criterion")}
-                                            className="h-8 rounded-md border bg-background px-2 text-xs"
-                                            value={item.criterionKey ?? ""}
-                                            onChange={event => {
-                                              setRequiredRevisions(current =>
-                                                current.map((r, i) =>
-                                                  i === index ? { ...r, criterionKey: event.target.value || undefined } : r,
-                                                ),
-                                              );
-                                              markDirty();
-                                            }}
-                                          >
-                                            <option value="">{t("reviewWorkspace.revisions.allCriteriaOption")}</option>
-                                            {workspace.criteria.map(c => (
-                                              <option key={c.key} value={c.key}>
-                                                {localizeSystemCriterion(c, language, systemRubric, rubricContext).title}
-                                              </option>
-                                            ))}
-                                          </select>
-                                          <Input
-                                            disabled={completed}
-                                            aria-label={t("Page or section reference")}
-                                            value={item.locator ?? ""}
-                                            maxLength={500}
-                                            placeholder={t("reviewWorkspace.feedbackFirst.locatorPlaceholder")}
-                                            className="h-8 text-xs"
-                                            onChange={event => {
-                                              setRequiredRevisions(current =>
-                                                current.map((r, i) => (i === index ? { ...r, locator: event.target.value } : r)),
-                                              );
-                                              markDirty();
-                                            }}
-                                          />
-                                          <Input
-                                            disabled={completed}
-                                            aria-label={t("Exact quoted excerpt (optional)")}
-                                            value={item.quotation ?? ""}
-                                            maxLength={5000}
-                                            placeholder={t("reviewWorkspace.matrix.quotationPlaceholder")}
-                                            className="h-8 text-xs"
-                                            onChange={event => {
-                                              setRequiredRevisions(current =>
-                                                current.map((r, i) =>
-                                                  i === index ? { ...r, quotation: event.target.value || undefined } : r,
-                                                ),
-                                              );
-                                              markDirty();
-                                            }}
-                                          />
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <div className="rounded-lg border border-dashed p-5 text-center space-y-2.5">
-                                  <p className="text-xs text-muted-foreground">
-                                    {t("reviewWorkspace.revisions.empty")}
-                                  </p>
-                                  {!completed ? (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-8 gap-1.5 text-xs"
-                                      onClick={() => {
-                                        setRequiredRevisions(current => [...current, { priority: "MAJOR", description: "" }]);
-                                        markDirty();
-                                      }}
-                                    >
-                                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                      <span>{t("reviewWorkspace.revisions.addCta")}</span>
-                                    </Button>
-                                  ) : null}
-                                </div>
-                              )}
-                            </section>
-
-                            {/* Clearly separated previous round items needing verification */}
-                            {workspace.previousRevisionItems.length > 0 ? (
-                              <section className="rw-card p-4 space-y-2.5">
-                                <div className="flex items-start justify-between gap-2 flex-wrap">
-                                  <div>
-                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                      <h3 className="text-sm font-semibold text-foreground">
-                                        {t("reviewWorkspace.revisions.previousTitle")}
-                                      </h3>
-                                      <Badge variant="outline" className="h-5 text-[11px] tabular-nums">
-                                        {readiness.unresolvedPreviousCount}/{workspace.previousRevisionItems.length}
-                                      </Badge>
-                                    </div>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                      {t("reviewWorkspace.revisions.previousHint")}
-                                    </p>
-                                  </div>
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-7 gap-1 text-xs"
-                                    onClick={() => setRoundPanel("previous")}
-                                  >
-                                    <History size={12} aria-hidden="true" />
-                                    {t("reviewWorkspace.revisions.openPreviousTab")}
-                                  </Button>
-                                </div>
-                                <ul className="space-y-1.5 text-xs">
-                                  {sortedPreviousItems.map(item => (
-                                    <li
-                                      key={item.id}
-                                      className="flex items-center justify-between gap-2 rounded-lg border bg-muted/20 px-2.5 py-2"
-                                    >
-                                      <span className="truncate font-medium text-foreground">{item.description}</span>
-                                      <span className="rw-item-status-pill shrink-0" data-status={item.status}>
-                                        {t(`reviewWorkspace.previousRound.status.${item.status}`)}
-                                      </span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </section>
-                            ) : null}
-                          </div>
-                        ) : null}
-
-                        {/* SUB-TAB 3: SUMMARY & DECISION */}
-                        {rubricSection === "summary" ? (
-                          <div role="tabpanel" className="space-y-3">
-                            <section id="review-summary" className="rw-card scroll-mt-24 p-4 sm:p-5 space-y-4">
-                              <h2 className="text-sm font-semibold text-foreground">
-                                {t("reviewWorkspace.summaryTitle")}
-                              </h2>
-
-                              {/* Decision Section */}
-                              <div id="review-decision-section" className="space-y-2.5">
-                                {isMentorGuidance ? (
-                                  <MentorReviewOutcome
-                                    commentOnly={commentOnly}
-                                    assessment={overallAssessment}
-                                    disabled={completed}
-                                    onChange={(only, assessment) => {
-                                      setCommentOnly(only);
-                                      setOverallAssessment(assessment);
-                                      markDirty();
-                                    }}
-                                  />
-                                ) : (
-                                  <label className="block text-sm font-medium">
-                                    {t("reviewWorkspace.overallAssessment")} <span className="text-destructive">*</span>
-                                    <select
-                                      disabled={completed}
-                                      value={overallAssessment ?? ""}
-                                      onChange={event => {
-                                        setOverallAssessment(
-                                          (event.target.value || undefined) as OverallAcademicAssessment | undefined,
-                                        );
-                                        markDirty();
-                                      }}
-                                      className="mt-1.5 h-10 w-full rounded-lg border bg-background px-3 text-sm"
-                                    >
-                                      <option value="">{t("reviewWorkspace.selectAssessment")}</option>
-                                      <option value="STRONG">{t("Ready to advance internally")}</option>
-                                      <option value="MINOR_REVISION">{t("Minor revision")}</option>
-                                      <option value="MAJOR_REVISION">{t("Major revision")}</option>
-                                      <option value="NOT_READY">{t("Not ready")}</option>
-                                    </select>
-                                  </label>
-                                )}
-
-                                {/* Context-aware decision status callout */}
-                                {commentOnly ? (
-                                  <div className="rw-decision-callout" data-tone="info">
-                                    <span>
-                                      {nonEmptyIssues.length > 0
-                                        ? t("reviewWorkspace.summary.commentOnlyDraftNote", {
-                                          count: nonEmptyIssues.length,
-                                        })
-                                        : t("reviewWorkspace.summary.commentOnlyNote")}
-                                    </span>
-                                  </div>
-                                ) : isRevisionAssessment ? (
-                                  <div
-                                    className="rw-decision-callout"
-                                    data-tone={
-                                      mandatoryIssues.length === 0 && readiness.unresolvedPreviousCount === 0
-                                        ? "warn"
-                                        : undefined
-                                    }
-                                  >
-                                    <span className="min-w-0 flex-1">
-                                      {mandatoryIssues.length > 0 && suggestionIssues.length > 0
-                                        ? t("reviewWorkspace.summary.revisionsBreakdown", {
-                                          mandatory: mandatoryIssues.length,
-                                          suggestions: suggestionIssues.length,
-                                        })
-                                        : mandatoryIssues.length > 0
-                                          ? t("reviewWorkspace.summary.revisionsIncluded", {
-                                            count: mandatoryIssues.length,
-                                          })
-                                          : t("reviewWorkspace.summary.revisionsMissing")}
-                                    </span>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 shrink-0 text-xs"
-                                      onClick={() => switchRubricSection("revisions")}
-                                    >
-                                      {t("reviewWorkspace.summary.manageRevisions")}
-                                    </Button>
-                                  </div>
-                                ) : overallAssessment === "STRONG" ? (
-                                  <div
-                                    className="rw-decision-callout"
-                                    data-tone={readiness.issues.length > 0 ? "warn" : undefined}
-                                  >
-                                    <div className="space-y-1.5 min-w-0 flex-1">
-                                      <p className="m-0">{t("reviewWorkspace.summary.approveNote")}</p>
-                                      {suggestionIssues.length > 0 ? (
-                                        <p className="m-0 text-muted-foreground">
-                                          {t("reviewWorkspace.summary.suggestionsOnlyIncluded", {
-                                            count: suggestionIssues.length,
-                                          })}
-                                        </p>
-                                      ) : null}
-                                      {integrityRequired && readiness.hasIntegrityConcern ? (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                                          <p className="m-0 font-semibold">
-                                            {t("reviewWorkspace.summary.integrityBlocksApprovalMsg")}
-                                          </p>
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className="h-7 shrink-0 text-xs"
-                                            onClick={() => jumpToIntegrityCheck(readiness.integrityConcernKeys[0])}
-                                          >
-                                            {t("reviewWorkspace.summary.viewIntegrityConcerns")}
-                                          </Button>
-                                        </div>
-                                      ) : readiness.issues.length > 0 ? (
-                                        <p className="m-0 font-semibold">
-                                          {t("reviewWorkspace.summary.approveBlocked", {
-                                            count: readiness.issues.length,
-                                          })}
-                                        </p>
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                ) : null}
-
-                                {/* Clear two-group overview: Academic assessment vs Research integrity & ethics (never combined) */}
-                                {!commentOnly ? (
-                                  <div className="rw-summary-dual-grid">
-                                    <div className="rw-summary-group-card">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <h3 className="text-xs font-semibold text-foreground">
-                                          {t("reviewWorkspace.summary.academicGroup")}
-                                        </h3>
-                                        <button
-                                          type="button"
-                                          className="rw-text-action"
-                                          onClick={() => switchRubricSection("criteria")}
-                                        >
-                                          {t("reviewWorkspace.subTab.criteria")}
-                                        </button>
-                                      </div>
-                                      <dl className="mt-2 space-y-1 text-xs">
-                                        {mode === "RUBRIC_ASSESSMENT" ? (
-                                          <div className="flex items-center justify-between gap-2">
-                                            <dt className="text-muted-foreground">
-                                              {metrics.isProvisional
-                                                ? t("reviewWorkspace.provisionalScore")
-                                                : t("reviewWorkspace.weightedScore")}
-                                            </dt>
-                                            <dd className="font-semibold text-foreground tabular-nums">
-                                              {metrics.score === null
-                                                ? t("Not assessed")
-                                                : `${formatScoreValue(metrics.score, language)}${uniformMaxScore != null ? ` / ${uniformMaxScore}` : ""}`}
-                                            </dd>
-                                          </div>
-                                        ) : null}
-                                        <div className="flex items-center justify-between gap-2">
-                                          <dt className="text-muted-foreground">{t("reviewWorkspace.subTab.criteria")}</dt>
-                                          <dd className="font-semibold text-foreground tabular-nums">
-                                            {completedCount}/{totalCriteria}
-                                          </dd>
-                                        </div>
-                                      </dl>
-                                    </div>
-
-                                    {integrityRequired ? (
-                                      <div className="rw-summary-group-card">
-                                        <div className="flex items-center justify-between gap-2">
-                                          <h3 className="text-xs font-semibold text-foreground">
-                                            {t("reviewWorkspace.summary.integrityGroup")}
-                                          </h3>
-                                          <button
-                                            type="button"
-                                            className="rw-text-action"
-                                            onClick={() => jumpToIntegrityCheck()}
-                                          >
-                                            {t("reviewWorkspace.summary.openIntegrityTab")}
-                                          </button>
-                                        </div>
-                                        <dl className="mt-2 space-y-1 text-xs">
-                                          <div className="flex items-center justify-between gap-2">
-                                            <dt className="text-muted-foreground">
-                                              {t("reviewWorkspace.summary.integrityCheckedCount", {
-                                                valid: readiness.integrityCompleteCount,
-                                                total: readiness.integrityTotalCount,
-                                              })}
-                                            </dt>
-                                            <dd className="font-medium text-foreground tabular-nums">
-                                              {readiness.integrityCompleteCount === readiness.integrityTotalCount
-                                                ? t("reviewWorkspace.integrity.completedLabel")
-                                                : t("reviewWorkspace.integrity.pendingLabel")}
-                                            </dd>
-                                          </div>
-                                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted-foreground">
-                                            <span>
-                                              {t("reviewWorkspace.summary.integrityNoIssue", {
-                                                count: readiness.integrityCheckedCount,
-                                              })}
-                                            </span>
-                                            <span className={readiness.integrityConcernCount > 0 ? "font-semibold text-amber-700 dark:text-amber-300" : ""}>
-                                              {t("reviewWorkspace.summary.integrityConcernCount", {
-                                                count: readiness.integrityConcernCount,
-                                              })}
-                                            </span>
-                                            <span>
-                                              {t("reviewWorkspace.summary.integrityNaCount", {
-                                                count: readiness.integrityNotApplicableCount,
-                                              })}
-                                            </span>
-                                          </div>
-                                        </dl>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-
-                                {/* Flagged Integrity Concerns list inside Summary (clickable back to exact item) */}
-                                {!commentOnly && integrityRequired && readiness.integrityConcernKeys.length > 0 ? (
-                                  <div className="rw-summary-rev-box">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="text-xs font-semibold text-foreground">
-                                        {t("reviewWorkspace.summary.integrityConcernListTitle")} (
-                                        {readiness.integrityConcernKeys.length})
-                                      </span>
-                                      <button
-                                        type="button"
-                                        className="rw-text-action"
-                                        onClick={() => jumpToIntegrityCheck(readiness.integrityConcernKeys[0])}
-                                      >
-                                        {t("reviewWorkspace.summary.viewIntegrityConcerns")}
-                                      </button>
-                                    </div>
-                                    <ul className="space-y-1.5">
-                                      {readiness.integrityConcernKeys.map(checkKey => {
-                                        const checkMeta = scientificIntegrityChecks.find(c => c.key === checkKey);
-                                        const title = checkMeta
-                                          ? localizeIntegrityTitle(checkMeta.title, language)
-                                          : checkKey;
-                                        const note = integrityChecks[checkKey]?.note?.trim() ?? "";
-                                        return (
-                                          <li key={checkKey} className="rw-summary-rev-row">
-                                            <div className="min-w-0 flex-1 space-y-0.5">
-                                              <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="rw-integrity-status-pill" data-tone="concern">
-                                                  {t("reviewWorkspace.integrity.concern")}
-                                                </span>
-                                                <span className="text-xs font-medium text-foreground">{title}</span>
-                                              </div>
-                                              <p className="text-xs text-muted-foreground leading-snug">
-                                                {note || t("reviewWorkspace.integrity.noteMinHint", { current: 0 })}
-                                              </p>
-                                            </div>
-                                            <button
-                                              type="button"
-                                              className="rw-text-action shrink-0"
-                                              onClick={() => jumpToIntegrityCheck(checkKey)}
-                                            >
-                                              {t("reviewWorkspace.readiness.goToFix")}
-                                            </button>
-                                          </li>
-                                        );
-                                      })}
-                                    </ul>
-                                  </div>
-                                ) : null}
-
-                                {/* Compact summary list of created revisions & suggestions with direct jump back to criterion */}
-                                {!commentOnly && nonEmptyIssues.length > 0 ? (
-                                  <div className="rw-summary-rev-box">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="text-xs font-semibold text-foreground">
-                                        {t("reviewWorkspace.revisionSectionHeader", { count: nonEmptyIssues.length })}
-                                      </span>
-                                      <span className="text-[11px] text-muted-foreground">
-                                        {t("reviewWorkspace.summary.revisionsBreakdown", {
-                                          mandatory: mandatoryIssues.length,
-                                          suggestions: suggestionIssues.length,
-                                        })}
-                                      </span>
-                                    </div>
-                                    <ul className="space-y-1.5">
-                                      {nonEmptyIssues.map((item, idx) => {
-                                        const sev = severityBadgeMeta(item.priority, t);
-                                        const SevIcon = sev.Icon;
-                                        const linkedCriterion = item.criterionKey
-                                          ? workspace.criteria.find(c => c.key === item.criterionKey)
-                                          : undefined;
-                                        return (
-                                          <li key={`${idx}-${item.description.slice(0, 24)}`} className="rw-summary-rev-row">
-                                            <div className="min-w-0 flex-1 space-y-0.5">
-                                              <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="rw-severity-pill" data-tone={sev.tone}>
-                                                  <SevIcon size={11} aria-hidden="true" />
-                                                  <span>{sev.label}</span>
-                                                </span>
-                                                {linkedCriterion ? (
-                                                  <span className="text-[11px] font-medium text-muted-foreground">
-                                                    {localizeSystemCriterion(linkedCriterion, language, systemRubric, rubricContext).title}
-                                                  </span>
-                                                ) : null}
-                                              </div>
-                                              <p className="text-xs text-foreground leading-snug">{item.description}</p>
-                                            </div>
-                                            {linkedCriterion ? (
-                                              <button
-                                                type="button"
-                                                className="rw-text-action shrink-0"
-                                                onClick={() => jumpToCriterion(linkedCriterion.key)}
-                                              >
-                                                {t("reviewWorkspace.summary.jumpToCriterion")}
-                                              </button>
-                                            ) : null}
-                                          </li>
-                                        );
-                                      })}
-                                    </ul>
-                                  </div>
-                                ) : null}
-                              </div>
-
-                              {/* Overall comment + Strengths / Concerns */}
-                              <label className="block text-sm font-medium">
-                                {t("reviewWorkspace.overallComment")} <span className="text-destructive">*</span>
-                                <textarea
-                                  id="review-overall-comment"
-                                  disabled={completed}
-                                  value={overallComment}
-                                  onChange={event => {
-                                    setOverallComment(event.target.value);
-                                    markDirty();
-                                  }}
-                                  placeholder={t("reviewWorkspace.overallCommentPlaceholder")}
-                                  className={`mt-1.5 min-h-24 w-full rounded-lg border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring ${attemptedSubmit && !overallComment.trim() ? "border-amber-500" : ""
-                                    }`}
-                                />
-                              </label>
-
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <label className="text-sm font-medium">
-                                  {t("reviewWorkspace.keyStrengths")}
-                                  <textarea
-                                    disabled={completed}
-                                    value={keyStrengths}
-                                    onChange={event => {
-                                      setKeyStrengths(event.target.value);
-                                      markDirty();
-                                    }}
-                                    placeholder={t("reviewWorkspace.keyStrengthsPlaceholder")}
-                                    className="mt-1.5 min-h-20 w-full rounded-lg border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                                  />
-                                </label>
-                                <label className="text-sm font-medium">
-                                  {t("reviewWorkspace.keyConcerns")}
-                                  <textarea
-                                    disabled={completed}
-                                    value={keyConcerns}
-                                    onChange={event => {
-                                      setKeyConcerns(event.target.value);
-                                      markDirty();
-                                    }}
-                                    placeholder={t("reviewWorkspace.keyConcernsPlaceholder")}
-                                    className="mt-1.5 min-h-20 w-full rounded-lg border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                                  />
-                                </label>
-                              </div>
-                            </section>
-                          </div>
-                        ) : null}
                       </>
                     )}
+
+                    {(effectiveFeedbackMode || rubricSection === "summary") ? (
+                      <div role={effectiveFeedbackMode ? undefined : "tabpanel"}>
+                        <section id="review-summary" className="rw-card space-y-4 p-4 sm:p-5" aria-label={t("reviewWorkspace.summaryTitle")}>
+                          <section className="space-y-3" aria-labelledby="review-overall-heading">
+                            {reviewComment}
+                            {(keyStrengths || keyConcerns) && (
+                              <details className="space-y-2 text-sm">
+                                <summary className="cursor-pointer font-medium">{t("reviewWorkspace.legacyNotes")}</summary>
+                                {keyStrengths && <p className="whitespace-pre-wrap"><strong>{t("reviewWorkspace.keyStrengths")}</strong><br />{keyStrengths}</p>}
+                                {keyConcerns && <p className="whitespace-pre-wrap"><strong>{t("reviewWorkspace.keyConcerns")}</strong><br />{keyConcerns}</p>}
+                              </details>
+                            )}
+                          </section>
+                          <div className="space-y-3 border-t pt-4">
+                            {feedbackItems}
+                              {isMentorGuidance && !showIntegrity ? (
+                                <details className="border-t pt-3 text-sm">
+                                  <summary className="cursor-pointer font-medium">{t("reviewWorkspace.feedbackFirst.integrityClarification")}</summary>
+                                  <p className="my-2 text-xs text-muted-foreground">{t("reviewWorkspace.feedbackFirst.integrityClarificationHint")}</p>
+                                  {scientificIntegrityChecks.map(check => (
+                                    <div key={check.key} className="space-y-1 border-t py-2">
+                                      <label className="flex items-center gap-2">
+                                        <input type="checkbox" disabled={completed} checked={Boolean(feedbackIntegrityChecks[check.key])}
+                                          onChange={event => {
+                                            const checked = event.target.checked;
+                                            setFeedbackIntegrityChecks(current => {
+                                              const next = { ...current };
+                                              if (checked) next[check.key] = { status: "CONCERN" };
+                                              else delete next[check.key];
+                                              return next;
+                                            });
+                                            markDirty();
+                                          }} />
+                                        <span>{localizeIntegrityTitle(check.key, language)}</span>
+                                      </label>
+                                      {feedbackIntegrityChecks[check.key] && (
+                                        <textarea id={`integrity-note-${check.key}`} disabled={completed} aria-label={localizeIntegrityTitle(check.key, language)} maxLength={2000}
+                                          className="min-h-16 w-full rounded-md border bg-background px-2 py-1"
+                                          value={feedbackIntegrityChecks[check.key]?.note ?? ""}
+                                          onChange={event => {
+                                            const note = event.target.value;
+                                            setFeedbackIntegrityChecks(current => ({ ...current, [check.key]: { status: "CONCERN", note } }));
+                                            markDirty();
+                                          }} />
+                                      )}
+                                    </div>
+                                  ))}
+                                </details>
+                              ) : null}
+                          </div>
+                          {isMentorGuidance ? (
+                            <MentorReviewOutcome
+                              value={mentorOutcome}
+                              disabled={completed}
+                              canApprove={!effectiveFeedbackMode && allowsFormalAssessment}
+                              revisionSeverity={revisionSeverity}
+                              onRevisionSeverityChange={severity => { setRevisionSeverity(severity); markDirty(); }}
+                              onChange={value => {
+                                setMentorOutcome(value);
+                                if (value === "REQUEST_RESUBMISSION" && readiness.unresolvedPreviousCount === 0) {
+                                  setRequiredRevisions(current => current.length >= 30 || current.some(feedbackRequiresAction)
+                                    ? current
+                                    : [...current, { priority: "MINOR", description: "", requiresAction: true }],
+                                  );
+                                }
+                                markDirty();
+                              }}
+                            />
+                          ) : (
+                            <label id="review-decision-section" className="block space-y-1 border-t pt-4 text-sm font-medium">
+                              <span>{t("reviewWorkspace.finalDecision")}</span>
+                              <select disabled={completed} value={overallAssessment ?? ""}
+                                onChange={event => {
+                                  setOverallAssessment((event.target.value || undefined) as OverallAcademicAssessment | undefined);
+                                  markDirty();
+                                }}
+                                className="block h-9 rounded-md border bg-background px-2">
+                                <option value="">{t("reviewWorkspace.selectAssessment")}</option>
+                                <option value="STRONG">{t("Ready to advance internally")}</option>
+                                <option value="MINOR_REVISION">{t("Minor revision")}</option>
+                                <option value="MAJOR_REVISION">{t("Major revision")}</option>
+                                <option value="NOT_READY">{t("Not ready")}</option>
+                              </select>
+                            </label>
+                          )}
+                        </section>
+                      </div>
+                    ) : null}
                   </>
                 )}
               </div>
@@ -2898,11 +1935,11 @@ export function ReviewWorkspacePage() {
             </div>
           ) : (
             <>
-              {!effectiveFeedbackMode && missingListOpen && readiness.issues.length > 0 ? (
-                <div className="rw-footer-missing-tray" role="region" aria-label={t("reviewWorkspace.readiness.missingItemsTitle", { count: readiness.issues.length })}>
+              {missingListOpen && submissionIssues.length > 0 ? (
+                <div className="rw-footer-missing-tray" role="region" aria-label={t("reviewWorkspace.readiness.missingItemsTitle", { count: submissionIssues.length })}>
                   <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
                     <span className="text-xs font-semibold text-foreground">
-                      {t("reviewWorkspace.readiness.missingItemsTitle", { count: readiness.issues.length })}
+                      {t("reviewWorkspace.readiness.missingItemsTitle", { count: submissionIssues.length })}
                     </span>
                     <button
                       type="button"
@@ -2913,7 +1950,7 @@ export function ReviewWorkspacePage() {
                     </button>
                   </div>
                   <ul className="mt-1.5 space-y-1 max-h-40 overflow-y-auto">
-                    {readiness.issues.map(issue => (
+                    {submissionIssues.map(issue => (
                       <li key={issue.id} className="rw-readiness-issue-row">
                         <span>{t(issue.labelKey, issue.labelValues)}</span>
                         <button
@@ -2931,58 +1968,19 @@ export function ReviewWorkspacePage() {
 
               <div className="rw-footer-bar">
                 <div className="rw-footer-progress">
-                  {effectiveFeedbackMode ? (
-                    <>
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {nonEmptyIssues.length > 0
-                          ? `${nonEmptyIssues.length} ${t("reviewWorkspace.feedbackFirst.issuesTitle").toLowerCase()}`
-                          : t("reviewWorkspace.modeBadge.feedback")}
-                      </span>
-                      {feedbackValidationError ? (
-                        readiness.addressedPreviousCount > 0 || readiness.unresolvedPreviousCount > 0 ? (
-                          <button
-                            type="button"
-                            className="rw-missing-toggle-btn"
-                            onClick={() => setRoundPanel("previous")}
-                          >
-                            <AlertCircle size={13} aria-hidden="true" />
-                            <span>{feedbackValidationError}</span>
-                          </button>
-                        ) : (
-                          <span className="rw-missing-note">· {feedbackValidationError}</span>
-                        )
-                      ) : (
-                        <span className="rw-ready-note">· {t("reviewWorkspace.feedbackFirst.ready")}</span>
-                      )}
-                    </>
+                  {submissionIssues.length === 0 ? (
+                    <span className="rw-ready-note inline-flex items-center gap-1.5">
+                      <CheckCircle2 size={14} aria-hidden="true" />
+                      {t("reviewWorkspace.readiness.readyToSubmit")}
+                    </span>
                   ) : (
-                    <>
-                      {readiness.isReadyToSubmit ? (
-                        <span className="rw-ready-note inline-flex items-center gap-1.5">
-                          <CheckCircle2 size={14} aria-hidden="true" />
-                          {t("reviewWorkspace.readiness.readyToSubmit")}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="rw-missing-toggle-btn tabular-nums"
-                          aria-expanded={missingListOpen}
-                          onClick={() => setMissingListOpen(prev => !prev)}
-                        >
-                          <AlertCircle size={13} aria-hidden="true" />
-                          <span>
-                            {readiness.issues.length === 1
-                              ? t(readiness.issues[0]!.labelKey, readiness.issues[0]!.labelValues)
-                              : t("reviewWorkspace.readiness.missingItemsTitle", { count: readiness.issues.length })}
-                          </span>
-                          <span className="underline underline-offset-2 ml-1">
-                            {missingListOpen
-                              ? t("reviewWorkspace.footer.hideMissing")
-                              : t("reviewWorkspace.footer.showMissing")}
-                          </span>
-                        </button>
-                      )}
-                    </>
+                    <button type="button" className="rw-missing-toggle-btn" aria-expanded={missingListOpen}
+                      onClick={() => setMissingListOpen(prev => !prev)}>
+                      <span>{t("reviewWorkspace.readiness.notReady")}</span>
+                      <span className="underline underline-offset-2">
+                        {t(missingListOpen ? "reviewWorkspace.footer.hideMissing" : "reviewWorkspace.footer.showMissing")}
+                      </span>
+                    </button>
                   )}
                 </div>
 
@@ -2991,16 +1989,6 @@ export function ReviewWorkspacePage() {
                     <Save className="h-4 w-4" aria-hidden="true" />
                     <span>{t("reviewWorkspace.saveDraft")}</span>
                   </Button>
-                  {!effectiveFeedbackMode && roundPanel === "current" && rubricSection !== "summary" ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => switchRubricSection("summary")}
-                    >
-                      <span>{t("reviewWorkspace.summary.viewSummary")}</span>
-                    </Button>
-                  ) : null}
                   <Button size="sm" onClick={requestOpenSubmit} disabled={submit.isPending || save.isPending}>
                     <Send className="h-4 w-4" aria-hidden="true" />
                     <span>
@@ -3077,109 +2065,16 @@ export function ReviewWorkspacePage() {
                 : t("reviewWorkspace.submitDialogDesc")}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 rounded-xl border bg-muted/25 p-4 text-sm">
-            {effectiveFeedbackMode ? (
-              <>
-                <p>
-                  {t("reviewWorkspace.submitSummaryAssessment")}:{" "}
-                  <strong>
-                    {mentorAction
-                      ? t(`reviewWorkspace.feedbackFirst.action.${mentorAction}`)
-                      : t("Not selected")}
-                  </strong>
-                </p>
-                <p>
-                  {t("reviewWorkspace.feedbackFirst.issuesTitle")}:{" "}
-                  <strong>{nonEmptyIssues.length}</strong>
-                </p>
-              </>
-            ) : (
-              <>
-                {!commentOnly ? (
-                  <p className="font-medium tabular-nums">
-                    {t("reviewWorkspace.progressCount", {
-                      completed: completedCount,
-                      total: totalCriteria,
-                    })}
-                    {mode === "RUBRIC_ASSESSMENT" && metrics.score !== null
-                      ? ` · ${metrics.isProvisional ? t("reviewWorkspace.provisionalScore") : t("reviewWorkspace.weightedScore")}: ${formatScoreValue(metrics.score, language)}${uniformMaxScore != null ? ` / ${uniformMaxScore}` : ""}`
-                      : ""}
-                  </p>
-                ) : null}
-                <p>
-                  {t("reviewWorkspace.submitSummaryAssessment")}:{" "}
-                  <strong>
-                    {commentOnly
-                      ? t("mentorWorkspace.outcome.comment")
-                      : overallAssessment
-                        ? t(internalAssessmentLabel(overallAssessment))
-                        : t("Not selected")}
-                  </strong>
-                </p>
-                {!commentOnly && integrityRequired ? (
-                  <p className="tabular-nums">
-                    {t("reviewWorkspace.summary.integrityGroup")}:{" "}
-                    <strong>
-                      {readiness.integrityCompleteCount}/{readiness.integrityTotalCount}
-                    </strong>
-                    {readiness.integrityConcernCount > 0
-                      ? ` · ${t("reviewWorkspace.summary.integrityConcernCount", { count: readiness.integrityConcernCount })}`
-                      : ""}
-                  </p>
-                ) : null}
-                {commentOnly ? (
-                  nonEmptyIssues.length > 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t("reviewWorkspace.submitDialog.commentOnlyExcluded", {
-                        count: nonEmptyIssues.length,
-                      })}
-                    </p>
-                  ) : null
-                ) : (
-                  <p>
-                    {t("reviewWorkspace.submitDialog.currentRevisions")}:{" "}
-                    <strong>
-                      {suggestionIssues.length > 0
-                        ? t("reviewWorkspace.summary.revisionsBreakdown", {
-                          mandatory: mandatoryIssues.length,
-                          suggestions: suggestionIssues.length,
-                        })
-                        : mandatoryIssues.length}
-                    </strong>
-                  </p>
-                )}
-              </>
+          <div className="space-y-2 text-sm">
+            <p>
+              {t("reviewWorkspace.submitSummaryAssessment")}{" "}
+              <strong>{isMentorGuidance && mentorOutcome ? t("reviewWorkspace.outcome." + mentorOutcome)
+                : t(internalAssessmentLabel(overallAssessment) || "Not selected")}</strong>
+            </p>
+            {isMentorGuidance && resubmission && (
+              <p>{t(revisionSeverity === "MAJOR_REVISION" ? "reviewWorkspace.revisionSeverity.major" : "reviewWorkspace.revisionSeverity.minor")}</p>
             )}
-            {workspace.previousRevisionItems.length > 0 ? (
-              <p>
-                {t("Unresolved earlier items")}:{" "}
-                <strong>{readiness.unresolvedPreviousCount}</strong>
-              </p>
-            ) : null}
-            {!effectiveFeedbackMode && readiness.issues.length > 0 ? (
-              <div className="rw-readiness-checklist" role="alert">
-                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                  <AlertCircle size={14} className="shrink-0" aria-hidden="true" />
-                  <span>
-                    {t("reviewWorkspace.readiness.missingItemsTitle", { count: readiness.issues.length })}
-                  </span>
-                </p>
-                <ul className="space-y-1">
-                  {readiness.issues.map(issue => (
-                    <li key={issue.id} className="rw-readiness-issue-row">
-                      <span>{t(issue.labelKey, issue.labelValues)}</span>
-                      <button
-                        type="button"
-                        className="rw-readiness-jump-btn"
-                        onClick={() => jumpToReadinessIssue(issue)}
-                      >
-                        {t("reviewWorkspace.readiness.goToFix")}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+            <p>{t("reviewWorkspace.submitDialog.feedbackCount", { count: nonEmptyIssues.length })}</p>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setSubmitOpen(false)}>

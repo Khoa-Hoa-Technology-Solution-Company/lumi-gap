@@ -34,6 +34,10 @@ export function isSuggestionRevisionItem(item: { criterionKey?: string | null })
   return item.criterionKey === SUGGESTION_KEY || Boolean(item.criterionKey?.endsWith(SUGGESTION_SUFFIX));
 }
 
+export function revisionItemRequiresAction(item: { criterionKey?: string | null; requiresAction?: boolean | null }): boolean {
+  return item.requiresAction ?? !isSuggestionRevisionItem(item);
+}
+
 export function reviewOutcome(overall: OverallAcademicAssessment | undefined, requiredRevisionCount: number) {
   const needsRevision = overall === "NOT_READY" || overall === "MINOR_REVISION" || overall === "MAJOR_REVISION" || requiredRevisionCount > 0;
   return {

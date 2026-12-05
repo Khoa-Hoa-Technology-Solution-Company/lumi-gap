@@ -436,10 +436,8 @@ describe("Criterion Detail UI & Inline Revision Workflow (UI-01..UI-10, REV-01..
     const deleteBtn = detail().querySelector<HTMLButtonElement>('button[aria-label="reviewWorkspace.revisionDelete"]')!;
     await act(async () => deleteBtn.click());
     expect(detail().querySelector(".rw-criterion-rev-item")).toBeNull();
-    const revisionsTab = [...host.querySelectorAll<HTMLButtonElement>(".rw-subnav [role='tab']")].find(b =>
-      b.textContent?.includes("reviewWorkspace.subTab.revisions"),
-    )!;
-    expect(revisionsTab.textContent).toContain("0");
+    await act(async () => summaryTab.click());
+    expect(host.querySelector("#review-feedback-items")?.textContent).toContain("reviewWorkspace.feedbackFirst.emptyIssues");
   });
 
   it("treats SUGGESTION as optional (does not block STRONG approval) while keeping MAJOR/MINOR mandatory (REV-11..REV-14)", () => {

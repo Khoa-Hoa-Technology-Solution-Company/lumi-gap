@@ -255,8 +255,7 @@ describe("Compact Rubric Review Workspace", () => {
     });
 
     // Still 0 revision items until user explicitly clicks Create revision request & confirms
-    const subTabs = () => host.querySelectorAll(".rw-subnav [role='tab']");
-    expect(subTabs()[1]?.textContent).toContain("0");
+    expect(host.querySelectorAll(".rw-criterion-rev-item")).toHaveLength(0);
 
     await clickButtonContaining("reviewWorkspace.matrix.createRevision");
     const composerTextarea = host.querySelector<HTMLTextAreaElement>(".rw-inline-composer textarea")!;
@@ -264,13 +263,13 @@ describe("Compact Rubric Review Workspace", () => {
     expect(composerTextarea.value).toBe("Add ablation study comparing baseline.");
 
     await clickButtonContaining("reviewWorkspace.matrix.confirmAddRevision");
-    expect(subTabs()[1]?.textContent).toContain("1");
+    expect(host.querySelectorAll(".rw-criterion-rev-item")).toHaveLength(1);
 
     // Duplicate guard: trying to add exact same revision for same criterion is blocked
     await clickButtonContaining("reviewWorkspace.matrix.createRevision");
     await clickButtonContaining("reviewWorkspace.matrix.confirmAddRevision");
     expect(host.textContent).toContain("reviewWorkspace.matrix.revisionDuplicate");
-    expect(subTabs()[1]?.textContent).toContain("1");
+    expect(host.querySelectorAll(".rw-criterion-rev-item")).toHaveLength(1);
   });
 
   it("jumps directly from Submit Dialog missing-item checklist to the exact missing criterion", async () => {
@@ -281,7 +280,7 @@ describe("Compact Rubric Review Workspace", () => {
 
     // Open Submit Dialog while criteria & summary are incomplete
     await clickButtonContaining("reviewWorkspace.submitReview");
-    const dialog = document.body.querySelector('[role="dialog"]')!;
+    const dialog = host.querySelector(".rw-footer-missing-tray")!;
     expect(dialog.textContent).toContain("reviewWorkspace.readiness.missingCriterion");
 
     // Click "Go to" on first missing criterion ("Problem & Gap")
@@ -308,15 +307,9 @@ describe("Compact Rubric Review Workspace", () => {
     const overall = host.querySelector<HTMLTextAreaElement>("#review-overall-comment")!;
     await setTextareaValue(overall, "Strong contribution overall.");
 
-    // Switch to Revisions tab (empty state) and add item
-    await clickButtonContaining("reviewWorkspace.subTab.revisions");
-    expect(host.textContent).toContain("reviewWorkspace.revisions.empty");
-    await clickButtonContaining("reviewWorkspace.revisions.addCta");
-    const revInput = host.querySelector<HTMLInputElement>('input[aria-label="Required change"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(revInput, "Clarify dataset split");
-      revInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    expect(host.textContent).toContain("reviewWorkspace.feedbackFirst.emptyIssues");
+    await clickButtonContaining("reviewWorkspace.feedbackFirst.addIssue");
+    await setTextareaValue(host.querySelector<HTMLTextAreaElement>("#review-feedback-items textarea")!, "Clarify dataset split");
 
     // Switch back to Criteria and Summary -> everything preserved, PDF reader NEVER remounted
     await clickButtonContaining("reviewWorkspace.subTab.criteria");
@@ -328,48 +321,119 @@ describe("Compact Rubric Review Workspace", () => {
     expect(host.querySelector('[data-testid="content-comparison"]')).toBeNull();
   });
 
-  it("distinguishes criteria scored from ready-to-submit and hides misleading revision counts in comment-only mode", async () => {
+  it("submits a concrete change in the shared summary without rubric scores", async () => {
     mocks.workspace = makeWorkspace({
-      request: { id: "req-1", origin: "MENTOR_GUIDANCE", status: "IN_REVIEW" },
-      responses: [{ criterionKey: "problem", performanceLevelId: "p-4", comment: "Good", notApplicable: false }],
+      request: { id: "req-1", origin: "MENTOR_GUIDANCE", status: "IN_REVIEW", templateVersionId: null },
+      templateVersion: undefined, responses: [], criteria: [],
     });
     await mountWorkspace();
-
-    // Score remaining criterion so all criteria are scored (2/2), yet Summary/decision is still incomplete
-    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Methodology: 4"]')!.click());
-    expect(host.textContent).toContain("reviewWorkspace.readiness.criteriaDone");
-    expect(host.textContent).not.toContain("reviewWorkspace.readiness.readyToSubmit");
-    // Duplicate footer progress bar is removed
-    expect(host.querySelector(".rw-footer-track")).toBeNull();
-
-    // Add a draft revision item in Revisions tab
-    await clickButtonContaining("reviewWorkspace.subTab.revisions");
-    await clickButtonContaining("reviewWorkspace.revisions.addCta");
-    const revInput = host.querySelector<HTMLInputElement>('input[aria-label="Required change"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(revInput, "Tighten abstract");
-      revInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-
-    // Switch to Summary, pick Comment-only outcome & enter overall comment
-    await clickButtonContaining("reviewWorkspace.subTab.summary");
-    const commentRadio = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')][0]!;
-    await act(async () => commentRadio.click());
-    await setTextareaValue(host.querySelector<HTMLTextAreaElement>("#review-overall-comment")!, "Helpful feedback only.");
-
-    // Draft revision notice shown cleanly; switching back to Request changes preserves draft revision!
-    expect(host.textContent).toContain("reviewWorkspace.summary.commentOnlyDraftNote");
-    await clickButtonContaining("reviewWorkspace.submitReview");
+    expect(host.querySelector(".rw-subnav")).toBeNull();
+    expect(host.querySelectorAll("#review-overall-comment")).toHaveLength(1);
+    expect(host.querySelector('input[value="INTERNAL_APPROVAL"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="REQUEST_RESUBMISSION"]')!.click());
+    await setTextareaValue(host.querySelector<HTMLTextAreaElement>("#review-feedback-items textarea")!, "Tighten abstract");
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="SEND_FEEDBACK"]')!.click());
+    await clickButtonContaining("reviewWorkspace.feedbackFirst.submitBtn");
     const dialog = document.body.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).not.toContain("reviewWorkspace.submitDialog.currentRevisions");
-    expect(dialog.textContent).toContain("reviewWorkspace.submitDialog.commentOnlyExcluded");
+    const confirm = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("reviewWorkspace.feedbackFirst.confirmSubmit"))!;
+    await act(async () => confirm.click());
+    expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({
+      mentorOutcome: "SEND_FEEDBACK", expectedTemplateVersionId: null, responses: [], overallAssessment: undefined,
+      requiredRevisions: [expect.objectContaining({ description: "Tighten abstract", requiresAction: true })],
+    }));
+    expect(mocks.submit.mock.calls[0]![0]).not.toHaveProperty("commentOnly");
+    expect(mocks.submit.mock.calls[0]![0]).not.toHaveProperty("revisionSeverity");
+  });
 
-    // Close dialog, switch to Request changes -> draft revision is still intact (count 1)
-    const cancelBtn = [...dialog.querySelectorAll("button")].find(b => b.textContent?.includes("reviewWorkspace.continueEditing"))!;
-    await act(async () => cancelBtn.click());
-    const changesRadio = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')][1]!;
-    await act(async () => changesRadio.click());
-    expect(host.textContent).toContain("reviewWorkspace.summary.revisionsIncluded:count=1");
+  it("keeps the academic criteria active when the requester required a formal assessment", async () => {
+    mocks.workspace = makeWorkspace({ request: { id: "req-1", origin: "MENTOR_GUIDANCE", status: "ACCEPTED", formalReviewRequired: true } });
+    await mountWorkspace();
+    expect(host.querySelector(".rw-subnav")?.textContent).toContain("reviewWorkspace.subTab.criteria");
+    expect([...host.querySelectorAll(".rw-segmented button")].some(button => button.textContent?.includes("reviewWorkspace.modeTab.feedback"))).toBe(false);
+  });
+
+  it("preserves the optional status of legacy feedback when its priority changes", async () => {
+    mocks.workspace = makeWorkspace({
+      request: { id: "req-1", origin: "MENTOR_GUIDANCE", status: "IN_REVIEW", templateVersionId: null },
+      templateVersion: undefined, responses: [], criteria: [],
+      requiredRevisions: [{ priority: "SUGGESTION", description: "Consider summarizing the sampling approach." }],
+    });
+    await mountWorkspace();
+    await clickButtonContaining("Edit");
+    const feedback = host.querySelector("#review-feedback-items")!;
+    const priority = feedback.querySelector("select")!;
+    await act(async () => {
+      priority.value = "MAJOR";
+      priority.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(feedback.querySelector('input[type="checkbox"]')).toBeNull();
+    await clickButtonContaining("Done");
+    expect(feedback.textContent).toContain("reviewWorkspace.feedbackFirst.feedbackOnlyItem");
+    await clickButtonContaining("reviewWorkspace.saveDraft");
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
+      requiredRevisions: [expect.objectContaining({ priority: "MAJOR", requiresAction: false })],
+    }));
+  });
+
+  it("starts an editable required item beside the resubmission decision and reuses it after switching outcomes", async () => {
+    mocks.workspace = makeWorkspace({
+      request: { id: "req-1", origin: "MENTOR_GUIDANCE", status: "IN_REVIEW", templateVersionId: null },
+      templateVersion: undefined, responses: [], criteria: [],
+    });
+    await mountWorkspace();
+    const chooseOutcome = async (value: string) => {
+      await act(async () => host.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.click());
+    };
+    await chooseOutcome("REQUEST_RESUBMISSION");
+    const editor = () => host.querySelector<HTMLTextAreaElement>("#review-feedback-items textarea");
+    expect(editor()?.value).toBe("");
+    expect(host.querySelector("#review-feedback-items details")).toBeNull();
+    expect(host.querySelectorAll("#review-feedback-items textarea, #review-feedback-items select, #review-feedback-items input")).toHaveLength(2);
+    await setTextareaValue(editor()!, "Clarify");
+    await setTextareaValue(editor()!, "Clarify the sampling method.");
+    const severity = host.querySelector<HTMLSelectElement>("#review-decision-section select")!;
+    await act(async () => {
+      severity.value = "MAJOR_REVISION";
+      severity.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await chooseOutcome("SEND_FEEDBACK");
+    expect(host.querySelector("#review-decision-section select")).toBeNull();
+    await chooseOutcome("REQUEST_RESUBMISSION");
+    const items = host.querySelector("#review-feedback-items")!;
+    expect(items.textContent?.match(/Clarify the sampling method\./g)).toHaveLength(1);
+    expect(editor()).toBeNull();
+    expect(host.querySelector<HTMLSelectElement>("#review-decision-section select")?.value).toBe("MAJOR_REVISION");
+    await clickButtonContaining("reviewWorkspace.feedbackFirst.submitBtn");
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    const confirm = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("reviewWorkspace.feedbackFirst.confirmSubmit"))!;
+    await act(async () => confirm.click());
+    expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({
+      mentorOutcome: "REQUEST_RESUBMISSION",
+      revisionSeverity: "MAJOR_REVISION",
+      responses: [],
+      requiredRevisions: [expect.objectContaining({ priority: "MINOR", requiresAction: true })],
+    }));
+  });
+
+  it("uses a personal rubric with one shared feedback item and only requires integrity for readiness", async () => {
+    mocks.workspace = makeWorkspace({
+      request: { id: "req-1", origin: "MENTOR_GUIDANCE", status: "ACCEPTED" },
+      templateVersion: { id: "custom", templateName: "Methods feedback", templateSource: "PERSONAL", reviewMode: "RUBRIC_ASSESSMENT", guidelines: [] },
+    });
+    await mountWorkspace();
+    expect(host.querySelector(".rw-subnav")?.textContent).not.toContain("reviewWorkspace.subTab.integrity");
+    await act(async () => host.querySelector<HTMLButtonElement>("#criterion-problem .rw-matrix-title-btn")!.click());
+    const criterionComment = host.querySelector<HTMLTextAreaElement>("#criterion-problem .rw-comment-textarea")!;
+    await setTextareaValue(criterionComment, "Clarify the motivation for this research problem.");
+    await clickButtonContaining("reviewWorkspace.feedbackFirst.addIssue");
+    await clickButtonContaining("reviewWorkspace.moveCriterionComment");
+    expect(criterionComment.value).toBe("");
+    expect(host.querySelector<HTMLTextAreaElement>("#criterion-problem textarea[maxlength='5000']")?.value)
+      .toBe("Clarify the motivation for this research problem.");
+    await clickButtonContaining("reviewWorkspace.subTab.summary");
+    expect(host.querySelector("#review-feedback-items")?.textContent?.match(/Clarify the motivation/g)).toHaveLength(1);
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="INTERNAL_APPROVAL"]')!.click());
+    expect(host.querySelector(".rw-subnav")?.textContent).toContain("reviewWorkspace.subTab.integrity");
   });
 
   it("does not force STRUCTURED_REVIEW onto a numeric rubric matrix", async () => {

@@ -47,27 +47,33 @@ const reviewResponseSchema = z.object({
   performanceLevelId: objectIdSchema.optional(),
   notApplicable: z.boolean().optional(),
 }).strict();
+const feedbackItemsSchema = z.array(z.object({
+  priority: z.enum(["MAJOR", "MINOR", "SUGGESTION"]),
+  description: z.string().trim().max(5000),
+  criterionKey: z.string().max(80).optional(), integrityCheckKey: z.string().max(80).optional(), requiresAction: z.boolean().optional(), locator: z.string().trim().max(500).optional(), quotation: z.string().trim().min(1).max(5000).optional(),
+}).strict()).max(30).optional();
 const draftReviewSchema = z.object({
   clientKey: z.string().uuid().optional(),
-  integrityChecks: z.record(z.string().max(80), z.object({ status: z.enum(["CHECKED", "CONCERN", "NOT_APPLICABLE"]), note: z.string().trim().max(2000).optional() }).strict()).refine(value => Object.keys(value).length <= 8).optional(),
+  integrityChecks: z.record(z.string().max(80), z.object({ status: z.enum(["CHECKED", "CONCERN", "NOT_APPLICABLE", "INSUFFICIENT_EVIDENCE"]), note: z.string().trim().max(2000).optional() }).strict()).refine(value => Object.keys(value).length <= 8).optional(),
+  feedbackIntegrityChecks: z.record(z.string().max(80), z.object({ status: z.literal("CONCERN"), note: z.string().trim().max(2000).optional() }).strict()).refine(value => Object.keys(value).length <= 8).optional(),
+  expectedDraftUpdatedAt: z.string().datetime().nullable().optional(),
   expectedRevisionId: objectIdSchema.optional(),
+  expectedTemplateVersionId: z.string().uuid().nullable().optional(),
   expectedRoundNumber: z.number().int().min(1).optional(),
   keyStrengths: z.string().trim().max(20000).optional(),
   keyConcerns: z.string().trim().max(20000).optional(),
   overallComment: z.string().trim().max(20000).optional(),
-  overallAssessment: z.enum(["STRONG", "MINOR_REVISION", "MAJOR_REVISION", "NOT_READY"]).optional(),
+  overallAssessment: z.enum(["STRONG", "MINOR_REVISION", "MAJOR_REVISION", "NOT_READY", "COMPLETE"]).optional(),
   commentOnly: z.boolean().optional(),
   feedbackOnly: z.boolean().optional(),
   mentorAction: z.enum(["CONTINUE", "SELF_REVISE", "RESUBMIT"]).optional(),
+  mentorOutcome: z.enum(["SEND_FEEDBACK", "REQUEST_RESUBMISSION", "INTERNAL_APPROVAL"]).optional(),
+  revisionSeverity: z.enum(["MINOR_REVISION", "MAJOR_REVISION"]).optional(),
   responses: z.array(reviewResponseSchema).max(60).refine(
     (items) => new Set(items.map((item) => item.criterionKey)).size === items.length,
     "Each review criterion may only appear once",
   ),
-  requiredRevisions: z.array(z.object({
-    priority: z.enum(["MAJOR", "MINOR", "SUGGESTION"]),
-    description: z.string().trim().min(3).max(5000),
-    criterionKey: z.string().max(80).optional(), locator: z.string().trim().max(500).optional(), quotation: z.string().trim().min(1).max(5000).optional(),
-  }).strict()).max(30).optional(),
+  requiredRevisions: feedbackItemsSchema,
 }).strict();
 const submittedReviewSchema = draftReviewSchema;
 
@@ -107,7 +113,10 @@ const templateListQuerySchema = z.object({
   includeArchived: z.enum(["true", "false"]).optional(),
 }).strict();
 const changeReviewTemplateSchema = z.object({
-  templateVersionId: objectIdSchema,
+  templateVersionId: objectIdSchema.nullable(),
+  expectedTemplateVersionId: z.string().uuid().nullable().optional(),
+  expectedRevisionId: z.string().uuid().optional(),
+  expectedDraftUpdatedAt: z.string().datetime().nullable().optional(),
   confirmDraftReset: z.boolean().optional(),
   reason: z.string().trim().max(1000).optional(),
 }).strict();

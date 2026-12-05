@@ -226,10 +226,11 @@ model ReviewRequest {
   submissionId       String    @map("submission_id") @db.Uuid
   projectId          String    @map("project_id") @db.Uuid
   requesterId        String    @map("requester_id") @db.Uuid
-  templateVersionId  String    @map("template_version_id") @db.Uuid
+  templateVersionId  String?   @map("template_version_id") @db.Uuid
   artifactRevisionId String    @map("artifact_revision_id") @db.Uuid
   status             String    @default("REQUESTED") @db.VarChar(24)
   origin             String    @default("DIRECT_INVITATION") @db.VarChar(32)
+  formalReviewRequired Boolean @default(false) @map("formal_review_required")
   message            String?
   dueAt              DateTime? @map("due_at") @db.Timestamptz(6)
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -272,6 +273,9 @@ model ExternalReviewInvitation {
 
 model HumanReview {
   integrityChecks Json @default("{}") @map("integrity_checks")
+  feedbackIntegrityChecks Json @default("{}") @map("feedback_integrity_checks")
+  mentorAction String? @map("mentor_action") @db.VarChar(16)
+  feedbackOnly Boolean? @map("feedback_only")
   clientKey String? @map("client_key") @db.Uuid
   submissionHash String? @map("submission_hash") @db.Char(64)
   id                String    @id @default(uuid()) @db.Uuid
@@ -324,6 +328,8 @@ model ReviewResponse {
 
 model ReviewRevisionItem {
   criterionKey String? @map("criterion_key") @db.VarChar(80)
+  integrityCheckKey String? @map("integrity_check_key") @db.VarChar(80)
+  requiresAction Boolean? @map("requires_action")
   locator String? @db.VarChar(500)
   quotation String?
   id          String   @id @default(uuid()) @db.Uuid

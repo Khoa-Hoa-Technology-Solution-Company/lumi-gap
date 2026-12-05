@@ -17,6 +17,7 @@ export type PdfValidationErrorCode =
   | "PDF_VALIDATION_UNAVAILABLE";
 
 export interface MentorManuscriptSendInput {
+  formalReviewRequired?: boolean;
   projectId: string; mentorId: string; clientKey: string; source: "SNAPSHOT" | "PDF";
   manuscriptSnapshotId?: string; compilationId?: string; submissionId?: string;
   reviewScope?: MentorReviewScope; previewChecksum?: string; previewProof?: string;
@@ -33,6 +34,7 @@ export interface MentorManuscriptContext {
     id: string;
     mentorId: string;
     status: string;
+    formalReviewRequired?: boolean;
     revisionId: string;
     items: Array<{
       id: string;

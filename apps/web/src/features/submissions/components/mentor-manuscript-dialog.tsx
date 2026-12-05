@@ -187,6 +187,7 @@ function MentorManuscriptForm(props: Props) {
   const [prepared, setPrepared] = useState<SavedManuscript & { compilationId: string }>();
   const [savedManuscript, setSavedManuscript] = useState<SavedManuscript>();
   const [mode, setMode] = useState<MentorReviewScope["mode"]>(props.initialReviewScope?.mode ?? (props.initialSection ? "EXCERPT" : "FULL"));
+  const [formalReviewRequired, setFormalReviewRequired] = useState(false);
   const [threadMode, setThreadMode] = useState(props.initialReviewScope?.mode);
   const matchingThread = !threadMode || (threadMode === "EXCERPT") === (mode === "EXCERPT");
   const threadSubmissionId = matchingThread ? props.submissionId : undefined;
@@ -390,8 +391,9 @@ function MentorManuscriptForm(props: Props) {
 
   const request = context.data?.requests.find((item) => item.mentorId === mentorId);
   const waiting = request && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status);
+  const canChoosePurpose = !waiting && request?.status !== "REVISION_REQUESTED";
   const items = request?.status === "REVISION_REQUESTED" ? request.items : [];
-  const mandatoryItems = items.filter((item) => !item.optional && item.priority?.toUpperCase() !== "SUGGESTION");
+  const mandatoryItems = items.filter((item) => !(item.optional ?? item.priority?.toUpperCase() === "SUGGESTION"));
   const title =
     source === "SNAPSHOT"
       ? manuscript?.title
@@ -645,6 +647,7 @@ function MentorManuscriptForm(props: Props) {
     else if (!pdfValid) readinessReasons.push(t("Bản PDF biên dịch chưa hoàn tất kiểm tra xem trước."));
   }
   if (!validScope) readinessReasons.push(mode === "EXCERPT" && !sectionExcerpt ? pageErrorText : t(sectionExcerpt ? "Choose sections" : "Choose a section or describe the feedback focus."));
+  if (canChoosePurpose && formalReviewRequired && mode === "EXCERPT") readinessReasons.push(t("reviewWorkspace.purpose.fullRequired"));
   if (!mentorId) readinessReasons.push(t("Chưa chọn giảng viên nhận bản thảo."));
   if (waiting) readinessReasons.push(t("Giảng viên đang đánh giá phiên bản hiện tại."));
   if (missingMandatoryItems.length > 0) {
@@ -689,7 +692,7 @@ function MentorManuscriptForm(props: Props) {
       .map((item) => ({
         revisionItemId: item.id,
         responseText: responses[item.id]?.trim() ?? "",
-        optional: Boolean(item.optional || item.priority?.toUpperCase() === "SUGGESTION"),
+        optional: item.optional ?? item.priority?.toUpperCase() === "SUGGESTION",
       }))
       .filter((item) => !item.optional || item.responseText.length > 0)
       .map(({ revisionItemId, responseText }) => ({ revisionItemId, responseText }));
@@ -697,6 +700,7 @@ function MentorManuscriptForm(props: Props) {
     const values: Omit<MentorManuscriptSendInput, "clientKey"> = {
       projectId,
       mentorId,
+      formalReviewRequired: canChoosePurpose && formalReviewRequired ? true : undefined,
       source, reviewScope, ...(source === "SNAPSHOT" ? { previewChecksum: pdf.data?.checksum, previewProof: sectionExcerpt ? pdf.data?.previewProof : undefined } : {}),
       message: message.trim() || undefined,
       ...(context.data?.submission
@@ -1344,6 +1348,20 @@ function MentorManuscriptForm(props: Props) {
           ) : (
             <p className="mentor-send-hint">{t("Only accepted mentors with valid access can receive this version.")}</p>
           )}
+          {canChoosePurpose ? (
+            <label className="block space-y-1 text-sm font-medium">
+              <span>{t("reviewWorkspace.purpose.label")}</span>
+              <select
+                className="block w-full rounded-md border bg-background px-3 py-2 text-sm"
+                value={formalReviewRequired ? "assessment" : "feedback"}
+                onChange={event => setFormalReviewRequired(event.target.value === "assessment")}
+                disabled={editingLocked}
+              >
+                <option value="feedback">{t("reviewWorkspace.modeTab.feedback")}</option>
+                <option value="assessment" disabled={mode === "EXCERPT"}>{t("reviewWorkspace.modeTab.academic")}</option>
+              </select>
+            </label>
+          ) : null}
           {context.error ? (
             <p role="alert">
               {t("Could not load review history.")}{" "}
@@ -1385,7 +1403,7 @@ function MentorManuscriptForm(props: Props) {
                 </span>
               </legend>
               {items.map((item, idx) => {
-                const isOptional = Boolean(item.optional || item.priority?.toUpperCase() === "SUGGESTION");
+                const isOptional = item.optional ?? item.priority?.toUpperCase() === "SUGGESTION";
                 const value = responses[item.id] ?? "";
                 const missingThis = attemptedSubmit && !isOptional && !value.trim();
                 const fieldId = `revision-response-${item.id}`;

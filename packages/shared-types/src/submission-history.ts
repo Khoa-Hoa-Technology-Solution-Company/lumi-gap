@@ -17,6 +17,8 @@ export interface SubmittedVersionRevisionItem {
   priority: string;
   status: string;
   criterionKey?: string | null;
+  integrityCheckKey?: string | null;
+  requiresAction?: boolean | null;
   locator?: string | null;
   quotation?: string | null;
   createdAt?: string | null;
@@ -40,6 +42,9 @@ export interface SubmittedVersionReview {
   reviewMode?: string | null;
   weightedScore: number | null;
   overallAssessment: string | null;
+  recommendation?: string | null;
+  mentorAction?: import("./research-review.js").MentorFeedbackAction | null;
+  feedbackOnly?: boolean | null;
   keyStrengths: string | null;
   keyConcerns: string | null;
   overallComment: string | null;

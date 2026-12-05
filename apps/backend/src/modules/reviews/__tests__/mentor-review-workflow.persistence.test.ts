@@ -286,6 +286,7 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
       expect(await db.reviewRequest.count({ where: { submissionId: { in: (await db.submission.findMany({ where: { title: "Atomic delivery failure" }, select: { id: true } })).map(row => row.id) } } })).toBe(0);
     } finally { failure.mockRestore(); }
   });
+
   it("serializes simultaneous delivery requests without duplicate assignments, tasks or notifications", async () => {
     const sent = await submissions.create({ projectId: project, title: "Concurrent review requests", contentSnapshot: "# Methods\nA concurrency check.", submissionType: "RESEARCH_PAPER" }, undefined, owner, "user");
     const template = (await db.reviewRequest.findUniqueOrThrow({ where: { id: request } })).templateVersionId;
@@ -327,7 +328,12 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect((await read({ projectId: project })).facets).toMatchObject({ ACTIONABLE: 1, WAITING: 0, DONE: 1 });
     expect((await read({ projectId: project })).items.find(item => item.sourceId === request)).toMatchObject({ status: "TODO", version: 2 });
     await requests.resolveRevisionItem(request, revisionItem, "ACCEPTED", mentor, v2);
-    await reviews.saveReview(assignment, mentor, await input("STRONG"), true);
+    const approved = await reviews.saveReview(assignment, mentor, {
+      ...await input("STRONG"),
+      overallAssessment: undefined,
+      mentorOutcome: "INTERNAL_APPROVAL",
+    }, true);
+    expect(approved.review).toMatchObject({ overallAssessment: "STRONG", revisionId: v2, roundNumber: 2 });
     expect((await db.humanReview.findUniqueOrThrow({ where: { id: firstReview } })).revisionId).toBe(v1);
     expect((await db.submission.findUniqueOrThrow({ where: { id: submission } })).status).toBe("READY_TO_ADVANCE");
   });
@@ -505,4 +511,62 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     finally {reader.mockRestore();}
   });
 
+  it("submits item-only feedback, keeps draft modes isolated, and gives the author the correct next step", async () => {
+    const reviewer = await user(true);
+    const fixture = await createProjectFixture({ data: { ownerId: owner, title: "Item-only project", status: "ACTIVE", mentorshipSummary: "A reproducible evaluation of student research methods.", mentorshipNeeds: "Methodology", mentorshipDiscovery: "SEEKING_MENTOR" } });
+    const invitation = await consent.request(fixture.id, owner, { mentorUserId: reviewer, message: "Please review the research methods", idempotencyKey: randomUUID() });
+    await consent.accept(fixture.id, invitation.id, reviewer, "Accepted", invitation.accessPolicy?.version);
+    const coauthor = await user(false);
+    await db.projectMember.create({ data: { projectId: fixture.id, userId: coauthor, role: "MEMBER", status: "ACTIVE" } });
+    const sent = await submissions.create({ projectId: fixture.id, title: "Feedback on the method", submissionType: "RESEARCH_PAPER", mentorId: reviewer, authorIds: [owner, coauthor], contentSnapshot: "# Methods\nEvaluation protocol." }, undefined, owner, "user");
+    const task = await db.reviewerAssignment.findFirstOrThrow({ where: { submissionId: sent.submission.id, reviewerId: reviewer } });
+    await requests.accept(task.reviewRequestId!, reviewer);
+    const workspace = await reviews.getReview(task.id, reviewer);
+    const criterion = workspace.criteria[0]!;
+    const feedback: AcademicReviewInput = {
+      expectedRevisionId: sent.revision.id,
+      expectedRoundNumber: 1,
+      feedbackOnly: true,
+      mentorAction: "SELF_REVISE",
+      responses: [],
+      requiredRevisions: [{ priority: "MINOR", description: "Explain why this protocol was selected.", locator: "Methodology" }],
+    };
+    const submit = (payload: AcademicReviewInput) => fetch(`${base}/reviews/${task.id}/submit`, { method: "POST", headers: headers(reviewer), body: JSON.stringify(payload) });
+    expect((await submit({ ...feedback, requiredRevisions: [] })).status).toBe(400);
+    expect((await submit({ ...feedback, requiredRevisions: [], mentorAction: "RESUBMIT", overallComment: "Please revise." })).status).toBe(400);
+    const draft = await reviews.saveReview(task.id, reviewer, {
+      ...feedback,
+      expectedDraftUpdatedAt: null,
+      overallAssessment: "STRONG",
+      responses: [{ criterionKey: criterion.key, performanceLevelId: criterion.levels[0]!.id }],
+      integrityChecks: { authorship: { status: "CHECKED" } },
+    }, false);
+    expect(draft.review.mentorAction).toBe("SELF_REVISE");
+    expect(draft.responses).toHaveLength(1);
+    expect((await requests.detail(task.reviewRequestId!, coauthor)).reviews).toHaveLength(0);
+    const stale = await submit({ ...feedback, expectedDraftUpdatedAt: null });
+    expect(stale.status).toBe(409);
+    const final = {
+      ...feedback,
+      commentOnly: true,
+      expectedDraftUpdatedAt: draft.review.updatedAt.toISOString(),
+      clientKey: randomUUID(),
+      feedbackIntegrityChecks: { sources: { status: "CONCERN" as const, note: "Please clarify the source of the dataset." } },
+    };
+    const [response, retry] = await Promise.all([submit(final), submit(final)]);
+    expect([response.status, retry.status]).toEqual([200, 200]);
+    expect(await db.humanReview.count({ where: { assignmentId: task.id, status: "SUBMITTED" } })).toBe(1);
+    const detail = await requests.detail(task.reviewRequestId!, owner);
+    expect(detail.status).toBe("COMPLETED");
+    expect(detail.reviews[0]).toMatchObject({
+      overallComment: null, overallAssessment: null, weightedScore: null, responses: [],
+      feedbackOnly: true, mentorAction: "SELF_REVISE", recommendation: "SELF_REVISION",
+      integrityChecks: { sources: { status: "CONCERN", note: "Please clarify the source of the dataset." } },
+      requiredRevisions: [expect.objectContaining({ locator: "Methodology" })],
+    });
+    expect(await db.notification.count({ where: { userId: owner, targetUuid: task.reviewRequestId, type: "REVISION_REQUESTED" } })).toBe(0);
+    expect((await requests.detail(task.reviewRequestId!, coauthor)).reviews[0]?.mentorAction).toBe("SELF_REVISE");
+    expect(await db.notification.count({ where: { userId: coauthor, targetUuid: task.reviewRequestId, type: "REVIEW_SUBMITTED" } })).toBe(1);
+    expect((await db.submission.findUniqueOrThrow({ where: { id: sent.submission.id } })).status).toBe("completed");
+  });
 });

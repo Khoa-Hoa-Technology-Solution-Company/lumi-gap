@@ -236,6 +236,9 @@ describe("Flexible Academic Review Template System (Frontend)", () => {
       requestId: "req-1",
       input: {
         templateVersionId: "my-v2",
+        expectedTemplateVersionId: "sys-v2",
+        expectedDraftUpdatedAt: undefined,
+        expectedRevisionId: undefined,
         confirmDraftReset: true,
         reason: "Switching to qualitative evaluation for methodology focus.",
       },

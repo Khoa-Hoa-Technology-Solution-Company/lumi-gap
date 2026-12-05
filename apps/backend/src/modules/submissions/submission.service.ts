@@ -7,7 +7,7 @@ import { currentProjectIds, currentProjectMembership } from "../authorization/pr
 import crypto from "node:crypto";
 import type { UserRole } from "@trend/shared-types";
 import { scientificIntegrityChecks } from "@trend/shared-types";
-import { decodeFeedbackItem, isSuggestionRevisionItem } from "../reviews/academic-review.rules.js";
+import { decodeFeedbackItem, revisionItemRequiresAction } from "../reviews/academic-review.rules.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { hasPermission } from "../../common/authorization/permissions.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -165,8 +165,8 @@ function sanitizeSharedIntegrityChecks(raw: unknown): Record<string, { status: s
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!allowedKeys.has(key) || !value || typeof value !== "object" || Array.isArray(value)) continue;
     const entry = value as { status?: unknown; note?: unknown };
-    if (entry.status !== "CHECKED" && entry.status !== "CONCERN" && entry.status !== "NOT_APPLICABLE") continue;
-    const note = entry.status === "CONCERN" && typeof entry.note === "string" && entry.note.trim() ? entry.note.trim() : undefined;
+    if (entry.status !== "CHECKED" && entry.status !== "CONCERN" && entry.status !== "NOT_APPLICABLE" && entry.status !== "INSUFFICIENT_EVIDENCE") continue;
+    const note = (entry.status === "CONCERN" || entry.status === "INSUFFICIENT_EVIDENCE") && typeof entry.note === "string" && entry.note.trim() ? entry.note.trim() : undefined;
     out[key] = note ? { status: entry.status, note } : { status: entry.status };
   }
   return Object.keys(out).length > 0 ? out : null;
@@ -227,7 +227,7 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
     reviewIds.length
       ? prisma.reviewRevisionItem.findMany({
           where: { reviewId: { in: reviewIds }, status: { in: ["OPEN", "REOPENED"] } },
-          select: { id: true, reviewId: true, priority: true, criterionKey: true },
+          select: { id: true, reviewId: true, priority: true, criterionKey: true, requiresAction: true },
         })
       : Promise.resolve([]),
   ]);
@@ -290,7 +290,7 @@ async function enrichSubmissionList(rows: SubmissionRow[]) {
     for (const rev of subReviews) {
       if (revisionReqAssignments.size > 0 && !revisionReqAssignments.has(rev.assignmentId)) continue;
       for (const item of itemsByReview.get(rev.id) ?? []) {
-        if (isSuggestionRevisionItem(item)) openSuggestionCount += 1;
+        if (!revisionItemRequiresAction(item)) openSuggestionCount += 1;
         else openMandatoryRevisionCount += 1;
       }
     }
@@ -600,7 +600,7 @@ export const submissionService = {
         }
         const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0, originalFileName: file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
         let updated = await tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
-        const review = mentor ? await createAssignedMentorReview(tx, { submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id, revisionId: revision.id, message: input.message }) : null;
+        const review = mentor ? await createAssignedMentorReview(tx, { submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id, revisionId: revision.id, message: input.message, legacyDefaultTemplate: true }) : null;
         if (review) updated = await tx.submission.findUniqueOrThrow({ where: { id: submission.id } });
         return { submission: updated, revision, review };
       });
@@ -827,6 +827,9 @@ export const submissionService = {
       reviewMode: review.templateVersionId ? reviewModeByVersionId.get(review.templateVersionId) ?? null : null,
       weightedScore: review.weightedScore,
       overallAssessment: review.overallAssessment,
+      recommendation: review.recommendation,
+      mentorAction: review.mentorAction,
+      feedbackOnly: review.feedbackOnly,
       keyStrengths: review.keyStrengths,
       keyConcerns: review.keyConcerns,
       overallComment: review.overallComment,

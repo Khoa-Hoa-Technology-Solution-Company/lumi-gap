@@ -559,6 +559,14 @@ const CATALOG = {
     title: { en: "Evaluation template updated for next round", vi: "Mẫu đánh giá được cập nhật cho vòng sau" },
     message: { en: "Your reviewer updated the evaluation template for “{title}” to “{template}”.", vi: "Người phản biện đã đổi mẫu đánh giá cho “{title}” thành “{template}”." },
   },
+  "reviews.template_removed": {
+    title: { en: "Review format updated for next round", vi: "Đã cập nhật hình thức phản hồi cho vòng sau" },
+    message: { en: "Your reviewer selected free-form feedback for the next round of “{title}”.", vi: "Người phản biện chọn góp ý tự do cho vòng sau của “{title}”." },
+  },
+  "reviews.feedback_sent": {
+    title: { en: "Manuscript feedback sent", vi: "Đã gửi góp ý bản thảo" },
+    message: { en: "Feedback for “{title}” is ready.", vi: "Nhóm có thể xem góp ý cho “{title}”." },
+  },
   "reviews.mentor_review_requested": {
     title: { en: "New mentor manuscript review", vi: "Yêu cầu cố vấn góp ý bản thảo" },
     message: { en: "Your team requested feedback on “{title}” (v{revision}).", vi: "Nhóm cần bạn góp ý cho “{title}” (v{revision})." },

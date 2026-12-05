@@ -43,6 +43,15 @@ function makeDetail(overrides: Partial<ReviewRequestDetail> = {}): ReviewRequest
 }
 
 describe("mentor-follow-up-helpers", () => {
+  it("keeps self-revision feedback visible as feedback without adding a pending rereview item", () => {
+    const review: ReviewRequestDetail["reviews"][number] = {
+      id: "review", revisionId: "v1", roundNumber: 1, status: "SUBMITTED",
+      mentorAction: "SELF_REVISE", recommendation: "SELF_REVISION", responses: [],
+      requiredRevisions: [{ id: "item", priority: "MAJOR", description: "Explain the sampling plan", status: "OPEN" }],
+    };
+    expect(collectTrackedRevisionItems([review])).toEqual([]);
+    expect(collectTrackedRevisionItems([{ ...review, mentorAction: "RESUBMIT", recommendation: "MAJOR_REVISION" }])).toHaveLength(1);
+  });
   it("derives current round accurately without artificially incrementing on completed or already-reviewed revisions", () => {
     const waiting = makeDetail({
       status: "REVISION_REQUESTED",

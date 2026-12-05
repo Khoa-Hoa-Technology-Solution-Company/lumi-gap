@@ -74,7 +74,7 @@ function CriteriaPreviewList({
   if (!version || version.criteria.length === 0) {
     return <p className="text-xs text-muted-foreground">{t("reviewTemplates.noCriteria")}</p>;
   }
-  const sys = isLumiGapSystemRubric(version.guidelines);
+  const sys = isLumiGapSystemRubric(version.guidelines, version.templateSource);
   const ctx = { artifactType, versionNumber: version.versionNumber, guidelines: version.guidelines };
   return (
     <ol className="space-y-2 text-xs">
@@ -194,7 +194,7 @@ export function ReviewTemplateSelectorDialog({
 
   const [scope, setScope] = useState<"ALL" | ReviewTemplateSource>("ALL");
   const [search, setSearch] = useState("");
-  const [selectedVersionId, setSelectedVersionId] = useState<string>("");
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>("");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [confirmDraftReset, setConfirmDraftReset] = useState(false);
   const [reason, setReason] = useState("");
@@ -228,7 +228,7 @@ export function ReviewTemplateSelectorDialog({
   }, [templates, scope, search, t]);
 
   const data = eligible.data;
-  const isChanging = Boolean(data && selectedVersionId && selectedVersionId !== data.currentTemplateVersionId);
+  const isChanging = Boolean(data && selectedVersionId !== "" && selectedVersionId !== data.currentTemplateVersionId);
   const needsDraftConfirm = Boolean(isChanging && data?.hasDraftResponses);
   const needsRoundReason = Boolean(isChanging && (data?.submittedRoundCount ?? 0) > 0);
   const canApply =
@@ -239,13 +239,16 @@ export function ReviewTemplateSelectorDialog({
     !changeTemplate.isPending;
 
   async function handleApply() {
-    if (!canApply || !selectedVersionId) return;
+    if (!canApply || selectedVersionId === "") return;
     setServerError(null);
     try {
       await changeTemplate.mutateAsync({
         requestId,
         input: {
           templateVersionId: selectedVersionId,
+          expectedTemplateVersionId: data?.assignedTemplateVersionId === undefined ? data?.currentTemplateVersionId : data.assignedTemplateVersionId,
+          expectedRevisionId: data?.artifactRevisionId,
+          expectedDraftUpdatedAt: data?.draftUpdatedAt,
           ...(needsDraftConfirm ? { confirmDraftReset: true } : {}),
           ...(needsRoundReason ? { reason: reason.trim() } : {}),
         },
@@ -342,6 +345,16 @@ export function ReviewTemplateSelectorDialog({
 
             {/* Eligible template list */}
             <div className="min-h-0 flex-1 overflow-y-auto space-y-2 pr-1">
+              {data.canUseNoTemplate && (
+                <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+                  <input type="radio" name="selected-review-template" className="mt-1 accent-primary"
+                    checked={selectedVersionId === null} onChange={() => { setSelectedVersionId(null); setServerError(null); }} />
+                  <span>
+                    <strong className="block text-sm font-medium">{t("reviewTemplates.selector.noTemplate")}</strong>
+                    <span className="block text-xs text-muted-foreground">{t("reviewTemplates.selector.noTemplateHint")}</span>
+                  </span>
+                </label>
+              )}
               {visibleTemplates.length === 0 ? (
                 <p className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
                   {t("reviewTemplates.selector.noEligible")}

@@ -20,6 +20,7 @@ import * as compiler from "../../workspaces/manuscript-compiler.js";
 import { submissionService as submissions } from "../submission.service.js";
 import { reviewRequestService as requests } from "../../reviews/review-request.service.js";
 import { reviewService as reviews } from "../../reviews/review.service.js";
+import { reviewTemplateService } from "../../reviews/review-template.service.js";
 import { sourceState } from "../../workspaces/manuscript-source.js";
 import { manuscriptReviewSections, scientificIntegrityChecks, type ManuscriptManifest, type MentorManuscriptSendInput } from "@trend/shared-types";
 const storage = vi.hoisted(() => ({ directory: "", files: new Map<string, string>(), bytes: new Map<string, Buffer>() }));
@@ -181,11 +182,26 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     await db.draftWorkspace.update({ where: { id: draft }, data: { version: { increment: 1 } } });
     expect(storage.bytes.get((await db.submissionRevision.findUniqueOrThrow({ where: { id: result.revisionId } })).storageUri!)).toEqual(firstPdf);
   });
-  it("submits feedback, then sends v2 in the same thread with explicit revision responses", async () => {
+  it("requests resubmission without a template and with an explicit obligation independent of severity", async () => {
     const workspace = await reviews.getReview(result.assignmentId, mentor);
-    await reviews.saveReview(result.assignmentId, mentor, { expectedRevisionId: result.revisionId, expectedRoundNumber: workspace.roundNumber, clientKey: randomUUID(), overallAssessment: "MAJOR_REVISION", overallComment: "Clarify the evaluation protocol before advancing.", responses: workspace.criteria.map(c => ({ criterionKey: c.key, performanceLevelId: c.levels.find(level => level.score === 4)!.id, comment: "Explain this criterion using evidence from the methods section." })), integrityChecks: Object.fromEntries(scientificIntegrityChecks.map(check => [check.key, { status: "CHECKED" as const }])), requiredRevisions: [{ priority: "MAJOR", description: "Explain the comparison group and evaluation protocol.", locator: "Methods" }] }, true);
+    expect(workspace.request?.templateVersionId).toBeNull();
+    expect(workspace.criteria).toEqual([]);
+    const pinnedReview = { expectedRevisionId: result.revisionId, expectedRoundNumber: workspace.roundNumber, expectedTemplateVersionId: null, responses: [] };
+    await expect(reviews.saveReview(result.assignmentId, mentor, { ...pinnedReview, mentorOutcome: "INTERNAL_APPROVAL" }, true)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(reviews.saveReview(result.assignmentId, mentor, { ...pinnedReview, mentorOutcome: "REQUEST_RESUBMISSION", requiredRevisions: [{ priority: "MAJOR", requiresAction: false, description: "Consider discussing evaluation." }] }, true)).rejects.toMatchObject({ statusCode: 400 });
+    const submittedReview = await reviews.saveReview(result.assignmentId, mentor, {
+      ...pinnedReview, clientKey: randomUUID(), mentorOutcome: "REQUEST_RESUBMISSION", revisionSeverity: "MAJOR_REVISION",
+      requiredRevisions: [
+        { priority: "SUGGESTION", requiresAction: true, description: "Explain the comparison group and evaluation protocol.", locator: "Methods" },
+        { priority: "MAJOR", requiresAction: false, description: "Consider adding an optional diagram." },
+      ],
+    }, true);
+    expect(submittedReview.review.overallAssessment).toBe("MAJOR_REVISION");
+    expect((await requests.detail(result.requestId, owner)).reviews[0]?.overallAssessment).toBe("MAJOR_REVISION");
     const context = await submissions.mentorFeedbackContext({ projectId: project, manuscriptId: draft }, owner, "USER");
-    expect(context.submission?.id).toBe(result.submissionId); const item = context.requests[0]!.items[0]!;
+    expect(context.submission?.id).toBe(result.submissionId); const item = context.requests[0]!.items.find(item => !item.optional)!;
+    expect(item.priority).toBe("SUGGESTION");
+    expect(context.requests[0]!.items.find(item => item.priority === "MAJOR")?.optional).toBe(true);
     const prepared = await prepare(); snapshot = prepared.snapshot; compilation = prepared.compilation;
     await expect(submissions.sendMentorFeedback(input({ submissionId: result.submissionId, expectedRevisionNumber: 1 }), undefined, owner, "USER")).rejects.toMatchObject({ statusCode: 400 });
     const payload = input({ submissionId: result.submissionId, expectedRevisionNumber: 1, responses: [{ revisionItemId: item.id, responseText: "The updated methods describe the comparison group and protocol." }] });
@@ -207,6 +223,111 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     expect(sent.submissionId).not.toBe(result.submissionId);
     expect(await db.submissionRevision.findUniqueOrThrow({ where: { id: sent.revisionId } })).toMatchObject({ manuscriptSnapshotId: null, contentType: "PDF" });
     await expect(submissions.sendMentorFeedback(input({ source: "PDF", manuscriptSnapshotId: undefined, compilationId: undefined }), { buffer: Buffer.from("%PDF-1.7\nspoof\n%%EOF"), size: 22, originalname: "fake.pdf" }, owner, "USER")).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("pins the template for a requested academic assessment and accepts linked feedback for a low rating", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage().drawText("Formal assessment fixture");
+    const bytes = Buffer.from(await doc.save());
+    const sent = await submissions.sendMentorFeedback(input({
+      source: "PDF", manuscriptSnapshotId: undefined, compilationId: undefined,
+      title: "Formal assessment fixture", formalReviewRequired: true,
+    }), { buffer: bytes, size: bytes.length, originalname: "formal.pdf" }, owner, "USER");
+    const workspace = await reviews.getReview(sent.assignmentId, mentor);
+    expect(workspace.request?.formalReviewRequired).toBe(true);
+    expect(workspace.templateVersion?.versionNumber).toBe(2);
+    expect(workspace.templateSelection.canChangeTemplate).toBe(false);
+    await expect(requests.changeTemplate(sent.requestId, { templateVersionId: null }, mentor)).rejects.toMatchObject({ statusCode: 403 });
+    const pinned = { expectedRevisionId: sent.revisionId, expectedRoundNumber: workspace.roundNumber };
+    await expect(reviews.saveReview(sent.assignmentId, mentor, {
+      ...pinned, feedbackOnly: true, mentorAction: "CONTINUE", overallComment: "Attempt a shortcut.", responses: [],
+    }, true)).rejects.toMatchObject({ statusCode: 400 });
+    const assessment = {
+      ...pinned, overallAssessment: "COMPLETE" as const, overallComment: "The methods need more explanation.",
+      responses: workspace.criteria.map((criterion, index) => ({
+        criterionKey: criterion.key,
+        performanceLevelId: criterion.levels.find(level => level.score === (index === 0 ? 1 : 4))!.id,
+      })),
+      integrityChecks: Object.fromEntries(scientificIntegrityChecks.map(check => [check.key, { status: "CHECKED" as const }])),
+      requiredRevisions: [{ priority: "SUGGESTION" as const, description: "Explain why this design addresses the question.", criterionKey: workspace.criteria[0]!.key }],
+    };
+    const { overallAssessment: _legacyAssessment, ...revisionDraft } = assessment;
+    const draftWithOverallSeverity = await reviews.saveReview(sent.assignmentId, mentor, {
+      ...revisionDraft, mentorOutcome: "REQUEST_RESUBMISSION", revisionSeverity: "MINOR_REVISION",
+      requiredRevisions: [{ priority: "MAJOR", requiresAction: true, description: "Include a comparison against the baseline." }],
+    }, false);
+    expect(draftWithOverallSeverity.review.overallAssessment).toBe("MINOR_REVISION");
+    await expect(reviews.saveReview(sent.assignmentId, mentor, {
+      ...revisionDraft, mentorOutcome: "SEND_FEEDBACK", revisionSeverity: "MAJOR_REVISION",
+    }, true)).rejects.toMatchObject({ statusCode: 400 });
+    const evidenceGap = { ...assessment.integrityChecks, data: { status: "INSUFFICIENT_EVIDENCE" as const, note: "The materials supplied do not include the supporting data." } };
+    await expect(reviews.saveReview(sent.assignmentId, mentor, {
+      ...assessment, overallAssessment: "STRONG", integrityChecks: evidenceGap,
+    }, true)).rejects.toMatchObject({ statusCode: 409 });
+    const saved = await reviews.saveReview(sent.assignmentId, mentor, {
+      ...assessment,
+      integrityChecks: { ...assessment.integrityChecks, data: { status: "INSUFFICIENT_EVIDENCE" } },
+      requiredRevisions: [...assessment.requiredRevisions, {
+        priority: "SUGGESTION", integrityCheckKey: "data",
+        description: "Identify the archive where the supporting data can be reviewed.",
+      }],
+    }, true);
+    expect(saved.review).toMatchObject({ overallAssessment: "COMPLETE", templateVersionId: workspace.templateVersion?.id });
+    expect(saved.requiredRevisions).toHaveLength(2);
+    expect(saved.requiredRevisions[1]?.integrityCheckKey).toBe("data");
+    const detail = await requests.detail(sent.requestId, owner);
+    expect(detail.status).toBe("COMPLETED");
+    expect(detail.reviews[0]?.integrityChecks).toMatchObject({ data: { status: "INSUFFICIENT_EVIDENCE" } });
+  });
+
+  it("switches a draft between no template and a personal template without moving grades across criteria", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage().drawText("Optional template fixture");
+    const bytes = Buffer.from(await doc.save());
+    const sent = await submissions.sendMentorFeedback(input({
+      source: "PDF", manuscriptSnapshotId: undefined, compilationId: undefined, title: "Optional template fixture",
+    }), { buffer: bytes, size: bytes.length, originalname: "optional.pdf" }, owner, "USER");
+    const makeTemplate = (name: string, title: string, author = mentor) => reviewTemplateService.create({
+      name, source: "PERSONAL", artifactType: "RESEARCH_PAPER", reviewMode: "STRUCTURED_REVIEW", publish: true,
+      guidelines: [], criteria: [{ key: "focus", title, required: true }],
+    }, author, "USER");
+    const [first, second, privateTemplate] = await Promise.all([
+      makeTemplate("Method assessment", "Research method"),
+      makeTemplate("Presentation assessment", "Writing quality"),
+      makeTemplate("Private assessment", "Private criterion", outsider),
+    ]);
+    const initial = await requests.eligibleTemplates(sent.requestId, mentor);
+    expect(initial).toMatchObject({ currentTemplateVersionId: null, canUseNoTemplate: true });
+    expect(initial.templates.map(template => template.id)).toContain(first.id);
+    expect(initial.templates.map(template => template.id)).not.toContain(privateTemplate.id);
+    await expect(requests.changeTemplate(sent.requestId, { templateVersionId: privateTemplate.activeVersion!.id }, mentor)).rejects.toMatchObject({ statusCode: 403 });
+    await requests.changeTemplate(sent.requestId, { templateVersionId: first.activeVersion!.id, expectedTemplateVersionId: null }, mentor);
+    const pin = { expectedRevisionId: sent.revisionId, expectedRoundNumber: 1, expectedTemplateVersionId: first.activeVersion!.id };
+    const draft = await reviews.saveReview(sent.assignmentId, mentor, {
+      ...pin, mentorOutcome: "SEND_FEEDBACK", overallComment: "Review the connection between goals and methods.",
+      responses: [{ criterionKey: "focus", assessment: "NEEDS_IMPROVEMENT" }],
+      requiredRevisions: [{ criterionKey: "focus", priority: "MAJOR", requiresAction: false, description: "Explain how these methods answer the question." }],
+    }, false);
+    const change = { templateVersionId: second.activeVersion!.id, expectedTemplateVersionId: first.activeVersion!.id, expectedRevisionId: sent.revisionId };
+    await expect(requests.changeTemplate(sent.requestId, change, mentor)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(requests.changeTemplate(sent.requestId, { ...change, expectedDraftUpdatedAt: null, confirmDraftReset: true }, mentor)).rejects.toMatchObject({ statusCode: 409 });
+    await requests.changeTemplate(sent.requestId, { ...change, expectedDraftUpdatedAt: draft.review.updatedAt.toISOString(), confirmDraftReset: true }, mentor);
+    const switched = await reviews.getReview(sent.assignmentId, mentor);
+    expect(switched.responses).toEqual([]);
+    expect(switched.criteria[0]?.title).toBe("Writing quality");
+    expect(switched.review?.overallComment).toBe(draft.review.overallComment);
+    expect(switched.requiredRevisions).toEqual([expect.objectContaining({ description: draft.requiredRevisions[0]!.description, criterionKey: undefined, requiresAction: false })]);
+    await requests.changeTemplate(sent.requestId, { templateVersionId: null, expectedTemplateVersionId: second.activeVersion!.id }, mentor);
+    const freeForm = await reviews.getReview(sent.assignmentId, mentor);
+    expect(freeForm.criteria).toEqual([]);
+    expect(freeForm.requiredRevisions).toHaveLength(1);
+    await reviews.saveReview(sent.assignmentId, mentor, {
+      expectedRevisionId: sent.revisionId, expectedRoundNumber: 1, expectedTemplateVersionId: null,
+      mentorOutcome: "SEND_FEEDBACK", responses: [], requiredRevisions: [{ description: "Clarify the opening sentence.", priority: "MAJOR", requiresAction: true }],
+    }, true);
+    const detail = await requests.detail(sent.requestId, owner);
+    expect(detail.templateVersion).toBeUndefined();
+    expect(detail.reviews[0]).toMatchObject({ templateVersionId: null, mentorAction: "SELF_REVISE", overallAssessment: null });
   });
 
   it("pins full and focused artifacts separately, rejects forged focus and preserves canonical history", async () => {
@@ -247,12 +368,14 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     expect(context.submission?.reviewScope).toMatchObject({ mode: "EXCERPT", pages: [2] });
     await requests.accept(second.requestId, mentor);
     const secondWorkspace = await reviews.getReview(second.assignmentId, mentor);
-    await reviews.saveReview(second.assignmentId, mentor, { expectedRevisionId: second.revisionId, expectedRoundNumber: secondWorkspace.roundNumber, clientKey: randomUUID(), overallAssessment: "STRONG", overallComment: "The selected page is ready; this is not a full-manuscript approval.", responses: secondWorkspace.criteria.map(c => ({ criterionKey: c.key, performanceLevelId: c.levels.find(level => level.score === 4)!.id, comment: "Only the selected page was reviewed." })), integrityChecks: Object.fromEntries(scientificIntegrityChecks.map(check => [check.key, { status: "CHECKED" as const }])) }, true);
+    const excerptReview = { expectedRevisionId: second.revisionId, expectedRoundNumber: secondWorkspace.roundNumber, clientKey: randomUUID(), overallComment: "Only the selected page was reviewed.", responses: [] };
+    await expect(reviews.saveReview(second.assignmentId, mentor, { ...excerptReview, mentorOutcome: "INTERNAL_APPROVAL" }, true)).rejects.toMatchObject({ statusCode: 400 });
+    await reviews.saveReview(second.assignmentId, mentor, { ...excerptReview, mentorOutcome: "SEND_FEEDBACK" }, true);
     const listed = (await submissions.listMine(owner, "USER", project)).find(item => item.id === second.submissionId)!;
     expect(listed.reviewScope).toMatchObject({ mode: "EXCERPT", pages: [1] });
     expect(listed.reviewSummary).toMatchObject({ hasCompletedInternalApproval: false, state: "COMPLETED" });
 
-    await reviews.saveReview(sent.assignmentId, mentor, { expectedRevisionId: sent.revisionId, expectedRoundNumber: workspace.roundNumber, clientKey: randomUUID(), overallAssessment: "MAJOR_REVISION", overallComment: "Clarify the method on the selected page.", responses: workspace.criteria.map(c => ({ criterionKey: c.key, performanceLevelId: c.levels.find(level => level.score === 4)!.id, comment: "Review applies only to the shared excerpt." })), integrityChecks: Object.fromEntries(scientificIntegrityChecks.map(check => [check.key, { status: "CHECKED" as const }])), requiredRevisions: [{ priority: "MAJOR", description: "Clarify the selected-page method.", locator: "Excerpt page 1, original page 2" }] }, true);
+    await reviews.saveReview(sent.assignmentId, mentor, { expectedRevisionId: sent.revisionId, expectedRoundNumber: workspace.roundNumber, clientKey: randomUUID(), mentorOutcome: "REQUEST_RESUBMISSION", responses: [], requiredRevisions: [{ priority: "MAJOR", description: "Clarify the selected-page method.", locator: "Excerpt page 1, original page 2" }] }, true);
     const revisionContext = await submissions.mentorFeedbackContext({ projectId: project, submissionId: sent.submissionId }, owner, "USER");
     const issue = revisionContext.requests[0]!.items[0]!;
     await db.manuscriptFile.update({ where: { id: main }, data: { crdtState: sourceState("\\documentclass{article}\n\\begin{document}Study overview.\n\\newpage\nUpdated selected-page method.\n\\end{document}"), sequence: { increment: 1 }, version: { increment: 1 } } });
@@ -264,6 +387,11 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     expect((await reviews.getReview(sent.assignmentId, mentor)).artifactRevision?.id).toBe(revised.revisionId);
     expect((await db.humanReview.findFirstOrThrow({ where: { assignmentId: sent.assignmentId, status: "SUBMITTED" } })).revisionId).toBe(sent.revisionId);
     expect((await db.submission.findUniqueOrThrow({ where: { id: canonical.id } })).currentRevisionId).toBe(canonical.currentRevisionId);
+    const followUp = { expectedRevisionId: revised.revisionId, expectedRoundNumber: 2, feedbackOnly: true, mentorAction: "CONTINUE" as const, responses: [] };
+    await expect(reviews.saveReview(sent.assignmentId, mentor, followUp, true)).rejects.toMatchObject({ statusCode: 409 });
+    await requests.resolveRevisionItem(sent.requestId, issue.id, "ACCEPTED", mentor, revised.revisionId);
+    await reviews.saveReview(sent.assignmentId, mentor, followUp, true);
+    expect((await requests.detail(sent.requestId, owner)).status).toBe("COMPLETED");
 
   });
 

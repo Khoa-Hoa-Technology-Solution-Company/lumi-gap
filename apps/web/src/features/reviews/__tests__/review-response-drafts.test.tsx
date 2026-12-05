@@ -40,6 +40,48 @@ it("restores server drafts with their exact manuscript revision and saves them w
   expect(mocks.save).toHaveBeenCalledWith("request",{revisionId:"v2",responses:[{revisionItemId:"item",responseText:"Sampling updated in section 2."}]});expect(mocks.detail.reviews[0].requiredRevisions[0].status).toBe("OPEN");
 });
 
+it("requires an author response according to the explicit obligation even when the priority is a suggestion", async () => {
+  mocks.resubmit.mockReset().mockResolvedValue(undefined);
+  mocks.detail.origin = "MENTOR_GUIDANCE";
+  mocks.detail.reviews[0].requiredRevisions = [
+    { id: "suggestion", priority: "SUGGESTION", requiresAction: true, description: "Clarify the figure legend", status: "OPEN", responses: [] },
+    { id: "major", priority: "MAJOR", requiresAction: false, description: "Consider a larger validation study", status: "OPEN", responses: [] },
+  ];
+  await render();
+  const required = host.querySelector<HTMLTextAreaElement>("#request-revision-response-suggestion")!;
+  const optional = host.querySelector<HTMLTextAreaElement>("#request-revision-response-major")!;
+  expect(required.required).toBe(true);
+  expect(optional.required).toBe(false);
+  const select = host.querySelector("select")!;
+  await act(async () => {
+    select.value = "v2";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const send = [...host.querySelectorAll("button")].find(button => button.textContent === "Gửi bản chỉnh sửa")!;
+  await act(async () => send.click());
+  expect(mocks.resubmit).not.toHaveBeenCalled();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(required, "The legend now describes the comparison groups.");
+    required.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => send.click());
+  expect(mocks.resubmit).toHaveBeenCalledWith({
+    id: "request",
+    input: { revisionId: "v2", responses: [{ revisionItemId: "suggestion", responseText: "The legend now describes the comparison groups." }] },
+  });
+});
+
+it("renders an evidence URL in a submitted response as a link in the review history", async () => {
+  mocks.detail.status = "COMPLETED";
+  mocks.detail.reviews[0].requiredRevisions[0].responses = [{
+    submissionRevisionId: "v2", status: "ACCEPTED",
+    responseText: "See https://example.test/figure-2. javascript:alert(1) is plain text.",
+  }];
+  await render();
+  expect(host.querySelector('a[href="https://example.test/figure-2"]')?.textContent).toBe("https://example.test/figure-2");
+  expect(host.querySelector('a[href^="javascript:"]')).toBeNull();
+});
+
 it("opens the assigned review workspace directly from the mentor notification destination",async()=>{
   mocks.userId="mentor";mocks.detail.status="RESUBMITTED";mocks.detail.canRespond=false;mocks.detail.assignment={id:"assignment"};await render();
   expect(host.querySelector('a[href="/reviews/assignment"]')?.textContent).toBe("Open review workspace");expect(host.textContent).not.toContain("Respond and Submit Revision");
