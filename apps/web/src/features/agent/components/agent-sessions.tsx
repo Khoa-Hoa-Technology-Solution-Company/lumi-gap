@@ -49,7 +49,7 @@ function bucketFor(isoDate: string, now: Date): TimeBucket {
 function formatSessionTime(
   isoDate: string,
   language: string,
-  t: (key: string, values?: Record<string, unknown>) => string,
+  t: (key: string, values?: Record<string, string | number>) => string,
 ): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return "";

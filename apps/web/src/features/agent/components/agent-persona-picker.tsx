@@ -72,7 +72,7 @@ export function AgentPersonaPicker({
   });
 
   const current = settings.data?.persona ?? "assistant";
-  const currentOption = AGENT_PERSONA_OPTIONS.find((option) => option.id === current) ?? AGENT_PERSONA_OPTIONS[0];
+  const currentOption = AGENT_PERSONA_OPTIONS.find((option) => option.id === current) ?? AGENT_PERSONA_OPTIONS[0]!;
   const CurrentIcon = currentOption.icon;
   const disabled = !settings.data || save.isPending;
 
