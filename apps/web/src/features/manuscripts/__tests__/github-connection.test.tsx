@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -11,6 +11,17 @@ vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 import { GithubConnectionFields, type GithubConnection } from "../github-connection";
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 const connection: GithubConnection = { userId: "original-user", connectedUser: "original-user", status: { connected: true, configured: true, login: "researcher", expiresAt: null, installUrl: "https://github.com/apps/lumigap/installations/new" }, error: false, refresh: vi.fn() };
+it("loads the authorized repositories on the initial StrictMode mount", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.repositories.mockResolvedValue({ repositories: [{ fullName: "team/paper", defaultBranch: "main", private: true, writable: true }], page: 1, hasMore: false });
+  const host = document.createElement("div"), root = createRoot(host);
+  document.body.append(host);
+  try {
+    await act(async () => root.render(<StrictMode><MemoryRouter><GithubConnectionFields connection={connection} repository="" disabled={false} onRepository={vi.fn()} onBranch={vi.fn()} onCredentialChange={vi.fn()} /></MemoryRouter></StrictMode>));
+    expect(host.querySelector("select")?.disabled).toBe(false);
+    expect(host.querySelector("select")?.textContent).toContain("team/paper");
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
 it("selects an authorized repo/default branch and requires confirmation before disconnecting", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mocks.repositories.mockResolvedValue({ repositories: [{ fullName: "team/paper", defaultBranch: "research", private: true, writable: true }], page: 1, hasMore: false });

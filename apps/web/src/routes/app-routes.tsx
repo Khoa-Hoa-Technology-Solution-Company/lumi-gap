@@ -18,6 +18,7 @@ const OAuthCallbackPage = lazy(() => import("@/pages/oauth-callback").then((m) =
 const OrcidCallbackPage = lazy(() => import("@/pages/orcid-callback").then(m => ({ default: m.OrcidCallbackPage })));
 const GithubCallbackPage = lazy(() => import("@/pages/github-callback").then(m => ({ default: m.GithubCallbackPage })));
 const VerifyEmailPage = lazy(() => import("@/pages/verify-email").then((m) => ({ default: m.VerifyEmailPage })));
+const ActivateAccountPage = lazy(() => import("@/pages/activate-account").then((m) => ({ default: m.ActivateAccountPage })));
 const ForgotPasswordPage = lazy(() => import("@/pages/forgot-password").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("@/pages/reset-password").then((m) => ({ default: m.ResetPasswordPage })));
 const CopyrightVerifyPage = lazy(() => import("@/pages/copyright-verify").then((m) => ({ default: m.CopyrightVerifyPage })));
@@ -265,6 +266,7 @@ export function AppRoutes() {
           <Route path="/integrations/orcid/callback" element={<OrcidCallbackPage />} />
           <Route path="/integrations/github/callback" element={<GithubCallbackPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/activate-account" element={<ActivateAccountPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/copyright/verify" element={<CopyrightVerifyPage />} />

@@ -1,4 +1,6 @@
+import { MentoringScopeSummary } from "./mentoring-scope";
 import { useEffect, useRef, useState } from "react";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,6 +34,7 @@ import { mentorshipViewer } from "../utils/mentorship-viewer";
 import { mentorWorkspaceDestination } from "../utils/mentor-workspace-navigation";
 import { InvitationAttachments } from "./mentorship-invitation-content";
 import { MentorshipInvitationTeamTab } from "./mentorship-invitation-team-tab";
+import { MentorInvitationProjectDetails } from "./mentor-invitation-brief";
 import { mentorshipError } from "./mentoring-preferences";
 import {
   MentorshipClarificationPanel,
@@ -124,17 +127,16 @@ function InvitationViewer({
   const pending = item?.status === "PENDING";
   const isHistory = item ? !pending : defaultMode === "history";
 
-  const scopeTopics: Array<{ id: string; title: string }> = [
-    ...(item?.project?.supportTypes ?? []).map(st => ({
-      id: `support-${st.toLowerCase()}`,
-      title: formatSupportLabel(st, language, t),
+  const sharedSupportAreas = [...new Set([
+    ...(item?.project?.supportTypes ?? []), ...(item?.dossier?.expectations.supportAreas ?? []),
+    ...(item?.terms?.proposalKind === "COUNTER_PROPOSAL" ? item.terms.supportAreas : []),
+  ])];
+  const scopeTopics: Array<{ id: string; title: string; description?: string }> = [
+    ...sharedSupportAreas.map(area => ({
+      id: `support-${area.toLowerCase()}`,
+      title: formatSupportLabel(area, language, t),
     })),
-    ...(item?.dossier?.expectations.supportAreas ?? [])
-      .filter(st => !(item?.project?.supportTypes ?? []).includes(st as never))
-      .map(st => ({
-        id: `support-${st.toLowerCase()}`,
-        title: formatSupportLabel(st, language, t),
-      })),
+    ...(item?.dossier?.project.details?.sharedNeeds ?? []).map(need => ({ id: need.scopeId, title: need.title, description: need.description })),
   ];
 
   const mutation = useMutation({
@@ -213,7 +215,7 @@ function InvitationViewer({
     : t(viewer === "SENDER" ? "supervisor.sentTitle" : "supervisor.receivedTitle");
 
   const projectTitle =
-    item?.dossier?.project.title || item?.project?.title || t("Research project");
+    item?.dossier?.project.details?.discoveryTitle || item?.dossier?.project.title || item?.project?.discoveryTitle || item?.project?.title || t("Research project");
   const teamMemberCount =
     item?.dossier?.team.teamMemberCount ?? item?.project?.teamMemberCount;
 
@@ -249,7 +251,10 @@ function InvitationViewer({
     return { label: t(item.status), tone: "neutral" as const };
   })();
 
+  const showConsentDetails = !recipientMentor && !isMentorActor;
   const timelineCount = item?.timeline?.length ?? 0;
+  const team = item?.dossier?.team;
+  const sharedProfileCount = (team?.representative && !team.representative.redacted ? 1 : 0) + (team?.sharedMembers.length ?? 0);
 
   const dossierTabs: Array<{ id: DossierTab; label: string; count?: number }> = [
     { id: "overview", label: isVi ? "Tổng quan" : "Overview" },
@@ -386,7 +391,7 @@ function InvitationViewer({
                 )}
               </div>
             </DialogDescription>
-            {item && <div className="miv-counterpart"><span className="miv-counterpart-avatar" aria-hidden="true">{counterpart?.avatarUrl ? <img src={counterpart.avatarUrl} alt="" /> : personInitials(item.mentorUser._id === userId ? item.dossier?.team.representative?.fullName ?? item.dossier?.senderDisplayName : item.mentorUser.fullName)}</span><span><strong>{item.mentorUser._id === userId ? item.dossier?.team.representative?.fullName ?? item.dossier?.senderDisplayName ?? (isVi ? "Chủ dự án" : "Project owner") : item.mentorUser.fullName}</strong><small>{item.mentorUser._id === userId ? (isVi ? "Đại diện nhóm" : "Team representative") : (isVi ? "Giảng viên" : "Lecturer")}</small></span></div>}
+            {item && <div className="miv-counterpart"><span className="miv-counterpart-avatar" aria-hidden="true"><AvatarImage src={counterpart?.avatarUrl} fallback={personInitials(item.mentorUser._id === userId ? item.dossier?.team.representative?.fullName ?? item.dossier?.senderDisplayName : item.mentorUser.fullName)} /></span><span><strong>{item.mentorUser._id === userId ? item.dossier?.team.representative?.fullName ?? item.dossier?.senderDisplayName ?? (isVi ? "Chủ dự án" : "Project owner") : item.mentorUser.fullName}</strong><small>{item.mentorUser._id === userId ? (isVi ? "Đại diện nhóm" : "Team representative") : (isVi ? "Giảng viên" : "Lecturer")}</small></span></div>}
             {item && (
               <div className="miv-tabs" role="tablist" aria-label={isHistory ? t("dossier.eyebrow") : pendingDialogTitle}>
                 {dossierTabs.map((tab, idx) => (
@@ -505,26 +510,26 @@ function InvitationViewer({
                     </div>
                   ) : null}
 
-                  <section className="miv-doc-grid">
-                    <div className="miv-doc-meta-col">
+                  {(distinctTopics.length > 0 || distinctMethods.length > 0 || showConsentDetails) && <section className="miv-doc-grid">
+                    {showConsentDetails && !item.dossier?.project.details?.researchStage && <div className="miv-doc-meta-col">
                       <p className="miv-doc-label">{isVi ? "Giai đoạn" : "Stage"}</p>
                       <p className="miv-doc-value">
                         {stageLabel(t, item.dossier?.project.stage ?? item.project?.stage) || t("supervisor.notProvided")}
                       </p>
-                    </div>
-                    <div className="miv-doc-meta-col">
+                    </div>}
+                    {distinctTopics.length > 0 && <div className="miv-doc-meta-col">
                       <p className="miv-doc-label">{t("supervisor.sharedTopics")}</p>
                       <p className="miv-doc-value">
-                        {distinctTopics.length ? distinctTopics.join(" · ") : t("supervisor.notProvided")}
+                        {distinctTopics.join(" · ")}
                       </p>
-                    </div>
+                    </div>}
                     {distinctMethods.length > 0 ? (
                       <div className="miv-doc-meta-col sm:col-span-2">
                         <p className="miv-doc-label">{t("supervisor.researchMethods")}</p>
                         <p className="miv-doc-value">{distinctMethods.join(" · ")}</p>
                       </div>
                     ) : null}
-                  </section>
+                  </section>}
 
                   {item.dossier?.project.primaryObjective ? (
                     <section className="miv-doc-section">
@@ -555,7 +560,11 @@ function InvitationViewer({
                     </p>
                   </section>
 
-                  <section className="miv-doc-section">
+                  {item.dossier?.project.details && <section className="miv-doc-section">
+                    <MentorInvitationProjectDetails details={item.dossier.project.details} summary={rawSummary} showTitle={false} />
+                  </section>}
+
+                  {(cleanMessage || showConsentDetails) && <section className="miv-doc-section">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="miv-doc-heading">{t("supervisor.reason")}</h3>
                       {!cleanMessage && canClarifyPending ? (
@@ -575,11 +584,27 @@ function InvitationViewer({
                     >
                       {cleanMessage ? rawMessage.trim() : t("supervisor.notProvided")}
                     </p>
-                  </section>
+                  </section>}
+
+                  {item.dossier?.presentation === "BRIEF" && team && (showConsentDetails || sharedProfileCount > 0 || team.teamOverviewNote) && (
+                    <section className="miv-doc-section space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="miv-doc-heading">{t("supervisor.teamOverviewTitle")}</h3>
+                        <Button type="button" size="sm" variant="outline" onClick={() => {
+                          setActiveTab("profile");
+                          document.getElementById("miv-tab-profile")?.focus();
+                        }}>
+                          {t("supervisor.viewTeamProfile")}
+                        </Button>
+                      </div>
+                      {team.teamOverviewNote && <p className="miv-doc-prose">{team.teamOverviewNote}</p>}
+                      <p className="text-xs text-muted-foreground">{team.teamMemberCount} {t("supervisor.members")}{showConsentDetails && <> · {sharedProfileCount} {t("supervisor.teamSharedCount")}</>}</p>
+                    </section>
+                  )}
 
                   <section className="miv-doc-section">
-                    <h3 className="miv-doc-heading">{t("supervisor.support")}</h3>
-                    {distinctSupportAreas.length > 0 ? (
+                    {distinctSupportAreas.length > 0 && <>
+                      <h3 className="miv-doc-heading">{t("supervisor.support")}</h3>
                       <div className="flex flex-wrap gap-1.5">
                         {distinctSupportAreas.map(area => (
                           <span
@@ -590,9 +615,7 @@ function InvitationViewer({
                           </span>
                         ))}
                       </div>
-                    ) : (
-                      <p className="text-sm italic text-muted-foreground">{t("supervisor.notProvided")}</p>
-                    )}
+                    </>}
 
                     {(item.dossier?.expectations.expectedPeriod
                       || item.dossier?.expectations.meetingFrequency
@@ -650,6 +673,9 @@ function InvitationViewer({
                             </span>
                           ) : null}
                         </div>
+                        {item.terms.proposalKind === "FORMAL_PROPOSAL" && <MentoringScopeSummary answers={item.terms.needConfirmations}
+                          sharedNeeds={item.terms.sharedNeeds} sharedSupportAreas={item.terms.sharedSupportAreas}
+                          agreedSupportAreas={item.terms.supportAreas} />}
                         {item.terms.changeSummary ? (
                           <p className="text-foreground/90">{item.terms.changeSummary}</p>
                         ) : null}
@@ -671,7 +697,7 @@ function InvitationViewer({
                     ) : null}
                   </section>
 
-                  <section className="miv-doc-section">
+                  {(showConsentDetails || Boolean(item.attachments?.length)) && <section className="miv-doc-section">
                     <h3 className="miv-doc-heading">{t("supervisor.sharedDocuments")}</h3>
                     {item.attachments && item.attachments.length > 0 ? (
                       <InvitationAttachments attachments={item.attachments} />
@@ -683,7 +709,7 @@ function InvitationViewer({
                         {item.dossier.project.progressSummary}
                       </p>
                     ) : null}
-                  </section>
+                  </section>}
 
                   {viewer === "RECIPIENT" ? (
                     <section className="border-t border-border/70 pt-4 text-xs leading-5 text-muted-foreground">
@@ -714,7 +740,10 @@ function InvitationViewer({
                                 key={topic.id}
                                 className="flex flex-col justify-between gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center"
                               >
-                                <span className="text-xs font-medium text-foreground">{topic.title}</span>
+                                <span className="min-w-0 text-xs font-medium text-foreground">
+                                  {topic.title}
+                                  {topic.description && topic.description !== topic.title && <span className="mt-1 block font-normal leading-5 text-muted-foreground">{topic.description}</span>}
+                                </span>
                                 <div className="flex flex-wrap gap-1.5">
                                   {(
                                     [
@@ -767,6 +796,7 @@ function InvitationViewer({
                     dossier={item.dossier}
                     fallbackRepresentativeName={item.requestedBy.fullName}
                     fallbackTeamCount={teamMemberCount}
+                    showConsentDetails={showConsentDetails}
                     canRequestInfo={canClarifyPending}
                     onRequestTeamInfo={handleRequestMoreInfo}
                   />
@@ -777,7 +807,7 @@ function InvitationViewer({
             ) : null}
 
             {item && !query.isError && <>
-              {isHistory && <div id="miv-panel-profile" role="tabpanel" aria-labelledby="miv-tab-profile" hidden={activeTab !== "profile"}><MentorshipInvitationTeamTab dossier={item.dossier} fallbackRepresentativeName={item.requestedBy.fullName} fallbackTeamCount={teamMemberCount} /><InvitationAttachments attachments={item.attachments ?? []} /></div>}
+              {isHistory && <div id="miv-panel-profile" role="tabpanel" aria-labelledby="miv-tab-profile" hidden={activeTab !== "profile"}><MentorshipInvitationTeamTab dossier={item.dossier} fallbackRepresentativeName={item.requestedBy.fullName} fallbackTeamCount={teamMemberCount} showConsentDetails={showConsentDetails} /><InvitationAttachments attachments={item.attachments ?? []} /></div>}
               {(viewer === "SENDER" || viewer === "RECIPIENT") && <div id="miv-panel-conversation" role="tabpanel" aria-labelledby="miv-tab-conversation" hidden={activeTab !== "conversation"}><MentorshipClarificationPanel item={item} active={activeTab === "conversation"} onLatestRequest={id => setActiveRequestId(id)} prefill={clarificationPrefill} prefillNonce={clarificationNonce} /></div>}
               {!isHistory && <div id="miv-panel-history" role="tabpanel" aria-labelledby="miv-tab-history" hidden={activeTab !== "history"}><MentorshipDossierHistory item={item} t={t} isVi={isVi} agreementExpanded={agreementExpanded} onToggleAgreement={() => setAgreementExpanded(prev => !prev)} onSelectRevision={id => setActiveRequestId(id)} /></div>}
             </>}

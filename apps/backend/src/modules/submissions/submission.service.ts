@@ -1,5 +1,6 @@
 import { mentorReviewScopeView, reviewDocumentView } from "./mentor-review-artifact.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import type { MentorArtifactPreviewInput } from "@trend/shared-types";
 import type { z } from "zod";
 import type { mentorManuscriptContextSchema } from "./dto/mentor-manuscript.schema.js";
@@ -30,6 +31,7 @@ import { aiJobsQueue, hasLiveJob } from "../../infrastructure/queue.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { lockProjectAccounts } from "../projects/project-transaction.js";
 import { mentorManuscriptService } from "./mentor-manuscript.service.js";
+import { assertVerifiedAttributionForPublish } from "../workspaces/manuscript-attribution.service.js";
 import type { MentorManuscriptSendInput } from "@trend/shared-types";
 
 type UploadedPdf = { buffer: Buffer; originalname: string; size: number };
@@ -365,7 +367,8 @@ async function hydrateSubmission(submission: SubmissionRow) {
     prisma.user.findUnique({ where: { id: submission.createdById }, select: { id: true, legacyMongoId: true, fullName: true, email: true } }),
   ]);
   const users = await prisma.user.findMany({ where: { id: { in: authors.map((row) => row.userId) } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, institution: true, avatarUrl: true } });
-  const byId = new Map(users.map((user) => [user.id, { ...user, id: publicDatabaseId(user) }]));
+  const avatarById = await resolveCanonicalAvatarMap(users, { authenticatedViewer: true, db: prisma });
+  const byId = new Map(users.map((user) => [user.id, { ...user, avatarUrl: avatarById.get(user.id) ?? null, id: publicDatabaseId(user) }]));
   return { ...submissionDto(submission), authorIds: authors.flatMap((author) => { const user = byId.get(author.userId); return user ? [user] : []; }), createdBy: creator ? { ...creator, id: publicDatabaseId(creator) } : undefined };
 }
 
@@ -585,9 +588,14 @@ export const submissionService = {
         let snapshotContent = input.contentSnapshot ?? null;
         let snapshotContentType: "PDF" | "MARKDOWN" | "LATEX" = persisted ? "PDF" : "MARKDOWN";
         let resolvedSnapshotId: string | null = null;
+        let verifiedAttributionCheckId: string | null = null;
         if (input.manuscriptSnapshotId && typeof tx.manuscriptSnapshot?.findFirst === "function") {
           const msSnapshot = await tx.manuscriptSnapshot.findFirst({ where: { id: input.manuscriptSnapshotId, projectId: project.id } });
           if (!msSnapshot) throw AppError.notFound("Manuscript snapshot not found in this project");
+          if (!mentor) {
+            const verified = await assertVerifiedAttributionForPublish(tx, project.id, msSnapshot.workspaceId, msSnapshot.id, authorIds);
+            verifiedAttributionCheckId = verified.checkId;
+          }
           resolvedSnapshotId = msSnapshot.id;
           snapshotContentType = "LATEX";
           const manifest = msSnapshot.manifest as { files?: Array<{ path?: string; text?: string; content?: string }> } | null;
@@ -595,10 +603,24 @@ export const submissionService = {
           snapshotContent = sourceFiles.filter(file => typeof file.text === "string" && file.text.trim()).map(file => `% File: ${file.path ?? "main.tex"}\n${file.text}`).join("\n\n");
           if (!snapshotContent) throw AppError.conflict("This manuscript snapshot has no readable source content");
           checksumSha256 = checksumSha256 ?? msSnapshot.checksum;
-        } else if (!persisted && snapshotContent) {
-          checksumSha256 = crypto.createHash("sha256").update(snapshotContent).digest("hex");
+        } else {
+          if (!mentor && typeof tx.researchIntegrityCase?.count === "function") {
+            const openAttributionDisputes = await tx.researchIntegrityCase.count({
+              where: {
+                projectId: project.id,
+                kind: { in: ["CONTRIBUTION_DISPUTE", "ATTRIBUTION_DISPUTE"] },
+                status: { in: ["REPORTED", "CONTAINED", "UNDER_REVIEW", "ESCALATED"] },
+              },
+            });
+            if (openAttributionDisputes > 0) {
+              throw AppError.conflict("Official submission is blocked while an open contribution or attribution dispute exists on this project. Resolve the dispute before submitting.");
+            }
+          }
+          if (!persisted && snapshotContent) {
+            checksumSha256 = crypto.createHash("sha256").update(snapshotContent).digest("hex");
+          }
         }
-        const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0, originalFileName: file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
+        const revision = await tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actor.id, storageUri: stored?.uri ?? null, checksumSha256, sizeBytes: file ? file.size : snapshotContent ? Buffer.byteLength(snapshotContent) : 0, originalFileName: file ? file.originalname : resolvedSnapshotId ? `snapshot-${resolvedSnapshotId.slice(0, 8)}.tex` : null, ...(snapshotContent ? { contentSnapshot: snapshotContent } : {}), ...( !file ? { contentType: snapshotContentType } : {}), ...(resolvedSnapshotId ? { manuscriptSnapshotId: resolvedSnapshotId } : {}), ...(verifiedAttributionCheckId ? { attributionCheckId: verifiedAttributionCheckId } : {}), ...(input.message ? { responseToReview: input.message } : {}) } });
         let updated = await tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
         const review = mentor ? await createAssignedMentorReview(tx, { submissionId: submission.id, reviewerId: mentor.id, senderId: actor.id, revisionId: revision.id, message: input.message, legacyDefaultTemplate: true }) : null;
         if (review) updated = await tx.submission.findUniqueOrThrow({ where: { id: submission.id } });
@@ -876,7 +898,8 @@ export const submissionService = {
     const mentorRequestIds = new Set(requests.filter(r=>r.origin === "MENTOR_GUIDANCE").map(r=>r.id));
     const mentorAssignmentRow = [...assignments].reverse().find(a => a.anonymousCode.startsWith("mentor-") || (a.reviewRequestId && mentorRequestIds.has(a.reviewRequestId)));
     const mentorUserObj = mentorAssignmentRow ? users.find((u) => u.id === mentorAssignmentRow.reviewerId) : undefined;
-    const assignedMentor = mentorUserObj ? { id: publicDatabaseId(mentorUserObj), fullName: mentorUserObj.fullName, email: mentorUserObj.email ?? "", avatarUrl: mentorUserObj.avatarUrl ?? null, role: mentorUserObj.role ?? "MENTOR" } : null;
+    const mentorAvatars = mentorUserObj ? await resolveCanonicalAvatarMap([mentorUserObj], { viewerId: actor.id, authenticatedViewer: true, db: prisma }) : new Map<string, string | undefined>();
+    const assignedMentor = mentorUserObj ? { id: publicDatabaseId(mentorUserObj), fullName: mentorUserObj.fullName, email: mentorUserObj.email ?? "", avatarUrl: mentorAvatars.get(mentorUserObj.id) ?? null, role: mentorUserObj.role ?? "MENTOR" } : null;
     let canProvideFeedback = project.status !== "ARCHIVED" && assignments.some(a=>a.reviewerId === actor.id && ["assigned","accepted"].includes(a.status));
     if (canProvideFeedback) {
       try { await assertPeerReviewer(actor.id); await assertMentorReviewAccess(prisma, submission.projectId, actor.id, submission.id); }
@@ -1147,6 +1170,7 @@ export const submissionService = {
       where: { id: { in: activeRelationships.map((r) => r.mentorUserId) } },
       select: { id: true, legacyMongoId: true, fullName: true, email: true, institution: true, avatarUrl: true },
     });
+    const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: actor.id, authenticatedViewer: true, db: prisma });
     const userMap = new Map(users.map((u) => [u.id, u]));
     return activeRelationships.flatMap((rel) => {
       const u = userMap.get(rel.mentorUserId);
@@ -1157,7 +1181,7 @@ export const submissionService = {
         fullName: u.fullName,
         email: u.email,
         institution: u.institution,
-        avatarUrl: u.avatarUrl,
+        avatarUrl: avatarById.get(u.id) ?? null,
         mentorRole: rel.mentorRole,
       }];
     });

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { normalizeResearchTerm, TECHNICAL_SKILLS, type ResearchTopicSuggestionJob, type ResearchTopicSuggestions } from "@trend/shared-types";
+import { MENTOR_TOPIC_ABSTRACT_MIN, MENTOR_TOPIC_TEXT_MAX, isMentorDiscoveryBrief, normalizeResearchTerm, type ResearchTopicSuggestionJob, type ResearchTopicSuggestions } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { aiJobsQueue } from "../../infrastructure/queue.js";
@@ -17,18 +17,15 @@ const hash = (title: string, abstract: string) => createHash("sha256").update(JS
 const entity = z.object({ id: z.string().max(400), display_name: z.string().trim().min(1).max(300) });
 const topicSchema = entity.extend({ score: z.number().min(0).max(1).optional(), domain: entity, field: entity, subfield: entity });
 const responseSchema = z.object({ topics: z.array(topicSchema).max(10).default([]), keywords: z.array(entity).max(30).default([]) });
-function skillsInText(value: string) {
-  const words = ` ${normalizeResearchTerm(value).replace(/[^\p{L}\p{N}+#.-]+/gu, " ")} `;
-  return TECHNICAL_SKILLS.filter(skill => [skill.label, ...skill.aliases].some(alias => alias.length >= 3 && words.includes(` ${normalizeResearchTerm(alias)} `))).map(skill => skill.id);
-}
 
 /** Specialized OpenAlex classifier. Runs only on the existing AI worker, never in a page request. */
 export const mentorshipTopicSuggestions = {
-  async start(projectId: string, ownerId: string): Promise<ResearchTopicSuggestionJob> {
+  async start(projectId: string, ownerId: string, expectedVersion: number): Promise<ResearchTopicSuggestionJob> {
     const project = await assertAcademicRelationshipManager(projectId, ownerId);
+    if (project.version !== expectedVersion) throw AppError.conflict("Save and review the latest approved introduction first");
     if (["ARCHIVED", "COMPLETED"].includes(project.status)) throw AppError.conflict("This project is read-only");
     const title = project.title.trim(), abstract = project.mentorshipSummary?.trim() ?? "";
-    if (abstract.length < 20 || title.length + abstract.length > 2000) throw AppError.badRequest("Save an approved abstract of at least 20 characters; title and abstract together must be at most 2000 characters.");
+    if (!isMentorDiscoveryBrief(abstract) || abstract.length < MENTOR_TOPIC_ABSTRACT_MIN || title.length + abstract.length > MENTOR_TOPIC_TEXT_MAX) throw AppError.badRequest("Save a meaningful approved abstract of at least 20 characters; title and abstract together must be at most 2000 characters.");
     const inputHash = hash(title, abstract), jobId = `mentor-topics-${projectId}-${ownerId}-${inputHash}`;
     const previous = await aiJobsQueue.getJob(jobId);
     if (previous && await previous.getState() === "failed") await previous.remove();
@@ -46,7 +43,7 @@ export const mentorshipTopicSuggestions = {
   async process(payload: Payload): Promise<ResearchTopicSuggestions> {
     const project = await assertAcademicRelationshipManager(payload.projectId, payload.ownerId);
     if (!payload.consentAt || hash(project.title.trim(), project.mentorshipSummary?.trim() ?? "") !== payload.inputHash || ["ARCHIVED", "COMPLETED"].includes(project.status)) throw new Error("Approved research brief changed; request suggestions again.");
-    const cacheKey = `mentor-classification:v2:${payload.projectId}:${payload.ownerId}:${payload.inputHash}`;
+    const cacheKey = `mentor-classification:v3:${payload.projectId}:${payload.ownerId}:${payload.inputHash}`;
     const previous = await cache.get<ResearchTopicSuggestions>(cacheKey); if (previous) return previous;
     let result: ResearchTopicSuggestions;
     try {
@@ -57,7 +54,6 @@ export const mentorshipTopicSuggestions = {
       if (!response.ok) throw new Error("Classifier unavailable");
       // Never log provider bodies: they can contain the submitted private text or credentials.
       result = await this.importSuggestions(responseSchema.parse(await response.json()));
-      result.classification.skillIds = skillsInText(`${payload.title} ${payload.abstract}`);
     } catch (error) {
       if (error instanceof AppError && error.statusCode === 409) throw error;
       result = await this.localSuggestions(payload.title, payload.abstract);
@@ -101,7 +97,6 @@ export const mentorshipTopicSuggestions = {
       words.length ? db.researchTopic.findMany({ where: { status: "active", level: "topic", OR: words.map(word => ({ topicName: { contains: word, mode: "insensitive" as const } })) }, orderBy: [{ paperCount: "desc" }, { id: "asc" }], take: 5 }) : [],
       words.length ? db.keyword.findMany({ where: { status: "active", OR: words.map(word => ({ normalizedName: { contains: word, mode: "insensitive" as const } })) }, orderBy: [{ paperCount: "desc" }, { id: "asc" }], take: 8 }) : [],
     ]);
-    const skillIds = skillsInText(text);
-    return { classification: await resolveResearchClassification({ nodeIds: topics.map(topic => topic.id), keywordIds: keywords.map(keyword => keyword.id), skillIds }), source: "LOCAL", generatedAt: new Date().toISOString() };
+    return { classification: await resolveResearchClassification({ nodeIds: topics.map(topic => topic.id), keywordIds: keywords.map(keyword => keyword.id), skillIds: [] }), source: "LOCAL", generatedAt: new Date().toISOString() };
   },
 };

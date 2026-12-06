@@ -577,20 +577,20 @@ function PdfCanvasPage({
     return () => observer.disconnect();
   }, [scrollRoot]);
 
+  const fitWidth = fitMode === "custom" ? undefined : viewportSize.width;
+  const fitHeight = fitMode === "page" ? viewportSize.height : undefined;
   const computeScale = useCallback(
     (baseWidth: number, baseHeight: number) => {
-      if (fitMode === "width") {
-        return Math.max(0.3, Math.min(3, viewportSize.width / baseWidth));
-      }
-      if (fitMode === "page") {
-        return Math.max(0.3, Math.min(3, viewportSize.width / baseWidth, viewportSize.height / baseHeight));
-      }
-      return customZoom;
+      if (fitWidth === undefined) return customZoom;
+      return Math.max(0.3, Math.min(3, fitWidth / baseWidth, fitHeight === undefined ? Infinity : fitHeight / baseHeight));
     },
-    [fitMode, customZoom, viewportSize.width, viewportSize.height],
+    [customZoom, fitWidth, fitHeight],
   );
 
   const displayScale = computeScale(naturalSize.width, naturalSize.height);
+  useEffect(() => {
+    if (visible) onComputedScale?.(displayScale);
+  }, [displayScale, onComputedScale, visible]);
 
   useEffect(() => {
     let cancelled = false;
@@ -615,7 +615,6 @@ function PdfCanvasPage({
         );
 
         const scale = computeScale(base.width, base.height);
-        onComputedScale?.(scale);
 
         const viewport = pdfPage.getViewport({ scale: cssUnits * scale });
         const dpr = Math.max(1.5, Math.min(window.devicePixelRatio || 1, 2.5));
@@ -648,7 +647,7 @@ function PdfCanvasPage({
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [pdfDoc, pageNum, visible, computeScale, onComputedScale]);
+  }, [pdfDoc, pageNum, visible, computeScale]);
 
   return (
     <div

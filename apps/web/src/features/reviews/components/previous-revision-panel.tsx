@@ -94,7 +94,8 @@ export function PreviousRevisionPanel({
   // Keep active items clean; if > 3 items, focus first pending item while allowing expanding any other
   const [expandedItemId, setExpandedItemId] = useState<string | null>(activeItems[0]?.id ?? null);
   const [expandedLongDescs, setExpandedLongDescs] = useState<Record<string, boolean>>({});
-  const [showAcceptedHistory, setShowAcceptedHistory] = useState(activeItems.length === 0);
+  const [acceptedHistoryOpen, setAcceptedHistoryOpen] = useState<boolean>();
+  const showAcceptedHistory = acceptedHistoryOpen ?? activeItems.length === 0;
 
   const shouldUseFocusedAccordion = activeItems.length > 3;
 
@@ -111,7 +112,7 @@ export function PreviousRevisionPanel({
     );
     const locatorPage = parseLocatorPage(item.locator);
     const isExpanded = !compactDefault && (!shouldUseFocusedAccordion || expandedItemId === item.id);
-    const canAct = !completed && canVerify && ["ADDRESSED", "ACCEPTED", "REOPENED"].includes(item.status);
+    const canAct = !completed && canVerify && item.status === "ADDRESSED" && currentResponse?.status === "ADDRESSED";
     const itemNum = String(index + 1).padStart(2, "0");
 
     const statusLabel =
@@ -253,10 +254,9 @@ export function PreviousRevisionPanel({
                   <Button
                     type="button"
                     size="sm"
-                    variant={item.status === "ACCEPTED" ? "default" : "outline"}
+                    variant="outline"
                     className="h-7 gap-1 text-xs"
-                    disabled={isSaving || item.status === "ACCEPTED"}
-                    aria-pressed={item.status === "ACCEPTED"}
+                    disabled={isSaving}
                     onClick={() => void onVerifyItem(item.id, "ACCEPTED")}
                   >
                     {isSaving ? (
@@ -269,10 +269,9 @@ export function PreviousRevisionPanel({
                   <Button
                     type="button"
                     size="sm"
-                    variant={item.status === "REOPENED" ? "destructive" : "outline"}
+                    variant="outline"
                     className="h-7 gap-1 text-xs"
-                    disabled={isSaving || item.status === "REOPENED"}
-                    aria-pressed={item.status === "REOPENED"}
+                    disabled={isSaving}
                     onClick={() => void onVerifyItem(item.id, "REOPENED")}
                   >
                     {isSaving ? (
@@ -289,13 +288,13 @@ export function PreviousRevisionPanel({
               <p role="status" className="text-xs text-muted-foreground">
                 {t("reviewWorkspace.revisionFirst.saving")}
               </p>
-            ) : canAct && verificationErrors[item.id] ? (
+            ) : verificationErrors[item.id] ? (
               <p role="alert" className="text-xs text-destructive">
                 {verificationErrors[item.id]}
               </p>
-            ) : canAct && (item.status === "ACCEPTED" || item.status === "REOPENED") ? (
+            ) : (currentResponse?.status === "ACCEPTED" || currentResponse?.status === "REOPENED") ? (
               <p role="status" className="text-xs leading-5 text-muted-foreground">
-                {t(`reviewWorkspace.revisionFirst.saved.${item.status}`)}
+                {t(`reviewWorkspace.revisionFirst.saved.${currentResponse.status}`)}
               </p>
             ) : null}
           </div>
@@ -389,14 +388,14 @@ export function PreviousRevisionPanel({
         </div>
       ) : null}
 
-      {/* Already-Accepted Items Collapsed Cleanly (reopenable if regression detected) */}
+      {/* Read-only history of accepted items */}
       {acceptedItems.length > 0 ? (
         <div className="space-y-2">
           <button
             type="button"
             className="flex w-full items-center justify-between rounded-lg border border-border/75 bg-muted/15 px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground"
             aria-expanded={showAcceptedHistory}
-            onClick={() => setShowAcceptedHistory(prev => !prev)}
+            onClick={() => setAcceptedHistoryOpen(!showAcceptedHistory)}
           >
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />

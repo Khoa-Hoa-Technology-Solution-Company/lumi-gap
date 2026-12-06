@@ -165,7 +165,8 @@ it("identifies my messages by the server assignment when auth uses a migrated pu
   await render(["legacy-public-id"], { ...round, myReview: { ...round.myReview!, reviewerId: "a" } });
   expect(view().querySelector('[data-message-id="m000"] [data-own="true"]')).not.toBeNull();
   expect(view().querySelector('[data-message-id="m001"] [data-own="false"]')).not.toBeNull();
-  expect(view().textContent).toContain("Anh (Bạn)");
+  expect(view().querySelector('[data-message-id="m000"] [data-slot="author"]')).toBeNull();
+  expect(view().querySelector('[data-message-id="m000"] .project-chat-avatar')).toBeNull();
 });
 
 it("refetches authorized discussion on stream events and releases the stream when switching rounds", async () => {

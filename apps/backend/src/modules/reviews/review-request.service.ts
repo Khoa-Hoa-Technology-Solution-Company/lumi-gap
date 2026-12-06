@@ -1,5 +1,6 @@
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { createReviewNotification, dispatchReviewNotifications, reviewTeamRecipients } from "./review-notifications.js";
 import crypto from "node:crypto";
 import { assertAcademicRelationshipManager } from "../projects/academic-relationship-access.js";
@@ -210,21 +211,22 @@ async function summary(row: Awaited<ReturnType<typeof requestRecord>>, viewerId?
   const assignment = await assignmentForRequest(row.id);
   const [submission, requester, revision, reviews, project] = await Promise.all([
     prisma.submission.findUniqueOrThrow({ where: { id: row.submissionId } }),
-    prisma.user.findUniqueOrThrow({ where: { id: row.requesterId }, select: { id: true, fullName: true, avatarUrl: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: row.requesterId }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } }),
     prisma.submissionRevision.findUniqueOrThrow({ where: { id: row.artifactRevisionId } }),
     prisma.humanReview.findMany({ where: { assignmentId: assignment.id, ...(viewerId === assignment.reviewerId ? {} : { status: "SUBMITTED" }) }, orderBy: { roundNumber: "asc" } }),
     prisma.project.findUniqueOrThrow({ where: { id: row.projectId }, select: { id: true, legacyMongoId: true, title: true } }),
   ]);
   const [reviewer, sourceReport] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: assignment.reviewerId }, select: { id: true, fullName: true, avatarUrl: true, institution: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: assignment.reviewerId }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true } }),
     submission.sourceReportId ? prisma.report.findUnique({ where: { id: submission.sourceReportId }, select: { id: true, legacyMongoId: true } }) : null,
   ]);
+  const avatarById = await resolveCanonicalAvatarMap([requester, reviewer], { viewerId, authenticatedViewer: true, db: prisma });
   return {
     id: publicDatabaseId(row), origin: row.origin, status: row.status, message: row.message ?? undefined, dueAt: row.dueAt ?? undefined,
     formalReviewRequired: row.formalReviewRequired,
     directMentorDelivery: row.origin === "MENTOR_GUIDANCE" && Boolean(assignment.mentorAccessId),
     createdAt: row.createdAt, updatedAt: row.updatedAt, respondedAt: row.respondedAt ?? undefined, completedAt: row.completedAt ?? undefined,
-    requester: { ...requester, id: publicDatabaseId(requester) }, reviewer: { ...reviewer, id: publicDatabaseId(reviewer) },
+    requester: { id: publicDatabaseId(requester), fullName: requester.fullName, avatarUrl: avatarById.get(requester.id) ?? null }, reviewer: { id: publicDatabaseId(reviewer), fullName: reviewer.fullName, avatarUrl: avatarById.get(reviewer.id) ?? null, institution: reviewer.institution },
     mentorRelationshipActive: Boolean(await prisma.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: assignment.reviewerId, status: "ACTIVE" } })),
     assignment: { id: publicDatabaseId(assignment), status: assignment.status, dueAt: assignment.dueAt ?? undefined },
     artifact: {
@@ -364,12 +366,16 @@ export const reviewRequestService = {
       : scope.submissionId ? (await getPrisma().submission.findFirst({ where: whereId(scope.submissionId), select: { projectId: true } }))?.projectId : null;
     const contributorIds = new Set<string>();
     if (scopedProjectId) {
-      const [project, members] = await Promise.all([
+      const [project, members, pastPeriods, endedMentors] = await Promise.all([
         getPrisma().project.findUnique({ where: { id: scopedProjectId }, select: { ownerId: true } }),
-        getPrisma().projectMember.findMany({ where: { projectId: scopedProjectId, status: "ACTIVE" }, select: { userId: true } }),
+        getPrisma().projectMember.findMany({ where: { projectId: scopedProjectId, status: { in: ["ACTIVE", "REMOVED", "LEFT"] } }, select: { userId: true } }),
+        getPrisma().projectMembershipPeriod.findMany({ where: { projectId: scopedProjectId }, select: { userId: true } }),
+        getPrisma().mentorRelationship.findMany({ where: { projectId: scopedProjectId, status: "ENDED" }, select: { mentorUserId: true } }),
       ]);
       if (project) contributorIds.add(project.ownerId);
       for (const member of members) contributorIds.add(member.userId);
+      for (const period of pastPeriods) contributorIds.add(period.userId);
+      for (const mentor of endedMentors) contributorIds.add(mentor.mentorUserId);
     }
     const capabilities = await getPrisma().academicProfile.findMany({
       where: { academicRole: "LECTURER", roleVerificationStatus: "VERIFIED", positionStatus: "VERIFIED", academicRestrictionCaseId: null },
@@ -382,11 +388,11 @@ export const reviewRequestService = {
       },
       select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true }, take: 30,
     });
-    const profiles = await getPrisma().academicProfile.findMany({ where: { userId: { in: users.map((item) => item.id) } }, select: { userId: true, expertiseAreas: true, reviewAvailability: true } });
+    const profiles = await getPrisma().academicProfile.findMany({ where: { userId: { in: users.map((item) => item.id) } }, select: { userId: true, expertiseAreas: true, reviewAvailability: true, avatarStorageKey: true, avatarUpdatedAt: true, profileVisibility: true } });
     const profileMap = new Map(profiles.map((item) => [item.userId, item]));
     const assignedMentors = scopedProjectId ? await getPrisma().mentorRelationship.findMany({ where: { projectId: scopedProjectId, status: "ACTIVE" }, select: { mentorUserId: true } }) : [];
     return users.map((user) => ({
-      id: publicDatabaseId(user), name: user.fullName, avatarUrl: user.avatarUrl ?? undefined,
+      id: publicDatabaseId(user), name: user.fullName, avatarUrl: resolveCanonicalAvatarUrl(user, profileMap.get(user.id), { viewerId: actor.id, authenticatedViewer: true }),
       institution: user.institution ?? undefined, expertiseAreas: profileMap.get(user.id)?.expertiseAreas ?? [],
       availableForReview: (profileMap.get(user.id)?.reviewAvailability as { enabled?: boolean } | null)?.enabled === true,
       assignedMentor: assignedMentors.some(mentor => mentor.mentorUserId === user.id),
@@ -869,11 +875,18 @@ export const reviewRequestService = {
       if (!["RESUBMITTED", "IN_REVIEW"].includes(live.status) || live.artifactRevisionId !== request.artifactRevisionId) throw AppError.conflict("The review round has changed; refresh before verifying");
       const reviews = await tx.humanReview.findMany({ where: { assignmentId: assignment.id, status: "SUBMITTED" }, select: { id: true } });
       const item = await tx.reviewRevisionItem.findFirst({ where: { ...whereId(itemInput), reviewId: { in: reviews.map((review) => review.id) } } });
-      if (!item || !["ADDRESSED", "ACCEPTED", "REOPENED"].includes(item.status)) throw AppError.badRequest("This revision item has no author response to verify");
-      if (item.status === status) return;
+      if (!item) throw AppError.badRequest("This revision item has no author response to verify");
+      const response = await tx.reviewRevisionResponse.findUnique({
+        where: { revisionItemId_submissionRevisionId: { revisionItemId: item.id, submissionRevisionId: live.artifactRevisionId } },
+      });
+      if (!response || response.status === "DRAFT") throw AppError.badRequest("This revision item has no author response to verify");
+      if (response.status === status) return;
+      if (item.status !== "ADDRESSED" || response.status !== "ADDRESSED") {
+        throw AppError.conflict("The author response for this manuscript version has already been reviewed");
+      }
       changed = true;
       await tx.reviewRevisionItem.update({ where: { id: item.id }, data: { status } });
-      await tx.reviewRevisionResponse.updateMany({ where: { revisionItemId: item.id, submissionRevisionId: request.artifactRevisionId }, data: { status } });
+      await tx.reviewRevisionResponse.update({ where: { id: response.id }, data: { status } });
     });
     if (!changed) return;
     for (const userId of await reviewTeamRecipients(request.projectId, request.submissionId)) await createReviewNotification({ userId, ...notificationText(status === "ACCEPTED" ? "reviews.revision_accepted" : "reviews.revision_reopened"), type: "REVIEW_REVISION_VERIFIED", targetKind: "review_request", targetId: request.id });

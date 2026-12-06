@@ -3,8 +3,8 @@ import { resolveResearchClassification, validateSupervisionTopics } from "../tax
 import { enqueueRecomputeForumTopics } from "../personalization/personalization-topics.service.js";
 import crypto from "node:crypto";
 import {
-  classifyAcademicPosition, isAdminSystemRole, type AcademicRole, type AuthResponse, type AuthTokens,
-  type EmailVerificationDeliveryStatus, type EmailVerificationState, type PrimaryPosition,
+  classifyAcademicPosition, isAdminSystemRole, type AcademicRole, type ActivateAccountResponse, type AuthResponse, type AuthTokens,
+  type EmailVerificationDeliveryStatus, type EmailVerificationState, type InspectAccountInvitationResponse, type PrimaryPosition,
   type ResendEmailVerificationResponse, type SystemRole, type UpdateUnverifiedEmailResponse,
   type User, type VerifyEmailResponse,
 } from "@trend/shared-types";
@@ -23,6 +23,7 @@ import { applyDisplayNameChangeLimit } from "../academic-profiles/display-name-p
 import { affiliationService } from "../verification/affiliation.service.js";
 import { emailRecognisedAffiliation, recognisedInstitutionForUser } from "../academic-profiles/institutional-identity.service.js";
 import { googleIdentityMayRecogniseInstitution, googleMailboxAuthority } from "../academic-profiles/academic-identity.policy.js";
+import { resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { authMailService, PASSWORD_RESET_TOKEN_TTL_MINUTES, type MailLocale } from "./auth-mail.service.js";
 import {
   EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
@@ -37,7 +38,7 @@ import { canProposeCommunity } from "../communities/community.rules.js";
 import { passwordService } from "./password.service.js";
 import { createOpaqueToken, hashOpaqueToken, tokenService } from "./token.service.js";
 import type {
-  AddEmailInput, ChangePasswordInput, LoginInput, RegisterInput, ResetPasswordInput,
+  ActivateAccountInput, AddEmailInput, ChangePasswordInput, LoginInput, RegisterInput, ResetPasswordInput,
   UpdateAcademicProfileInput, UpdateProfileInput, UpdateUnverifiedEmailInput,
 } from "./dto/auth.schema.js";
 
@@ -375,7 +376,7 @@ async function toUserDto(user: PrismaUser): Promise<User> {
     capabilities,
     canProposeCommunity: canProposeCommunity({ systemRole: user.systemRole, academicProfileType: user.academicProfileType ?? undefined }, profile?.roleVerificationStatus),
     onboarding: { completed: Boolean(user.onboardingCompletedAt && primaryPosition) },
-    avatarUrl: user.avatarUrl ?? undefined,
+    avatarUrl: resolveCanonicalAvatarUrl(user, profile, { isSelf: true }),
     institution: user.institution ?? undefined,
     researchInterests: user.researchInterests,
     isActive: user.accountStatus === "ACTIVE",
@@ -385,6 +386,13 @@ async function toUserDto(user: PrismaUser): Promise<User> {
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
+}
+
+function maskEmailForPreview(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return "***";
+  if (local.length <= 2) return `${local[0] ?? "*"}*@${domain}`;
+  return `${local.slice(0, 2)}${"*".repeat(Math.min(4, Math.max(2, local.length - 2)))}@${domain}`;
 }
 
 export const authService = {
@@ -638,45 +646,94 @@ export const authService = {
   async refresh(refreshToken: string, context: SessionContext = {}): Promise<AuthTokens> {
     const prisma = getPrisma();
     const hash = hashOpaqueToken(refreshToken);
+    const now = new Date();
     const current = await prisma.refreshToken.findFirst({ where: { tokenHash: hash } });
     if (!current) throw AppError.unauthorized("Invalid refresh token");
     if (current.revokedAt) {
       await prisma.refreshToken.updateMany({
         where: { familyId: current.familyId, revokedAt: null },
-        data: { revokedAt: new Date(), revocationReason: "REUSE_DETECTED" },
+        data: { revokedAt: now, revocationReason: "REUSE_DETECTED" },
       });
-      await auditService.log("auth.refresh.reuse_detected", { userId: current.userId, targetTableName: "refresh_tokens", targetRecordId: current.id });
+      await auditService.log("auth.refresh.reuse_detected", {
+        userId: current.userId,
+        targetTableName: "refresh_tokens",
+        targetRecordId: current.userId,
+        details: { familyId: current.familyId, tokenId: current.id },
+      });
       throw AppError.unauthorized("Invalid refresh token");
     }
-    if (current.expiresAt <= new Date()) throw AppError.unauthorized("Invalid refresh token");
-    const user = await prisma.user.findUnique({ where: { id: current.userId } });
-    if (!user || user.accountStatus !== "ACTIVE") throw AppError.unauthorized("Account cannot access the platform");
+    if (current.expiresAt <= now) throw AppError.unauthorized("Invalid refresh token");
 
     const nextRaw = createOpaqueToken();
     const nextId = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + durationMs(env.JWT_REFRESH_TTL));
-    await prisma.$transaction(async (tx) => {
+    const expiresAt = new Date(now.getTime() + durationMs(env.JWT_REFRESH_TTL));
+
+    // Perform user-status lock check and atomic token rotation inside one transaction.
+    // On concurrent reuse detection, return a status value so the transaction commits
+    // (never roll back the family revocation by throwing inside $transaction).
+    const rotation = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${current.userId}::uuid FOR UPDATE`;
+      const liveUser = await tx.user.findUnique({ where: { id: current.userId } });
+      if (!liveUser || !liveUser.isActive || liveUser.accountStatus !== "ACTIVE") {
+        return { kind: "INACTIVE" as const };
+      }
+
       const claimed = await tx.refreshToken.updateMany({
-        where: { id: current.id, revokedAt: null, expiresAt: { gt: new Date() } },
-        data: { revokedAt: new Date(), revocationReason: "ROTATED", rotatedToId: nextId, lastUsedAt: new Date() },
+        where: { id: current.id, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now, revocationReason: "ROTATED", rotatedToId: nextId, lastUsedAt: now },
       });
       if (claimed.count !== 1) {
-        await tx.refreshToken.updateMany({
-          where: { familyId: current.familyId, revokedAt: null },
-          data: { revokedAt: new Date(), revocationReason: "REUSE_DETECTED" },
+        const latest = await tx.refreshToken.findUnique({
+          where: { id: current.id },
+          select: { revokedAt: true, revocationReason: true, expiresAt: true },
         });
-        throw AppError.unauthorized("Invalid refresh token");
+        // Only treat as reuse when the token had already been rotated/revoked concurrently.
+        if (latest?.revokedAt) {
+          await tx.refreshToken.updateMany({
+            where: { familyId: current.familyId, revokedAt: null },
+            data: { revokedAt: now, revocationReason: "REUSE_DETECTED" },
+          });
+          return { kind: "REUSED" as const, reason: latest.revocationReason };
+        }
+        return { kind: "EXPIRED" as const };
       }
+
       await tx.refreshToken.create({
         data: {
-          id: nextId, userId: user.id, familyId: current.familyId, tokenHash: hashOpaqueToken(nextRaw),
-          userAgent: context.userAgent?.slice(0, 500), ipAddress: context.ipAddress?.slice(0, 64), expiresAt,
-          // The active session row is the one admins see; without this it always read "Last used: Not yet".
-          lastUsedAt: new Date(),
+          id: nextId,
+          userId: liveUser.id,
+          familyId: current.familyId,
+          tokenHash: hashOpaqueToken(nextRaw),
+          userAgent: (context.userAgent || current.userAgent)?.slice(0, 500),
+          ipAddress: (context.ipAddress || current.ipAddress)?.slice(0, 64),
+          expiresAt,
+          lastUsedAt: now,
         },
       });
+      return { kind: "ROTATED" as const, user: liveUser };
     });
-    const access = tokenService.signAccessToken({ sub: publicDatabaseId(user), systemRole: user.systemRole as SystemRole, sessionId: current.familyId });
+
+    if (rotation.kind === "INACTIVE") {
+      throw AppError.unauthorized("Account cannot access the platform");
+    }
+    if (rotation.kind === "REUSED") {
+      await auditService.log("auth.refresh.reuse_detected", {
+        userId: current.userId,
+        targetTableName: "refresh_tokens",
+        targetRecordId: current.userId,
+        details: { familyId: current.familyId, tokenId: current.id, concurrent: true, priorReason: rotation.reason },
+      });
+      throw AppError.unauthorized("Invalid refresh token");
+    }
+    if (rotation.kind !== "ROTATED") {
+      throw AppError.unauthorized("Invalid refresh token");
+    }
+
+    const access = tokenService.signAccessToken({
+      sub: publicDatabaseId(rotation.user),
+      systemRole: rotation.user.systemRole as SystemRole,
+      sessionId: current.familyId,
+    });
     return { accessToken: access.token, refreshToken: nextRaw, accessTokenExpiresAt: access.expiresAt.toISOString() };
   },
 
@@ -813,6 +870,123 @@ export const authService = {
     }
     if (row.expiresAt <= now) {
       throw new AppError(400, "EMAIL_VERIFICATION_EXPIRED", "This verification link has expired");
+    }
+
+    if (row.purpose === "ADMIN_EMAIL_CHANGE") {
+      if (!row.email) {
+        throw new AppError(400, "EMAIL_VERIFICATION_INVALID", "Email verification token is invalid or expired");
+      }
+      const nextEmail = normalizeEmail(row.email);
+      const changeResult = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${row.userId}::uuid FOR UPDATE`;
+        const user = await tx.user.findUnique({ where: { id: row.userId } });
+        if (!user || !user.isActive || user.accountStatus !== "ACTIVE") {
+          throw new AppError(403, "ACCOUNT_UNAVAILABLE", "Account is unavailable and cannot be verified");
+        }
+        const [conflictUser, conflictEmail] = await Promise.all([
+          tx.user.findUnique({ where: { email: nextEmail }, select: { id: true } }),
+          tx.userEmail.findUnique({ where: { normalizedEmail: nextEmail }, select: { id: true, userId: true } }),
+        ]);
+        if ((conflictUser && conflictUser.id !== user.id) || (conflictEmail && conflictEmail.userId !== user.id)) {
+          throw AppError.conflict("Email address is already linked to another account");
+        }
+
+        const claimed = await tx.emailVerificationToken.updateMany({
+          where: { id: row.id, consumedAt: null, invalidatedAt: null, expiresAt: { gt: now } },
+          data: { consumedAt: now },
+        });
+        if (claimed.count !== 1) {
+          throw new AppError(400, "EMAIL_VERIFICATION_USED", "Email verification token is invalid or expired");
+        }
+
+        const previousEmail = normalizeEmail(user.email);
+        const profile = await tx.academicProfile.findUnique({
+          where: { userId: user.id },
+          select: { institutionalEmail: true, institutionalEmailVerifiedAt: true },
+        });
+        const keepOldAsInstitutional = Boolean(
+          profile?.institutionalEmail
+          && normalizeEmail(profile.institutionalEmail) === previousEmail
+          && profile.institutionalEmailVerifiedAt,
+        );
+
+        if (previousEmail !== nextEmail) {
+          const oldPrimary = await tx.userEmail.findFirst({
+            where: { userId: user.id, normalizedEmail: previousEmail },
+          });
+          if (oldPrimary) {
+            if (keepOldAsInstitutional) {
+              await tx.userEmail.update({
+                where: { id: oldPrimary.id },
+                data: { isPrimary: false, purpose: "INSTITUTIONAL" },
+              });
+            } else {
+              await tx.userEmail.delete({ where: { id: oldPrimary.id } });
+            }
+          }
+          await tx.userEmail.updateMany({
+            where: { userId: user.id, isPrimary: true, normalizedEmail: { not: nextEmail } },
+            data: { isPrimary: false },
+          });
+        }
+
+        await tx.userEmail.upsert({
+          where: { normalizedEmail: nextEmail },
+          create: { userId: user.id, normalizedEmail: nextEmail, isPrimary: true, purpose: "ACCOUNT", verifiedAt: now },
+          update: { userId: user.id, isPrimary: true, purpose: "ACCOUNT", verifiedAt: now },
+        });
+        await tx.user.update({
+          where: { id: user.id },
+          data: { email: nextEmail, emailVerifiedAt: now },
+        });
+        await recordMailboxOwnership(tx, user.id, nextEmail, "EMAIL_LINK", now);
+        await invalidatePendingEmailVerificationTokens(tx, user.id, now);
+        await tx.passwordResetToken.updateMany({
+          where: { userId: user.id, consumedAt: null },
+          data: { consumedAt: now },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId: user.id, revokedAt: null },
+          data: { revokedAt: now, revocationReason: "EMAIL_CHANGED_BY_ADMIN" },
+        });
+        await tx.academicProfile.upsert({
+          where: { userId: user.id },
+          create: { userId: user.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+          update: { emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+        });
+        await auditService.logRequired(tx, "EMAIL_CHANGED_VERIFIED", {
+          userId: user.id,
+          targetTableName: "users",
+          targetRecordId: user.id,
+          details: { previousEmail, newEmail: nextEmail, preservedInstitutionalEmail: keepOldAsInstitutional },
+        });
+
+        return { userId: user.id, fullName: user.fullName, email: nextEmail };
+      });
+
+      await runPostActivationHooks({
+        userId: changeResult.userId,
+        email: changeResult.email,
+        fullName: changeResult.fullName,
+        isPrimary: true,
+        sendWelcome: false,
+      });
+
+      let sessionMismatch = false;
+      if (authenticatedUserId) {
+        const caller = await findUser(authenticatedUserId);
+        if (caller && caller.id !== changeResult.userId) {
+          sessionMismatch = true;
+        }
+      }
+
+      return {
+        verified: true,
+        purpose: "ADMIN_EMAIL_CHANGE",
+        alreadyVerified: false,
+        sessionMismatch,
+        updatedEmail: changeResult.email,
+      };
     }
 
     const txResult = await prisma.$transaction(async (tx) => {
@@ -1451,6 +1625,153 @@ export const authService = {
     await capabilityService.evaluate(user.id);
     if (researchInterests !== undefined) void enqueueRecomputeForumTopics();
     return toUserDto((await findUser(user.id))!);
+  },
+
+  async inspectAccountInvitation(token: string): Promise<InspectAccountInvitationResponse> {
+    const prisma = getPrisma();
+    const now = new Date();
+    const invitation = await prisma.accountInvitation.findUnique({
+      where: { tokenHash: hashOpaqueToken(token) },
+    });
+    if (!invitation) {
+      throw new AppError(400, "INVITATION_INVALID", "This activation link is invalid or no longer recognized.");
+    }
+    if (invitation.consumedAt || invitation.status === "COMPLETED" || invitation.status === "AWAITING_ADMIN_CONFIRMATION") {
+      throw new AppError(400, "INVITATION_USED", "This invitation has already been activated.");
+    }
+    if (invitation.revokedAt || invitation.status === "REVOKED") {
+      throw new AppError(400, "INVITATION_REVOKED", "This invitation has been revoked by an administrator.");
+    }
+    if (!invitation.expiresAt || invitation.expiresAt <= now) {
+      throw new AppError(400, "INVITATION_EXPIRED", "This invitation link has expired. Ask an administrator to resend it.");
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: invitation.userId },
+      select: { id: true, fullName: true, email: true, isActive: true, accountStatus: true },
+    });
+    if (!user || !user.isActive || user.accountStatus !== "ACTIVE") {
+      throw new AppError(403, "ACCOUNT_UNAVAILABLE", "This account is currently unavailable.");
+    }
+    if (normalizeEmail(user.email) !== normalizeEmail(invitation.email)) {
+      throw new AppError(400, "INVITATION_REVOKED", "This invitation is no longer valid because the account email changed.");
+    }
+    return {
+      valid: true,
+      fullName: user.fullName,
+      maskedEmail: maskEmailForPreview(user.email),
+      intendedRole: invitation.intendedRole === "ADMIN" ? "ADMIN" : "USER",
+      expiresAt: invitation.expiresAt.toISOString(),
+      status: "PENDING",
+    };
+  },
+
+  async activateAccount(input: ActivateAccountInput): Promise<ActivateAccountResponse> {
+    const prisma = getPrisma();
+    const now = new Date();
+    const hash = hashOpaqueToken(input.token);
+    const existing = await prisma.accountInvitation.findUnique({ where: { tokenHash: hash } });
+    if (!existing) {
+      throw new AppError(400, "INVITATION_INVALID", "This activation link is invalid or no longer recognized.");
+    }
+    if (existing.consumedAt || existing.status === "COMPLETED" || existing.status === "AWAITING_ADMIN_CONFIRMATION") {
+      throw new AppError(400, "INVITATION_USED", "This invitation has already been activated.");
+    }
+    if (existing.revokedAt || existing.status === "REVOKED") {
+      throw new AppError(400, "INVITATION_REVOKED", "This invitation has been revoked by an administrator.");
+    }
+    if (!existing.expiresAt || existing.expiresAt <= now) {
+      throw new AppError(400, "INVITATION_EXPIRED", "This invitation link has expired. Ask an administrator to resend it.");
+    }
+
+    const passwordHash = await passwordService.hash(input.password);
+    const activated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${existing.userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: existing.userId } });
+      if (!user || !user.isActive || user.accountStatus !== "ACTIVE") {
+        throw new AppError(403, "ACCOUNT_UNAVAILABLE", "This account is currently unavailable.");
+      }
+      if (normalizeEmail(user.email) !== normalizeEmail(existing.email)) {
+        throw new AppError(400, "INVITATION_REVOKED", "This invitation is no longer valid because the account email changed.");
+      }
+
+      const nextStatus = existing.intendedRole === "ADMIN" ? "AWAITING_ADMIN_CONFIRMATION" : "COMPLETED";
+      const claimed = await tx.accountInvitation.updateMany({
+        where: {
+          id: existing.id,
+          status: "PENDING",
+          consumedAt: null,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: {
+          status: nextStatus,
+          consumedAt: now,
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError(400, "INVITATION_USED", "This invitation has already been activated or is no longer valid.");
+      }
+
+      const email = normalizeEmail(user.email);
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash,
+          emailVerifiedAt: user.emailVerifiedAt ?? now,
+        },
+      });
+      await tx.userEmail.upsert({
+        where: { normalizedEmail: email },
+        create: { userId: user.id, normalizedEmail: email, isPrimary: true, purpose: "ACCOUNT", verifiedAt: now },
+        update: { userId: user.id, isPrimary: true, purpose: "ACCOUNT", verifiedAt: now },
+      });
+      await recordMailboxOwnership(tx, user.id, email, "EMAIL_LINK", now);
+      await invalidatePendingEmailVerificationTokens(tx, user.id, now);
+      await tx.passwordResetToken.updateMany({
+        where: { userId: user.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now, revocationReason: "ACCOUNT_ACTIVATED" },
+      });
+      await tx.academicProfile.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+        update: { emailStatus: "VERIFIED", identityStatus: "VERIFIED" },
+      });
+      await auditService.logRequired(tx, "ACCOUNT_ACTIVATED", {
+        userId: user.id,
+        targetTableName: "users",
+        targetRecordId: user.id,
+        details: {
+          invitationId: existing.id,
+          intendedRole: existing.intendedRole,
+          awaitingAdminConfirmation: existing.intendedRole === "ADMIN",
+        },
+      });
+
+      return {
+        userId: user.id,
+        fullName: user.fullName,
+        email,
+        awaitingAdminConfirmation: existing.intendedRole === "ADMIN",
+      };
+    });
+
+    await runPostActivationHooks({
+      userId: activated.userId,
+      email: activated.email,
+      fullName: activated.fullName,
+      isPrimary: true,
+      sendWelcome: true,
+    });
+
+    return {
+      activated: true,
+      email: activated.email,
+      awaitingAdminConfirmation: activated.awaitingAdminConfirmation,
+    };
   },
 
   async changePassword(userId: string, input: ChangePasswordInput): Promise<void> {

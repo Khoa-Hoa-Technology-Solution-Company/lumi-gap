@@ -1,21 +1,20 @@
 .project-browser {
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
-  gap: 36px;
-  width: calc(100% - 64px);
-  max-width: 1360px;
-  margin-inline: auto;
-  padding-block: 20px 60px;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 .project-browser-sidebar {
   position: sticky;
-  top: 120px;
+  top: var(--app-header-offset, 53px);
   align-self: start;
   min-width: 0;
-  padding-right: 18px;
 }
 .project-browser-panel { min-width: 0; container: project-panel / inline-size; }
-.project-browser-panel .project-page-width { width: 100%; max-width: none; padding: 0; }
+.project-browser-panel .project-page-width { width: 100%; max-width: none; margin: 0; padding: 0; }
 .project-browser-panel .project-detail-intro > .project-breadcrumb { display: none; }
 .project-browser-panel .project-detail-intro h1 { font-size: 32px; font-weight: 750; letter-spacing: -.025em; }
 .project-browser-panel .project-detail-title-row > div { align-items: flex-start; gap: 16px; }
@@ -39,29 +38,29 @@
 }
 .project-switcher-create {
   display: inline-flex; align-items: center; gap: 6px;
-  min-height: 36px; padding: 6px 12px;
-  font-size: 13px; font-weight: 600;
-  border-radius: 14px; border: 1px solid var(--workspace-line);
+  min-height: 32px; padding: 4px 10px;
+  font-size: 12.5px; font-weight: 500;
+  border-radius: 6px; border: 1px solid var(--workspace-line);
   background: var(--workspace-surface);
   color: hsl(var(--foreground));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
   flex-shrink: 0;
 }
 .project-switcher-create:hover {
-  background: var(--workspace-soft);
-  border-color: color-mix(in oklch, var(--workspace-accent) 40%, transparent);
-  color: var(--workspace-accent);
-  transform: translateY(-1px);
+  background: var(--pw-hover);
+  border-color: var(--pw-border-strong);
+  color: hsl(var(--foreground));
+  transform: none;
 }
 .project-switcher .project-directory-heading-row > button { flex: 0 0 auto; width: auto; }
 .project-switcher .project-directory-search { position: relative; }
 .project-switcher .project-directory-search input {
-  padding-right: 36px; padding-left: 36px; font-size: 14px;
-  height: 40px; border-radius: 18px;
+  padding-right: 32px; padding-left: 32px; font-size: 13px;
+  height: 34px; border-radius: 7px;
   border-color: var(--workspace-line); background: var(--workspace-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-  transition: all 180ms ease;
+  box-shadow: none;
+  transition: border-color 140ms ease;
 }
 .project-switcher .project-directory-search input:focus-visible {
   border-color: var(--workspace-accent);
@@ -96,26 +95,25 @@
 }
 .project-switcher-list:empty { display: none; }
 .project-switcher-item {
-  display: flex; align-items: flex-start; gap: 11px;
-  padding: 12px 14px; border-radius: 20px;
-  border: 1px solid transparent; background: var(--workspace-surface);
-  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 8px 10px; border-radius: 7px;
+  border: 1px solid transparent; background: transparent;
+  transition: background-color 140ms ease, color 140ms ease;
   text-decoration: none; position: relative;
 }
 .project-switcher-item:hover {
-  background: var(--workspace-soft);
-  border-color: var(--workspace-line);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+  background: var(--pw-hover);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
 }
 .project-switcher-item[aria-current="page"] {
-  background: color-mix(in oklch, var(--workspace-accent) 8%, var(--workspace-surface));
-  border-color: color-mix(in oklch, var(--workspace-accent) 30%, transparent);
-  box-shadow: 0 4px 14px color-mix(in oklch, var(--workspace-accent) 10%, transparent);
+  background: var(--pw-selected);
+  border-color: transparent;
+  box-shadow: none;
 }
 .project-switcher-item[aria-current="page"]::before {
-  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3.5px;
-  border-radius: 0 4px 4px 0; background: var(--workspace-accent);
+  display: none;
 }
 .project-switcher-item > svg {
   flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px;
@@ -164,19 +162,14 @@
   .project-section-mobile select { flex: 1; width: auto; min-width: 200px; max-width: 100%; height: 42px; border: 1px solid var(--workspace-line); border-radius: 14px; background: var(--workspace-surface); padding-inline: 12px; font-size: 15px; }
   .project-section-mobile select:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
 }
-@media (min-width: 768px) and (max-width: 1099px) {
-  .project-browser { grid-template-columns: 240px minmax(0,1fr); gap: 28px; }
-  .project-browser-sidebar { padding-right: 14px; }
+@media (min-width: 900px) and (max-width: 1279px) {
+  .project-browser { grid-template-columns: 220px minmax(0, 1fr); gap: 0; }
 }
-@media (max-width: 767px) {
-  .project-browser { display: block; width: calc(100% - 32px); padding-block: 20px 40px; }
-  .project-browser-sidebar { position: static; max-height: none; overflow: visible; padding: 0; margin-bottom: 24px; }
+@media (max-width: 899px) {
+  .project-browser { display: block; width: 100%; padding: 0; }
   .project-switcher .project-directory-breadcrumb { display: none; }
   .project-switcher .project-directory-heading-row { margin-bottom: 10px; }
-  .project-switcher-search, .project-search-feedback, .project-switcher-list, .project-switcher .project-directory-results, .project-switcher-no-matches { display: none; }
-  .project-switcher-mobile { display: block; }
-  .project-switcher-mobile select { width: 100%; height: 44px; border: 1px solid var(--workspace-line); border-radius: 14px; padding-inline: 14px 40px; font-size: 16px; font-weight: 600; color: hsl(var(--foreground)); background: var(--workspace-surface) var(--lumi-select-chevron) no-repeat right 14px center / 16px; -webkit-appearance: none; appearance: none; }
-  .project-browser-panel .project-detail-intro h1 { font-size: 28px; }
+  .project-browser-panel .project-detail-intro h1 { font-size: 26px; }
   .project-browser-panel .project-section-mobile { flex-wrap: wrap; }
   .project-browser-panel .project-literature-onboard { padding-inline: 0; }
   .project-browser-welcome { min-height: 260px; }

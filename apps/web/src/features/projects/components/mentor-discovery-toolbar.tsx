@@ -1,5 +1,6 @@
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import type { AcademicSupportSearch as AcademicSearch } from "@trend/shared-types";
+import { TECHNICAL_SKILLS } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
@@ -15,6 +16,7 @@ interface MentorDiscoveryToolbarProps {
   otherAreas: string[];
   knownFacets: {
     interests: string[];
+    specializations: string[];
     institutions: string[];
     positions: string[];
   };
@@ -73,7 +75,7 @@ export function MentorDiscoveryToolbar({
       ]
       : []),
     ...(filters.technology
-      ? [{ key: "technology" as const, label: t("Technology or skill"), value: filters.technology }]
+      ? [{ key: "technology" as const, label: isVi ? "Kỹ năng hoặc phương pháp" : "Skill or method", value: filters.technology }]
       : []),
     ...(filters.interest
       ? [{ key: "interest" as const, label: isVi ? "Hướng nghiên cứu" : "Research Interest", value: filters.interest }]
@@ -100,8 +102,8 @@ export function MentorDiscoveryToolbar({
             aria-label={t("Search available mentors")}
             placeholder={
               isVi
-                ? "Tìm giảng viên theo tên, lĩnh vực, chuyên môn, kỹ năng hoặc đơn vị..."
-                : "Search lecturers by name, field, expertise, skill, or institution..."
+                ? "Tìm theo tên, lĩnh vực, từ khóa hoặc đơn vị..."
+                : "Search by name, field, keyword, or institution..."
             }
             maxLength={160}
             className="mentor-toolbar-input"
@@ -215,6 +217,7 @@ export function MentorDiscoveryToolbar({
             <Input
               className="h-9 bg-background text-sm rounded-lg"
               value={filters.specialization ?? ""}
+              list={`mentor-specialization-options-${projectId}`}
               maxLength={120}
               placeholder={isVi ? "VD: Computer Vision, BioNLP..." : "e.g. Computer Vision, BioNLP..."}
               onChange={event => onChangeFilter("specialization", event.target.value)}
@@ -222,10 +225,11 @@ export function MentorDiscoveryToolbar({
           </label>
 
           <label className="space-y-1.5 text-[13px] font-medium">
-            <span className="block text-muted-foreground">{t("Technology or skill")}</span>
+            <span className="block text-muted-foreground">{isVi ? "Kỹ năng hoặc phương pháp" : "Skill or method"}</span>
             <Input
               className="h-9 bg-background text-sm rounded-lg"
               value={filters.technology ?? ""}
+              list={`mentor-skill-options-${projectId}`}
               maxLength={120}
               placeholder={isVi ? "VD: PyTorch, R, SPSS..." : "e.g. PyTorch, R, SPSS..."}
               onChange={event => onChangeFilter("technology", event.target.value)}
@@ -312,6 +316,12 @@ export function MentorDiscoveryToolbar({
           {knownFacets.interests.map(item => (
             <option key={item} value={item} />
           ))}
+        </datalist>
+        <datalist id={`mentor-specialization-options-${projectId}`}>
+          {knownFacets.specializations.map(item => <option key={item} value={item} />)}
+        </datalist>
+        <datalist id={`mentor-skill-options-${projectId}`}>
+          {TECHNICAL_SKILLS.map(skill => <option key={skill.id} value={skill.label} />)}
         </datalist>
         <datalist id={`mentor-institution-options-${projectId}`}>
           {knownFacets.institutions.map(item => (

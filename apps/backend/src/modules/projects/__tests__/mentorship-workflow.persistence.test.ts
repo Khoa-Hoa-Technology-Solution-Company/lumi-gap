@@ -202,7 +202,8 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     expect(settings.mentoringNeeds).toContain("experimental design");
     const found = await service.discovery(mentor, { q: prefix, area: "Software Engineering" });
     expect(found.items[0]).toMatchObject({ researchAreas: ["Software Engineering"], summary: "We seek guidance on study design", mentoringNeeds: "Help with experimental design and evaluation" });
-    expect(Object.keys(found.items[0]).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "teamMemberCount", "title"].sort());
+    expect(found.items[0]?.relatedTopics).toEqual(["Software Engineering", "LLM Evaluation"]);
+    expect(Object.keys(found.items[0]).sort()).toEqual(["availableRoles", "discovery", "expertise", "id", "mentoringNeeds", "methodologies", "relatedTopics", "researchAreas", "researchField", "sharedProfileCount", "stage", "summary", "teamMemberCount", "title"].sort());
     expect(JSON.stringify(found)).not.toMatch(/PRIVATE-|UNAPPROVED|version|ownerId|visibility|papers|manuscripts|discussions/);
     expect((await service.discovery(mentor, { q: "PRIVATE-FIELD" })).items).toEqual([]);
     expect((await service.discovery(mentor, { area: "PRIVATE-AREA" })).items).toEqual([]);
@@ -444,14 +445,23 @@ describe.skipIf(!enabled).sequential("complete mentorship consent, access and de
     const recipients = await db.notification.findMany({ where: { targetUuid: project, type: "MENTORSHIP_REQUEST_DECLINED" } });
     expect(recipients.map(n => n.userId)).toEqual([owner]);
   });
-  it.each(["decline", "cancel"] as const)("mentor search excludes %s cooldowns and restores eligibility after the cooldown", async action => {
+  it.each(["decline", "cancel"] as const)("mentor search marks %s cooldowns transparently in explicit search, excludes them from accepting browse, and restores eligibility after cooldown", async action => {
     const request = await invite();
     if (action === "decline") await service.decline(project, request.id, mentor);
     else await service.cancel(project, request.id, owner);
-    expect((await service.mentors(project, owner, { q: prefix })).items.some(item => item._id === mentor)).toBe(false);
-    expect((await service.mentors(project, member, { q: prefix })).items.some(item => item._id === mentor)).toBe(false);
+    expect((await service.mentors(project, owner, { availability: "accepting" })).items.some(item => item._id === mentor)).toBe(false);
+    const ownerSearch = (await service.mentors(project, owner, { q: prefix })).items.find(item => item._id === mentor);
+    const memberSearch = (await service.mentors(project, member, { q: prefix })).items.find(item => item._id === mentor);
+    expect(ownerSearch?.inCooldown).toBe(true);
+    expect(ownerSearch?.cooldownUntil).toBeTruthy();
+    expect(ownerSearch?.recommendation?.eligibility.currentAvailability).toBe("COOLDOWN");
+    expect(ownerSearch?.recommendation?.eligibility.canInvite).toBe(false);
+    expect(memberSearch?.inCooldown).toBe(true);
     await db.mentorshipRequest.update({ where: { id: request.id }, data: { respondedAt: new Date(Date.now() - (env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS + 1) * 3600000) } });
-    expect((await service.mentors(project, owner, { q: prefix })).items.some(item => item._id === mentor)).toBe(true);
+    const restored = (await service.mentors(project, owner, { q: prefix })).items.find(item => item._id === mentor);
+    expect(restored?.inCooldown).toBeUndefined();
+    expect(restored?.recommendation?.eligibility.currentAvailability).toBe("ACCEPTING");
+    expect(restored?.recommendation?.eligibility.canInvite).toBe(true);
   });
   it.each(["PROJECT_TO_LECTURER", "LECTURER_TO_PROJECT"])("%s response notes are visible only to the consent parties", async direction => {
     await seeking();

@@ -138,8 +138,56 @@ export function useRemoveMemberFromProject(id: string) {
       return projectsApi.removeMember(id, memberId, reason);
     },
     onSuccess: () => {
-      return refreshProject(queryClient, id);
+      return Promise.all([
+        refreshProject(queryClient, id),
+        queryClient.invalidateQueries({ queryKey: ["project", id, "members-history"] }),
+        queryClient.invalidateQueries({ queryKey: ["workspace-tasks"] }),
+        queryClient.invalidateQueries({ queryKey: ["screening"] }),
+        queryClient.invalidateQueries({ queryKey: ["contributions"] }),
+        queryClient.invalidateQueries({ queryKey: ["manuscripts"] }),
+        queryClient.invalidateQueries({ queryKey: ["project-team-chat"] }),
+      ]);
     },
+  });
+}
+
+export function useMemberOffboardingImpact(projectId: string, memberId: string | null) {
+  return useQuery({
+    queryKey: ["project", projectId, "member-impact", memberId],
+    queryFn: () => projectsApi.memberOffboardingImpact(projectId, memberId!),
+    enabled: Boolean(projectId && memberId),
+    staleTime: 0,
+    retry: false,
+  });
+}
+
+export function useProjectLeaveImpact(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["project", projectId, "leave-impact"],
+    queryFn: () => projectsApi.leaveImpact(projectId),
+    enabled: Boolean(projectId && enabled),
+    staleTime: 0,
+    retry: false,
+  });
+}
+
+export function useProjectMemberHistory(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["project", projectId, "members-history"],
+    queryFn: () => projectsApi.memberHistory(projectId),
+    enabled: Boolean(projectId && enabled),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useMentorOffboardingImpact(projectId: string, relationshipId: string | null | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["project", projectId, "mentorship-impact", relationshipId],
+    queryFn: () => projectsApi.mentorshipEndImpact(projectId, relationshipId!),
+    enabled: Boolean(projectId && relationshipId && enabled),
+    staleTime: 0,
+    retry: false,
   });
 }
 
@@ -252,7 +300,16 @@ export function useArchiveProject(id: string) {
 
 export function useLeaveProject(id: string) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: () => projectsApi.leave(id), onSuccess: () => { queryClient.removeQueries({ queryKey: ["project", id] }); queryClient.invalidateQueries({ queryKey: ["projects"] }); } });
+  const actorId = useAuthStore(state => state.user?.id);
+  return useMutation({
+    mutationFn: (reason?: string) => projectsApi.leave(id, reason),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ["project", id] });
+      if (actorId) queryClient.removeQueries({ queryKey: ["project", actorId, id] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["personal-contributions"] });
+    },
+  });
 }
 
 export function useTransferProjectOwnership(id: string) {
@@ -272,7 +329,14 @@ export function useRequestProjectMentorship(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: RequestMentorRelationshipRequest) => projectsApi.requestMentorship(id, data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["project", id, "mentorships"] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["project", id, "mentorships"] }),
+        queryClient.invalidateQueries({ queryKey: ["mentor-access"] }),
+        queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] }),
+        queryClient.invalidateQueries({ queryKey: ["submissions"] }),
+        queryClient.invalidateQueries({ queryKey: ["workspace-tasks"] }),
+      ]),
   });
 }
 
@@ -284,7 +348,14 @@ export function useRespondToProjectMentorship(id: string, action: "accept" | "de
       if (action === "decline") return projectsApi.declineMentorship(id, relationshipId, data);
       return projectsApi.endMentorship(id, relationshipId, data);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["project", id, "mentorships"] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["project", id, "mentorships"] }),
+        queryClient.invalidateQueries({ queryKey: ["mentor-access"] }),
+        queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] }),
+        queryClient.invalidateQueries({ queryKey: ["submissions"] }),
+        queryClient.invalidateQueries({ queryKey: ["workspace-tasks"] }),
+      ]),
   });
 }
 

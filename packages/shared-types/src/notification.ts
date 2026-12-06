@@ -12,6 +12,9 @@ export interface NotificationItem {
   mentorshipRequestId?: string;
   mentorAccessId?: string;
   mentorFeedbackId?: string;
+  mentorChatRecipient?: "mentor" | "team";
+  workspaceTaskId?: string;
+  mentorGuidanceSection?: import("./mentor-access.js").MentorGuidanceSection;
   screeningRoundId?: string;
   screeningMessageId?: string;
   allocationRevisionId?: string;

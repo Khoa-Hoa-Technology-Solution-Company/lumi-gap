@@ -4,6 +4,7 @@ import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from
 import type { MentorshipConversationPage, MentorshipRequest } from "@trend/shared-types";
 import { Loader2, LockKeyhole, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { academicSupportApi } from "../api/academic-support.api";
@@ -98,6 +99,7 @@ function Conversation({ item, active = true, onLatestRequest, actorId, prefill, 
   };
   if (!principal) return null;
   const locale = isVi ? "vi-VN" : "en-US";
+  const ownAuthorLabel = isVi ? "Bạn" : t("You");
   return <section className="miv-conversation" aria-label={isVi ? "Trao đổi về lời mời" : "Invitation conversation"}>
     <header className="miv-conversation-heading">
       <h3>{isVi ? "Trao đổi về lời mời" : "Invitation conversation"}</h3>
@@ -116,9 +118,9 @@ function Conversation({ item, active = true, onLatestRequest, actorId, prefill, 
         return <div key={message.id}>
           {newDay && <p className="miv-message-day">{day}</p>}
           <div className="miv-message" data-own={own} data-grouped={grouped}>
-            {!own && <span className="miv-message-avatar" aria-hidden="true">{!grouped && (message.authorAvatarUrl ? <img src={message.authorAvatarUrl} alt="" /> : personInitials(message.authorName))}</span>}
+            {!own && <span className="miv-message-avatar" aria-hidden="true">{!grouped && <AvatarImage src={message.authorAvatarUrl} fallback={personInitials(message.authorName)} />}</span>}
             <div className="miv-message-content">
-              {!own && !grouped && <p className="miv-message-author">{message.authorName}</p>}
+              {!grouped && <p className="miv-message-author">{own ? ownAuthorLabel : message.authorName}</p>}
               <p className="miv-message-bubble">{message.body}</p>
               <time dateTime={message.createdAt} className="miv-message-time">{new Date(message.createdAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}{message.requestId !== item.id ? ` · ${isVi ? "Phiên bản khác" : "Other revision"}` : ""}</time>
             </div>

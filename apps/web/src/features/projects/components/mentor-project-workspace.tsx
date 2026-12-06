@@ -1,30 +1,38 @@
-import { useState } from "react";
+import { MentoringScopeSummary } from "./mentoring-scope";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Building2, Calendar, ChevronRight, FileText, ListChecks, Lock, MessageSquare, ShieldCheck, Users, ArrowLeft } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
+import { ArrowRight, Building2, Calendar, ChevronRight, Lock, ShieldCheck, Users, ArrowLeft } from "lucide-react";
 import {
   mentorRoleLabelKeys,
+  type GuidanceTaskState,
+  type MentorGuidanceSection,
   type MentorAccessWorkspace as Workspace,
   type MentorProjectTeamMember,
   type MentorRole,
 } from "@trend/shared-types";
 import { Badge } from "@/components/ui/badge";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { canLeaveWorkspace, stageLabels, WorkspaceHeading } from "./workspace-common";
-import { ProjectDiscussionPanel } from "./project-discussion-panel";
-import { MentorAccessWorkspace } from "./mentor-access-workspace";
+import { canLeaveWorkspace, stageLabels, WorkspaceDate } from "./workspace-common";
+import { MentorAccessWorkspace, MentorAdjudicationTasks, MentorSubmissionTasks } from "./mentor-access-workspace";
 import { ProjectSectionNav, type ProjectTab } from "./project-section-nav";
 import { ProjectHorizontalTabs } from "./project-horizontal-tabs";
 import { MentorProjectTasks } from "./mentor-project-tasks";
-import { mentorWorkspaceDestination } from "../utils/mentor-workspace-navigation";
+import { canonicalMentorProjectQuery, mentorProjectDocumentsHref, mentorWorkspaceDestination, withMentorWorkReturn } from "../utils/mentor-workspace-navigation";
 import { UnifiedContributionList } from "./unified-contribution-list";
 import { PersonalContributionProfile } from "./personal-contribution-profile";
 import { MentorRoleAssignments } from "./mentor-role-assignments";
 import { formatPermissionLabel } from "./research-team-dossier-sheet";
 import { useI18n } from "@/i18n";
+import { mentorAccessApi } from "../api/mentor-access.api";
 import "../project-workspace.css";
 import "../workspace-coordination.css";
 import "@/pages/academics/mentor-project.css";
+
+const ProjectReviewCenter = lazy(() => import("@/pages/reviews/review-dashboard").then(module => ({ default: module.ReviewDashboardPage })));
+const ProjectResourceInbox = lazy(() => import("./mentor-paper-sharing").then(module => ({ default: module.MentorSharedResourceInbox })));
 
 const MENTOR_PROJECT_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   chat: "mentorGuidance.projectGuidance",
@@ -35,24 +43,23 @@ const MENTOR_PROJECT_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
 };
 
 export function MentorProjectNav({
-  contributions = true,
   horizontal = false,
 }: {
-  contributions?: boolean;
   horizontal?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
-  const active: ProjectTab = params.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["contributions", "chat", "papers", "submissions"].includes(params.get("tab") ?? "")
-    ? params.get("tab") as ProjectTab : "overview";
-  const allowed: readonly ProjectTab[] = contributions ? ["overview", "chat", "papers", "submissions", "contributions"] : ["overview", "chat", "papers", "submissions"];
+  const projectParams = canonicalMentorProjectQuery(params);
+  const active: ProjectTab = projectParams.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["chat", "papers", "submissions"].includes(projectParams.get("tab") ?? "")
+    ? projectParams.get("tab") as ProjectTab : "overview";
+  const allowed: readonly ProjectTab[] = ["overview", "chat", "papers", "submissions"];
 
   const handleChange = async (tab: ProjectTab) => {
     if (!(await canLeaveWorkspace())) return;
     const next = new URLSearchParams(params);
     next.set("tab", tab); next.delete("section"); if (next.get("view") === "resources") next.delete("view"); next.delete("feedback");
-    if (tab === "contributions") next.delete("contributionTab");
+    for (const key of ["guidanceCompose", "mentorShare", "access"]) next.delete(key);
     if (tab === "chat") { next.set("channel", "mentors"); next.set("guidance", "1"); }
-    else next.delete("channel");
+    else { next.delete("channel"); next.delete("guidance"); next.delete("guidanceSection"); }
     setParams(next);
   };
 
@@ -100,6 +107,54 @@ function formatAcademicRole(role: string | null | undefined, isVi: boolean): str
   return role;
 }
 
+function MentorProjectAttention({ data, policy, embedded }: { data: Workspace; policy: Workspace["policies"][number]; embedded: boolean }) {
+  const { language } = useI18n(), vi = language === "vi";
+  const followUps: { section: Exclude<MentorGuidanceSection, "discussion" | "messages">; taskState?: GuidanceTaskState; label: string }[] = [
+    { section: "progress", label: vi ? "Tiến độ gần nhất" : "Latest progress" },
+    { section: "proposals", taskState: "AWAITING_REVIEW", label: vi ? "Kết quả cần phản hồi" : "Result needs feedback" },
+    { section: "proposals", taskState: "AWAITING_TEAM", label: vi ? "Yêu cầu chờ nhóm tiếp nhận" : "Request awaiting the team" },
+    { section: "proposals", taskState: "OVERDUE", label: vi ? "Công việc quá hạn" : "Overdue assignment" },
+    { section: "proposals", taskState: "IN_PROGRESS", label: vi ? "Công việc đang mở" : "Open assignment" },
+  ];
+  const feeds = useQueries({ queries: followUps.map(({ section, taskState }) => ({
+    queryKey: ["mentor-access", data.viewerId, data.projectId, policy.policy.id, policy.policy.version, "guidance", "topics", section, 1, { taskState }],
+    queryFn: () => mentorAccessApi.feedback(data.projectId, policy.policy.id, 1, undefined, { section, ...(taskState ? { taskState } : {}) }),
+    enabled: policy.policy.effective && policy.policy.permissions.includes("MENTOR_CHAT"),
+    retry: false,
+  })) });
+  const items = followUps.flatMap((entry, index) => {
+    const feed = feeds[index];
+    if (feed?.isError) return [];
+    const rows = feed?.data?.items ?? [];
+    const item = rows[0];
+    return item ? [{ ...entry, item }] : [];
+  });
+  const review = policy.reviewResources?.find(entry => ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(entry.status));
+  const hasFeed = policy.policy.permissions.includes("MENTOR_CHAT");
+  const loading = hasFeed && feeds.some(feed => feed.isLoading);
+  const error = hasFeed && feeds.some(feed => feed.isError);
+  return <section className="mentor-project-summary space-y-2">
+    <h2>{vi ? "Theo dõi dự án" : "Project follow-up"}</h2>
+    {loading && <p role="status" className="text-sm text-muted-foreground">{vi ? "Đang tải cập nhật…" : "Loading updates…"}</p>}
+    {error && <p role="status" className="text-sm text-muted-foreground">{vi ? "Một số cập nhật chưa tải được." : "Some updates could not be loaded."}</p>}
+    {!loading && !error && items.length === 0 && !review && <p className="text-sm text-muted-foreground">{vi ? "Chưa có nội dung cần theo dõi." : "There are no follow-ups yet."}</p>}
+    <ul className="divide-y">
+      {items.map(({ section, label, item }) => {
+        const query = new URLSearchParams({ tab: "chat", channel: "mentors", guidance: "1", guidanceSection: section, mentorAccess: policy.policy.id, feedback: item.id });
+        const path = `/projects/${encodeURIComponent(data.projectId)}?${query}`;
+        return <li key={item.id + label} className="py-2.5">
+          <p className="text-xs text-muted-foreground">{label} · <WorkspaceDate value={item.createdAt} /></p>
+          <Link className="text-sm font-medium text-primary hover:underline break-words" to={embedded ? mentorWorkspaceDestination(path) : path}>{item.guidance?.title ?? item.body.slice(0, 100)}</Link>
+        </li>;
+      })}
+      {review && <li className="py-2.5">
+        <p className="text-xs text-muted-foreground">{vi ? "Yêu cầu đánh giá đang chờ" : "Pending review request"}</p>
+        <Link className="text-sm font-medium text-primary hover:underline break-words" to={withMentorWorkReturn(`/mentor-workspace?view=review-request&requestId=${encodeURIComponent(review.id)}`, mentorProjectDocumentsHref(data.projectId, "submissions"))}>{review.title}</Link>
+      </li>}
+    </ul>
+  </section>;
+}
+
 export function MentorProjectWorkspace({
   data,
   standalone = false,
@@ -111,18 +166,22 @@ export function MentorProjectWorkspace({
 }) {
   const { t, language } = useI18n();
   const isVi = language !== "en";
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const projectParams = canonicalMentorProjectQuery(params);
+  useEffect(() => {
+    if (canonicalMentorProjectQuery(params) !== params) setParams(canonicalMentorProjectQuery, { replace: true });
+  }, [params, setParams]);
   const [selectedMember, setSelectedMember] = useState<MentorProjectTeamMember | null>(null);
 
   const href = (path: string) => (embedded ? mentorWorkspaceDestination(path) : path);
-  const activeTab: ProjectTab = params.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["contributions", "chat", "tasks", "papers", "submissions"].includes(params.get("tab") ?? "")
-    ? params.get("tab") as ProjectTab : "overview";
+  const activeTab: ProjectTab = params.get("section") === "resources" || params.get("view") === "resources" ? "papers" : ["contributions", "chat", "tasks", "papers", "submissions"].includes(projectParams.get("tab") ?? "")
+    ? projectParams.get("tab") as ProjectTab : "overview";
 
   const ownPolicy = data.policies.find(p => p.mentorId === data.viewerId && p.policy.effective);
   const contributionAccess = Boolean(ownPolicy?.policy.permissions.includes("CONTRIBUTIONS_VIEW"));
   const panelProps = (tab: ProjectTab) =>
     standalone && embedded
-      ? { role: "tabpanel" as const, id: `project-panel-${tab}`, "aria-labelledby": `project-content-tab-${tab === "tasks" ? "overview" : tab}` }
+      ? { role: "tabpanel" as const, id: `project-panel-${tab}`, "aria-labelledby": `project-content-tab-${tab === "tasks" || tab === "contributions" ? "overview" : tab}` }
       : {};
 
   const statuses: Record<string, { vi: string; en: string }> = {
@@ -176,32 +235,43 @@ export function MentorProjectWorkspace({
             </p>
           </div>
 
-          {ownPolicy?.shares.length ? (
-            <Button asChild variant="outline" size="sm" className="shrink-0 gap-1.5">
-              <Link to={href(`/academic-support/projects/${encodeURIComponent(data.projectId)}?view=resources`)}>
-                <FileText size={14} aria-hidden="true" />
-                <span>
-                  {isVi ? `Tài liệu chia sẻ (${ownPolicy.shares.length})` : `Shared items (${ownPolicy.shares.length})`}
-                </span>
-              </Link>
-            </Button>
-          ) : null}
         </header>
 
         {/* Persistent Shared Project Tab Navigation — fixed position across Overview, Tasks, Chat, Contributions */}
         {standalone ? (
-          <MentorProjectNav contributions={contributionAccess} horizontal={embedded} />
+          <MentorProjectNav horizontal={embedded} />
         ) : null}
 
-        <div className="mb-4 flex flex-wrap gap-2">
-          <Button asChild size="sm" variant="outline"><Link to={href(`/projects/${data.projectId}?tab=tasks`)}>{t("mentorWorkspace.myWork")}</Link></Button>
-          <Button asChild size="sm" variant="ghost"><Link to={href(`/projects/${data.projectId}?tab=papers&access=1`)}>{t("mentorGuidance.accessDetails")}</Link></Button>
-        </div>
 
         {/* Active Tab Content Region */}
         <div className="mentor-project-tab-body">
-          {activeTab === "papers" ? <div {...panelProps("papers")}><MentorAccessWorkspace projectId={data.projectId} mentorView mode="documents" embedded hideMentorHeader /></div>
-          : activeTab === "submissions" ? <div {...panelProps("submissions")}><MentorAccessWorkspace projectId={data.projectId} mentorView mode="reviews" embedded hideMentorHeader /></div>
+          {activeTab === "papers" ? <div {...panelProps("papers")} className="space-y-4">
+            {params.has("mentorShare") || params.get("access") === "1" ? <>
+              <Button asChild variant="ghost" size="sm">
+                <Link to={mentorProjectDocumentsHref(data.projectId, "papers")}>{t("mentorWorkspace.resources")}</Link>
+              </Button>
+              <MentorAccessWorkspace projectId={data.projectId} mentorView mode="documents" embedded hideMentorHeader />
+            </> : <>
+              <div className="flex justify-end">
+                <Button asChild variant="ghost" size="sm">
+                  <Link to={`${mentorProjectDocumentsHref(data.projectId, "papers")}&access=1`}>{t("mentorWorkspace.projectDocumentAccess")}</Link>
+                </Button>
+              </div>
+              <Suspense fallback={<p role="status">{t("mentorGuidance.loading")}</p>}>
+                <ProjectResourceInbox projectId={data.projectId} hideHeading />
+              </Suspense>
+            </>}
+          </div>
+          : activeTab === "submissions" ? <div {...panelProps("submissions")} className="space-y-4">
+            <Suspense fallback={<p role="status">{t("loading.reviewCenter")}</p>}>
+              <ProjectReviewCenter projectId={data.projectId} />
+            </Suspense>
+            <details className="space-y-3 rounded-lg border p-3">
+              <summary className="cursor-pointer text-sm font-medium">{t("mentorWorkspace.otherProjectReviewWork")}</summary>
+              <MentorSubmissionTasks projectId={data.projectId} excludeSubmissionIds={ownPolicy?.reviewResources?.map(review => review.submissionId)} />
+              <MentorAdjudicationTasks projectId={data.projectId} />
+            </details>
+          </div>
           : activeTab === "contributions" ? (
             <div {...panelProps("contributions")} className="space-y-6">
               {contributionAccess && ["declarations", "team", "work", "my", "pending"].includes(params.get("contributionTab") ?? "") ? (
@@ -238,7 +308,7 @@ export function MentorProjectWorkspace({
             </div>
           ) : activeTab === "chat" ? (
             <div {...panelProps("chat")} className="coord-discussions">
-              {params.has("channel") && !params.has("guidance") && !params.has("feedback") ? <><WorkspaceHeading title={isVi ? "Trò chuyện nhóm" : "Group chat"} /><ProjectDiscussionPanel projectId={data.projectId} paperCount={0} mentorView /></> : <MentorAccessWorkspace projectId={data.projectId} mentorView mode="guidance" embedded hideMentorHeader />}
+              <MentorAccessWorkspace projectId={data.projectId} mentorView mode={params.has("channel") && !params.has("guidance") && !params.has("feedback") ? "conversation" : "guidance"} embedded hideMentorHeader />
             </div>
           ) : (
             <div className="space-y-6" {...panelProps("overview")}>
@@ -269,7 +339,12 @@ export function MentorProjectWorkspace({
                     ) : null}
                   </div>
 
-                  {Boolean(ownPolicy?.confirmedSupportNeeds?.length) && <p className="text-sm leading-6"><strong>{isVi ? "Phạm vi hỗ trợ đã được cố vấn xác nhận: " : "Lecturer-confirmed support scope: "}</strong>{ownPolicy!.confirmedSupportNeeds!.join("; ")}</p>}
+                  {ownPolicy?.mentoringScope && <MentoringScopeSummary
+                    agreedSupportAreas={ownPolicy.mentoringScope.agreedSupportAreas}
+                    sharedSupportAreas={ownPolicy.mentoringScope.sharedSupportAreas}
+                    sharedNeeds={ownPolicy.mentoringScope.sharedNeeds}
+                    answers={ownPolicy.mentoringScope.needConfirmations}
+                  />}
 
                   {/* My Mentoring Relationship & Effective Permissions */}
                   {ownPolicy ? (
@@ -319,31 +394,8 @@ export function MentorProjectWorkspace({
                     </section>
                   ) : null}
 
-                  <MentorProjectTasks projectId={data.projectId} readOnly={data.readOnly} />
-
-                  {/* Quick Collaboration Actions */}
-                  <section className="mentor-project-collaboration" aria-label={isVi ? "Trao đổi với nhóm" : "Group collaboration"}>
-                    <h3>{isVi ? "Phối hợp & công việc cần chú ý" : "Collaboration & work requiring attention"}</h3>
-                    <p>
-                      {isVi
-                        ? "Trao đổi trực tiếp trong kênh cố vấn hoặc xem các công việc và bản thảo được giao cho bạn."
-                        : "Message the team in the mentor channel or review tasks and manuscripts assigned to you."}
-                    </p>
-                    <div className="mentor-project-actions">
-                      <Button asChild size="sm">
-                        <Link to={href(`/projects/${encodeURIComponent(data.projectId)}?tab=chat&channel=mentors`)}>
-                          <MessageSquare size={15} aria-hidden="true" />
-                          <span>{isVi ? "Mở trao đổi" : "Open conversation"}</span>
-                        </Link>
-                      </Button>
-                      <Button asChild size="sm" variant="outline">
-                        <Link to={href(`/projects/${encodeURIComponent(data.projectId)}?tab=tasks`)}>
-                          <ListChecks size={15} aria-hidden="true" />
-                          <span>{isVi ? "Xem công việc của tôi" : "View my tasks"}</span>
-                        </Link>
-                      </Button>
-                    </div>
-                  </section>
+                  {ownPolicy && <MentorProjectAttention data={data} policy={ownPolicy} embedded={embedded} />}
+                  {contributionAccess && <Link className="text-sm font-medium text-primary hover:underline" to={href(`/projects/${encodeURIComponent(data.projectId)}?tab=contributions`)}>{t("mentorGuidance.projectContributions")}</Link>}
 
                   {data.readOnly ? (
                     <p role="status" className="text-sm text-muted-foreground">
@@ -351,16 +403,6 @@ export function MentorProjectWorkspace({
                     </p>
                   ) : null}
 
-                  {ownPolicy ? (
-                    <details className="mentor-project-contributions">
-                      <summary>
-                        {isVi ? "Tài liệu được chia sẻ & thỏa thuận ghi nhận" : "Shared materials & recognition agreements"}
-                      </summary>
-                      <div className="pt-3">
-                        <MentorAccessWorkspace projectId={data.projectId} mentorView embedded />
-                      </div>
-                    </details>
-                  ) : null}
                 </section>
 
                 {/* Clickable Team Members Roster (respects Academic Profile privacy) */}
@@ -406,16 +448,8 @@ export function MentorProjectWorkspace({
                               onClick={() => setSelectedMember(person)}
                               aria-label={isVi ? `Xem hồ sơ học thuật của ${person.name}` : `View Academic Profile for ${person.name}`}
                             >
-                              <span className="mentor-project-person-avatar" aria-hidden="true">
-                                {person.avatarUrl ? (
-                                  <img
-                                    src={person.avatarUrl}
-                                    alt=""
-                                    className="h-full w-full rounded-full object-cover"
-                                  />
-                                ) : (
-                                  personInitials(person.name)
-                                )}
+                              <span className="mentor-project-person-avatar overflow-hidden" aria-hidden="true">
+                                <AvatarImage src={person.avatarUrl} className="h-full w-full rounded-full object-cover" fallback={personInitials(person.name)} />
                               </span>
                               <span className="mentor-project-person-copy">
                                 <strong className="mentor-project-member-name">{person.name}</strong>
@@ -449,16 +483,8 @@ export function MentorProjectWorkspace({
             <>
               <div className="border-b border-border/80 px-6 py-4 pr-12">
                 <div className="flex items-center gap-3">
-                  <span className="mentor-project-person-avatar h-11 w-11 text-sm" aria-hidden="true">
-                    {selectedMember.avatarUrl ? (
-                      <img
-                        src={selectedMember.avatarUrl}
-                        alt=""
-                        className="h-full w-full rounded-full object-cover"
-                      />
-                    ) : (
-                      personInitials(selectedMember.name)
-                    )}
+                  <span className="mentor-project-person-avatar h-11 w-11 overflow-hidden text-sm" aria-hidden="true">
+                    <AvatarImage src={selectedMember.avatarUrl} className="h-full w-full rounded-full object-cover" fallback={personInitials(selectedMember.name)} />
                   </span>
                   <div className="min-w-0">
                     <SheetTitle className="text-base truncate">{selectedMember.name}</SheetTitle>

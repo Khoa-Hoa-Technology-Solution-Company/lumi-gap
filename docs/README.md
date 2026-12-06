@@ -13,7 +13,9 @@ Code is the source of truth (`apps/**/src`, `apps/backend/prisma`, `docker-compo
 
 ## API and design
 - [API_INTEGRATION_GUIDE.md](API_INTEGRATION_GUIDE.md) - base URLs, response envelope, auth and paper endpoints, admin sync.
-- [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) - visual language and design tokens of the web app.
+- [`DESIGN.md`](../DESIGN.md) - canonical AI-ready web design system (tokens, typography, layout, components, anti-patterns).
+- [design/README.md](design/README.md) - module-specific design specifications (`CHAT.md`, visual references).
+- [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) - Flutter mobile tokens (§11) and historical web visual language archive.
 - [adr/0001-collaborative-latex.md](adr/0001-collaborative-latex.md) - architecture decision record for collaborative LaTeX writing.
 - [superpowers/specs/2026-10-15-gap-closure-protocol-design.md](superpowers/specs/2026-10-15-gap-closure-protocol-design.md) - Gap Closure Protocol software design (referenced from backend code comments).
 - [superpowers/specs/2026-10-16-trend-methodology-design.md](superpowers/specs/2026-10-16-trend-methodology-design.md) - trend verdict methodology (referenced from backend and web code comments).

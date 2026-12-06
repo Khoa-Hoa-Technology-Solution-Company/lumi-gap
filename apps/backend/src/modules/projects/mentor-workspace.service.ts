@@ -7,12 +7,12 @@ import { assertVerifiedLecturer } from "./academic-relationship-access.js";
 import type { MentorWorkspaceQuery } from "./dto/mentor-workspace.schema.js";
 import { resolveMentorReviewContext, type ProjectedHumanReviewRecord } from "./mentor-work-projection.js";
 
-type WorkRow = Omit<MentorWorkItem, "href" | "action" | "dueAt" | "updatedAt" | "overdue" | "accessIssue" | "reviewContext"> & {
+type WorkRow = Omit<MentorWorkItem, "href" | "action" | "dueAt" | "updatedAt" | "sentAt" | "overdue" | "accessIssue" | "reviewContext"> & {
   accessIssue?: MentorWorkItem["accessIssue"] | null;
   blockedReason?: string | null;
   prioritySource: MentorWorkPrioritySource;
   reviewRequestStatus: string | null;
-  dueAt: Date | null; updatedAt: Date; revisionId: string | null; assignmentId: string | null; resourceId: string | null;
+  dueAt: Date | null; updatedAt: Date; sentAt: Date; revisionId: string | null; assignmentId: string | null; resourceId: string | null;
 };
 
 /** Read projection over existing entities. An invitation or a notification is not a task. */
@@ -30,7 +30,7 @@ function workspaceSql(actorId: string) {
     ORDER BY p.id, a.created_at DESC
   ), reviews AS (
     SELECT request.*, assignment.id AS assignment_id, assignment.reviewer_id,
-      revision.revision_number, submission.title AS artifact_title, submission.submission_type
+      revision.revision_number, revision.created_at AS revision_created_at, submission.title AS artifact_title, submission.submission_type
     FROM review_requests request
     JOIN reviewer_assignments assignment ON assignment.review_request_id=request.id AND assignment.reviewer_id=${actorId}::uuid
       AND assignment.artifact_revision_id=request.artifact_revision_id
@@ -57,7 +57,8 @@ function workspaceSql(actorId: string) {
       CASE WHEN access.requires_sharing THEN 'MANUSCRIPT_NOT_SHARED' ELSE NULL::text END AS "accessIssue",
       ('MENTOR_CHAT'=ANY(s.permissions)) AS "canContactTeam",
       NULL::text AS "reviewRequestStatus",
-      NULL::text AS "guidanceType"
+      NULL::text AS "guidanceType",
+      t.created_at AS "sentAt"
     FROM project_tasks t JOIN scope s ON s.id=t.project_id JOIN users sender ON sender.id=t.created_by_id
     LEFT JOIN LATERAL (SELECT assignment.id,revision.revision_number FROM reviewer_assignments assignment
       JOIN submissions submission ON submission.id=assignment.submission_id AND submission.project_id=s.id
@@ -86,8 +87,11 @@ function workspaceSql(actorId: string) {
       (r.status IN ('REQUESTED','ACCEPTED','IN_REVIEW','RESUBMITTED') AND s.status NOT IN ('ARCHIVED','COMPLETED')),
       false, NULL::text, r.revision_number, r.artifact_revision_id::text, r.assignment_id::text, NULL::text, NULL::text, false,
       r.status::text,
-      NULL::text
+      NULL::text,
+      COALESCE(resubmission.created_at, GREATEST(r.created_at, r.revision_created_at))
     FROM reviews r JOIN scope s ON s.id=r.project_id JOIN users sender ON sender.id=r.requester_id
+    LEFT JOIN notifications resubmission ON resubmission.event_key='REVISION_RESUBMITTED:'||r.id::text||':'||r.artifact_revision_id::text
+      AND resubmission.user_id=r.reviewer_id
     UNION ALL
     SELECT 'QUESTION:'||d.id::text, d.id::text, 'MENTOR_QUESTION', d.title, d.body,
       s.id::text, s.title, sender.full_name,
@@ -96,7 +100,8 @@ function workspaceSql(actorId: string) {
       (d.status='OPEN' AND COALESCE(reply.sender_id,d.author_id)<>${actorId}::uuid AND s.status NOT IN ('ARCHIVED','COMPLETED')),
       false, NULL::text, revision.version, d.target_id::text, NULL::text, NULL::text, NULL::text, false,
       NULL::text,
-      NULL::text
+      NULL::text,
+      d.created_at
     FROM project_discussions d JOIN scope s ON s.id=d.project_id AND s.relationship_id=d.mentor_relationship_id
     JOIN users sender ON sender.id=d.author_id
     JOIN plan_revisions revision ON revision.id=d.target_id AND revision.project_id=s.id
@@ -109,12 +114,16 @@ function workspaceSql(actorId: string) {
     UNION ALL
     SELECT 'GUIDANCE:'||f.id::text, f.id::text, 'MENTOR_QUESTION', event.details->'guidance'->>'title', f.body,
       s.id::text, s.title, sender.full_name,
-      CASE WHEN f.status IN ('RESOLVED','REJECTED') THEN 'DONE'
+      CASE WHEN f.status IN ('RESOLVED','REJECTED','WITHDRAWN') THEN 'DONE'
+        WHEN result.status='ACCEPTED' THEN 'DONE'
+        WHEN result.status='REJECTED' THEN 'WAITING'
+        WHEN result.status='PENDING' THEN 'TODO'
         WHEN COALESCE(reply.author_id,f.author_id)=${actorId}::uuid THEN 'WAITING' ELSE 'TODO' END,
-      'MEDIUM', 'DEFAULT'::text, NULL::timestamptz, GREATEST(f.created_at,COALESCE(reply.created_at,f.created_at),COALESCE(f.handled_at,f.created_at)),
-      (f.status NOT IN ('RESOLVED','REJECTED') AND COALESCE(reply.author_id,f.author_id)<>${actorId}::uuid AND s.status NOT IN ('ARCHIVED','COMPLETED')),
+      'MEDIUM', 'DEFAULT'::text, NULL::timestamptz, GREATEST(f.created_at,reply.created_at,f.handled_at,result.handled_at),
+      (f.status NOT IN ('RESOLVED','REJECTED','WITHDRAWN') AND COALESCE(result.status='PENDING',COALESCE(reply.author_id,f.author_id)<>${actorId}::uuid) AND s.status NOT IN ('ARCHIVED','COMPLETED')),
       false, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text, NULL::text, true, NULL::text,
-      event.details->'guidance'->>'type'
+      event.details->'guidance'->>'type',
+      f.created_at
     FROM mentor_feedback f JOIN scope s ON s.access_id=f.access_id AND s.id=f.project_id
     JOIN users sender ON sender.id=f.author_id
     JOIN mentor_access_events event ON event.access_id=f.access_id AND event.project_id=s.id AND event.type='FEEDBACK_CREATED'
@@ -123,6 +132,11 @@ function workspaceSql(actorId: string) {
       JOIN mentor_access_events child_event ON child_event.access_id=child.access_id AND child_event.project_id=child.project_id AND child_event.type='FEEDBACK_CREATED' AND child_event.details->>'feedbackId'=child.id::text
       WHERE child.access_id=f.access_id AND child.project_id=s.id AND (child.reply_to_id=f.id OR child_event.details->>'guidanceRootId'=f.id::text)
       ORDER BY child.created_at DESC,child.id DESC LIMIT 1) reply ON true
+    LEFT JOIN LATERAL (SELECT child.status,child.handled_at FROM mentor_feedback child
+      JOIN mentor_access_events child_event ON child_event.access_id=child.access_id AND child_event.project_id=child.project_id
+        AND child_event.type='FEEDBACK_CREATED' AND child_event.details->>'feedbackId'=child.id::text AND child_event.details ? 'resultReport'
+      WHERE child.access_id=f.access_id AND child.project_id=s.id AND child.reply_to_id=f.id
+      ORDER BY child.created_at DESC,child.id DESC LIMIT 1) result ON true
     WHERE f.reply_to_id IS NULL AND 'MENTOR_CHAT'=ANY(s.permissions)
       AND event.details->'guidance'->>'type' IN ('QUESTION','CHECK_IN','SUGGESTION')
       AND (event.details->'guidance'->>'responseRequested'='true' OR event.details->'guidance'->>'type'='SUGGESTION')
@@ -313,6 +327,7 @@ export const mentorWorkspaceService = {
           prioritySource: row.prioritySource,
           dueAt: row.dueAt?.toISOString() ?? null,
           updatedAt: row.updatedAt.toISOString(),
+          sentAt: row.sentAt.toISOString(),
           needsAction: row.needsAction,
           overdue: row.needsAction && Boolean(row.dueAt && row.dueAt < now),
           blocked: row.blocked,

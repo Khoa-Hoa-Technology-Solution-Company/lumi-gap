@@ -8,14 +8,14 @@ export const MAX_TEXT_BYTES = 500_000;
 export const MAX_CRDT_BYTES = 2_000_000;
 export function manuscriptPath(path: string, kind: "TEXT" | "ASSET" | "FOLDER") {
   if (path.length > 240 || !path || path.toLowerCase().split("/")[0] === "lumigap-build" || path.split("/").some(part => !/^[A-Za-z0-9][A-Za-z0-9._ ()-]*$/.test(part) || part.endsWith(" ") || part === "." || part === ".." || part.length > 100)) throw AppError.badRequest("Invalid manuscript path");
-  if (kind === "TEXT" && !/\.(tex|bib|txt|sty|cls|bst|csv|tsv|dat|tikz|pgf|ist|bbx|cbx|lbx|def|cfg|fd)$/.test(path)) throw AppError.badRequest("Use a .tex, .bib, .txt, .sty, .cls or .bst source file");
-  if (kind === "ASSET" && !/\.(png|jpg|jpeg|webp|pdf|svg|eps)$/.test(path)) throw AppError.badRequest("Use a PNG, JPEG, WebP or PDF figure");
+  if (kind === "TEXT" && !/\.(tex|bib|txt|sty|cls|bst|csv|tsv|dat|tikz|pgf|ist|bbx|cbx|lbx|def|cfg|fd)$/i.test(path)) throw AppError.badRequest("Use a .tex, .bib, .txt, .sty, .cls or .bst source file");
+  if (kind === "ASSET" && !/\.(png|jpg|jpeg|webp|pdf|svg|eps)$/i.test(path)) throw AppError.badRequest("Use a PNG, JPEG, WebP or PDF figure");
   return path;
 }
 export function sourceDocument(bytes?: Uint8Array | null) {
   const doc = new Y.Doc();
   doc.getText("source");
-  if (bytes && bytes.byteLength > 0) Y.applyUpdate(doc, bytes);
+  if (bytes && bytes.byteLength > 0) Y.applyUpdate(doc, bytes instanceof Uint8Array ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes));
   return doc;
 }
 export function sourceState(text: string) {

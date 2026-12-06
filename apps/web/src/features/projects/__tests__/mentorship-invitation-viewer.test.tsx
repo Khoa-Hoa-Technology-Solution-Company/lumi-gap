@@ -16,7 +16,9 @@ const item: MentorshipRequest = {
   mentorUser: { _id: "mentor", fullName: "Lecturer recipient" }, requestedBy: { _id: "owner", fullName: "Frozen sender" },
   message: "Please guide our experimental design.", actions: { accept: false, decline: false, cancel: true, openProject: false, end: false },
   dossier: { version: 1, presentation: "BRIEF", senderDisplayName: "Frozen sender", generatedAt: "2026-11-18T10:00:00Z",
-    project: { id: "project", title: "Frozen research project", abstract: "We compare two clinical models.", abstractApproved: true, researchAreas: ["Computer Science"], keywords: [], stage: "ACTIVE", teamMemberCount: 3 },
+    project: { id: "project", title: "Frozen research project", abstract: "We compare two clinical models.", abstractApproved: true, researchAreas: ["Computer Science"], keywords: [], stage: "ACTIVE", teamMemberCount: 3,
+      details: { description: "We study comparative clinical evaluation.", keywords: ["Study design"], topics: ["Evaluation methods"], researchApproach: "EMPIRICAL", researchStage: "DESIGN", mentoringNeeds: "Help refining the evaluation protocol." },
+    },
     team: { teamMemberCount: 3, representative: null, sharedMembers: [], sharedMembersCount: 0, privacyRedactedCount: 2 }, competencies: { researchMethods: [], technicalSkills: [], researchTools: [], experienceHighlights: [], integrityNotice: "" },
     whyThisLecturer: { message: "Please guide our experimental design." }, expectations: { supportAreas: [] },
     accessPreview: { mentorRole: "UNASSIGNED", preset: "ADVISOR", permissions: [], permissionCount: 0, sharedResourceSummary: [], beforeAcceptNotice: "", afterAcceptNotice: "" },
@@ -47,6 +49,9 @@ it.each(["SENDER", "RECIPIENT"] as const)("shows the saved brief's attachments t
 it("gives the recipient the snapshot and explicit acceptance actions while keeping duplicate clicks single-flight", async () => {
   mocks.actor = "mentor"; const recipient = { ...item, viewer: "RECIPIENT", actions: { ...item.actions, accept: true, decline: true, cancel: false } };
   mocks.detail.mockResolvedValue(recipient); await mount(); expect(document.body.textContent).toContain("Supervision invitation"); expect(document.body.textContent).toContain("If you accept"); expect(button("Withdraw")).toBeUndefined();
+  for (const text of ["We study comparative clinical evaluation.", "Study design", "Evaluation methods", "Empirical research", "Designing the study", "Help refining the evaluation protocol."]) {
+    expect(document.body.textContent).toContain(text);
+  }
   let finish!: (value: unknown) => void; mocks.respond.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   await act(async () => { button("Accept supervision")!.click(); button("Accept supervision")!.click(); }); expect(mocks.respond).toHaveBeenCalledTimes(1);
   const accepted = { ...recipient, status: "ACCEPTED", actions: { ...recipient.actions, accept: false, decline: false, openProject: true } }; mocks.detail.mockResolvedValue(accepted);
@@ -100,6 +105,7 @@ it("navigates four invitation workspace tabs, displays consented team profiles w
   rich.dossier!.expectations.supportAreas = ["RESEARCH_METHODOLOGY"];
   rich.dossier!.team = {
     teamMemberCount: 3,
+    teamOverviewNote: "The team runs ablation studies and maintains the data pipeline.",
     representative: {
       _id: "owner",
       fullName: "Nguyen Minh Anh",
@@ -143,8 +149,10 @@ it("navigates four invitation workspace tabs, displays consented team profiles w
   expect(tabs).toHaveLength(4);
   expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
 
-  // Switch to Team dossier tab
-  await act(async () => tabs[1]!.click());
+  const overview = document.getElementById("miv-panel-overview")!;
+  expect(overview.textContent).toContain("The team runs ablation studies and maintains the data pipeline.");
+  const viewTeam = [...overview.querySelectorAll("button")].find(element => element.textContent === "View team profile")!;
+  await act(async () => viewTeam.click());
   await tick();
   const teamPanel = document.getElementById("miv-panel-profile")!;
   expect(teamPanel.hidden).toBe(false);
@@ -154,7 +162,7 @@ it("navigates four invitation workspace tabs, displays consented team profiles w
   expect(teamPanel.textContent).toContain("Grounded Vietnamese QA");
   expect(teamPanel.querySelector('a[href="/academics/owner"]')).not.toBeNull();
   expect(teamPanel.querySelector('a[href="/academics/member-1"]')).not.toBeNull();
-  expect(teamPanel.querySelector('[data-testid="unshared-members-notice"]')?.textContent).toContain("1");
+  expect(teamPanel.querySelector('[data-testid="unshared-members-notice"]')).toBeNull();
 
   // Click CTA "Ask team for more details" -> switches to Discussion tab with editable prefill
   const askBtn = [...teamPanel.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Ask team for more details"))!;

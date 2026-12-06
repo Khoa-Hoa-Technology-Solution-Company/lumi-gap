@@ -1,3 +1,4 @@
+import { BadgeCheck } from "lucide-react";
 import { useI18n } from "@/i18n";
 import type { OrcidPresentation } from "../utils/academic-identity-presentation";
 
@@ -16,7 +17,14 @@ export function OrcidIdentityLink({ identity, owner = false }: { identity: Orcid
       <OrcidIdIcon authenticated={identity.authenticated} />
       <span className="break-all">{identity.identifier}</span>
     </a>
-    <span className="text-muted-foreground">({t(identity.authenticated ? identity.sandbox ? "academicIdentity.orcidSandbox" : "academicIdentity.orcidAuthenticated" : "academicIdentity.unauthenticated")})</span>
+    {identity.authenticated ? (
+      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-500/35 dark:text-emerald-300">
+        <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+        <span>{t(identity.sandbox ? "academicIdentity.orcidSandbox" : "academicIdentity.orcidAuthenticated")}</span>
+      </span>
+    ) : (
+      <span className="text-muted-foreground">({t("academicIdentity.unauthenticated")})</span>
+    )}
     {identity.sandbox && !identity.authenticated ? <span className="text-muted-foreground">(Sandbox)</span> : null}
     {owner && identity.visibility !== "PUBLIC" ? <span className="text-muted-foreground">· {t(identity.visibility === "PRIVATE" ? "Private" : "LumiGap members")}</span> : null}
   </span>;

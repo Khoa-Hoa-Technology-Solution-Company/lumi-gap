@@ -291,19 +291,15 @@ describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaT
     expect(container.textContent).toContain("Retrieval-Augmented Generation for Academic Writing");
     expect(container.textContent).toContain("Nguyen Dinh Thanh, Tran Minh");
     expect(container.textContent).toContain("ACM Computing Surveys");
-    expect(container.textContent).toContain("Phân tích dựa trên Abstract");
+    expect(container.textContent).toContain("Chưa có PDF toàn văn");
 
-    // All 7 structured extraction fields are present
-    expect(container.textContent).toContain("Mục tiêu & bối cảnh nghiên cứu (Research Objective)");
-    expect(container.textContent).toContain("Phương pháp nghiên cứu (Methodology)");
-    expect(container.textContent).toContain("Dữ liệu, đối tượng hoặc mẫu (Dataset / Study Data)");
-    expect(container.textContent).toContain("Phát hiện chính (Key Findings — bắt buộc)");
-    expect(container.textContent).toContain("Kết quả bổ sung & chỉ số (Results / Findings)");
-    expect(container.textContent).toContain("Hạn chế (Limitations)");
-    expect(container.textContent).toContain("Trang, mục hoặc vị trí nguồn (Source Location)");
+    // Streamlined evidence composer with optional type tags and expandable structured fields
+    expect(container.textContent).toContain("Nội dung trích xuất");
+    expect(container.textContent).toContain("Lưu để kiểm chứng");
+    expect(container.textContent).toContain("Lưu bản nháp");
   });
 
-  it("allows citing any project paper in ManuscriptCitationPicker, filters by Selected and Cited, and warns on incomplete metadata", async () => {
+  it("restricts ManuscriptCitationPicker to team-approved papers, filters by Approved and Cited, and warns on incomplete metadata", async () => {
     const references: ManuscriptReference[] = [
       {
         id: "p-selected",
@@ -315,11 +311,13 @@ describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaT
         citationKey: "lecun2015_p1",
         bibtex: "@article{lecun2015_p1, title={Selected Deep Learning Paper}}",
         screeningStatus: "INCLUDED",
+        eligible: true,
+        citationPolicy: "APPROVED",
         evidenceStatus: "COMPLETED",
         extractionCount: 1,
         verifiedCount: 1,
         inBib: true,
-        metadataWarnings: [],
+        metadataWarnings: ["Thiếu tóm tắt"],
       },
       {
         id: "p-undecided",
@@ -331,6 +329,8 @@ describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaT
         citationKey: "reference_nd_p2",
         bibtex: "@article{reference_nd_p2, title={Unscreened Preprint Without Year}}",
         screeningStatus: "NOT_REVIEWED",
+        eligible: false,
+        citationPolicy: "NEEDS_SCREENING",
         evidenceStatus: "NOT_STARTED",
         extractionCount: 0,
         verifiedCount: 0,
@@ -360,25 +360,21 @@ describe("Research Paper Workflow — Selected Papers, Evidence Extraction & LaT
     const dialog = document.body;
     expect(dialog.textContent).toContain("Trích dẫn tài liệu");
     expect(dialog.textContent).toContain("Selected Deep Learning Paper");
-    expect(dialog.textContent).toContain("Unscreened Preprint Without Year");
+    expect(dialog.textContent).not.toContain("Unscreened Preprint Without Year");
     expect(dialog.textContent).toContain("Có trong .bib");
     expect(dialog.textContent).toContain("Đã trích dẫn trong .tex");
     expect(dialog.textContent).toContain("Đã biên dịch thành công");
-    expect(dialog.textContent).toContain("Cảnh báo metadata: Thiếu thông tin tác giả, Thiếu năm xuất bản");
+    expect(dialog.textContent).toContain("Cảnh báo metadata: Thiếu tóm tắt");
 
-    // Filter to "Bài đã chọn"
-    const selectedTab = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Bài đã chọn"))!;
-    await act(async () => selectedTab.click());
-    expect(dialog.textContent).toContain("Selected Deep Learning Paper");
-    expect(dialog.textContent).not.toContain("Unscreened Preprint Without Year");
+    // Only Approved and Cited tabs exist
+    const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs.map(t => t.textContent)).toEqual(["Đã duyệt1", "Đã trích dẫn1"]);
 
-    // Switch back to "Tất cả tài liệu" and cite the unscreened paper (not blocked by screening or evidence status)
-    const allTab = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Tất cả tài liệu"))!;
-    await act(async () => allTab.click());
-    const unscreenedCard = dialog.querySelector<HTMLElement>('[data-paper-id="p-undecided"]')!;
-    const citeBtn = unscreenedCard.querySelector<HTMLButtonElement>("button")!;
+    // Insert approved paper
+    const approvedCard = dialog.querySelector<HTMLElement>('[data-paper-id="p-selected"]')!;
+    const citeBtn = approvedCard.querySelector<HTMLButtonElement>("button")!;
     expect(citeBtn.disabled).toBe(false);
     await act(async () => citeBtn.click());
-    expect(onInsert).toHaveBeenCalledWith("p-undecided", "\\cite");
+    expect(onInsert).toHaveBeenCalledWith("p-selected", "\\cite", { citationPurpose: "APPROVED" });
   });
 });

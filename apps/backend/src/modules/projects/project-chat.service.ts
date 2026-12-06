@@ -23,6 +23,7 @@ import { attachKnowledgeEvidence } from "../knowledge/knowledge.retrieval.js";
 import { getLlmProvider } from "../llm/llm.factory.js";
 import { cachedGenerate } from "../llm/llm.run.js";
 import { projectChatEventHub } from "./project-chat.events.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import {
   buildChatPrompt,
   buildMethodologyPrompt,
@@ -298,11 +299,19 @@ export class ProjectChatService {
     message: string,
     scope: ProjectChatScope = "private",
     clientKey?: string,
+    focus?: {
+      paperId?: string;
+      selectedPassage?: { quote: string; locator?: string; sourceScope?: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED" };
+    },
   ): Promise<SendProjectChatMessageResult> {
     const access = await this.assertCanAccess(projectIdInput, userIdInput);
-    if (access.project.status === "ARCHIVED") throw AppError.conflict("Archived projects are read-only");
+    if (access.project.status === "ARCHIVED" || access.project.status === "COMPLETED") {
+      throw AppError.conflict("This project is read-only");
+    }
     const projectId = access.project.id;
     const userId = access.user.id;
+    const focusedPaperId = focus?.paperId;
+    const selectedPassage = focus?.selectedPassage;
 
     // Enforce authoritative AI security policy BEFORE any retrieval, deterministic reply, or credit debit.
     const projPolicy = await getPrisma().project.findUnique({
@@ -351,7 +360,7 @@ export class ProjectChatService {
       }
     }
 
-    const intent = classifyChatIntent(message);
+    const intent = focusedPaperId ? "grounded" : classifyChatIntent(message);
     const sourcesOverview = await this.computeSourcesOverview(projectId, projPolicy ?? access.project);
 
     // 1. Deterministic capability/greeting response (0 credit, never cites unrelated papers, works with 0 papers).
@@ -520,20 +529,39 @@ export class ProjectChatService {
       };
     }
 
-    // 4. Document-grounded research chat (default).
-    const papers = await this.loadProjectEvidence(projectId);
+    // 4. Document-grounded research chat (default or single-paper focus).
+    const papers = await this.loadProjectEvidence(projectId, focusedPaperId);
+    if (focusedPaperId && papers.length === 0) {
+      throw AppError.notFound("Bài báo không thuộc dự án này hoặc không khả dụng cho Trợ lý AI.");
+    }
     assertProjectHasPapers(papers.map((paper) => paper.id), "project chat");
 
-    const { selectedEvidence, retrievalMode, questionVector } = await this.selectEvidence(message, papers);
-    const enrichedEvidence = await this.attachKnowledgePassages(selectedEvidence, message, questionVector);
+    const effectiveMessage = selectedPassage
+      ? `[Đoạn nguồn người dùng chọn${selectedPassage.locator ? ` (${selectedPassage.locator})` : ""}${
+          selectedPassage.sourceScope === "ABSTRACT"
+            ? " · Dựa trên tóm tắt"
+            : selectedPassage.sourceScope === "FULL_TEXT"
+              ? " · Dựa trên toàn văn"
+              : ""
+        }]:\n"${selectedPassage.quote}"\n\nCâu hỏi của người dùng: ${message}`
+      : message;
+
+    const { selectedEvidence, retrievalMode, questionVector } = await this.selectEvidence(effectiveMessage, papers);
+    const enrichedEvidence = await this.attachKnowledgePassages(selectedEvidence, effectiveMessage, questionVector);
+    if (selectedPassage && enrichedEvidence[0]) {
+      enrichedEvidence[0] = {
+        ...enrichedEvidence[0],
+        excerpt: selectedPassage.quote.slice(0, 600),
+      };
+    }
 
     const fitted = fitToBudget({
       papers: enrichedEvidence,
-      history: selectedHistory,
+      history: focusedPaperId ? [] : selectedHistory,
       maxChars: env.CHAT_MAX_PROMPT_CHARS,
       abstractMaxChars: env.CHAT_ABSTRACT_MAX_CHARS,
       render: (evidence, history) => {
-        const built = buildChatPrompt({ question: message, evidence, history, abstractMaxChars: env.CHAT_ABSTRACT_MAX_CHARS });
+        const built = buildChatPrompt({ question: effectiveMessage, evidence, history, abstractMaxChars: env.CHAT_ABSTRACT_MAX_CHARS });
         return `${built.system}\n${built.prompt}`;
       },
     });
@@ -541,7 +569,7 @@ export class ProjectChatService {
     // Preserve relevance ordering so [1] is the top-ranked paper and citation numbers stay faithful.
     const evidence = fitted.papers;
     const { system, prompt } = buildChatPrompt({
-      question: message,
+      question: effectiveMessage,
       evidence,
       history: fitted.history,
       abstractMaxChars: env.CHAT_ABSTRACT_MAX_CHARS,
@@ -591,7 +619,8 @@ export class ProjectChatService {
           keyParts: {
             projectId,
             scope,
-            question: normalizeQuestion(message),
+            focusedPaperId: focusedPaperId ?? null,
+            question: normalizeQuestion(effectiveMessage),
             paperIds: evidence.map((paper) => paper.id),
             provider: activeProvider.name,
           },
@@ -889,16 +918,37 @@ export class ProjectChatService {
     return rows.reverse().map((row) => ({ role: row.role as "user" | "assistant", content: row.content }));
   }
 
-  private async loadProjectEvidence(projectId: string): Promise<ChatEvidencePaper[]> {
+  private async loadProjectEvidence(projectId: string, focusedPaperId?: string): Promise<ChatEvidencePaper[]> {
     const prisma = getPrisma();
+    let targetPaperUuid: string | null = null;
+    if (focusedPaperId) {
+      const resolvedFocusId = parseDatabaseId(focusedPaperId);
+      if (resolvedFocusId?.kind === "uuid") {
+        targetPaperUuid = resolvedFocusId.value;
+      } else if (resolvedFocusId?.kind === "legacyMongoId") {
+        const paperRow = await prisma.paper.findUnique({
+          where: { legacyMongoId: resolvedFocusId.value },
+          select: { id: true },
+        });
+        if (!paperRow) return [];
+        targetPaperUuid = paperRow.id;
+      } else {
+        return [];
+      }
+    }
     const links = await prisma.projectPaper.findMany({
-      where: { projectId, screeningStatus: { not: "EXCLUDED" } },
+      where: {
+        projectId,
+        ...(targetPaperUuid
+          ? { paperId: targetPaperUuid }
+          : { screeningStatus: { not: "EXCLUDED" } }),
+      },
       orderBy: { createdAt: "asc" },
     });
     if (!links.length) return [];
     const paperIds = links.map((link) => link.paperId);
     const papers = await prisma.paper.findMany({
-      where: { id: { in: paperIds }, dataStatus: "active" },
+      where: { id: { in: paperIds }, ...(focusedPaperId ? {} : { dataStatus: "active" }) },
       select: { id: true, legacyMongoId: true, title: true, abstractText: true, publicationYear: true, journalName: true, doi: true },
     });
     if (!papers.length) return [];
@@ -968,8 +1018,9 @@ export class ProjectChatService {
     return { project, user };
   }
 
-  async assertCanOpenEvents(projectId: string, userId: string): Promise<void> {
-    await this.assertCanAccess(projectId, userId);
+  async assertCanOpenEvents(projectId: string, userId: string): Promise<string> {
+    const { project } = await this.assertCanAccess(projectId, userId);
+    return project.id;
   }
 
   private async hydrateMessages(
@@ -1082,7 +1133,8 @@ export class ProjectChatService {
       where: { id: { in: uniqueIds } },
       select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true },
     });
-    return new Map(users.map((user) => [user.id, { id: publicDatabaseId(user), fullName: user.fullName, email: user.email, avatarUrl: user.avatarUrl ?? undefined }]));
+    const avatarById = await resolveCanonicalAvatarMap(users, { authenticatedViewer: true });
+    return new Map(users.map((user) => [user.id, { id: publicDatabaseId(user), fullName: user.fullName, email: user.email, avatarUrl: avatarById.get(user.id) }]));
   }
 }
 

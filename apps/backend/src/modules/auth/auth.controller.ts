@@ -12,6 +12,8 @@ import type {
   UpdateUnverifiedEmailInput,
   ForgotPasswordInput,
   ResetPasswordInput,
+  InspectAccountInvitationInput,
+  ActivateAccountInput,
   AddEmailInput,
   GoogleLinkInput,
   GoogleStartQuery,
@@ -170,8 +172,21 @@ export const authController = {
   },
 
   async resetPassword(req: Request<unknown, unknown, ResetPasswordInput>, res: Response) {
+    res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
     await authService.resetPassword(req.body);
     res.json({ success: true, data: { reset: true } });
+  },
+
+  async inspectAccountInvitation(req: Request<unknown, unknown, InspectAccountInvitationInput>, res: Response) {
+    res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+    const data = await authService.inspectAccountInvitation(req.body.token);
+    res.json({ success: true, data });
+  },
+
+  async activateAccount(req: Request<unknown, unknown, ActivateAccountInput>, res: Response) {
+    res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+    const data = await authService.activateAccount(req.body);
+    res.json({ success: true, data });
   },
 
   async googleStart(req: Request, res: Response) {

@@ -3,7 +3,7 @@ import { Camera, ImageMinus, ZoomIn } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useRemoveAcademicAvatar, useUploadAcademicAvatar } from "../hooks/use-academic-profile";
+import { useAcademicAvatar, useRemoveAcademicAvatar, useUploadAcademicAvatar } from "../hooks/use-academic-profile";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -39,8 +39,9 @@ export function ProfileAvatarDialog({ open, currentAvatar, onOpenChange }: { ope
   const [offsetY, setOffsetY] = useState(0);
   const [error, setError] = useState("");
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const resolvedCurrentAvatar = useAcademicAvatar(currentAvatar ?? undefined);
   const objectUrl = useMemo(() => file ? URL.createObjectURL(file) : null, [file]);
-  const preview = objectUrl ?? currentAvatar ?? null;
+  const preview = objectUrl ?? resolvedCurrentAvatar ?? null;
   const dirty = Boolean(file) || zoom !== 1 || offsetX !== 0 || offsetY !== 0;
 
   useEffect(() => () => { if (objectUrl) URL.revokeObjectURL(objectUrl); }, [objectUrl]);

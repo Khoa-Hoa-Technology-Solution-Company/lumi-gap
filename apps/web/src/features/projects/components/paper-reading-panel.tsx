@@ -11,12 +11,12 @@ import {
   Info,
   Languages,
   Loader2,
+  MapPin,
   Quote,
   RefreshCw,
   Search,
   Sparkles,
   Tag,
-  Upload,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -36,6 +36,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { papersApi } from "@/features/papers/api/papers.api";
 import { researchApi } from "../api/project-research.api";
 import { useScreeningCommand } from "./screening-common";
+import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
+import type { PdfPinMarker } from "@/features/academic-profile/components/private-evidence-pdf-preview";
 import { cn } from "@/utils/cn";
 
 const PdfPreviewLazy = lazy(
@@ -48,6 +50,15 @@ export interface AssessmentReferencePayload {
   kind: "abstract_quote" | "fulltext_source";
   text: string;
   sourceLabel?: string;
+}
+
+export interface SourceCapturePayload {
+  action: "ask_ai" | "evidence" | "note";
+  quotation: string;
+  locator: string;
+  sourceScope: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
+  sourceChunkId?: string;
+  pin?: { page: number; xPct: number; yPct: number };
 }
 
 export function getFullTextStatusBadge(
@@ -161,22 +172,35 @@ export function PaperReadingPanel({
   round,
   readOnly,
   onUseReference,
+  onCapturePassage,
   extraFooter,
   compactHeader = false,
   hideByline = false,
+  defaultToPdf = false,
+  pdfPins,
+  onPdfPinClick,
+  jumpToPage,
 }: {
   projectId: string;
   paper: ScreeningPaperRow;
   round?: ScreeningRoundView | null;
   readOnly: boolean;
   onUseReference?: (ref: AssessmentReferencePayload) => void;
+  onCapturePassage?: (payload: SourceCapturePayload) => void;
   extraFooter?: React.ReactNode;
   compactHeader?: boolean;
   hideByline?: boolean;
+  defaultToPdf?: boolean;
+  pdfPins?: readonly PdfPinMarker[];
+  onPdfPinClick?: (pinId: string) => void;
+  jumpToPage?: { page: number; key: number };
 }) {
   const tabId = useId();
-  const defaultTab: ReadingTabId = round?.phase === "FULL_TEXT" ? "fulltext" : "abstract";
+  const preferPdfInitially = round?.phase === "FULL_TEXT" || (defaultToPdf && Boolean(paper.fullTextAvailable));
+  const defaultTab: ReadingTabId = preferPdfInitially ? "fulltext" : "abstract";
   const [activeTab, setActiveTab] = useState<ReadingTabId>(defaultTab);
+  const [newPdfAvailableNotice, setNewPdfAvailableNotice] = useState(false);
+  const seenProjectFilesCountRef = useRef<number | null>(null);
   const [abstractSize, setAbstractSize] = useState<"sm" | "base" | "lg">("base");
   const [showFullAuthors, setShowFullAuthors] = useState(false);
   const [copiedAbstract, setCopiedAbstract] = useState(false);
@@ -198,6 +222,10 @@ export function PaperReadingPanel({
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfReloadNonce, setPdfReloadNonce] = useState(0);
   const [pdfTarget, setPdfTarget] = useState<{ page: number; x: number; y: number; key: number } | undefined>(undefined);
+  const [pdfPinMode, setPdfPinMode] = useState(false);
+  const [pinMenuOpen, setPinMenuOpen] = useState(false);
+  const [selectedPdfSnippet, setSelectedPdfSnippet] = useState<{ page: number; text: string } | null>(null);
+  const [pendingPdfPin, setPendingPdfPin] = useState<{ page: number; xPct: number; yPct: number } | null>(null);
   const loadedFileIdRef = useRef<string | null>(null);
 
   const actorId = useAuthStore(state => state.user?.id);
@@ -207,7 +235,7 @@ export function PaperReadingPanel({
     round?.phase === "FULL_TEXT" ||
     showTranslation;
   const detailQuery = useQuery<ProjectPaperAnalysis | null>({
-    queryKey: ["paper-reading-detail", actorId, projectId, paper.paperId],
+    queryKey: ["project-research", actorId, projectId, "paper-reading-detail", paper.paperId],
     queryFn: () =>
       hasPaperAnalysisApi
         ? researchApi.paperAnalysis(projectId, paper.paperId)
@@ -222,7 +250,7 @@ export function PaperReadingPanel({
 
   // Reset per-paper reading state cleanly when paper or round stage changes
   useEffect(() => {
-    setActiveTab(round?.phase === "FULL_TEXT" ? "fulltext" : "abstract");
+    setActiveTab(round?.phase === "FULL_TEXT" || (defaultToPdf && Boolean(paper.fullTextAvailable)) ? "fulltext" : "abstract");
     setShowTranslation(false);
     setTranslationData(null);
     setTranslationError(null);
@@ -232,8 +260,36 @@ export function PaperReadingPanel({
     setPdfBlob(null);
     setPdfError(null);
     setPdfTarget(undefined);
+    setPdfPinMode(false);
+    setSelectedPdfSnippet(null);
+    setPendingPdfPin(null);
+    setNewPdfAvailableNotice(false);
+    seenProjectFilesCountRef.current = null;
     loadedFileIdRef.current = null;
-  }, [paper.paperId, round?.id, round?.phase]);
+  }, [paper.paperId, round?.id, round?.phase, defaultToPdf, paper.fullTextAvailable]);
+
+  // Allow parent workspace (e.g., clicking a saved evidence's "PDF p. N" locator) to jump directly to a PDF page
+  useEffect(() => {
+    if (!jumpToPage) return;
+    setActiveTab("fulltext");
+    setPdfTarget({ page: jumpToPage.page, x: 0, y: 0, key: jumpToPage.key });
+  }, [jumpToPage]);
+
+  // Detect new PDF uploaded by a teammate while user is reading/screening without disturbing their draft
+  useEffect(() => {
+    const count = detailQuery.data?.projectFiles?.length;
+    if (typeof count !== "number") return;
+    if (seenProjectFilesCountRef.current === null) {
+      seenProjectFilesCountRef.current = count;
+      return;
+    }
+    if (count > seenProjectFilesCountRef.current) {
+      seenProjectFilesCountRef.current = count;
+      if (activeTab !== "fulltext") {
+        setNewPdfAvailableNotice(true);
+      }
+    }
+  }, [detailQuery.data?.projectFiles?.length, activeTab]);
 
   // Preload cached Vietnamese translation if available (zero cost)
   const cachedViTranslation = useMemo(
@@ -371,22 +427,14 @@ export function PaperReadingPanel({
     }
   }
 
-  async function handleUploadProjectPdf(file: File) {
-    if (readOnly) return;
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("Tệp PDF vượt quá giới hạn 10 MiB.");
-      return;
-    }
-    const ok = await command.run(
-      { upload: file.name, size: file.size, modified: file.lastModified },
-      () => researchApi.upload(projectId, paper.paperId, file),
-    );
-    if (ok) {
-      toast.success("Đã tải lên PDF toàn văn cho dự án.");
-      loadedFileIdRef.current = null;
-      setPdfBlob(null);
-      void detailQuery.refetch();
-    }
+  function handlePdfUploaded(result: { id: string }) {
+    loadedFileIdRef.current = null;
+    setPdfBlob(null);
+    setPdfError(null);
+    setSelectedSourceId(`project-pdf:${result.id}`);
+    setNewPdfAvailableNotice(false);
+    setActiveTab("fulltext");
+    void detailQuery.refetch();
   }
 
   async function handleRequestAnalysis() {
@@ -743,6 +791,70 @@ export function PaperReadingPanel({
           </div>
         ) : null}
 
+        {/* Concurrent Upload Informational Banner (non-intrusive, preserves active review/draft) */}
+        {newPdfAvailableNotice ? (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+            <div className="min-w-0">
+              <strong className="font-semibold text-foreground">Đã có PDF toàn văn mới</strong>
+              <p className="text-muted-foreground">
+                Một thành viên vừa bổ sung nguồn cho bài báo này. Nội dung đánh giá hoặc ghi chú hiện tại của bạn vẫn được giữ nguyên.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => {
+                  setNewPdfAvailableNotice(false);
+                  setActiveTab("fulltext");
+                }}
+              >
+                Xem PDF mới
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0" aria-label="Đóng thông báo" onClick={() => setNewPdfAvailableNotice(false)}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Missing-PDF Compact Strip (No error screen, preserves reading Abstract + inline upload) */}
+        {defaultToPdf && !paper.fullTextAvailable && !(detail?.projectFiles?.length) ? (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-muted/35 px-3 py-2.5 text-xs">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold text-foreground">Chưa có PDF toàn văn · Hiện chỉ có Abstract</p>
+              <p className="text-muted-foreground">Bạn có thể bổ sung PDF cho cả nhóm hoặc tiếp tục đọc tóm tắt bên dưới.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {!readOnly ? (
+                <ProjectPdfUploadButton
+                  projectId={projectId}
+                  paperId={paper.paperId}
+                  label="Tải PDF lên"
+                  variant="primary"
+                  size="sm"
+                  dropzone
+                  onUploaded={handlePdfUploaded}
+                />
+              ) : null}
+              {(paper.paperLink || paper.doi) ? (
+                <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
+                  <a
+                    href={paper.paperLink || `https://doi.org/${encodeURIComponent(paper.doi!)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Mở nguồn gốc</span>
+                  </a>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         {/* Inline Search Strip */}
         {searchOpen && effectiveAbstract ? (
           <div className="flex items-center gap-2 pb-2">
@@ -829,31 +941,95 @@ export function PaperReadingPanel({
               )}
 
               {/* Passage Selection Helper */}
-              {onUseReference ? (
+              {(onUseReference || onCapturePassage) ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60">
                   <span className="text-xs text-muted-foreground">
                     {selectedPassageQuote
                       ? `Đoạn đã chọn: “${selectedPassageQuote.slice(0, 80)}${selectedPassageQuote.length > 80 ? "…" : ""}”`
-                      : "Bôi đen một đoạn trong tóm tắt để gắn nhanh làm căn cứ."}
+                      : onCapturePassage
+                        ? "Bôi đen một đoạn trong tóm tắt để tạo minh chứng hoặc ghi chú ngay."
+                        : "Bôi đen một đoạn trong tóm tắt để gắn nhanh làm căn cứ."}
                   </span>
                   {selectedPassageQuote ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 gap-1.5 text-xs"
-                      onClick={() => {
-                        onUseReference({
-                          kind: "abstract_quote",
-                          text: `Trích từ tóm tắt: "${selectedPassageQuote}"`,
-                          sourceLabel: "Tóm tắt nguyên văn",
-                        });
-                        setSelectedPassageQuote("");
-                      }}
-                    >
-                      <Quote className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Dùng đoạn này làm căn cứ</span>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onCapturePassage && !readOnly ? (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1.5 text-xs"
+                            onClick={() => {
+                              onCapturePassage({
+                                action: "ask_ai",
+                                quotation: selectedPassageQuote,
+                                locator: "Abstract",
+                                sourceScope: "ABSTRACT",
+                              });
+                              setSelectedPassageQuote("");
+                            }}
+                          >
+                            <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            <span>Hỏi AI</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1.5 text-xs"
+                            onClick={() => {
+                              onCapturePassage({
+                                action: "note",
+                                quotation: selectedPassageQuote,
+                                locator: "Abstract",
+                                sourceScope: "ABSTRACT",
+                              });
+                              setSelectedPassageQuote("");
+                            }}
+                          >
+                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Ghi chú</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            className="h-8 gap-1.5 text-xs"
+                            onClick={() => {
+                              onCapturePassage({
+                                action: "evidence",
+                                quotation: selectedPassageQuote,
+                                locator: "Abstract",
+                                sourceScope: "ABSTRACT",
+                              });
+                              setSelectedPassageQuote("");
+                            }}
+                          >
+                            <Quote className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Lưu minh chứng</span>
+                          </Button>
+                        </>
+                      ) : null}
+                      {onUseReference ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1.5 text-xs"
+                          onClick={() => {
+                            onUseReference({
+                              kind: "abstract_quote",
+                              text: `Trích từ tóm tắt: "${selectedPassageQuote}"`,
+                              sourceLabel: "Tóm tắt nguyên văn",
+                            });
+                            setSelectedPassageQuote("");
+                          }}
+                        >
+                          <Quote className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Dùng đoạn này làm căn cứ</span>
+                        </Button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               ) : null}
@@ -920,14 +1096,14 @@ export function PaperReadingPanel({
         className="space-y-3"
       >
         {/* Compact Single-Row Source Selector & Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border/70">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border/70">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {fullTextSources.length > 1 ? (
               <select
                 aria-label="Chọn nguồn tài liệu"
                 value={activeSource?.id ?? ""}
                 onChange={e => setSelectedSourceId(e.target.value)}
-                className="h-9 max-w-[280px] rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
+                className="h-8 max-w-[260px] rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground"
               >
                 {fullTextSources.map(src => (
                   <option key={src.id} value={src.id}>
@@ -948,12 +1124,85 @@ export function PaperReadingPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {activeSource?.kind === "PROJECT_PDF" && pdfBlob && (pdfPins?.length ?? 0) > 0 ? (
+              <div className="relative">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={pinMenuOpen ? "secondary" : "outline"}
+                  className="h-8 gap-1 px-2.5 text-xs whitespace-nowrap shrink-0"
+                  aria-expanded={pinMenuOpen}
+                  onClick={() => setPinMenuOpen(v => !v)}
+                >
+                  <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Ghim ({pdfPins!.length})</span>
+                </Button>
+                {pinMenuOpen ? (
+                  <div
+                    role="menu"
+                    aria-label="Danh sách vị trí đã ghim trên PDF"
+                    className="absolute right-0 top-full z-30 mt-1 w-72 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover p-1.5 shadow-md"
+                  >
+                    <div className="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-muted-foreground border-b border-border/60 mb-1">
+                      <span>Nhảy nhanh tới vị trí đã ghim</span>
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:text-foreground"
+                        aria-label="Đóng danh sách ghim"
+                        onClick={() => setPinMenuOpen(false)}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {pdfPins!.map((pin, idx) => (
+                      <button
+                        key={pin.id}
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted/70 transition-colors"
+                        onClick={() => {
+                          setPdfTarget({ page: pin.page, x: pin.xPct, y: pin.yPct, key: Date.now() });
+                          onPdfPinClick?.(pin.id);
+                          setPinMenuOpen(false);
+                        }}
+                      >
+                        <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                          {idx + 1}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium text-foreground truncate">{pin.label}</span>
+                          <span className="block text-[11px] text-muted-foreground">Trang {pin.page}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {activeSource?.kind === "PROJECT_PDF" && pdfBlob && onCapturePassage && !readOnly ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={pdfPinMode ? "secondary" : "ghost"}
+                aria-pressed={pdfPinMode}
+                className="h-8 gap-1 px-2 text-xs whitespace-nowrap shrink-0"
+                title="Bật chế độ ghim: nhấp vào hình, bảng hoặc đoạn bất kỳ trên PDF để ghi chú/minh chứng"
+                onClick={() => {
+                  setPdfPinMode(v => !v);
+                  setSelectedPdfSnippet(null);
+                  setPinMenuOpen(false);
+                }}
+              >
+                <MapPin className={cn("h-3.5 w-3.5", pdfPinMode ? "text-primary" : "")} aria-hidden="true" />
+                <span>{pdfPinMode ? "Đang ghim…" : "Ghim vào PDF"}</span>
+              </Button>
+            ) : null}
             {activeSource?.usableForFullTextScreening && onUseReference ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 text-xs"
+                className="h-8 text-xs whitespace-nowrap shrink-0"
                 onClick={() =>
                   onUseReference({
                     kind: "fulltext_source",
@@ -966,7 +1215,7 @@ export function PaperReadingPanel({
               </Button>
             ) : null}
             {activeSource?.url ? (
-              <Button asChild size="sm" variant="outline" className="h-9 gap-1.5 text-xs">
+              <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs whitespace-nowrap shrink-0">
                 <a href={activeSource.url} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Mở nguồn ngoài</span>
@@ -974,24 +1223,187 @@ export function PaperReadingPanel({
               </Button>
             ) : null}
             {!readOnly ? (
-              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted">
-                <Upload className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                <span>{command.isPending ? "Đang tải lên…" : "Tải lên PDF"}</span>
-                <input
-                  type="file"
-                  accept="application/pdf"
-                  disabled={command.isPending}
-                  className="sr-only"
-                  onChange={e => {
-                    const file = e.target.files?.[0];
-                    if (file) void handleUploadProjectPdf(file);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+              <ProjectPdfUploadButton
+                projectId={projectId}
+                paperId={paper.paperId}
+                label={detail?.projectFiles?.length ? "Thêm bản PDF" : "Tải PDF lên"}
+                variant="outline"
+                size="sm"
+                className="h-8 px-2.5 whitespace-nowrap shrink-0"
+                onUploaded={handlePdfUploaded}
+              />
             ) : null}
           </div>
         </div>
+
+        {/* Contextual Action Strip for Direct PDF Text Selection or Pin-on-PDF */}
+        {activeSource?.kind === "PROJECT_PDF" && pdfBlob && onCapturePassage && !readOnly && (selectedPdfSnippet || pendingPdfPin || pdfPinMode) ? (
+          <div
+            role="region"
+            aria-label="Thao tác nhanh trên trang PDF"
+            className="evidence-pdf-action-bar"
+          >
+            {selectedPdfSnippet ? (
+              <>
+                <span className="evidence-pdf-action-summary">
+                  <strong>Trang {selectedPdfSnippet.page}</strong> · “{selectedPdfSnippet.text.slice(0, 72)}{selectedPdfSnippet.text.length > 72 ? "…" : ""}”
+                </span>
+                <div className="evidence-pdf-action-buttons">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      onCapturePassage({
+                        action: "ask_ai",
+                        quotation: selectedPdfSnippet.text,
+                        locator: `PDF p. ${selectedPdfSnippet.page}`,
+                        sourceScope: "FULL_TEXT",
+                      });
+                      setSelectedPdfSnippet(null);
+                    }}
+                  >
+                    <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
+                    <span>Hỏi AI</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      onCapturePassage({
+                        action: "note",
+                        quotation: selectedPdfSnippet.text,
+                        locator: `PDF p. ${selectedPdfSnippet.page}`,
+                        sourceScope: "FULL_TEXT",
+                      });
+                      setSelectedPdfSnippet(null);
+                    }}
+                  >
+                    <FileText className="h-3 w-3" aria-hidden="true" />
+                    <span>Ghi chú</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      onCapturePassage({
+                        action: "evidence",
+                        quotation: selectedPdfSnippet.text,
+                        locator: `PDF p. ${selectedPdfSnippet.page}`,
+                        sourceScope: "FULL_TEXT",
+                      });
+                      setSelectedPdfSnippet(null);
+                    }}
+                  >
+                    <Quote className="h-3 w-3" aria-hidden="true" />
+                    <span>Lưu minh chứng</span>
+                  </Button>
+                  <button
+                    type="button"
+                    className="evidence-icon-close"
+                    aria-label="Đóng thanh chọn đoạn PDF"
+                    onClick={() => setSelectedPdfSnippet(null)}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </>
+            ) : pendingPdfPin ? (
+              <>
+                <span className="evidence-pdf-action-summary">
+                  <MapPin className="h-3.5 w-3.5 inline mr-1 text-primary" aria-hidden="true" />
+                  <strong>Đã ghim vị trí · Trang {pendingPdfPin.page}</strong>
+                </span>
+                <div className="evidence-pdf-action-buttons">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      onCapturePassage({
+                        action: "ask_ai",
+                        quotation: "",
+                        locator: `PDF p. ${pendingPdfPin.page}`,
+                        sourceScope: "FULL_TEXT",
+                        pin: pendingPdfPin,
+                      });
+                      setPendingPdfPin(null);
+                      setPdfPinMode(false);
+                    }}
+                  >
+                    <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
+                    <span>Hỏi AI</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      onCapturePassage({
+                        action: "note",
+                        quotation: "",
+                        locator: `PDF p. ${pendingPdfPin.page}`,
+                        sourceScope: "FULL_TEXT",
+                        pin: pendingPdfPin,
+                      });
+                      setPendingPdfPin(null);
+                      setPdfPinMode(false);
+                    }}
+                  >
+                    <FileText className="h-3 w-3" aria-hidden="true" />
+                    <span>Ghi chú tại đây</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      onCapturePassage({
+                        action: "evidence",
+                        quotation: "",
+                        locator: `PDF p. ${pendingPdfPin.page}`,
+                        sourceScope: "FULL_TEXT",
+                        pin: pendingPdfPin,
+                      });
+                      setPendingPdfPin(null);
+                      setPdfPinMode(false);
+                    }}
+                  >
+                    <Quote className="h-3 w-3" aria-hidden="true" />
+                    <span>Lưu minh chứng</span>
+                  </Button>
+                  <button
+                    type="button"
+                    className="evidence-icon-close"
+                    aria-label="Hủy ghim trên PDF"
+                    onClick={() => {
+                      setPendingPdfPin(null);
+                      setPdfPinMode(false);
+                    }}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="evidence-pdf-action-summary">
+                  <MapPin className="h-3.5 w-3.5 inline mr-1 text-primary" aria-hidden="true" />
+                  Nhấp vào bất kỳ điểm nào trên trang PDF (hình, bảng, công thức, đoạn văn) để ghim ghi chú hoặc minh chứng.
+                </span>
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setPdfPinMode(false)}>
+                  Thoát
+                </Button>
+              </>
+            )}
+          </div>
+        ) : null}
 
         {/* Maximized Reader Canvas (no nested card) */}
         {activeSource ? (
@@ -1045,7 +1457,44 @@ export function PaperReadingPanel({
                     </p>
                   }
                 >
-                  <PdfPreviewLazy blob={pdfBlob} zoomable continuous target={pdfTarget} />
+                  <PdfPreviewLazy
+                    blob={pdfBlob}
+                    zoomable
+                    continuous
+                    target={pdfTarget}
+                    selectable={Boolean(onCapturePassage)}
+                    pinMode={pdfPinMode}
+                    pins={[
+                      ...(pdfPins ?? []),
+                      ...(pendingPdfPin
+                        ? [{
+                            id: "pending-pin",
+                            page: pendingPdfPin.page,
+                            xPct: pendingPdfPin.xPct,
+                            yPct: pendingPdfPin.yPct,
+                            label: `Vị trí đang ghim · Trang ${pendingPdfPin.page}`,
+                            kind: "pending" as const,
+                          }]
+                        : []),
+                    ]}
+                    onPinClick={onPdfPinClick}
+                    onSelectText={
+                      onCapturePassage && !readOnly
+                        ? selection => {
+                            setPendingPdfPin(null);
+                            setSelectedPdfSnippet(selection);
+                          }
+                        : undefined
+                    }
+                    onPoint={
+                      onCapturePassage && !readOnly
+                        ? (page, _x, _y, xPct = 0.5, yPct = 0.5) => {
+                            setSelectedPdfSnippet(null);
+                            setPendingPdfPin({ page, xPct, yPct });
+                          }
+                        : undefined
+                    }
+                  />
                 </Suspense>
               </div>
             ) : null
@@ -1092,6 +1541,84 @@ export function PaperReadingPanel({
             </p>
           </div>
         )}
+
+        {/* Indexed Passages for Source-Grounded Evidence Capture */}
+        {onCapturePassage && !readOnly && detail?.knowledge?.status === "ready" && detail.knowledge.passages.length > 0 ? (
+          <details className="mt-4 border-t border-border/60 pt-3" open={!pdfBlob}>
+            <summary className="cursor-pointer text-xs font-semibold text-foreground select-none">
+              Đoạn nguồn đã lập chỉ mục ({detail.knowledge.passages.length}) — chọn để trích xuất minh chứng có vị trí nguồn
+            </summary>
+            <ul className="mt-2.5 space-y-2.5 max-h-[26rem] overflow-y-auto pr-1">
+              {detail.knowledge.passages.map(passage => {
+                const scope = detail.knowledge.sourceKind === "abstract" ? "ABSTRACT" as const : "FULL_TEXT" as const;
+                const locator = passage.pageNumber ? `PDF p. ${passage.pageNumber}` : scope === "ABSTRACT" ? "Abstract" : "";
+                return (
+                  <li key={passage.id} className="rounded-md border border-border/70 bg-muted/20 p-2.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span className="font-medium text-foreground">
+                        {passage.pageNumber ? `Trang ${passage.pageNumber}` : scope === "ABSTRACT" ? "Từ tóm tắt" : "Đoạn nguồn đã lập chỉ mục"}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs"
+                          onClick={() =>
+                            onCapturePassage({
+                              action: "ask_ai",
+                              quotation: passage.text,
+                              locator,
+                              sourceScope: scope,
+                              sourceChunkId: passage.id,
+                            })
+                          }
+                        >
+                          Hỏi AI
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs"
+                          onClick={() =>
+                            onCapturePassage({
+                              action: "note",
+                              quotation: passage.text,
+                              locator,
+                              sourceScope: scope,
+                              sourceChunkId: passage.id,
+                            })
+                          }
+                        >
+                          Ghi chú
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          onClick={() =>
+                            onCapturePassage({
+                              action: "evidence",
+                              quotation: passage.text,
+                              locator,
+                              sourceScope: scope,
+                              sourceChunkId: passage.id,
+                            })
+                          }
+                        >
+                          Lưu minh chứng
+                        </Button>
+                      </div>
+                    </div>
+                    <p className="text-xs leading-relaxed text-foreground/90 whitespace-pre-wrap">{passage.text}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        ) : null}
       </div>
 
       {/* ============================================================ */}
@@ -1239,15 +1766,34 @@ export function PaperReadingPanel({
                     {knowledge.edges.slice(0, 6).map(edge => (
                       <li key={edge.id} className="border-l-2 border-primary/40 pl-3 py-0.5 space-y-1">
                         <p className="text-sm italic leading-relaxed text-foreground/90">“{edge.quote}”</p>
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span>{edge.pageNumber ? `Trang ${edge.pageNumber} (PDF đã lập chỉ mục)` : analysisScope === "abstract" ? "Từ tóm tắt" : "Từ nguồn đã lập chỉ mục"}</span>
-                          <button
-                            type="button"
-                            className="font-medium text-primary hover:underline"
-                            onClick={() => handleJumpToEvidence(edge.quote, edge.pageNumber)}
-                          >
-                            Xem căn cứ
-                          </button>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {onCapturePassage && !readOnly ? (
+                              <button
+                                type="button"
+                                className="font-medium text-primary hover:underline"
+                                onClick={() =>
+                                  onCapturePassage({
+                                    action: "evidence",
+                                    quotation: edge.quote,
+                                    locator: edge.pageNumber ? `PDF p. ${edge.pageNumber}` : analysisScope === "abstract" ? "Abstract" : "",
+                                    sourceScope: analysisScope === "abstract" ? "ABSTRACT" : "FULL_TEXT",
+                                    sourceChunkId: edge.chunkId,
+                                  })
+                                }
+                              >
+                                Tạo minh chứng
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="font-medium text-primary hover:underline"
+                              onClick={() => handleJumpToEvidence(edge.quote, edge.pageNumber)}
+                            >
+                              Xem căn cứ
+                            </button>
+                          </div>
                         </div>
                       </li>
                     ))}
@@ -1257,15 +1803,34 @@ export function PaperReadingPanel({
                     {knowledge.passages.slice(0, 4).map(passage => (
                       <li key={passage.id} className="border-l-2 border-border pl-3 py-0.5 space-y-1">
                         <p className="text-sm leading-relaxed text-foreground/85 line-clamp-4">{passage.text}</p>
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span>{passage.pageNumber ? `Trang ${passage.pageNumber} (PDF đã lập chỉ mục)` : analysisScope === "abstract" ? "Từ tóm tắt" : "Từ nguồn đã lập chỉ mục"}</span>
-                          <button
-                            type="button"
-                            className="font-medium text-primary hover:underline"
-                            onClick={() => handleJumpToEvidence(passage.text, passage.pageNumber)}
-                          >
-                            Xem căn cứ
-                          </button>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {onCapturePassage && !readOnly ? (
+                              <button
+                                type="button"
+                                className="font-medium text-primary hover:underline"
+                                onClick={() =>
+                                  onCapturePassage({
+                                    action: "evidence",
+                                    quotation: passage.text,
+                                    locator: passage.pageNumber ? `PDF p. ${passage.pageNumber}` : analysisScope === "abstract" ? "Abstract" : "",
+                                    sourceScope: analysisScope === "abstract" ? "ABSTRACT" : "FULL_TEXT",
+                                    sourceChunkId: passage.id,
+                                  })
+                                }
+                              >
+                                Tạo minh chứng
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="font-medium text-primary hover:underline"
+                              onClick={() => handleJumpToEvidence(passage.text, passage.pageNumber)}
+                            >
+                              Xem căn cứ
+                            </button>
+                          </div>
                         </div>
                       </li>
                     ))}
@@ -1320,21 +1885,19 @@ export function PaperReadingPanel({
           <InfoRow label="Loại nghiên cứu" value="Chưa phân loại tự động (đối chiếu mục Phương pháp)" muted />
           <InfoRow
             label="Ngôn ngữ & Năm"
-            value={`${
-              detail?.bibliographic?.language && detail.bibliographic.language !== "und"
+            value={`${detail?.bibliographic?.language && detail.bibliographic.language !== "und"
                 ? detail.bibliographic.language.toUpperCase()
                 : "Chưa rõ"
-            } · ${paper.publicationYear || "Chưa rõ"}`}
+              } · ${paper.publicationYear || "Chưa rõ"}`}
           />
           <InfoRow
             label="Truy cập mở & Giấy phép"
-            value={`${
-              detail?.bibliographic?.openAccessStatus && detail.bibliographic.openAccessStatus !== "unknown"
+            value={`${detail?.bibliographic?.openAccessStatus && detail.bibliographic.openAccessStatus !== "unknown"
                 ? `OA (${detail.bibliographic.openAccessStatus})`
                 : paper.openAccessStatus && paper.openAccessStatus !== "unknown"
                   ? `OA (${paper.openAccessStatus})`
                   : "Chưa xác định"
-            } · ${detail?.bibliographic?.licenseName || "Chưa rõ giấy phép"}`}
+              } · ${detail?.bibliographic?.licenseName || "Chưa rõ giấy phép"}`}
           />
           <InfoRow label="Trạng thái tệp PDF" value={`${statusBadge.label} · ${pdfIndexed ? "PDF đã lập chỉ mục" : "PDF chưa lập chỉ mục"}`} />
           <div className="grid grid-cols-1 sm:grid-cols-[170px_minmax(0,1fr)] gap-1 sm:gap-4 py-2.5">
@@ -1356,11 +1919,10 @@ export function PaperReadingPanel({
           {!isBlindScreening ? (
             <InfoRow
               label="Thống kê thư mục"
-              value={`Trích dẫn: ${detail?.bibliographic?.citationCount ?? paper.citationCount ?? 0}${
-                typeof detail?.bibliographic?.referencedWorksCount === "number"
+              value={`Trích dẫn: ${detail?.bibliographic?.citationCount ?? paper.citationCount ?? 0}${typeof detail?.bibliographic?.referencedWorksCount === "number"
                   ? ` · Tài liệu tham khảo: ${detail.bibliographic.referencedWorksCount}`
                   : ""
-              } (chỉ tham khảo ngữ cảnh, không phải tiêu chí chọn/loại)`}
+                } (chỉ tham khảo ngữ cảnh, không phải tiêu chí chọn/loại)`}
             />
           ) : (
             <InfoRow

@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { DiscussionCategory, SaveWorkspaceDiscussion, WorkspaceDiscussion } from "@trend/shared-types";
-import { ArrowLeft, BookOpenCheck, MessageSquare, Plus } from "lucide-react";
+import { ArrowLeft, MessageSquare, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 
@@ -23,10 +23,8 @@ export function WorkspaceDiscussionsPanel({ projectId, readOnly, owner = false, 
     for (const [key, value] of Object.entries({ discussionView: next.view, discussion: next.discussion, fromThread: next.fromThread !== undefined ? next.fromThread : next.view ? null : undefined })) { if (value === null) search.delete(key); else if (value !== undefined) search.set(key, value); }
     setParams(search, { replace: true });
   };
-  const requestedChannel = params.get("channel");
-  const isTeamChannel = !requestedChannel || requestedChannel === "team-chat";
-  const showTeamTools = !mentor && (view !== "chat" || isTeamChannel);
-  return <div className="coord-discussions" data-no-i18n><WorkspaceHeading title={t(mentor ? "Discussions" : "Research Conversations")} description={t(mentor ? "Questions shared with you by this research team." : "Discuss with your team, consult mentors, and explore research literature with AI.")} action={showTeamTools && <div className="coord-chat-tools" role="group" aria-label={t("Discussion views")}><Button size="sm" variant="outline" aria-pressed={view === "threads"} onClick={() => navigate({ view: "threads", discussion: null })}><MessageSquare size={14} aria-hidden="true" />{t("Threads")}</Button><Button size="sm" variant="outline" aria-pressed={view === "decisions"} onClick={() => navigate({ view: "decisions", discussion: null })}><BookOpenCheck size={14} aria-hidden="true" />{t("Decision log")}</Button></div>} />
+  return <div className="coord-discussions" data-no-i18n>
+    {mentor && <WorkspaceHeading title={t("Discussions")} description={t("Questions shared with you by this research team.")} />}
     {!mentor && view !== "chat" && <div className="coord-chat-tool-heading"><div>{legacyChat && <Button size="sm" variant="ghost" onClick={() => navigate({ view: "chat", discussion: null })}><ArrowLeft size={14} aria-hidden="true" />{t("Back to chat")}</Button>}<h3>{t(view === "decisions" ? "Decision log" : "Threads")}</h3></div>{!readOnly && view === "threads" && !selected && <Button size="sm" onClick={() => navigate({ discussion: "new" })}><Plus size={14} aria-hidden="true" />{t("New discussion")}</Button>}</div>}
     {view === "decisions" ? <WorkspaceDecisions projectId={projectId} readOnly={readOnly} fromThread={params.get("fromThread")} /> : view === "chat" && legacyChat ? legacyChat : selected ? <DiscussionDetail key={selected} projectId={projectId} selected={selected} readOnly={readOnly} owner={owner} mentor={mentor} onClose={() => navigate({ view: "threads", discussion: null })} onSaved={id => navigate({ view: "threads", discussion: id }, false)} onRecordDecision={id => navigate({ view: "decisions", fromThread: id, discussion: null })} /> : <DiscussionList projectId={projectId} mentor={mentor} onSelect={discussion => navigate({ discussion })} />}
   </div>;

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   mergeResearchNeedSuggestions,
@@ -55,6 +55,9 @@ export const researchSupportNeedSchema = z.object({
   uncertainty: z.string().trim().max(300).optional(),
   source: z.enum(NEED_SOURCES),
   status: z.enum(NEED_STATUSES),
+  sharedWithMentors: z.boolean().optional(),
+  scopeRevision: z.string().uuid().optional(),
+  analysisContextKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   updatedAt: z.string().optional(),
 }).strict();
 
@@ -174,7 +177,7 @@ export function buildAuthorizedNeedsContext(
   plan = plan ? { ...plan, problem: researchContextText(plan.problem), objectives: plan.objectives.map(researchContextText).filter(Boolean), methodology: researchContextText(plan.methodology), scope: researchContextText(plan.scope), searchStrategy: researchContextText(plan.searchStrategy), questions: readPlanQuestions(plan.questions).map(researchContextText).filter(Boolean) } : null;
   const originalProfile = parseMentorshipProfile(project.mentorshipProfile);
   const profile = { ...originalProfile, researchProblem: researchContextText(originalProfile.researchProblem), researchObjectives: originalProfile.researchObjectives?.map(researchContextText).filter(Boolean), researchQuestions: originalProfile.researchQuestions?.map(researchContextText).filter(Boolean), mentoringGoals: researchContextText(originalProfile.mentoringGoals) };
-  const classification = readResearchClassification(project.researchClassification) ?? readResearchClassification(project.mentorshipClassification);
+  const classification = readResearchClassification(project.mentorshipClassification) ?? readResearchClassification(project.researchClassification);
   const planQuestions = readPlanQuestions(plan?.questions);
   const keywords = [
     ...new Set([
@@ -269,6 +272,23 @@ export function buildAuthorizedNeedsContext(
  * Never invents unsupported academic findings; every need is traceable to declared fields,
  * challenges selected by the student, research stage, or explicit text cues.
  */
+function needAnalysisContextKey(ctx: AuthorizedProjectNeedsContext, challenges = ctx.profile.selectedChallenges ?? []) {
+  return createHash("sha256").update(JSON.stringify([
+    ctx.stage, ctx.project.researchField, ctx.project.researchAreas, ctx.project.mentorshipResearchAreas,
+    ctx.project.mentorshipSupportTypes, ctx.project.mentorshipNeeds, ctx.taxonomyNodeIds, [...challenges].sort(),
+  ])).digest("hex");
+}
+
+/** Keep decisions in the profile. Exclude stale automatic suggestions from matching. */
+export function matchableResearchNeeds(ctx: AuthorizedProjectNeedsContext, locale: "vi" | "en") {
+  const saved = ctx.profile.researchSupportNeeds ?? [];
+  const key = needAnalysisContextKey(ctx);
+  const current = saved.filter(need => need.status !== "SUGGESTED" || !need.analysisContextKey || need.analysisContextKey === key);
+  return current.length ? current : analyzeResearchNeedsDeterministic({
+    ...ctx, profile: { ...ctx.profile, researchSupportNeeds: current },
+  }, { locale });
+}
+
 export function analyzeResearchNeedsDeterministic(
   ctx: AuthorizedProjectNeedsContext,
   options: { challenges?: StudentResearchChallengeId[]; extraContext?: string; locale?: "vi" | "en" } = {},
@@ -280,14 +300,16 @@ export function analyzeResearchNeedsDeterministic(
   const anchor = [ctx.plan?.problem, ctx.profile.researchProblem, ctx.contextSummary.hasTitle ? ctx.project.title : undefined].find(value => value && hasMeaningfulResearchText(value))?.trim().slice(0, 110) ?? "";
   const contextSuffix = anchor ? (isVi ? ` cho “${anchor}”` : ` for “${anchor}”`) : "";
   const suggestions: ResearchSupportNeed[] = [];
-  const add = (need: Omit<ResearchSupportNeed, "status" | "updatedAt">) => suggestions.push({ ...need, status: "SUGGESTED", updatedAt: now });
+  const analysisContextKey = needAnalysisContextKey(ctx, challenges);
+  const add = (need: Omit<ResearchSupportNeed, "status" | "updatedAt">) =>
+    suggestions.push({ ...need, status: "SUGGESTED", analysisContextKey, updatedAt: now });
   for (const id of challenges) {
     const option = STUDENT_RESEARCH_CHALLENGES.find(c => c.id === id);
     if (!option) continue;
     add({
       id: `challenge-${id.toLowerCase()}`, title: text(challengeTitles[id]!),
       description: `${isVi ? option.descriptionVi : option.descriptionEn}${anchor ? (isVi ? ` Áp dụng cho “${anchor}”.` : ` Apply this to “${anchor}”.`) : ""}`,
-      category: option.category, priority: id === "UNSURE_SUPPORT" ? "ESSENTIAL" : "IMPORTANT", taxonomyNodeIds: [],
+      category: option.category, priority: id === "UNSURE_SUPPORT" ? "OPTIONAL" : "IMPORTANT", taxonomyNodeIds: [],
       ...(id === "RESEARCH_INTEGRITY" ? {} : { supportType: option.defaultSupportType }), relatedTerms: [...option.relatedTerms],
       rationale: isVi ? `Nhóm đã chọn: “${option.labelVi}”.` : `Your team selected: “${option.labelEn}”.`,
       ...(id === "UNSURE_SUPPORT" ? { uncertainty: isVi ? "Chưa xác định được nhiệm vụ cụ thể; cần chọn một sản phẩm đầu tiên để xin góp ý." : "The concrete task is unknown; choose a first deliverable to request feedback on." } : {}),
@@ -304,29 +326,12 @@ export function analyzeResearchNeedsDeterministic(
       source: "CONTEXT_SUGGESTED",
     });
   }
-  for (const supportType of ctx.project.mentorshipSupportTypes ?? []) {
-    if (suggestions.some(need => need.supportType === supportType)) continue;
-    const option = STUDENT_RESEARCH_CHALLENGES.find(item => item.defaultSupportType === supportType && item.id !== "UNSURE_SUPPORT");
-    if (!option) continue;
-    add({ id: `support-${supportType.toLowerCase()}`, title: text(challengeTitles[option.id]!),
-      description: `${isVi ? option.descriptionVi : option.descriptionEn}${anchor ? (isVi ? ` Áp dụng cho “${anchor}”.` : ` Apply this to “${anchor}”.`) : ""}`,
-      category: option.category, priority: "IMPORTANT", supportType: option.defaultSupportType, taxonomyNodeIds: [], relatedTerms: [...option.relatedTerms],
-      rationale: isVi ? "Lĩnh vực hỗ trợ này đã được chọn trong cài đặt tìm cố vấn." : "This support area is selected in your mentoring settings.", source: "GROUP_DECLARED",
-    });
-  }
   const field = ctx.project.mentorshipResearchAreas[0] || ctx.project.researchField || ctx.project.researchAreas[0];
-  if (field && !suggestions.some(need => need.category === "DOMAIN_EXPERTISE")) add({
+  if (field && ctx.stage === "DISCOVERY" && !challenges.includes("UNSURE_SUPPORT") && !ctx.project.mentorshipSupportTypes.includes("RESEARCH_DIRECTION") && !suggestions.some(need => need.category === "DOMAIN_EXPERTISE")) add({
     id: slugNeedId(`domain:${field}`), title: isVi ? `Làm rõ câu hỏi trong lĩnh vực ${field}` : `Frame the question in ${field}`,
     description: isVi ? `Xin góp ý phạm vi câu hỏi và chọn tài liệu nền trong ${field}${contextSuffix}.` : `Request feedback on question scope and foundational reading in ${field}${contextSuffix}.`,
     category: "DOMAIN_EXPERTISE", priority: "IMPORTANT", taxonomyNodeIds: ctx.taxonomyNodeIds.slice(0, 6), keywordIds: ctx.keywordIds.slice(0, 6),
     supportType: "RESEARCH_DIRECTION", relatedTerms: [field], rationale: isVi ? `Dự án khai báo lĩnh vực “${field}”.` : `The project declares the field “${field}”.`, source: "CONTEXT_SUGGESTED",
-  });
-  if (!ctx.contextSummary.hasMethodology && !suggestions.some(need => need.category === "RESEARCH_METHOD" && need.supportType === "RESEARCH_METHODOLOGY")) add({
-    id: "need-early-stage-methodology", title: isVi ? "Chọn cách trả lời câu hỏi nghiên cứu" : "Choose how to answer the research question",
-    description: isVi ? `So sánh cách thu thập và kiểm tra bằng chứng${contextSuffix}; đầu ra là phác thảo quy trình và lý do chọn, chưa chốt một phương pháp.` : `Compare ways to collect and check evidence${contextSuffix}; produce a draft procedure and justification without committing to a method.`,
-    category: "RESEARCH_METHOD", priority: "IMPORTANT", taxonomyNodeIds: [], supportType: "RESEARCH_METHODOLOGY", relatedTerms: ["Research Methodology", "Study Design"],
-    rationale: isVi ? "Thông tin dự án chưa xác định phương pháp nghiên cứu." : "Project context does not specify a research method.",
-    uncertainty: isVi ? "Cần làm rõ câu hỏi và nguồn dữ liệu có thể tiếp cận trước khi chọn phương pháp." : "Clarify the question and accessible data before choosing a method.", source: "CONTEXT_SUGGESTED",
   });
   const skills = TECHNICAL_SKILLS.filter(skill => ["LANGUAGE", "LIBRARY", "TOOL"].includes(skill.kind) && [skill.label, ...skill.aliases].some(alias => new RegExp(`(?:^|[^a-z0-9])${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`, "i").test(fullText)));
   if (skills.length && !suggestions.some(need => need.category === "TECHNICAL_EXPERTISE")) add({
@@ -335,7 +340,11 @@ export function analyzeResearchNeedsDeterministic(
     category: "TECHNICAL_EXPERTISE", priority: "IMPORTANT", taxonomyNodeIds: [], supportType: "SOFTWARE_TECHNICAL_GUIDANCE", relatedTerms: skills.map(s => s.label),
     rationale: isVi ? "Công cụ xuất hiện trong thông tin dự án, chưa khẳng định nhóm đã chọn triển khai." : "Tools occur in project context; implementation choices are not assumed confirmed.", source: "CONTEXT_SUGGESTED",
   });
-  return mergeResearchNeedSuggestions(ctx.profile.researchSupportNeeds ?? [], suggestions);
+  const declared = new Set(ctx.project.mentorshipSupportTypes);
+  const explicitChallenges = new Set(challenges.map(id => `challenge-${id.toLowerCase()}`));
+  return mergeResearchNeedSuggestions(ctx.profile.researchSupportNeeds ?? [], suggestions.filter(need =>
+    !need.supportType || !declared.has(need.supportType) || explicitChallenges.has(need.id)
+  ));
 }
 
 const aiNeedsOutputSchema = z.object({
@@ -544,6 +553,7 @@ ${untrustedPayload}
           rationale: item.rationale,
           ...(item.uncertainty ? { uncertainty: item.uncertainty } : {}),
           source: "AI_SUGGESTED",
+          analysisContextKey: needAnalysisContextKey(ctx, rawInput.challenges),
           status: "SUGGESTED",
           updatedAt: now,
         });
@@ -605,7 +615,17 @@ ${untrustedPayload}
       const sanitizedNeeds: ResearchSupportNeed[] = input.needs.map(need => {
         const existing = existingProfile.researchSupportNeeds?.find(item => item.id === need.id);
         const confirmedByLecturer = existing?.source === "LECTURER_CONFIRMED" && existing.title === need.title && existing.description === need.description && existing.supportType === need.supportType;
-        return { ...need, ...(need.source === "LECTURER_CONFIRMED" && !confirmedByLecturer ? { source: "GROUP_DECLARED" as const } : {}), updatedAt: now };
+        const sharedWithMentors = need.status === "CONFIRMED" && need.sharedWithMentors === true;
+        const sameScope = existing?.sharedWithMentors === true && existing.status === "CONFIRMED"
+          && existing.title === need.title && existing.description === need.description
+          && existing.category === need.category && existing.supportType === need.supportType;
+        return {
+          ...need,
+          sharedWithMentors,
+          scopeRevision: sharedWithMentors ? (sameScope ? existing.scopeRevision ?? randomUUID() : randomUUID()) : undefined,
+          ...(need.source === "LECTURER_CONFIRMED" && !confirmedByLecturer ? { source: "GROUP_DECLARED" as const } : {}),
+          updatedAt: now,
+        };
       });
       const mergedProfile: MentorRecruitmentProfile = {
         ...existingProfile,

@@ -1,4 +1,5 @@
 import { mailboxPolicyForUser } from "../identity/email-ownership.service.js";
+import { resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { assertActiveMentorCapacity, mentorCapacity } from "./mentorship-positions.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { MentorshipApplicationView, MentorshipApplicationDetail, MentorshipApplicationStatus } from "@trend/shared-types";
@@ -53,14 +54,14 @@ async function present(db: ApplicationDb, row: MentorshipApplication, p: Project
   const current = await db.mentorshipApplication.findUniqueOrThrow({ where: { id: row.id } });
   const [lecturer, profile] = await Promise.all([db.user.findUniqueOrThrow({ where: { id: row.lecturerId } }), db.academicProfile.findUnique({ where: { userId: row.lecturerId } })]);
   const verifiedLecturer = isVerifiedLecturer(lecturer, profile) && (await mailboxPolicyForUser(lecturer.id, db)).primaryTrusted, open = !["ARCHIVED", "COMPLETED"].includes(p.status), canManage = actorId === p.ownerId && open;
-  const acceptingMentorships = (profile?.supportAvailability as { enabled?: boolean } | null)?.enabled === true && profile?.allowCollaborationRequests !== false;
+  const acceptingMentorships = (profile?.supportAvailability as { enabled?: boolean } | null)?.enabled === true;
   const maxActiveProjects = readMaxActiveProjects(profile?.supportAvailability);
   const lecturerHasCapacity = maxActiveProjects === null || (await countLiveActiveMentoredProjects(db, lecturer.id, p.id)) < maxActiveProjects;
   const expiredInvitation = request?.status === "PENDING" && Boolean(request.expiresAt && request.expiresAt <= new Date());
   const snapshot = visibleProfileSnapshot(lecturer, profile);
   const capacity = await mentorCapacity(p.id, db);
   return { id: row.id, projectId: publicDatabaseId(p), project: applicationPreview(p), lecturer: {
-      id: publicDatabaseId(lecturer), name: lecturer.fullName, avatarUrl: lecturer.avatarUrl ?? undefined, verifiedLecturer,
+      id: publicDatabaseId(lecturer), name: lecturer.fullName, avatarUrl: resolveCanonicalAvatarUrl(lecturer, profile, { viewerId: actorId, authenticatedViewer: true }), verifiedLecturer,
       ...(snapshot.positionTitle ? { positionTitle: snapshot.positionTitle } : {}),
       ...(snapshot.institutionName ? { institutionName: snapshot.institutionName } : {}),
       ...(snapshot.expertiseAreas.length ? { expertiseAreas: snapshot.expertiseAreas } : {}),

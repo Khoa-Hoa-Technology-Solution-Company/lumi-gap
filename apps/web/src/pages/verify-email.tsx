@@ -262,6 +262,17 @@ export function VerifyEmailPage() {
         return;
       }
 
+      if (result.purpose === "ADMIN_EMAIL_CHANGE") {
+        useAuthStore.getState().clear();
+        setStatusDetail(
+          isVi
+            ? `Email chính của tài khoản đã được cập nhật thành ${result.updatedEmail ?? "địa chỉ mới"}. Các phiên cũ đã được đăng xuất để đảm bảo an toàn — vui lòng đăng nhập lại bằng email mới.`
+            : `Your primary email has been updated to ${result.updatedEmail ?? "the new address"}. Previous sessions were signed out for security — please sign in with your new email.`,
+        );
+        setScreenState("VERIFIED");
+        return;
+      }
+
       setScreenState("VERIFIED");
       for (const key of ["academic-profile", "academic-profiles", "academic-support", "mentor-workspace", "project-invitations", "project-invitation-token", "reviews"]) void queryClient.invalidateQueries({ queryKey: [key] });
       if (useAuthStore.getState().tokens?.accessToken) {

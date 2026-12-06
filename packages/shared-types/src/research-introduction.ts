@@ -80,4 +80,18 @@ export function hasMeaningfulResearchText(value: string): boolean {
   return words.length >= 2 || /\p{Script=Han}{4}/u.test(text);
 }
 
+/** Detect technical names and repeated filler without requiring academic language. */
+export function isMentorDiscoveryPlaceholder(value: string): boolean {
+  const text = value.normalize("NFKC").trim().toLowerCase();
+  if (!text || /^(?:test|testing|demo|draft|project|dự án|thử nghiệm)[\s._-]*\d*$/u.test(text)) return true;
+  if (/^(?:for test|dự án test)[\s._-]*\d*$/u.test(text)) return true;
+  const compact = text.replace(/[^\p{L}\p{N}]/gu, "");
+  if (!/\p{L}/u.test(compact) || /^(?:abc(?:def)?|asdf|qwerty|tbd|placeholder)$/u.test(compact)) return true;
+  return /^(?:test|demo|abc|asdf|qwerty){2,}$/u.test(compact) || /^(.{1,4})\1{3,}$/u.test(compact);
+}
+
+export function isMentorDiscoveryBrief(value: string): boolean {
+  return value.trim().length >= 10 && !isMentorDiscoveryPlaceholder(value) && hasMeaningfulResearchText(value);
+}
+
 export const mentorRoleLabelKeys = { UNASSIGNED: "Mentor", PRIMARY: "Mentor", SECONDARY: "Mentor" } as const;

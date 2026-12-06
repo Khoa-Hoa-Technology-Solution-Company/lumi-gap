@@ -1,51 +1,53 @@
 import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TECHNICAL_SKILLS, MENTOR_SUPPORT_AREAS, type ResearchSupportType, type ResearchClassificationInput, type ResearchClassification } from "@trend/shared-types";
-import { classificationInput } from "../utils/research-classification";
+import { classificationInput, selectedResearchCatalogOptions, type ResearchCatalogOption as Option } from "../utils/research-classification";
 import { api as apiClient } from "@/services/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 
-type Option = { id: string; name: string; context: string; contextVi?: string; source: string; labelVi?: string | null };
-export function ResearchClassificationFields({ value, onChange, mode = "full" }: { value?: ResearchClassificationInput; onChange: (value: ResearchClassificationInput) => void; mode?: "full" | "project" }) {
+export function ResearchClassificationFields({ value, onChange, mode = "full" }: { value?: ResearchClassificationInput; onChange: (value: ResearchClassificationInput) => void; mode?: "full" | "project" | "mentor-topics" }) {
   const { t } = useI18n(), selected = classificationInput(value);
+  const topicsOnly = mode === "mentor-topics";
   return <section data-no-i18n className="min-w-0 space-y-4" aria-label={t("Shared research classification")}>
-    <p className="text-xs leading-5 text-muted-foreground">{t(mode === "project" ? "Link academic subjects and standardized keywords to help find literature and mentors. Parent fields are included automatically." : "Use the same research catalogue as projects and lecturers. Expertise is self-declared; selections do not verify qualifications.")}</p>
+    {!topicsOnly && <p className="text-xs leading-5 text-muted-foreground">{t(mode === "project" ? "Link academic subjects and standardized keywords to help find literature and mentors. Parent fields are included automatically." : "Use the same research catalogue as projects and lecturers. Expertise is self-declared; selections do not verify qualifications.")}</p>}
     <CataloguePicker
-      label={mode === "project" ? "Expertise catalogue" : "Research expertise"}
+      label={topicsOnly ? "Research areas and topics" : mode === "project" ? "Expertise catalogue" : "Research expertise"}
       ids={selected.nodeIds}
       levels={["field", "subfield", "topic"]}
       defaultOpen={mode === "project"}
       onChange={nodeIds => onChange({ ...selected, nodeIds })}
       max={20}
+      compact={topicsOnly}
     />
     {mode === "full" ? (
       <CataloguePicker label="Technical skills and methods" ids={selected.skillIds} levels={["skill"]} onChange={skillIds => onChange({ ...selected, skillIds })} max={30} />
     ) : null}
-    <CataloguePicker label="Standardized keywords" ids={selected.keywordIds} levels={["keyword"]} onChange={keywordIds => onChange({ ...selected, keywordIds })} max={30} />
+    {!topicsOnly && <CataloguePicker label="Standardized keywords" ids={selected.keywordIds} levels={["keyword"]} onChange={keywordIds => onChange({ ...selected, keywordIds })} max={30} />}
   </section>;
 }
-function CataloguePicker({ label, ids, levels, onChange, max, defaultOpen = false }: { label: string; ids: string[]; levels: string[]; onChange: (ids: string[]) => void; max: number; defaultOpen?: boolean }) {
+function CataloguePicker({ label, ids, levels, onChange, max, defaultOpen = false, compact = false }: { label: string; ids: string[]; levels: string[]; onChange: (ids: string[]) => void; max: number; defaultOpen?: boolean; compact?: boolean }) {
   const { t, language } = useI18n(), id = useId();
   const [showOptions, setShowOptions] = useState(defaultOpen);
   const [level, setLevel] = useState(levels[0]!), [search, setSearch] = useState(""), [query, setQuery] = useState("");
   useEffect(() => { const timer = window.setTimeout(() => setQuery(search.trim()), 250); return () => window.clearTimeout(timer); }, [search]);
   const options = useQuery({ queryKey: ["research-catalog", level, query], queryFn: async () => (await apiClient.get<{ data: Option[] }>("/research-catalog", { params: { level, q: query } })).data.data, enabled: showOptions, staleTime: 300_000 });
-  const resolved = useQuery({ queryKey: ["research-catalog", "selected", levels[0], ids], queryFn: async () => levels[0] === "skill" ? TECHNICAL_SKILLS.map(skill => ({ id: skill.id, name: skill.label, context: skill.kind, source: "LUMIGAP" })) : (await apiClient.get<{ data: Option[] }>("/research-catalog", { params: { level: levels[0], ids: ids.join(",") } })).data.data, enabled: ids.length > 0, staleTime: 300_000 });
+  const resolved = useQuery(selectedResearchCatalogOptions(levels[0]!, ids));
   const choices = new Map([...(resolved.data ?? []), ...(options.data ?? [])].map(option => [option.id, option]));
   const name = (option?: Option) => option ? language === "vi" && option.labelVi ? option.labelVi : option.name : t("Saved catalogue selection");
   const available = (options.data ?? []).filter(option => !ids.includes(option.id));
   const searching = search.trim() !== query;
   return <div className="min-w-0 space-y-2">
-    <div className="flex items-center justify-between gap-3"><label className="text-sm font-medium" htmlFor={id}>{t(label)}</label><span className="text-xs tabular-nums text-muted-foreground">{ids.length}/{max}</span></div>
+    {compact ? <Button type="button" size="sm" variant="outline" aria-expanded={showOptions} aria-controls={id + "-picker"} onClick={() => setShowOptions(!showOptions)}>{t(label)}</Button>
+      : <div className="flex items-center justify-between gap-3"><label className="text-sm font-medium" htmlFor={id}>{t(label)}</label><span className="text-xs tabular-nums text-muted-foreground">{ids.length}/{max}</span></div>}
     {ids.length > 0 && <div className="flex flex-wrap gap-2" aria-label={t("Selected classifications")}>{ids.map(selected => <Button key={selected} type="button" variant="secondary" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal px-3 py-1.5 text-left leading-5" aria-label={`${t("Remove")} ${name(choices.get(selected))}`} onClick={() => onChange(ids.filter(item => item !== selected))}>{name(choices.get(selected))} <span aria-hidden="true">×</span></Button>)}</div>}
     {resolved.isError && <div role="alert" className="text-xs text-muted-foreground">{t("Saved selections could not be loaded. Their references are kept.")} <Button type="button" variant="link" size="sm" onClick={() => void resolved.refetch()}>{t("Retry")}</Button></div>}
-    <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+    {(!compact || showOptions) && <div id={id + "-picker"} className="flex min-w-0 flex-col gap-2 sm:flex-row">
       {levels.length > 1 && <select className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground sm:max-w-48" aria-label={t("Classification level")} value={level} onChange={event => { setLevel(event.target.value); setSearch(""); setQuery(""); setShowOptions(true); }}>{levels.map(item => <option key={item} value={item}>{t(item === "field" ? "Research field" : item === "subfield" ? "Research subfield" : "Research topic")}</option>)}</select>}
-      <Input id={id} type="search" className="min-w-0 flex-1" value={search} onFocus={() => setShowOptions(true)} maxLength={120} placeholder={t(level === "keyword" ? "Search standardized keywords…" : level === "skill" ? "Search skills and methods…" : level === "field" ? "Search fields…" : level === "subfield" ? "Search subfields…" : "Search topics…")} aria-controls={showOptions ? `${id}-options` : undefined} onChange={event => { setSearch(event.target.value); setShowOptions(true); }} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape" && showOptions) { event.preventDefault(); event.stopPropagation(); setShowOptions(false); } }} />
-      <Button type="button" size="sm" variant="outline" className="h-10 shrink-0" aria-expanded={showOptions} aria-controls={`${id}-options`} onClick={() => setShowOptions(!showOptions)}>{t(showOptions ? "Hide catalogue" : "Browse catalogue")}</Button>
-    </div>
+      <Input id={id} type="search" aria-label={compact ? t(label) : undefined} className="min-w-0 flex-1" value={search} onFocus={() => setShowOptions(true)} maxLength={120} placeholder={t(level === "keyword" ? "Search standardized keywords…" : level === "skill" ? "Search skills and methods…" : level === "field" ? "Search fields…" : level === "subfield" ? "Search subfields…" : "Search topics…")} aria-controls={showOptions ? `${id}-options` : undefined} onChange={event => { setSearch(event.target.value); setShowOptions(true); }} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape" && showOptions) { event.preventDefault(); event.stopPropagation(); setShowOptions(false); } }} />
+      {!compact && <Button type="button" size="sm" variant="outline" className="h-10 shrink-0" aria-expanded={showOptions} aria-controls={`${id}-options`} onClick={() => setShowOptions(!showOptions)}>{t(showOptions ? "Hide catalogue" : "Browse catalogue")}</Button>}
+    </div>}
     {showOptions && <div id={`${id}-options`} className="max-h-56 overflow-y-auto rounded-lg border bg-background" role="group" aria-label={t(label)} aria-live="polite" aria-busy={options.isFetching || searching}>
       {options.isPending || searching ? <p role="status" className="p-3 text-sm text-muted-foreground">{t("Loading catalogue…")}</p>
         : options.isError ? <div role="alert" className="space-y-2 p-3 text-sm"><p>{t("Catalogue unavailable. Your saved and custom terms are kept.")}</p><Button type="button" variant="outline" size="sm" onClick={() => void options.refetch()}>{t("Retry")}</Button></div>

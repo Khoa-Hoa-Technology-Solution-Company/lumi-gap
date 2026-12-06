@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import path from "node:path";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, isPreview, mode }) => {
   const envDir = path.resolve(__dirname, "../..");
   const publicConfig = loadEnv(mode, envDir, "API_PORT");
   return {
@@ -89,6 +89,10 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
+        // Watch shared runtime exports in dev instead of serving a stale dist rebuild.
+        ...(command === "serve" && !isPreview && {
+          "@trend/shared-types": path.resolve(__dirname, "../../packages/shared-types/src/index.ts"),
+        }),
       },
     },
     server: {

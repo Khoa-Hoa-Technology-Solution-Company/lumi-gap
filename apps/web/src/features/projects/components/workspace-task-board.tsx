@@ -5,6 +5,7 @@ import { DragDropProvider, KeyboardSensor, PointerSensor, useDroppable } from "@
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { AlertCircle, CalendarDays, CheckCheck, CheckCircle2, Circle, CircleDashed, GraduationCap, GripVertical, LayoutGrid, Link2, List, Plus, Search, SlidersHorizontal, X, ChevronsUp, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { workspaceApi } from "../api/workspace.api";
@@ -52,7 +53,8 @@ export function TaskDueDate({ task }: { task: WorkspaceTask }) {
 }
 function Person({ task }: { task: WorkspaceTask }) {
   const { t } = useI18n(); const name = task.assignee?.name ?? t("Unassigned");
-  return <span className="task-person" title={name}><span className="task-avatar" aria-hidden="true" data-empty={!task.assignee}>{task.assignee ? name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toLocaleUpperCase() : "–"}</span><span>{name}</span></span>;
+  const initials = task.assignee ? name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toLocaleUpperCase() : "–";
+  return <span className="task-person" title={name}><span className="task-avatar overflow-hidden" aria-hidden="true" data-empty={!task.assignee}>{task.assignee ? <AvatarImage src={task.assignee.avatarUrl} fallback={initials} /> : "–"}</span><span>{name}</span></span>;
 }
 export function TaskPriority({ priority }: { priority: WorkspaceTaskPriority }) {
   const { t } = useI18n(); return <span className="task-priority" data-priority={priority}>{(() => { const PriorityIcon = priority === "URGENT" ? ChevronsUp : priority === "HIGH" ? ArrowUp : priority === "LOW" ? ArrowDown : Minus; return <PriorityIcon className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={2.5} />; })()}{t(taskPriorities[priority])}</span>;
@@ -133,11 +135,29 @@ export function TaskBoardView({ projectId, readOnly, onSelect, mode, onMode }: {
     if (completedSince && task.obligation?.endedAt && Date.parse(task.obligation.endedAt) < Date.parse(completedSince)) return false;
     return !q || `${task.title} ${task.label}`.toLocaleLowerCase().includes(q.toLocaleLowerCase());
   });
+  const screeningDoneTasks = boardTasks.filter(task => (task.obligation?.status ?? "TODO") === "DONE");
+  const screeningActiveCount = boardTasks.length - screeningDoneTasks.length;
+  const screeningDoneFiltered = Boolean(
+    source === "MANUAL"
+    || source === "MENTOR"
+    || unassigned
+    || priority
+    || overdue
+    || q
+    || completedWindow
+    || (assignee[0] && assignee[0] !== actorId)
+  );
+  const effectiveScreeningDoneTotal = screeningDoneFiltered
+    ? screeningDoneTasks.length
+    : (screening.data?.automaticDoneTotal ?? screeningDoneTasks.length);
+  const manualBoardTotal = current ? taskStatuses.reduce((n, key) => n + current.columns[key].total, 0) : 0;
   const manualTotal = source === "SCREENING" ? 0 : tasks.data?.total ?? 0;
-  const screeningTotal = source === "MANUAL" || source === "MENTOR" ? 0 : screeningPage.data?.total ?? (screening.data?.automaticDoneTotal ?? boardTasks.length);
-  const total = (mode === "board"
-    ? (current ? taskStatuses.reduce((n, key) => n + current.columns[key].total, 0) : 0) + (status === "DONE" ? (screening.data?.automaticDoneTotal ?? boardTasks.length) : boardTasks.length)
-    : manualTotal + screeningTotal);
+  const screeningTotal = source === "MANUAL" || source === "MENTOR"
+    ? 0
+    : screeningPage.data?.total ?? (status === "DONE" ? effectiveScreeningDoneTotal : screeningActiveCount + effectiveScreeningDoneTotal);
+  const total = mode === "board"
+    ? manualBoardTotal + screeningActiveCount + effectiveScreeningDoneTotal
+    : manualTotal + screeningTotal;
 
   const handleViewAllCompleted = () => {
     setStatus("DONE");
@@ -152,7 +172,7 @@ export function TaskBoardView({ projectId, readOnly, onSelect, mode, onMode }: {
       <span className="task-result-count" role="status">{t("{{count}} tasks", { count: total })}</span>
     </div>
     <div className="task-filter-bar"><button type="button" className="task-filter-chip" aria-pressed={mine} onClick={() => { setMine(!mine); setUnassigned(false); setAssignee([]); resetPages(); }}>{t("My tasks")}</button><button type="button" className="task-filter-chip" aria-pressed={unassigned} onClick={() => { setUnassigned(!unassigned); setMine(false); setAssignee([]); resetPages(); }}>{t("Unassigned")}</button><button type="button" className="task-filter-chip" aria-pressed={overdue} onClick={() => { setOverdue(!overdue); resetPages(); }}><CalendarDays size={13} />{t("Overdue")}</button><button type="button" className="task-filter-chip" aria-pressed={source === "MENTOR"} onClick={() => { setSource(source === "MENTOR" ? "ALL" : "MENTOR"); resetPages(); }}><GraduationCap size={13} />{t("mentorGuidance.filterMentorProposed")}</button>
-      <details className="coord-filter-popover task-filters"><summary><SlidersHorizontal size={14} />{t("Filters")}{Boolean(priority || assignee.length || completedWindow) && <span className="task-active-dot" />}</summary><div className="task-filter-fields"><label>Nguồn công việc<select aria-label="Nguồn công việc" value={source} onChange={e => { setSource(e.target.value); resetPages(); }}><option value="ALL">Tất cả nguồn</option><option value="MANUAL">Task thủ công</option><option value="MENTOR">{t("mentorGuidance.filterMentorProposed")}</option><option value="SCREENING">Paper Screening</option></select></label><label>{t("Completed time")}<select value={completedWindow} onChange={e => { setCompletedWindow(e.target.value); resetPages(); }}><option value="">{t("All time")}</option><option value="7">{t("Last 7 days")}</option><option value="14">{t("Last 14 days (default)")}</option><option value="30">{t("Last 30 days")}</option></select></label><label>{t("Priority")}<select value={priority} onChange={e => { setPriority(e.target.value); resetPages(); }}><option value="">{t("All priorities")}</option>{Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><WorkspacePeoplePicker projectId={projectId} value={assignee} onChange={ids => { setAssignee(ids); setMine(false); setUnassigned(false); resetPages(); }} /></div></details>
+      <details className="coord-filter-popover task-filters"><summary data-marker="none"><SlidersHorizontal size={14} />{t("Filters")}{Boolean(priority || assignee.length || completedWindow) && <span className="task-active-dot" />}</summary><div className="task-filter-fields"><label>Nguồn công việc<select aria-label="Nguồn công việc" value={source} onChange={e => { setSource(e.target.value); resetPages(); }}><option value="ALL">Tất cả nguồn</option><option value="MANUAL">Task thủ công</option><option value="MENTOR">{t("mentorGuidance.filterMentorProposed")}</option><option value="SCREENING">Paper Screening</option></select></label><label>{t("Completed time")}<select value={completedWindow} onChange={e => { setCompletedWindow(e.target.value); resetPages(); }}><option value="">{t("All time")}</option><option value="7">{t("Last 7 days")}</option><option value="14">{t("Last 14 days (default)")}</option><option value="30">{t("Last 30 days")}</option></select></label><label>{t("Priority")}<select value={priority} onChange={e => { setPriority(e.target.value); resetPages(); }}><option value="">{t("All priorities")}</option>{Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><WorkspacePeoplePicker projectId={projectId} value={assignee} onChange={ids => { setAssignee(ids); setMine(false); setUnassigned(false); resetPages(); }} /></div></details>
       {mode === "list" && <><select aria-label={t("Task status")} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">{t("All statuses")}</option>{taskStatuses.map(value => <option key={value} value={value}>{t(taskLabels[value])}</option>)}</select><select aria-label={t("Sort tasks")} value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}>{Object.entries({ manual: "Board order", completed: "Recently completed", completed_asc: "Oldest completed", due: "Deadline", priority: "Priority", title: "Title", updated: "Recently updated" }).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></>}
       {filtered && <button type="button" className="task-reset" onClick={() => { setQ(""); setDraftQ(""); setMine(false); setUnassigned(false); setOverdue(false); setPriority(""); setAssignee([]); setStatus(""); setSource("ALL"); setCompletedWindow(""); resetPages(); }}><X size={13} />{t("Reset")}</button>}
     </div>
@@ -181,7 +201,7 @@ export function TaskBoardView({ projectId, readOnly, onSelect, mode, onMode }: {
         void doMove(task, status, beforeId);
       }}><div className="task-board" aria-label={t("Research Kanban board")} aria-busy={move.isPending}>
         {taskStatuses.map((status, i) => <TaskColumn key={status} status={status} column={current.columns[status]} readOnly={readOnly || move.isPending} onSelect={onSelect} onPage={next => setPages(old => old.map((value, index) => index === i ? next : value))} onMove={(task, status) => void doMove(task, status, null)}
-          screeningTasks={boardTasks.filter(task => (task.obligation?.status ?? "TODO") === status)} screeningDoneTotal={status === "DONE" ? screening.data?.automaticDoneTotal : undefined} projectId={projectId} onViewAllCompleted={status === "DONE" ? handleViewAllCompleted : undefined} doneDays={doneDays} onDoneDaysChange={setDoneDays} />)}
+          screeningTasks={boardTasks.filter(task => (task.obligation?.status ?? "TODO") === status)} screeningDoneTotal={status === "DONE" ? effectiveScreeningDoneTotal : undefined} projectId={projectId} onViewAllCompleted={status === "DONE" ? handleViewAllCompleted : undefined} doneDays={doneDays} onDoneDaysChange={setDoneDays} />)}
       </div></DragDropProvider><p className="task-board-help"><GripVertical size={13} />{t("Drag cards between columns or use the status menu.")}</p>
     </> : (tasks.isLoading || screeningPage.isLoading) ? <WorkspaceLoading /> : tasks.isError ? <WorkspaceError error={tasks.error} retry={() => void tasks.refetch()} /> : screeningPage.isError ? <ScreeningError error={screeningPage.error} retry={() => void screeningPage.refetch()} /> : !manualRows.length && !listScreeningRows.length ? <WorkspaceEmpty title={t(filtered ? "No matching tasks" : "Plan the next research step")}><p>{t("Create a task for a concrete action, such as reading a paper or comparing research methods.")}</p>{!readOnly && <Button onClick={() => onSelect("new")}>{t("Create the first task")}</Button>}</WorkspaceEmpty> : <>
       {status === "DONE" && <div className="task-completed-history-banner"><div className="flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400" /><span className="font-semibold text-sm">{t("Completed history")}</span><span className="text-xs text-muted-foreground font-medium">({total} {t("tasks")})</span></div><Button size="sm" variant="outline" className="text-xs h-7" onClick={() => onMode("board")}><LayoutGrid size={13} className="mr-1.5" />{t("Back to Kanban board")}</Button></div>}
@@ -190,7 +210,7 @@ export function TaskBoardView({ projectId, readOnly, onSelect, mode, onMode }: {
       <td>Bạn</td><td><span className="task-status-label" data-status={task.obligation?.status ?? "TODO"}>{task.obligation ? automaticTaskStatuses[task.obligation.status] : t(taskLabels.TODO)}</span></td>
       {status === "DONE" ? <><td>{task.obligation?.endedAt ? <span className="task-due font-medium text-emerald-700 dark:text-emerald-300"><CheckCheck size={12} className="inline mr-1 text-emerald-600 dark:text-emerald-400" />{new Intl.DateTimeFormat(language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(task.obligation.endedAt))}</span> : "–"}</td><td>–</td></> : <><td>–</td><td><ScreeningTeamTaskDeadline task={task} /></td></>}
       <td><Link className="text-sm text-primary underline underline-offset-4" to={withTaskReturn(screeningWorkLink(projectId, task, sectionForTask(task)), task, location.pathname + location.search)}>{screeningTeamAction(task)}</Link></td>
-    </tr>)}{manualRows.map(task => <tr key={task.id}><td><button className="task-list-title" type="button" onClick={() => onSelect(task.id)}>{task.title}</button>{task.mentorOrigin && <small className="inline-flex items-center gap-1 mt-0.5 text-[11px] font-medium text-primary"><GraduationCap size={12} />{t("mentorGuidance.mentorProposedBadge")} · {task.mentorOrigin.mentorName}</small>}{task.status === "BLOCKED" && <small className="task-blocked-reason">{task.blockedReason}</small>}</td><td><Person task={task} /></td><td><span className="task-status-label" data-status={task.status}>{t(taskLabels[task.status])}</span></td>
+    </tr>)}{manualRows.map(task => <tr key={task.id}><td><button className="task-list-title" type="button" onClick={() => onSelect(task.id)}>{task.title}</button>{task.mentorOrigin && <small className="inline-flex items-center gap-1 mt-0.5 text-[11px] font-medium text-primary"><GraduationCap size={12} />{t(task.mentorOrigin?.proposalStatus === "ASSIGNED" ? "mentorGuidance.directAssignment" : "mentorGuidance.mentorProposedBadge")} · {task.mentorOrigin.mentorName}</small>}{task.status === "BLOCKED" && <small className="task-blocked-reason">{task.blockedReason}</small>}</td><td><Person task={task} /></td><td><span className="task-status-label" data-status={task.status}>{t(taskLabels[task.status])}</span></td>
       {status === "DONE" ? <><td>{task.completedAt ? <span className="task-due font-medium text-emerald-700 dark:text-emerald-300" title={new Date(task.completedAt).toLocaleString(language)}><CheckCheck size={12} className="inline mr-1 text-emerald-600 dark:text-emerald-400" />{new Intl.DateTimeFormat(language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(task.completedAt))}</span> : "–"}</td><td><TaskPriority priority={task.priority} /></td></> : <><td><TaskPriority priority={task.priority} /></td><td><TaskDueDate task={task} /></td></>}
       <td>
         <WorkspaceArtifactLink
@@ -324,13 +344,15 @@ function TaskColumn({ status, column, readOnly, onSelect, onPage, onMove, screen
           )}
           {!combinedDone.length && (
             <div className="task-column-empty">
-              <Icon size={25} strokeWidth={1.2} />
+              <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
               <p>{t(totalCompleted > 0 ? "No recently completed tasks" : "Progress starts here")}</p>
-              <small>{t(totalCompleted > 0 ? "{{count}} previously completed tasks are retained in history." : "Move a task here as research progresses.", { count: totalCompleted })}</small>
+              {totalCompleted > 0 && (
+                <small>{t("{{count}} previously completed tasks are retained in history.", { count: totalCompleted })}</small>
+              )}
               {totalCompleted > 0 && onViewAllCompleted && (
-                <Button type="button" variant="outline" size="sm" className="mt-2 text-xs h-7" onClick={onViewAllCompleted}>
-                  <List size={12} className="mr-1.5" />
-                  {t("View all completed tasks")}
+                <Button type="button" variant="outline" size="sm" className="mt-1 max-w-full h-auto min-h-8 py-1.5 px-2.5 text-xs whitespace-normal text-center leading-snug" onClick={onViewAllCompleted}>
+                  <List size={13} className="mr-1.5 shrink-0" />
+                  <span>{t("View all completed tasks")}</span>
                 </Button>
               )}
             </div>
@@ -342,9 +364,8 @@ function TaskColumn({ status, column, readOnly, onSelect, onPage, onMove, screen
           {column.items.map((task, index) => <TaskCard key={task.id} task={task} index={index} readOnly={readOnly} onSelect={onSelect} onMove={onMove} />)}
           {!column.items.length && !screeningTasks.length && (
             <div className="task-column-empty">
-              <Icon size={25} strokeWidth={1.2} />
+              <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
               <p>{t(status === "TODO" ? "Start with the next small step" : status === "IN_PROGRESS" ? "Ready when the team is" : "A clear path ahead")}</p>
-              <small>{t(status === "BLOCKED" ? "Work that needs help appears here." : "Move a task here as research progresses.")}</small>
             </div>
           )}
         </>
@@ -385,17 +406,9 @@ function TaskColumn({ status, column, readOnly, onSelect, onPage, onMove, screen
 function TaskCard({ task, index, readOnly, onSelect, onMove }: { task: WorkspaceTask; index: number; readOnly: boolean; onSelect: SelectTask; onMove: (task: WorkspaceTask, status: WorkspaceTaskStatus) => void }) {
   const { t } = useI18n(); const { ref, handleRef, isDragSource, isDropTarget } = useSortable({ id: task.id, index, group: task.status, type: "task", accept: "task", collisionPriority: 2, disabled: readOnly, transition: { duration: 170 } });
   const subtaskCount = task.subtaskCount ?? 0, done = task.completedSubtaskCount ?? 0;
-  const isDone = task.status === "DONE";
   return <article ref={ref} className="task-card" data-task-id={task.id} data-status={task.status} data-dragging={isDragSource} data-over={isDropTarget && !isDragSource} data-readonly={readOnly}>
     <div className="task-card-top">
-      {isDone ? (
-        <span className="task-done-badge">
-          <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
-          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">{t("Completed")}</span>
-        </span>
-      ) : (
-        <TaskPriority priority={task.priority ?? "MEDIUM"} />
-      )}
+      <TaskPriority priority={task.priority ?? "MEDIUM"} />
       <span className="task-card-top-actions">
         {!readOnly && <select className="task-card-status" aria-label={t("Status for {{title}}", { title: task.title })} value={task.status} onChange={e => onMove(task, e.target.value as WorkspaceTaskStatus)}>{taskStatuses.map(value => <option key={value} value={value}>{t(taskLabels[value])}</option>)}</select>}
         <button ref={handleRef} type="button" disabled={readOnly} className="task-drag-handle" aria-label={t("Move task: {{title}}", { title: task.title })}><GripVertical size={14} /></button>
@@ -403,7 +416,19 @@ function TaskCard({ task, index, readOnly, onSelect, onMove }: { task: Workspace
     </div>
     <button type="button" className="task-card-title" title={task.title} onClick={() => onSelect(task.id)}>{task.title}</button>
     {task.status === "BLOCKED" && <p className="task-blocked-reason" title={task.blockedReason}><AlertCircle size={12} />{task.blockedReason}</p>}
-    {(subtaskCount > 0 || task.link || task.parentTaskId || task.mentorOrigin) && <div className="task-card-context">{task.mentorOrigin && <span className="text-primary font-medium" title={`${t("mentorGuidance.mentorProposedBadge")} · ${task.mentorOrigin.mentorName}`}><GraduationCap size={12} />{t("mentorGuidance.mentorProposedBadge")}</span>}{subtaskCount > 0 && <span title={t("Subtasks")}><CheckCheck size={12} />{done}/{subtaskCount}</span>}{task.parentTaskId && <span>{t("Subtask")}</span>}{task.link && !task.mentorOrigin && <span title={t("Linked research artifact")}><Link2 size={12} />{t("Research link")}</span>}</div>}
+    {(task.mentorOrigin || subtaskCount > 0 || (task.link && !task.mentorOrigin) || task.parentTaskId) && (
+      <div className="task-card-context">
+        {task.mentorOrigin && (
+          <span className="task-mentor-pill" title={`${t(task.mentorOrigin?.proposalStatus === "ASSIGNED" ? "mentorGuidance.directAssignment" : "mentorGuidance.mentorProposedBadge")} · ${task.mentorOrigin.mentorName}`}>
+            <GraduationCap size={12} aria-hidden="true" />
+            <span>{t(task.mentorOrigin?.proposalStatus === "ASSIGNED" ? "mentorGuidance.directAssignment" : "mentorGuidance.mentorProposedBadge")}</span>
+          </span>
+        )}
+        {subtaskCount > 0 && <span title={t("Subtasks")}><CheckCheck size={12} />{done}/{subtaskCount}</span>}
+        {task.parentTaskId && <span>{t("Subtask")}</span>}
+        {task.link && !task.mentorOrigin && <span title={t("Linked research artifact")}><Link2 size={12} />{t("Research link")}</span>}
+      </div>
+    )}
     <div className="task-card-footer"><TaskDueDate task={task} /><Person task={task} /></div>
   </article>;
 }

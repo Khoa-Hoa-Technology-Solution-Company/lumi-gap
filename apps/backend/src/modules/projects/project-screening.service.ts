@@ -10,8 +10,8 @@ import { researchPaper } from "./project-evidence.service.js";
 function expectSourceVersion(actual: Date, expected: string) { if (actual.toISOString() !== expected) throw AppError.conflict("This source changed. Reload before saving"); }
 const changedAt = (before: Date) => new Date(Math.max(Date.now(), before.getTime() + 1));
 /** Revoking membership must not revive an old vote when that person rejoins. */
-export async function revokeProjectScreeningAssignments(tx: WorkspaceDb, projectId: string, reviewerId: string, actorId: string) {
-  await revokeAdvancedScreeningAssignments(tx, projectId, reviewerId, actorId);
+export async function revokeProjectScreeningAssignments(tx: WorkspaceDb, projectId: string, reviewerId: string, actorId: string): Promise<number> {
+  const advancedCount = await revokeAdvancedScreeningAssignments(tx, projectId, reviewerId, actorId);
   const assigned = await tx.projectScreeningDecision.findMany({ where: { projectId, reviewerId, assigned: true } });
   for (const row of assigned) {
     const revoked = await tx.projectScreeningDecision.update({ where: { id: row.id }, data: { assigned: false, version: { increment: 1 } } });
@@ -23,6 +23,7 @@ export async function revokeProjectScreeningAssignments(tx: WorkspaceDb, project
     await invalidateSourceAssessments(tx, projectId, actorId, { paperId });
     await tx.projectPaper.update({ where: { id: source.id }, data: { screeningStatus: "UNDECIDED", screenedById: null, screenedAt: null, inclusionReason: null, exclusionReason: null, exclusionNote: null, updatedAt: changedAt(source.updatedAt) } });
   }
+  return advancedCount + assigned.length;
 }
 async function activeDecisions(context: WorkspaceContext, paperId: string, phase?: ScreeningPhase) {
   const rows = await context.tx.projectScreeningDecision.findMany({ where: { projectId: context.project.id, paperId, assigned: true, ...(phase ? { phase } : {}) }, orderBy: { createdAt: "asc" } });

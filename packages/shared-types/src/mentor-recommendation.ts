@@ -193,6 +193,9 @@ export interface ResearchSupportNeed {
   uncertainty?: string;
   source: ResearchSupportNeedSource;
   status: ResearchSupportNeedStatus;
+  sharedWithMentors?: boolean;
+  scopeRevision?: string;
+  analysisContextKey?: string;
   updatedAt?: ISODateString;
 }
 
@@ -454,6 +457,15 @@ export interface MentorRecommendationSummary {
   generatedAt: ISODateString;
 }
 
+/** Allowlisted research need approved for an external mentorship profile. */
+export interface SharedResearchNeed {
+  id: string;
+  scopeId: string;
+  title: string;
+  description: string;
+  supportType?: ResearchSupportType;
+}
+
 export type NeedScopeConfirmationResponse = "CAN_SUPPORT" | "NEEDS_DISCUSSION" | "OUTSIDE_SCOPE";
 
 export interface NeedScopeConfirmation {
@@ -474,8 +486,16 @@ export function mergeResearchNeedSuggestions(existing: ResearchSupportNeed[], su
       (a.relatedTerms.length > 0 && b.relatedTerms.length > 0 &&
         [...new Set(a.relatedTerms.map(normalize))].sort().join("|") === [...new Set(b.relatedTerms.map(normalize))].sort().join("|"))));
   for (const suggestion of suggestions) {
-    if (result.length >= 16) break;
-    if (!result.some(need => equivalent(need, suggestion))) result.push(suggestion);
+    const index = result.findIndex(need => equivalent(need, suggestion));
+    if (index < 0) {
+      if (result.length < 16) result.push(suggestion);
+      continue;
+    }
+    const previous = result[index]!;
+    if (previous.status === "SUGGESTED" && previous.analysisContextKey && suggestion.analysisContextKey
+      && previous.analysisContextKey !== suggestion.analysisContextKey) {
+      result[index] = { ...suggestion, id: previous.id };
+    }
   }
   return result;
 }

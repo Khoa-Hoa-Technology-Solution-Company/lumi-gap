@@ -26,6 +26,8 @@ export interface FileUploadOptions {
   contentType: string;
   originalName: string;
   size: number;
+  skipDefaultValidation?: boolean;
+  contentDisposition?: "inline" | "attachment";
 }
 
 // File validation rules
@@ -166,7 +168,9 @@ export function createR2FileStorageService(): FileStorageService {
 
   return {
     async uploadFile(buffer, options) {
-      validateFile(options.contentType, options.size);
+      if (!options.skipDefaultValidation) {
+        validateFile(options.contentType, options.size);
+      }
 
       const key = buildFileObjectKey(options.folder, options.originalName);
 
@@ -176,7 +180,7 @@ export function createR2FileStorageService(): FileStorageService {
           Key: key,
           Body: buffer,
           ContentType: options.contentType,
-          ContentDisposition: "inline", // Allow browser to open/view directly
+          ContentDisposition: options.contentDisposition ?? "inline",
           Metadata: {
             originalName: sanitizeFileName(options.originalName),
             uploadedAt: new Date().toISOString(),

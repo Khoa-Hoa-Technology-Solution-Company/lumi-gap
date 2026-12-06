@@ -1,5 +1,6 @@
 import { assertLiveRequestSession } from "../../common/middleware/auth.js";
 import { screeningEventHub } from "./screening.events.js";
+import { manuscriptEvents, type MemberRevokedEvent } from "../workspaces/manuscript-events.js";
 import { screeningCaseService } from "./screening-case.service.js";
 import { screeningObligationsService } from "./screening-obligations.js";
 import { libraryAssessmentService as library } from "./library-assessment.service.js";
@@ -86,13 +87,20 @@ export const screeningController = {
     });
 
     let closed = false;
+    const onRevoked = (payload: MemberRevokedEvent) => {
+      if (payload.userId === userId) {
+        void service.detail(projectId, userId, roundId).catch(cleanup);
+      }
+    };
     const cleanup = () => {
       if (closed) return;
       closed = true;
       clearInterval(heartbeat);
       unsubscribe();
+      manuscriptEvents.off("member-revoked", onRevoked);
       res.end();
     };
+    manuscriptEvents.on("member-revoked", onRevoked);
 
     const unsubscribe = screeningEventHub.subscribe(roundId, (event) => {
       void assertLiveRequestSession(r).then(() => service.detail(projectId, userId, roundId)).then(() => { if (!closed) writeSse(event); }).catch(cleanup);

@@ -44,6 +44,7 @@ export interface IntegrityReadiness {
   authorship: ManuscriptAttributionCheckView;
   authorOrcidEvidence?: import("./research-trust.js").AuthorOrcidEvidenceItem[];
   citations: IntegrityCitationAudit | null; aiOperations: IntegrityAiOperation[];
+  adoptedEvidence?: import("./manuscript.js").ManuscriptAdoptedEvidenceRecord[];
   legacyExternalAi: Array<{ id: string; tool: string; purpose: string; actorId: string | null; declaredAt: string }>;
   mentors: Array<{ id: string; userId: string; name: string; role: string; status: string; accessRevoked: boolean; acceptedAgreementIds: string[]; acceptedFeedbackRefs: Array<{ id: string; revisionRef: string | null }> }>;
   cases: Array<{ id: string; kind: string; status: string }>;

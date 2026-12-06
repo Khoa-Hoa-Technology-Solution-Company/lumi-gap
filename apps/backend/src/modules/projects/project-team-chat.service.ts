@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import { Prisma, type ProjectTeamMessage } from "../../generated/prisma/client.js";
 import { projectTeamChatEventHub } from "./project-team-chat.events.js";
 import { assertActiveProjectAccount, authorizeProjectTransaction, lockProjectAccounts } from "./project-transaction.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 interface ListTeamMessagesOptions { limit: number; before?: string; beforeId?: string; afterId?: string; aroundId?: string; q?: string; ids?: string }
 interface DeleteTeamMessageOptions { reason?: string; userRole?: string }
@@ -31,7 +32,8 @@ export class ProjectTeamChatService {
     ]);
     const ids = [...rows.flatMap(r => [r.senderId, r.deletedById]), ...reads.map(r => r.userId), ...replies.map(r => r.senderId)].filter((id): id is string => Boolean(id));
     const users = await db.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } });
-    const people = new Map(users.map(u => [u.id, { id: publicDatabaseId(u), fullName: u.fullName, email: u.email, avatarUrl: u.avatarUrl ?? undefined }]));
+    const avatarById = await resolveCanonicalAvatarMap(users, { authenticatedViewer: true, db });
+    const people = new Map(users.map(u => [u.id, { id: publicDatabaseId(u), fullName: u.fullName, email: u.email, avatarUrl: avatarById.get(u.id) }]));
     return rows.map(row => {
       const readBy = reads.filter(r => r.messageId === row.id).flatMap(r => people.get(r.userId) ? [people.get(r.userId)!] : []);
       const reply = replies.find(r => r.id === row.replyToId);

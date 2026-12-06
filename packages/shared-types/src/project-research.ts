@@ -108,7 +108,21 @@ export type ScreeningPhase = "TITLE_ABSTRACT" | "FULL_TEXT";
 export type EvidenceReviewState = "PENDING" | "ACCEPTED" | "REJECTED";
 export type EvidenceVerificationStatus = "DRAFT" | "NEEDS_VERIFICATION" | "VERIFIED" | "REVISIT";
 export type EvidenceSourceScope = "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
-export interface EvidenceWorkflowInput { questionIds?: string[]; draft?: boolean; sourceScope?: EvidenceSourceScope }
+export type EvidenceCaptureKind =
+  | "FINDING"
+  | "METHOD"
+  | "DATASET"
+  | "LIMITATION"
+  | "CONCEPT"
+  | "FUTURE_WORK"
+  | "CRITIQUE"
+  | "OTHER";
+export interface EvidenceWorkflowInput {
+  questionIds?: string[];
+  draft?: boolean;
+  sourceScope?: EvidenceSourceScope;
+  evidenceKind?: EvidenceCaptureKind;
+}
 export type GapAssessment = "PROPOSED" | "IN_REVIEW" | "NEEDS_MORE_EVIDENCE" | "TEAM_SUPPORTED" | "REJECTED";
 export interface EvidenceContent {
   claim: string; quotation: string; locator: string; context: string; methodology: string;
@@ -122,24 +136,54 @@ export interface ProjectEvidence extends EvidenceContent {
   reviewedById: string | null; reviewedAt: string | null; createdAt: string; updatedAt: string;
   sourceSnapshot: Record<string, unknown>; sourceTitle: string; sourceNeedsReview?: boolean;
   verificationStatus?: EvidenceVerificationStatus; sourceScope?: EvidenceSourceScope;
+  sourceScopeOrigin?: "SYSTEM" | "DECLARED";
+  evidenceKind?: EvidenceCaptureKind;
   extractedByName?: string; reviewedByName?: string | null;
   relatedQuestions?: Array<{ id: string; text: string }>;
   relatedGaps?: Array<{ id: string; title: string }>;
 }
 export interface ProjectEvidencePage extends WorkspacePage<ProjectEvidence> { legacyGapId?: string }
 export interface SaveProjectEvidence extends EvidenceContent, EvidenceWorkflowInput { paperId: string; origin: "HUMAN" | "AI_SUGGESTED"; clientKey: string; sourceChunkId?: string; corpusPaperId?: string; analysisHash?: string }
-export type EvidenceOverviewEntry = Pick<ProjectEvidence, "id" | "version" | "origin" | "reviewState" | "claim" | "methodology" | "results" | "limitations" | "themes" | "relatedQuestions" | "verificationStatus" | "sourceScope">;
+export type EvidenceOverviewEntry = Pick<ProjectEvidence, "id" | "version" | "origin" | "reviewState" | "claim" | "methodology" | "results" | "limitations" | "themes" | "relatedQuestions" | "verificationStatus" | "sourceScope" | "evidenceKind">;
 export interface ResearchSynthesisPaper {
   paperId: string; title: string; doi: string | null; publicationYear: number | null;
   authors?: string[]; journalName?: string | null; paperLink?: string | null; fullTextAvailable?: boolean;
+  fullTextStatus?: FullTextStatus;
+  projectFileCount?: number;
+  contributorCount?: number;
+  abstractText?: string | null;
+  notes?: string | null; paperUpdatedAt?: string;
   eligible: boolean; screeningStatus: string; eligibilityReason: string | null;
   entries: EvidenceOverviewEntry[]; extractionCount: number; verifiedCount: number;
   questions: Array<{ id: string; text: string }>; themes: string[];
+  clusterDetails?: {
+    tags: string[];
+    collectionName: string | null;
+    hasProjectFile: boolean;
+    evidence: Array<Pick<ProjectEvidence, "claim" | "methodology" | "population" | "results" | "limitations" | "sourceScope">>;
+  };
+}
+export interface PrivatePdfUploadResult {
+  id: string;
+  sha256: string;
+  byteSize: number;
+  duplicate?: boolean;
+  identityStatus?: "DOI_MATCHED" | "UNVERIFIED";
+  pageCount?: number;
 }
 export interface ResearchSynthesisWorkspace extends WorkspacePage<ResearchSynthesisPaper> {
   questions: Array<{ id: string; text: string }>; themes: string[];
 }
-export interface ExtractionSuggestion { corpusPaperId?: string; analysisHash?: string; paperId: string; content: EvidenceContent; provenance: "CORPUS_EXTRACTION_UNREVIEWED" | "PAPER_ANALYSIS_UNREVIEWED" }
+export interface ExtractionSuggestion {
+  corpusPaperId?: string;
+  analysisHash?: string;
+  paperId: string;
+  content: EvidenceContent;
+  provenance: "CORPUS_EXTRACTION_UNREVIEWED" | "PAPER_ANALYSIS_UNREVIEWED";
+  evidenceKind?: EvidenceCaptureKind;
+  sourceChunkId?: string;
+  sourceScope?: EvidenceSourceScope;
+}
 
 export interface SynthesisContent { commonFindings: string; contradictions: string; openQuestions: string }
 export interface SynthesisSource extends EvidenceContent {

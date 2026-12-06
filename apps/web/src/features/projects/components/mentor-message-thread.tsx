@@ -1,51 +1,212 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowDown, MessageSquare, Reply, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { MessageSquare, Reply, X } from "lucide-react";
 import { isAxiosError } from "axios";
-import type { MentorAccessWorkspace, MentorFeedback } from "@trend/shared-types";
+import type { MentorAccessPage, MentorFeedback, ProjectChatReference } from "@trend/shared-types";
+import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { mentorAccessApi } from "../api/mentor-access.api";
 import { useChatScroll } from "../hooks/use-chat-scroll";
-import { ProjectChatComposer, ProjectChatMessage } from "./project-chat-primitives";
+import { mentorChatInboxKey } from "../hooks/use-mentor-chat-inbox";
+import { ChatScrollToBottomButton, isWithinChatGroup, ProjectChatComposer, ProjectChatDateDivider, ProjectChatMessage } from "./project-chat-primitives";
+import { ChatReferenceCard, ChatReferencePicker, ChatShareMenu } from "./research-chat-tools";
 import { useUnsavedWorkspace } from "./workspace-common";
 import "../project-chat.css";
 import "../mentor-message-thread.css";
 
-type Entry = MentorAccessWorkspace["policies"][number];
-export function MentorMessageThread({ projectId, actorId, entry, readOnly, pending, error, onSend }: {
-  projectId: string; actorId: string; entry: Entry; readOnly: boolean; pending: boolean; error: ReactNode;
-  onSend: (body: string, replyToId: string | null) => Promise<boolean>;
+type ChatDraft = {
+  body: string;
+  reply: Pick<MentorFeedback, "id" | "authorName" | "body"> | null;
+  reference: ProjectChatReference | null;
+  attempt?: { body: string; replyToId: string | null; reference: ProjectChatReference | null; clientKey: string };
+};
+const emptyDraft: ChatDraft = { body: "", reply: null, reference: null };
+const draftsByCache = new WeakMap<QueryClient, Map<string, ChatDraft>>();
+function getDrafts(cache: QueryClient) {
+  const saved = draftsByCache.get(cache);
+  if (saved) return saved;
+  const drafts = new Map<string, ChatDraft>();
+  draftsByCache.set(cache, drafts);
+  return drafts;
+}
+export function discardMentorChatDraft(cache: QueryClient, actorId: string, accessId: string) {
+  draftsByCache.get(cache)?.delete(`${actorId}:${accessId}`);
+}
+
+export function MentorMessageThread({ projectId, actorId, accessId, mentorView, canChat, effective, readOnly, inInbox = false }: {
+  projectId: string; actorId: string; accessId: string; mentorView: boolean; canChat: boolean; effective: boolean; readOnly: boolean;
+  inInbox?: boolean;
 }) {
-  const [draft, setDraft] = useState("");
-  const [reply, setReply] = useState<MentorFeedback | null>(null);
+  const { language } = useI18n();
+  const currentUser = useAuthStore(s => s.user);
+  const vi = language !== "en";
+  const locale = vi ? "vi-VN" : "en";
+  const cache = useQueryClient();
+  const drafts = getDrafts(cache);
+  const draftKey = `${actorId}:${accessId}`;
+  const [{ body: draft, reply, reference }, setComposer] = useState(() => drafts.get(draftKey) ?? emptyDraft);
+  const [picker, setPicker] = useState<ProjectChatReference["kind"]>();
+  const saveComposer = (next: ChatDraft) => {
+    drafts.delete(draftKey);
+    if (next.body || next.reply || next.reference) drafts.set(draftKey, next);
+    if (drafts.size > 50) drafts.delete(drafts.keys().next().value!);
+    setComposer(next);
+  };
+  const setDraft = (body: string) => saveComposer({ body, reply, reference });
+  const setReply = (message: MentorFeedback | null) => saveComposer({
+    body: draft,
+    reply: message ? { id: message.id, authorName: message.authorName, body: message.body } : null,
+    reference,
+  });
+  const setReference = (nextRef: ProjectChatReference | null) => saveComposer({ body: draft, reply, reference: nextRef });
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const olderAnchor = useRef<{ height: number; top: number }>();
+  const historyKey = ["mentor-access", actorId, projectId, accessId, "messages"] as const;
   const query = useInfiniteQuery({
-    queryKey: ["mentor-access", actorId, projectId, entry.policy.id, entry.policy.version, "messages"],
-    queryFn: ({ pageParam }) => mentorAccessApi.feedback(projectId, entry.policy.id, pageParam),
+    queryKey: historyKey,
+    queryFn: ({ pageParam, signal }) => mentorAccessApi.feedback(projectId, accessId, pageParam, undefined, { section: "messages" }, signal),
     initialPageParam: 1,
     getNextPageParam: page => page.hasNext ? page.page + 1 : undefined,
-    retry: false, refetchInterval: 5000,
+    enabled: !mentorView || effective && canChat,
+    retry: false,
+    staleTime: 10_000,
+    gcTime: 5 * 60_000,
+    refetchInterval: 3000,
+    refetchIntervalInBackground: false,
   });
-  const denied = isAxiosError(query.error) && [401, 403, 404].includes(query.error.response?.status ?? 0);
+  const denied = mentorView && (!effective || !canChat) || isAxiosError(query.error) && [401, 403, 404].includes(query.error.response?.status ?? 0);
+  useEffect(() => {
+    if (denied) {
+      discardMentorChatDraft(cache, actorId, accessId);
+      setComposer(emptyDraft);
+      void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+    }
+  }, [actorId, accessId, cache, denied]);
   const messages = useMemo(() => {
     if (denied) return [];
     const items = query.data?.pages.flatMap(page => page.items) ?? [];
-    const readable = items.filter(item => actorId !== entry.mentorId || (item.shareId ? entry.shares.some(share => share.id === item.shareId && !share.revokedAt) : entry.policy.permissions.includes("MENTOR_CHAT")));
-    return [...new Map(readable.map(item => [item.id, item])).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  }, [query.data, denied, actorId, entry]);
-  const { containerRef, atBottom, hasNewMessages, onScroll, jumpToLatest } = useChatScroll(messages.at(-1)?.id);
+    return [...new Map(items.map(item => [item.id, item])).values()].reverse().sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [query.data, denied]);
+  const latest = messages.at(-1)?.id;
+  const { containerRef, atBottom, hasNewMessages, onScroll, jumpToLatest } = useChatScroll(latest);
+  const latestMessageRef = useRef<HTMLDivElement>(null);
+  const lastRead = useRef<string>();
+  const marking = useRef(new Set<string>());
+  useEffect(() => {
+    const target = latestMessageRef.current;
+    if (denied || !effective || !canChat || !atBottom || !latest || !target || !containerRef.current || typeof IntersectionObserver === "undefined") return;
+    let visible = false;
+    const mark = () => {
+      if (!visible || document.visibilityState !== "visible" || lastRead.current === latest || marking.current.has(latest)) return;
+      marking.current.add(latest);
+      void mentorAccessApi.markChatRead(projectId, accessId, latest).then(() => {
+        lastRead.current = latest;
+        return cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+      }).catch(() => {}).finally(() => marking.current.delete(latest));
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = Boolean(entry?.isIntersecting);
+      mark();
+    }, { root: containerRef.current });
+    observer.observe(target);
+    document.addEventListener("visibilitychange", mark);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", mark);
+    };
+  }, [accessId, projectId, latest, atBottom, denied, effective, canChat, containerRef, cache, query.dataUpdatedAt]);
   useLayoutEffect(() => {
     if (query.isFetchingNextPage || !olderAnchor.current || !containerRef.current) return;
     const anchor = olderAnchor.current;
     containerRef.current.scrollTop = anchor.top + containerRef.current.scrollHeight - anchor.height;
     olderAnchor.current = undefined;
   }, [query.isFetchingNextPage, messages, containerRef]);
-  useUnsavedWorkspace(Boolean(draft) || pending);
-  const canWrite = !readOnly && !denied && (actorId !== entry.mentorId || entry.policy.permissions.includes("MENTOR_CHAT"));
-  const starters = actorId === entry.mentorId ? [
+  const send = useMutation({
+    mutationFn: ({ body, replyToId, reference: ref, clientKey }: NonNullable<ChatDraft["attempt"]>) =>
+      mentorAccessApi.comment(projectId, accessId, { shareId: null, replyToId, kind: "MESSAGE", body, creditRoles: [], clientKey, ...(ref ? { reference: ref } : {}) }),
+    onMutate: async (variables) => {
+      await cache.cancelQueries({ queryKey: historyKey });
+      const previousHistory = cache.getQueryData<InfiniteData<MentorAccessPage<MentorFeedback>>>(historyKey);
+      const optimisticId = `optimistic:${variables.clientKey}`;
+      const optimisticItem: MentorFeedback = {
+        id: optimisticId,
+        authorId: actorId,
+        authorName: currentUser?.fullName ?? (vi ? "Bạn" : "You"),
+        authorAvatarUrl: currentUser?.avatarUrl ?? undefined,
+        mentor: mentorView,
+        shareId: null,
+        replyToId: variables.replyToId,
+        kind: "MESSAGE",
+        body: variables.body,
+        chatReference: variables.reference ?? undefined,
+        creditRoles: [],
+        status: "PENDING",
+        version: 1,
+        handledById: null,
+        handledAt: null,
+        response: "",
+        createdAt: new Date().toISOString(),
+      };
+      if (previousHistory?.pages.length) {
+        cache.setQueryData<InfiniteData<MentorAccessPage<MentorFeedback>>>(historyKey, old => {
+          if (!old?.pages.length) return old;
+          const [first, ...rest] = old.pages;
+          return {
+            ...old,
+            pages: [{ ...first!, items: [optimisticItem, ...first!.items], total: first!.total + 1 }, ...rest],
+          };
+        });
+      }
+      return { previousHistory, optimisticId };
+    },
+    onSuccess: (created, variables, context) => {
+      const createdObj = created && typeof created === "object" ? created as Partial<MentorFeedback> : undefined;
+      if (context?.optimisticId && createdObj?.id) {
+        cache.setQueryData<InfiniteData<MentorAccessPage<MentorFeedback>>>(historyKey, old => {
+          if (!old?.pages.length) return old;
+          return {
+            ...old,
+            pages: old.pages.map(page => ({
+              ...page,
+              items: page.items.map(item =>
+                item.id === context.optimisticId
+                  ? {
+                      ...item,
+                      ...createdObj,
+                      id: createdObj.id!,
+                      createdAt: createdObj.createdAt ?? item.createdAt,
+                      body: createdObj.body ?? item.body,
+                    }
+                  : item,
+              ),
+            })),
+          };
+        });
+      }
+      void cache.invalidateQueries({ queryKey: historyKey });
+      void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+      if (variables.reference?.kind === "PAPER") {
+        void cache.invalidateQueries({ queryKey: ["mentor-access", actorId, projectId] });
+        void cache.invalidateQueries({ queryKey: ["mentor-chat-references", projectId, accessId] });
+      }
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previousHistory) {
+        cache.setQueryData(historyKey, context.previousHistory);
+      }
+      if (!isAxiosError(error) || ![401, 403, 404, 409].includes(error.response?.status ?? 0)) return;
+      void cache.invalidateQueries({ queryKey: historyKey });
+      void cache.invalidateQueries({ queryKey: mentorChatInboxKey });
+    },
+  });
+  const pending = send.isPending;
+  const sending = useRef(false);
+  useUnsavedWorkspace(pending || (!inInbox && Boolean(draft || reference)));
+  const canWrite = !readOnly && !denied && canChat;
+  const starters = !vi ? [] : mentorView ? [
     { label: "Hỏi tiến độ", body: "Nhóm cập nhật giúp mình tiến độ và những vướng mắc hiện tại nhé." },
     { label: "Góp ý phương pháp", body: "Mình muốn trao đổi với nhóm về phương pháp nghiên cứu." },
     { label: "Hẹn trao đổi", body: "Nhóm đề xuất giúp mình thời gian phù hợp để cùng trao đổi nhé." },
@@ -65,35 +226,48 @@ export function MentorMessageThread({ projectId, actorId, entry, readOnly, pendi
   const cancelReply = () => { setReply(null); inputRef.current?.focus(); };
   const submit = async () => {
     const body = draft.trim();
-    if (!canWrite || pending || query.isLoading || query.isError || body.length < 1 || body.length > 5000) return;
+    if (!canWrite || sending.current || query.isLoading || query.isError || (!reference && body.length < 1) || body.length > 5000) return;
     const replyToId = reply?.id ?? null;
-    if (await onSend(body, replyToId)) {
-      setDraft(current => current.trim() === body ? "" : current);
-      setReply(current => current?.id === replyToId ? null : current);
+    const previous = drafts.get(draftKey)?.attempt;
+    const sameRef = previous?.reference?.kind === reference?.kind && previous?.reference?.id === reference?.id;
+    const attempt = previous?.body === body && previous.replyToId === replyToId && sameRef
+      ? previous : { body, replyToId, reference, clientKey: crypto.randomUUID() };
+    sending.current = true;
+    saveComposer({ body: draft, reply, reference, attempt });
+    jumpToLatest();
+    try {
+      await send.mutateAsync(attempt);
+      if (drafts.get(draftKey)?.attempt === attempt) saveComposer(emptyDraft);
+      setPicker(undefined);
       jumpToLatest();
+    } catch {
+      // The draft and its idempotency key are retained for retry.
+    } finally {
+      sending.current = false;
+      inputRef.current?.focus({ preventScroll: true });
     }
-    inputRef.current?.focus();
   };
-  return <section className="mentor-message-chat project-chat-surface" aria-label="Tin nhắn với cố vấn">
+  return <section className="mentor-message-chat project-chat-surface" aria-label={vi ? "Tin nhắn với cố vấn" : "Mentoring conversation"}>
     <div className="project-chat-body">
       <div className="project-chat-feed-region">
-        <div className="project-chat-feed" ref={containerRef} onScroll={onScroll} role="log" aria-label="Lịch sử tin nhắn" aria-live="polite" aria-relevant="additions">
+        <div className="project-chat-feed" ref={containerRef} onScroll={onScroll} role="log" aria-label={vi ? "Lịch sử tin nhắn" : "Message history"} aria-live="polite" aria-relevant="additions">
+          <div className="project-chat-stream">
           {query.hasNextPage && !denied && <Button type="button" variant="ghost" size="sm" disabled={query.isFetchingNextPage} onClick={() => {
             const element = containerRef.current;
             if (element) olderAnchor.current = { height: element.scrollHeight, top: element.scrollTop };
             void query.fetchNextPage();
-          }}>{query.isFetchingNextPage ? "Đang tải…" : "Xem tin nhắn trước"}</Button>}
-          {query.isLoading ? <div role="status" aria-label="Đang tải tin nhắn" className="space-y-4 py-5"><Skeleton className="h-12 w-3/4" /><Skeleton className="ml-auto h-12 w-2/3" /></div> :
-            !query.isError && !messages.length ? (
+          }}>{query.isFetchingNextPage ? (vi ? "Đang tải…" : "Loading…") : (vi ? "Xem tin nhắn trước" : "Load older messages")}</Button>}
+          {query.isLoading ? <div role="status" aria-label={vi ? "Đang tải tin nhắn" : "Loading messages"} className="space-y-4 py-5"><Skeleton className="h-12 w-3/4" /><Skeleton className="ml-auto h-12 w-2/3" /></div> :
+            !query.isError && !denied && !messages.length ? (
               <div className="project-chat-empty">
                 <span className="mentor-chat-empty-badge" aria-hidden="true">
                   <MessageSquare size={22} />
                 </span>
-                <h4>Bắt đầu trò chuyện</h4>
+                <h4>{vi ? "Bắt đầu trò chuyện" : "Start the conversation"}</h4>
                 <p>
-                  {actorId === entry.mentorId
-                    ? "Trao đổi trực tiếp với các thành viên nhóm nghiên cứu về tiến độ, phương pháp hoặc bản thảo."
-                    : "Nhắn tin cho cố vấn và các thành viên trong nhóm."}
+                  {mentorView
+                    ? (vi ? "Nhắn tin trực tiếp cho nhóm nghiên cứu." : "Send a message to the research team.")
+                    : (vi ? "Nhắn tin cho cố vấn và các thành viên trong nhóm." : "Send a message to the mentor and your team.")}
                 </p>
                 {canWrite && !draft && <div className="mentor-chat-starters" role="group" aria-label="Gợi ý mở đầu cuộc trò chuyện">
                   {starters.map(starter => <button key={starter.label} type="button" disabled={pending} onClick={() => {
@@ -106,30 +280,77 @@ export function MentorMessageThread({ projectId, actorId, entry, readOnly, pendi
               const date = new Date(item.createdAt);
               const previous = messages[index - 1];
               const parent = item.replyToId ? messages.find(message => message.id === item.replyToId) : null;
-              return <div key={item.id} data-message-id={item.id} data-highlight={highlightedId === item.id} tabIndex={-1}
+              const newDay = !previous || date.toDateString() !== new Date(previous.createdAt).toDateString();
+              const grouped = Boolean(
+                !newDay && previous && previous.authorId === item.authorId
+                && isWithinChatGroup(previous.createdAt, item.createdAt)
+                && !item.replyToId && !previous.replyToId && !item.chatReference && !previous.chatReference
+                && !item.response && !previous.response,
+              );
+              return <div key={item.id} ref={item.id === latest ? latestMessageRef : undefined} data-message-id={item.id} data-highlight={highlightedId === item.id} tabIndex={-1}
                 onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHighlightedId(null); }}>
-                {(!previous || date.toDateString() !== new Date(previous.createdAt).toDateString()) && <div className="project-chat-date"><time dateTime={item.createdAt}>{date.toLocaleDateString("vi-VN", { day: "numeric", month: "short", year: "numeric" })}</time></div>}
-                {parent ? <button type="button" className="mentor-message-reply-context" data-own={own}
-                  aria-label={`Xem tin nhắn gốc của ${parent.authorName}`} onClick={() => focusMessage(parent.id)}>
-                  <Reply size={13} aria-hidden="true" /><span>{parent.authorName}: {parent.body}</span>
-                </button> : item.replyToId && <div className="mentor-message-reply-context" data-own={own}><Reply size={13} aria-hidden="true" /><span>Trả lời tin nhắn trước</span></div>}
-                <ProjectChatMessage own={own} author={`${item.authorName}${own ? " (Bạn)" : item.mentor ? " · Cố vấn" : ""}`} createdAt={item.createdAt} locale="vi-VN" content={item.body}
-                  footer={<>{item.shareId && <span>{entry.shares.find(share => share.id === item.shareId)?.title ?? "Nội dung đã ngừng chia sẻ"}</span>}{canWrite && !item.shareId && <button type="button" aria-label={`Trả lời ${item.authorName}`} onClick={() => { setReply(item); inputRef.current?.focus(); }}><Reply size={14} aria-hidden="true" /><span>Trả lời</span></button>}</>} />
-                {item.response && <ProjectChatMessage own={false} author={item.handledByName ?? "Nhóm dự án"} createdAt={item.handledAt ?? item.createdAt} locale="vi-VN" content={item.response} />}
+                {newDay && <ProjectChatDateDivider dateTime={item.createdAt} label={date.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })} />}
+                <ProjectChatMessage
+                  own={own}
+                  grouped={grouped}
+                  avatarUrl={item.authorAvatarUrl}
+                  author={item.authorName}
+                  roleBadge={item.mentor ? (vi ? "Cố vấn" : "Mentor") : undefined}
+                  createdAt={item.createdAt}
+                  locale={locale}
+                  content={item.bodyOmitted ? "" : item.body}
+                  actions={canWrite ? (
+                    <button
+                      type="button"
+                      aria-label={vi ? `Trả lời ${item.authorName}` : `Reply to ${item.authorName}`}
+                      title={vi ? "Trả lời" : "Reply"}
+                      onClick={() => { setReply(item); inputRef.current?.focus(); }}
+                    >
+                      <Reply size={14} aria-hidden="true" />
+                      <span className="project-chat-action-label">{vi ? "Trả lời" : "Reply"}</span>
+                    </button>
+                  ) : undefined}
+                >
+                  {parent ? <button type="button" className="mentor-message-reply-context" data-own={own}
+                    aria-label={vi ? `Xem tin nhắn gốc của ${parent.authorName}` : `View original message from ${parent.authorName}`} onClick={() => focusMessage(parent.id)}>
+                    <Reply size={13} aria-hidden="true" /><span><strong>{parent.authorName}:</strong> {parent.body}</span>
+                  </button> : item.replyToId && <div className="mentor-message-reply-context" data-own={own}><Reply size={13} aria-hidden="true" /><span>{vi ? "Trả lời tin nhắn trước" : "Reply to an earlier message"}</span></div>}
+                  {item.chatReference && <ChatReferenceCard projectId={projectId} mentorAccessId={accessId} reference={item.chatReference} />}
+                </ProjectChatMessage>
+                {item.response && <ProjectChatMessage own={item.handledById === actorId} author={item.handledByName ?? (vi ? "Nhóm dự án" : "Project team")} createdAt={item.handledAt ?? item.createdAt} locale={locale} content={item.response} />}
               </div>;
             })}
+          </div>
         </div>
-        {!atBottom && <div className="project-chat-jump-bar"><button type="button" className="project-chat-jump" onClick={jumpToLatest}><ArrowDown size={14} aria-hidden="true" />{hasNewMessages ? "Tin nhắn mới" : "Về tin nhắn mới nhất"}</button></div>}
+        <ChatScrollToBottomButton
+          visible={!atBottom && !denied}
+          hasNewMessages={hasNewMessages}
+          label={hasNewMessages ? (vi ? "Tin nhắn mới" : "New messages") : (vi ? "Về tin nhắn mới nhất" : "Jump to latest")}
+          onClick={jumpToLatest}
+        />
       </div>
-      {query.isError && <div role="alert" className="project-chat-error"><span>{denied ? "Bạn không còn quyền xem cuộc trò chuyện này." : "Chưa tải được tin nhắn. Nội dung đang soạn vẫn được giữ."}</span><Button type="button" variant="ghost" size="sm" onClick={() => void query.refetch()}>Thử lại</Button></div>}
-      {error}
+      {(query.isError || denied) && <div role="alert" className="project-chat-error"><span>{denied ? (vi ? "Bạn không còn quyền xem cuộc trò chuyện này." : "You no longer have access to this conversation.") : (vi ? "Chưa tải được tin nhắn. Nội dung đang soạn vẫn được giữ." : "Messages couldn’t load. Your draft is still available.")}</span>{!denied && <Button type="button" variant="ghost" size="sm" onClick={() => void query.refetch()}>{vi ? "Thử lại" : "Retry"}</Button>}</div>}
+      {send.isError && !denied && <p role="alert" className="project-chat-error">{vi ? "Chưa gửi được. Hãy thử gửi lại." : "Message couldn’t be sent. Try sending it again."}</p>}
       {canWrite ? <div className="mentor-collab-composer" onKeyDown={event => {
-        if (event.key === "Escape" && reply && !pending && !event.nativeEvent.isComposing) { event.preventDefault(); cancelReply(); }
+        if (event.key === "Escape" && !pending && !event.nativeEvent.isComposing) {
+          if (picker) { event.preventDefault(); setPicker(undefined); inputRef.current?.focus(); }
+          else if (reply) { event.preventDefault(); cancelReply(); }
+        }
       }}>
-        {reply && <div className="mentor-message-reply"><div><strong>Trả lời {reply.authorName}</strong><p>{reply.body}</p></div><Button type="button" variant="ghost" size="icon" aria-label="Hủy trả lời" disabled={pending} onClick={cancelReply}><X size={16} aria-hidden="true" /></Button></div>}
-        <ProjectChatComposer value={draft} onChange={setDraft} onSend={() => void submit()} pending={pending} disabled={query.isLoading || query.isError} textareaRef={inputRef} minLength={1} maxLength={5000}
-          label="Tin nhắn với cố vấn và nhóm" placeholder={actorId === entry.mentorId ? "Nhắn tin trao đổi với nhóm nghiên cứu…" : "Nhắn tin cho cố vấn và nhóm…"} sendLabel="Gửi" />
-      </div> : <p role="status" className="mentor-message-readonly">{readOnly ? "Cuộc trò chuyện đang ở chế độ chỉ đọc." : "Nhóm chưa cấp quyền chat cho cố vấn."}</p>}
+        <ProjectChatComposer
+          hasAttachment={Boolean(reference)}
+          leading={<ChatShareMenu disabled={pending || query.isLoading || query.isError} onChoose={kind => setPicker(kind)} />}
+          preview={picker || reply || reference ? <>
+            {picker && <ChatReferencePicker key={picker} projectId={projectId} mentorAccessId={accessId} kind={picker} onSelect={ref => { setReference(ref); setPicker(undefined); inputRef.current?.focus({ preventScroll: true }); }} onClose={() => { setPicker(undefined); inputRef.current?.focus({ preventScroll: true }); }} />}
+            {reply && <div className="mentor-message-reply"><div><strong>{vi ? "Trả lời" : "Replying to"} {reply.authorName}</strong><p>{reply.body}</p></div><Button type="button" variant="ghost" size="icon" aria-label={vi ? "Hủy trả lời" : "Cancel reply"} disabled={pending} onClick={cancelReply}><X size={16} aria-hidden="true" /></Button></div>}
+            {reference && <div className="research-chat-compose-preview"><ChatReferenceCard projectId={projectId} mentorAccessId={accessId} reference={reference} /><Button type="button" variant="ghost" size="icon" aria-label={vi ? "Bỏ tài liệu đính kèm" : "Remove attached reference"} onClick={() => { setReference(null); inputRef.current?.focus({ preventScroll: true }); }}><X size={15} /></Button></div>}
+          </> : undefined}
+          value={draft} onChange={setDraft} onSend={() => void submit()} pending={pending} disabled={query.isLoading || query.isError} textareaRef={inputRef} minLength={1} maxLength={5000}
+          label={vi ? "Tin nhắn với cố vấn và nhóm" : "Message for the mentor and team"}
+          placeholder={mentorView ? (vi ? "Nhắn tin cho nhóm…" : "Message the team…") : (vi ? "Nhắn tin cho cố vấn và nhóm…" : "Message the mentor and team…")}
+          sendLabel={vi ? "Gửi" : "Send"}
+        />
+      </div> : !denied && <p role="status" className="mentor-message-readonly">{vi ? "Cuộc trò chuyện đang ở chế độ chỉ đọc." : "This conversation is read-only."}</p>}
     </div>
   </section>;
 }

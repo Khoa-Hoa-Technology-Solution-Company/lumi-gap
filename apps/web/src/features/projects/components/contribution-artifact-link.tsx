@@ -1,10 +1,19 @@
 import { Link, useLocation } from "react-router-dom";
-import type { ContributionArtifactLink, ResolvedContributionArtifactRef } from "@trend/shared-types";
+import type { ContributionArtifactLink, ResolvedContributionArtifactRef, WorkContribution } from "@trend/shared-types";
 import { useI18n } from "@/i18n";
 import { WorkspaceArtifactLink, projectSectionHref } from "./workspace-common";
 import { useWorkspaceResource } from "../hooks/use-workspace";
 import { contributionsApi } from "../api/contributions.api";
 import { mentorWorkspaceDestination } from "../utils/mentor-workspace-navigation";
+
+export function ContributionWritingEvidenceLink({ projectId, evidence }: { projectId: string; evidence?: WorkContribution["writingEvidence"] }) {
+  const { t } = useI18n();
+  if (!evidence) return null;
+  const params = new URLSearchParams({ snapshot: evidence.snapshotId });
+  if (evidence.fileId) params.set("file", evidence.fileId);
+  if (evidence.line) params.set("line", String(evidence.line));
+  return <Link className="coord-inline-link" to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(evidence.manuscriptId)}?${params}`}>{t(evidence.fileId ? "Open saved source file" : "Open writing evidence version")}</Link>;
+}
 
 function ResearchReviewReference({ projectId, link }: { projectId: string; link: ContributionArtifactLink }) {
   const { t } = useI18n();

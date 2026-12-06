@@ -253,7 +253,7 @@ export const projectLiteratureViStrings: Record<keyof typeof projectLiteratureSt
   "Private": "Riêng tư",
   "Invite only": "Chỉ người được mời",
   "Public summary": "Tóm tắt công khai",
-  "Literature": "Tài liệu nghiên cứu",
+  "Literature": "Tài liệu",
   "Members": "Thành viên",
   "Contributions": "Đóng góp",
   "Artifacts": "Sản phẩm nghiên cứu",

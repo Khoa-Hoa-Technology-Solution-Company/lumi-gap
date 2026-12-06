@@ -45,20 +45,23 @@ export async function assertReviewAdmission(tx: Prisma.TransactionClient, submis
   await assertReviewerInTransaction(tx, reviewerId);
   const submission = await tx.submission.findUniqueOrThrow({ where: { id: submissionId } });
   await tx.$queryRaw`SELECT id FROM projects WHERE id = ${submission.projectId}::uuid FOR UPDATE`;
-  const [author, declared, conflict, project, member, duplicate, profile, workload] = await Promise.all([
+  const [author, declared, conflict, project, member, pastPeriod, pastOrActiveMentor, duplicate, profile, workload] = await Promise.all([
     tx.submissionAuthor.findUnique({ where: { submissionId_userId: { submissionId, userId: reviewerId } } }),
     tx.submissionDeclaredConflict.findUnique({ where: { submissionId_userId: { submissionId, userId: reviewerId } } }),
     tx.reviewConflict.findUnique({ where: { submissionId_reviewerId: { submissionId, reviewerId } } }),
     tx.project.findUniqueOrThrow({ where: { id: submission.projectId } }),
-    tx.projectMember.findFirst({ where: { projectId: submission.projectId, userId: reviewerId, status: "ACTIVE" } }),
+    tx.projectMember.findFirst({ where: { projectId: submission.projectId, userId: reviewerId, status: { in: ["ACTIVE", "REMOVED", "LEFT"] } } }),
+    tx.projectMembershipPeriod.findFirst({ where: { projectId: submission.projectId, userId: reviewerId }, select: { id: true } }),
+    tx.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: reviewerId, status: { in: ["ACTIVE", "ENDED"] } }, select: { status: true } }),
     tx.reviewerAssignment.findFirst({ where: { submissionId, reviewerId, status: { in: ["assigned", "accepted"] }, ...(options.excludeAssignmentId ? { id: { not: options.excludeAssignmentId } } : {}) } }),
     tx.academicProfile.findUnique({ where: { userId: reviewerId } }),
     tx.reviewerAssignment.count({ where: { reviewerId, status: { in: ["assigned", "accepted"] }, ...(options.excludeAssignmentId ? { id: { not: options.excludeAssignmentId } } : {}) } }),
   ]);
   if (["ARCHIVED", "COMPLETED"].includes(project.status) || Boolean(project.deletedAt) || ["withdrawn", "accepted", "rejected"].includes(submission.status)) throw AppError.conflict("This research no longer accepts reviews");
-  if (!options.mentorGuidance && await tx.mentorRelationship.findFirst({ where: { projectId: submission.projectId, mentorUserId: reviewerId, status: "ACTIVE" } })) throw AppError.conflict("Use the assigned mentor guidance workflow for an active project mentor");
-  if (submission.createdById === reviewerId || author || declared || project.ownerId === reviewerId || member || (conflict && ["DECLARED", "SYSTEM_DETECTED", "BLOCKED"].includes(conflict.status))) {
-    throw AppError.conflict("Authors, project contributors and reviewers with a declared conflict cannot review this research");
+  if (!options.mentorGuidance && pastOrActiveMentor?.status === "ACTIVE") throw AppError.conflict("Use the assigned mentor guidance workflow for an active project mentor");
+  if (!options.mentorGuidance && pastOrActiveMentor?.status === "ENDED") throw AppError.conflict("Former project mentors have a conflict of interest and cannot serve as independent peer reviewers");
+  if (submission.createdById === reviewerId || author || declared || project.ownerId === reviewerId || member || pastPeriod || (conflict && ["DECLARED", "SYSTEM_DETECTED", "BLOCKED"].includes(conflict.status))) {
+    throw AppError.conflict("Authors, current or former project contributors and reviewers with a declared conflict cannot review this research");
   }
   if (duplicate) throw AppError.conflict("This reviewer already has an active assignment for this research");
   if (options.mentorGuidance) await acceptedMentorReviewPolicy(tx, submission.projectId, reviewerId);

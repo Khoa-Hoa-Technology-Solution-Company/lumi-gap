@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { ProjectChatEvent } from "@trend/shared-types";
 import { projectChatEventHub } from "./project-chat.events.js";
+import { manuscriptEvents, type MemberRevokedEvent } from "../workspaces/manuscript-events.js";
 import { projectChatService } from "./project-chat.service.js";
 import { assertLiveRequestSession } from "../../common/middleware/auth.js";
 import type { ListProjectChatQuery } from "./dto/project-chat.schema.js";
@@ -9,8 +10,14 @@ export class ProjectChatController {
   async sendMessage(req: Request, res: Response) {
     const projectId = req.params.id as string;
     const userId = req.user!.sub;
-    const { message, scope = "private", clientKey } = req.body as { message: string; scope?: "private" | "team"; clientKey?: string };
-    const result = await projectChatService.sendMessage(projectId, userId, message, scope, clientKey);
+    const { message, scope = "private", clientKey, paperId, selectedPassage } = req.body as {
+      message: string;
+      scope?: "private" | "team";
+      clientKey?: string;
+      paperId?: string;
+      selectedPassage?: { quote: string; locator?: string; sourceScope?: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED" };
+    };
+    const result = await projectChatService.sendMessage(projectId, userId, message, scope, clientKey, { paperId, selectedPassage });
     res.json({ success: true, data: result, meta: null });
   }
 
@@ -42,7 +49,7 @@ export class ProjectChatController {
     const projectId = req.params.id as string;
     const userId = req.user!.sub;
     const { scope = "team" } = req.query as unknown as { scope?: "private" | "team" };
-    await projectChatService.assertCanOpenEvents(projectId, userId);
+    const canonicalProjectId = await projectChatService.assertCanOpenEvents(projectId, userId);
 
     req.socket.setTimeout(0);
     res.status(200);
@@ -54,17 +61,21 @@ export class ProjectChatController {
 
     writeSse(res, {
       type: "ready",
-      projectId,
+      projectId: canonicalProjectId,
       scope,
       occurredAt: new Date().toISOString(),
     });
 
     let closed = false;
+    const onRevoked = (payload: MemberRevokedEvent) => {
+      if (payload.projectId === canonicalProjectId && payload.userId === userId) cleanup();
+    };
     const cleanup = () => {
       if (closed) return;
-      closed = true; clearInterval(heartbeat); unsubscribe(); res.end();
+      closed = true; clearInterval(heartbeat); unsubscribe(); manuscriptEvents.off("member-revoked", onRevoked); res.end();
     };
-    const unsubscribe = projectChatEventHub.subscribe(projectId, (event) => {
+    manuscriptEvents.on("member-revoked", onRevoked);
+    const unsubscribe = projectChatEventHub.subscribe(canonicalProjectId, (event) => {
       if (event.scope !== scope) return;
       void assertLiveRequestSession(req).then(() => projectChatService.assertCanOpenEvents(projectId, userId)).then(() => { if (!closed) writeSse(res, event); }).catch(cleanup);
     });

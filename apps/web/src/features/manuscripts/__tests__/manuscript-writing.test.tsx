@@ -297,9 +297,10 @@ async function click(label: string) {
 describe("writing evidence and manuscript contributions panel", () => {
   it("shows all-prose shares separately from unknown coverage and explains stale versions", async () => {
     await render(<WritingReportResult report={report()} />);
-    expect(host.textContent).toContain("40.00% of all prose");
-    expect(host.textContent).toContain("Unattributed words: 4");
-    expect(host.textContent).toContain("60.00% with recorded attribution");
+    expect([...host.querySelectorAll(".writing-report-allocation li")].map(row => row.textContent)).toEqual([
+      "Alice440%", "Bob220%", "Unattributed words440%",
+    ]);
+    expect(host.querySelector(".writing-report-metrics")?.textContent).toContain("Source identified60%");
     expect(host.textContent).toContain("This report still describes the saved version");
     expect(host.textContent).toContain("pasted or AI text may be included");
   });
@@ -308,8 +309,25 @@ describe("writing evidence and manuscript contributions panel", () => {
     const data = report();
     data.result = { ...data.result!, attributedWordUnits: 0, coverageBasisPoints: 0, unknownWordUnits: 10000, members: [] };
     await render(<WritingReportResult report={data} />);
-    expect(host.textContent).toContain("No attributable writing yet");
-    expect(host.querySelector(".writing-contributor-list")).toBeNull();
+    expect([...host.querySelectorAll(".writing-report-allocation li")].map(row => row.textContent)).toEqual(["Unattributed words10100%"]);
+    expect(host.querySelector(".writing-report-metrics")?.textContent).toContain("Source identified0%");
+  });
+
+  it("opens the saved source of a file with a verified GitHub segment", async () => {
+    const data = report(), open = vi.fn(), scope = vi.fn();
+    data.result!.files = [{
+      id: "methods", path: "methods.tex", totalWords: 5, unknownWordUnits: 0,
+      externalWordUnits: 1000, externalBasisPoints: 2000, sourceCoverageBasisPoints: 10000,
+      members: [{ userId: "a", retainedWordUnits: 4000, overallBasisPoints: 8000 }],
+    }];
+    await render(<WritingReportResult report={data} onNavigateSource={open} onScopeChange={scope} />);
+    await click("By file");
+    const file = host.querySelector<HTMLButtonElement>(".writing-report-files button")!;
+    await act(async () => file.click());
+    expect(scope).toHaveBeenCalledWith({ fileId: "methods" });
+    expect([...host.querySelectorAll(".writing-report-allocation li")].map(row => row.textContent)).toEqual(["Alice480%", "Verified GitHub source120%"]);
+    await click("Open saved source file");
+    expect(open).toHaveBeenCalledWith("methods", undefined);
   });
 
   it("does not mutate participation until the user explicitly applies the suggestion", async () => {
@@ -369,12 +387,7 @@ describe("writing evidence and manuscript contributions panel", () => {
       "project",
       "manuscript",
       "report",
-      expect.objectContaining({
-        participants: expect.arrayContaining([
-          { userId: "a", roles: [] },
-          { userId: "b", roles: [] },
-        ]),
-      }),
+      { participants: [{ userId: "writer", roles: [] }] },
     );
     expect(host.textContent).toContain("Open contributions to review and submit");
   });

@@ -1,10 +1,14 @@
+import type { NeedScopeConfirmation, ResearchSupportNeed, SharedResearchNeed } from "@trend/shared-types";
 import { visibleOrcidFeaturedWorks } from "../academic-profiles/orcid-featured-visibility.js";
+import { resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   hasMeaningfulResearchText,
   mentorPermissions,
+  mentorResearchStages,
   normalizeAcademicExpertise,
+  resolveDiscoveryProfileStage,
   type DossierFeaturedWork,
   type MentorPermission,
   type MentorPreset,
@@ -23,7 +27,6 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { readResearchClassification } from "../taxonomy/research-classification.service.js";
 import { validateMentorPermissions } from "./mentor-access.service.js";
-import { attachmentFields, invitationAttachmentDto } from "./mentorship-content.service.js";
 import { mentorPositions } from "./mentorship-positions.js";
 
 type Db = Prisma.TransactionClient;
@@ -66,6 +69,10 @@ export const prospectiveAccessInputSchema = z.object({
 }).strict();
 
 export const mentorRecruitmentProfileInputSchema = z.object({
+  discoveryTitle: trimmedText(120).optional(),
+  guidedResearchStage: z.enum(mentorResearchStages).optional(),
+  supportUndecided: z.boolean().optional(),
+  ongoingSupport: z.boolean().optional(),
   researchProblem: trimmedText(1200).optional(),
   researchObjectives: trimmedList(8, 300).optional(),
   researchQuestions: trimmedList(8, 300).optional(),
@@ -99,16 +106,24 @@ export const proposalAvailabilitySchema = z.object({
   note: trimmedText(600).optional(),
 }).strict();
 
+export const needScopeConfirmationSchema = z.object({
+  needId: z.string().trim().min(1).max(200),
+  needTitle: z.string().trim().min(1).max(160),
+  response: z.enum(["CAN_SUPPORT", "NEEDS_DISCUSSION", "OUTSIDE_SCOPE"]),
+  note: z.string().trim().max(300).optional(),
+}).strict();
+
 export const formalMentorshipProposalSchema = z.object({
   mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]).default("UNASSIGNED"),
-  supportAreas: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).min(1).max(8).refine(items => new Set(items).size === items.length),
+  supportAreas: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).max(8).refine(items => new Set(items).size === items.length),
+  needConfirmations: z.array(needScopeConfirmationSchema).max(25).optional(),
   availability: proposalAvailabilitySchema.optional(),
   message: z.string().trim().min(20).max(2000).refine(hasMeaningfulResearchText, "Describe how you can support this research team"),
   consentConfirmed: z.literal(true),
   expectedDiscoveryVersion: z.number().int().positive(),
   expectedPolicyHash: z.string().regex(/^[a-f0-9]{64}$/),
   idempotencyKey: z.string().uuid(),
-}).strict();
+}).strict().refine(input => input.supportAreas.length > 0 || Boolean(input.needConfirmations?.length), "Choose a support area or respond to a shared need");
 
 export const counterProposalSchema = z.object({
   mentorRole: z.enum(["UNASSIGNED", "PRIMARY", "SECONDARY"]).default("UNASSIGNED"),
@@ -223,8 +238,14 @@ export function parseMentorshipProfile(raw: unknown): MentorRecruitmentProfile {
     ? obj.selectedChallenges.filter((item): item is NonNullable<MentorRecruitmentProfile["selectedChallenges"]>[number] => typeof item === "string")
     : [];
   const needsUpdatedAt = asString(obj.needsUpdatedAt);
+  const stage = mentorResearchStages.find(value => value === obj.guidedResearchStage);
+  const discoveryTitle = asString(obj.discoveryTitle);
 
   return {
+    ...(discoveryTitle ? { discoveryTitle } : {}),
+    ...(stage ? { guidedResearchStage: stage } : {}),
+    ...(typeof obj.supportUndecided === "boolean" ? { supportUndecided: obj.supportUndecided } : {}),
+    ...(typeof obj.ongoingSupport === "boolean" ? { ongoingSupport: obj.ongoingSupport } : {}),
     ...(asString(obj.researchProblem) ? { researchProblem: asString(obj.researchProblem) } : {}),
     ...(asStringList(obj.researchObjectives, 8).length ? { researchObjectives: asStringList(obj.researchObjectives, 8) } : {}),
     ...(asStringList(obj.researchQuestions, 8).length ? { researchQuestions: asStringList(obj.researchQuestions, 8) } : {}),
@@ -270,6 +291,43 @@ export function normalizeProspectiveAccessForSave(
   };
 }
 
+export function projectSharedResearchNeeds(needs: ResearchSupportNeed[] = []): SharedResearchNeed[] {
+  return needs.flatMap(need => {
+    if (need.status !== "CONFIRMED" || need.sharedWithMentors !== true) return [];
+    const { id, title, description, category, supportType } = need;
+    const scopeId = `specific-${createHash("sha256").update(JSON.stringify([id, title, description, category, supportType, need.scopeRevision])).digest("hex")}`;
+    return [{ id, scopeId, title, description, ...(supportType ? { supportType } : {}) }];
+  });
+}
+
+/** Resolve accepted scope to current need IDs without giving broad areas credit for detailed needs. */
+export function coveredResearchNeedIds(
+  terms: MentorshipProposalTerms | undefined,
+  needs: ResearchSupportNeed[] = [],
+): string[] {
+  const accepted = new Set(terms?.needConfirmations?.filter(item => item.response === "CAN_SUPPORT").map(item => item.needId));
+  const frozen = new Set(terms?.sharedNeeds?.map(need => need.scopeId));
+  const exact = projectSharedResearchNeeds(needs).filter(need => accepted.has(need.scopeId) && frozen.has(need.scopeId)).map(need => need.id);
+  const responses = new Map(terms?.needConfirmations?.map(item => [item.needId, item.response]));
+  const broad = RESEARCH_SUPPORT_TYPE_VALUES.filter(type => {
+    const response = responses.get(`support-${type.toLowerCase()}`);
+    return response ? response === "CAN_SUPPORT" : terms?.supportAreas.includes(type);
+  });
+  return [...exact, ...broad.map(type => `declared-${type.toLowerCase()}`)];
+}
+
+export function canonicalSpecificConfirmations(confirmations: NeedScopeConfirmation[], sharedNeeds: SharedResearchNeed[]) {
+  const allowed = new Map(sharedNeeds.map(need => [need.scopeId, need.title]));
+  return confirmations.map(item => ({ ...item, needTitle: allowed.get(item.needId) ?? item.needTitle }));
+}
+
+export function readRequestMentoringTerms(request?: { termsSnapshot: unknown; acceptedScope: unknown }) {
+  if (!request) return undefined;
+  const response = parseTermsSnapshot(request.acceptedScope);
+  const terms = parseTermsSnapshot(request.termsSnapshot);
+  return response && terms ? { ...terms, ...response, proposalKind: terms.proposalKind, supportAreas: terms.supportAreas } : response ?? terms;
+}
+
 export function parseTermsSnapshot(raw: unknown): MentorshipProposalTerms | undefined {
   const obj = asObject(raw);
   const kind = obj.proposalKind;
@@ -299,6 +357,10 @@ export function parseTermsSnapshot(raw: unknown): MentorshipProposalTerms | unde
     proposalKind: kind,
     supportAreas,
     ...(needConfirmations.length ? { needConfirmations } : {}),
+    ...(Array.isArray(obj.sharedSupportAreas) ? { sharedSupportAreas: obj.sharedSupportAreas.filter((area): area is string => typeof area === "string") } : {}),
+    ...(Array.isArray(obj.sharedNeeds) ? { sharedNeeds: obj.sharedNeeds.filter((need): need is SharedResearchNeed =>
+      Boolean(need && typeof need === "object" && typeof need.id === "string" && typeof need.scopeId === "string"
+        && typeof need.title === "string" && typeof need.description === "string")) } : {}),
     ...(Object.keys(availability).length ? { availability } : {}),
     ...(asString(obj.prospectivePolicyHash) ? { prospectivePolicyHash: asString(obj.prospectivePolicyHash) } : {}),
     ...(typeof obj.prospectivePolicyVersion === "number" ? { prospectivePolicyVersion: obj.prospectivePolicyVersion } : {}),
@@ -318,10 +380,20 @@ export async function computeAvailableMentorRoles(
   return positions.UNASSIGNED.status === "ASSIGNED" ? [] : ["UNASSIGNED"];
 }
 
+// Public profiles share by default. A saved withdrawal takes precedence.
+export function canShareMentorshipProfile(
+  membership: { mentorshipProfileShared: boolean; mentorshipConsentUpdatedAt: Date | null } | undefined,
+  visibility: string | undefined,
+): boolean {
+  if (!membership || (visibility !== "PUBLIC" && visibility !== "MEMBERS_ONLY")) return false;
+  if (membership.mentorshipProfileShared) return true;
+  return visibility === "PUBLIC" && !membership.mentorshipConsentUpdatedAt;
+}
+
 export async function loadMemberConsentSummaries(db: Db, projects: Pick<Project, "id" | "ownerId">[]) {
   const rows = projects.length ? await db.projectMember.findMany({
     where: { projectId: { in: projects.map(p => p.id) }, status: "ACTIVE" },
-    select: { projectId: true, userId: true, role: true, mentorshipProfileShared: true, mentorshipRoleNote: true },
+    select: { projectId: true, userId: true, role: true, mentorshipProfileShared: true, mentorshipConsentUpdatedAt: true, mentorshipRoleNote: true },
   }) : [];
   const allIds = [...new Set([...projects.map(p => p.ownerId), ...rows.map(r => r.userId)])];
   const [users, profiles] = allIds.length ? await Promise.all([
@@ -340,11 +412,11 @@ export async function loadMemberConsentSummaries(db: Db, projects: Pick<Project,
       const member = byUser.get(userId);
       const profile = profileMap.get(userId);
       const visibility = (profile?.profileVisibility ?? "PUBLIC") as "PUBLIC" | "MEMBERS_ONLY" | "PRIVATE";
-      const consented = Boolean(member?.mentorshipProfileShared);
+      const consented = Boolean(member?.mentorshipProfileShared) || canShareMentorshipProfile(member, profile?.profileVisibility);
       return [{ userId: publicDatabaseId(user), fullName: user.fullName,
         role: (userId === project.ownerId ? "OWNER" : "MEMBER") as "OWNER" | "MEMBER",
         consented, profileVisibility: visibility,
-        effectiveVisibleToLecturers: consented && Boolean(profile) && visibility !== "PRIVATE",
+        effectiveVisibleToLecturers: canShareMentorshipProfile(member, profile?.profileVisibility),
         ...(member?.mentorshipRoleNote ? { roleNote: member.mentorshipRoleNote } : {}),
       }];
     });
@@ -364,7 +436,7 @@ export async function getMyMemberConsent(
   const [memberRow, profile] = await Promise.all([
     db.projectMember.findUnique({
       where: { projectId_userId: { projectId: project.id, userId } },
-      select: { status: true, mentorshipProfileShared: true, mentorshipRoleNote: true, mentorshipConsentUpdatedAt: true },
+      select: { status: true, mentorshipProfileShared: true, mentorshipConsentUpdatedAt: true, mentorshipRoleNote: true },
     }),
     db.academicProfile.findUnique({ where: { userId }, select: { profileVisibility: true } }),
   ]);
@@ -372,14 +444,16 @@ export async function getMyMemberConsent(
     throw AppError.forbidden("Chỉ thành viên đang hoạt động của dự án mới có quyền thiết lập chia sẻ hồ sơ");
   }
   const profileVisibility = (profile?.profileVisibility ?? "PUBLIC") as "PUBLIC" | "MEMBERS_ONLY" | "PRIVATE";
-  const shared = Boolean(memberRow?.mentorshipProfileShared);
+  const membership = memberRow?.status === "ACTIVE" ? memberRow : undefined;
+  const effectiveVisibleToLecturers = canShareMentorshipProfile(membership, profile?.profileVisibility);
+  const shared = Boolean(memberRow?.mentorshipProfileShared) || effectiveVisibleToLecturers;
   return {
     projectId: publicDatabaseId(project),
     userId,
     shared,
     ...(memberRow?.mentorshipRoleNote ? { roleNote: memberRow.mentorshipRoleNote } : {}),
     profileVisibility,
-    effectiveVisibleToLecturers: shared && profileVisibility !== "PRIVATE",
+    effectiveVisibleToLecturers,
     memberConsentSummary: await loadMemberConsentSummary(db, project),
     ...(memberRow?.mentorshipConsentUpdatedAt ? { updatedAt: memberRow.mentorshipConsentUpdatedAt.toISOString() } : {}),
   };
@@ -389,7 +463,7 @@ const CONFIDENTIALITY_NOTICE =
   "Thông tin trong hồ sơ này chỉ dùng để giảng viên cân nhắc hướng dẫn nghiên cứu. Không sao chép, phân phối hoặc sử dụng ý tưởng nghiên cứu cho mục đích khác.";
 
 const BEFORE_ACCEPT_NOTICE =
-  "Trước khi quan hệ hướng dẫn được kích hoạt, giảng viên chỉ xem được hồ sơ giới thiệu và tài liệu được phép chia sẻ tại đây — chưa truy cập bản thảo, thư viện tài liệu hay trao đổi nội bộ của dự án.";
+  "Trước khi quan hệ hướng dẫn được kích hoạt, giảng viên chỉ xem được hồ sơ giới thiệu đã được duyệt — chưa truy cập bản thảo, thư viện tài liệu hay trao đổi nội bộ của dự án.";
 
 function fieldPrivate(privacy: Record<string, unknown>, keys: string[]): boolean {
   return keys.some(k => privacy[k] === "PRIVATE");
@@ -414,7 +488,7 @@ export async function buildResearchTeamDossier(
   const profileData = parseMentorshipProfile(project.mentorshipProfile);
   const activeMembers = await db.projectMember.findMany({
     where: { projectId: project.id, status: "ACTIVE" },
-    select: { userId: true, role: true, mentorshipProfileShared: true, mentorshipRoleNote: true },
+    select: { userId: true, role: true, mentorshipProfileShared: true, mentorshipConsentUpdatedAt: true, mentorshipRoleNote: true },
   });
   const memberByUserId = new Map(activeMembers.map(m => [m.userId, m]));
   const distinctMemberIds = [...new Set([project.ownerId, ...activeMembers.map(m => m.userId)])];
@@ -422,17 +496,17 @@ export async function buildResearchTeamDossier(
   const activeIds = new Set(activeUsers.map(u => u.id));
   const teamMemberCount = activeIds.size;
 
-  // Strictly opt-in contextual sharing consent: only members with mentorshipProfileShared = true
-  const consentedCandidateIds = distinctMemberIds.filter(id => activeIds.has(id) && Boolean(memberByUserId.get(id)?.mentorshipProfileShared));
+  const candidateIds = activeMembers.filter(member => activeIds.has(member.userId)
+    && (member.mentorshipProfileShared || !member.mentorshipConsentUpdatedAt)).map(member => member.userId);
 
-  const [users, profiles, affiliations] = consentedCandidateIds.length
+  const [users, profiles, affiliations] = candidateIds.length
     ? await Promise.all([
         db.user.findMany({
-          where: { id: { in: consentedCandidateIds }, isActive: true, accountStatus: "ACTIVE" },
+          where: { id: { in: candidateIds }, isActive: true, accountStatus: "ACTIVE" },
           select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true, researchInterests: true },
         }),
         db.academicProfile.findMany({
-          where: { userId: { in: consentedCandidateIds } },
+          where: { userId: { in: candidateIds } },
           select: {
             id: true,
             userId: true,
@@ -449,10 +523,12 @@ export async function buildResearchTeamDossier(
             profileVisibility: true,
             privacySettings: true,
             positionStatus: true,
+            avatarStorageKey: true,
+            avatarUpdatedAt: true,
           },
         }),
         db.affiliation.findMany({
-          where: { userId: { in: consentedCandidateIds }, isCurrent: true },
+          where: { userId: { in: candidateIds }, isCurrent: true },
           orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
           select: {
             userId: true,
@@ -466,9 +542,9 @@ export async function buildResearchTeamDossier(
       ])
     : [[], [], []];
 
-  const profileIds = profiles.filter(p => p.profileVisibility !== "PRIVATE").map(p => p.id);
+  const profileIds = profiles.filter(p => canShareMentorshipProfile(memberByUserId.get(p.userId), p.profileVisibility)).map(p => p.id);
   const programIds = [...new Set(affiliations.map(a => a.programId).filter((v): v is string => Boolean(v)))];
-  const [works, programs, sharedAttachmentsRaw, availableRoles] = await Promise.all([
+  const [works, programs, availableRoles] = await Promise.all([
     profileIds.length
       ? db.academicFeaturedWork.findMany({
           where: { profileId: { in: profileIds } },
@@ -478,12 +554,6 @@ export async function buildResearchTeamDossier(
       : Promise.resolve([]),
     programIds.length
       ? db.academicProgram.findMany({ where: { id: { in: programIds } }, select: { id: true, name: true } })
-      : Promise.resolve([]),
-    profileData.sharedAttachmentIds?.length
-      ? db.mentorshipAttachment.findMany({
-          where: { id: { in: profileData.sharedAttachmentIds }, projectId: project.id, uploadedById: project.ownerId },
-          select: attachmentFields,
-        })
       : Promise.resolve([]),
     computeAvailableMentorRoles(db, project.id, profileData.recruitingRoles),
   ]);
@@ -501,11 +571,10 @@ export async function buildResearchTeamDossier(
   }
 
   const consentedMembers: TeamDossierConsentedMember[] = [];
-  for (const userId of consentedCandidateIds) {
+  for (const userId of candidateIds) {
     const u = userMap.get(userId);
     const ap = profileMap.get(userId);
-    // Never override an individual's PRIVATE profile visibility!
-    if (!u || !ap || ap.profileVisibility === "PRIVATE") continue;
+    if (!u || !ap || !canShareMentorshipProfile(memberByUserId.get(userId), ap.profileVisibility)) continue;
 
     const privacy = asObject(ap.privacySettings);
     const hideAffiliation = fieldPrivate(privacy, ["affiliation", "institution"]);
@@ -543,13 +612,14 @@ export async function buildResearchTeamDossier(
 
     const memberRow = memberByUserId.get(userId);
     const bioText = ap.biography?.trim();
+    const resolvedAvatarUrl = resolveCanonicalAvatarUrl(u, ap, { authenticatedViewer: true });
     consentedMembers.push({
       userId: publicDatabaseId(u),
       profileUrl: `/academics/${publicDatabaseId(u)}`,
       expertiseAreas: hideExpertise ? [] : normalizeAcademicExpertise({ expertiseAreas: ap.expertiseAreas, researchSpecializations: ap.researchSpecializations }).researchAreas.slice(0, 10),
       ...(ap.publicHandle ? { publicHandle: ap.publicHandle } : {}),
       fullName: u.fullName,
-      ...(u.avatarUrl ? { avatarUrl: u.avatarUrl } : {}),
+      ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
       projectRole: userId === project.ownerId ? "OWNER" : "MEMBER",
       ...(memberRow?.mentorshipRoleNote ? { researchResponsibility: memberRow.mentorshipRoleNote } : {}),
       ...(ap.academicRole ? { academicRole: ap.academicRole } : {}),
@@ -584,11 +654,6 @@ export async function buildResearchTeamDossier(
   } else {
     canDirectPropose = true;
   }
-
-  const progress = profileData.progressSummary ?? {};
-  const hasSharedProgress = Boolean(
-    progress.completed || progress.inProgress || progress.notStarted || progress.challenges || progress.feedbackNeeded || progress.upcomingMilestone,
-  );
 
   let viewerState: ResearchTeamDossier["viewerState"];
   if (options.viewerUserId && !options.isOwnerPreview) {
@@ -628,6 +693,8 @@ export async function buildResearchTeamDossier(
   }
 
   const classification = readResearchClassification(project.mentorshipClassification);
+  const researchStage = resolveDiscoveryProfileStage(project.researchStage, profileData.guidedResearchStage);
+  const sharedNeeds = projectSharedResearchNeeds(profileData.researchSupportNeeds);
   return {
     projectId: publicDatabaseId(project),
     discovery: project.mentorshipDiscovery as "CLOSED" | "SEEKING_MENTOR",
@@ -635,17 +702,16 @@ export async function buildResearchTeamDossier(
     previewToken: previewTokenValue,
     overview: {
       title: project.title,
+      ...(profileData.discoveryTitle ? { discoveryTitle: profileData.discoveryTitle } : {}),
       summary: project.mentorshipSummary ?? "",
       ...(project.mentorshipResearchAreas[0] ? { researchField: project.mentorshipResearchAreas[0] } : {}),
       researchAreas: project.mentorshipResearchAreas,
-      ...(classification ? { researchClassification: classification } : {}),
-      methodologies: project.mentorshipMethodologies,
+      ...(classification ? { researchClassification: { ...classification, skillIds: [], keywordIds: [], keywords: [] } } : {}),
+      methodologies: [],
       stage: project.status as ProjectStatus,
-      ...(profileData.researchProblem ? { researchProblem: profileData.researchProblem } : {}),
-      researchObjectives: profileData.researchObjectives ?? [],
-      researchQuestions: profileData.researchQuestions ?? [],
-      ...(profileData.expectedOutcomes ? { expectedOutcomes: profileData.expectedOutcomes } : {}),
-      ...(profileData.expectedDuration ? { expectedDuration: profileData.expectedDuration } : {}),
+      ...(researchStage ? { guidedResearchStage: researchStage } : {}),
+      researchObjectives: [],
+      researchQuestions: [],
     },
     team: {
       teamMemberCount,
@@ -654,26 +720,21 @@ export async function buildResearchTeamDossier(
     },
     progress: {
       stage: project.status as ProjectStatus,
-      ...progress,
-      hasSharedProgress,
+      hasSharedProgress: false,
     },
     needs: {
       supportTypes: project.mentorshipSupportTypes as ResearchSupportType[],
-      expertise: project.mentorshipExpertise,
-      methodologies: project.mentorshipMethodologies,
+      expertise: [],
+      methodologies: [],
       mentoringNeeds: project.mentorshipNeeds,
-      ...(profileData.researchSupportNeeds?.filter(n => n.status === "CONFIRMED").length
-        ? { researchSupportNeeds: profileData.researchSupportNeeds.filter(n => n.status === "CONFIRMED") }
-        : {}),
+      ...(profileData.supportUndecided ? { supportUndecided: true } : {}),
+      ...(profileData.ongoingSupport ? { ongoingSupport: true } : {}),
+      ...(sharedNeeds.length ? { researchSupportNeeds: sharedNeeds } : {}),
       availableRoles,
       recruitingRoles: [],
-      ...(profileData.expectedDuration ? { expectedDuration: profileData.expectedDuration } : {}),
-      ...(profileData.expectedFrequency ? { expectedFrequency: profileData.expectedFrequency } : {}),
-      ...(profileData.workingMode ? { workingMode: profileData.workingMode } : {}),
-      ...(profileData.mentoringGoals ? { mentoringGoals: profileData.mentoringGoals } : {}),
     },
     collaborationTerms: {
-      sharedAttachments: sharedAttachmentsRaw.map(file => invitationAttachmentDto(file)),
+      sharedAttachments: [],
       prospectiveAccess,
       canDirectPropose,
       ...(directProposeBlockedReason ? { directProposeBlockedReason } : {}),

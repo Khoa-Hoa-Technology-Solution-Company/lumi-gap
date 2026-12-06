@@ -167,8 +167,8 @@ export const vi: Record<keyof typeof en, string> = {
     "Clear filters": "Xóa bộ lọc",
   }),
   ...projectLiteratureViStrings,
-  ...accountManagementStrings.vi,
   ...authSecurityStrings,
+  ...accountManagementStrings.vi,
   ...academicForumStrings,
   ...({
     "Research Forum": "Diễn đàn",

@@ -69,6 +69,7 @@ vi.mock("@/features/academic-profile/hooks/use-academic-profile", () => ({
     isLoading: false,
   }),
   useUpdateAcademicProfile: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useAcademicAvatar: (src?: string) => src,
   useUploadAcademicAvatar: () => ({ mutateAsync: vi.fn(), isPending: false, isSuccess: false }),
   useRemoveAcademicAvatar: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
@@ -127,6 +128,14 @@ describe("AccountSettingsPage Redesign", () => {
     expect(container.querySelector("h1")?.textContent).toBe("settings.security.title");
     const activeLink = container.querySelector('aside a[aria-current="page"]');
     expect(activeLink?.getAttribute("href")).toBe("/settings/security");
+  });
+
+  it("focuses the existing visibility selector when arriving from mentor discovery", async () => {
+    await renderAt("/settings/security#academic-profile-visibility");
+    const visibility = container.querySelector<HTMLSelectElement>("#academic-profile-visibility");
+    expect(visibility).not.toBeNull();
+    expect(document.activeElement).toBe(visibility);
+    expect(visibility?.value).toBe("PUBLIC");
   });
 
   it("navigates via real links and keeps URL synchronized when clicking My Profile from Security", async () => {

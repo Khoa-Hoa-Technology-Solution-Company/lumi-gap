@@ -8,7 +8,7 @@
 .mentor-access-workspace summary { cursor: pointer; font-weight: 550; padding-block: .75rem; }
 .mentor-access-form,.mentor-access-form fieldset { display: grid; gap: .85rem; min-width: 0; margin-block: .8rem; }
 .mentor-access-form label:not(.mentor-access-check),.mentor-access-workspace > label { display: grid; gap: .4rem; font-size: .9rem; }
-.mentor-access-workspace select,.mentor-access-workspace textarea,.mentor-access-workspace input:not([type=checkbox]),.mentor-access-form select,.mentor-access-form textarea,.mentor-access-form input:not([type=checkbox]) { max-width: 100%; min-width: 0; background: hsl(var(--background)); border: 1px solid hsl(var(--border)); border-radius: .45rem; padding: .55rem .7rem; color: hsl(var(--foreground)); }
+.mentor-access-workspace select,.mentor-access-workspace textarea,.mentor-access-workspace input:not([type=checkbox]),.mentor-access-form select,.mentor-access-form textarea,.mentor-access-form input:not([type=checkbox]) { max-width: 100%; min-width: 0; background: hsl(var(--background)); border: 1px solid hsl(var(--border)); border-radius: 7px; padding: .5rem .7rem; color: hsl(var(--foreground)); font-size: 0.875rem; }
 .mentor-access-form textarea { width: 100%; resize: vertical; }
 .mentor-access-check { display: flex; align-items: start; gap: .6rem; font-size: .85rem; line-height: 1.6; }
 .mentor-access-check input { margin-top: .3rem; accent-color: hsl(var(--primary)); }
@@ -36,17 +36,15 @@
   margin: 0;
 }
 .mentor-feedback-list > li {
-  padding: 1.1rem 1.25rem;
-  border: 1px solid hsl(var(--border) / 0.7);
-  border-radius: 0.85rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
   background: hsl(var(--card));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-  margin-bottom: 0.85rem;
-  transition: all 0.15s ease;
+  margin-bottom: 0.75rem;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 .mentor-feedback-list > li:hover {
-  border-color: hsl(var(--border));
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  border-color: hsl(var(--border-strong, var(--border)));
 }
 .mentor-feedback-list > li > strong {
   display: block;

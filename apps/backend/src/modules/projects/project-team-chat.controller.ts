@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { ProjectTeamChatEvent } from "@trend/shared-types";
 import { projectTeamChatEventHub } from "./project-team-chat.events.js";
+import { manuscriptEvents, type MemberRevokedEvent } from "../workspaces/manuscript-events.js";
 import { projectTeamChatService } from "./project-team-chat.service.js";
 import { assertLiveRequestSession } from "../../common/middleware/auth.js";
 import { projectChatReferences } from "./project-chat-references.service.js";
@@ -74,10 +75,14 @@ export class ProjectTeamChatController {
     });
 
     let closed = false;
+    const onRevoked = (payload: MemberRevokedEvent) => {
+      if (payload.projectId === canonicalProjectId && payload.userId === userId) cleanup();
+    };
     const cleanup = () => {
       if (closed) return;
-      closed = true; clearInterval(heartbeat); unsubscribe(); res.end();
+      closed = true; clearInterval(heartbeat); unsubscribe(); manuscriptEvents.off("member-revoked", onRevoked); res.end();
     };
+    manuscriptEvents.on("member-revoked", onRevoked);
     const unsubscribe = projectTeamChatEventHub.subscribe(canonicalProjectId, (event) => {
       void assertLiveRequestSession(req).then(() => projectTeamChatService.assertCanOpenEvents(projectId, userId, userRole)).then(() => { if (!closed) writeSse(res, event); }).catch(cleanup);
     });

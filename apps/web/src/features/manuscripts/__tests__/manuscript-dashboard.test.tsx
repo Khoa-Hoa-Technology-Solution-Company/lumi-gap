@@ -206,32 +206,44 @@ describe("ManuscriptsPanel redesigned dashboard", () => {
     });
   }
 
-  it("consolidates import options while keeping GitHub management separate and omits decorative header badge", async () => {
+  it("keeps only Import manuscript and Create manuscript in the header, puts GitHub in Import menu, and shows truthful linked metadata", async () => {
     await renderPanel();
     expect(host.querySelector(".writing-section-badge")).toBeNull();
     expect(host.querySelector("h2")?.textContent).toBe("Manuscripts");
+    expect(host.querySelector('button[aria-label="GitHub"]')).toBeNull();
 
-    const githubTrigger = host.querySelector<HTMLButtonElement>('button[aria-label="GitHub"]')!;
-    expect(githubTrigger).not.toBeNull();
-    await act(async () => githubTrigger.click());
-    expect(document.querySelector('[data-testid="github-dialog"]')).not.toBeNull();
+    const headerButtons = [...host.querySelectorAll<HTMLButtonElement>(".writing-section-heading .writing-actions > button")];
+    expect(headerButtons).toHaveLength(2);
 
-    const importTrigger = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b =>
-      b.textContent?.includes("Import manuscript"),
-    )!;
+    const importTrigger = headerButtons.find(b => b.textContent?.includes("Import manuscript"))!;
     expect(importTrigger).toBeDefined();
     await act(async () => {
       importTrigger.focus();
       importTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     const items = [...document.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim());
-    expect(items).toEqual(["Import from GitHub", "PDF to LaTeX", "Import source ZIP"]);
+    expect(items).toEqual(["Import source ZIP", "PDF to LaTeX", "Import from GitHub"]);
 
-    const pdfItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el =>
-      el.textContent?.includes("PDF to LaTeX"),
+    const githubItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el =>
+      el.textContent?.includes("Import from GitHub"),
     )!;
-    await act(async () => pdfItem.click());
-    expect(document.querySelector('[data-testid="pdf-dialog"]')).not.toBeNull();
+    await act(async () => githubItem.click());
+    expect(document.querySelector('[data-testid="github-dialog"]')).not.toBeNull();
+
+    // Linked manuscript shows one small metadata line with repo + Linked (never "Synced").
+    const sharedRow = [...host.querySelectorAll(".writing-doc-row")].find(row =>
+      row.textContent?.includes("Collaborative Clinical Evidence Study"),
+    )!;
+    const githubMeta = sharedRow.querySelector(".writing-doc-github-meta");
+    expect(githubMeta?.textContent).toContain("lab/clinical-paper");
+    expect(githubMeta?.textContent).toContain("Linked");
+    expect(githubMeta?.textContent).not.toContain("Synced");
+
+    // Unlinked manuscripts show no GitHub metadata.
+    const personalRow = [...host.querySelectorAll(".writing-doc-row")].find(row =>
+      row.textContent?.includes("Appendix Notes"),
+    )!;
+    expect(personalRow.querySelector(".writing-doc-github-meta")).toBeNull();
   });
 
   it("renders recently updated continuation bar, truthful attribution semantics, feedback snapshot links, and Integrity links", async () => {

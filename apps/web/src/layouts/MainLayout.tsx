@@ -28,6 +28,7 @@ import { useBookmarks } from "@/features/bookmarks";
 import { useNotifications } from "@/features/notifications";
 import { cn } from "@/utils/cn";
 import { avatars, getLevel } from "@/utils/level";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { formatCompactNumber, formatNumber } from "@/utils";
 import { LanguageSwitcher, useI18n } from "@/i18n";
 import { isAdminSystemRole } from "@trend/shared-types";
@@ -149,7 +150,7 @@ export function MainLayout() {
   }
 
   const accountCard = isAuthed && !isAdminSystemRole(activeUser?.systemRole)
-    ? <SidebarAccountCard points={currentUserData?.user?.points ?? activeUser?.points} credits={credits} onNavigate={closeMobileMenu} />
+    ? <SidebarAccountCard points={currentUserData?.user?.points ?? activeUser?.points} credits={credits} avatarUrl={currentUserData?.user?.avatarUrl ?? activeUser?.avatarUrl} onNavigate={closeMobileMenu} />
     : null;
 
   return (
@@ -188,12 +189,12 @@ export function MainLayout() {
             >
               <Menu className="h-5 w-5" />
             </Button>
-            <Link to="/" className="flex min-w-0 shrink select-none items-center min-[900px]:hidden">
+            <Link to="/" className="flex shrink-0 select-none items-center min-[900px]:hidden">
               <img src={logoImage} alt="LumiGap" className="h-7 w-auto max-w-[7.5rem] object-contain dark:hidden" />
               <img src={logoDarkImage} alt="LumiGap" className="hidden h-7 w-auto max-w-[7.5rem] object-contain dark:block" />
             </Link>
             <div className="hidden min-w-0 flex-1 min-[900px]:block"><TopbarBreadcrumb isItemActive={isNavItemActive} /></div>
-            <div className="flex-1 min-[900px]:hidden" />
+            <div className="flex-1 md:hidden min-[900px]:hidden" />
             <TopbarSearch hidden={isHomeSurface} />
 
             <div className="forum-app-controls flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1">
@@ -266,6 +267,7 @@ function UserMenu({ credits }: { credits?: number }) {
 
   const email = data?.user?.email ?? t("Account");
   const fullName = data?.user?.fullName || email;
+  const avatarUrl = data?.user?.avatarUrl;
   const systemRole = data?.user?.systemRole;
   const points = data?.user?.points ?? 0;
   const currentLevel = getLevel(points);
@@ -283,12 +285,24 @@ function UserMenu({ credits }: { credits?: number }) {
           aria-label={t("Account")}
         >
           {!isAdminSystemRole(systemRole) ? (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-card p-0.5">
-              <img src={levelAvatar} alt={`Level ${currentLevel}`} className="h-full w-full rounded-full object-contain" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-card">
+              <AvatarImage
+                src={avatarUrl}
+                alt={fullName}
+                loading="eager"
+                className="h-full w-full rounded-full object-cover"
+                fallback={<img src={levelAvatar} alt={`Level ${currentLevel}`} className="h-full w-full rounded-full object-contain p-0.5" />}
+              />
             </div>
           ) : (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-3">
-              <User className="h-4 w-4 text-muted-foreground" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-3">
+              <AvatarImage
+                src={avatarUrl}
+                alt={fullName}
+                loading="eager"
+                className="h-full w-full rounded-full object-cover"
+                fallback={<User className="h-4 w-4 text-muted-foreground" />}
+              />
             </div>
           )}
         </Button>

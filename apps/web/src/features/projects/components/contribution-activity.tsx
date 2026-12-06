@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Activity, CalendarDays, Info } from "lucide-react";
 import type { ActivityCategory } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { useWorkspaceResource } from "../hooks/use-workspace";
 import { contributionsApi } from "../api/contributions.api";
@@ -83,7 +84,7 @@ export function ContributionActivityPanel({ projectId }: { projectId: string }) 
       <section className="contribution-history-section" aria-label={t("Recent activity")}>
         <header className="contribution-history-heading"><h3>{day ? `${t("Selected day")}: ${dateFormat.format(calendarDate(day))}` : t("Recent activity")}</h3>{day && <Button variant="outline" size="sm" onClick={() => { setDay(null); setPage(1); }}>{t("Clear day filter")}</Button>}</header>
         {!result.data?.items.length ? <div className="contribution-empty contribution-activity-empty"><Activity size={24} aria-hidden="true" /><p>{t(day ? "No recorded events for this day." : "Meaningful research actions will appear here as your team works.")}</p></div> : <ol className="contribution-timeline">{result.data.items.map(row => <li key={row.id}>
-          <span className="contribution-actor-avatar" aria-hidden="true">{row.actor.name.trim().split(/\s+/).filter((_, index, parts) => index === 0 || index === parts.length - 1).map(part => part.charAt(0)).join("").toUpperCase()}</span>
+          <span className="contribution-actor-avatar overflow-hidden" aria-hidden="true"><AvatarImage src={row.actor.avatarUrl} fallback={row.actor.name.trim().split(/\s+/).filter((_, index, parts) => index === 0 || index === parts.length - 1).map(part => part.charAt(0)).join("").toUpperCase()} /></span>
           <div className="contribution-event-main"><strong>{row.actor.name}</strong><div className="contribution-event-detail"><span className="contribution-category">{t(activityLabels[row.category])}</span>{row.artifactVersion && <small className="contribution-version">v{row.artifactVersion}</small>}<ContributionArtifactReference projectId={projectId} link={row.link} /></div></div>
           <time dateTime={row.createdAt}>{new Intl.DateTimeFormat(language, { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(row.createdAt))}</time>
         </li>)}</ol>}

@@ -69,17 +69,17 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 12px;
-  font-size: 13.5px;
-  font-weight: 600;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
   color: hsl(var(--primary-foreground));
   background: hsl(var(--primary));
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 2px 8px hsl(var(--primary) / 0.25);
+  border: 1px solid transparent;
+  box-shadow: none;
   cursor: pointer;
-  transition: all 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 140ms ease;
   white-space: nowrap;
 }
 .dark .project-literature-add-btn {
@@ -89,28 +89,28 @@
 }
 .project-literature-add-btn:hover {
   background: hsl(var(--primary) / 0.9);
-  box-shadow: 0 4px 14px hsl(var(--primary) / 0.4);
-  transform: translateY(-0.5px);
+  box-shadow: none;
+  transform: none;
 }
 .dark .project-literature-add-btn:hover {
   background: hsl(var(--primary) / 0.9);
 }
 .project-literature-add-btn:active {
-  transform: translateY(0);
+  transform: none;
 }
 
 /* --------------------------------------------------------------------------
-   2. Screening Progress Bar (Streamlined)
+   2. Screening Progress Bar (Flat Linear style)
    -------------------------------------------------------------------------- */
 .project-screening-progress-wrap {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 10px 14px;
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border) / 0.75);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  background: var(--pw-sidebar, hsl(var(--surface-2)));
+  border: 1px solid var(--pw-border, hsl(var(--border)));
+  border-radius: 8px;
+  box-shadow: none;
 }
 .project-screening-progress-header {
   display: flex;
@@ -121,7 +121,7 @@
   color: hsl(var(--muted-foreground));
 }
 .project-screening-progress-label {
-  font-weight: 550;
+  font-weight: 500;
   color: hsl(var(--foreground));
 }
 .project-screening-progress-val {
@@ -129,29 +129,29 @@
   font-size: 12px;
 }
 .project-screening-progress-val strong {
-  color: #10b981;
-  font-weight: 700;
+  color: hsl(var(--success));
+  font-weight: 600;
 }
 .project-screening-progress-wrap:not([data-complete="true"]) .project-screening-progress-val strong {
-  color: #2563eb;
+  color: hsl(var(--primary));
 }
 .project-screening-progress-bar {
   width: 100%;
-  height: 5px;
+  height: 4px;
   border-radius: 9999px;
-  background: hsl(var(--muted));
+  background: hsl(var(--border));
   overflow: hidden;
 }
 .project-screening-progress-fill {
   height: 100%;
   border-radius: 9999px;
-  background: linear-gradient(90deg, #10b981, #059669);
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
-  transition: width 350ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: hsl(var(--success));
+  box-shadow: none;
+  transition: width 300ms ease;
 }
 .project-screening-progress-fill:not([data-complete="true"]) {
-  background: linear-gradient(90deg, #2563eb, #3b82f6);
-  box-shadow: 0 0 10px rgba(37, 99, 235, 0.3);
+  background: hsl(var(--primary));
+  box-shadow: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -270,21 +270,21 @@
   pointer-events: none;
 }
 .project-literature-search > input {
-  height: 36px;
-  padding-left: 34px;
-  padding-right: 32px;
-  border-radius: 12px;
-  border: 1px solid hsl(var(--border) / 0.85);
-  background: hsl(var(--background));
+  height: 34px;
+  padding-left: 32px;
+  padding-right: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--pw-border, hsl(var(--border)));
+  background: var(--pw-content, hsl(var(--card)));
   color: hsl(var(--foreground));
   font-size: 13.5px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  box-shadow: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
   width: 100%;
 }
 .project-literature-search > input:focus-visible {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 0.14);
   outline: none;
 }
 .project-literature-search > button {

@@ -20,6 +20,10 @@ export const projectSettingsEn = {
   "Others can see the information selected for the project introduction.": "Others can see the information selected for the project introduction.",
   "Only people with permission can view internal project content.": "Only people with permission can view internal project content.",
   "Public description": "Public description",
+  "Use short description": "Use short description",
+  "Using short description": "Using short description",
+  "Auto-filled from General short description. Keep as-is or customize for public visitors.": "Auto-filled from General short description. Keep as-is or customize for public visitors.",
+  "Included on the public project page.": "Included on the public project page.",
   "This text appears on the project introduction page.": "This text appears on the project introduction page.",
   "Public preview": "Public preview",
   "No public description yet.": "No public description yet.",
@@ -207,6 +211,7 @@ export const projectSettingsEn = {
   "Resolution summary": "Resolution summary",
   "Confirm resolution": "Confirm resolution",
   "Public visitors can only see the project title, public description, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.": "Public visitors can only see the project title, public description, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.",
+  "Public visitors can only see the project title, public description, README.md, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.": "Public visitors can only see the project title, public description, README.md, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.",
   "Membership": "Membership"
 } as const;
 
@@ -233,6 +238,10 @@ export const projectSettingsVi = {
   "Others can see the information selected for the project introduction.": "Cho phép người khác xem thông tin giới thiệu đã được chọn để công khai.",
   "Only people with permission can view internal project content.": "Chỉ những người được cấp quyền mới có thể xem nội dung nội bộ của dự án.",
   "Public description": "Mô tả công khai",
+  "Use short description": "Dùng mô tả ngắn",
+  "Using short description": "Đang dùng Mô tả ngắn",
+  "Auto-filled from General short description. Keep as-is or customize for public visitors.": "Tự động lấy từ Mô tả ngắn trong Thông tin chung. Bạn có thể giữ nguyên hoặc chỉnh riêng cho trang công khai.",
+  "Included on the public project page.": "Hiển thị trên trang dự án công khai.",
   "This text appears on the project introduction page.": "Nội dung này sẽ hiển thị cho những người xem trang giới thiệu dự án.",
   "Public preview": "Xem trước nội dung công khai",
   "No public description yet.": "Chưa có mô tả để chia sẻ.",
@@ -420,5 +429,6 @@ export const projectSettingsVi = {
   "Resolution summary": "Tóm tắt giải quyết",
   "Confirm resolution": "Xác nhận giải quyết",
   "Public visitors can only see the project title, public description, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.": "Người xem công khai chỉ thấy tên dự án, mô tả công khai, lĩnh vực nghiên cứu và trạng thái. Trò chuyện nhóm, bản thảo, thư viện riêng, ma trận bằng chứng, sàng lọc, tệp và phản biện riêng tư luôn được bảo mật.",
+  "Public visitors can only see the project title, public description, README.md, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.": "Người xem công khai chỉ thấy tên dự án, mô tả công khai, tệp README.md, lĩnh vực nghiên cứu và trạng thái. Trò chuyện nhóm, bản thảo, thư viện riêng, ma trận bằng chứng, sàng lọc, tệp và phản biện riêng tư luôn được bảo mật.",
   "Membership": "Thành viên trong dự án"
 } as const;

@@ -14,6 +14,16 @@ String? notificationDestination(AppNotification n, {required bool isAdmin}) {
   final target = _present(n.targetId);
   final paper = _present(n.paperId);
 
+  if (type == 'PROJECT_MEMBER_REMOVED' ||
+      type == 'MENTOR_ACCESS_REVOKED' ||
+      type == 'MENTOR_SHARE_REVOKED' ||
+      type.startsWith('INTEGRITY_CASE_') ||
+      kind == 'project_contribution_history') {
+    return '/academics/contributions';
+  }
+  if (type == 'PROJECT_MEMBER_LEFT' && target != null) {
+    return '/projects/${e(target)}?tab=tasks&assignee=unassigned';
+  }
   if (type.startsWith('ORCID_RECOVERY_')) {
     if (type == 'ORCID_RECOVERY_REVIEW_REQUIRED' && isAdmin) {
       return '/admin/orcid-recovery';

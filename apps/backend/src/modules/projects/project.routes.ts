@@ -1,11 +1,12 @@
 import { clarificationPageSchema } from "./mentorship-two-way.js";
-import { mentorResourceInboxSchema } from "./dto/mentor-access.schema.js";
+import { mentorChatInboxSchema, mentorResourceInboxSchema } from "./dto/mentor-access.schema.js";
 import { mentorAccessController } from "./mentor-access.controller.js";
 import { researchClassificationSchema } from "../taxonomy/research-classification.schema.js";
 import { mentorshipApplicationsRouter } from "./mentorship-applications.routes.js";
 import { mentorshipApplicationsService } from "./mentorship-applications.service.js";
 import { applicationPageSchema } from "./dto/mentorship-application.schema.js";
 import { Router } from "express";
+import { isMentorDiscoveryBrief } from "@trend/shared-types";
 import { projectContributionsRouter } from "./project-contributions.routes.js";
 import {
   activityQuerySchema,
@@ -76,6 +77,29 @@ import {
   escalateIntegrityCaseSchema,
   resolveIntegrityCaseSchema,
 } from "./research-integrity.service.js";
+import {
+  researchIntegrityAdminService,
+  submitAppealSchema,
+} from "./research-integrity-admin.service.js";
+import {
+  researchPublicationOutcomeService,
+  recordPublicationOutcomeSchema,
+  createPublicationAttemptSchema,
+  updatePublicationAttemptSchema,
+  lookupDoiSchema,
+} from "./research-publication-outcome.service.js";
+import {
+  researchOutputService,
+  createResearchOutputSchema,
+  addResearchOutputVersionSchema,
+  updateResearchOutputSchema,
+} from "./research-output.service.js";
+import {
+  researchCloseoutService,
+  completeProjectSchema,
+  reopenProjectSchema,
+  mentorshipCloseoutSchema,
+} from "./research-closeout.service.js";
 import { contributionProtectionService } from "./contribution-protection.service.js";
 
 export const projectRouter: Router = Router();
@@ -148,6 +172,7 @@ projectRouter.get("/my-contributions/export", requireAuth, requireResearchWorkfl
 });
 projectRouter.get("/academic-support/resources", requireAuth, requireResearchWorkflow, validate(mentorResourceInboxSchema, "query"), mentorAccessController.inbox);
 projectRouter.get("/academic-support/workspace", requireAuth, requireResearchWorkflow, validate(mentorWorkspaceQuerySchema, "query"), getMentorWorkspace);
+projectRouter.get("/academic-support/messages", requireAuth, requireResearchWorkflow, validate(mentorChatInboxSchema, "query"), mentorAccessController.chatInbox);
 projectRouter.get("/academic-support/mine", requireAuth, requireResearchWorkflow, validate(academicSearchSchema, "query"), async (req, res) => {
   res.json({ success: true, data: await projectMentorshipService.mine(req.user!.sub, academicSearchSchema.parse(req.query)) });
 });
@@ -176,8 +201,11 @@ projectRouter.delete("/:id/permanent", projectWriteLimiter, validate(paramIdSche
 projectRouter.post("/:id/archive", validate(paramIdSchema, "params"), projectController.archiveProject);
 projectRouter.post("/:id/restore", validate(paramIdSchema, "params"), projectController.restoreProject);
 projectRouter.get("/:id/team", validate(paramIdSchema, "params"), validate(teamQuerySchema, "query"), projectController.team);
-projectRouter.post("/:id/leave", validate(paramIdSchema, "params"), projectController.leaveProject);
-projectRouter.post("/:id/transfer-ownership", validate(paramIdSchema, "params"), validate(transferOwnershipSchema, "body"), projectController.transferOwnership);
+projectRouter.get("/:id/members/history", validate(paramIdSchema, "params"), projectController.memberHistory);
+projectRouter.get("/:id/members/:memberId/impact", validate(paramMemberIdSchema, "params"), projectController.memberOffboardingImpact);
+projectRouter.get("/:id/leave/impact", validate(paramIdSchema, "params"), projectController.leaveImpact);
+projectRouter.post("/:id/leave", projectWriteLimiter, validate(paramIdSchema, "params"), validate(removeMemberBodySchema, "body"), projectController.leaveProject);
+projectRouter.post("/:id/transfer-ownership", projectWriteLimiter, validate(paramIdSchema, "params"), validate(transferOwnershipSchema, "body"), projectController.transferOwnership);
 projectRouter.get("/:id/activity", validate(paramIdSchema, "params"), validate(activityQuerySchema, "query"), projectController.listActivity);
 projectRouter.get("/:id/security", validate(paramIdSchema, "params"), validate(securityOverviewQuerySchema, "query"), projectController.getSecurityOverview);
 projectRouter.get("/:id/security/audit-events", validate(paramIdSchema, "params"), validate(auditEventsQuerySchema, "query"), projectController.listAuditEvents);
@@ -203,6 +231,117 @@ projectRouter.post("/:id/integrity-cases/:caseId/escalate", projectWriteLimiter,
 });
 projectRouter.post("/:id/integrity-cases/:caseId/resolve", projectWriteLimiter, validate(caseParams, "params"), validate(resolveIntegrityCaseSchema), async (req, res) => {
   res.json({ success: true, data: await researchIntegrityService.resolveCase(String(req.params.id), req.user!.sub, String(req.params.caseId), req.body, req.user?.role) });
+});
+projectRouter.post("/:id/integrity-cases/:caseId/appeal", projectWriteLimiter, validate(caseParams, "params"), validate(submitAppealSchema), async (req, res) => {
+  res.json({ success: true, data: await researchIntegrityAdminService.submitAppeal(String(req.params.id), req.user!.sub, String(req.params.caseId), req.body, req.user?.role) });
+});
+projectRouter.get("/:id/publication-outcomes", validate(paramIdSchema, "params"), async (req, res) => {
+  res.json({ success: true, data: await researchPublicationOutcomeService.list(String(req.params.id), req.user!.sub, req.user?.role) });
+});
+projectRouter.post("/:id/publication-outcomes", projectWriteLimiter, validate(paramIdSchema, "params"), validate(recordPublicationOutcomeSchema), async (req, res) => {
+  res.status(201).json({ success: true, data: await researchPublicationOutcomeService.record(String(req.params.id), req.user!.sub, req.body) });
+});
+
+// End-to-End Research Outputs, Publication Attempts, DOI Lookup & Closeout
+const outputParams = paramIdSchema.extend({ outputId: z.string().uuid() });
+const attemptParams = paramIdSchema.extend({ attemptId: z.string().uuid() });
+const relParams = paramIdSchema.extend({ relationshipId: z.string().uuid() });
+
+projectRouter.get("/:id/research-outputs", validate(paramIdSchema, "params"), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchOutputService.list(
+      String(req.params.id),
+      req.user!.sub,
+      {
+        kind: typeof req.query.kind === "string" ? req.query.kind : undefined,
+        search: typeof req.query.search === "string" ? req.query.search : undefined,
+        includeArchived: req.query.includeArchived === "true",
+      },
+      req.user?.role,
+    ),
+  });
+});
+projectRouter.post("/:id/research-outputs", projectWriteLimiter, validate(paramIdSchema, "params"), validate(createResearchOutputSchema), async (req, res) => {
+  res.status(201).json({
+    success: true,
+    data: await researchOutputService.create(String(req.params.id), req.user!.sub, req.body),
+  });
+});
+projectRouter.post("/:id/research-outputs/:outputId/versions", projectWriteLimiter, validate(outputParams, "params"), validate(addResearchOutputVersionSchema), async (req, res) => {
+  res.status(201).json({
+    success: true,
+    data: await researchOutputService.addVersion(String(req.params.id), req.user!.sub, String(req.params.outputId), req.body),
+  });
+});
+projectRouter.patch("/:id/research-outputs/:outputId", projectWriteLimiter, validate(outputParams, "params"), validate(updateResearchOutputSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchOutputService.updateMetadata(String(req.params.id), req.user!.sub, String(req.params.outputId), req.body),
+  });
+});
+projectRouter.get("/:id/research-outputs/:outputId/download", validate(outputParams, "params"), async (req, res) => {
+  const versionNumber = req.query.version ? Number(req.query.version) : undefined;
+  res.json({
+    success: true,
+    data: await researchOutputService.getAuthorizedDownloadUrl(
+      String(req.params.id),
+      req.user!.sub,
+      String(req.params.outputId),
+      Number.isFinite(versionNumber) ? versionNumber : undefined,
+      req.user?.role,
+    ),
+  });
+});
+
+projectRouter.get("/:id/publication-attempts", validate(paramIdSchema, "params"), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchPublicationOutcomeService.listAttempts(String(req.params.id), req.user!.sub, req.user?.role),
+  });
+});
+projectRouter.post("/:id/publication-attempts", projectWriteLimiter, validate(paramIdSchema, "params"), validate(createPublicationAttemptSchema), async (req, res) => {
+  res.status(201).json({
+    success: true,
+    data: await researchPublicationOutcomeService.createAttempt(String(req.params.id), req.user!.sub, req.body),
+  });
+});
+projectRouter.patch("/:id/publication-attempts/:attemptId", projectWriteLimiter, validate(attemptParams, "params"), validate(updatePublicationAttemptSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchPublicationOutcomeService.updateAttempt(String(req.params.id), req.user!.sub, String(req.params.attemptId), req.body),
+  });
+});
+projectRouter.post("/:id/publication-outcomes/lookup-doi", projectWriteLimiter, validate(paramIdSchema, "params"), validate(lookupDoiSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchPublicationOutcomeService.lookupDoiMetadata(req.body.doi),
+  });
+});
+
+projectRouter.get("/:id/completion-readiness", validate(paramIdSchema, "params"), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchCloseoutService.getCompletionReadiness(String(req.params.id), req.user!.sub, req.user?.role),
+  });
+});
+projectRouter.post("/:id/complete", projectWriteLimiter, validate(paramIdSchema, "params"), validate(completeProjectSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchCloseoutService.completeProject(String(req.params.id), req.user!.sub, req.body),
+  });
+});
+projectRouter.post("/:id/reopen", projectWriteLimiter, validate(paramIdSchema, "params"), validate(reopenProjectSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchCloseoutService.reopenProject(String(req.params.id), req.user!.sub, req.body),
+  });
+});
+projectRouter.post("/:id/mentorships/:relationshipId/closeout", projectWriteLimiter, validate(relParams, "params"), validate(mentorshipCloseoutSchema), async (req, res) => {
+  res.json({
+    success: true,
+    data: await researchCloseoutService.closeoutMentorship(String(req.params.id), String(req.params.relationshipId), req.user!.sub, req.body),
+  });
 });
 
 projectRouter.get("/:id/mentor-plan", validate(paramIdSchema, "params"), async (req, res) => {
@@ -247,7 +386,7 @@ projectRouter.get("/:id/available-mentors", validate(paramIdSchema, "params"), v
 const topicSuggestionLimiter = createRateLimiter("mentor-topic-suggestions:start", { windowMs: 60_000, limit: 5, keyGenerator: req => req.user!.sub, standardHeaders: true, legacyHeaders: false });
 projectRouter.post("/:id/mentorship-topic-suggestions", topicSuggestionLimiter, validate(paramIdSchema, "params"), validate(z.object({ authorized: z.literal(true), expectedVersion: z.number().int().positive() }).strict()), projectMentorshipController.suggestTopics);
 projectRouter.get("/:id/mentorship-topic-suggestions/:jobId", validate(paramIdSchema.extend({ jobId: z.string().regex(/^mentor-topics-[a-f0-9-]+$/).max(180) }), "params"), projectMentorshipController.topicSuggestionStatus);
-const discoverySchema = z.object({ supportTypes: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).max(8).optional(), researchClassification: researchClassificationSchema.optional(), discovery: z.enum(["CLOSED", "SEEKING_MENTOR"]), summary: z.string().trim().max(2000), expertise: z.array(z.string().trim().min(1).max(120)).max(10), researchAreas: z.array(z.string().trim().min(1).max(120)).max(10).optional(), mentoringNeeds: z.string().trim().max(2000).optional(), methodologies: z.array(z.string().trim().min(2).max(120)).max(10).optional(), mentorshipProfile: mentorRecruitmentProfileInputSchema.optional(), expectedVersion: z.number().int().positive().optional() }).strict().refine(v => v.discovery === "CLOSED" || v.summary.length >= 10, "Add a safe summary before opening discovery");
+const discoverySchema = z.object({ supportTypes: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).max(8).optional(), researchClassification: researchClassificationSchema.optional(), discovery: z.enum(["CLOSED", "SEEKING_MENTOR"]), summary: z.string().trim().max(2000), expertise: z.array(z.string().trim().min(1).max(120)).max(10), researchAreas: z.array(z.string().trim().min(1).max(120)).max(10).optional(), mentoringNeeds: z.string().trim().max(2000).optional(), methodologies: z.array(z.string().trim().min(2).max(120)).max(10).optional(), mentorshipProfile: mentorRecruitmentProfileInputSchema.optional(), expectedVersion: z.number().int().positive().optional() }).strict().refine(v => v.discovery === "CLOSED" || isMentorDiscoveryBrief(v.summary), "Add a safe summary before opening discovery");
 projectRouter.get("/:id/academic-support", validate(paramIdSchema, "params"), validate(contextQuerySchema, "query"), async (req, res) => { res.json({ success: true, data: await projectMentorshipService.workspace(String(req.params.id), req.user!.sub, undefined, contextQuerySchema.parse(req.query)) }); });
 projectRouter.post("/:id/academic-support/guidance", academicRequestLimiter, validate(paramIdSchema, "params"), validate(z.object({ note: z.string().trim().min(1).max(2000) }).strict()), async (req, res) => { res.status(201).json({ success: true, data: await projectMentorshipService.workspace(String(req.params.id), req.user!.sub, req.body.note) }); });
 projectRouter.get("/:id/mentorship-discovery", validate(paramIdSchema, "params"), async (req, res) => { res.json({ success: true, data: await projectMentorshipService.settings(String(req.params.id), req.user!.sub) }); });
@@ -298,7 +437,15 @@ projectRouter.post(
   projectMentorshipController.sendMessage,
 );
 projectRouter.post(
-  "/:id/mentorships/:relationshipId/request-info", academicRequestLimiter, validate(mentorshipParamsSchema, "params"), validate(requestMentorshipInfoSchema, "body"), projectMentorshipController.requestInfo); projectRouter.post( "/:id/mentorships/:relationshipId/end",
+  "/:id/mentorships/:relationshipId/request-info", academicRequestLimiter, validate(mentorshipParamsSchema, "params"), validate(requestMentorshipInfoSchema, "body"), projectMentorshipController.requestInfo);
+projectRouter.get(
+  "/:id/mentorships/:relationshipId/impact",
+  validate(mentorshipParamsSchema, "params"),
+  projectMentorshipController.endImpact,
+);
+projectRouter.post(
+  "/:id/mentorships/:relationshipId/end",
+  academicRequestLimiter,
   validate(mentorshipParamsSchema, "params"),
   validate(respondMentorshipSchema, "body"),
   projectMentorshipController.end,
@@ -337,7 +484,7 @@ projectRouter.use("/:id/mentor-access", mentorAccessRouter);
 projectRouter.use("/:id/scientific-integrity", scientificIntegrityRouter);
 
 projectRouter.post("/:id/members", projectWriteLimiter, validate(paramIdSchema, "params"), validate(addMemberSchema, "body"), projectController.addMember);
-projectRouter.delete("/:id/members/:memberId", validate(paramMemberIdSchema, "params"), validate(removeMemberBodySchema, "body"), projectController.removeMember);
+projectRouter.delete("/:id/members/:memberId", projectWriteLimiter, validate(paramMemberIdSchema, "params"), validate(removeMemberBodySchema, "body"), projectController.removeMember);
 projectRouter.post("/:id/invitations", projectWriteLimiter, validate(paramIdSchema, "params"), validate(inviteMemberSchema, "body"), projectController.inviteMember);
 projectRouter.post("/:id/invitations/:invitationId/resend", projectWriteLimiter, validate(paramInvitationIdSchema, "params"), projectController.resendInvitation);
 projectRouter.post("/:id/invitations/:invitationId/accept", validate(paramInvitationIdSchema, "params"), projectController.acceptInvitation);

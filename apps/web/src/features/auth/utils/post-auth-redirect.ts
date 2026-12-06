@@ -15,6 +15,7 @@ const AUTH_ENTRY_PATHS = new Set([
   "/register",
   "/auth/oauth-callback",
   "/verify-email",
+  "/activate-account",
   "/onboarding/academic-profile",
 ]);
 
@@ -37,7 +38,7 @@ export function isLecturerWorkspacePath(pathname: string): boolean {
 }
 
 export function resolvePostAuthPath(user: User, requestedPath?: string): string {
-  if (user.systemRole !== "ADMIN" && !user.emailVerifiedAt) return EMAIL_VERIFICATION_PATH;
+  if (!user.emailVerifiedAt) return EMAIL_VERIFICATION_PATH;
   if (requiresAcademicProfile(user)) {
     return ACADEMIC_ONBOARDING_PATH;
   }

@@ -16,6 +16,8 @@ vi.mock("../hooks/use-projects", () => ({
   useResendProjectInvitation: () => ({ mutateAsync: mocks.resend, isPending: false }),
   useRemoveMemberFromProject: () => ({ mutateAsync: mocks.remove, isPending: false }),
   useTransferProjectOwnership: () => ({ mutateAsync: mocks.transfer, isPending: false }),
+  useMemberOffboardingImpact: () => ({ isLoading: false, isError: false, data: null }),
+  useProjectMemberHistory: () => ({ isLoading: false, isError: false, data: null }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 let root: Root, container: HTMLDivElement, client: QueryClient;

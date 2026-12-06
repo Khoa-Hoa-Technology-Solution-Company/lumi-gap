@@ -1,7 +1,6 @@
 import { useI18n } from "@/i18n";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { RevisionResponseText } from "@/features/reviews/components/revision-response-text";
 import type { SubmittedVersionRevisionItem } from "@trend/shared-types";
 import { feedbackRequiresAction, scientificIntegrityChecks } from "@trend/shared-types";
 import {
@@ -201,7 +200,7 @@ export function SubmissionFeedbackPanel({
   const latestReview = activeThread?.latestReview;
 
   const requestId = activeThread?.request?.id ?? latestReview?.requestId ?? undefined;
-  const { drafts, setDraft } = useRevisionResponseDrafts({
+  const { drafts } = useRevisionResponseDrafts({
     userId,
     projectId,
     submissionId,
@@ -235,10 +234,7 @@ export function SubmissionFeedbackPanel({
       }));
   }, [latestReview?.integrityChecks, language]);
 
-  const selfRevision = latestReview?.mentorAction === "SELF_REVISE" || latestReview?.recommendation === "SELF_REVISION";
-  const advisoryFeedback = selfRevision || latestReview?.mentorAction === "CONTINUE"
-    || latestReview?.recommendation === "COMMENT_ONLY" || latestReview?.overallAssessment === "COMPLETE";
-  const mandatoryItems = advisoryFeedback ? [] : currentRevisions.filter((item) => !isSuggestionItem(item));
+  const mandatoryItems = currentRevisions.filter((item) => !isSuggestionItem(item));
   const optionalSuggestionItems = currentRevisions.filter(isSuggestionItem);
   const openMandatoryItems = mandatoryItems.filter((item) => ["OPEN", "REOPENED"].includes(item.status.toUpperCase()));
   const addressedMandatoryItems = mandatoryItems.filter((item) => item.status.toUpperCase() === "ADDRESSED");
@@ -253,7 +249,6 @@ export function SubmissionFeedbackPanel({
   // Remember user's manual inner tab per thread+version; default to "revisions" when open mandatory revisions need action.
   const threadContextKey = `${versionNumber}:${activeThread?.key ?? "none"}`;
   const [tabByContext, setTabByContext] = useState<Record<string, FeedbackInnerTab>>({});
-  const [expandedDraftIds, setExpandedDraftIds] = useState<Record<string, boolean>>({});
 
   const defaultTab: FeedbackInnerTab =
     openMandatoryItems.length > 0 && hasRevisionsTab ? "revisions" : "overview";
@@ -269,23 +264,7 @@ export function SubmissionFeedbackPanel({
     setTabByContext((prev) => ({ ...prev, [threadContextKey]: next }));
   };
 
-  // Auto-open inline response editors for reopened items when user lands on revisions tab
-  useEffect(() => {
-    if (!currentRevisions.length) return;
-    setExpandedDraftIds((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      for (const item of currentRevisions) {
-        if (item.status.toUpperCase() === "REOPENED" && next[item.id] === undefined) {
-          next[item.id] = true;
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [currentRevisions]);
-
-  const canInlineRespond =
+  const canPrepareResubmission =
     canPrepareRevision &&
     Boolean(requestId) &&
     activeThread?.request?.status?.toUpperCase() === "REVISION_REQUESTED";
@@ -296,7 +275,7 @@ export function SubmissionFeedbackPanel({
     let notApplicable = 0;
     for (const item of integrityEntries) {
       if (item.status === "CHECKED") checked += 1;
-      else if (item.status === "CONCERN" || item.status === "INSUFFICIENT_EVIDENCE") concern += 1;
+      else if (item.status === "CONCERN") concern += 1;
       else if (item.status === "NOT_APPLICABLE") notApplicable += 1;
     }
     return { total: integrityEntries.length, checked, concern, notApplicable };
@@ -500,7 +479,7 @@ export function SubmissionFeedbackPanel({
                   <div>
                     <span className="text-muted-foreground">{t("Kết luận vòng góp ý:")} </span>
                     <span className="font-semibold text-foreground">
-                      {t(formatReviewVerdictLabel(latestReview.overallAssessment, latestReview.mentorAction, latestReview.recommendation))}
+                      {t(formatReviewVerdictLabel(latestReview.overallAssessment))}
                     </span>
                   </div>
                   {latestReview.weightedScore != null && (
@@ -614,11 +593,6 @@ export function SubmissionFeedbackPanel({
                         </span>
                       )}
                     </div>
-                    {canInlineRespond && (
-                      <p className="text-[11px] leading-4 text-muted-foreground">
-                        {t("Nội dung bạn soạn dưới đây là bản nháp cục bộ trên phiên làm việc này và sẽ tự động điền khi mở Chuẩn bị bản mới. Bản nháp chưa được gửi cho giảng viên.")}
-                      </p>
-                    )}
                   </div>
                 )}
 
@@ -627,16 +601,9 @@ export function SubmissionFeedbackPanel({
                   <ul className="space-y-2.5">
                     {currentRevisions.map((item) => {
                       const isSuggestion = isSuggestionItem(item);
-                      const draftValue = drafts[item.id] ?? "";
-                      const hasDraft = Boolean(draftValue.trim());
-                      const personalTracking = (selfRevision || latestReview.overallAssessment === "COMPLETE") && !isSuggestion;
-                      const lifecycle = advisoryFeedback
-                        ? { label: t(personalTracking ? hasDraft ? "reviewWorkspace.feedbackFirst.appliedItem" : "reviewWorkspace.feedbackFirst.selfRevisionItem" : "reviewWorkspace.feedbackFirst.feedbackOnlyItem"), className: "border-border bg-muted/50 text-muted-foreground" }
-                        : revisionLifecyclePresentation(item, hasDraft, t);
+                      const hasDraft = Boolean(drafts[item.id]?.trim());
+                      const lifecycle = revisionLifecyclePresentation(item, hasDraft, t);
                       const priorityMeta = priorityPresentation(item.priority, t);
-                      const isEditable =
-                        personalTracking || (canInlineRespond && ["OPEN", "REOPENED"].includes(item.status.toUpperCase()));
-                      const editorOpen = Boolean(expandedDraftIds[item.id] || hasDraft);
                       const criterionLabel = item.criterionKey
                         ? LEGACY_RUBRIC_LABELS[item.criterionKey.replace(/^rubric:/, "")] ?? item.criterionKey
                         : undefined;
@@ -704,58 +671,13 @@ export function SubmissionFeedbackPanel({
                                     )}
                                   </div>
                                   <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground/90">
-                                    <RevisionResponseText text={resp.responseText} />
+                                    {resp.responseText}
                                   </p>
                                 </div>
                               ))}
                             </div>
                           )}
 
-                          {/* Inline Response Draft Preparation */}
-                          {isEditable && (
-                            <div className="mt-2.5 border-t border-border/60 pt-2.5">
-                              {!editorOpen ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedDraftIds((prev) => ({ ...prev, [item.id]: true }))
-                                  }
-                                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <span>
-                                    {personalTracking ? t("reviewWorkspace.feedbackFirst.selfRevisionNote") : isSuggestion
-                                      ? t("Ghi chú phản hồi gợi ý (không bắt buộc)")
-                                      : t("Soạn phản hồi cho yêu cầu này")}
-                                  </span>
-                                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              ) : (
-                                <label className="block space-y-1.5">
-                                  <span className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-foreground">
-                                    <span>
-                                      {t(personalTracking ? "reviewWorkspace.feedbackFirst.selfRevisionNote" : "Phản hồi của nhóm")}{" "}
-                                      <span className="font-normal text-muted-foreground">
-                                        ({personalTracking ? t("reviewWorkspace.feedbackFirst.selfRevisionNoteHint") : isSuggestion ? t("không bắt buộc") : t("bản nháp")})
-                                      </span>
-                                    </span>
-                                    {hasDraft && (
-                                      <span className="text-[11px] font-normal text-indigo-700 dark:text-indigo-300">
-                                        {t("Đã lưu bản nháp phiên này")}
-                                      </span>
-                                    )}
-                                  </span>
-                                  <textarea
-                                    rows={2}
-                                    maxLength={10000}
-                                    value={draftValue}
-                                    onChange={(event) => setDraft(item.id, event.target.value)}
-                                    placeholder={t("Mô tả vị trí đã chỉnh sửa hoặc giải trình phương án của nhóm...")}
-                                    className="w-full rounded-md border border-input bg-background p-2.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                  />
-                                </label>
-                              )}
-                            </div>
-                          )}
                         </li>
                       );
                     })}
@@ -793,7 +715,7 @@ export function SubmissionFeedbackPanel({
                                 {submittedResponses.length > 0 && (
                                   <p className="mt-1.5 border-t border-border/60 pt-1.5 text-[11.5px] text-muted-foreground">
                                     <span className="font-medium text-foreground">{t("Phản hồi đã gửi:")} </span>
-                                    <RevisionResponseText text={submittedResponses.at(-1)?.responseText ?? ""} />
+                                    {submittedResponses.at(-1)?.responseText}
                                   </p>
                                 )}
                               </li>
@@ -806,7 +728,7 @@ export function SubmissionFeedbackPanel({
                 )}
 
                 {/* Direct CTA to Prepare & Send New Version (reusing MentorManuscriptDialog with prefilled drafts) */}
-                {canInlineRespond && onOpenPrepareResubmission && (
+                {canPrepareResubmission && onOpenPrepareResubmission && (
                   <div className="pt-1">
                     <Button
                       type="button"
@@ -936,7 +858,7 @@ export function SubmissionFeedbackPanel({
                     {integritySummary.concern > 0 && (
                       <ul className="space-y-2">
                         {integrityEntries
-                          .filter((entry) => entry.status === "CONCERN" || entry.status === "INSUFFICIENT_EVIDENCE")
+                          .filter((entry) => entry.status === "CONCERN")
                           .map((entry) => (
                             <li
                               key={entry.key}
@@ -948,7 +870,7 @@ export function SubmissionFeedbackPanel({
                                   variant="outline"
                                   className="border-amber-300/80 bg-amber-500/15 text-[10.5px] text-amber-900 dark:border-amber-700/60 dark:text-amber-200"
                                 >
-                                  {t(entry.status === "INSUFFICIENT_EVIDENCE" ? "reviewWorkspace.integrity.insufficient" : "Cần xem xét")}
+                                  {t("Cần xem xét")}
                                 </Badge>
                               </div>
                               {entry.note && (
@@ -1054,7 +976,7 @@ export function SubmissionFeedbackPanel({
                             {lastResp && (
                               <p className="mt-1 border-t border-border/60 pt-1 text-[11px] text-muted-foreground">
                                 <span className="font-medium text-foreground">{t("Phản hồi đã gửi:")} </span>
-                                <RevisionResponseText text={lastResp.responseText} />
+                                {lastResp.responseText}
                               </p>
                             )}
                           </li>

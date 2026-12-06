@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  AdminRequestEmailChangeRequest,
+  ConfirmAdminInvitationRequest,
   CreateAdminUserRequest,
+  InviteAdminUserRequest,
   ListUsersQuery,
-  SystemRole,
   UpdateAdminUserRequest,
+  UpdateUserRoleRequest,
 } from "@trend/shared-types";
 import { useAuthStore } from "@/stores/auth-store";
 import { adminUsersApi } from "../api/admin-users.api";
@@ -24,6 +27,32 @@ export function useAdminUser(id?: string) {
     queryKey: ["admin", viewerId, "users", "detail", id],
     queryFn: () => adminUsersApi.detail(id!),
     enabled: Boolean(id),
+  });
+}
+
+export function useAdminUserSessions(
+  id: string | undefined,
+  query: { scope: "active" | "history" | "all"; page: number; pageSize: number },
+  enabled = true,
+) {
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useQuery({
+    queryKey: ["admin", viewerId, "users", "sessions", id, query],
+    queryFn: () => adminUsersApi.sessions(id!, query),
+    enabled: Boolean(id) && enabled,
+  });
+}
+
+export function useAdminUserAuditLogs(
+  id: string | undefined,
+  query: { page: number; pageSize: number },
+  enabled = true,
+) {
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useQuery({
+    queryKey: ["admin", viewerId, "users", "audit-logs", id, query],
+    queryFn: () => adminUsersApi.auditLogs(id!, query),
+    enabled: Boolean(id) && enabled,
   });
 }
 
@@ -57,16 +86,19 @@ export function useAdminOpsAlerts(lang: "en" | "vi", enabled = true) {
   });
 }
 
+
+function invalidateUserDomain(qc: ReturnType<typeof useQueryClient>, viewerId: string) {
+  void qc.invalidateQueries({ queryKey: ["admin", viewerId, "users"] });
+  void qc.invalidateQueries({ queryKey: ["admin", viewerId, "stats"] });
+}
+
 export function useUpdateUserRole() {
   const qc = useQueryClient();
   const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
   return useMutation({
-    mutationFn: ({ id, role, reason }: { id: string; role: SystemRole; reason: string }) =>
-      adminUsersApi.updateRole(id, role, reason),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "users"] });
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "stats"] });
-    },
+    mutationFn: ({ id, ...input }: { id: string } & UpdateUserRoleRequest) =>
+      adminUsersApi.updateRole(id, input),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
   });
 }
 
@@ -76,10 +108,7 @@ export function useUpdateUserStatus() {
   return useMutation({
     mutationFn: ({ id, accountStatus, reason }: { id: string; accountStatus: "ACTIVE" | "SUSPENDED" | "DISABLED"; reason: string }) =>
       adminUsersApi.updateStatus(id, accountStatus, reason),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "users"] });
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "stats"] });
-    },
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
   });
 }
 
@@ -88,10 +117,46 @@ export function useCreateAdminUser() {
   const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
   return useMutation({
     mutationFn: (input: CreateAdminUserRequest) => adminUsersApi.create(input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "users"] });
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "stats"] });
-    },
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useInviteAdminUser() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: (input: InviteAdminUserRequest) => adminUsersApi.inviteAdmin(input),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useResendUserInvitation() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: ({ id, locale }: { id: string; locale: "vi" | "en" }) =>
+      adminUsersApi.resendInvitation(id, locale),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useRevokeUserInvitation() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      adminUsersApi.revokeInvitation(id, reason),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useConfirmAdminInvitation() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string } & ConfirmAdminInvitationRequest) =>
+      adminUsersApi.confirmAdminInvitation(id, input),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
   });
 }
 
@@ -100,9 +165,47 @@ export function useUpdateAdminUser() {
   const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateAdminUserRequest }) => adminUsersApi.update(id, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "users"] });
-    },
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useRequestAdminEmailChange() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string } & AdminRequestEmailChangeRequest) =>
+      adminUsersApi.requestEmailChange(id, input),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useSendAdminPasswordReset() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: ({ id, reason, locale }: { id: string; reason: string; locale?: "vi" | "en" }) =>
+      adminUsersApi.sendPasswordReset(id, { reason, locale }),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useSendAdminEmailVerification() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: ({ id, reason, locale }: { id: string; reason: string; locale?: "vi" | "en" }) =>
+      adminUsersApi.sendEmailVerification(id, { reason, locale }),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
+  });
+}
+
+export function useRevokeSingleUserSession() {
+  const qc = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
+  return useMutation({
+    mutationFn: ({ id, sessionId, reason }: { id: string; sessionId: string; reason: string }) =>
+      adminUsersApi.revokeSession(id, sessionId, reason),
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
   });
 }
 
@@ -111,8 +214,6 @@ export function useRevokeUserSessions() {
   const viewerId = useAuthStore((s) => s.user?.id ?? "anon");
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => adminUsersApi.revokeSessions(id, reason),
-    onSuccess: (_data, variables) => {
-      void qc.invalidateQueries({ queryKey: ["admin", viewerId, "users", "detail", variables.id] });
-    },
+    onSuccess: () => invalidateUserDomain(qc, viewerId),
   });
 }

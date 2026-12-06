@@ -1,4 +1,5 @@
 import { MentorInvitationBrief } from "./mentor-invitation-brief";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useState } from "react";
 import type {
   DossierCompetencyItem,
@@ -76,6 +77,7 @@ const PERMISSION_LABELS: Record<MentorPermission, string> = {
   GAPS_COMMENT: "Nhận xét khoảng trống nghiên cứu",
   GAPS_RECOMMEND: "Đề xuất hướng nghiên cứu mới",
   TASKS_VIEW: "Xem công việc & cột mốc được chia sẻ",
+  TASKS_ASSIGN: "Giao việc trực tiếp cho thành viên",
   TASKS_SUGGEST: "Đề xuất điều chỉnh kế hoạch công việc",
   MANUSCRIPTS_VIEW: "Xem bản thảo được chia sẻ",
   MANUSCRIPTS_COMMENT: "Góp ý trên bản thảo",
@@ -158,7 +160,7 @@ function RepresentativeCard({ profile }: { profile: DossierStudentProfile }) {
             className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted text-xs font-semibold text-foreground"
             aria-hidden="true"
           >
-            {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" /> : initials}
+            <AvatarImage src={profile.avatarUrl} fallback={initials} />
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -279,7 +281,7 @@ export function InvitationDossierView({
 
   if (dossier?.presentation === "BRIEF") return (
     <div className="min-w-0 space-y-5">
-      <MentorInvitationBrief context={{ title: dossier.project.title, researchField: dossier.project.researchField, researchAreas: dossier.project.researchAreas, senderDisplayName: dossier.senderDisplayName ?? "", memberCount: dossier.team.teamMemberCount }} summary={dossier.project.abstract} message={dossier.whyThisLecturer.message} support={dossier.expectations.supportAreas} />
+      <MentorInvitationBrief context={{ title: dossier.project.title, researchField: dossier.project.researchField, researchAreas: dossier.project.researchAreas, senderDisplayName: dossier.senderDisplayName ?? "", memberCount: dossier.team.teamMemberCount }} summary={dossier.project.abstract} message={dossier.whyThisLecturer.message} support={dossier.expectations.supportAreas} dossier={dossier} showTeamPreview />
       {Boolean(attachments?.length) && (
         <section className="space-y-3 border-t pt-4" aria-label={language === "vi" ? "Tệp đính kèm lời mời" : "Invitation attachments"}>
           <h3 className="text-sm font-semibold">{language === "vi" ? `Tệp đính kèm (${attachments!.length})` : `Attachments (${attachments!.length})`}</h3>

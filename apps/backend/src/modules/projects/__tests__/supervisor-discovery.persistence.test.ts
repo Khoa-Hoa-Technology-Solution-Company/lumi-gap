@@ -11,8 +11,13 @@ import { projectRouter } from "../project.routes.js";
 import { manuscriptRouter } from "../../workspaces/manuscript.routes.js";
 import { errorHandler } from "../../../common/middleware/error-handler.js";
 import { requestMentorshipSchema } from "../project-mentorship.controller.js";
+import { coveredResearchNeedIds } from "../mentorship-two-way.js";
+import { researchNeedsAnalysisService } from "../research-needs-analysis.service.js";
 import { tokenService, hashOpaqueToken } from "../../auth/token.service.js";
 import { mentorRolesService } from "../mentor-roles.service.js";
+import { mentorshipPolicy } from "../mentorship-positions.js";
+import { mentorshipContentService } from "../mentorship-content.service.js";
+import { mentorDefaultPermissions, type ResearchSupportNeed } from "@trend/shared-types";
 
 vi.mock("../../../infrastructure/queue.js", () => {
   const queue = () => ({ add: vi.fn().mockResolvedValue({}), getJob: vi.fn().mockResolvedValue(null) });
@@ -41,12 +46,66 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
   async function auth(id: string) { const sessionId = randomUUID(); await db.refreshToken.create({ data: { userId: id, familyId: sessionId, tokenHash: hashOpaqueToken(randomUUID()), expiresAt: new Date(Date.now() + 3600000) } }); return { Authorization: `Bearer ${tokenService.signAccessToken({ sub: id, systemRole: "USER", sessionId }).token}`, "Content-Type": "application/json" }; }
   async function http() { const app = express(); app.use(express.json()); app.use("/projects/:projectId/manuscripts", manuscriptRouter); app.use("/projects", projectRouter); app.use(errorHandler); const server = app.listen(0, "127.0.0.1"); await once(server, "listening"); return { server, base: `http://127.0.0.1:${(server.address() as { port: number }).port}/projects` }; }
 
+  it("keeps a beginner draft private, allows broad search, and exposes only the approved discovery brief", async () => {
+    const { owner, p, mentor } = await fixture();
+    await db.project.update({ where: { id: p.id }, data: { title: "12", researchStage: "DISCOVERY" } });
+    const file = await db.mentorshipAttachment.create({
+      data: { projectId: p.id, uploadedById: owner.id, fileName: "legacy-introduction.pdf", mimeType: "application/pdf", byteSize: 4, sha256: "0".repeat(64), content: Buffer.from("test") },
+    });
+    const base = { expertise: [], researchAreas: [], supportTypes: [] };
+    const draft = await service.settings(p.id, owner.id, {
+      ...base, discovery: "CLOSED", summary: "", expectedVersion: p.version,
+      mentorshipProfile: { supportUndecided: true, researchObjectives: ["Retain this existing detail"], sharedAttachmentIds: [file.id] },
+    });
+    expect(draft.mentorshipProfile).toMatchObject({ supportUndecided: true });
+    expect((await service.mentors(p.id, owner.id, { q: mentor.email })).items.some(item => item._id === mentor.id)).toBe(true);
+    await expect(service.opportunityDossier(p.id, mentor.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.settings(p.id, owner.id, { ...base, discovery: "SEEKING_MENTOR", summary: "1234567890", expectedVersion: draft.version })).rejects.toMatchObject({ statusCode: 400 });
+
+    const discoveryTitle = "Beginning a research project";
+    const summary = "Our team does not have a topic yet and would like help getting started.";
+    await service.settings(p.id, owner.id, { ...base, discovery: "SEEKING_MENTOR", summary, expectedVersion: draft.version,
+      mentorshipProfile: { discoveryTitle, prospectiveAccess: { preset: "ADVISOR", permissions: [...mentorDefaultPermissions], expiresAt: null } },
+    });
+    const dossier = await service.opportunityDossier(p.id, mentor.id);
+    expect(dossier.overview).toMatchObject({ title: "12", discoveryTitle, summary, researchObjectives: [] });
+    expect(dossier.overview.guidedResearchStage).toBeUndefined();
+    const matches = await service.discovery(mentor.id, { q: discoveryTitle });
+    expect(matches.items.find(item => item.id === p.id)).toMatchObject({ title: "12", discoveryTitle });
+    expect((await db.project.findUniqueOrThrow({ where: { id: p.id } })).title).toBe("12");
+    expect(dossier.needs).toMatchObject({ supportUndecided: true, supportTypes: [] });
+    expect(JSON.stringify(dossier)).not.toContain("PRIVATE ORIGINAL GOAL");
+    expect(dossier.collaborationTerms.sharedAttachments).toEqual([]);
+    await expect(mentorshipContentService.file(file.id, mentor.id)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await service.settings(p.id, owner.id)).toMatchObject({
+      mentorshipProfile: { researchObjectives: ["Retain this existing detail"], sharedAttachmentIds: [file.id] },
+      sharedAttachments: [{ id: file.id }],
+    });
+    expect(dossier.team.consentedMembers.map(m => m.userId)).toContain(owner.id);
+    expect(await db.mentorAccess.count({ where: { projectId: p.id } })).toBe(0);
+    expect((await db.project.findUniqueOrThrow({ where: { id: p.id } })).visibility).toBe("PRIVATE");
+
+    const proposal = {
+      mentorRole: "UNASSIGNED" as const, consentConfirmed: true as const, supportAreas: ["RESEARCH_DIRECTION" as const],
+      message: "I can help the team choose a research question and prepare its first study.",
+      expectedDiscoveryVersion: dossier.discoveryVersion, expectedPolicyHash: dossier.collaborationTerms.prospectiveAccess!.policyHash!, idempotencyKey: randomUUID(),
+    };
+    await expect(service.propose(p.id, mentor.id, { ...proposal, expectedDiscoveryVersion: draft.version })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.propose(p.id, mentor.id, { ...proposal, expectedPolicyHash: "f".repeat(64) })).rejects.toMatchObject({ statusCode: 409 });
+    const request = await service.propose(p.id, mentor.id, proposal);
+    expect(request.status).toBe("PENDING");
+    expect(await canAccessProjectAsMentor(p.id, mentor.id)).toBe(false);
+  });
+
   it("searches names, verified account email, institution, fields, keywords, skills and preferred topics without leaking private fields", async () => {
     const f = await fixture();
+    await db.academicProfile.update({ where: { userId: f.mentor.id }, data: { privacySettings: { researchMethods: ["Qualitative analysis"] } } });
     for (const q of [f.mentor.fullName, f.mentor.email, "Research University", "Computer Science", "Clinical evaluation", "PyTorch", "Medical image analysis"]) expect((await service.mentors(f.p.id, f.owner.id, { q })).items.some(r => r._id === f.mentor.id)).toBe(true);
     const result = await service.mentors(f.p.id, f.owner.id, { q: f.mentor.email }); expect(result.items[0]?.matchedTerms).toContain("Computer Science"); expect(JSON.stringify(result)).not.toContain(f.mentor.email);
-    await db.academicProfile.update({ where: { userId: f.mentor.id }, data: { privacySettings: { expertise: "PRIVATE", researchInterests: "PRIVATE" } } });
+    expect((await service.mentors(f.p.id, f.owner.id, { technology: "Qualitative analysis", q: f.mentor.email })).items[0]?._id).toBe(f.mentor.id);
+    await db.academicProfile.update({ where: { userId: f.mentor.id }, data: { privacySettings: { expertise: "PRIVATE", researchInterests: "PRIVATE", researchMethods: ["Qualitative analysis"] } } });
     expect((await service.mentors(f.p.id, f.owner.id, { q: "PyTorch" })).items.some(r => r._id === f.mentor.id)).toBe(false);
+    expect((await service.mentors(f.p.id, f.owner.id, { technology: "Qualitative analysis", q: f.mentor.email })).items).toEqual([]);
     expect((await service.mentors(f.p.id, f.owner.id, { q: f.mentor.email })).items[0]?.matchedTerms).toEqual([]);
     await db.academicProfile.update({ where: { userId: f.mentor.id }, data: { positionStatus: "NOT_SUBMITTED" } }); expect((await service.mentors(f.p.id, f.owner.id, { q: f.mentor.email })).items).toEqual([]);
   });
@@ -55,10 +114,10 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     expect((await service.mentors(f.p.id, f.owner.id, { q: f.mentor.email })).items[0]?.isDemo).toBe(true);
     await db.academicProfile.update({ where: { userId: f.mentor.id }, data: { supportAvailability: { enabled: false } } }); expect((await service.mentors(f.p.id, f.owner.id, { q: f.mentor.email })).items).toEqual([]);
   });
-  it("autofills private owner-only defaults and sends a separate frozen invitation summary without modifying the project", async () => {
+  it("keeps private project context out of invitation defaults and freezes the separately approved summary", async () => {
     const f = await fixture();
     await db.researchPlan.upsert({ where: { projectId: f.p.id }, create: { projectId: f.p.id, searchStrategy: "PyTorch, Clinical evaluation", updatedById: f.owner.id }, update: { searchStrategy: "PyTorch, Clinical evaluation" } });
-    const before = await service.settings(f.p.id, f.owner.id); expect(before.invitationDefaults?.summary).toBe(f.p.description); expect(before.invitationDefaults?.keywords).toContain("PyTorch"); expect(before.invitationDefaults?.researchField).toBe("Computer Science");
+    const before = await service.settings(f.p.id, f.owner.id); expect(before.invitationDefaults?.summary).toBe(""); expect(before.invitationDefaults?.keywords).toEqual([]); expect(before.invitationDefaults?.researchField).toBeUndefined();
     expect((await service.mentors(f.p.id, f.owner.id, { q: f.mentor.email })).items[0]?.matchedTerms).toContain("PyTorch");
     await expect(service.settings(f.p.id, f.mentor.id)).rejects.toMatchObject({ statusCode: 403 });
     const request = await service.request(f.p.id, f.owner.id, input(f.mentor.id));
@@ -174,19 +233,26 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     expect(saved.terms?.needConfirmations).toEqual(confirmations);
     const row = await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } });
     await expect(db.mentorshipRequest.update({ where: { id: row.id }, data: { termsSnapshot: { ...(row.termsSnapshot as object), needConfirmations: [{ ...confirmations[0]!, response: "CAN_SUPPORT" }] } } })).rejects.toThrow("immutable");
+    await expect(db.mentorshipRequest.update({ where: { id: row.id }, data: { acceptedScope: {} } })).rejects.toThrow("immutable");
     await expect(db.mentorshipRequest.update({ where: { id: row.id }, data: { invitationSnapshot: {} } })).rejects.toThrow("immutable");
   });
   it("freezes exactly the approved short introduction, representative and team size without hidden project/profile enrichment", async () => {
     const f = await fixture();
     await db.project.update({ where: { id: f.p.id }, data: { mentorshipNeeds: "PRIVATE NEEDS", mentorshipExpertise: ["PRIVATE TECHNOLOGY"], mentorshipResearchAreas: ["PRIVATE DISCOVERY TOPIC"] } });
-    const body = await briefInput(f), settings = await service.settings(f.p.id, f.owner.id);
+    await db.academicProfile.update({ where: { userId: f.owner.id }, data: { profileVisibility: "PRIVATE" } });
+    await service.updateMyProfileConsent(f.p.id, f.owner.id, { shared: true });
+    const input = await briefInput(f), settings = await service.settings(f.p.id, f.owner.id);
+    const teamOverviewNote = "The team has mapped the literature and divided work between evaluation and data collection.";
+    const body = requestMentorshipSchema.parse({ ...input, dossier: { ...input.dossier, teamOverviewNote } });
+    expect(settings.dossierDefaults?.representative).toBeNull();
     const request = await service.request(f.p.id, f.owner.id, body);
     const before = await service.requestDetail(f.p.id, request.id, f.mentor.id);
     expect(before.dossier?.presentation).toBe("BRIEF");
-    expect(before.dossier?.project).toMatchObject({ title: settings.invitationContext.title, researchField: settings.invitationContext.researchField, researchAreas: settings.invitationContext.researchAreas, abstract: body.dossier.researchSummary, teamMemberCount: settings.invitationContext.memberCount, keywords: [] });
+    expect(before.dossier?.project).toMatchObject({ title: settings.invitationContext.title, researchAreas: [], abstract: body.dossier.researchSummary, teamMemberCount: settings.invitationContext.memberCount, keywords: [] });
     expect(before.dossier?.senderDisplayName).toBe(settings.invitationContext.senderDisplayName);
     expect(before.dossier?.whyThisLecturer.message).toBe(body.message);
     expect(before.dossier?.team.representative).toBeNull();
+    expect(before.dossier?.team.teamOverviewNote).toBe(teamOverviewNote);
     expect(before.project.mentoringNeeds).toBe(""); expect(before.project.expertise).toEqual([]);
     for (const secret of ["PRIVATE NEEDS", "PRIVATE TECHNOLOGY", "PRIVATE DISCOVERY TOPIC", "PRIVATE ORIGINAL GOAL", f.owner.email]) expect(JSON.stringify(before)).not.toContain(secret);
     await db.user.update({ where: { id: f.owner.id }, data: { fullName: "Changed representative after sending" } });
@@ -206,6 +272,124 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     await db.project.update({ where: { id: f.p.id }, data: { description: "Unrelated private working notes" } });
     expect((await service.request(f.p.id, f.owner.id, refreshed)).status).toBe("PENDING");
     expect(await db.mentorshipRequest.count({ where: { projectId: f.p.id } })).toBe(1);
+  });
+  it("attaches public academic profiles by default and rechecks sharing on frozen invitations", async () => {
+    const f = await fixture();
+    const privateMember = await user();
+    await db.academicProfile.update({ where: { userId: privateMember.id }, data: { profileVisibility: "PRIVATE" } });
+    await db.projectMember.create({ data: { projectId: f.p.id, userId: privateMember.id } });
+
+    const settings = await service.settings(f.p.id, f.owner.id);
+    expect(settings.dossierDefaults?.representative?._id).toBe(f.owner.id);
+    expect(settings.dossierDefaults?.shareableMembers.map(member => member._id)).toEqual([f.member.id]);
+    const brief = await briefInput(f);
+    const input = { ...brief, dossier: { ...brief.dossier, shareRepresentativeProfile: true, shareTeamOverview: true } };
+    const request = await service.request(f.p.id, f.owner.id, input);
+    const shared = await service.requestDetail(f.p.id, request.id, f.mentor.id);
+    expect(shared.dossier?.team.representative?._id).toBe(f.owner.id);
+    expect(shared.dossier?.team.sharedMembers.map(member => member._id)).toEqual([f.member.id]);
+
+    await service.updateMyProfileConsent(f.p.id, f.member.id, { shared: false });
+    await db.academicProfile.update({ where: { userId: f.owner.id }, data: { profileVisibility: "PRIVATE" } });
+    const restricted = await service.requestDetail(f.p.id, request.id, f.mentor.id);
+    expect(restricted.dossier?.team.representative).toBeNull();
+    expect(restricted.dossier?.team.sharedMembers).toEqual([]);
+    expect((await service.settings(f.p.id, f.owner.id)).dossierDefaults?.shareableMembers).toEqual([]);
+  });
+
+  it("uses declared needs and versioned specific scope for both directions without exposing internal analysis", async () => {
+    const f = await fixture();
+    const approved: ResearchSupportNeed = {
+      id: "study-criteria", title: "Compare review inclusion criteria", description: "Compare the definitions used in the team's draft criteria.",
+      category: "RESEARCH_METHOD", priority: "IMPORTANT", supportType: "LITERATURE_REVIEW",
+      source: "GROUP_DECLARED", status: "CONFIRMED", taxonomyNodeIds: [], relatedTerms: ["Evidence synthesis"], rationale: "Internal team decision.",
+      sharedWithMentors: true,
+    };
+    const internal = { ...approved, id: "internal-analysis", title: "Private evaluation plan", description: "INTERNAL MATERIAL", source: "AI_SUGGESTED" as const, status: "SUGGESTED" as const };
+    const settings = await service.settings(f.p.id, f.owner.id, {
+      discovery: "CLOSED", expectedVersion: f.p.version, summary: "We are reviewing literature and welcome help checking inclusion criteria.",
+      expertise: [], researchAreas: ["Computer Science"], supportTypes: ["LITERATURE_REVIEW", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"],
+      mentorshipProfile: { prospectiveAccess: { preset: "ADVISOR", permissions: [...mentorDefaultPermissions], expiresAt: null } },
+    });
+    await researchNeedsAnalysisService.saveConfirmedNeeds(f.p.id, f.owner.id, {
+      needs: [approved, internal], expectedVersion: settings.version,
+    });
+    const baseline = await service.settings(f.p.id, f.owner.id);
+    const preview = await service.previewTeamDossier(f.p.id, f.owner.id);
+    const sharedNeed = preview.needs.researchSupportNeeds![0]!;
+    expect(preview.needs.supportTypes).toEqual(["LITERATURE_REVIEW", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"]);
+    expect(baseline.dossierDefaults?.defaultExpectations.supportAreas).toEqual(expect.arrayContaining(preview.needs.supportTypes));
+    expect(preview.needs.researchSupportNeeds).toHaveLength(1);
+    expect(sharedNeed).not.toHaveProperty("rationale");
+    expect(JSON.stringify(preview)).not.toContain("INTERNAL MATERIAL");
+    await expect(service.opportunityDossier(f.p.id, f.mentor.id)).rejects.toMatchObject({ statusCode: 404 });
+
+    const brief = await briefInput(f);
+    const input = { ...brief, expectedPreviewToken: baseline.invitationContext.detailsToken,
+      dossier: { ...brief.dossier, shareProjectDetails: true, expectations: { supportAreas: preview.needs.supportTypes } } };
+    const invitationPreview = await service.previewDossier(f.p.id, f.owner.id, input);
+    expect(invitationPreview.project.details?.sharedNeeds).toEqual([sharedNeed]);
+    const invitation = await service.request(f.p.id, f.owner.id, input);
+    const detail = await service.requestDetail(f.p.id, invitation.id, f.mentor.id);
+    expect(detail.dossier?.project.details?.sharedNeeds).toEqual([sharedNeed]);
+    const exact = { needId: sharedNeed.scopeId, needTitle: "Client-supplied title", response: "CAN_SUPPORT" as const };
+    const unshared = { ...exact, needId: internal.id };
+    await expect(service.accept(f.p.id, invitation.id, f.mentor.id, undefined, undefined, detail.previewToken, 1, [unshared])).rejects.toMatchObject({ statusCode: 403 });
+    const broad = { needId: "support-literature_review", needTitle: "Literature review", response: "CAN_SUPPORT" as const };
+    expect(coveredResearchNeedIds({ proposalKind: "INVITATION", supportAreas: [], sharedNeeds: [sharedNeed], needConfirmations: [broad] }, [approved])).toEqual(["declared-literature_review"]);
+    await service.accept(f.p.id, invitation.id, f.mentor.id, undefined, undefined, detail.previewToken, 1, [broad, exact]);
+    const accepted = await service.requestDetail(f.p.id, invitation.id, f.owner.id);
+    expect(accepted.initialAgreement?.needConfirmations?.[1]?.needTitle).toBe(approved.title);
+    const savedApproved = baseline.mentorshipProfile!.researchSupportNeeds![0]!;
+    expect(coveredResearchNeedIds(accepted.terms, [savedApproved])).toContain(approved.id);
+    expect(coveredResearchNeedIds(accepted.terms, [{ ...savedApproved, description: "A different task" }])).not.toContain(approved.id);
+
+    await service.settings(f.p.id, f.owner.id, {
+      discovery: "SEEKING_MENTOR", expectedVersion: baseline.version, summary: "We have updated the introduction for lecturers.",
+      expertise: [], researchAreas: ["Computer Science"], supportTypes: preview.needs.supportTypes,
+    });
+    const publicProfile = await service.opportunityDossier(f.p.id, f.other.id);
+    expect(publicProfile.needs.researchSupportNeeds).toEqual([sharedNeed]);
+    expect((await service.requestDetail(f.p.id, invitation.id, f.mentor.id)).dossier?.project.abstract).toBe(invitationPreview.project.abstract);
+    const proposal = {
+      mentorRole: "UNASSIGNED" as const, supportAreas: [],
+      message: "I can review and discuss the literature inclusion criteria with your team.",
+      consentConfirmed: true as const, expectedDiscoveryVersion: publicProfile.discoveryVersion,
+      expectedPolicyHash: publicProfile.collaborationTerms.prospectiveAccess!.policyHash, idempotencyKey: randomUUID(),
+    };
+    await expect(service.propose(f.p.id, f.other.id, { ...proposal, expectedDiscoveryVersion: proposal.expectedDiscoveryVersion - 1, needConfirmations: [exact] })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.propose(f.p.id, f.other.id, { ...proposal, needConfirmations: [unshared] })).rejects.toMatchObject({ statusCode: 400 });
+    const offered = await service.propose(f.p.id, f.other.id, { ...proposal, needConfirmations: [{ ...exact, response: "NEEDS_DISCUSSION" }] });
+    expect(await canAccessProjectAsMentor(f.p.id, f.other.id)).toBe(false);
+    const ownerView = await service.requestDetail(f.p.id, offered.id, f.owner.id);
+    await service.accept(f.p.id, offered.id, f.owner.id, undefined, ownerView.accessPolicy?.version, ownerView.previewToken, ownerView.proposalVersion);
+    const connected = await service.requestDetail(f.p.id, offered.id, f.owner.id);
+    expect(connected.initialAgreement?.needConfirmations).toEqual([{ ...exact, needTitle: approved.title, response: "NEEDS_DISCUSSION" }]);
+    expect(coveredResearchNeedIds(connected.terms, [approved])).toEqual([]);
+  });
+
+  it("versions the invitation scope against the approved discovery details", async () => {
+    const f = await fixture();
+    await db.project.update({ where: { id: f.p.id }, data: {
+      researchStage: "DESIGN", mentorshipResearchAreas: ["Software Engineering"],
+      mentorshipNeeds: "Help with study design", mentorshipSupportTypes: ["RESEARCH_METHODOLOGY"],
+    } });
+    const brief = await briefInput(f);
+    const settings = await service.settings(f.p.id, f.owner.id);
+    const body = { ...brief, expectedPreviewToken: settings.invitationContext.detailsToken, dossier: { ...brief.dossier, shareProjectDetails: true } };
+    expect(settings.invitationContext.details).toMatchObject({ researchStage: "DESIGN", mentoringNeeds: "Help with study design", supportTypes: ["RESEARCH_METHODOLOGY"] });
+    expect(settings.invitationContext.details?.description).toBeUndefined();
+    await expect(service.request(f.p.id, f.owner.id, { ...body, expectedPreviewToken: brief.expectedPreviewToken })).rejects.toMatchObject({ statusCode: 409 });
+    await db.project.update({ where: { id: f.p.id }, data: { mentorshipNeeds: "Help with data analysis" } });
+    await expect(service.request(f.p.id, f.owner.id, body)).rejects.toMatchObject({ statusCode: 409 });
+    const fresh = await service.settings(f.p.id, f.owner.id);
+    const preview = await service.previewDossier(f.p.id, f.owner.id, body);
+    const request = await service.request(f.p.id, f.owner.id, { ...body, expectedPreviewToken: fresh.invitationContext.detailsToken });
+    await db.project.update({ where: { id: f.p.id }, data: { description: "PRIVATE LATER DESCRIPTION", mentorshipNeeds: "Later private note" } });
+    const received = await service.requestDetail(f.p.id, request.id, f.mentor.id);
+    expect(received.dossier?.project.details).toEqual(preview.project.details);
+    expect(received.dossier?.project.details?.mentoringNeeds).toBe("Help with data analysis");
+    expect(JSON.stringify(received)).not.toMatch(/PRIVATE (ORIGINAL GOAL|LATER DESCRIPTION)/);
   });
   it("keeps proposals internal until the owner explicitly sends, then links one invitation and one accepted mentor", async () => {
     const f = await fixture();
@@ -267,7 +451,7 @@ describe.skipIf(!enabled).sequential("supervisor discovery and invitation", () =
     const snapshot = JSON.parse(JSON.stringify(row.invitationSnapshot));
     snapshot.dossier.project.abstract = helper; snapshot.dossier.whyThisLecturer.message = helper; snapshot.project.summary = helper; snapshot.dossierConfig.researchSummary = helper;
     // Seed a historical record at INSERT; the existing trigger correctly forbids rewriting sent content.
-    const historical = await db.mentorshipRequest.create({ data: { ...row, id: randomUUID(), idempotencyKey: null, status: "DECLINED", respondedAt: new Date(), message: helper, invitationSnapshot: snapshot } });
+    const historical = await db.mentorshipRequest.create({ data: { ...row, acceptedScope: undefined, id: randomUUID(), idempotencyKey: null, status: "DECLINED", respondedAt: new Date(), message: helper, invitationSnapshot: snapshot } });
     const read = await service.requestDetail(f.p.id, historical.id, f.owner.id);
     expect(read.message).toBe(helper); expect(read.dossier?.project.abstract).toBe(helper); expect(read.dossier?.whyThisLecturer.message).toBe(helper);
     expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: historical.id } })).invitationSnapshot).toEqual(snapshot);

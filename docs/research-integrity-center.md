@@ -123,6 +123,10 @@ Mentor roles and permitted contribution references remain separate from authorsh
 
 Additional checks default to advisory to preserve existing workflows. Configured rules apply to the selected snapshot. Existing authorship consent and access controls cannot be disabled by policy. Relevant open cases are surfaced by ID/status; the original attribution system decides mandatory authorship-dispute blocking. The center does not invent a new security-case adjudication workflow.
 
+### Offboarding and Former-Participant Dispute Protection
+
+Ending project membership (`REMOVED` / `LEFT`) or mentorship (`ENDED` / `revokedAt`) never deletes, closes, or hides open `ResearchIntegrityCase` records or escalated disputes (`ESCALATED` cases block readiness alongside `REPORTED`, `UNDER_REVIEW`, and `CONTAINED`). Former members, historical contributors (`ContributionParticipant`, `AllocationShare`), and former mentors retain filing eligibility in `research-integrity.service.ts` without regaining general workspace access. Former project members and former mentors are excluded from independent peer-review admission and candidate recommendations (COI) on the same project.
+
 ## 11. Staleness, security, privacy, and retention
 
 Reports include project/manuscript/snapshot IDs, source version and checksum, algorithm/schema versions, evaluated timestamp, evidence versions/digest, individual checks, blocking reasons, confirmation timestamps, and report checksum/version. Staleness uses persisted source inventory/sequences/checksums, declaration and policy versions, attribution decisions and contributions, bounded AI evidence, relevant ledger references, mentor access, cases, and project policies. Reports remain immutable; export adds a current `stale` result rather than editing historical content.

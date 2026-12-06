@@ -1,10 +1,17 @@
 import { z } from "zod";
 import type {
   CreateIntegrityCaseInput,
+  IntegrityAppealRecord,
   IntegrityCaseKind,
   IntegrityCaseStatus,
+  IntegrityConclusionType,
   IntegrityContainmentAction,
+  IntegrityEvidenceHold,
+  IntegrityExternalPublication,
+  IntegrityResponseRequestRecord,
+  IntegritySanctionRecord,
   IntegrityTargetKind,
+  IntegrityViolationSubtype,
   ResearchIntegrityCaseView,
   ResearchIntegrityEventView,
 } from "@trend/shared-types";
@@ -33,9 +40,32 @@ const VALID_TARGET_KINDS = [
   "PROJECT",
 ] as const satisfies readonly IntegrityTargetKind[];
 
+const VALID_VIOLATION_SUBTYPES = [
+  "POST_PUBLICATION_OMISSION",
+  "UNAPPROVED_AUTHORSHIP",
+  "UNCREDITED_MENTOR_CONTRIBUTION",
+  "UNAUTHORIZED_PUBLICATION",
+  "FALSE_ATTRIBUTION",
+  "DATA_MISUSE",
+  "CONTRIBUTION_DISPUTE",
+] as const satisfies readonly IntegrityViolationSubtype[];
+
+const externalPublicationSchema = z
+  .object({
+    title: z.string().trim().max(400).optional(),
+    doi: z.string().trim().max(200).optional(),
+    url: z.string().trim().max(1000).optional(),
+    venue: z.string().trim().max(300).optional(),
+    publishedAt: z.string().trim().max(60).optional(),
+    listedAuthors: z.string().trim().max(1000).optional(),
+    pdfUrl: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+
 export const createIntegrityCaseSchema = z
   .object({
     kind: z.enum(VALID_KINDS),
+    violationSubtype: z.enum(VALID_VIOLATION_SUBTYPES).optional(),
     targetKind: z.enum(VALID_TARGET_KINDS),
     targetId: z.string().trim().max(120).nullable().optional(),
     respondentUserId: z.string().uuid().nullable().optional(),
@@ -52,6 +82,7 @@ export const createIntegrityCaseSchema = z
       .max(50)
       .optional()
       .default([]),
+    externalPublication: externalPublicationSchema.optional(),
   })
   .strict();
 
@@ -223,7 +254,7 @@ export const researchIntegrityService = {
       await assertActiveProjectAccount(tx, actorRow.id);
       const project = await tx.project.findUniqueOrThrow({ where: { id: projectRow.id } });
 
-      const [membership, periods, mentorAccess] = await Promise.all([
+      const [membership, periods, mentorAccess, mentorRelationship, participantLink, allocationShare] = await Promise.all([
         tx.projectMember.findUnique({
           where: { projectId_userId: { projectId: project.id, userId: actorRow.id } },
         }),
@@ -233,22 +264,54 @@ export const researchIntegrityService = {
         tx.mentorAccess.findFirst({
           where: { projectId: project.id, mentorUserId: actorRow.id },
         }),
+        tx.mentorRelationship.findFirst({
+          where: { projectId: project.id, mentorUserId: actorRow.id },
+          select: { id: true },
+        }),
+        tx.contributionParticipant.findFirst({
+          where: { userId: actorRow.id, proposalId: { in: (await tx.projectContributionProposal.findMany({ where: { projectId: project.id }, select: { id: true } })).map(c => c.id) } },
+          select: { proposalId: true },
+        }),
+        tx.allocationShare.findFirst({
+          where: { userId: actorRow.id, revisionId: { in: (await tx.allocationRevision.findMany({ where: { projectId: project.id }, select: { id: true } })).map(r => r.id) } },
+          select: { revisionId: true },
+        }),
       ]);
 
       const isEligibleFiler =
         project.ownerId === actorRow.id ||
         Boolean(membership) ||
         periods.length > 0 ||
-        Boolean(mentorAccess);
+        Boolean(mentorAccess) ||
+        Boolean(mentorRelationship) ||
+        Boolean(participantLink) ||
+        Boolean(allocationShare);
       if (!isEligibleFiler) {
         throw AppError.notFound("Project not found");
       }
 
       if (input.respondentUserId) {
-        await assertActiveProjectAccount(tx, input.respondentUserId);
+        const respondentExists = await tx.user.findUnique({
+          where: { id: input.respondentUserId },
+          select: { id: true },
+        });
+        if (!respondentExists) {
+          throw AppError.notFound("Respondent user not found");
+        }
       }
 
-      let preservedSnapshot: Record<string, unknown> | null = null;
+      const nowIso = new Date().toISOString();
+      const preservedSnapshot: Record<string, unknown> = {
+        reportedAt: nowIso,
+        evidenceHold: {
+          active: true,
+          placedAt: nowIso,
+          placedById: actorRow.id,
+          reason: "Automatic evidence preservation hold created upon integrity report",
+        } satisfies IntegrityEvidenceHold,
+        ...(input.violationSubtype ? { violationSubtype: input.violationSubtype } : {}),
+        ...(input.externalPublication ? { externalPublication: input.externalPublication } : {}),
+      };
       if (input.kind === "DATA_LEAK_INCIDENT") {
         const [recentAudits, currentPolicies] = await Promise.all([
           tx.researchEvidenceEvent.findMany({
@@ -266,12 +329,10 @@ export const researchIntegrityService = {
             },
           }),
         ]);
-        preservedSnapshot = {
-          incidentReportedAt: new Date().toISOString(),
-          policies: currentPolicies,
-          recentAuditEventIds: recentAudits.map(a => a.id),
-          reporterExplanation: input.description,
-        };
+        preservedSnapshot.incidentReportedAt = nowIso;
+        preservedSnapshot.policies = currentPolicies;
+        preservedSnapshot.recentAuditEventIds = recentAudits.map(a => a.id);
+        preservedSnapshot.reporterExplanation = input.description;
       }
 
       const created = await tx.researchIntegrityCase.create({
@@ -637,7 +698,7 @@ export const researchIntegrityService = {
 
   async hydrateCase(
     tx: Db,
-    project: { id: string; ownerId: string; status: string },
+    project: { id: string; ownerId: string; status: string; title?: string; deletedAt?: Date | null },
     row: {
       id: string;
       projectId: string;
@@ -681,30 +742,50 @@ export const researchIntegrityService = {
     const isAccusedOwner = isOwner && row.respondentUserId === actorId;
     const isEscalated = row.status === "ESCALATED";
 
-    const viewerCanRespond =
-      project.status !== "ARCHIVED" && (isOwner || isAdmin || isInvolved);
+    const snapshotObj =
+      row.preservedSnapshot && typeof row.preservedSnapshot === "object" && !Array.isArray(row.preservedSnapshot)
+        ? (row.preservedSnapshot as Record<string, unknown>)
+        : null;
+    const sanctions = Array.isArray(snapshotObj?.sanctions)
+      ? (snapshotObj.sanctions as IntegritySanctionRecord[])
+      : [];
+    const appeals = Array.isArray(snapshotObj?.appeals)
+      ? (snapshotObj.appeals as IntegrityAppealRecord[])
+      : [];
+    const responseRequests = Array.isArray(snapshotObj?.responseRequests)
+      ? (snapshotObj.responseRequests as IntegrityResponseRequestRecord[])
+      : [];
+    const isSanctionedActor = sanctions.some(s => s.userId === actorId);
+
+    const viewerCanRespond = isOwner || isAdmin || isInvolved || isSanctionedActor;
     const viewerCanContain =
       project.status !== "ARCHIVED" &&
+      !project.deletedAt &&
       row.kind === "DATA_LEAK_INCIDENT" &&
       (isOwner || isAdmin);
     const viewerCanEscalate =
-      project.status !== "ARCHIVED" &&
       row.status !== "ESCALATED" &&
       row.status !== "RESOLVED" &&
       row.status !== "CLOSED" &&
       (isOwner || isAdmin || isInvolved);
     const contributionCase = ["CONTRIBUTION_DISPUTE", "ATTRIBUTION_DISPUTE"].includes(row.kind);
     const viewerCanResolve =
-      project.status !== "ARCHIVED" &&
       row.status !== "RESOLVED" &&
       row.status !== "CLOSED" &&
       row.respondentUserId !== actorId && (!contributionCase || isAdmin) &&
       ((isOwner && !isEscalated) || isAdmin);
+    const viewerCanAppeal =
+      ["RESOLVED", "CLOSED"].includes(row.status) &&
+      (isInvolved || isSanctionedActor) &&
+      !appeals.some(a => a.appellantId === actorId && a.status === "PENDING");
 
     return {
       id: row.id,
       projectId: row.projectId,
+      ...(project.title ? { projectTitle: project.title } : {}),
+      ...(project.deletedAt !== undefined ? { projectDeleted: Boolean(project.deletedAt) } : {}),
       kind: row.kind as IntegrityCaseKind,
+      violationSubtype: (snapshotObj?.violationSubtype as IntegrityViolationSubtype | undefined) ?? null,
       status: row.status as IntegrityCaseStatus,
       reporter: people.get(row.reporterId) ?? { id: row.reporterId, name: "Reporter" },
       respondent: row.respondentUserId
@@ -717,10 +798,13 @@ export const researchIntegrityService = {
       evidenceRefs: Array.isArray(row.evidenceRefs)
         ? (row.evidenceRefs as Array<{ kind: string; id: string; label?: string }>)
         : [],
-      preservedSnapshot:
-        row.preservedSnapshot && typeof row.preservedSnapshot === "object"
-          ? (row.preservedSnapshot as Record<string, unknown>)
-          : null,
+      externalPublication: (snapshotObj?.externalPublication as IntegrityExternalPublication | undefined) ?? null,
+      evidenceHold: (snapshotObj?.evidenceHold as IntegrityEvidenceHold | undefined) ?? null,
+      conclusion: (snapshotObj?.conclusion as IntegrityConclusionType | undefined) ?? null,
+      sanctions,
+      appeals,
+      responseRequests,
+      preservedSnapshot: snapshotObj,
       containmentActions: Array.isArray(row.containmentActions)
         ? (row.containmentActions as IntegrityContainmentAction[])
         : [],
@@ -745,6 +829,7 @@ export const researchIntegrityService = {
       viewerCanContain,
       viewerCanEscalate,
       viewerCanResolve,
+      viewerCanAppeal,
       ownerAdjudicationBlocked: isAccusedOwner || isEscalated,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

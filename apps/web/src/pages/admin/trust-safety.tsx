@@ -1,4 +1,5 @@
 import { AcademicSafetyWorkspace } from "@/features/academic-profile/components/academic-safety-workspace";
+import { AdminIntegrityWorkspace } from "@/features/admin/components/admin-integrity-workspace";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,8 +42,25 @@ const labelOf = (t: (key: string) => string, labels: Record<string, string>, val
 export function AdminTrustSafetyPage() {
   const { language } = useI18n();
   const [params, setParams] = useSearchParams();
-  const academic = params.get("scope") === "academic";
-  return <div className="space-y-5"><nav className="flex flex-wrap gap-2" aria-label={language === "vi" ? "Phạm vi báo cáo" : "Report scope"}><Button variant={!academic ? "secondary" : "ghost"} onClick={() => setParams({ scope: "forum" })}>{language === "vi" ? "Nội dung diễn đàn" : "Forum content"}</Button><Button variant={academic ? "secondary" : "ghost"} onClick={() => setParams({ scope: "academic" })}>{language === "vi" ? "Hồ sơ học thuật" : "Academic profiles"}</Button></nav>{academic ? <AcademicSafetyWorkspace admin /> : <ForumTrustSafetyWorkspace />}</div>;
+  const scope = params.get("scope") ?? "forum";
+  const academic = scope === "academic";
+  const integrity = scope === "integrity";
+  return (
+    <div className="space-y-5">
+      <nav className="flex flex-wrap gap-2" aria-label={language === "vi" ? "Phạm vi báo cáo" : "Report scope"}>
+        <Button variant={!academic && !integrity ? "secondary" : "ghost"} onClick={() => setParams({ scope: "forum" })}>
+          {language === "vi" ? "Nội dung diễn đàn" : "Forum content"}
+        </Button>
+        <Button variant={academic ? "secondary" : "ghost"} onClick={() => setParams({ scope: "academic" })}>
+          {language === "vi" ? "Hồ sơ học thuật" : "Academic profiles"}
+        </Button>
+        <Button variant={integrity ? "secondary" : "ghost"} onClick={() => setParams({ scope: "integrity" })}>
+          {language === "vi" ? "Liêm chính nghiên cứu" : "Research integrity"}
+        </Button>
+      </nav>
+      {integrity ? <AdminIntegrityWorkspace /> : academic ? <AcademicSafetyWorkspace admin /> : <ForumTrustSafetyWorkspace />}
+    </div>
+  );
 }
 
 function ForumTrustSafetyWorkspace() {

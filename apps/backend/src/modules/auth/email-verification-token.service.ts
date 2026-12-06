@@ -5,7 +5,8 @@ export const EMAIL_VERIFICATION_TOKEN_TTL_MS = EMAIL_VERIFICATION_TOKEN_TTL_HOUR
 
 export type EmailVerificationPurpose =
   | "PRIMARY_EMAIL_VERIFICATION"
-  | "SECONDARY_EMAIL_VERIFICATION";
+  | "SECONDARY_EMAIL_VERIFICATION"
+  | "ADMIN_EMAIL_CHANGE";
 
 export type EmailVerificationDeliveryState = "PENDING" | "SENT" | "DISABLED" | "FAILED";
 
@@ -84,4 +85,41 @@ export async function invalidatePendingEmailVerificationTokens(
     data: { invalidatedAt: now },
   });
   return result.count;
+}
+
+export async function replaceActiveAdminEmailChangeToken(
+  tx: Prisma.TransactionClient,
+  input: {
+    userId: string;
+    email: string;
+    tokenHash: string;
+    deliveryState: EmailVerificationDeliveryState;
+    issuedAt: Date;
+    expiresAt: Date;
+  },
+): Promise<{ id: string }> {
+  await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${input.userId}::uuid FOR UPDATE`;
+
+  await tx.emailVerificationToken.updateMany({
+    where: {
+      userId: input.userId,
+      purpose: "ADMIN_EMAIL_CHANGE",
+      consumedAt: null,
+      invalidatedAt: null,
+    },
+    data: { invalidatedAt: input.issuedAt },
+  });
+
+  return tx.emailVerificationToken.create({
+    data: {
+      userId: input.userId,
+      userEmailId: null,
+      email: input.email,
+      purpose: "ADMIN_EMAIL_CHANGE",
+      deliveryState: input.deliveryState,
+      tokenHash: input.tokenHash,
+      expiresAt: input.expiresAt,
+    },
+    select: { id: true },
+  });
 }

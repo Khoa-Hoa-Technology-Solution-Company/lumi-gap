@@ -18,6 +18,7 @@ export function ContributionEvidenceComposer({ projectId, mentorView, disabled, 
   const [selected, setSelected] = useState(""), [link, setLink] = useState<WorkspaceLink | null>(null), [version, setVersion] = useState(false);
   const [linkLabel, setLinkLabel] = useState("");
   const [note, setNote] = useState(text), [url, setUrl] = useState(""), [label, setLabel] = useState(""), [revision, setRevision] = useState(""), [error, setError] = useState("");
+  const [scope, setScope] = useState("");
   const [externalKind, setExternalKind] = useState<ContributionExternalEvidence["kind"]>("LINK");
   const tasks = useWorkspaceResource(projectId, "contribution-task-choices", () => workspaceApi.tasks(projectId, { q: search, page, pageSize: 20 }), { search, page }, kind === "TASK" && !mentorView);
   const research = useWorkspaceResource(projectId, "contribution-evidence-choices", () => contributionsApi.research(projectId, { page, pageSize: 50 }), { page }, kind === "MANUSCRIPT" || kind === "REVIEW");
@@ -28,7 +29,7 @@ export function ContributionEvidenceComposer({ projectId, mentorView, disabled, 
   const add = () => {
     if (kind === "TEXT") { if (note.trim()) { onText(note.trim()); close(); } return; }
     if (kind === "EXTERNAL") {
-      try { const parsed = new URL(url.trim()); if (!["https:", "http:"].includes(parsed.protocol) || !label.trim()) throw new Error(); if (onExternal({ kind: externalKind, url: parsed.href, label: label.trim(), ...(revision.trim() ? { version: revision.trim() } : {}) }) !== false) close(); }
+      try { const parsed = new URL(url.trim()); if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password || !label.trim()) throw new Error(); if (onExternal({ kind: externalKind, url: parsed.href, label: label.trim(), ...(revision.trim() ? { version: revision.trim() } : {}), ...(scope.trim() ? { scope: scope.trim() } : {}) }) !== false) close(); }
       catch { setError(t("Use a valid HTTP or HTTPS evidence link.")); } return;
     }
     if (kind === "TASK" && !tasks.isError) {
@@ -63,10 +64,11 @@ export function ContributionEvidenceComposer({ projectId, mentorView, disabled, 
       {research.isError || people.isError ? <WorkspaceError error={research.error ?? people.error} retry={() => { void research.refetch(); void people.refetch(); }} /> : research.isLoading || people.isLoading ? <WorkspaceLoading /> : <><label>{t("Choose feedback evidence")}<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">{t("Choose feedback evidence")}</option>{reviewChoices.filter((item, index, items) => items.findIndex(other => other.id === item.id && other.kind === item.kind) === index).map(item => <option key={`${item.kind}:${item.id}`} value={`${item.kind}:${item.id}`}>{item.label}</option>)}</select></label>{!reviewChoices.length && <p className="contribution-field-hint">{t("No permitted feedback on this page.")}</p>}<WorkspacePager data={research.data} page={page} onPage={setPage} /></>}
     </>}
     {kind === "EXTERNAL" && <>
-      <label>{t("Evidence type")}<select value={externalKind} onChange={event => setExternalKind(event.target.value as ContributionExternalEvidence["kind"])}>{["LINK", "REPOSITORY", "COMMIT", "DATASET", "EXPERIMENT_REPORT"].map(value => <option key={value} value={value}>{t(`recognition.evidence.${value}`)}</option>)}</select></label>
+      <label>{t("Evidence type")}<select value={externalKind} onChange={event => setExternalKind(event.target.value as ContributionExternalEvidence["kind"])}>{["LINK", "REPOSITORY", "COMMIT", "PULL_REQUEST", "DATASET", "EXPERIMENT_REPORT"].map(value => <option key={value} value={value}>{t(`recognition.evidence.${value}`)}</option>)}</select></label>
       <label>{t("Evidence label")}<input maxLength={240} value={label} onChange={event => setLabel(event.target.value)} /></label>
       <label>{t("Evidence URL")}<input type="url" maxLength={2000} value={url} onChange={event => setUrl(event.target.value)} placeholder="https://…" /></label>
       <label>{t("Commit or source version (optional)")}<input maxLength={160} value={revision} onChange={event => setRevision(event.target.value)} /></label>
+      {["REPOSITORY", "COMMIT", "PULL_REQUEST"].includes(externalKind) && <label>{t("Files or changes covered (optional)")}<input maxLength={240} value={scope} onChange={event => setScope(event.target.value)} /></label>}
     </>}
     {kind === "TEXT" && <label>{t("Explanatory evidence")}<textarea rows={3} maxLength={5000} value={note} onChange={event => setNote(event.target.value)} /></label>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

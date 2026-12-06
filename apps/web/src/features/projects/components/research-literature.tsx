@@ -15,12 +15,18 @@ import { ReadingPaperModal } from "./reading-paper-modal";
 import { Button } from "@/components/ui/button";
 import { Briefcase, Layers, UserCheck, BookOpen, FolderOpen, FolderKanban, Sliders, ArrowLeft } from "lucide-react";
 import {
+  buildEvidenceParams,
   buildLiteratureViewParams,
+  buildPaperEvidenceIntent,
   resolvePrimaryLiteratureTab,
+  type EvidenceIntentStatus,
   type PrimaryLiteratureTab,
 } from "../utils/literature-navigation";
 import "../project-research.css";
 import { ProjectMentorAction } from "./project-mentor-action";
+
+/** Toggle to re-enable the advanced Literature Analysis tab (Clusters / Matrix / Limitations) when ready. */
+const SHOW_ANALYSIS_TAB = false;
 
 const PRIMARY_TABS: Array<{
   id: PrimaryLiteratureTab;
@@ -31,12 +37,16 @@ const PRIMARY_TABS: Array<{
   { id: "my-work", targetView: "my-work", label: "Việc của tôi" },
   { id: "queue", targetView: "queue", label: "Hàng đợi đánh giá" },
   { id: "library", targetView: "library", label: "Thư viện" },
-  {
-    id: "analysis",
-    targetView: "clusters",
-    label: "Phân tích tài liệu",
-    title: "Phân cụm theo chủ đề, phương pháp và so sánh bài báo",
-  },
+  ...(SHOW_ANALYSIS_TAB
+    ? [
+        {
+          id: "analysis" as const,
+          targetView: "clusters",
+          label: "Phân tích tài liệu",
+          title: "Phân cụm theo chủ đề, phương pháp và so sánh bài báo",
+        },
+      ]
+    : []),
 ];
 
 const ANALYSIS_SUBTABS = [
@@ -77,10 +87,21 @@ export function ResearchLiterature({
     setActivePaperId(params.get("paper"));
   }, [params]);
 
-  const change = async (value: string) => {
+  const change = async (value: string, extraParams?: Record<string, string>) => {
     if (!(await canLeaveWorkspace())) return;
     setPaperSequence([]);
-    setParams(buildLiteratureViewParams(params, value), { replace: true });
+    const next = buildLiteratureViewParams(params, value);
+    if (extraParams) {
+      for (const [key, val] of Object.entries(extraParams)) next.set(key, val);
+    }
+    setParams(next, { replace: true });
+  };
+
+  const openEvidenceForPaper = async (paperId: string, status?: EvidenceIntentStatus, from = view) => {
+    if (!(await canLeaveWorkspace())) return;
+    setPaperSequence([]);
+    const next = buildEvidenceParams(params, buildPaperEvidenceIntent(paperId, status, readOnly, from));
+    setParams(next);
   };
 
   const openPaper = (
@@ -272,17 +293,29 @@ export function ResearchLiterature({
         </div>
       )}
 
-      {view === "evidence" && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="mb-4"
-          onClick={() => void change("my-work")}
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Quay lại Việc của tôi
-        </Button>
-      )}
+      {view === "evidence" && !params.get("extract") && !params.get("paper") && (() => {
+        const fromView = params.get("from");
+        const returnTarget = fromView && ["my-work", "library", "clusters", "matrix", "limitations", "queue"].includes(fromView) ? fromView : "my-work";
+        const returnLabel =
+          returnTarget === "library"
+            ? "Quay lại Thư viện"
+            : returnTarget === "clusters" || returnTarget === "matrix" || returnTarget === "limitations"
+            ? "Quay lại Phân tích tài liệu"
+            : returnTarget === "queue"
+            ? "Quay lại Hàng đợi"
+            : "Quay lại Việc của tôi";
+        return (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mb-4"
+            onClick={() => void change(returnTarget)}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {returnLabel}
+          </Button>
+        );
+      })()}
 
       {/* Main View Renderer */}
       <div
@@ -297,8 +330,9 @@ export function ResearchLiterature({
             projectId={projectId}
             readOnly={readOnly}
             onOpenPaper={openPaper}
+            onOpenEvidence={(paperId, status) => void openEvidenceForPaper(paperId, status, "my-work")}
             onSequenceChange={setPaperSequence}
-            onSwitchView={change}
+            onSwitchView={(nextView, extra) => void change(nextView, extra)}
             onAddPaper={onAddPaper}
           />
         ) : view === "queue" ? (
@@ -345,13 +379,15 @@ export function ResearchLiterature({
         )}
       </div>
 
-      {/* Shared Reading & Assessment Dialog for any view outside library */}
-      {activePaperId && view !== "library" && (
+      {/* Shared Reading & Assessment Dialog for any view outside library & dedicated evidence reading workspace */}
+      {activePaperId && view !== "library" && view !== "evidence" && (
         <ReadingPaperModal
           projectId={projectId}
           paperId={activePaperId}
           readOnly={readOnly}
           onClose={closePaper}
+          backLabel={view === "queue" ? "Quay lại hàng đợi" : "Quay lại danh sách"}
+          fromView={view}
           paperIds={paperSequence.length > 1 ? paperSequence.map(item => item.paperId) : undefined}
           onSelectPaper={paperSequence.length > 1 ? selectSequencePaper : undefined}
         />

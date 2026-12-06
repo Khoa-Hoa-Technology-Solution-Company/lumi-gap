@@ -6,6 +6,7 @@ import { connectRedis, disconnectRedis } from "./infrastructure/redis.js";
 import { logger } from "./infrastructure/logger.js";
 import { cleanupVerificationEvidence } from "./modules/academic-profiles/verification-evidence-retention.service.js";
 import { attachManuscriptCollaboration } from "./modules/workspaces/manuscript-collaboration.js";
+import { startRevocationSubscriber, stopRevocationSubscriber } from "./modules/workspaces/manuscript-events.js";
 
 enforcePostgresOnlyRuntime();
 
@@ -34,6 +35,7 @@ async function main() {
   await connectPostgres();
   logger.info("postgres connected");
   await connectRedis();
+  startRevocationSubscriber();
   let cleaningEvidence = false;
   const cleanEvidence = async () => {
     if (cleaningEvidence) return;
@@ -57,6 +59,7 @@ async function main() {
     logger.info({ signal }, "shutting down");
     server.close();
     await closeCollaboration();
+    await stopRevocationSubscriber();
     clearInterval(evidenceCleanupTimer);
     await disconnectPostgres();
     logger.info("postgres disconnected");

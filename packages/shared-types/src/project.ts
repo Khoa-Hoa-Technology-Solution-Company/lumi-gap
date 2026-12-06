@@ -153,7 +153,28 @@ export interface MentorRecruitmentProgressSummary {
   upcomingMilestone?: string;
 }
 
+export const mentorResearchStages = ["DISCOVERY", "DESIGN", "EXTRACTION", "WRITING"] as const;
+export type MentorResearchStage = typeof mentorResearchStages[number];
+export function resolveMentorResearchStage(stage?: string | null): MentorResearchStage | undefined {
+  switch (stage) {
+    case "DISCOVERY": return "DISCOVERY";
+    case "DESIGN": case "GAP_VALIDATION": return "DESIGN";
+    case "SCREENING": case "EXTRACTION": return "EXTRACTION";
+    case "WRITING": case "REVIEW": return "WRITING";
+    default: return undefined;
+  }
+}
+
+/** DISCOVERY is also the default on project creation, so use an explicit profile stage if present. */
+export function resolveDiscoveryProfileStage(stage?: string | null, confirmed?: MentorResearchStage): MentorResearchStage | undefined {
+  return (stage === "DISCOVERY" ? undefined : resolveMentorResearchStage(stage)) ?? confirmed;
+}
+
 export interface MentorRecruitmentProfile {
+  discoveryTitle?: string;
+  guidedResearchStage?: MentorResearchStage;
+  supportUndecided?: boolean;
+  ongoingSupport?: boolean;
   researchProblem?: string;
   researchObjectives?: string[];
   researchQuestions?: string[];
@@ -212,12 +233,14 @@ export interface ResearchTeamDossier {
   previewToken: string;
   overview: {
     title: string;
+    discoveryTitle?: string;
     summary: string;
     researchField?: string;
     researchAreas: string[];
     researchClassification?: import("./research-classification.js").ResearchClassification;
     methodologies: string[];
     stage: ProjectStatus;
+    guidedResearchStage?: MentorResearchStage;
     researchProblem?: string;
     researchObjectives: string[];
     researchQuestions: string[];
@@ -238,7 +261,9 @@ export interface ResearchTeamDossier {
     expertise: string[];
     methodologies: string[];
     mentoringNeeds: string;
-    researchSupportNeeds?: import("./mentor-recommendation.js").ResearchSupportNeed[];
+    supportUndecided?: boolean;
+    ongoingSupport?: boolean;
+    researchSupportNeeds?: import("./mentor-recommendation.js").SharedResearchNeed[];
     availableRoles: MentorRole[];
     recruitingRoles: ("PRIMARY" | "SECONDARY")[];
     expectedDuration?: string;
@@ -274,6 +299,8 @@ export interface MentorshipProposalAvailability {
 export interface MentorshipProposalTerms {
   proposalKind: "FORMAL_PROPOSAL" | "INVITATION" | "COUNTER_PROPOSAL";
   supportAreas: import("./academic-profile.js").ResearchSupportType[];
+  sharedNeeds?: import("./mentor-recommendation.js").SharedResearchNeed[];
+  sharedSupportAreas?: string[];
   needConfirmations?: import("./mentor-recommendation.js").NeedScopeConfirmation[];
   availability?: MentorshipProposalAvailability;
   prospectivePolicyHash?: string;
@@ -288,6 +315,7 @@ export interface MentorshipProposalInput {
   /** @deprecated Historical metadata only. New proposals have no hierarchy. */
   mentorRole?: MentorRole;
   supportAreas: import("./academic-profile.js").ResearchSupportType[];
+  needConfirmations?: import("./mentor-recommendation.js").NeedScopeConfirmation[];
   availability?: MentorshipProposalAvailability;
   message: string;
   consentConfirmed: true;
@@ -406,6 +434,12 @@ export interface MentorshipPerson extends ProjectMemberUserSummary {
   verifiedLecturer?: boolean;
 }
 export interface MentorProjectPreview {
+  discoveryTitle?: string;
+  sharedNeeds?: import("./mentor-recommendation.js").SharedResearchNeed[];
+  relatedTopics?: string[];
+  guidedResearchStage?: MentorResearchStage;
+  supportUndecided?: boolean;
+  ongoingSupport?: boolean;
   supportTypes?: import("./academic-profile.js").ResearchSupportType[];
   researchClassification?: import("./research-classification.js").ResearchClassification;
   id: string; title: string; summary: string; researchField?: string;
@@ -529,6 +563,20 @@ export interface DossierAccessSummary {
   afterAcceptNotice: string;
 }
 
+export interface InvitationProjectDetails {
+  discoveryTitle?: string;
+  sharedNeeds?: import("./mentor-recommendation.js").SharedResearchNeed[];
+  description?: string;
+  keywords?: string[];
+  topics?: string[];
+  researchApproach?: ResearchApproach;
+  researchStage?: MentorResearchStage;
+  mentoringNeeds?: string;
+  supportTypes?: import("./academic-profile.js").ResearchSupportType[];
+  supportUndecided?: boolean;
+  ongoingSupport?: boolean;
+}
+
 export interface InvitationDossier {
   /** Compact invitation; older full dossiers retain their original presentation. */
   presentation?: "BRIEF";
@@ -549,6 +597,7 @@ export interface InvitationDossier {
     stage: ProjectStatus;
     primaryObjective?: string;
     teamMemberCount: number;
+    details?: InvitationProjectDetails;
   };
   team: {
     teamMemberCount: number;
@@ -571,7 +620,9 @@ export interface InvitationDossier {
 }
 
 export interface InvitationDossierInput {
+  sharedNeedScopeIds?: string[];
   presentation?: "BRIEF";
+  shareProjectDetails?: boolean;
   researchField?: string;
   researchSummary?: string;
   additionalMessage?: string;
@@ -598,6 +649,9 @@ export interface PreviewInvitationDossierRequest {
 }
 
 export interface MentorDiscoverySettings extends MentorProjectPreview {
+  projectResearchStage?: string;
+  projectResearchField?: string;
+  sharedResearchClassification?: import("./research-classification.js").ResearchClassification | null;
   invitationContext?: MentorInvitationContext;
   /** Owner-only composing defaults. Never part of the public proposal preview. */
   invitationDefaults?: { summary: string; goal: string; keywords: string[]; researchField?: string };
@@ -644,6 +698,8 @@ export interface MentorInvitationContext {
   senderDisplayName: string;
   memberCount: number;
   token: string;
+  details?: InvitationProjectDetails;
+  detailsToken?: string;
 }
 export interface MentorshipInfoRequest {
   message: string;
@@ -672,6 +728,8 @@ export interface MentorshipInitialAgreement {
   acceptedAt?: string;
   acceptedRole: MentorRole;
   agreedSupportAreas: import("./academic-profile.js").ResearchSupportType[];
+  sharedNeeds?: import("./mentor-recommendation.js").SharedResearchNeed[];
+  sharedSupportAreas?: string[];
   needConfirmations?: import("./mentor-recommendation.js").NeedScopeConfirmation[];
   availability?: MentorshipProposalAvailability;
   initialAccess?: {
@@ -853,6 +911,8 @@ export interface AvailableMentor extends MentorshipPerson {
     attributionStatus: import("./mentor-recommendation.js").PublicationAttributionStatus;
   }>;
   capacityReached?: boolean;
+  inCooldown?: boolean;
+  cooldownUntil?: string;
   remainingSlots?: number | null;
   maxActiveProjects?: number | null;
   activeProjectCount?: number;
@@ -923,6 +983,7 @@ export interface IProject {
   keywords?: string[];
   researchApproach?: ResearchApproach;
   publicSummary?: string;
+  publicReadme?: string;
   mentorshipDiscovery?: "CLOSED" | "SEEKING_MENTOR";
   version?: number;
   screeningMode?: "EXPLORATORY" | "INDEPENDENT";
@@ -1189,6 +1250,12 @@ export interface SendProjectChatMessageRequest {
   message: string;
   scope?: ProjectChatScope;
   clientKey?: string;
+  paperId?: string;
+  selectedPassage?: {
+    quote: string;
+    locator?: string;
+    sourceScope?: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
+  };
 }
 
 export interface SendProjectChatMessageResponse {

@@ -1,4 +1,5 @@
 import { InvitationConversationShortcut } from "./invitation-conversation-shortcut";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -262,16 +263,7 @@ export function PendingInvitationCard({
             className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted/80 text-[13px] font-semibold text-foreground/80"
             aria-hidden="true"
           >
-            {item.mentorUser.avatarUrl ? (
-              <img
-                src={item.mentorUser.avatarUrl}
-                alt=""
-                className="h-full w-full object-cover"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              personInitials(item.mentorUser.fullName)
-            )}
+            <AvatarImage src={item.mentorUser.avatarUrl} fallback={personInitials(item.mentorUser.fullName)} />
           </div>
 
           <div className="min-w-0 flex-1">

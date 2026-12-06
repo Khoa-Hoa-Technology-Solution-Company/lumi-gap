@@ -20,6 +20,7 @@ import { enqueueCommunityEmbedding, nearestCommunityIds } from "./community-embe
 import { enqueueRecomputeForumTopics } from "../personalization/personalization-topics.service.js";
 import { invalidatePersonalizationProfile, invalidatePersonalizationProfiles } from "../personalization/personalization.cache.js";
 import type { CommunityListQuery } from "./dto/community.schema.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 type CommunityContent = {
   name: string;
@@ -410,7 +411,8 @@ export const communityService = {
     const presented = presentCommunity(community, membership as MembershipSummary | null, role, viewerUserId);
     const moderatorMemberships = await prisma.communityMembership.findMany({ where: { communityId: community.id, role: { in: ["owner", "moderator"] }, status: "active" }, select: { userId: true } });
     const moderators = moderatorMemberships.length ? await prisma.user.findMany({ where: { id: { in: moderatorMemberships.map((item) => item.userId) } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true } }) : [];
-    return { ...presented, moderators: moderators.map((moderator) => ({ id: publicDatabaseId(moderator), fullName: moderator.fullName, avatarUrl: moderator.avatarUrl ?? undefined })) };
+    const moderatorAvatars = await resolveCanonicalAvatarMap(moderators, { viewerId: viewerUserId, db: prisma });
+    return { ...presented, moderators: moderators.map((moderator) => ({ id: publicDatabaseId(moderator), fullName: moderator.fullName, avatarUrl: moderatorAvatars.get(moderator.id) })) };
   },
 
   /** Owner or admin edits content fields. Status changes go through `setStatus`/`review`. */
@@ -585,7 +587,8 @@ export const communityService = {
     await assertCommunityModerator(id, actorId, actorRole);
     const memberships = await getPrisma().communityMembership.findMany({ where: { communityId: id }, orderBy: [{ createdAt: "asc" }] });
     const users = await getPrisma().user.findMany({ where: { id: { in: memberships.map((membership) => membership.userId) } }, select: { id: true, legacyMongoId: true, fullName: true, email: actorRole === "admin", avatarUrl: true, role: true, institution: true } });
-    const byId = new Map(users.map((user) => [user.id, { ...user, id: publicDatabaseId(user), _id: publicDatabaseId(user) }]));
+    const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: actorId, authenticatedViewer: true });
+    const byId = new Map(users.map((user) => [user.id, { ...user, avatarUrl: avatarById.get(user.id) ?? null, id: publicDatabaseId(user), _id: publicDatabaseId(user) }]));
     const now = new Date();
     const restrictions = await getPrisma().forumRestriction.findMany({
       where: { scope: "COMMUNITY", communityId: id, userId: { in: memberships.map((membership) => membership.userId) }, revokedAt: null, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
@@ -679,13 +682,14 @@ export const communityService = {
     ]);
     const memberships = [...staff, ...regulars];
     const users = await prisma.user.findMany({ where: { id: { in: memberships.map((membership) => membership.userId) } }, select: { id: true, legacyMongoId: true, fullName: true, avatarUrl: true, institution: true } });
+    const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: userId, db: prisma });
     const byId = new Map(users.map((user) => [user.id, user]));
     const data = memberships
       .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9))
       .flatMap((membership) => {
         const user = byId.get(membership.userId);
         if (!user) return [];
-        return [{ id: publicDatabaseId(user), fullName: user.fullName, avatarUrl: user.avatarUrl ?? undefined, institution: user.institution ?? undefined, role: membership.role, joinedAt: membership.joinedAt }];
+        return [{ id: publicDatabaseId(user), fullName: user.fullName, avatarUrl: avatarById.get(user.id), institution: user.institution ?? undefined, role: membership.role, joinedAt: membership.joinedAt }];
       });
     return { data, meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) } };
   },

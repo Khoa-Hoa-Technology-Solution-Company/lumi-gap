@@ -1,4 +1,4 @@
-import { normalizeAcademicExpertise, normalizeTechnicalSkill, TECHNICAL_SKILLS, type MentorRole, type ResearchSupportType } from "@trend/shared-types";
+import { normalizeAcademicExpertise, normalizeTechnicalSkill, resolveDiscoveryProfileStage, TECHNICAL_SKILLS, type MentorRole, type ResearchSupportType } from "@trend/shared-types";
 import { readResearchClassification } from "../taxonomy/research-classification.service.js";
 import { explainMentorRelevance } from "./mentor-relevance.js";
 import { Prisma } from "../../generated/prisma/client.js";
@@ -6,12 +6,13 @@ import type { AcademicProfile, Project, User } from "../../generated/prisma/clie
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { env } from "../../config/env.js";
-import { mentorshipPolicy } from "./mentorship-positions.js";
+import { mentorshipCooldownWindows, mentorshipPolicy } from "./mentorship-positions.js";
 import { trustedPrimaryMailboxWhere } from "../identity/email-ownership.service.js";
+import { resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 import { pageMeta, mentorshipPreview, mentorshipTeamCounts, type AcademicSearch } from "./project-mentorship.service.js";
-import { loadMemberConsentSummaries, parseMentorshipProfile } from "./mentorship-two-way.js";
-import { analyzeResearchNeedsDeterministic, buildAuthorizedNeedsContext } from "./research-needs-analysis.service.js";
-import { batchLoadLecturerPublications, evaluateCandidateRecommendation, tryEmbedQueryText, type CandidatePublicationInput } from "./mentor-recommendation.engine.js";
+import { coveredResearchNeedIds, loadMemberConsentSummaries, parseMentorshipProfile, projectSharedResearchNeeds, readRequestMentoringTerms } from "./mentorship-two-way.js";
+import { matchableResearchNeeds, buildAuthorizedNeedsContext } from "./research-needs-analysis.service.js";
+import { batchLoadLecturerPublications, evaluateCandidateRecommendation, type CandidatePublicationInput } from "./mentor-recommendation.engine.js";
 
 const termsArray = (terms: string[]) => {
   const unique = [...new Set(terms.map(s => s.trim().toLowerCase()).filter(Boolean))];
@@ -56,15 +57,32 @@ export const mentorshipDiscoveryService = {
       : (plan?.searchStrategy?.split(/[,;\n]/) ?? []);
     const wanted = [...new Set((configured.length ? configured : [project?.researchField ?? query.area ?? "", ...(project?.researchAreas ?? []), ...projectKeywords]).map(term => term.trim()).filter(term => term.length > 0 && term.length <= 120))];
     const wantedMethods = [...new Set((project?.mentorshipMethodologies ?? []).map(m => m.trim()).filter(Boolean))];
-    const classification = readResearchClassification(project?.researchClassification);
+    const classification = readResearchClassification(project?.mentorshipClassification) ?? readResearchClassification(project?.researchClassification);
     const wantedNodeIds = (level: string) => classification?.nodes.filter(node => node.level === level).map(node => node.id) ?? [];
     const skillKey = Prisma.sql`CASE ${Prisma.join(TECHNICAL_SKILLS.map(skill => Prisma.sql`WHEN LOWER(TRIM(t))=ANY(${termsArray([skill.id, skill.label, ...skill.aliases])}) THEN ${skill.id}`), " ")} ELSE LOWER(TRIM(t)) END`;
     const wantedSkills = [...(classification?.skillIds ?? []), ...wanted.map(normalizeTechnicalSkill)];
-    const cooldownSince = new Date(Date.now() - env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS * 3600000);
+    const cooldown = mentorshipCooldownWindows(new Date(), env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS);
     const exactEmail = query.q && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query.q.trim()) ? query.q.trim().toLowerCase() : null;
     const projectExclusions = project ? Prisma.sql`
-        AND NOT EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=${project.id}::uuid AND pm.user_id=u.id AND pm.status='ACTIVE')
-        AND NOT EXISTS(SELECT 1 FROM mentorship_requests r WHERE r.project_id=${project.id}::uuid AND r.mentor_user_id=u.id AND r.status IN ('DECLINED','CANCELLED','CANCELED_BY_PROJECT') AND r.responded_at>${cooldownSince})` : Prisma.sql``;
+        AND NOT EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=${project.id}::uuid AND pm.user_id=u.id AND pm.status='ACTIVE')` : Prisma.sql``;
+    const cooldownUntilExpr = project
+      ? Prisma.sql`(
+          SELECT MAX(
+            CASE
+              WHEN r_cd.status = 'DECLINED' THEN r_cd.responded_at + (${cooldown.declineMs} * interval '1 millisecond')
+              ELSE r_cd.responded_at + (${cooldown.withdrawMs} * interval '1 millisecond')
+            END
+          )
+          FROM mentorship_requests r_cd
+          WHERE r_cd.project_id=${project.id}::uuid
+            AND r_cd.mentor_user_id=u.id
+            AND r_cd.direction='PROJECT_TO_LECTURER'
+            AND (
+              (r_cd.status='DECLINED' AND r_cd.responded_at>${cooldown.declineSince})
+              OR (r_cd.status IN ('CANCELLED','CANCELED_BY_PROJECT') AND r_cd.responded_at>${cooldown.withdrawSince})
+            )
+        )`
+      : Prisma.sql`NULL::timestamptz`;
     const hasProjectRelationExpr = project
       ? Prisma.sql`(
           EXISTS(SELECT 1 FROM mentor_relationships mr_cur WHERE mr_cur.project_id=${project.id}::uuid AND mr_cur.mentor_user_id=u.id AND mr_cur.status='ACTIVE')
@@ -74,6 +92,7 @@ export const mentorshipDiscoveryService = {
     const emailFilter = exactEmail ? Prisma.sql`AND (LOWER(u.email)=${exactEmail} OR EXISTS(SELECT 1 FROM user_emails ue WHERE ue.user_id=u.id AND ue.normalized_email=${exactEmail} AND ue.verified_at IS NOT NULL))` : Prisma.sql``;
     // Only visible fields participate in filtering/matching (plus exact verified email lookup without exposing emails in results).
     const candidates = Prisma.sql`SELECT u.id, COALESCE(u.legacy_mongo_id,u.id::text) AS public_id, u.full_name, u.avatar_url, u.institution,
+      p.avatar_storage_key, p.avatar_updated_at, p.profile_visibility,
       p.position_title,
       CASE WHEN COALESCE(p.privacy_settings->>'expertise','PUBLIC') IN ('PUBLIC','REGISTERED_USERS') THEN p.research_classification ELSE '{}'::jsonb END AS classification,
       p.support_availability AS support,
@@ -95,25 +114,31 @@ export const mentorshipDiscoveryService = {
         THEN (p.support_availability->>'maxActiveProjects')::int
         ELSE NULL
       END AS max_active_projects,
-      ${hasProjectRelationExpr} AS has_project_relation
+      ${hasProjectRelationExpr} AS has_project_relation,
+      ${cooldownUntilExpr} AS cooldown_until
       FROM users u JOIN academic_profiles p ON p.user_id=u.id
       WHERE u.is_active AND u.account_status='ACTIVE' AND u.email_verified_at IS NOT NULL
         AND p.academic_restriction_case_id IS NULL AND p.academic_role='LECTURER' AND p.role_verification_status='VERIFIED' AND p.position_status='VERIFIED'
         AND ${trustedPrimaryMailboxWhere()}
-        AND p.profile_visibility IN ('PUBLIC','MEMBERS_ONLY') AND p.show_in_researcher_search AND p.allow_collaboration_requests
-        AND p.support_availability->>'enabled'='true' AND u.id<>${owner.id}::uuid
+        AND p.profile_visibility IN ('PUBLIC','MEMBERS_ONLY') AND p.show_in_researcher_search
+        AND p.support_availability->'enabled'='true'::jsonb AND u.id<>${owner.id}::uuid
         ${emailFilter}
         ${projectExclusions}`;
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    const hasExplicitSearch = Boolean(query.q?.trim());
     if (query.availability === "accepting") {
-      conditions.push(Prisma.sql`(max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation`);
+      conditions.push(
+        hasExplicitSearch
+          ? Prisma.sql`(max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation`
+          : Prisma.sql`(max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation AND cooldown_until IS NULL`,
+      );
     }
     if (query.q && !exactEmail) conditions.push(Prisma.sql`(full_name ILIKE ${pattern(query.q)} OR institution ILIKE ${pattern(query.q)} OR position_title ILIKE ${pattern(query.q)} OR EXISTS(SELECT 1 FROM unnest(areas||interests||specializations||skills||methods||keywords) t WHERE t ILIKE ${pattern(query.q)}) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'name' ILIKE ${pattern(query.q)}))`);
     if (query.institution) conditions.push(Prisma.sql`institution ILIKE ${pattern(query.institution)}`);
     if (query.position) conditions.push(Prisma.sql`position_title ILIKE ${pattern(query.position)}`);
     if (query.area) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(areas) t WHERE LOWER(t)=LOWER(${query.area})) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'=${"field"} AND (LOWER(node->>'name')=LOWER(${query.area}) OR node->>'id'=${query.area})))`);
     if (query.specialization) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(specializations) t WHERE LOWER(t)=LOWER(${query.specialization})) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'=${"subfield"} AND (LOWER(node->>'name')=LOWER(${query.specialization}) OR node->>'id'=${query.specialization})))`);
-    if (query.technology) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(skills) t WHERE ${skillKey}=${normalizeTechnicalSkill(query.technology)}) OR COALESCE(classification->'skillIds','[]'::jsonb) ? ${normalizeTechnicalSkill(query.technology)})`);
+    if (query.technology) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(skills||methods) t WHERE ${skillKey}=${normalizeTechnicalSkill(query.technology)}) OR COALESCE(classification->'skillIds','[]'::jsonb) ? ${normalizeTechnicalSkill(query.technology)})`);
     if (query.interest) conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(interests) t WHERE LOWER(t)=LOWER(${query.interest})) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'=${"topic"} AND (LOWER(node->>'name')=LOWER(${query.interest}) OR node->>'id'=${query.interest})))`);
     const filtered = Prisma.sql`WITH visible AS (${candidates}) SELECT * FROM visible WHERE ${Prisma.join(conditions, " AND ")}`;
     type Row = {
@@ -121,6 +146,9 @@ export const mentorshipDiscoveryService = {
       public_id: string;
       full_name: string;
       avatar_url: string | null;
+      avatar_storage_key: string | null;
+      avatar_updated_at: Date | null;
+      profile_visibility: string | null;
       institution: string | null;
       position_title: string | null;
       areas: string[];
@@ -134,10 +162,11 @@ export const mentorshipDiscoveryService = {
       active_project_count: number;
       max_active_projects: number | null;
       has_project_relation: boolean;
+      cooldown_until: Date | null;
     };
 
     const orderByClause = Prisma.sql`ORDER BY
-      CASE WHEN (max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation THEN 0 ELSE 1 END ASC,
+      CASE WHEN (max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation AND cooldown_until IS NULL THEN 0 ELSE 1 END ASC,
       LEAST(3, (SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='topic' AND node->>'id'=ANY(${termsArray(wantedNodeIds("topic"))}))) DESC,
       LEAST(3, ((SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='subfield' AND node->>'id'=ANY(${termsArray(wantedNodeIds("subfield"))})) + (SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(specializations) t WHERE LOWER(t)=ANY(${termsArray(wanted)})))) DESC,
       LEAST(3, ((SELECT COUNT(DISTINCT node->>'id') FROM jsonb_array_elements(COALESCE(classification->'nodes','[]'::jsonb)) node WHERE node->>'level'='field' AND node->>'id'=ANY(${termsArray(wantedNodeIds("field"))})) + (SELECT COUNT(DISTINCT LOWER(t)) FROM unnest(areas) t WHERE LOWER(t)=ANY(${termsArray(wanted)})))) DESC,
@@ -190,40 +219,33 @@ export const mentorshipDiscoveryService = {
             GROUP BY mr.mentor_user_id
           `),
           project
-            ? batchLoadLecturerPublications(candidateIds, { includeEmbeddings: true, maxPapersPerLecturer: 10 })
+            ? batchLoadLecturerPublications(candidateIds, { maxPapersPerLecturer: 10 })
             : Promise.resolve(new Map<string, CandidatePublicationInput[]>()),
         ])
       : [[], [], [], new Map<string, CandidatePublicationInput[]>()];
 
     const completedCountByLecturer = new Map(completedCountsRows.map(r => [r.mentor_user_id, r.cnt]));
 
-    // Build project-level research needs & optional compatible semantic query embedding
+    // Rank search results using stored evidence and local analysis of the project.
     let projectRecCtx: ReturnType<typeof buildAuthorizedNeedsContext> | null = null;
     let projectNeeds: import("@trend/shared-types").ResearchSupportNeed[] = [];
-    let projectQueryEmbedding: number[] | null = null;
     let coveredNeedIdsByActiveMentors: string[] = [];
 
     if (project && candidateIds.length > 0) {
       projectRecCtx = buildAuthorizedNeedsContext(project, plan, "vi");
       const savedNeeds = projectRecCtx.profile.researchSupportNeeds ?? [];
-      projectNeeds = savedNeeds.length > 0 ? savedNeeds : analyzeResearchNeedsDeterministic(projectRecCtx, { locale: "vi" });
+      projectNeeds = matchableResearchNeeds(projectRecCtx, "vi");
 
       // Detect needs already confirmed by active mentors for optional complementary recommendations
       if (active.length > 0) {
         const activeReqRows = await db.mentorshipRequest.findMany({
           where: { id: { in: active.map(a => a.sourceRequestId) } },
-          select: { termsSnapshot: true },
+          select: { termsSnapshot: true, acceptedScope: true },
         });
-        coveredNeedIdsByActiveMentors = [...new Set(activeReqRows.flatMap(r => {
-          const t = r.termsSnapshot as { needConfirmations?: Array<{ needId: string; response: string }> } | null;
-          return (t?.needConfirmations ?? []).filter(nc => nc.response === "CAN_SUPPORT").map(nc => nc.needId);
-        }))];
+        coveredNeedIdsByActiveMentors = [...new Set(activeReqRows.flatMap(row =>
+          coveredResearchNeedIds(readRequestMentoringTerms(row), savedNeeds)))];
       }
 
-      const anyEmbeddedPub = [...publicationsByLecturer.values()].some(list => list.some(pub => Boolean(pub.embedding?.length)));
-      if (anyEmbeddedPub && projectRecCtx.combinedText.trim().length >= 15) {
-        projectQueryEmbedding = await tryEmbedQueryText(projectRecCtx.combinedText.slice(0, 1200));
-      }
     }
 
     const enrichRow = (r: Row) => {
@@ -234,6 +256,9 @@ export const mentorshipDiscoveryService = {
       const maxActiveProjects = r.max_active_projects ?? supportMeta.maxActiveProjects;
       const remainingSlots = maxActiveProjects !== null ? Math.max(0, maxActiveProjects - activeProjectCount) : null;
       const capacityReached = maxActiveProjects !== null && activeProjectCount >= maxActiveProjects;
+      const cooldownUntilDate = r.cooldown_until ? new Date(r.cooldown_until) : null;
+      const inCooldown = Boolean(cooldownUntilDate && cooldownUntilDate.getTime() > Date.now() && !activeMatch && !pendingMatch);
+      const cooldownUntil = inCooldown && cooldownUntilDate ? cooldownUntilDate.toISOString() : undefined;
       const candidateClassification = readResearchClassification(r.classification);
 
       const scored = project && projectRecCtx
@@ -260,10 +285,10 @@ export const mentorshipDiscoveryService = {
               verifiedLecturer: true,
               profileVisible: true,
               acceptingNew: true,
-              allowCollaborationRequests: true,
               activeProjectCount,
               maxActiveProjects,
               completedMentorshipCount: completedCountByLecturer.get(r.id) ?? 0,
+              inCooldown,
               ...(activeMatch ? { mentorshipStatus: "ACTIVE" as const } : pendingMatch ? { mentorshipStatus: "PENDING" as const, pendingRequestDirection: pendingMatch.direction as "PROJECT_TO_LECTURER" | "LECTURER_TO_PROJECT" } : {}),
               classification: candidateClassification,
               expertiseAreas: r.areas,
@@ -278,16 +303,16 @@ export const mentorshipDiscoveryService = {
               preferredRoles: supportMeta.preferredRoles,
               publications: publicationsByLecturer.get(r.id) ?? [],
             },
-            { projectQueryEmbedding },
           )
         : null;
 
       return {
         scored,
         dto: {
-          _id: r.public_id, fullName: r.full_name, avatarUrl: r.avatar_url ?? undefined, institutionName: r.institution ?? undefined,
+          _id: r.public_id, fullName: r.full_name, avatarUrl: resolveCanonicalAvatarUrl({ id: r.id, legacyMongoId: r.public_id !== r.id ? r.public_id : null, avatarUrl: r.avatar_url }, { avatarStorageKey: r.avatar_storage_key, avatarUpdatedAt: r.avatar_updated_at, profileVisibility: r.profile_visibility }, { viewerId: owner.id, authenticatedViewer: true }), institutionName: r.institution ?? undefined,
           positionTitle: r.position_title ?? undefined, academicRole: "LECTURER", verifiedLecturer: true, acceptingMentorships: true as const,
           capacityReached,
+          ...(inCooldown ? { inCooldown: true, cooldownUntil } : {}),
           remainingSlots,
           maxActiveProjects,
           activeProjectCount,
@@ -351,7 +376,8 @@ export const mentorshipDiscoveryService = {
         if (trA !== trB) return trA - trB;
         const scoreDiff = (b.scored?.internalScore ?? 0) - (a.scored?.internalScore ?? 0);
         if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
-        return a.dto.fullName.toLocaleLowerCase().localeCompare(b.dto.fullName.toLocaleLowerCase()) || a.dto._id.localeCompare(b.dto._id);
+        // Preserve the stable SQL order for ties, including declared supervision topics.
+        return 0;
       });
     }
 
@@ -389,7 +415,7 @@ export const mentorshipDiscoveryService = {
     const lecturerMethods = normalized.researchMethods;
     const lecturerSupportTypes = supportMeta.types.map(t => t.toLowerCase());
     const wantedTerms = [...new Set([...normalized.researchAreas, ...supportMeta.preferredTopics, ...profile.expertiseAreas, ...profile.researchSpecializations, ...profile.researchKeywords, ...lecturer.researchInterests])];
-    const cooldownSince = new Date(Date.now() - env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS * 3600000);
+    const oppCooldown = mentorshipCooldownWindows(new Date(), env.ACADEMIC_RELATIONSHIP_COOLDOWN_HOURS);
     const conditions = [
       Prisma.sql`p.deleted_at IS NULL AND p.mentorship_discovery='SEEKING_MENTOR' AND p.status NOT IN ('ARCHIVED','COMPLETED') AND p.owner_id<>${lecturer.id}::uuid`,
       Prisma.sql`(SELECT COUNT(*) FROM mentor_relationships m WHERE m.project_id=p.id AND m.status='ACTIVE')<${mentorshipPolicy.maxActiveMentors}`,
@@ -398,10 +424,10 @@ export const mentorshipDiscoveryService = {
       Prisma.sql`NOT EXISTS(SELECT 1 FROM mentor_relationships mr WHERE mr.project_id=p.id AND mr.mentor_user_id=${lecturer.id}::uuid AND mr.status='ACTIVE')`,
       Prisma.sql`EXISTS(SELECT 1 FROM users owner WHERE owner.id=p.owner_id AND owner.is_active AND owner.account_status='ACTIVE' AND owner.email_verified_at IS NOT NULL)`,
       Prisma.sql`NOT EXISTS(SELECT 1 FROM mentorship_requests r WHERE r.project_id=p.id AND r.mentor_user_id=${lecturer.id}::uuid AND r.status='PENDING' AND (r.expires_at IS NULL OR r.expires_at>NOW()))`,
-      Prisma.sql`NOT EXISTS(SELECT 1 FROM mentorship_requests r WHERE r.project_id=p.id AND r.mentor_user_id=${lecturer.id}::uuid AND r.status IN ('DECLINED','CANCELLED','CANCELED_BY_PROJECT') AND r.responded_at>${cooldownSince})`,
+      Prisma.sql`NOT EXISTS(SELECT 1 FROM mentorship_requests r WHERE r.project_id=p.id AND r.mentor_user_id=${lecturer.id}::uuid AND r.direction='LECTURER_TO_PROJECT' AND ((r.status='DECLINED' AND r.responded_at>${oppCooldown.declineSince}) OR (r.status IN ('CANCELLED','CANCELED_BY_PROJECT') AND r.responded_at>${oppCooldown.withdrawSince})))`,
     ];
     if (query.q) {
-      conditions.push(Prisma.sql`(p.title ILIKE ${pattern(query.q)} OR p.mentorship_summary ILIKE ${pattern(query.q)} OR p.mentorship_needs ILIKE ${pattern(query.q)} OR EXISTS(SELECT 1 FROM unnest(p.mentorship_research_areas||p.mentorship_expertise||p.mentorship_methodologies) t WHERE t ILIKE ${pattern(query.q)}) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(p.mentorship_classification->'nodes','[]'::jsonb)) node WHERE node->>'name' ILIKE ${pattern(query.q)}))`);
+      conditions.push(Prisma.sql`(p.title ILIKE ${pattern(query.q)} OR p.mentorship_profile->>'discoveryTitle' ILIKE ${pattern(query.q)} OR p.mentorship_summary ILIKE ${pattern(query.q)} OR p.mentorship_needs ILIKE ${pattern(query.q)} OR EXISTS(SELECT 1 FROM unnest(p.mentorship_research_areas||p.mentorship_expertise||p.mentorship_methodologies) t WHERE t ILIKE ${pattern(query.q)}) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(p.mentorship_classification->'nodes','[]'::jsonb)) node WHERE node->>'name' ILIKE ${pattern(query.q)}))`);
     }
     if (query.area) {
       conditions.push(Prisma.sql`(EXISTS(SELECT 1 FROM unnest(p.mentorship_research_areas) t WHERE LOWER(t)=LOWER(${query.area})) OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(p.mentorship_classification->'nodes','[]'::jsonb)) node WHERE node->>'level' IN ('field','subfield','topic') AND (LOWER(node->>'name')=LOWER(${query.area}) OR node->>'id'=${query.area})))`);
@@ -441,14 +467,30 @@ export const mentorshipDiscoveryService = {
       const hasProspectivePolicy = Boolean(
         profileData.prospectiveAccess && (!profileData.prospectiveAccess.expiresAt || new Date(profileData.prospectiveAccess.expiresAt) > new Date()),
       );
+      const matches = explainMentorRelevance({ classification, terms: wantedTerms, supportTypes: lecturerSupportTypes }, {
+        classification: readResearchClassification(p.mentorshipClassification), areas: p.mentorshipResearchAreas,
+        specializations: p.mentorshipExpertise, skills: [], interests: [], keywords: [],
+        supportTypes: p.mentorshipSupportTypes.map(type => type.toLowerCase()),
+      });
+      const relatedTopics = [...new Set([...matches.topics, ...matches.subfields, ...matches.fields])].slice(0, 3);
+      const { guidedResearchStage: _stage, ...preview } = mentorshipPreview(p, teamCounts.get(p.id));
+      const guidedResearchStage = resolveDiscoveryProfileStage(p.researchStage, profileData.guidedResearchStage);
+      const sharedNeeds = projectSharedResearchNeeds(profileData.researchSupportNeeds);
       return [{
-        ...mentorshipPreview(p, teamCounts.get(p.id)),
+        ...preview,
+        ...(guidedResearchStage ? { guidedResearchStage } : {}),
+        ...(profileData.discoveryTitle ? { discoveryTitle: profileData.discoveryTitle } : {}),
+        ...(sharedNeeds.length ? { sharedNeeds } : {}),
+        expertise: [],
+        methodologies: [],
+        ...(preview.researchClassification ? {
+          researchClassification: { ...preview.researchClassification, skillIds: [], keywordIds: [], keywords: [] },
+        } : {}),
+        ...(relatedTopics.length ? { relatedTopics } : {}),
         teamMemberCount: consentSummaries.get(p.id)?.totalMembers ?? teamCounts.get(p.id),
         sharedProfileCount: consentSummaries.get(p.id)?.consentedCount ?? 0,
         availableRoles,
         ...(hasProspectivePolicy ? { hasProspectiveAccessPolicy: true } : {}),
-        ...(profileData.expectedDuration ? { expectedDuration: profileData.expectedDuration } : {}),
-        ...(profileData.expectedFrequency ? { expectedFrequency: profileData.expectedFrequency } : {}),
       }];
     });
     return { items, meta: pageMeta(Number(count[0]?.total ?? 0), query) };

@@ -4,7 +4,7 @@ export const creditRoles = ["CONCEPTUALIZATION", "DATA_CURATION", "FORMAL_ANALYS
 export type CreditRole = typeof creditRoles[number];
 export type ContributionParticipation = "LEAD" | "EQUAL" | "SUPPORTING" | "UNSPECIFIED";
 export type ContributionReconciliationStatus = "NOT_REVIEWED" | "PENDING" | "CONFIRMED" | "NEEDS_CLARIFICATION" | "DISPUTED" | "SUPERSEDED";
-export interface ContributionExternalEvidence { kind: "LINK" | "REPOSITORY" | "COMMIT" | "DATASET" | "EXPERIMENT_REPORT"; url: string; label: string; version?: string }
+export interface ContributionExternalEvidence { kind: "LINK" | "REPOSITORY" | "COMMIT" | "PULL_REQUEST" | "DATASET" | "EXPERIMENT_REPORT"; url: string; label: string; version?: string; scope?: string }
 
 export const contributionCategories = [
   "CONCEPTUALIZATION_METHODOLOGY",
@@ -51,7 +51,18 @@ export interface ContributionInput {
   title: string; description: string; category?: ContributionCategoryKey; source: "MANUAL" | "WORKSPACE"; workDate: string;
   participants: { userId: string; roles: CreditRole[]; participation?: Partial<Record<CreditRole, ContributionParticipation>> }[]; evidence: string; evidenceRefs: ContributionArtifactLink[];
 }
-export interface WorkContribution extends Omit<ContributionInput, "participants" | "category"> {
+export interface WorkContribution extends Omit<ContributionInput, "participants" | "category" | "externalEvidence"> {
+  externalEvidence?: (ContributionExternalEvidence & { githubVerification?: "VERIFIED" | "UNVERIFIED" })[];
+  writingEvidence?: {
+    manuscriptId: string;
+    reportId: string;
+    snapshotId: string;
+    inputHash?: string;
+    sourceVersion?: number;
+    retainedWordUnits?: number;
+    fileId?: string;
+    line?: number;
+  };
   mentorScoped?: boolean;
   recognitionSource?: "SELF_DECLARED" | "MEMBER_DECLARED" | "IMPORTED";
   reconciliationStatus?: ContributionReconciliationStatus;
@@ -229,6 +240,7 @@ export interface ManuscriptContributionDraftInput {
   description?: string;
   participants?: Array<{ userId: string; roles: CreditRole[] }>;
   confirmDuplicate?: boolean;
+  scope?: { fileId: string; sectionIndex?: number };
 }
 
 export interface ManuscriptContributionActivitySummary {

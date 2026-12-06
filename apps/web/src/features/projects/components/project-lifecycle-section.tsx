@@ -12,6 +12,7 @@ import {
   useArchiveProject,
   useDeleteProject,
   useLeaveProject,
+  useProjectLeaveImpact,
   useRestoreProject,
   useUpdateProject,
 } from "../hooks/use-projects";
@@ -30,7 +31,7 @@ const ACTION_TITLES: Record<LifecycleAction, string> = {
 const statusValue = (p: IProject) => ({ status: p.status });
 
 export function ProjectLifecycleSection({ project }: { project: IProject }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const navigate = useNavigate();
   const owner = project.accessRole === "OWNER";
   const archived = project.status === "ARCHIVED";
@@ -42,6 +43,8 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
 
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [confirmation, setConfirmation] = useState("");
+  const [leaveReason, setLeaveReason] = useState("");
+  const leaveImpact = useProjectLeaveImpact(project._id, action === "leave");
   const archive = useArchiveProject(project._id);
   const restore = useRestoreProject(project._id);
   const softDelete = useDeleteProject(project._id);
@@ -76,6 +79,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
   const openAction = async (next: LifecycleAction) => {
     if (next !== "leave" && !(await canLeaveWorkspace())) return;
     setConfirmation("");
+    setLeaveReason("");
     setAction(next);
   };
 
@@ -97,10 +101,21 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
         navigate("/projects?view=trash");
         return;
       } else {
-        await leave.mutateAsync();
-        toast.success(t("Project updated"));
+        await leave.mutateAsync(leaveReason.trim() || undefined);
+        toast.success(
+          language === "vi"
+            ? "Bạn đã rời dự án. Các đóng góp trước đây vẫn được bảo toàn trong Hồ sơ đóng góp."
+            : "You have left the project. Your recorded contributions remain preserved.",
+          {
+            action: {
+              label: language === "vi" ? "Xem hồ sơ đóng góp" : "Contribution history",
+              onClick: () => navigate("/academics/contributions"),
+            },
+          },
+        );
         setAction(null);
         setConfirmation("");
+        setLeaveReason("");
         navigate("/projects");
         return;
       }
@@ -293,6 +308,37 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
                 : t("You will lose access to private project content. This cannot leave the project without an owner.")}
             </DialogDescription>
           </DialogHeader>
+
+          {action === "leave" ? (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5 text-xs space-y-1.5" role="region" aria-label={language === "vi" ? "Tóm tắt ảnh hưởng khi rời dự án" : "Leave impact summary"}>
+                {leaveImpact.isLoading ? (
+                  <p className="text-muted-foreground">{language === "vi" ? "Đang kiểm tra công việc liên quan…" : "Checking your assigned work…"}</p>
+                ) : leaveImpact.isError ? (
+                  <p className="text-muted-foreground">{language === "vi" ? "Không tải được số liệu ảnh hưởng lúc này. Bạn vẫn có thể rời dự án an toàn." : "Impact preview unavailable right now. You can still leave safely."}</p>
+                ) : leaveImpact.data ? (
+                  <ul className="space-y-1 text-muted-foreground list-disc pl-4">
+                    <li>{language === "vi" ? `Công việc chưa hoàn thành sẽ được gỡ phân công: ${leaveImpact.data.unfinishedTasks}` : `Unfinished tasks to unassign: ${leaveImpact.data.unfinishedTasks}`}</li>
+                    <li>{language === "vi" ? `Phân công sàng lọc còn hiệu lực: ${leaveImpact.data.activeScreeningAssignments}` : `Active screening assignments: ${leaveImpact.data.activeScreeningAssignments}`}</li>
+                    <li>{language === "vi" ? "Đóng góp, minh chứng và quyền tác giả trước đây vẫn được bảo toàn." : "Previously recorded contributions, evidence, and authorship remain preserved."}</li>
+                  </ul>
+                ) : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="leave-project-reason" className="text-xs font-medium">
+                  {language === "vi" ? "Lý do rời dự án (tùy chọn)" : "Reason for leaving (optional)"}
+                </Label>
+                <Input
+                  id="leave-project-reason"
+                  value={leaveReason}
+                  disabled={pending}
+                  maxLength={500}
+                  placeholder={language === "vi" ? "VD: Chuyển sang đề tài khác" : "e.g., Moving to another research project"}
+                  onChange={event => setLeaveReason(event.target.value)}
+                />
+              </div>
+            </div>
+          ) : null}
 
           {needsTitleConfirmation ? (
             <div className="space-y-2">

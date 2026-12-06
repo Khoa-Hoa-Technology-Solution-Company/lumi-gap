@@ -119,10 +119,13 @@ export async function updateConsensusEvaluation(c: WorkspaceContext, row: Screen
     type: "EVALUATION_UPDATED", details: { assignmentId: own.id, reviewId: review.id, previousReviewId: current.id,
       revision: review.revision, previousDecision: current.decision, decision: input.decision, reason: input.reason } } });
   const peer = assignments.find(a => a.reviewerId !== c.actorId)!;
-  await notificationService.create({ userId: peer.reviewerId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId,
-    ...notificationText("screening.peer_updated"),
-    targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:EVALUATION_UPDATED:${review.id}:${peer.reviewerId}`,
-    emailPayload: { screeningRoundId: row.id }, emailStatus: "SKIPPED" }, c.tx);
+  const livePeople = new Set((await screeningPeople(c)).map(p => p.id));
+  if (livePeople.has(peer.reviewerId)) {
+    await notificationService.create({ userId: peer.reviewerId, type: "SCREENING_ACTION_REQUIRED", paperId: row.paperId,
+      ...notificationText("screening.peer_updated"),
+      targetKind: "project", targetId: c.project.id, eventKey: `SCREENING:${row.id}:EVALUATION_UPDATED:${review.id}:${peer.reviewerId}`,
+      emailPayload: { screeningRoundId: row.id }, emailStatus: "SKIPPED" }, c.tx);
+  }
   return { next: await settleConsensus(c, updated), expired: false, assignmentId: own.id, reviewId: review.id, revision: review.revision };
 }
 

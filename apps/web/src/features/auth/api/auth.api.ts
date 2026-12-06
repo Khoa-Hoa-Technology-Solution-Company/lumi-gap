@@ -1,8 +1,10 @@
 import type {
   AcademicOnboardingOptions,
+  ActivateAccountResponse,
   AuthResponse,
   AuthTokens,
   EmailVerificationState,
+  InspectAccountInvitationResponse,
   LoginRequest,
   RegisterRequest,
   ResendEmailVerificationResponse,
@@ -92,11 +94,19 @@ export const authApi = {
     const res = await api.patch(API_ROUTES.auth.updateUnverifiedEmail, payload);
     return res.data.data;
   },
-  async forgotPassword(email: string): Promise<void> {
-    await api.post(API_ROUTES.auth.forgotPassword, { email });
+  async forgotPassword(email: string, locale?: "vi" | "en"): Promise<void> {
+    await api.post(API_ROUTES.auth.forgotPassword, { email, ...(locale ? { locale } : {}) });
   },
   async resetPassword(token: string, newPassword: string): Promise<void> {
     await api.post(API_ROUTES.auth.resetPassword, { token, newPassword });
+  },
+  async inspectAccountInvitation(token: string): Promise<InspectAccountInvitationResponse> {
+    const res = await api.post(API_ROUTES.auth.inspectInvitation, { token });
+    return res.data.data;
+  },
+  async activateAccount(token: string, password: string): Promise<ActivateAccountResponse> {
+    const res = await api.post(API_ROUTES.auth.activateAccount, { token, password });
+    return res.data.data;
   },
 };
 

@@ -79,7 +79,7 @@ export function ProjectHorizontalTabs({
               onKeyDown={e => handleKeyDown(e, idx)}
               className="project-content-tab"
             >
-              <Icon className={cn("h-4 w-4 shrink-0 transition-colors", isSelected ? "text-primary-foreground" : section.iconColor)} />
+              <Icon className={cn("h-4 w-4 shrink-0 transition-colors", isSelected ? "text-primary" : "text-muted-foreground")} />
               <span>{t(labelOverrides?.[section.key] ?? section.label)}</span>
               {count !== undefined && (
                 <span className="project-content-tab-count">

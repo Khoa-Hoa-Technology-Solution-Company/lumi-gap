@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -31,6 +31,7 @@ vi.mock("../components/workspace-discussions", () => ({ DiscussionDetail: ({ sel
 vi.mock("@/pages/academics/academic-support", () => ({ AcademicSupportPage: ({ embedded }: { embedded: boolean }) => <p>Existing support screen: {String(embedded)}</p> }));
 vi.mock("@/pages/notifications", () => ({ NotificationsPage: ({ embedded }: { embedded: boolean }) => <p>Existing notification screen: {String(embedded)}</p> }));
 vi.mock("@/pages/academics/mentor-project", () => ({ MentorProjectPage: ({ embedded }: { embedded: boolean }) => <p>Existing project screen: {String(embedded)}</p> }));
+vi.mock("../components/mentor-paper-sharing", () => ({ MentorSharedResourceInbox: () => <p>Existing shared documents</p> }));
 vi.mock("@/pages/reviews/review-dashboard", () => ({ ReviewDashboardPage: () => <p>Existing Review Center</p> }));
 vi.mock("@/pages/reviews/review-templates", () => ({ ReviewTemplatesPage: () => <p>Existing Review Templates</p> }));
 
@@ -68,11 +69,16 @@ it("keeps Vietnamese workspace translations after the English dictionary fallbac
 });
 
 it("shows the real sender, project, exact revision, overdue state and canonical review route", async () => {
+  const sentAt = "2026-11-08T10:42:00Z";
+  data.items[0]!.sentAt = sentAt;
   await mount(<MentorWorkRows items={data.items} />);
   expect(host.textContent).toContain("Actual pinned manuscript"); expect(host.textContent).toContain("Student sender");
   expect(host.textContent).toContain("Version 3"); expect(host.textContent).toContain("Overdue");
   expect(host.querySelector('a[href="/mentor-workspace?view=review&assignmentId=assignment"]')).not.toBeNull();
   expect(host.textContent).not.toContain("AI decision");
+  expect(host.querySelector(".mentor-work-row-meta time")?.getAttribute("datetime")).toBe(sentAt);
+  expect(host.querySelector(".mentor-work-row-meta time")?.textContent).toMatch(/^Sent .*\d{2}:\d{2}/);
+  expect(host.querySelector(".mentor-row-deadline")?.getAttribute("datetime")).toBe(data.items[0]!.dueAt);
 });
 it("resets server pagination on filters and never accepts another assignee as a filter", async () => {
   const change = vi.fn(); await mount(queue(change));
@@ -111,10 +117,28 @@ it("shows actionable work beside real research teams and keeps academic review i
   expect(host.querySelector(".mentor-overview-priorities")?.textContent).toContain("Actual pinned manuscript");
   expect(host.querySelector(".mentor-overview-teams")?.textContent).toContain("Team owner");
   expect(host.querySelector(".mentor-overview-teams")?.textContent).toContain("Study design");
-  expect(host.querySelector('.mentor-shell-sidebar a[href="/mentor-workspace?view=reviews"]')).not.toBeNull();
+  expect(host.querySelector('.mentor-shell-sidebar a[aria-label="Documents & reviews"]')).not.toBeNull();
   expect(host.querySelector('.mentor-overview-resources')).toBeNull();
   expect(host.querySelector(".mentor-kpi-card")).toBeNull();
 });
+it("uses one academic sidebar entry and switches the existing routes with browser history", async () => {
+  function HistoryButton() {
+    const navigate = useNavigate();
+    return <button type="button" onClick={() => navigate(-1)}>Previous browser entry</button>;
+  }
+  await mount(<><HistoryButton /><MentorWorkspacePage /></>, "/mentor-workspace?view=resources");
+  expect(host.querySelectorAll('.mentor-shell-sidebar a[aria-label="Documents & reviews"]')).toHaveLength(1);
+  expect(host.querySelector('.mentor-shell-sidebar a[aria-current="page"]')?.textContent).toBe("Documents & reviews");
+  const navigation = host.querySelector('nav[aria-label="Documents & reviews"]')!;
+  expect(navigation.querySelector('[aria-current="page"]')?.textContent).toBe("Shared resources");
+  expect(host.textContent).toContain("Existing shared documents");
+  await act(async () => navigation.querySelector<HTMLAnchorElement>('a[href="/mentor-workspace?view=reviews"]')!.click());
+  await vi.waitFor(() => expect(host.textContent).toContain("Existing Review Center"));
+  expect(host.querySelector('nav[aria-label="Documents & reviews"] [aria-current="page"]')?.textContent).toBe("Review requests");
+  await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Previous browser entry")!.click());
+  await vi.waitFor(() => expect(host.textContent).toContain("Existing shared documents"));
+});
+
 it.each([
   ["overdue requests", { status: "OVERDUE", sort: "deadline" }],
   ["blocked items", { status: "BLOCKED" }],

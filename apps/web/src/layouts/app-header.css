@@ -160,6 +160,26 @@
   border-bottom-color: hsl(var(--border));
 }
 
+/* Docked project shell (Linear Minimal Productivity — docs/design/PROJECT.md):
+   recessed neutral rail & header with zero blur so Main Content stands out cleanly. */
+.projects-app-shell .lumi-app-sidebar {
+  background: var(--pw-sidebar, #f7f7f8);
+  border-right-color: var(--pw-border, #e5e5e7);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.projects-app-shell .lumi-app-sidebar[data-overlay="true"] {
+  background: var(--pw-sidebar, #f7f7f8);
+}
+
+.projects-app-shell .lumi-app-header {
+  background: var(--pw-sidebar, #f7f7f8);
+  border-bottom-color: var(--pw-border, #e5e5e7);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 @media (prefers-reduced-transparency: reduce) {
 
   .lumi-app-sidebar,

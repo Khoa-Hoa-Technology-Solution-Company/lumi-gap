@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { CheckCircle2, KeyRound, Laptop, Lock, LogOut, ShieldAlert } from "lucide-react";
 import type { AcademicProfileVisibility, User } from "@trend/shared-types";
 import { toast } from "sonner";
@@ -26,6 +26,7 @@ import {
 export function SettingsSecuritySection({ user }: { user: User }) {
   const { t, language } = useI18n();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const changePassword = useChangePassword();
   const logout = useLogout();
 
@@ -33,6 +34,14 @@ export function SettingsSecuritySection({ user }: { user: User }) {
   const academicQuery = useAcademicProfile(hasAcademicProfile);
   const updateAcademic = useUpdateAcademicProfileDetails();
   const profile = academicQuery.data;
+  const profileAvailable = Boolean(profile);
+  const visibilitySelect = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => {
+    if (!profileAvailable || hash !== "#academic-profile-visibility") return;
+    visibilitySelect.current?.scrollIntoView?.({ block: "center" });
+    visibilitySelect.current?.focus({ preventScroll: true });
+  }, [hash, profileAvailable]);
 
   const hasPasswordLogin = user.authProviders?.password ?? true;
   const hasGoogleLogin = user.authProviders?.google ?? false;
@@ -346,6 +355,8 @@ export function SettingsSecuritySection({ user }: { user: User }) {
             description={t("settings.security.profileVisibilityDesc")}
           >
             <select
+              id="academic-profile-visibility"
+              ref={visibilitySelect}
               aria-label={t("settings.security.profileVisibility")}
               value={profile.profileVisibility}
               disabled={updateAcademic.isPending}

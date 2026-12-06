@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { AvailableMentor } from "@trend/shared-types";
 import { ArrowUpRight, FileSearch, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import {
@@ -129,7 +130,7 @@ export function MentorComparisonDialog({ mentors, canInvite, onRemove, onAssess,
               const availability = comparisonAvailability(mentor);
               return <th scope="col" key={mentor._id}>
                 <div className="mentor-comparison-candidate">
-                  <span className="mentor-comparison-initials" aria-hidden="true">{getLecturerInitials(mentor.fullName)}</span>
+                  <span className="mentor-comparison-initials overflow-hidden" aria-hidden="true"><AvatarImage src={mentor.avatarUrl} fallback={getLecturerInitials(mentor.fullName)} /></span>
                   <div className="min-w-0 flex-1">
                     <Link to={`/academics/${encodeURIComponent(mentor._id)}`} target="_blank" rel="noopener noreferrer" className="font-semibold leading-5 hover:underline">{mentor.fullName}</Link>
                     {isDemoLecturer(mentor) && !/\bdemo\b/i.test(mentor.fullName ?? "") && <p className="mentor-comparison-provenance">{t("supervisor.demo")}</p>}

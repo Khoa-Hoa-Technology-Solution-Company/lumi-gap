@@ -11,8 +11,10 @@ import { lockProjectAccounts, assertActiveProjectAccount } from "../projects/pro
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
 import { readManuscriptAttribution } from "./manuscript-attribution.service.js";
 import { integrityCommandSchema, aiAcceptanceSchema } from "./dto/manuscript-integrity.schema.js";
-import { analyzeSnapshotCitations, integrityDigest, providerCitationStatus, type CitationMetadata } from "./integrity-citations.js";
-import { sourceText } from "./manuscript-source.js";
+import { analyzeSnapshotCitations, integrityDigest, providerCitationStatus, type CitationMetadata, type ProjectCitationScreeningContext } from "./integrity-citations.js";
+import { loadManuscriptAdoptedEvidence } from "./manuscript-research-sources.service.js";
+import { evaluateProjectPaperCitationPolicy } from "./manuscript-citation-policy.js";
+import { citationKey, sourceText } from "./manuscript-source.js";
 import { normalizeProjectDoi } from "../projects/project-paper-identity.js";
 
 type Db = Prisma.TransactionClient;
@@ -172,6 +174,7 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   };
   const currentSnapshot = draft.version === snapshot.sourceVersion && draft.name === manifest.title && draft.documentType === manifest.documentType && draft.mainFileId === manifest.mainFileId && currentFiles.length === manifest.files.length && currentFiles.every(file => manifest.files.some(saved => saved.id === file.id && saved.sequence === file.sequence && saved.checksum === file.checksum && saved.path === file.path && saved.kind === file.kind));
   const cases = await c.tx.researchIntegrityCase.findMany({ where: { projectId: c.project.id, status: { notIn: ["RESOLVED", "CLOSED"] } }, orderBy: { id: "asc" }, select: { id: true, kind: true, status: true } });
+  const adoptedEvidence = await loadManuscriptAdoptedEvidence(c.tx, c.project.id, manuscriptId);
   const ledgerRows = await c.tx.researchEvidenceEvent.findMany({ where: { projectId: c.project.id, retentionClass: { not: "SECURITY_AUDIT" }, resourceKind: { in: ["WORK_CONTRIBUTION", "ALLOCATION_REVISION", "MANUSCRIPT_ATTRIBUTION", "MENTOR_FEEDBACK", "MENTOR_AGREEMENT", "MENTOR_ACCESS", "PROJECT"] } }, take: 500, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, resourceKind: true, resourceId: true, artifactVersion: true, checksumSha256: true, createdAt: true } });
   const supportingEvidenceRefs = ledgerRows.map(row => ({ id: row.id, kind: row.resourceKind, resourceId: row.resourceId, version: row.artifactVersion, checksum: row.checksumSha256, recordedAt: row.createdAt.toISOString() }));
   const mentors: IntegrityReadiness["mentors"] = [];
@@ -202,7 +205,7 @@ async function gather(c: WorkspaceContext, manuscriptId: string, snapshotId: str
   const evidenceDigest = integrityDigest({ snapshot: snapshot.checksum, evidenceVersions, decisions: authorship.decisions.map(item => ({ id: item.id, decision: item.decision })), contributions: authorship.detectedContributors.map(person => ({ userId: person.userId, creditRoles: person.creditRoles, sources: person.sources, attributionState: person.attributionState })), checks, mentors, cases, acknowledgements: [records.AI_DECLARATION?.acknowledgedBy, records.RIGHTS_DECLARATION?.acknowledgedBy], exportPolicy: c.project.exportPolicy, aiDataPolicy: c.project.aiDataPolicy, externalLookupPolicy: c.project.externalLookupPolicy, projectStatus: c.project.status, currentSnapshot });
   const blocking = checks.some(item => item.blocking);
   return { schemaVersion: "LUMIGAP_INTEGRITY_V1", algorithmVersion: "READINESS_V1", projectId: c.project.id, viewerId: c.actorId, manuscriptId, snapshotId, snapshotVersion: snapshot.sourceVersion, snapshotChecksum: snapshot.checksum, evaluatedAt: new Date().toISOString(), evidenceDigest,
-    state: blocking ? checks.some(item => item.state === "DISPUTED") ? "DISPUTED" : "PENDING" : checks.some(item => item.state === "STALE") ? "STALE" : checks.some(item => item.state !== "VERIFIED") ? "NEEDS_REVIEW" : "VERIFIED", maySubmit: !blocking, currentSnapshot, policy, checks, evidenceVersions, supportingEvidenceRefs, authorship, authorOrcidEvidence, citations, aiOperations, legacyExternalAi, mentors, cases, records,
+    state: blocking ? checks.some(item => item.state === "DISPUTED") ? "DISPUTED" : "PENDING" : checks.some(item => item.state === "STALE") ? "STALE" : checks.some(item => item.state !== "VERIFIED") ? "NEEDS_REVIEW" : "VERIFIED", maySubmit: !blocking, currentSnapshot, policy, checks, evidenceVersions, supportingEvidenceRefs, authorship, authorOrcidEvidence, citations, aiOperations, adoptedEvidence, legacyExternalAi, mentors, cases, records,
     history: rows.map(row => ({ id: row.id, kind: row.kind as IntegrityRecordKind, version: row.version, createdAt: row.createdAt.toISOString(), checksum: row.checksum })),
     permissions: { canManagePolicy: c.role === "OWNER", canDeclareRights: c.role === "OWNER", canWrite: !draft.archivedAt && !["ARCHIVED", "COMPLETED"].includes(c.project.status), canExport: c.project.exportPolicy !== "OWNER_ONLY" || c.role === "OWNER", canAcknowledge: authorIds.includes(c.actorId) }, notice };
 }
@@ -240,7 +243,48 @@ export const manuscriptIntegrityService = {
       let content: unknown, digest: string;
       if (input.kind === "CITATION_AUDIT") {
         const { manifest } = await scope(c, manuscriptId, snapshotId);
-        const audit = analyzeSnapshotCitations(manifest, await metadata(c.tx, c.project.id, manifest)); content = audit; digest = audit.metadataDigest;
+        const [liveMeta, policyMap, excludedEvents] = await Promise.all([
+          metadata(c.tx, c.project.id, manifest),
+          evaluateProjectPaperCitationPolicy(c.tx, c.project.id),
+          typeof c.tx.researchEvidenceEvent?.findMany === "function"
+            ? c.tx.researchEvidenceEvent.findMany({
+                where: { projectId: c.project.id, eventType: "MANUSCRIPT_EXCLUDED_CITATION_RECORDED", resourceId: manuscriptId },
+                orderBy: { createdAt: "desc" },
+                take: 200,
+                select: { metadata: true },
+              })
+            : Promise.resolve([]),
+        ]);
+        const projectPaperIds = [...policyMap.keys()];
+        const [projPapers, projAuthors] = projectPaperIds.length
+          ? await Promise.all([
+              c.tx.paper.findMany({ where: { id: { in: projectPaperIds } }, select: { id: true, doi: true, publicationYear: true } }),
+              c.tx.paperAuthor.findMany({ where: { paperId: { in: projectPaperIds } }, orderBy: { position: "asc" }, select: { paperId: true, displayName: true } }),
+            ])
+          : [[], []];
+        const excludedByPaper = new Map<string, string>();
+        for (const ev of excludedEvents) {
+          const m = (ev.metadata ?? {}) as Record<string, unknown>;
+          if (typeof m.paperId === "string" && !excludedByPaper.has(m.paperId)) {
+            excludedByPaper.set(m.paperId, typeof m.reason === "string" ? m.reason : "");
+          }
+        }
+        const screeningCtx: ProjectCitationScreeningContext[] = projPapers.map(p => {
+          const pol = policyMap.get(p.id)!;
+          const names = projAuthors.filter(a => a.paperId === p.id).map(a => a.displayName);
+          return {
+            paperId: p.id,
+            doi: p.doi,
+            citationKey: citationKey(p, names),
+            screeningStatus: pol.effectiveScreeningStatus,
+            citationPolicy: pol.citationPolicy,
+            eligibilityReason: pol.eligibilityReason,
+            rescreening: pol.rescreening,
+            excludedExceptionRecorded: excludedByPaper.has(p.id),
+            excludedExceptionReason: excludedByPaper.get(p.id) ?? null,
+          };
+        });
+        const audit = analyzeSnapshotCitations(manifest, liveMeta, screeningCtx); content = audit; digest = audit.metadataDigest;
       } else if (input.kind === "READINESS_REPORT") { content = reportContent(view); digest = view.evidenceDigest; }
       else { content = input.kind === "AI_DECLARATION" ? { ...input.content, internalOperations: view.aiOperations, legacyExternalAi: view.legacyExternalAi, activityCoverage: { totalOperations: view.evidenceVersions.aiOperationCount, displayedOperations: view.evidenceVersions.displayedAiOperations, notice: "Bounded records do not establish complete AI usage coverage." } } : input.content; digest = input.kind === "AI_DECLARATION" ? String(view.evidenceVersions.aiScope) : input.kind === "RIGHTS_DECLARATION" ? String(view.evidenceVersions.rightsScope) : view.snapshotChecksum; }
       const row = await append(c, manuscriptId, snapshotId, input.kind, content, digest, input.clientKey, input);
@@ -314,7 +358,24 @@ export const manuscriptIntegrityService = {
       if (!file?.crdtState || result.needsContext || !proposal?.trim() || result.scope?.fileId !== file.id || !sourceText(file.crdtState).includes(proposal)) throw AppError.conflict("The accepted proposal is not present at this persisted file sequence");
       if (!await c.tx.manuscriptUpdate.count({ where: { fileId: file.id, actorId: c.actorId, serverSequence: file.sequence } })) throw AppError.conflict("AI acceptance must reference your own durably saved source edit");
       const row = await c.tx.manuscriptAiAcceptance.create({ data: { projectId: c.project.id, workspaceId: manuscriptId, runId, acceptedById: c.actorId, fileId: file.id, sequence: file.sequence, sourceVersion: draft.version, sourceChecksum: file.checksum!, proposalChecksum, clientKey: input.clientKey } });
-      await researchLedgerService.record({ tx: c.tx, projectId: c.project.id, actorId: c.actorId, eventType: "MANUSCRIPT_AI_ACCEPTED", resourceKind: "MANUSCRIPT_AI_ACCEPTANCE", resourceId: row.id, artifactVersion: draft.version, checksumSha256: file.checksum, metadata: { runId, fileId: file.id, sequence: file.sequence } });
+      const adoptedEvidence = (result.usedEvidence ?? []).filter(item => !input.paperId || item.paperId === input.paperId);
+      await researchLedgerService.record({
+        tx: c.tx,
+        projectId: c.project.id,
+        actorId: c.actorId,
+        eventType: "MANUSCRIPT_AI_ACCEPTED",
+        resourceKind: "MANUSCRIPT_AI_ACCEPTANCE",
+        resourceId: row.id,
+        artifactVersion: draft.version,
+        checksumSha256: file.checksum,
+        metadata: {
+          manuscriptId,
+          runId,
+          fileId: file.id,
+          sequence: file.sequence,
+          ...(adoptedEvidence.length ? { adoptedEvidence } : {}),
+        },
+      });
       return { id: row.id };
     });
   },

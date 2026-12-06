@@ -29,12 +29,24 @@ function mentorshipRequestId(row: { type: string; emailPayload: Prisma.JsonValue
   const id = typeof payload.requestId === "string" ? parseDatabaseId(payload.requestId) : null;
   return id?.kind === "uuid" ? id.value : undefined;
 }
+function workspaceTaskId(row: { type: string; emailPayload: Prisma.JsonValue | null }) {
+  const payload = row.emailPayload;
+  if (!row.type.startsWith("PROJECT_WORKSPACE_") || !payload || typeof payload !== "object" || Array.isArray(payload) || typeof payload.taskId !== "string") return undefined;
+  const id = parseDatabaseId(payload.taskId);
+  return id?.kind === "uuid" ? id.value : undefined;
+}
 function guidanceNotification(row: { type: string; emailPayload: Prisma.JsonValue | null }) {
   const payload = row.emailPayload;
-  if (row.type !== "MENTOR_GUIDANCE_UPDATED" || !payload || typeof payload !== "object" || Array.isArray(payload)) return {};
+  if (!["MENTOR_GUIDANCE_UPDATED", "MENTOR_CHAT_MESSAGE"].includes(row.type) || !payload || typeof payload !== "object" || Array.isArray(payload)) return {};
   const access = typeof payload.accessId === "string" ? parseDatabaseId(payload.accessId) : null;
   const feedback = typeof payload.feedbackId === "string" ? parseDatabaseId(payload.feedbackId) : null;
-  return access?.kind === "uuid" && feedback?.kind === "uuid" ? { mentorAccessId: access.value, mentorFeedbackId: feedback.value } : {};
+  const section = payload.section;
+  return access?.kind === "uuid" && feedback?.kind === "uuid" ? {
+    mentorAccessId: access.value, mentorFeedbackId: feedback.value,
+    ...(row.type === "MENTOR_CHAT_MESSAGE" && (payload.chatRecipient === "mentor" || payload.chatRecipient === "team")
+      ? { mentorChatRecipient: payload.chatRecipient } : {}),
+    ...(section === "discussion" || section === "progress" || section === "proposals" ? { mentorGuidanceSection: section } : {}),
+  } : {};
 }
 function workContributionId(row: { type: string; emailPayload: Prisma.JsonValue | null }) {
   const payload = row.emailPayload;
@@ -98,7 +110,7 @@ export const notificationService = {
     const { count } = await getPrisma().deviceToken.updateMany({ where: { token, userId: owner.id, disabledAt: null }, data: { disabledAt: new Date() } });
     return count > 0;
   },
-  async list(userId: string, role: string, locale: NotificationLocale = "en") { const owner = await user(userId); if (!owner) return []; const prisma = getPrisma(); const rows = await prisma.notification.findMany({ where: role === "admin" ? { OR: [{ userId: owner.id }, { role: "admin" }] } : { userId: owner.id }, orderBy: { createdAt: "desc" } }); const readIds = role === "admin" ? new Set((await prisma.notificationRead.findMany({ where: { userId: owner.id, notificationId: { in: rows.map((row) => row.id) } }, select: { notificationId: true } })).map((entry) => entry.notificationId)) : new Set<string>(); return rows.map((row) => ({ id: publicDatabaseId(row), ...renderNotification(row, locale), type: row.type, paperId: row.paperId, targetKind: row.targetKind ?? (row.paperId ? "paper" : null), targetId: row.targetLegacyMongoId ?? row.targetUuid ?? row.paperId, verificationRequestId: verificationRequestId(row), mentorshipRequestId: mentorshipRequestId(row), allocationRevisionId: allocationRevisionId(row), workContributionId: workContributionId(row), ...manuscriptNotification(row), ...screeningNotification(row), ...guidanceNotification(row), ...evaluationNotification(row), ...trendNotification(row), isRead: row.role === "admin" ? readIds.has(row.id) : row.isRead, createdAt: row.createdAt })); },
+  async list(userId: string, role: string, locale: NotificationLocale = "en") { const owner = await user(userId); if (!owner) return []; const prisma = getPrisma(); const rows = await prisma.notification.findMany({ where: role === "admin" ? { OR: [{ userId: owner.id }, { role: "admin" }] } : { userId: owner.id }, orderBy: { createdAt: "desc" } }); const readIds = role === "admin" ? new Set((await prisma.notificationRead.findMany({ where: { userId: owner.id, notificationId: { in: rows.map((row) => row.id) } }, select: { notificationId: true } })).map((entry) => entry.notificationId)) : new Set<string>(); return rows.map((row) => ({ id: publicDatabaseId(row), ...renderNotification(row, locale), type: row.type, paperId: row.paperId, targetKind: row.targetKind ?? (row.paperId ? "paper" : null), targetId: row.targetLegacyMongoId ?? row.targetUuid ?? row.paperId, verificationRequestId: verificationRequestId(row), mentorshipRequestId: mentorshipRequestId(row), allocationRevisionId: allocationRevisionId(row), workContributionId: workContributionId(row), workspaceTaskId: workspaceTaskId(row), ...manuscriptNotification(row), ...screeningNotification(row), ...guidanceNotification(row), ...evaluationNotification(row), ...trendNotification(row), isRead: row.role === "admin" ? readIds.has(row.id) : row.isRead, createdAt: row.createdAt })); },
   async markAsRead(id: string, userId: string) { const parsed = parseDatabaseId(id); const owner = await user(userId); if (!parsed || !owner) return null; const row = await getPrisma().notification.findUnique({ where: parsed.kind === "uuid" ? { id: parsed.value } : { legacyMongoId: parsed.value } }); if (!row) return null; if (row.role === "admin") { await getPrisma().notificationRead.upsert({ where: { notificationId_userId: { notificationId: row.id, userId: owner.id } }, create: { notificationId: row.id, userId: owner.id }, update: { readAt: new Date() } }); return row; } if (row.userId !== owner.id) return null; return getPrisma().notification.update({ where: { id: row.id }, data: { isRead: true } }); },
   async markAllAsRead(userId: string, role: string) { const owner = await user(userId); if (!owner) return; const prisma = getPrisma(); await prisma.notification.updateMany({ where: { userId: owner.id, isRead: false }, data: { isRead: true } }); if (role === "admin") { const rows = await prisma.notification.findMany({ where: { role: "admin" }, select: { id: true } }); await prisma.notificationRead.createMany({ data: rows.map((row) => ({ notificationId: row.id, userId: owner.id })), skipDuplicates: true }); } },
 };

@@ -94,6 +94,7 @@ export function ForumAuthorAvatar({
             className="absolute inset-0 h-full w-full object-cover"
             loading="lazy"
             decoding="async"
+            referrerPolicy="no-referrer"
             onError={() => setFailedSrc(avatarSrc ?? undefined)}
           />
         ) : null}

@@ -227,6 +227,17 @@ export function MentorWorkRows({
                 const senderKey = item.kind === "MENTOR_QUESTION" ? "mentorWorkspace.sentBy" : "mentorWorkspace.requestedBy";
                 metaTokens.push({ key: "sender", node: <span>{t(senderKey, { name: item.sender })}</span> });
               }
+              const sentDate = item.sentAt ? formatDateTimeShort(item.sentAt, language) : "";
+              if (sentDate) {
+                metaTokens.push({
+                  key: "sent",
+                  node: (
+                    <time className="tabular-nums" dateTime={item.sentAt}>
+                      {t(item.kind === "TASK" ? "mentorWorkspace.workCreatedAt" : "mentorWorkspace.workSentAt", { date: sentDate })}
+                    </time>
+                  ),
+                });
+              }
 
               // Operational / feedback status line (strictly verified current vs previous feedback)
               const currentFeedbackText = (() => {
@@ -234,7 +245,7 @@ export function MentorWorkRows({
                 if (currentReview?.status === "SUBMITTED" && currentReview.submittedAt) {
                   return t("mentorWorkspace.feedbackSentRound", {
                     round: currentReview.roundNumber,
-                    date: formatDateShort(currentReview.submittedAt, language),
+                    date: formatDateTimeShort(currentReview.submittedAt, language),
                   });
                 }
                 if (currentReview?.status === "DRAFT") {
@@ -244,7 +255,7 @@ export function MentorWorkRows({
                 }
                 // Legacy fallback only when no reviewContext exists and the item itself is already submitted/waiting/done
                 if (!review && item.submittedAt && (item.status === "WAITING" || item.status === "DONE")) {
-                  return t("mentorWorkspace.feedbackSentAt", { date: formatDateShort(item.submittedAt, language) });
+                  return t("mentorWorkspace.feedbackSentAt", { date: formatDateTimeShort(item.submittedAt, language) });
                 }
                 return null;
               })();
@@ -300,7 +311,7 @@ export function MentorWorkRows({
                           <Link className="mentor-context-link" to={href(prevFeedback.href)}>
                             {t("mentorWorkspace.previousFeedbackShort", {
                               round: prevFeedback.roundNumber,
-                              date: formatDateShort(prevFeedback.submittedAt, language),
+                              date: formatDateTimeShort(prevFeedback.submittedAt, language),
                             })}
                           </Link>
                         ) : null}

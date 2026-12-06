@@ -1,7 +1,8 @@
 import { api } from "@/services/api-client";
+import type { AssignMentorTaskInput, AssignMentorTaskResult, GuidanceTaskState, MentorGuidanceSection, ProjectChatReference, ProjectChatReferenceCard, ReviewMentorTaskResultInput } from "@trend/shared-types";
 import type { AcceptMentorTaskProposalInput, AcceptMentorTaskProposalResult, MentorResourceInbox, MentorResourceInboxQuery, MentorPaperShareInput, MentorAssignedTask, MentorAccessWorkspace, MentorAccessPage, MentorSharedResource, MentorShareInput, MentorResourceKind, MentorPolicyInput, MentorFeedback, MentorAgreement, ProgressMetricsPreview, ProgressPeriodPreset, ReportMentorTaskResultInput } from "@trend/shared-types";
 const base = (id: string) => `/projects/${encodeURIComponent(id)}/mentor-access`;
-const get = async <T>(id: string, suffix = "", params?: object): Promise<T> => (await api.get(`${base(id)}${suffix}`, { params })).data.data;
+const get = async <T>(id: string, suffix = "", params?: object, signal?: AbortSignal): Promise<T> => (await api.get(`${base(id)}${suffix}`, { params, signal })).data.data;
 const send = async (id: string, suffix: string, body: unknown, method = "post") => (await api.request({ url: `${base(id)}${suffix}`, method, data: body })).data.data;
 export const mentorAccessApi = {
   inbox: async (page = 1, query: MentorResourceInboxQuery = {}): Promise<MentorResourceInbox> => (await api.get("/projects/academic-support/resources", { params: { page, ...query }, timeout: 20000 })).data.data,
@@ -17,11 +18,17 @@ export const mentorAccessApi = {
   resourcePdf: async (id: string, accessId: string, shareId: string, signal?: AbortSignal): Promise<Blob> => (await api.get(base(id)+`/${accessId}/shares/${shareId}/pdf`, {responseType:"blob",signal,timeout:30000})).data,
   resource: (id: string, accessId: string, shareId: string) => get<MentorSharedResource>(id, `/${accessId}/shares/${shareId}`),
   unshare: (id: string, accessId: string, shareId: string, body: object) => send(id, `/${accessId}/shares/${shareId}/revoke`, body),
-  feedback: (id: string, accessId: string, page: number, shareId?: string, query: { guidanceOnly?: "true"; threadId?: string } = {}) => get<MentorAccessPage<MentorFeedback>>(id, `/${accessId}/feedback`, { page, ...(shareId ? { shareId } : {}), ...query }),
+  feedback: (id: string, accessId: string, page: number, shareId?: string, query: { guidanceOnly?: "true"; threadId?: string; section?: MentorGuidanceSection; assigneeId?: string; taskState?: GuidanceTaskState; resourcesOnly?: "true" } = {}, signal?: AbortSignal) => get<MentorAccessPage<MentorFeedback>>(id, `/${accessId}/feedback`, { page, ...(shareId ? { shareId } : {}), ...query }, signal),
   comment: (id: string, accessId: string, body: object) => send(id, `/${accessId}/feedback`, body),
+  chatReferences: (id: string, accessId: string, kind: ProjectChatReference["kind"], q = "", page = 1) => get<ProjectChatReferenceCard[]>(id, `/${accessId}/chat-references`, { kind, q, page }),
+  chatReference: (id: string, accessId: string, reference: ProjectChatReference) => get<ProjectChatReferenceCard>(id, `/${accessId}/chat-reference`, reference),
+  markChatRead: (id: string, accessId: string, messageId: string) => send(id, `/${accessId}/chat-read`, { messageId }, "put"),
   handle: (id: string, accessId: string, feedbackId: string, body: object) => send(id, `/${accessId}/feedback/${feedbackId}`, body, "put"),
+  assignTask: (id: string, accessId: string, body: AssignMentorTaskInput): Promise<AssignMentorTaskResult> => send(id, `/${accessId}/assignments`, body),
+  withdrawTask: (id: string, accessId: string, feedbackId: string, body: { expectedVersion: number; reason: string }): Promise<{ id: string }> => send(id, `/${accessId}/feedback/${feedbackId}/withdraw-assignment`, body),
   acceptTaskProposal: (id: string, accessId: string, feedbackId: string, body: AcceptMentorTaskProposalInput): Promise<AcceptMentorTaskProposalResult> => send(id, `/${accessId}/feedback/${feedbackId}/accept-task`, body),
   reportTaskResult: (id: string, accessId: string, feedbackId: string, body: ReportMentorTaskResultInput): Promise<{ id: string }> => send(id, `/${accessId}/feedback/${feedbackId}/result`, body),
+  reviewTaskResult: (id: string, accessId: string, feedbackId: string, body: ReviewMentorTaskResultInput): Promise<{ id: string }> => send(id, `/${accessId}/feedback/${feedbackId}/result-review`, body),
   history: (id: string, accessId: string, page: number) => get<MentorAccessPage<{ id: string; type: string; actorId: string; actorName: string; createdAt: string; details: Record<string, unknown> }>>(id, `/${accessId}/history`, { page }),
   agreements: (id: string, accessId: string, page: number) => get<MentorAccessPage<MentorAgreement>>(id, `/${accessId}/agreements`, { page }),
   propose: (id: string, accessId: string, body: object) => send(id, `/${accessId}/agreements`, body),

@@ -1,10 +1,10 @@
-import type { ManuscriptContributionDraftInput, ManuscriptManifest, ManuscriptWritingCalculation, ManuscriptWritingReport, ManuscriptWritingReference, EvaluationSource } from "@trend/shared-types";
+import type { ManuscriptContributionDraftInput, ManuscriptManifest, ManuscriptWritingAttribution, ManuscriptWritingCalculation, ManuscriptWritingReport, ManuscriptWritingReference, EvaluationSource } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { withWorkspace, jsonSnapshot, workspacePeople, type WorkspaceContext } from "../projects/workspace-access.js";
-import { retainedWritingHistory } from "./manuscript-history.js";
-import { calculateRetainedWriting, latexBodyMask } from "./manuscript-writing.calculator.js";
-import { hashBytes } from "./manuscript-source.js";
+import { captureWritingHistory, retainedWritingHistory } from "./manuscript-history.js";
+import { calculateRetainedWriting, calculateWritingRanges, latexBodyMask } from "./manuscript-writing.calculator.js";
+import { hashBytes, sourceDocument } from "./manuscript-source.js";
 import type { ManuscriptWritingReport as ReportRow } from "../../generated/prisma/client.js";
 import { workContributionsService } from "../projects/work-contributions.service.js";
 import { posix } from "node:path";
@@ -37,6 +37,22 @@ async function reportView(c: WorkspaceContext, row: ReportRow): Promise<Manuscri
     inputHash: row.inputHash, result: row.result as unknown as ManuscriptWritingCalculation | null, isStale: manuscript.version !== snapshot.sourceVersion };
 }
 export const manuscriptWritingService = {
+  async fileAttribution(project: string, actor: string, id: string, fileId: string, sequence: number): Promise<ManuscriptWritingAttribution> {
+    return withWorkspace(project, actor, {}, async c => {
+      await draft(c, id);
+      const file = await c.tx.manuscriptFile.findFirst({ where: { id: fileId, workspaceId: id, kind: "TEXT", deletedAt: null } });
+      if (!file) throw AppError.notFound("Manuscript source file not found");
+      if (file.sequence !== sequence) throw AppError.conflict("Source changed. Refresh attribution for the saved text.");
+      const history = await captureWritingHistory(c.tx, [file]);
+      if (!history) throw AppError.conflict("This file has too much history to show inline attribution");
+      const spans = history.writingSpans?.[fileId] ?? [];
+      const people = await workspacePeople(c.tx, spans.flatMap(span => span.userId ? [span.userId] : []));
+      const doc = sourceDocument(file.crdtState);
+      try {
+        return { fileId, sequence, fileVersion: file.version, sourceLength: doc.getText("source").length, ...calculateWritingRanges(doc, spans, people) };
+      } finally { doc.destroy(); }
+    });
+  },
   async contributionDraft(project: string, actor: string, id: string, reportId: string, input?: ManuscriptContributionDraftInput) {
     const data = await withWorkspace(project, actor, { write: true }, async c => {
       await draft(c, id);
@@ -44,6 +60,11 @@ export const manuscriptWritingService = {
       if (!row) throw AppError.notFound("Completed writing report not found");
       const result = row.result as unknown as ManuscriptWritingCalculation;
       if (!result.attributedWordUnits) throw AppError.conflict("No attributable writing is available");
+      const file = input?.scope ? result.files.find(item => item.id === input.scope?.fileId) : undefined;
+      const section = input?.scope?.sectionIndex === undefined ? undefined : file?.sections?.[input.scope.sectionIndex];
+      if (input?.scope && (!file || input.scope.sectionIndex !== undefined && !section)) throw AppError.badRequest("Writing evidence scope is not present in this report");
+      const allocation = section ?? file ?? result;
+      if (!allocation.members?.length) throw AppError.conflict("No attributable writing is available in this scope");
       const snapshot = await c.tx.manuscriptSnapshot.findUniqueOrThrow({ where: { id: row.snapshotId } });
       const sameReportDraft = await c.tx.projectContributionProposal.findFirst({
         where: { projectId: c.project.id, proposedById: c.actorId, clientKey: reportId },
@@ -79,27 +100,35 @@ export const manuscriptWritingService = {
           throw AppError.conflict("A writing contribution draft already exists for this manuscript. Review the existing draft or confirm creating another.");
         }
       }
-      return { actorId: c.actorId, title: (snapshot.manifest as unknown as ManuscriptManifest).title, row, result, snapshot };
+      const roster = await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });
+      return { actorId: c.actorId, title: (snapshot.manifest as unknown as ManuscriptManifest).title, row, allocation, file, section, snapshot, existingId: sameReportDraft?.id, active: new Set([c.actorId, c.project.ownerId, ...roster.map(member => member.userId)]) };
     });
-    const ids = [...new Set([...data.result.members.map(m => m.userId), data.actorId])];
+    if (data.existingId) return workContributionsService.detail(project, actor, data.existingId);
+    const ids = [...new Set([...(data.allocation.members ?? []).map(m => m.userId).filter(uid => data.active.has(uid)), data.actorId])];
     // Retained writing is technical text-insertion evidence only.
     // Never auto-assign WRITING_ORIGINAL_DRAFT; roles must be explicitly chosen and acknowledged by humans.
-    const participants = input?.participants?.length
-      ? input.participants.map(p => ({ userId: p.userId, roles: [...p.roles] }))
-      : ids.map(userId => ({ userId, roles: [] }));
-    const defaultDescription = `Technical retained-writing evidence for "${data.title}" at version ${data.snapshot.sourceVersion}. Retained text records account text insertions only — it does not prove intellectual authorship, scientific quality, or total research effort. Choose applicable CRediT roles and review participants before submitting.`;
+    const selectedRoles = new Map((input?.participants ?? []).map(person => [person.userId, person.roles]));
+    const participants = [...new Set([...ids, ...selectedRoles.keys()])].map(userId => ({ userId, roles: selectedRoles.get(userId) ?? [] }));
+    const scope = data.file ? `${data.file.path}${data.section?.title ? ` · ${data.section.title}` : ""}` : "Entire manuscript";
+    const memberUnits = (data.allocation.members ?? []).reduce((total, member) => total + member.retainedWordUnits, 0);
+    const defaultDescription = `Writing evidence for "${data.title}", version ${data.snapshot.sourceVersion}, ${scope}. Review the recorded text, add a description of the work, and select applicable CRediT roles before submitting.`;
     return workContributionsService.save(project, actor, {
       clientKey: reportId,
       title: (input?.title?.trim() || `Writing evidence: ${data.title}`).slice(0, 240),
       source: "WORKSPACE",
+      category: "WRITING_REVISION",
       workDate: data.snapshot.createdAt.toISOString(),
       description: (input?.description?.trim() || defaultDescription).slice(0, 5000),
       participants,
-      evidence: `RETAINED_WRITING_V1 report ${reportId}; snapshot ${data.row.snapshotId}; fingerprint ${data.row.inputHash}; attributed ${data.result.attributedWordUnits / 1000}/${data.result.totalWords} words; unknown ${data.result.unknownWordUnits / 1000}. Technical text-insertion evidence only; CRediT roles require explicit selection and team acknowledgement.`,
+      evidence: `RETAINED_WRITING_V1 report ${reportId}; snapshot ${data.row.snapshotId}; fingerprint ${data.row.inputHash}; ${scope}; account-attributed ${memberUnits / 1000}/${data.allocation.totalWords} word equivalents; GitHub ${(data.allocation.externalWordUnits ?? 0) / 1000}; unknown ${data.allocation.unknownWordUnits / 1000}.`,
       evidenceRefs: [
         { kind: "MANUSCRIPT", id },
         { kind: "MANUSCRIPT_SNAPSHOT", id: data.row.snapshotId },
       ],
+    }, undefined, {
+      manuscriptId: id, reportId, snapshotId: data.row.snapshotId, inputHash: data.row.inputHash ?? undefined,
+      sourceVersion: data.snapshot.sourceVersion, retainedWordUnits: data.allocation.totalWords * 1000,
+      ...(data.file ? { fileId: data.file.id, ...(data.section ? { line: data.section.line } : {}) } : {}),
     });
   },
   async request(project: string, actor: string, id: string, snapshotId: string) {

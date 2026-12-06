@@ -21,6 +21,8 @@ import { ScreeningPaperDetail, type ScreeningFooterControl } from "./screening-r
 import { ScreeningError } from "./screening-common";
 import { canLeaveWorkspace, WorkspaceLoading } from "./workspace-common";
 import { PaperNotesDialog } from "./paper-notes-dialog";
+import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
+import { buildEvidenceParams, buildPaperEvidenceIntent } from "../utils/literature-navigation";
 import { cn } from "@/utils/cn";
 
 export function ReadingPaperModal({
@@ -28,6 +30,8 @@ export function ReadingPaperModal({
   paperId,
   readOnly,
   onClose,
+  backLabel,
+  fromView,
   paperIds,
   onSelectPaper,
 }: {
@@ -35,6 +39,8 @@ export function ReadingPaperModal({
   paperId: string | null;
   readOnly: boolean;
   onClose: () => void;
+  backLabel?: string;
+  fromView?: string;
   paperIds?: string[];
   onSelectPaper?: (paperId: string) => void;
 }) {
@@ -154,9 +160,16 @@ export function ReadingPaperModal({
   const settings = data?.settings;
   const people = data?.people ?? [];
 
-  const canExtract =
-    focused?.round?.finalDecision?.decision === "INCLUDED" &&
-    focused?.round?.extractionReady !== false;
+  const canOpenEvidence =
+    (focused?.evidenceSummary?.eligible ?? (focused?.round?.finalDecision?.decision === "INCLUDED" && focused?.round?.extractionReady !== false))
+    || (focused?.evidenceSummary?.extractionCount ?? 0) > 0;
+  const evStatus = focused?.evidenceSummary?.status;
+  const evidenceButtonLabel =
+    readOnly || evStatus === "COMPLETED"
+      ? "Xem minh chứng"
+      : evStatus === "IN_PROGRESS" || evStatus === "AI_SUGGESTED"
+        ? "Tiếp tục phân tích"
+        : "Trích xuất minh chứng";
 
   const formatApaCitation = () => {
     if (!focused) return "";
@@ -201,9 +214,9 @@ export function ReadingPaperModal({
 
   const advanceToNextAfterSubmit = hasNextPaper && onSelectPaper
     ? () => {
-        const nextId = paperIds![currentIndex + 1];
-        if (nextId) onSelectPaper(nextId);
-      }
+      const nextId = paperIds![currentIndex + 1];
+      if (nextId) onSelectPaper(nextId);
+    }
     : undefined;
 
   const authors = focused?.authors ?? [];
@@ -237,7 +250,7 @@ export function ReadingPaperModal({
                   onClick={() => void handleClose()}
                 >
                   <ArrowLeft size={14} aria-hidden="true" />
-                  <span>Quay lại hàng đợi</span>
+                  <span>{backLabel ?? "Quay lại hàng đợi"}</span>
                 </Button>
 
                 {paperIds && paperIds.length > 1 && onSelectPaper && (
@@ -289,6 +302,15 @@ export function ReadingPaperModal({
                     {copiedCitation ? <Check size={14} className="text-emerald-600" /> : <Quote size={14} />}
                     <span>{copiedCitation ? "Đã chép" : "Trích dẫn"}</span>
                   </Button>
+                  {!readOnly && !focused.fullTextAvailable && (
+                    <ProjectPdfUploadButton
+                      projectId={projectId}
+                      paperId={focused.paperId}
+                      label="Bổ sung PDF"
+                      variant="outline"
+                      size="sm"
+                    />
+                  )}
                   {externalPdfOrSourceHref && (
                     <Button asChild size="sm" variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground">
                       <a href={externalPdfOrSourceHref} target="_blank" rel="noopener noreferrer">
@@ -441,23 +463,22 @@ export function ReadingPaperModal({
                     <StickyNote size={14} aria-hidden="true" />
                     <span>Ghi chú tài liệu</span>
                   </Button>
-                  {canExtract && (
+                  {canOpenEvidence && (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       className="h-9 gap-1.5 px-3 text-xs"
                       onClick={() => {
-                        const next = new URLSearchParams(params);
-                        next.set("view", "evidence");
-                        next.set("extract", focused.paperId);
-                        next.delete("source");
-                        next.delete("paper");
+                        const next = buildEvidenceParams(
+                          params,
+                          buildPaperEvidenceIntent(focused.paperId, evStatus, readOnly, fromView ?? params.get("view") ?? "my-work"),
+                        );
                         void canLeaveWorkspace().then(ok => { if (ok) setParams(next); });
                       }}
                     >
                       <Table2 size={14} aria-hidden="true" />
-                      <span>Trích xuất minh chứng</span>
+                      <span>{evidenceButtonLabel}</span>
                     </Button>
                   )}
                 </div>

@@ -6,6 +6,7 @@ import { resolveResearchClassification } from "../../taxonomy/research-classific
 import { projectMentorshipService as service } from "../project-mentorship.service.js";
 import { mentorAccessService } from "../mentor-access.service.js";
 import { mentorshipTopicSuggestions } from "../mentorship-topic-suggestions.service.js";
+import { mentorshipPolicy } from "../mentorship-positions.js";
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) }, aiJobsQueue: { add: vi.fn(), getJob: vi.fn() } }));
 const enabled = process.env.MENTOR_JOURNEY_INTEGRATION === "1";
 if (enabled && !new URL(process.env.DATABASE_URL!).pathname.endsWith("_test")) throw new Error("Isolated test database required");
@@ -48,12 +49,12 @@ describe.skipIf(!enabled).sequential("canonical matching and the consent journey
     expect(candidate?.matchExplanation).toMatchObject({ topics: [], fields: [], skills: [] });
     expect(JSON.stringify(candidate)).not.toContain("Explainable chest imaging");
   });
-  it("excludes unavailable, private, unverified, collaboration-disabled and member candidates", async () => {
+  it("excludes unavailable, private, unverified and member candidates", async () => {
     const { owner, p } = await project();
-    for (const [name, patch] of [["off", { supportAvailability: { enabled: false } }], ["private", { profileVisibility: "PRIVATE" }], ["unverified", { roleVerificationStatus: "SELF_DECLARED" }], ["disabled requests", { allowCollaborationRequests: false }]] as const) {
+    for (const [name, patch] of [["off", { supportAvailability: { enabled: false } }], ["private", { profileVisibility: "PRIVATE" }], ["unverified", { roleVerificationStatus: "SELF_DECLARED" }]] as const) {
       const id = await person(name, [topic]); await db.academicProfile.update({ where: { userId: id }, data: patch });
       expect((await service.mentors(p.id, owner, { q: `${prefix} ${name}` })).items.some(item => item._id === id)).toBe(false);
-      if (name === "disabled requests") await expect(service.request(p.id, owner, { mentorUserId: id, message: "Please help with methods" })).rejects.toMatchObject({ statusCode: 409 });
+      if (name === "off") await expect(service.request(p.id, owner, { mentorUserId: id, message: "Please help with methods" })).rejects.toMatchObject({ statusCode: 409 });
     }
     const member = await person("member", [topic]); await db.projectMember.create({ data: { projectId: p.id, userId: member } });
     expect((await service.mentors(p.id, owner, {})).items.some(item => item._id === member)).toBe(false);
@@ -63,13 +64,22 @@ describe.skipIf(!enabled).sequential("canonical matching and the consent journey
     const settings = await service.settings(p.id, owner, { discovery: "CLOSED", summary: p.mentorshipSummary!, expertise: ["PyTorch"], researchClassification: { nodeIds: [topic], keywordIds: [], skillIds: ["pytorch"] }, supportTypes: ["DATA_ANALYSIS"], expectedVersion: p.version });
     const key = randomUUID(), requestInput = { mentorUserId: lecturer, message: "Please help us evaluate this research method.", idempotencyKey: key, expectedPreviewToken: settings.previewToken };
     const request = await service.request(p.id, owner, requestInput); expect((await service.request(p.id, owner, requestInput)).id).toBe(request.id);
-    expect(request.project?.researchClassification?.nodeIds).toEqual([topic]); expect(request.expiresAt && new Date(request.expiresAt).getTime() - new Date(request.createdAt).getTime()).toBeCloseTo(6 * 86400000, -3);
+    expect(request.project?.researchClassification?.nodeIds).toEqual([topic]); expect(request.expiresAt && Date.parse(request.expiresAt) - Date.parse(request.createdAt)).toBeCloseTo(mentorshipPolicy.expiryDays * 86_400_000, -3);
     await expect(mentorAccessService.workspace(p.id, lecturer)).rejects.toMatchObject({ statusCode: 404 });
     const outcomes = await Promise.all([service.accept(p.id, request.id, lecturer, undefined, request.accessPolicy?.version, request.previewToken), service.accept(p.id, request.id, lecturer, undefined, request.accessPolicy?.version, request.previewToken)]);
     expect(outcomes.every(item => item.status === "ACCEPTED")).toBe(true);
     expect(await db.mentorRelationship.count({ where: { projectId: p.id, mentorUserId: lecturer } })).toBe(1);
     expect(await db.projectMember.count({ where: { projectId: p.id, userId: lecturer } })).toBe(0);
     const workspace = await mentorAccessService.workspace(p.id, lecturer); expect(workspace.canManage).toBe(false);
+  });
+  it("keeps internal taxonomy private when confirming a different mentorship topic", async () => {
+    const { owner, p } = await project();
+    const before = await service.settings(p.id, owner);
+    expect(before.researchClassification?.nodeIds).toEqual([topic]);
+    expect(before.sharedResearchClassification).toBeNull();
+    const after = await service.settings(p.id, owner, { discovery: "CLOSED", summary: "", expertise: [], researchClassification: { nodeIds: [field], keywordIds: [], skillIds: [] }, expectedVersion: before.version });
+    expect(after.researchClassification?.nodeIds).toEqual([topic]);
+    expect(after.sharedResearchClassification?.nodeIds).toEqual([field]);
   });
   it("keeps a declined invitation in history, releases its role and enforces cooldown", async () => {
     const { owner, p } = await project(), lecturer = await person("declines", [topic]);

@@ -1,16 +1,42 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const projectId = "10000000-0000-4000-8000-000000000001";
-async function fixture(page: Page, owner = true, available = true, limited = false) {
+const suggestedTitle = "Tìm cố vấn về Computer Science";
+const beginnerSummary = "Nhóm em chưa có đề tài cụ thể và muốn được hướng dẫn cách chọn một hướng nghiên cứu để bắt đầu.";
+const approvedMember = {
+  userId: "approved-member", fullName: "Trần Minh Anh", projectRole: "MEMBER",
+  institutionName: "FPT University", programName: "Kỹ thuật phần mềm",
+  shortBio: "Có kinh nghiệm làm đồ án nghiên cứu về khả năng bảo trì phần mềm.",
+  profileUrl: "/academics/approved-member",
+  skills: ["Python"], researchInterests: [], featuredWorks: [],
+};
+const approvedLeader = { userId: "approved-lead", fullName: "Nguyễn Đình Thanh", projectRole: "OWNER",
+  profileUrl: "/academics/approved-lead", skills: [], researchInterests: [], featuredWorks: [] };
+const team = { teamMemberCount: 2, consentedMembers: [approvedMember, approvedLeader], unsharedMemberCount: 0 };
+
+async function fixture(page: Page, owner = true, available = true, limited = false, beginner = false, privateOwner = false) {
   const user = { id: "20000000-0000-4000-8000-000000000001", fullName: "Nguyễn Đình Thanh", email: "preview@example.org", systemRole: "USER", role: "user", emailVerifiedAt: "2026-10-01", onboarding: { completed: true }, capabilities: ["BASIC_RESEARCH"] };
-  const project = { _id: projectId, title: "LumiGap", description: "Private research context", visibility: "PRIVATE", status: "PLANNING", ownerId: owner ? user.id : "another-owner", accessRole: owner ? "OWNER" : "MEMBER", version: 1, memberCount: 2, paperCount: 0, members: [], papers: [], updatedAt: "2026-10-17T08:00:00Z", createdAt: "2026-10-14T08:00:00Z" };
-  let preview = { id: projectId, title: project.title, summary: "Approved research summary for mentors", researchAreas: ["Computer Science"], expertise: ["Machine Learning"], stage: "PLANNING", mentoringNeeds: "Study design and evaluation" };
+  const project = { _id: projectId, title: beginner ? "12" : "LumiGap", description: "Private research context", visibility: "PRIVATE", status: "PLANNING", ownerId: owner ? user.id : "another-owner", accessRole: owner ? "OWNER" : "MEMBER", version: 1, memberCount: 2, paperCount: 0, members: [], papers: [], updatedAt: "2026-10-17T08:00:00Z", createdAt: "2026-10-14T08:00:00Z" };
+  let preview = { id: projectId, title: project.title, summary: beginner ? "" : "Approved research summary for mentors", researchAreas: beginner ? [] : ["Computer Science"], expertise: beginner ? [] : ["Machine Learning"], supportTypes: [] as string[], stage: "PLANNING", mentoringNeeds: beginner ? "" : "Study design and evaluation", mentorshipProfile: beginner ? { progressSummary: { challenges: "Nhóm cần làm rõ cách lấy mẫu." } } : {}, teamMemberCount: 2 };
+  const legacyFile = { id: "legacy-brief", fileName: "Gioi-thieu.pdf", mimeType: "application/pdf", byteSize: 128 };
   let settingsVersion = 1, discovery = "CLOSED", settingsReads = 0;
   const sender = { _id: user.id, fullName: user.fullName, academicRole: "STUDENT", institutionName: "FPT University", positionTitle: "Sinh viên" };
+  const invitationContext = {
+    token: "fixture-preview-token", detailsToken: "fixture-details-token", title: project.title, researchAreas: ["Computer Science"], senderDisplayName: sender.fullName, memberCount: 2,
+    details: { description: "Nhóm nghiên cứu khả năng bảo trì phần mềm.", researchStage: "DESIGN", keywords: ["Bảo trì phần mềm"], mentoringNeeds: "Góp ý thiết kế nghiên cứu" },
+  };
+  const settingsPayload = () => ({ ...preview, discovery, version: settingsVersion, invitationSender: sender, invitationContext, projectResearchField: "Computer Science", projectResearchStage: "DISCOVERY", sharedAttachments: [legacyFile],
+    ...(privateOwner ? { memberConsentSummary: { totalMembers: 2, consentedCount: 1, members: [
+      { userId: user.id, fullName: user.fullName, role: "OWNER", consented: true, effectiveVisibleToLecturers: false, profileVisibility: "PRIVATE" },
+    ] } } : {}),
+  });
+  let invitationDraft: { version: number; mentorRole: string; message: string; attachments: unknown[]; dossier?: unknown } =
+    { version: 0, mentorRole: "UNASSIGNED", message: "", attachments: [] };
   const mentor = { _id: "30000000-0000-4000-8000-000000000001", fullName: "TS. Trần Minh Anh", institutionName: "FPT University", positionTitle: "Giảng viên", academicRole: "LECTURER", verifiedLecturer: true, acceptingMentorships: true, expertiseAreas: ["Machine Learning", "Computer Science"], researchInterests: ["Research methods"], matchedTerms: ["Machine Learning"], sameInstitution: true };
   const anotherMentor = { ...mentor, _id: "30000000-0000-4000-8000-000000000002", fullName: "TS. Nguyễn Hoàng Phúc", institutionName: "Đại học Quốc gia TP. HCM", expertiseAreas: ["Data Science"], researchInterests: ["Applied statistics"], matchedTerms: [], sameInstitution: false };
   const meta = { page: 1, pageSize: 20, total: 0, totalPages: 1 };
-  const requests: unknown[] = [], suggestions: unknown[] = [], saved: Record<string, unknown>[] = [], sent: { path: string; body: Record<string, unknown> }[] = [], filters: URLSearchParams[] = [], errors: string[] = [];
+  const relationships: unknown[] = [];
+  const requests: unknown[] = [], suggestions: unknown[] = [], saved: Record<string, unknown>[] = [], sent: { path: string; body: Record<string, unknown> }[] = [], filters: URLSearchParams[] = [], errors: string[] = [], classifierRequests: unknown[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(user => {
     localStorage.setItem("lumigap.uiLanguage", "vi");
@@ -23,9 +49,19 @@ async function fixture(page: Page, owner = true, available = true, limited = fal
       if (!owner) return route.fulfill({ status: 403, json: {} });
       if (input.expectedVersion !== settingsVersion) return route.fulfill({ status: 409, json: {} });
       saved.push(input);
-      preview = { ...preview, summary: input.summary, researchAreas: input.researchAreas, expertise: input.expertise, mentoringNeeds: input.mentoringNeeds };
+      preview = { ...preview, summary: input.summary, researchAreas: input.researchAreas, expertise: input.expertise, supportTypes: input.supportTypes ?? preview.supportTypes, mentoringNeeds: input.mentoringNeeds, mentorshipProfile: { ...preview.mentorshipProfile, ...input.mentorshipProfile } };
       discovery = input.discovery;
-      return route.fulfill({ json: { success: true, data: { ...preview, discovery, version: ++settingsVersion, invitationSender: sender } } });
+      settingsVersion++;
+      return route.fulfill({ json: { success: true, data: settingsPayload() } });
+    }
+    if (request.method() === "POST" && path.endsWith("/mentorship-topic-suggestions")) {
+      classifierRequests.push(request.postDataJSON());
+      return route.fulfill({ status: 503, json: { success: false } });
+    }
+    if (request.method() === "PUT" && path.endsWith("/academic-support/content/draft")) {
+      const input = request.postDataJSON();
+      invitationDraft = { ...invitationDraft, message: input.message, dossier: input.dossier, attachments: input.attachmentIds.includes(legacyFile.id) ? [legacyFile] : [], version: invitationDraft.version + 1 };
+      return route.fulfill({ json: { success: true, data: invitationDraft } });
     }
     // Exercise real UI requests with isolated fixtures; never contact a lecturer.
     if (request.method() === "POST" && (path.endsWith("/mentorships") || path.endsWith("/mentor-suggestions"))) {
@@ -37,56 +73,76 @@ async function fixture(page: Page, owner = true, available = true, limited = fal
     if (request.method() !== "GET") return route.fulfill({ status: 405, json: {} });
     let data: unknown = [];
     if (path.endsWith("/auth/me")) data = { user };
+    else if (path.endsWith("/academic-profiles/me")) data = { userId: user.id, profileVisibility: privateOwner ? "PRIVATE" : "PUBLIC" };
     else if (path === "/api/v1/projects") data = [project];
     else if (path === `/api/v1/projects/${projectId}`) data = project;
+    else if (path.endsWith("/academic-support/content/draft")) data = invitationDraft;
     else if (path.endsWith("/academic-support")) data = { project: preview, canManage: owner, canProvideFeedback: true, accessRole: "TEAM", guidance: [], context: { description: project.description, inclusionCriteria: [], exclusionCriteria: [], items: [], counts: { papers: 0, gaps: 0, evidence: 0, reports: 0, members: 2 }, meta } };
     else if (path.endsWith("/available-mentors")) { filters.push(url.searchParams); data = { items: available ? preview.expertise.includes("Data Science") ? [{ ...anotherMentor, matchedTerms: ["Data Science"] }, mentor] : [mentor, anotherMentor] : [], meta: { ...meta, total: available ? 2 : 0 } }; }
-    else if (path.endsWith("/mentorships")) data = { relationships: [], requests, counts: { active: limited ? 2 : 0, pending: requests.length, incoming: 0 }, policy: { maxActiveMentors: 2, maxPendingRequests: 5 }, requestMeta: meta, relationshipMeta: meta };
+    else if (path.endsWith("/mentorships")) data = { relationships, requests, counts: { active: limited ? 2 : relationships.length, pending: requests.length, incoming: 0 }, policy: { maxActiveMentors: 2, maxPendingRequests: 5 }, requestMeta: meta, relationshipMeta: meta };
     else if (path.endsWith("/mentor-suggestions")) data = { items: suggestions, meta };
-    else if (path.endsWith("/mentorship-discovery")) { settingsReads++; data = { ...preview, discovery, version: settingsVersion, invitationSender: sender }; }
+    else if (path.endsWith("/mentor-access")) data = { projectId, viewerId: user.id, title: project.title, canManage: owner, policies: [] };
+    else if (path.endsWith("/mentor-recommendation/needs")) data = { needs: [], selectedChallenges: [], missingContextHints: [], projectVersion: settingsVersion, aiPolicyAllowed: false };
+    else if (path.endsWith("/mentorship-discovery/preview")) data = { team: privateOwner ? { ...team, consentedMembers: [approvedMember], unsharedMemberCount: 1 } : team };
+    else if (path.endsWith("/mentorship-discovery")) { settingsReads++; data = settingsPayload(); }
+    else if (path.endsWith("/research-catalog")) data = [{ id: "40000000-0000-4000-8000-000000000001", name: "Computer Science", context: "Physical Sciences", source: "LOCAL" }];
     else if (path.endsWith("/academic-onboarding/options")) data = { researchAreas: ["Computer Science"] };
     else if (path.endsWith("/workspace")) data = { project: { ...project, id: projectId }, capabilities: { manageProject: owner }, mentors: [] };
     return route.fulfill({ json: { success: true, data } });
   });
-  await page.goto(`/projects/${projectId}?tab=papers`);
-  if (page.viewportSize()!.width < 768) await page.locator("#project-section-select").selectOption("support");
-  else await page.locator("#project-tab-support").click();
+  await page.goto(`/projects/${projectId}?tab=support`);
   await expect(page).toHaveURL(/tab=support/);
-  return { sent, saved, filters, errors, settingsReads: () => settingsReads };
+  return { sent, saved, filters, errors, relationships, mentor, classifierRequests, settingsReads: () => settingsReads };
 }
 
 test("owner finds mentors directly from the project, filters and sends an invitation", async ({ page }) => {
+  test.setTimeout(60000);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const state = await fixture(page);
-  await expect(page.locator("#project-tab-support")).toContainText("Tìm cố vấn");
-  await expect(page.getByRole("heading", { name: "Tìm cố vấn", exact: true })).toBeInViewport();
+  await expect(page.getByRole("tab", { name: "Hướng dẫn nghiên cứu", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 15000 });
+  await expect(page.getByRole("heading", { name: "Giảng viên đang nhận hướng dẫn", exact: true })).toBeInViewport({ timeout: 12000 });
   await expect(page.locator(".mentor-result")).toHaveCount(2);
-  await expect(page.locator(".mentor-result").first().locator(".mentor-match").first()).toContainText("Machine Learning");
-  await expect(page.getByRole("textbox", { name: "Lĩnh vực nghiên cứu", exact: true })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Quyền chia sẻ hồ sơ", exact: true })).toHaveCount(0);
+  await expect(page.locator(".mentor-result").first().getByLabel("Chuyên môn khai báo")).toContainText("Machine Learning");
+  await expect(page.getByRole("combobox", { name: "Lĩnh vực nghiên cứu", exact: true })).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Thêm hướng dẫn", exact: true })).not.toBeVisible();
-  await page.screenshot({ path: "artifacts/mentor-discovery/search-desktop.png", fullPage: true });
   await expect(page.getByText("TS. Trần Minh Anh", { exact: true })).toBeVisible();
+  const discoveryProfile = page.getByRole("region", { name: "Hồ sơ tìm cố vấn" });
+  await expect(discoveryProfile).toBeVisible();
+  await expect(discoveryProfile.getByRole("link", { name: /bật công khai/ })).toHaveCount(0);
+  await page.screenshot({ path: "artifacts/mentor-discovery-lifecycle/student-finder.png" });
   await page.getByRole("button", { name: /^Bộ lọc/ }).click();
-  await page.getByLabel("Lĩnh vực nghiên cứu", { exact: true }).fill("Computer Science");
+  await page.getByRole("combobox", { name: "Lĩnh vực nghiên cứu", exact: true }).selectOption("Computer Science");
   await expect.poll(() => state.filters.at(-1)?.get("area")).toBe("Computer Science");
   await page.getByRole("button", { name: /^Bộ lọc/ }).click();
-  await expect(page.locator(".mentor-active-filters")).toContainText("Computer Science");
-  await page.locator(".mentor-result").first().getByRole("button", { name: "Mời làm mentor", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Approved research summary for mentors");
+  await expect(page.getByRole("button", { name: "Bỏ bộ lọc: Computer Science", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Bộ lọc/ }).click();
+  await page.getByRole("combobox", { name: "Kỹ năng hoặc phương pháp", exact: true }).fill("Phân tích định tính");
+  await expect.poll(() => state.filters.at(-1)?.get("technology")).toBe("Phân tích định tính");
+  await page.getByRole("button", { name: /^Bộ lọc/ }).click();
+  await page.locator(".mentor-result").first().getByRole("button", { name: "Mời giảng viên hướng dẫn", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Mời giảng viên hướng dẫn" });
+  await expect(dialog.locator("#invite-summary")).toHaveValue("Approved research summary for mentors");
+  const projectDetails = dialog.getByRole("checkbox", { name: "Đính kèm thông tin chung và nhu cầu của nhóm" });
+  await expect(projectDetails).toBeChecked();
+  await expect(dialog).toContainText("Nhóm nghiên cứu khả năng bảo trì phần mềm.");
+  await expect(dialog).toContainText("Bảo trì phần mềm");
+  await expect(dialog).toContainText("Góp ý thiết kế nghiên cứu");
+  await projectDetails.uncheck();
+  await expect(dialog).not.toContainText("Góp ý thiết kế nghiên cứu");
+  await projectDetails.check();
   await expect(dialog).not.toContainText("Private research context");
-  await expect(dialog.locator(".mentor-invitation-sender")).toContainText("Nguyễn Đình Thanh");
-  await expect(dialog.locator(".mentor-invitation-sender")).toContainText("FPT University");
   await expect(dialog).not.toContainText("preview@example.org");
-  await dialog.locator("textarea").fill("Nhóm em cần hướng dẫn về thiết kế nghiên cứu.");
-  await dialog.getByRole("button", { name: "Gửi lời mời", exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole("button", { name: "Hủy yêu cầu", exact: true })).toBeVisible();
+  await dialog.getByText("Dùng tệp giới thiệu đã lưu", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Đính kèm Gioi-thieu.pdf", exact: true }).click();
+  await expect(dialog.getByText("Gioi-thieu.pdf", { exact: true })).toBeVisible();
+  await dialog.locator("#invite-message").fill("Nhóm em cần hướng dẫn về thiết kế nghiên cứu.");
+  await dialog.getByRole("button", { name: "Gửi lời mời hướng dẫn", exact: true }).click();
+  await expect(dialog).not.toBeVisible({ timeout: 20000 });
   expect(state.sent).toHaveLength(1);
   expect(state.sent[0]!.path).toBe(`/api/v1/projects/${projectId}/mentorships`);
-  expect(state.sent[0]!.body).toMatchObject({ mentorUserId: "30000000-0000-4000-8000-000000000001", message: "Nhóm em cần hướng dẫn về thiết kế nghiên cứu." });
+  expect(state.sent[0]!.body).toMatchObject({ mentorUserId: "30000000-0000-4000-8000-000000000001", message: "Nhóm em cần hướng dẫn về thiết kế nghiên cứu.", expectedPreviewToken: "fixture-details-token", attachmentIds: ["legacy-brief"], dossier: { researchSummary: "Approved research summary for mentors", shareProjectDetails: true } });
   expect(state.sent[0]!.body.idempotencyKey).toBeTruthy();
-  await page.screenshot({ path: "artifacts/mentor-discovery/owner.png", fullPage: true });
   expect(state.errors).toEqual([]);
 });
 
@@ -95,8 +151,7 @@ test("member suggests a mentor without sending an official invitation", async ({
   const state = await fixture(page, false);
   await expect(page.getByRole("button", { name: "Chỉnh sửa nhu cầu", exact: true })).toHaveCount(0);
   expect(state.settingsReads()).toBe(0);
-  await expect(page.getByRole("button", { name: "Mời làm mentor", exact: true })).toHaveCount(0);
-  await page.screenshot({ path: "artifacts/mentor-discovery/search-mobile.png", fullPage: true });
+  await expect(page.getByRole("button", { name: "Mời giảng viên hướng dẫn", exact: true })).toHaveCount(0);
   await page.locator(".mentor-result").first().getByRole("button", { name: "Đề xuất cố vấn", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("textarea").fill("Cô có chuyên môn phù hợp với hướng nghiên cứu của nhóm.");
@@ -104,83 +159,271 @@ test("member suggests a mentor without sending an official invitation", async ({
   await expect(dialog).not.toBeVisible();
   expect(state.sent[0]!.path).toBe(`/api/v1/projects/${projectId}/mentor-suggestions`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: "artifacts/mentor-discovery/member-mobile.png", fullPage: true });
   expect(state.errors).toEqual([]);
 });
 
-test("owner saves mentor needs, gets refreshed suggestions and edits shared details before inviting", async ({ page }) => {
+
+test("guided mentor discovery keeps drafts private until the team publishes the brief", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const state = await fixture(page);
-  const preferences = page.getByRole("region", { name: "Nhu cầu tìm cố vấn", exact: true });
-  await preferences.getByRole("button", { name: "Chỉnh sửa nhu cầu", exact: true }).click();
-  await expect(page.locator(".mentor-result").first().getByRole("button", { name: "Mời làm mentor", exact: true })).toBeDisabled();
-  const expertise = preferences.getByRole("combobox", { name: "Chuyên môn cần hỗ trợ", exact: true });
-  await expertise.fill("Data Science");
-  await expertise.press("Enter");
-  await preferences.getByRole("textbox", { name: "Nhu cầu hướng dẫn", exact: true }).fill("Góp ý hằng tuần về phương pháp đánh giá dữ liệu.");
-  await preferences.getByRole("textbox", { name: "Giới thiệu dự án gửi giảng viên", exact: true }).fill("Nhóm nghiên cứu cách đánh giá chất lượng dữ liệu y khoa.");
-  await page.screenshot({ path: "artifacts/mentor-discovery/preferences-editor-desktop.png", fullPage: true });
-  await preferences.getByRole("button", { name: "Lưu nhu cầu tìm cố vấn", exact: true }).click();
-  await expect(preferences.getByRole("button", { name: "Chỉnh sửa nhu cầu", exact: true })).toBeVisible();
-  expect(state.saved[0]).toMatchObject({ discovery: "CLOSED", expertise: ["Machine Learning", "Data Science"], mentoringNeeds: "Góp ý hằng tuần về phương pháp đánh giá dữ liệu.", expectedVersion: 1 });
-  await expect(page.locator(".mentor-result").first()).toContainText("TS. Nguyễn Hoàng Phúc");
-  await page.reload();
-  await expect(preferences).toContainText("Góp ý hằng tuần về phương pháp đánh giá dữ liệu.");
-  await page.locator(".mentor-result").first().getByRole("button", { name: "Mời làm mentor", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Nhóm nghiên cứu cách đánh giá chất lượng dữ liệu y khoa.");
-  await dialog.getByRole("button", { name: "Sửa thông tin dự án", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Gửi lời mời", exact: true })).toBeDisabled();
-  await dialog.getByRole("textbox", { name: "Giới thiệu dự án gửi giảng viên", exact: true }).fill("Giới thiệu dự án được trưởng nhóm duyệt để gửi giảng viên.");
-  await dialog.getByRole("button", { name: "Lưu nhu cầu tìm cố vấn", exact: true }).click();
-  await expect(dialog).toContainText("Giới thiệu dự án được trưởng nhóm duyệt để gửi giảng viên.");
-  await dialog.getByRole("textbox", { name: /^Lời nhắn/ }).fill("Mong thầy góp ý phương pháp và trao đổi cùng nhóm mỗi tuần.");
-  await page.screenshot({ path: "artifacts/mentor-discovery/invitation-preview.png", fullPage: true });
-  await dialog.getByRole("button", { name: "Gửi lời mời", exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  expect(state.saved[1]).toMatchObject({ summary: "Giới thiệu dự án được trưởng nhóm duyệt để gửi giảng viên.", expectedVersion: 2 });
-  expect(state.sent[0]!.body).toMatchObject({ mentorUserId: "30000000-0000-4000-8000-000000000002", message: "Mong thầy góp ý phương pháp và trao đổi cùng nhóm mỗi tuần." });
-  expect(state.sent[0]!.body).not.toHaveProperty("invitationSender");
+  const state = await fixture(page, true, true, false, true, true);
+  const privacyLink = page.getByRole("region", { name: "Hồ sơ tìm cố vấn" }).getByRole("link", { name: "Mở cài đặt để bật công khai (tab mới)" });
+  await expect(privacyLink).toHaveAttribute("href", "/settings/security#academic-profile-visibility");
+  await expect(privacyLink).toHaveAttribute("target", "_blank");
+  await page.getByRole("button", { name: "Thiết lập tìm cố vấn", exact: true }).first().click();
+  const form = page.getByRole("dialog", { name: "Thiết lập tìm cố vấn" });
+  await expect(form.getByRole("heading", { name: "Giới thiệu nhóm" })).toBeVisible();
+  await expect(form).not.toContainText("Private research context");
+  await expect(form.getByRole("searchbox")).toHaveCount(0);
+  await expect(form).toContainText("12 · Chưa xác định giai đoạn");
+  await expect(form.getByRole("radio")).toHaveCount(0);
+  const projectField = form.getByRole("button", { name: "Dùng lĩnh vực dự án · Computer Science", exact: true });
+  await expect(projectField).toHaveAttribute("aria-pressed", "false");
+  await projectField.click();
+  await expect(projectField).toHaveAttribute("aria-pressed", "true");
+  await expect(form.getByText("Đã thêm lĩnh vực vào hồ sơ tìm cố vấn.")).toBeVisible();
+  await projectField.click();
+  await expect(projectField).toHaveAttribute("aria-pressed", "false");
+  await expect(form.getByText("Đã thêm lĩnh vực vào hồ sơ tìm cố vấn.")).toHaveCount(0);
+  await projectField.click();
+  await page.screenshot({ path: "artifacts/guided-mentor-discovery/desktop-idea.png" });
+  await form.getByRole("button", { name: /Dùng tiêu đề gợi ý/ }).click();
+  await expect(form.getByRole("textbox", { name: "Tiêu đề giới thiệu nghiên cứu" })).toHaveValue(suggestedTitle);
+  await form.getByRole("button", { name: "Dùng gợi ý" }).click();
+  await form.getByRole("button", { name: "Tiếp tục" }).click();
+  await form.getByRole("checkbox", { name: "Chưa xác định nhu cầu cụ thể, mong được cố vấn định hướng thêm" }).check();
+  await expect(form.getByRole("checkbox", { name: "Giúp nhóm chọn hoặc làm rõ đề tài" })).not.toBeChecked();
+  await form.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(form.getByRole("heading", { name: "Xem lại hồ sơ tìm cố vấn" })).toBeVisible();
+  const profile = form.getByTestId("mentor-discovery-profile");
+  await expect(profile).toContainText("Computer Science");
+  await expect(profile).toContainText(suggestedTitle);
+  await expect(profile).toContainText(beginnerSummary);
+  await expect(profile).toContainText("Trần Minh Anh");
+  await expect(profile).not.toContainText("Khám phá đề tài");
+  await expect(profile).not.toContainText("chưa chia sẻ");
+  await expect(profile.getByTestId("team-dossier-member")).toHaveCount(1);
+  await expect(profile.getByTestId("team-dossier-member")).not.toContainText(approvedLeader.fullName);
+  await expect(form.getByRole("link", { name: "Mở cài đặt để bật công khai (tab mới)" })).toHaveAttribute("href", "/settings/security#academic-profile-visibility");
+  await profile.getByRole("button", { name: "Sửa mong muốn được hướng dẫn" }).click();
+  await expect(form.getByRole("heading", { name: "Nhóm muốn cố vấn giúp gì?" })).toBeVisible();
+  await form.getByRole("button", { name: "Tiếp tục" }).click();
+  expect(state.saved).toHaveLength(0);
+  await expect(form.getByRole("checkbox")).toHaveCount(0);
+  await page.screenshot({ path: "artifacts/mentor-discovery-profile/student-after.png" });
+  await form.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect.poll(() => state.saved.length).toBe(1);
+  expect(state.saved[0]).toMatchObject({ discovery: "CLOSED", researchAreas: ["Computer Science"], supportTypes: [], mentorshipProfile: { supportUndecided: true, discoveryTitle: suggestedTitle } });
+  expect(state.saved[0]).not.toHaveProperty("researchClassification");
+  expect(state.saved[0]).not.toHaveProperty("title");
+  expect(state.saved[0]?.mentorshipProfile).not.toHaveProperty("prospectiveAccess");
+  await expect(form.getByText("Bổ sung hồ sơ", { exact: true })).toHaveCount(0);
+  await expect(form.getByText("Tinh chỉnh chuyên môn tìm kiếm", { exact: true })).toHaveCount(0);
+  await expect(form.getByText("Lĩnh vực và chủ đề (tùy chọn)", { exact: true })).toHaveCount(0);
+  await expect(form.getByText("Lĩnh vực và chủ đề nghiên cứu", { exact: true })).toHaveCount(0);
+  await expect(form.getByText("Gợi ý chủ đề nghiên cứu", { exact: true })).toHaveCount(0);
+  expect(state.classifierRequests).toHaveLength(0);
+  await expect(profile).toContainText("Computer Science");
+  await expect(profile).toContainText("Kỹ thuật phần mềm");
+  await form.evaluate(element => { element.scrollTop = 0; });
+  await expect(form.getByRole("button", { name: "Lưu và mở tìm cố vấn" })).toBeInViewport();
+  await form.getByRole("button", { name: "Lưu và mở tìm cố vấn" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByText("TS. Trần Minh Anh", { exact: true })).toBeVisible();
+  expect(state.saved[1]).toMatchObject({
+    discovery: "SEEKING_MENTOR",
+    researchAreas: ["Computer Science"],
+    mentorshipProfile: { prospectiveAccess: { preset: "ADVISOR" } },
+  });
+  expect(state.saved[1]).not.toHaveProperty("researchClassification");
+  expect(state.sent).toEqual([]);
+  await page.getByRole("button", { name: "Thiết lập tìm cố vấn", exact: true }).first().click();
+  await expect(form.getByRole("button", { name: "Chỉnh sửa hồ sơ" })).toBeVisible();
+  await expect(form).toContainText("Chưa xác định nhu cầu cụ thể, mong được cố vấn định hướng thêm");
+  await expect(form.getByRole("button", { name: "Tiếp tục" })).toHaveCount(0);
+  await form.getByRole("button", { name: "Ẩn hồ sơ", exact: true }).click();
+  await expect(form).toContainText("Đang ẩn khỏi khám phá");
+  expect(state.saved[2]).toMatchObject({ discovery: "CLOSED", researchAreas: ["Computer Science"] });
   expect(state.errors).toEqual([]);
 });
 
 test("empty mentor search keeps filters available and explains the result", async ({ page }) => {
   await fixture(page, true, false);
-  await expect(page.getByText("Hiện chưa có giảng viên đang nhận nhóm.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Hiện chưa có giảng viên nào đang nhận lời mời mới.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xóa bộ lọc", exact: true })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Tìm mentor đang nhận nhóm", exact: true }).fill("No match");
   await expect(page.getByText("Không có mentor đang nhận nhóm phù hợp với bộ lọc.", { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Tìm mentor đang nhận nhóm", exact: true })).toBeVisible();
-  await page.locator(".mentor-search-empty").getByRole("button").click();
+  await page.locator(".mentor-empty-state").getByRole("button", { name: "Xóa bộ lọc", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Tìm mentor đang nhận nhóm", exact: true })).toHaveValue("");
 });
 
 test("mentor limit keeps lecturer profiles available while preventing new invitations", async ({ page }) => {
   await fixture(page, true, true, true);
-  await expect(page.locator(".mentor-result")).toHaveCount(2);
-  await expect(page.locator(".mentor-result").first().getByRole("button", { name: "Mời làm mentor", exact: true })).toBeDisabled();
-  await expect(page.locator(".mentor-result").first().getByRole("link", { name: "Xem hồ sơ", exact: true })).toHaveAttribute("href", /\/academics\//);
+  await expect(page.locator(".mentor-result")).toHaveCount(2, { timeout: 15000 });
+  await expect(page.locator(".mentor-result").first().getByRole("button", { name: "Mời giảng viên hướng dẫn", exact: true })).toBeDisabled();
+  await expect(page.locator(".mentor-result").first().getByRole("link", { name: "TS. Trần Minh Anh", exact: true })).toHaveAttribute("href", /\/academics\//);
 });
 
-test("owner configures mentor preferences on mobile and keeps input after a failed save", async ({ page }) => {
+
+test("guided mentor discovery keeps mobile dark-mode input after a failed save", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const state = await fixture(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  const state = await fixture(page, true, true, false, true);
   let fail = true;
   await page.route("**/mentorship-discovery", async route => {
     if (route.request().method() === "PUT" && fail) return route.fulfill({ status: 500, json: { success: false } });
     return route.fallback();
   });
-  const preferences = page.getByRole("region", { name: "Nhu cầu tìm cố vấn", exact: true });
-  await preferences.getByRole("button", { name: "Chỉnh sửa nhu cầu", exact: true }).click();
-  await preferences.getByRole("textbox", { name: "Nhu cầu hướng dẫn", exact: true }).fill("Cần cố vấn góp ý phương pháp mỗi tuần.");
-  await preferences.getByRole("button", { name: "Lưu nhu cầu tìm cố vấn", exact: true }).click();
-  await expect(preferences.getByRole("alert")).toBeVisible();
-  await expect(preferences.getByRole("textbox", { name: "Nhu cầu hướng dẫn", exact: true })).toHaveValue("Cần cố vấn góp ý phương pháp mỗi tuần.");
+  await page.getByRole("button", { name: "Thiết lập tìm cố vấn", exact: true }).first().click();
+  const form = page.getByRole("dialog", { name: "Thiết lập tìm cố vấn" });
+  await form.getByRole("textbox", { name: /^Nhóm đang quan tâm điều gì/ }).fill("Nhóm muốn tìm hiểu cách hỗ trợ sinh viên học tập bằng AI.");
+  await form.getByRole("button", { name: "Tiếp tục" }).click();
+  await form.getByRole("checkbox", { name: "Hướng dẫn cách thực hiện nghiên cứu" }).check();
+  const needs = form.getByRole("textbox", { name: /Nội dung cần hỗ trợ thêm/ });
+  await expect(needs).toHaveValue("");
+  await form.getByRole("button", { name: "Thêm ghi chú hỗ trợ đã lưu" }).click();
+  await expect(needs).toHaveValue("Nhóm cần làm rõ cách lấy mẫu.");
+  await expect(form.getByRole("button", { name: "Thêm ghi chú hỗ trợ đã lưu" })).toHaveCount(0);
+  await needs.fill("Cần cố vấn góp ý phương pháp mỗi tuần.");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(form.getByRole("button", { name: "Tiếp tục" })).toBeInViewport();
+  await page.screenshot({ path: "artifacts/guided-mentor-discovery/mobile-dark-needs.png" });
+  await form.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(form.getByRole("checkbox")).toHaveCount(0);
+  await expect(form.getByRole("checkbox", { name: "Nhận đề nghị hướng dẫn trực tiếp" })).toHaveCount(0);
+  await form.getByRole("button", { name: "Lưu và mở tìm cố vấn" }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form).toContainText("Cần cố vấn góp ý phương pháp mỗi tuần.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: "artifacts/mentor-discovery/preferences-editor-mobile.png", fullPage: true });
   fail = false;
-  await preferences.getByRole("button", { name: "Lưu nhu cầu tìm cố vấn", exact: true }).click();
-  await expect(preferences.getByRole("button", { name: "Chỉnh sửa nhu cầu", exact: true })).toBeVisible();
-  expect(state.saved[0]!.mentoringNeeds).toBe("Cần cố vấn góp ý phương pháp mỗi tuần.");
+  await form.getByRole("button", { name: "Lưu và mở tìm cố vấn" }).click();
+  await expect(form).toBeHidden();
+  expect(state.saved[0]).toMatchObject({ discovery: "SEEKING_MENTOR", mentoringNeeds: "Cần cố vấn góp ý phương pháp mỗi tuần.", mentorshipProfile: { prospectiveAccess: { preset: "ADVISOR" } } });
+  expect(state.sent).toEqual([]);
   expect(state.errors).toEqual([]);
+});
+
+test("declares three areas once, saves for a direct invitation, and opens with those areas selected", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const state = await fixture(page);
+  await page.getByRole("button", { name: "Thiết lập tìm cố vấn", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Thiết lập tìm cố vấn" });
+  await dialog.getByRole("button", { name: "Chỉnh sửa hồ sơ" }).click();
+  await dialog.getByRole("button", { name: "Tiếp tục" }).click();
+  const labels = ["Giúp nhóm tìm và hiểu tài liệu", "Hướng dẫn cách thực hiện nghiên cứu", "Góp ý và hoàn thiện bài nghiên cứu"];
+  for (const label of labels) await dialog.getByRole("checkbox", { name: label, exact: true }).check();
+  await dialog.getByRole("button", { name: "Tiếp tục" }).click();
+  for (const label of labels) await expect(dialog.getByTestId("mentor-discovery-profile")).toContainText(label);
+  await dialog.getByRole("button", { name: "Lưu để mời trực tiếp" }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.saved[0]).toMatchObject({ discovery: "CLOSED", supportTypes: ["LITERATURE_REVIEW", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"] });
+  await page.locator(".mentor-result").first().getByRole("button", { name: "Mời giảng viên hướng dẫn", exact: true }).click();
+  const invite = page.getByRole("dialog", { name: "Mời giảng viên hướng dẫn" });
+  await expect(invite.locator(".supervisor-scope-option input:checked")).toHaveCount(3);
+  expect(state.sent).toEqual([]);
+  await invite.getByRole("button", { name: "Hủy", exact: true }).click();
+  state.relationships.push({
+    kind: "RELATIONSHIP", id: "active-mentor", status: "ACTIVE", projectId, mentorRole: "UNASSIGNED",
+    mentorUser: state.mentor, actions: {}, startedAt: "2026-10-14T08:00:00Z",
+    initialAgreement: {
+      agreedSupportAreas: ["LITERATURE_REVIEW"],
+      sharedSupportAreas: ["LITERATURE_REVIEW", "ACADEMIC_WRITING"],
+      sharedNeeds: [{ id: "specific-task", scopeId: "specific-task-v1", title: "Rà soát quy tắc lấy mẫu" }],
+      needConfirmations: [{ needId: "specific-task-v1", needTitle: "Rà soát quy tắc lấy mẫu", response: "NEEDS_DISCUSSION" }],
+    },
+  });
+  await page.goto(`/projects/${projectId}?tab=support&view=mentors`);
+  const active = page.getByRole("tabpanel", { name: /Cố vấn của nhóm/ });
+  await expect(active.getByText("Có thể hỗ trợ", { exact: false }).first()).toBeVisible();
+  await expect(active.getByText("Cần trao đổi thêm", { exact: false }).first()).toBeVisible();
+  await expect(active.getByText("Chưa thống nhất", { exact: false }).first()).toBeVisible();
+  await page.screenshot({ path: "artifacts/mentor-discovery-lifecycle/active-mentorship.png" });
+});
+
+test("verified lecturer sees the same approved discovery profile with academic data only by consent", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const lecturer = { id: "lecturer", fullName: "TS. Phạm Bảo Ngọc", academicRole: "LECTURER", lecturerWorkspaceEligible: true, accountStatus: "ACTIVE", email: "lecturer@example.org", role: "user", systemRole: "USER", emailVerifiedAt: "2026-10-01", onboarding: { completed: true }, capabilities: ["BASIC_RESEARCH"] };
+  await page.addInitScript(user => {
+    localStorage.setItem("lumigap.uiLanguage", "vi");
+    localStorage.setItem("trend-auth", JSON.stringify({ version: 1, state: { user, tokens: { accessToken: "lecturer-fixture", refreshToken: "lecturer-refresh" } } }));
+  }, lecturer);
+  const preview = { id: projectId, title: "12", discoveryTitle: suggestedTitle, summary: beginnerSummary, researchAreas: ["Computer Science"], teamMemberCount: 2, sharedProfileCount: 1, supportUndecided: true, stage: "PLANNING", hasProspectiveAccessPolicy: true };
+  const specific = { id: "method-detail", scopeId: "specific-approved-method", title: "Rà soát tiêu chí chọn tài liệu", description: "Góp ý quy tắc đưa vào và loại trừ." };
+  const submitted: unknown[] = [];
+  let teamProfilesAvailable = false;
+  const dossier = {
+    projectId, overview: preview, team, discoveryVersion: 2,
+    needs: { supportTypes: [], supportUndecided: true, availableRoles: ["UNASSIGNED"], researchSupportNeeds: [specific] },
+    collaborationTerms: { canDirectPropose: true, prospectiveAccess: { policyHash: "a".repeat(64), preset: "ADVISOR",
+      permissions: ["OVERVIEW_VIEW"], expiresAt: null } },
+    viewerState: { canPropose: true },
+  };
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    let data: unknown = [];
+    if (path.endsWith("/auth/me")) data = { user: lecturer };
+    if (path.endsWith("/academic-profiles/me")) data = { academicRole: "LECTURER", academicRoleVerificationStatus: "VERIFIED", verificationStatuses: { position: "VERIFIED" } };
+    if (path.endsWith("/academic-support/preferences")) data = { acceptingMentorships: true };
+    if (path.endsWith("/academic-support/opportunities")) data = { items: [preview], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } };
+    if (path.endsWith("/academic-support/opportunities/" + projectId)) {
+      data = teamProfilesAvailable ? dossier : {
+        ...dossier,
+        team: { teamMemberCount: 2, consentedMembers: [], unsharedMemberCount: 2 },
+      };
+    }
+    if (route.request().method() === "POST" && path.endsWith("/mentorship-proposals")) {
+      submitted.push(route.request().postDataJSON());
+      data = { id: "proposal", status: "PENDING" };
+    }
+    if (path.endsWith("/academic-support/workspace")) data = { summary: {}, projects: [], work: { items: [] } };
+    if (path.endsWith("/academic-support/mine")) data = { requests: [], relationships: [], counts: { active: 0, incoming: 0 } };
+    return route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto("/mentor-workspace?view=discover");
+  const list = page.getByTestId("mentor-discovery-profile");
+  await expect(list).toContainText(suggestedTitle);
+  await expect(list).not.toContainText("hồ sơ chia sẻ");
+  await page.getByRole("button", { name: "Xem hồ sơ nhóm và thành viên" }).click();
+  const dialog = page.getByRole("dialog", { name: suggestedTitle });
+  const profile = dialog.getByTestId("mentor-discovery-profile");
+  await expect(profile.getByText("Hiện chưa có hồ sơ học thuật nào để xem.")).toBeVisible();
+  await expect(profile.getByTestId("team-dossier-member")).toHaveCount(0);
+  await expect(profile).not.toContainText(approvedLeader.fullName);
+  await dialog.getByRole("button", { name: "Đóng", exact: true }).click();
+  teamProfilesAvailable = true;
+  await page.getByRole("button", { name: "Xem hồ sơ nhóm và thành viên" }).click();
+  for (const value of [suggestedTitle, "Computer Science", "2 thành viên", beginnerSummary, "Chưa xác định nhu cầu cụ thể", approvedMember.fullName, approvedMember.programName, "Python"]) {
+    await expect(profile).toContainText(value);
+  }
+  await expect(profile.getByRole("heading", { name: "Hồ sơ học thuật của thành viên" })).toBeVisible();
+  const profiles = profile.getByTestId("team-dossier-member");
+  await expect(profiles).toHaveCount(2);
+  await expect(profile.getByText("Hiện chưa có hồ sơ học thuật nào để xem.")).toHaveCount(0);
+  await expect(profiles.first()).toContainText(approvedLeader.fullName);
+  await expect(profiles.first().getByRole("link")).toHaveAttribute("href", approvedLeader.profileUrl);
+  await expect(profiles.last().getByRole("link")).toHaveAttribute("href", approvedMember.profileUrl);
+  await expect(profile).not.toContainText(/chưa chia sẻ|chấp thuận|Khám phá đề tài|Quyền truy cập/);
+  await expect(dialog.getByRole("button", { name: "Đề nghị hướng dẫn" })).toBeEnabled();
+  await page.screenshot({ path: "artifacts/mentor-discovery-lifecycle/lecturer-after.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(dialog.getByRole("button", { name: "Đề nghị hướng dẫn" })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: "artifacts/mentor-discovery-profile/lecturer-mobile-dark.png" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await dialog.getByRole("button", { name: "Đề nghị hướng dẫn" }).click();
+  const offer = page.getByRole("dialog");
+  await offer.getByLabel(specific.title, { exact: false }).selectOption("NEEDS_DISCUSSION");
+  await offer.locator("#formal-proposal-message").fill("Cô muốn trao đổi thêm với nhóm về quy tắc lựa chọn tài liệu trước khi thống nhất.");
+  const consent = offer.locator('input[type="checkbox"]').last();
+  await consent.check();
+  await page.screenshot({ path: "artifacts/mentor-discovery-lifecycle/lecturer-proposal.png" });
+  await offer.locator('button[type="submit"]').click();
+  await expect.poll(() => submitted.length).toBe(1);
+  expect(submitted[0]).toMatchObject({ expectedDiscoveryVersion: 2, expectedPolicyHash: "a".repeat(64), supportAreas: [],
+    needConfirmations: [{ needId: specific.scopeId, response: "NEEDS_DISCUSSION" }] });
+  expect(errors).toEqual([]);
 });

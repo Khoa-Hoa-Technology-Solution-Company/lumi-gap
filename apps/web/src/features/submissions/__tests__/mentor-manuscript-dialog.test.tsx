@@ -178,6 +178,47 @@ it("prefers the linked LumiGap source on resubmission even when the caller omitt
   expect(document.querySelector('input[type="file"]')).toBeNull();
 });
 
+it("automatically previews the updated section in the existing revision request", async () => {
+  api.mentorFeedbackContext.mockResolvedValue({
+    submission: {
+      id: "submission", sourceManuscriptId: "manuscript", currentRevisionNumber: 2,
+      reviewScope: { mode: "EXCERPT", sections: [{ filePath: "main.tex", title: "Methods", fromLine: 1, toLine: 2 }] },
+    },
+    requests: [{
+      id: "request", mentorId: "mentor", status: "REVISION_REQUESTED",
+      items: [{ id: "item-req", description: "Clarify the comparison group", priority: "MAJOR" }],
+    }],
+  });
+  api.viewSnapshot.mockResolvedValue({ manifest: { files: [{
+    kind: "TEXT", path: "main.tex", text: "\\section{Introduction}\nOverview\n\\section{Methods}\nUpdated protocol",
+  }] } });
+  const blob = new Blob(["%PDF-updated-excerpt"], { type: "application/pdf" });
+  api.previewMentorArtifact.mockResolvedValue({ blob, checksum: "a".repeat(64), previewProof: "signed-preview", sectionScopeKey: "c".repeat(64) });
+  await render(undefined, undefined, vi.fn(), { submissionId: "submission" });
+  const sections = [{ filePath: "main.tex", title: "Methods", fromLine: 3, toLine: 4 }];
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    expect(api.previewMentorArtifact).toHaveBeenCalledWith(expect.objectContaining({ reviewScope: { mode: "EXCERPT", sections } }));
+    expect(document.body.textContent).toContain("Selected sections only");
+  });
+  expect(api.compile).not.toHaveBeenCalled();
+  expect(submitButton().disabled).toBe(true);
+  await act(async () => {
+    const response = document.querySelector<HTMLTextAreaElement>("#revision-response-item-req")!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(response, "The comparison group is now described.");
+    response.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await ready();
+  await act(async () => submitButton().click());
+  const [payload, upload] = api.sendMentorFeedback.mock.calls[0]!;
+  expect(payload).toMatchObject({
+    submissionId: "submission", expectedRevisionNumber: 2, previewProof: "signed-preview",
+    reviewScope: { mode: "EXCERPT", sections },
+    responses: [{ revisionItemId: "item-req", responseText: "The comparison group is now described." }],
+  });
+  expect(upload).toMatchObject({ type: "application/pdf", size: blob.size });
+});
+
 it("previews the pages containing a selected section without changing the full PDF sent to the mentor", async () => {
   pdfMock.pageCount = 8;
   api.syncTex.mockResolvedValueOnce([{ page: 2 }]).mockResolvedValueOnce([{ page: 4 }]);

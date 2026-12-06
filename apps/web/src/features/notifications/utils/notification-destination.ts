@@ -2,10 +2,22 @@ import type { NotificationItem } from "@trend/shared-types";
 import { getTopicTrendTarget } from "@/features/trends/trend-navigation";
 
 export function getNotificationDestination(
-  notification: Pick<NotificationItem, "type" | "targetKind" | "targetId"> & Partial<Pick<NotificationItem, "mentorAccessId" | "mentorFeedbackId" | "paperId" | "title" | "screeningRoundId" | "mentorshipRequestId" | "verificationRequestId" | "allocationRevisionId" | "workContributionId" | "contributionEvaluationId" | "manuscriptId" | "manuscriptSnapshotId" | "integrityRecordId" | "trendTopic" | "trendTopicId">>,
+  notification: Pick<NotificationItem, "type" | "targetKind" | "targetId"> & Partial<Pick<NotificationItem, "mentorAccessId" | "mentorFeedbackId" | "mentorChatRecipient" | "workspaceTaskId" | "mentorGuidanceSection" | "paperId" | "title" | "screeningRoundId" | "mentorshipRequestId" | "verificationRequestId" | "allocationRevisionId" | "workContributionId" | "contributionEvaluationId" | "manuscriptId" | "manuscriptSnapshotId" | "integrityRecordId" | "trendTopic" | "trendTopicId">>,
   isAdmin: boolean,
 ): string | null {
   if (notification.type === "ACADEMIC_SAFETY_CASE" && notification.targetId) return isAdmin ? `/admin/trust-safety?scope=academic&case=${encodeURIComponent(notification.targetId)}` : `/profile-reports?case=${encodeURIComponent(notification.targetId)}`;
+  if (
+    notification.type === "PROJECT_MEMBER_REMOVED" ||
+    notification.type === "MENTOR_ACCESS_REVOKED" ||
+    notification.type === "MENTOR_SHARE_REVOKED" ||
+    notification.type.startsWith("INTEGRITY_CASE_") ||
+    (notification.targetKind as string | undefined) === "project_contribution_history"
+  ) {
+    return "/academics/contributions";
+  }
+  if (notification.type === "PROJECT_MEMBER_LEFT" && notification.targetId) {
+    return `/projects/${encodeURIComponent(notification.targetId)}?tab=tasks&assignee=unassigned`;
+  }
   if (notification.type.startsWith("ORCID_RECOVERY_")) return null;
   if (notification.type.startsWith("MENTOR_ROLE_") && notification.targetKind === "project" && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=support`;
   if (notification.type.startsWith("MANUSCRIPT_ATTRIBUTION_") && notification.targetId && notification.manuscriptId && notification.manuscriptSnapshotId) return `/projects/${encodeURIComponent(notification.targetId)}/manuscripts/${encodeURIComponent(notification.manuscriptId)}/attribution/${encodeURIComponent(notification.manuscriptSnapshotId)}`;
@@ -23,6 +35,7 @@ export function getNotificationDestination(
     const id = encodeURIComponent(notification.targetId);
     if (notification.type === "PROJECT_WORKSPACE_GAP_GUIDANCE") return `/academic-support?projectId=${id}&section=gaps`;
     if (["PROJECT_WORKSPACE_PLAN_SHARED", "PROJECT_WORKSPACE_MENTOR_QUESTION"].includes(notification.type)) return `/projects/${id}/plan-review`;
+    if (notification.workspaceTaskId) return `/projects/${id}?tab=tasks&task=${encodeURIComponent(notification.workspaceTaskId)}`;
     const tasks = ["PROJECT_WORKSPACE_ASSIGNMENT", "PROJECT_WORKSPACE_MILESTONE"].includes(notification.type);
     return `/projects/${id}?tab=${tasks ? "tasks" : notification.type === "PROJECT_WORKSPACE_MENTOR_FEEDBACK" ? "overview" : "chat"}`;
   }
@@ -31,7 +44,17 @@ export function getNotificationDestination(
   if (notification.type.startsWith("LECTURER_VERIFICATION_")) return `/settings/verification/lecturer${verificationQuery}`;
   if (notification.type === "MENTOR_GUIDANCE_UPDATED" && notification.targetId && notification.mentorAccessId && notification.mentorFeedbackId) {
     const query = new URLSearchParams({ tab: "chat", channel: "mentors", guidance: "1", mentorAccess: notification.mentorAccessId, feedback: notification.mentorFeedbackId });
+    if (notification.mentorGuidanceSection) query.set("guidanceSection", notification.mentorGuidanceSection);
     return `/projects/${encodeURIComponent(notification.targetId)}?${query}`;
+  }
+  if (notification.type === "MENTOR_CHAT_MESSAGE" && notification.targetId && notification.mentorAccessId) {
+    const mentorAccess = notification.mentorAccessId;
+    if (notification.mentorChatRecipient === "mentor") {
+      return `/mentor-workspace?${new URLSearchParams({ view: "messages", projectId: notification.targetId, mentorAccess })}`;
+    }
+    if (notification.mentorChatRecipient === "team") {
+      return `/projects/${encodeURIComponent(notification.targetId)}?${new URLSearchParams({ tab: "chat", channel: "mentors", mentorAccess, guidance: "0", guidanceSection: "messages" })}`;
+    }
   }
   if (notification.type === "MENTORSHIP_APPLICATION_UPDATE") return "/academic-support?view=outgoing";
   if (notification.type === "MENTORSHIP_APPLICANT_UPDATE" && notification.targetId) return `/projects/${encodeURIComponent(notification.targetId)}?tab=support`;

@@ -9,12 +9,25 @@ export const evidenceWorkspaceSchema = z.object({
   q: text(200).default(""), questionId: z.string().max(100).default(""), theme: text(80).default(""),
   status: z.enum(["", "DRAFT", "NEEDS_VERIFICATION", "VERIFIED", "REVISIT"]).default(""),
   eligibility: z.enum(["ELIGIBLE", "ALL"]).default("ELIGIBLE"),
+  view: z.literal("CLUSTERS").optional(),
   paperId: z.string().uuid().optional(),
 }).strict();
-const evidenceWorkflow = { questionIds: z.array(z.string().min(1).max(100)).max(50).refine(ids => new Set(ids).size === ids.length).optional(), draft: z.boolean().optional(), sourceScope: z.enum(["ABSTRACT", "FULL_TEXT", "UNSPECIFIED"]).optional() };
+const evidenceWorkflow = {
+  questionIds: z.array(z.string().min(1).max(100)).max(50).refine(ids => new Set(ids).size === ids.length).optional(),
+  draft: z.boolean().optional(),
+  sourceScope: z.enum(["ABSTRACT", "FULL_TEXT", "UNSPECIFIED"]).optional(),
+  evidenceKind: z.enum(["FINDING", "METHOD", "DATASET", "LIMITATION", "CONCEPT", "FUTURE_WORK", "CRITIQUE", "OTHER"]).optional(),
+};
 export const evidenceContentSchema = z.object({
-  claim: text().min(3), quotation: text(), locator: text(500), context: text(), methodology: text(),
-  population: text(), results: text(), limitations: text(), themes: z.array(text(80).min(1)).max(12),
+  claim: text().min(3),
+  quotation: text().default(""),
+  locator: text(500).default(""),
+  context: text().default(""),
+  methodology: text().default(""),
+  population: text().default(""),
+  results: text().default(""),
+  limitations: text().default(""),
+  themes: z.array(text(80).min(1)).max(12).default([]),
   /** Custom literature-matrix values keyed by criterion id; the service checks the ids against the project's active columns. */
   criteriaValues: z.record(z.string().uuid(), z.string().max(2000)).refine(values => Object.keys(values).length <= 50, "Too many matrix values").optional(),
 }).strict();

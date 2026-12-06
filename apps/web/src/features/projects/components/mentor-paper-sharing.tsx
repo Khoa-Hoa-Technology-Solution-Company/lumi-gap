@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowUpRight,
   BookMarked,
   BookOpen,
   ClipboardList,
@@ -37,6 +36,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { mentorAccessApi } from "../api/mentor-access.api";
 import {
   buildMentorResourcesReturn,
+  mentorProjectDocumentsHref,
   mentorWorkspaceDestination,
   resolveManuscriptDestination,
   withMentorWorkReturn,
@@ -230,10 +230,8 @@ function primaryCtaLabelKey(item: MentorResourceInboxItem): string {
   return "Xem tài liệu";
 }
 
-function permissionMeta(item: MentorResourceInboxItem): { labelKey: string; tone: "review" | "comment" | "view" } {
-  const mode = item.permissionMode ?? (item.resource.canComment ? "COMMENT" : "VIEW_ONLY");
-  if (mode === "REVIEW_ASSIGNED") return { labelKey: "Được giao phản biện", tone: "review" };
-  if (mode === "COMMENT") return { labelKey: "Xem và góp ý", tone: "comment" };
+function permissionMeta(item: MentorResourceInboxItem): { labelKey: string; tone: "comment" | "view" } {
+  if (item.permissionMode === "COMMENT" || item.resource.canComment) return { labelKey: "Xem và góp ý", tone: "comment" };
   return { labelKey: "Chỉ xem", tone: "view" };
 }
 
@@ -252,6 +250,7 @@ function SharedResourceSnapshotViewer({ item }: { item: MentorResourceInboxItem 
     queryKey: ["mentor-access", actor, item.projectId, item.accessId, item.resource.id, "reader-snapshot"],
     queryFn: () => mentorAccessApi.resource(item.projectId, item.accessId, item.resource.id),
     retry: false,
+    refetchInterval: 5000,
   });
 
   if (query.isLoading) {
@@ -289,7 +288,7 @@ function SharedResourceSnapshotViewer({ item }: { item: MentorResourceInboxItem 
   );
 }
 
-export function MentorSharedResourceInbox() {
+export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeading = false }: { projectId?: string; hideHeading?: boolean } = {}) {
   const { t } = useI18n();
   const actor = useAuthStore(s => s.user?.id);
   const [params, setParams] = useSearchParams();
@@ -298,7 +297,7 @@ export function MentorSharedResourceInbox() {
   const autoOpenedPaperRef = useRef<string | null>(null);
 
   const search = params.get("q") ?? "";
-  const projectId = params.get("projectId") ?? "";
+  const projectId = scopeProjectId ?? params.get("projectId") ?? "";
   const paperId = params.get("paper") ?? "";
   const rawCategory = params.get("category") ?? "ALL";
   const category: MentorResourceCategory = (RESOURCE_CATEGORIES as readonly string[]).includes(rawCategory)
@@ -338,12 +337,12 @@ export function MentorSharedResourceInbox() {
     setParams(next, { replace: true });
   };
 
-  const clear = () => update({ q: "", projectId: "", paper: "", category: "", sort: "" });
+  const clear = () => update({ q: "", ...(!scopeProjectId ? { projectId: "" } : {}), paper: "", category: "", sort: "" });
 
   const items = useMemo(() => inbox.data?.items ?? [], [inbox.data]);
-  const filtered = Boolean(q || projectId || paperId || category !== "ALL" || sort !== "newest");
+  const filtered = Boolean(q || (!scopeProjectId && projectId) || paperId || category !== "ALL" || sort !== "newest");
   const showToolbar = !inbox.error && Boolean(inbox.data && ((inbox.data.unfilteredTotal ?? items.length) > 0 || filtered));
-  const returnTo = useMemo(() => buildMentorResourcesReturn(params), [params]);
+  const returnTo = buildMentorResourcesReturn(params, scopeProjectId);
 
   // Deep-link support for ?paper=<paperId>: auto-open focused paper reader once
   useEffect(() => {
@@ -358,17 +357,17 @@ export function MentorSharedResourceInbox() {
   const hasCategoryCounts = Boolean(inbox.data?.categoryCounts);
 
   return (
-    <section className="mentor-res-page space-y-5" data-no-i18n>
-      <header className="mentor-page-header">
+    <section className="mentor-res-page space-y-5" aria-label={t("mentorWorkspace.resources")} data-no-i18n>
+      {!hideHeading && <header className="mentor-page-header">
         <div className="min-w-0">
           <h1>{t("mentorWorkspace.resources")}</h1>
           <p>{t("Truy cập bản thảo, báo cáo, bài báo tham khảo, kế hoạch và cơ hội nghiên cứu được chia sẻ từ các dự án bạn hướng dẫn.")}</p>
         </div>
-      </header>
+      </header>}
 
       {showToolbar ? (
         <div className="mentor-res-controls-wrap">
-          <div className="mentor-res-categories" role="tablist" aria-label={t("Danh mục tài liệu")}>
+          <div className="mentor-res-categories" role="group" aria-label={t("Danh mục tài liệu")}>
             {RESOURCE_CATEGORIES.map(cat => {
               const active = category === cat;
               const count = inbox.data?.categoryCounts?.[cat];
@@ -376,8 +375,7 @@ export function MentorSharedResourceInbox() {
                 <button
                   key={cat}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-pressed={active}
                   className="mentor-res-cat-pill"
                   data-active={active ? "true" : undefined}
                   onClick={() => update({ category: cat === "ALL" ? "" : cat, paper: "" })}
@@ -424,7 +422,7 @@ export function MentorSharedResourceInbox() {
               ) : null}
             </div>
 
-            <select
+            {!scopeProjectId && <select
               className={`${selectClass} mentor-res-select`}
               aria-label={t("Lọc theo dự án")}
               value={projectId}
@@ -434,7 +432,7 @@ export function MentorSharedResourceInbox() {
               {inbox.data?.projects?.map(p => (
                 <option key={p.id} value={p.id}>{p.title}</option>
               ))}
-            </select>
+            </select>}
 
             <select
               className={`${selectClass} mentor-res-sort`}
@@ -519,30 +517,24 @@ export function MentorSharedResourceInbox() {
               const itemCategory = resolveItemCategory(item);
               const perm = permissionMeta(item);
               const reviewReqs = item.reviewRequests ?? [];
-              const primaryReviewReq = reviewReqs[0];
-              const manuscriptReadHref =
-                item.resource.kind === "SUBMISSION" && primaryReviewReq && item.latestRevisionId
+              const version = item.versions?.find(entry => entry.revisionId === item.latestRevisionId);
+              const sameRevisionRequest = reviewReqs.find(req => req.revisionId === item.latestRevisionId && ["ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED", "COMPLETED"].includes(req.status));
+              const requestId = version?.reviewRequestId ?? sameRevisionRequest?.requestId;
+              const manuscriptReadHref = item.resource.kind === "SUBMISSION" && item.latestRevisionId
+                ? requestId
                   ? resolveManuscriptDestination({
-                      actorRole: "REVIEWER",
-                      requestId: primaryReviewReq.requestId,
-                      revisionId: item.latestRevisionId,
-                      returnTo,
+                      actorRole: "REVIEWER", requestId, revisionId: item.latestRevisionId,
+                      reviewId: version?.reviewId, returnTo,
                     })
-                  : null;
-              const singleReview = reviewReqs.length === 1 ? reviewReqs[0] : undefined;
-              const singleReviewActive = singleReview
-                ? ["ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(singleReview.status)
-                : false;
-              const singleReviewHref = singleReview
-                ? withMentorWorkReturn(
-                    mentorWorkspaceDestination(
-                      singleReviewActive
-                        ? `/reviews/${encodeURIComponent(singleReview.assignmentId)}`
-                        : `/review-requests/${encodeURIComponent(singleReview.requestId)}`,
-                    ),
-                    returnTo,
-                  )
+                  : version?.assignmentId
+                    ? withMentorWorkReturn(mentorWorkspaceDestination(`/reviews/${encodeURIComponent(version.assignmentId)}?${new URLSearchParams({ reader: "1", revisionId: version.revisionId, ...(version.reviewId ? { reviewId: version.reviewId } : {}) })}`), returnTo)
+                    : null
                 : null;
+              const singleReview = reviewReqs.length === 1 ? reviewReqs[0] : undefined;
+              const singleReviewHref = singleReview ? withMentorWorkReturn(
+                mentorWorkspaceDestination(`/review-requests/${encodeURIComponent(singleReview.requestId)}`), returnTo,
+              ) : null;
+              const explicitShare = !item.sourceKinds || item.sourceKinds.includes("EXPLICIT_SHARE");
 
               const sectionDisplay =
                 item.resource.kind === "MANUSCRIPT" && item.resource.sectionKey
@@ -578,13 +570,7 @@ export function MentorSharedResourceInbox() {
                           {item.resource.title}
                         </Link>
                       ) : (
-                        <button
-                          type="button"
-                          className="mentor-res-title text-left"
-                          onClick={() => setActiveReader(item)}
-                        >
-                          {item.resource.title}
-                        </button>
+                        <h2 className="mentor-res-title">{item.resource.title}</h2>
                       )}
                       <div className="mentor-res-badges">
                         <span className="mentor-res-type-badge" data-category={itemCategory}>
@@ -627,9 +613,9 @@ export function MentorSharedResourceInbox() {
                       <SharedDate value={item.sharedAt ?? item.resource.createdAt} />
                     </div>
 
-                    {item.resource.message ? (
-                      <p className="mentor-res-note">{item.resource.message}</p>
-                    ) : null}
+                    {singleReview && <p className="text-xs text-muted-foreground">
+                      {t("mentorWorkspace.reviewRequests")} · {t("mentorWorkspace.reviewVersion", { version: singleReview.revisionNumber })} · {t(`reviewCenter.status.${singleReview.status}`)}
+                    </p>}
                   </div>
 
                   <div className="mentor-res-actions">
@@ -643,14 +629,7 @@ export function MentorSharedResourceInbox() {
                     </span>
 
                     <div className="mentor-res-cta-group">
-                      {manuscriptReadHref ? (
-                        <Button asChild size="sm" variant="default" className="h-8 gap-1.5 text-xs">
-                          <Link to={manuscriptReadHref}>
-                            <span>{t(primaryCtaLabelKey(item))}</span>
-                            <ArrowUpRight size={13} aria-hidden="true" />
-                          </Link>
-                        </Button>
-                      ) : (
+                      {(explicitShare && (!manuscriptReadHref || item.resource.kind === "SUBMISSION")) && (
                         <Button
                           type="button"
                           size="sm"
@@ -658,14 +637,21 @@ export function MentorSharedResourceInbox() {
                           className="h-8 gap-1.5 text-xs"
                           onClick={() => setActiveReader(item)}
                         >
-                          <span>{t(primaryCtaLabelKey(item))}</span>
+                          <span>{manuscriptReadHref ? t("mentorWorkspace.sharedSnapshot") : t(primaryCtaLabelKey(item))}</span>
                         </Button>
                       )}
 
+                      {item.resource.canComment && item.resource.kind !== "PAPER" && (
+                        <Button asChild size="sm" variant="ghost" className="h-8 text-xs">
+                          <Link to={`${mentorProjectDocumentsHref(item.projectId, "papers")}&${new URLSearchParams({ mentorAccess: item.accessId, mentorShare: item.resource.id })}`}>
+                            {t("mentorWorkspace.openDocumentFeedback")}
+                          </Link>
+                        </Button>
+                      )}
                       {singleReviewHref ? (
                         <Button asChild size="sm" variant="outline" className="h-8 text-xs">
                           <Link to={singleReviewHref}>
-                            {t(singleReviewActive ? "Mở phản biện" : "Xem yêu cầu")}
+                            {t("reviewCenter.viewDetails")}
                           </Link>
                         </Button>
                       ) : reviewReqs.length > 1 ? (
@@ -676,7 +662,7 @@ export function MentorSharedResourceInbox() {
                           className="h-8 text-xs"
                           onClick={() => setReviewPickerItem(item)}
                         >
-                          {t("{{count}} yêu cầu phản biện", { count: reviewReqs.length })}
+                          {t("mentorWorkspace.allReviewLinks", { count: reviewReqs.length })}
                         </Button>
                       ) : null}
                     </div>
@@ -709,7 +695,7 @@ export function MentorSharedResourceInbox() {
       >
         <DialogContent
           className="max-h-[88dvh] max-w-3xl overflow-y-auto"
-          closeLabel={t("Đóng trình xem tài liệu")}
+          closeLabel={t("mentorWorkspace.closeResource")}
           data-no-i18n
         >
           {activeReader ? (
@@ -767,23 +753,17 @@ export function MentorSharedResourceInbox() {
           {reviewPickerItem ? (
             <>
               <DialogHeader className="pr-8">
-                <DialogTitle className="text-base">{t("Chọn yêu cầu phản biện")}</DialogTitle>
+                <DialogTitle className="text-base">{t("mentorWorkspace.selectReviewRequest")}</DialogTitle>
                 <DialogDescription className="text-xs leading-5">
-                  {t("Tài liệu này có nhiều yêu cầu phản biện hợp lệ. Chọn đúng yêu cầu bạn muốn mở:")}
+                  {t("mentorWorkspace.selectReviewRequestHint")}
                 </DialogDescription>
               </DialogHeader>
               <ul className="divide-y rounded-lg border border-border">
                 {(reviewPickerItem.reviewRequests ?? []).map(req => {
-                  const isActive = ["ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(req.status);
                   const targetHref = withMentorWorkReturn(
-                    mentorWorkspaceDestination(
-                      isActive
-                        ? `/reviews/${encodeURIComponent(req.assignmentId)}`
-                        : `/review-requests/${encodeURIComponent(req.requestId)}`,
-                    ),
-                    returnTo,
+                    mentorWorkspaceDestination(`/review-requests/${encodeURIComponent(req.requestId)}`), returnTo,
                   );
-                  const readHref = resolveManuscriptDestination({
+                  const readHref = req.status === "REQUESTED" ? null : resolveManuscriptDestination({
                     actorRole: "REVIEWER",
                     requestId: req.requestId,
                     revisionId: req.revisionId,
@@ -812,7 +792,7 @@ export function MentorSharedResourceInbox() {
                         ) : null}
                         <Button asChild size="sm" variant="outline" className="h-7 px-2.5 text-xs">
                           <Link to={targetHref} onClick={() => setReviewPickerItem(null)}>
-                            {t(isActive ? "Mở phản biện" : "Xem yêu cầu")}
+                            {t("reviewCenter.viewDetails")}
                           </Link>
                         </Button>
                       </div>

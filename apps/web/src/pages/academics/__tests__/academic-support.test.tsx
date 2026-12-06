@@ -8,14 +8,15 @@ import { AcademicSupportEntryPage, AcademicSupportPage, MentorProjectPanel, Cons
 import { MentorAccessWorkspace } from '@/features/projects/components/mentor-access-workspace';
 const mocks=vi.hoisted(()=>({mine:vi.fn(),preferences:vi.fn(),savePreferences:vi.fn(),opportunities:vi.fn(),respond:vi.fn(),requestInfo:vi.fn(),offer:vi.fn(),draft:vi.fn(),saveDraft:vi.fn(),projects:vi.fn(),workspace:vi.fn(),list:vi.fn(),mentors:vi.fn(),guidance:vi.fn(),settings:vi.fn(),saveSettings:vi.fn(),request:vi.fn(),requestDetail:vi.fn(),previewDossier:vi.fn(),suggestions:vi.fn(),suggest:vi.fn(),dismissSuggestion:vi.fn(),plan:vi.fn(),changePlan:vi.fn(),mentorEvidence:vi.fn(),messagePage:vi.fn(),sendMessage:vi.fn()}));
 const accessMocks=vi.hoisted(()=>({workspace:vi.fn(),feedback:vi.fn(),history:vi.fn(),agreements:vi.fn(),comment:vi.fn()}));
+const consentMocks=vi.hoisted(()=>({myProfileConsent:vi.fn(),updateMyProfileConsent:vi.fn()}));
 vi.mock('@/features/projects/api/mentor-access.api',()=>({mentorAccessApi:accessMocks}));
 const applications=vi.hoisted(()=>({apply:vi.fn(),mine:vi.fn(),list:vi.fn(),detail:vi.fn(),action:vi.fn(),note:vi.fn()}));
 vi.mock('@/features/projects/api/mentorship-applications.api',()=>({mentorshipApplicationsApi:applications}));
 const state=vi.hoisted(()=>({role:'LECTURER',loading:false,failed:false}));
-vi.mock('@/features/projects/api/academic-support.api',()=>({academicSupportApi:mocks}));
+vi.mock('@/features/projects/api/academic-support.api',()=>({academicSupportApi:{...mocks,...consentMocks}}));
 vi.mock('@/features/projects/api/projects.api',()=>({projectsApi:{list:mocks.projects}}));
 vi.mock('@/features/auth/api/auth.api',()=>({authApi:{academicOnboardingOptions:async()=>({researchAreas:[]})}}));
-vi.mock('@/features/academic-profile/hooks/use-academic-profile',()=>({useAcademicProfile:()=>({data:{academicRole:state.role},isLoading:state.loading,isError:state.failed,refetch:vi.fn()})}));
+vi.mock('@/features/academic-profile/hooks/use-academic-profile',()=>({useAcademicAvatar:(url?:string)=>url,useAcademicProfile:()=>({data:{academicRole:state.role},isLoading:state.loading,isError:state.failed,refetch:vi.fn()})}));
 vi.mock('@/features/academic-profile/components/position-verification-panel',()=>({PositionVerificationPanel:()=> <p>Verify position</p>}));
 vi.mock('@/features/projects/components/mentor-discovery-settings',()=>({MentorDiscoverySettings:()=>null}));
 vi.mock('@/features/projects/components/mentor-preview',()=>({MentorPreviewContent:({preview}:any)=><p>{preview.summary}</p>,MentorInvitationSender:({sender}:any)=><p>{sender.fullName}</p>,MentorInvitationAccessNotice:()=><p>Project access starts after acceptance</p>}));
@@ -81,12 +82,20 @@ it('reuses real invitation queries and tabs within the mentor workspace',async()
   expect(host.querySelector('[data-testid="current-location"]')?.textContent).toBe('/mentor-workspace');
   expect(mocks.opportunities).toHaveBeenCalled();
 });
-async function mountMentorFinder(total = 13) {
+async function mountMentorFinder(total = 13, url = '/') {
   mocks.workspace.mockResolvedValue({project:{...project,discovery:'CLOSED'},accessRole:'TEAM',canManage:false,canProvideFeedback:true,guidance:[]});
   mocks.list.mockResolvedValue({relationships:[],requests:[],counts:{active:0,pending:0},policy:{maxActiveMentors:2,maxPendingRequests:3},requestMeta:meta,relationshipMeta:meta});
   mocks.mentors.mockImplementation(async (_id, input) => ({ items: Array.from({length: Math.max(0, Math.min(input.pageSize, total - (input.page - 1) * input.pageSize))}, (_, index) => ({ _id:`mentor-${(input.page - 1) * input.pageSize + index}`,fullName:`Lecturer ${(input.page - 1) * input.pageSize + index + 1}`,matchedTerms:[],expertiseAreas:[],researchInterests:[] })), meta:{page:input.page,pageSize:input.pageSize,total,totalPages:Math.ceil(total/input.pageSize)} }));
-  await act(async()=>root.render(<QueryClientProvider client={client}><MemoryRouter><MentorProjectPanel projectId="project"/></MemoryRouter></QueryClientProvider>));await tick();await tick();
+  await act(async()=>root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]}><MentorProjectPanel projectId="project"/></MemoryRouter></QueryClientProvider>));await tick();await tick();
 }
+it('ignores legacy profile-sharing links without querying or changing personal privacy', async () => {
+  await mountMentorFinder(0, '/projects/project?tab=support&shareMentorProfile=1');
+
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(host.textContent).not.toContain('Profile sharing consent');
+  expect(consentMocks.myProfileConsent).not.toHaveBeenCalled();
+  expect(consentMocks.updateMyProfileConsent).not.toHaveBeenCalled();
+});
 it('paginates mentor results on the server and keeps search filters across pages',async()=>{
   await mountMentorFinder();
   expect(host.querySelectorAll('.mentor-result')).toHaveLength(6);
@@ -224,7 +233,7 @@ it('explains disabled discovery and exposes availability settings',async()=>{moc
 it('shows a retriable discovery error without falsely showing an empty state',async()=>{mocks.opportunities.mockRejectedValue(new Error('Offline'));await mount('/academic-support?view=discover');expect(host.querySelector('[role="alert"]')).not.toBeNull();expect(host.textContent).not.toContain('No projects are seeking mentors right now.');expect(button('Try again')).toBeDefined();});
 it('loads active and sent views through the existing API',async()=>{await mount();await click('Teams you mentor');expect(mocks.mine).toHaveBeenLastCalledWith({page:1,view:'active'});await click('My mentoring applications');expect(mocks.mine).toHaveBeenLastCalledWith({page:1,view:'outgoing'});});
 it('does not expose lecturer discovery or load opportunities for students',async()=>{state.role='STUDENT';await mount('/academic-support?view=discover');expect(button('Find teams to mentor')).toBeUndefined();expect(mocks.opportunities).not.toHaveBeenCalled();expect(host.querySelector('#mentorship-project')).not.toBeNull();});
-it('expands shared team details without fetching private project data or sending an offer',async()=>{mocks.opportunities.mockResolvedValue({items:[{...project,expertise:['Experimental design']}],meta});await mount('/academic-support?view=discover');const details=host.querySelector<HTMLElement>('#team-detail-project')!;expect(details.hidden).toBe(true);await click('View team details');expect(details.hidden).toBe(false);expect(details.textContent).toContain('Experimental design');expect(details.textContent).toContain('Mentor');expect(host.querySelectorAll('.team-opportunity-summary')).toHaveLength(1);expect(mocks.offer).not.toHaveBeenCalled();expect(mocks.projects).not.toHaveBeenCalled();await click('Show less');expect(details.hidden).toBe(true);});
+it('shows an approved team brief without adding legacy expertise or cadence to discovery',async()=>{mocks.opportunities.mockResolvedValue({items:[{...project,expertise:['Experimental design'],expectedFrequency:'WEEKLY'}],meta});await mount('/academic-support?view=discover');const card=host.querySelector('.team-opportunity');expect(card?.textContent).not.toMatch(/Experimental design|WEEKLY/);expect(card?.textContent).toContain('View team and member profiles');expect(card?.querySelector('[data-testid="mentor-discovery-profile"]')?.textContent).toContain(project.summary);expect(mocks.offer).not.toHaveBeenCalled();expect(mocks.projects).not.toHaveBeenCalled();});
 it('filters discovery on the server and clears both fields together',async()=>{await mount('/academic-support?view=discover');await click('Research Area');expect(host.querySelector<HTMLElement>('#team-area-filter')!.hidden).toBe(false);const search=host.querySelector<HTMLInputElement>('[aria-label="Search mentor opportunities"]')!,area=host.querySelector<HTMLInputElement>('#team-area-input')!;await act(async()=>{for(const [field,value] of [[search,'learning'],[area,'Education']] as const){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));}});await act(async()=>{await new Promise(r=>setTimeout(r,360));});await tick();expect(mocks.opportunities).toHaveBeenLastCalledWith({q:'learning',area:'Education',page:1});await click('Clear filters');await act(async()=>{await new Promise(r=>setTimeout(r,360));});await tick();expect(search.value).toBe('');expect(area.value).toBe('');expect(mocks.opportunities).toHaveBeenLastCalledWith({q:'',area:undefined,page:1});});
 it('opens availability settings popup from the header without changing preferences',async()=>{await mount('/academic-support?view=discover');expect(document.querySelector('[role="dialog"]')).toBeNull();await act(async()=>host.querySelector<HTMLAnchorElement>('.lecturer-availability')!.click());expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Mentoring availability & notifications');expect(mocks.savePreferences).not.toHaveBeenCalled();});
 it('opens an active project on its dedicated guidance page',async()=>{mocks.mine.mockResolvedValue({requests:[],relationships:[{...invitation,kind:'RELATIONSHIP',status:'ACTIVE',startedAt:'2026-10-21T08:00:00Z',actions:{openProject:true,end:true}}],counts:{incoming:0,active:1},requestMeta:meta,relationshipMeta:meta});await mount('/academic-support?view=active');await click('Open project');expect(host.querySelector('[data-testid="current-location"]')?.textContent).toBe('/academic-support/projects/project');expect(host.querySelector('.mentor-workspace')).toBeNull();});
@@ -275,13 +284,13 @@ it('opens the shared direct invitation form without rewriting project discovery 
   await act(async()=>root.render(<QueryClientProvider client={client}><MemoryRouter><ConsentComposer project={{...project,stage:'PLANNING',discovery:'CLOSED',availableRoles:['PRIMARY']}} mentor={{_id:'lecturer',fullName:'Dr. Tran'}} onClose={()=>{}} /></MemoryRouter></QueryClientProvider>));await tick();await tick();
   const dialog=document.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).toContain('supervisor.invite');
-  expect(dialog.querySelector('textarea')?.value).toContain('reproducible research methods');
+  expect(dialog.querySelector('textarea')?.value).toBe(project.summary);
   expect(dialog.textContent).not.toContain('Benchmark robustness');
   expect(mocks.saveSettings).not.toHaveBeenCalled();
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
-it('renders the lecturer supervision request card with visible preview sections and Request More Info flow',async()=>{await mount();expect(host.textContent).toContain(project.summary);expect(button('Conversation')).toBeDefined();await click('Conversation');expect(document.querySelector('#miv-tab-conversation')?.getAttribute('aria-selected')).toBe('true');expect(mocks.respond).not.toHaveBeenCalled();expect(mocks.requestInfo).not.toHaveBeenCalled();});
+it('opens the invitation conversation from the lecturer supervision request card',async()=>{await mount();expect(host.textContent).toContain(project.summary);expect(button('supervisor.inboxConversation')).toBeDefined();await click('supervisor.inboxConversation');expect(document.querySelector('#miv-tab-conversation')?.getAttribute('aria-selected')).toBe('true');expect(mocks.respond).not.toHaveBeenCalled();expect(mocks.requestInfo).not.toHaveBeenCalled();});
 
 it('shows an unanswered hint after fourteen days while keeping the invitation pending and actionable',async()=>{mocks.mine.mockResolvedValue({requests:[{...invitation,mentorRole:'UNASSIGNED',createdAt:new Date(Date.now()-15*86400000).toISOString()}],relationships:[],counts:{incoming:1,active:0,pending:1},requestMeta:meta,relationshipMeta:meta});await mount();await click('supervisor.viewInvitation');expect(host.textContent).toContain('supervisor.unanswered');expect(button('Accept supervision').disabled).toBe(false);});
 
@@ -332,7 +341,7 @@ it('keeps the short invitation open after a failed decline and retries without r
 });
 it('filters by specialization and technology on the backend without inventing a suitability score', async () => {
   await mountMentorFinder();
-  for (const [label, value] of [['Research Specializations', 'Computer Vision'], ['Technology or skill', 'PyTorch']]) {
+  for (const [label, value] of [['Research Specializations', 'Computer Vision'], ['Skill or method', 'PyTorch']]) {
     const input = [...host.querySelectorAll('label')].find(item => item.textContent?.includes(label!))!.querySelector('input')!;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); });
   }

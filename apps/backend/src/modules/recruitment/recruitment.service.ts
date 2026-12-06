@@ -3,6 +3,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 function whereId(value: string): { id: string } | { legacyMongoId: string } {
   const parsed = parseDatabaseId(value); if (!parsed) throw AppError.badRequest("Invalid identifier");
@@ -42,7 +43,7 @@ export const recruitmentService = {
   },
   async listApplications(openingId: string, actorId: string, actorRole: UserRole) {
     const row = await opening(openingId); await assertProjectOwner(row.projectId, actorId, actorRole); const apps = await getPrisma().recruitmentApplication.findMany({ where: { openingId: row.id }, orderBy: { createdAt: "desc" } });
-    const users = await getPrisma().user.findMany({ where: { id: { in: apps.map((app) => app.applicantId) } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true, institution: true, researchInterests: true } }); const byId = new Map(users.map((user) => [user.id, user]));
+    const users = await getPrisma().user.findMany({ where: { id: { in: apps.map((app) => app.applicantId) } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true, institution: true, researchInterests: true } }); const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: actorId, authenticatedViewer: true }); const byId = new Map(users.map((user) => [user.id, { ...user, avatarUrl: avatarById.get(user.id) ?? null }]));
     return apps.map((app) => ({ ...present(app), applicantId: byId.get(app.applicantId) ? present(byId.get(app.applicantId)!) : app.applicantId }));
   },
   async decideApplication(openingId: string, applicationId: string, status: "shortlisted" | "accepted" | "rejected", actorId: string, actorRole: UserRole) {

@@ -186,15 +186,16 @@ export async function buildProgressMetricsPreview(
   projectId: string,
   projectCreatedAt: Date,
   input: ProgressMetricsWindowInput,
+  options: { canReadShare?: (share: { kind: string; accessMode?: string | null }) => boolean } = {},
 ): Promise<ProgressMetricsPreview> {
   const { snapshot, lastCheckInAt } = await computeProjectProgressSnapshot(tx, projectId, projectCreatedAt, input);
-  const [shares, recentTasks] = await Promise.all([
+  const [rawShares, recentTasks] = await Promise.all([
     input.accessId
       ? tx.mentorResourceShare.findMany({
           where: { projectId, accessId: input.accessId, revokedAt: null },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: 30,
-          select: { id: true, kind: true, resourceId: true, title: true },
+          select: { id: true, kind: true, resourceId: true, title: true, accessMode: true },
         })
       : Promise.resolve([]),
     tx.projectTask.findMany({
@@ -211,6 +212,7 @@ export async function buildProgressMetricsPreview(
       select: { id: true, title: true, status: true, completedAt: true, blockedReason: true },
     }),
   ]);
+  const shares = options.canReadShare ? rawShares.filter(s => options.canReadShare!(s)) : rawShares;
 
   return {
     period: snapshot.period,

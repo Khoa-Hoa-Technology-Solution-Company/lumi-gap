@@ -150,7 +150,7 @@ describe("two-way research mentorship domain, consent, privacy & security rules"
         findMany: vi.fn().mockResolvedValue([
           { userId: ownerId, role: "OWNER", mentorshipProfileShared: true, mentorshipRoleNote: "Lead investigator" },
           { userId: consentedMemberId, role: "MEMBER", mentorshipProfileShared: true, mentorshipRoleNote: "Statistical analysis" },
-          { userId: unconsentedMemberId, role: "MEMBER", mentorshipProfileShared: false, mentorshipRoleNote: "SECRET-UNCONSENTED-NOTE" },
+          { userId: unconsentedMemberId, role: "MEMBER", mentorshipProfileShared: false, mentorshipConsentUpdatedAt: new Date(), mentorshipRoleNote: "SECRET-UNCONSENTED-NOTE" },
           { userId: privateProfileMemberId, role: "MEMBER", mentorshipProfileShared: true, mentorshipRoleNote: "PRIVATE-PROFILE-NOTE" },
         ]),
       },

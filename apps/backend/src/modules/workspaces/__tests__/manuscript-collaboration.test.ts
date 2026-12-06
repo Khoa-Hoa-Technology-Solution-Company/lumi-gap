@@ -10,7 +10,7 @@ const fixture = vi.hoisted(() => ({
   manuscriptId: "30000000-0000-4000-8000-000000000001", fileId: "40000000-0000-4000-8000-000000000001",
   sessionId: "50000000-0000-4000-8000-000000000001", content: vi.fn(),
 }));
-vi.mock("../../../config/env.js", () => ({ env: { CORS_ORIGIN: "http://localhost:13000" } }));
+vi.mock("../../../config/env.js", () => ({ env: { CORS_ORIGIN: "http://localhost:13000", LOG_LEVEL: "silent", NODE_ENV: "test" } }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => ({
   refreshToken: { findFirst: async () => ({ id: "active-session" }) }, user: { findUnique: async () => ({ fullName: "Synthetic writer" }) },
 }) }));

@@ -129,7 +129,7 @@ async function buildSafePortfolio(
     }),
     prisma.academicProfile.findUnique({
       where: { userId },
-      select: { academicRole: true, supportAvailability: true, allowCollaborationRequests: true },
+      select: { academicRole: true, supportAvailability: true },
     }),
   ]);
 
@@ -268,7 +268,7 @@ async function buildSafePortfolio(
     const capacityReached = maxActiveProjects !== null && activeProjectCount >= maxActiveProjects;
     const lecturerVerified = options?.verifiedLecturer ?? true;
     mentoringActivity = {
-      acceptingNew: lecturerVerified && support.enabled === true && profileRow?.allowCollaborationRequests !== false && !capacityReached,
+      acceptingNew: lecturerVerified && support.enabled === true && !capacityReached,
       capacityReached,
       activeProjectCount,
       maxActiveProjects,
@@ -513,7 +513,7 @@ function toPublicProfile(profile: AcademicProfile, viewerId?: string): PublicAca
      academicIdentityLinks: visibleLinks,
     affiliation: { id: affiliation.id, institutionId: affiliation.institutionId, institutionSlug: affiliation.institutionSlug, hostInstitution: affiliation.hostInstitution, programId: affiliation.programId, programName: affiliation.programName, institutionName: affiliation.institutionName, rorId: affiliation.rorId, department: affiliation.department, position: affiliation.position, positionTitle: affiliation.positionTitle, positionCategory: affiliation.positionCategory, positionSource: affiliation.positionSource, affiliationVerificationStatus: affiliation.affiliationVerificationStatus, positionVerificationStatus: affiliation.positionVerificationStatus, startYear: affiliation.startYear, startDate: affiliation.startDate, endDate: affiliation.endDate, isCurrent: affiliation.isCurrent, isPrimary: affiliation.isPrimary },
     supportAvailability: {
-      enabled: supportAvailability.enabled && safe.discoverability.allowCollaborationRequests && !capacityReached,
+      enabled: supportAvailability.enabled && !capacityReached,
       types: supportAvailability.types,
       preferredTopics: supportAvailability.preferredTopics,
       preferredTopicIds: supportAvailability.preferredTopicIds,

@@ -1,7 +1,8 @@
 import * as Y from "yjs";
-import type { ManuscriptWritingCalculation } from "@trend/shared-types";
+import type { ManuscriptWritingAllocation, ManuscriptWritingAttribution, ManuscriptWritingCalculation, ManuscriptWritingSection } from "@trend/shared-types";
 
-export type WritingSpan = { client: number; clock: number; length: number; userId?: string; recordedAt?: string; from?: { client: number; clock: number } };
+export type GithubWritingSource = { kind: "GITHUB"; repository: string; branch: string; commitSha: string; path: string; syncActorId: string };
+export type WritingSpan = { client: number; clock: number; length: number; userId?: string; recordedAt?: string; from?: { client: number; clock: number }; source?: GithubWritingSource };
 export type DeletedWritingRun = { client: number; clock: number; text: string };
 export type WritingBaseline = { spans: WritingSpan[]; deleted: DeletedWritingRun[] };
 export function writingBaseline(value: unknown): WritingBaseline {
@@ -32,16 +33,89 @@ function visibleClocks(items: Visible[]) {
   };
 }
 
+type EqualRange = { old: number; next: number; length: number };
+
+/** An old token survives only when its earliest and latest subsequence positions agree. */
+function retainedInsertionRanges(before: RegExpMatchArray[], after: RegExpMatchArray[]): EqualRange[] | undefined {
+  if (before.length >= after.length) return;
+  const earliest = new Int32Array(before.length);
+  let next = 0;
+  for (let old = 0; old < before.length; old++) {
+    while (next < after.length && after[next]![0] !== before[old]![0]) next++;
+    if (next === after.length) return;
+    earliest[old] = next++;
+  }
+  const retained: EqualRange[] = [];
+  next = after.length - 1;
+  for (let old = before.length - 1; old >= 0; old--) {
+    const token = before[old]!;
+    while (after[next]![0] !== token[0]) next--;
+    if (next === earliest[old]) {
+      const oldOffset = token.index!, nextOffset = after[next]!.index!, following = retained.at(-1);
+      if (following && oldOffset + token[0].length === following.old && nextOffset + token[0].length === following.next) {
+        following.old = oldOffset;
+        following.next = nextOffset;
+        following.length += token[0].length;
+      } else retained.push({ old: oldOffset, next: nextOffset, length: token[0].length });
+    }
+    next--;
+  }
+  return retained.reverse();
+}
+
+function uniqueTokens(tokens: RegExpMatchArray[]) {
+  const positions = new Map<string, number>();
+  for (const token of tokens) positions.set(token[0], positions.has(token[0]) ? -1 : token.index!);
+  return positions;
+}
+
+/** Use ordered, unique anchors when an exact token LCS would exceed its work limit. */
+function anchoredRanges(before: string, after: string, a: RegExpMatchArray[], b: RegExpMatchArray[]): EqualRange[] {
+  const oldPositions = uniqueTokens(a), newPositions = uniqueTokens(b);
+  const anchors: Array<EqualRange & { previous: number }> = [];
+  const tails: number[] = [];
+  for (const [token, old] of oldPositions) {
+    const next = newPositions.get(token) ?? -1;
+    if (old < 0 || next < 0 || !/\p{L}|\p{N}/u.test(token)) continue;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (anchors[tails[mid]!]!.next < next) lo = mid + 1;
+      else hi = mid;
+    }
+    anchors.push({ old, next, length: token.length, previous: lo ? tails[lo - 1]! : -1 });
+    tails[lo] = anchors.length - 1;
+  }
+  const ordered: EqualRange[] = [];
+  for (let index = tails.at(-1) ?? -1; index >= 0; index = anchors[index]!.previous) {
+    const { old, next, length } = anchors[index]!;
+    ordered.push({ old, next, length });
+  }
+  const ranges: EqualRange[] = [];
+  let oldEnd = 0, newEnd = 0;
+  for (const anchor of [...ordered.reverse(), { old: before.length, next: after.length, length: 0 }]) {
+    const oldGap = before.slice(oldEnd, anchor.old), newGap = after.slice(newEnd, anchor.next);
+    if (oldGap === newGap && oldGap.length) ranges.push({ old: oldEnd, next: newEnd, length: oldGap.length });
+    if (anchor.length) ranges.push(anchor);
+    oldEnd = anchor.old + anchor.length;
+    newEnd = anchor.next + anchor.length;
+  }
+  return ranges;
+}
+
 /** Equal ranges survive replacements, including suggestions accepted by a different account. */
-function equalRanges(before: string, after: string) {
-  const ranges: { old: number; next: number; length: number }[] = [];
+function equalRanges(before: string, after: string, useAnchors = false) {
+  const ranges: EqualRange[] = [];
   let prefix = 0;
   while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) prefix++;
+  if (prefix && prefix < before.length && /[\uDC00-\uDFFF]/.test(before[prefix]!)) prefix--;
   if (prefix) ranges.push({ old: 0, next: 0, length: prefix });
   let suffix = 0;
   while (suffix < before.length - prefix && suffix < after.length - prefix && before[before.length - suffix - 1] === after[after.length - suffix - 1]) suffix++;
-  const a = [...before.slice(prefix, before.length - suffix).matchAll(/[\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+/gu)];
-  const b = [...after.slice(prefix, after.length - suffix).matchAll(/[\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+/gu)];
+  if (suffix && /[\uDC00-\uDFFF]/.test(before[before.length - suffix]!)) suffix--;
+  const oldMiddle = before.slice(prefix, before.length - suffix), newMiddle = after.slice(prefix, after.length - suffix);
+  const a = [...oldMiddle.matchAll(/[\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+/gu)];
+  const b = [...newMiddle.matchAll(/[\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+/gu)];
   // Bounded LCS for changed text; oversized replacements remain unattributed in the middle.
   const uncertain = a.length > 0 && b.length > 0 && a.length * b.length > 200000;
   if (!uncertain) {
@@ -52,6 +126,9 @@ function equalRanges(before: string, after: string) {
       if (a[i]![0] === b[j]![0]) { ranges.push({ old: prefix + a[i]!.index!, next: prefix + b[j]!.index!, length: a[i]![0].length }); i++; j++; }
       else if (cells[(i + 1) * width + j]! >= cells[i * width + j + 1]!) i++; else j++;
     }
+  } else if (useAnchors) {
+    const retained = retainedInsertionRanges(a, b) ?? anchoredRanges(oldMiddle, newMiddle, a, b);
+    for (const range of retained) ranges.push({ old: range.old + prefix, next: range.next + prefix, length: range.length });
   }
   if (suffix) ranges.push({ old: before.length - suffix, next: after.length - suffix, length: suffix });
   return { ranges, uncertain, prefix, end: after.length - suffix };
@@ -95,9 +172,11 @@ export function captureWritingSpans(before: Y.Doc, after: Y.Doc, actorId: string
   return result;
 }
 
-export function captureWritingChange(before: Y.Doc, after: Y.Doc, actorId: string, baselineValue: unknown) {
+export function captureWritingChange(before: Y.Doc, after: Y.Doc, actorId: string | null, baselineValue: unknown, source?: GithubWritingSource) {
   const baseline = writingBaseline(baselineValue), consumed = new Set<DeletedWritingRun>();
-  const spans = captureWritingSpans(before, after, actorId, baseline.deleted, consumed);
+  const spans = actorId === null
+    ? source ? externalWritingSpans(after, source, Y.decodeStateVector(Y.encodeStateVector(before))) : []
+    : captureWritingSpans(before, after, actorId, baseline.deleted, consumed);
   const live = new Map<number, Visible[]>();
   for (const item of visible(after)) { const list = live.get(item.client) ?? []; list.push(item); live.set(item.client, list); }
   for (const list of live.values()) list.sort((a, b) => a.clock - b.clock);
@@ -122,21 +201,90 @@ export function captureWritingChange(before: Y.Doc, after: Y.Doc, actorId: strin
   return { spans, baseline: { spans: baseline.spans, deleted: deleted.slice(drop) } };
 }
 
+function externalWritingSpans(after: Y.Doc, source: GithubWritingSource, vector = new Map<number, number>()): WritingSpan[] {
+  return visible(after).flatMap(item => {
+    const offset = Math.max(0, (vector.get(item.client) ?? 0) - item.clock);
+    return offset < item.text.length
+      ? [{ client: item.client, clock: item.clock + offset, length: item.text.length - offset, source }]
+      : [];
+  });
+}
+
+export function initialGithubWritingBaseline(state: Uint8Array, source: GithubWritingSource): WritingBaseline {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, state);
+    const recordedAt = new Date().toISOString();
+    return { spans: externalWritingSpans(doc, source).map(span => ({ ...span, recordedAt })), deleted: [] };
+  } finally { doc.destroy(); }
+}
+
+/** Update only unmatched regions so retained characters keep their original Yjs clocks. */
+export function applyIncomingWriting(doc: Y.Doc, incoming: string) {
+  const text = doc.getText("source"), original = text.toString();
+  if (original === incoming) return;
+  const { ranges } = equalRanges(original, incoming, true);
+  doc.transact(() => {
+    let oldEnd = original.length, nextEnd = incoming.length;
+    for (let i = ranges.length; i >= 0; i--) {
+      const range = ranges[i - 1];
+      const oldStart = range ? range.old + range.length : 0;
+      const nextStart = range ? range.next + range.length : 0;
+      if (oldStart < oldEnd) text.delete(oldStart, oldEnd - oldStart);
+      if (nextStart < nextEnd) text.insert(oldStart, incoming.slice(nextStart, nextEnd));
+      oldEnd = range?.old ?? 0;
+      nextEnd = range?.next ?? 0;
+    }
+  });
+}
+
 function indexSpans(spans: WritingSpan[]) {
   const clients = new Map<number, WritingSpan[]>();
   for (const span of spans) { const list = clients.get(span.client) ?? []; list.push(span); clients.set(span.client, list); }
   for (const list of clients.values()) list.sort((a, b) => a.clock - b.clock);
-  return (client: number, clock: number): { userId: string; recordedAt?: string } | null => {
+  return (client: number, clock: number): { userId?: string; recordedAt?: string; source?: GithubWritingSource } | null => {
     for (let depth = 0; depth < 128; depth++) {
       const list = clients.get(client) ?? []; let lo = 0, hi = list.length - 1, found: WritingSpan | undefined;
       while (lo <= hi) { const middle = (lo + hi) >>> 1, candidate = list[middle]!; if (candidate.clock <= clock) { found = candidate; lo = middle + 1; } else hi = middle - 1; }
       if (!found || clock >= found.clock + found.length) return null;
       if (found.userId) return { userId: found.userId, recordedAt: found.recordedAt };
+      if (found.source) return { source: found.source, recordedAt: found.recordedAt };
       if (!found.from) return null;
       clock = found.from.clock + clock - found.clock; client = found.from.client;
     }
     return null;
   };
+}
+
+export function calculateWritingRanges(doc: Y.Doc, spans: WritingSpan[], people: Map<string, { name: string }>): Pick<ManuscriptWritingAttribution, "ranges" | "truncated"> {
+  const ranges: ManuscriptWritingAttribution["ranges"] = [], resolve = indexSpans(spans);
+  const origins = new Map<string, ManuscriptWritingAttribution["ranges"][number]["origin"]>();
+  let lastKey: string | undefined;
+  for (const item of visible(doc)) {
+    for (let offset = 0; offset < item.text.length;) {
+      const attribution = resolve(item.client, item.clock + offset), from = item.start + offset;
+      const width = item.text.codePointAt(offset)! > 0xffff ? 2 : 1;
+      offset += width;
+      const source = attribution?.source;
+      const key = attribution?.userId ?? (source ? JSON.stringify(source) : "");
+      const combined = key + "|" + (attribution?.recordedAt ?? "");
+      if (lastKey === combined) {
+        ranges[ranges.length - 1]!.to = from + width;
+        continue;
+      }
+      if (ranges.length === 4000) return { ranges, truncated: true };
+      let origin = origins.get(key);
+      if (!origin) {
+        origin = attribution?.userId
+          ? { kind: "MEMBER", userId: attribution.userId, name: people.get(attribution.userId)?.name ?? "Researcher" }
+          : source ? { kind: "GITHUB", repository: source.repository, branch: source.branch, commitSha: source.commitSha, path: source.path } : { kind: "UNKNOWN" };
+        origins.set(key, origin);
+      }
+      ranges.push({ from, to: from + width, origin, ...(attribution?.recordedAt ? { recordedAt: attribution.recordedAt } : {}) });
+      lastKey = combined;
+    }
+  }
+  return { ranges, truncated: false };
 }
 
 /** Keep executable input/include commands while excluding non-body examples and syntax. */
@@ -175,6 +323,42 @@ function distribute(values: { key: string; value: number }[], totalUnits: number
   return new Map(rows.map(row => [row.key, row.units]));
 }
 
+const externalSourceKey = "@github";
+
+function allocation(totalWords: number, counts: Map<string, number>): ManuscriptWritingAllocation {
+  const basisPoints = distribute([...counts].map(([key, value]) => ({ key, value })), 10000);
+  return {
+    totalWords,
+    externalWordUnits: counts.get(externalSourceKey) ?? 0,
+    unknownWordUnits: counts.get("") ?? 0,
+    externalBasisPoints: basisPoints.get(externalSourceKey) ?? 0,
+    unknownBasisPoints: basisPoints.get("") ?? 0,
+    sourceCoverageBasisPoints: totalWords ? 10000 - (basisPoints.get("") ?? 0) : 0,
+    members: [...counts].filter(([key]) => key && key !== externalSourceKey).map(([userId, retainedWordUnits]) => ({ userId, retainedWordUnits, overallBasisPoints: basisPoints.get(userId) ?? 0 })),
+  };
+}
+
+function sectionBoundaries(source: string, path: string) {
+  if (!/\.tex$/i.test(path)) return [];
+  const body = latexBodyMask(source);
+  if (/\\(?:if[A-Za-z]*|else|fi|catcode|newcommand|renewcommand|providecommand|def|edef|gdef|xdef|csname)\b/.test(body)) return [];
+  const marker = /(?<!\\)\\(?:subsection|section)(?![A-Za-z@])/g;
+  const headings = [...body.matchAll(/(?<!\\)\\(subsection|section)\*?(?:\[[^\]{}\r\n]*\])?\{([^{}\\\r\n]{1,160})\}/g)];
+  if (!headings.length || headings.length > 200 || headings.length !== [...body.matchAll(marker)].length || headings.some(heading => !heading[2]?.trim())) return [];
+  const sections: { offset: number; title: string | null; level: 0 | 1 | 2; line: number; words: number; counts: Map<string, number> }[] = [
+    { offset: 0, title: null, level: 0, line: 1, words: 0, counts: new Map() },
+  ];
+  let line = 1, newline = source.indexOf("\n");
+  for (const heading of headings) {
+    while (newline >= 0 && newline < heading.index!) {
+      line++;
+      newline = source.indexOf("\n", newline + 1);
+    }
+    sections.push({ offset: heading.index!, title: heading[2]!.trim(), level: heading[1] === "section" ? 1 : 2, line, words: 0, counts: new Map() });
+  }
+  return sections;
+}
+
 export function calculateRetainedWriting(files: { id: string; path: string; state: Uint8Array; spans: WritingSpan[] }[], people: Map<string, { name: string }>): ManuscriptWritingCalculation {
   const totals = new Map<string, number>(); let totalWords = 0;
   let recordedFrom: string | null = null, recordedThrough: string | null = null;
@@ -183,16 +367,20 @@ export function calculateRetainedWriting(files: { id: string; path: string; stat
     const doc = new Y.Doc(); Y.applyUpdate(doc, file.state);
     try {
       const source = doc.getText("source").toString(), masked = proseMask(source, file.path), items = visible(doc), owner = indexSpans(file.spans);
-      let itemIndex = 0, words = 0, unknown = 0;
+      const fileCounts = new Map<string, number>(), sections = sectionBoundaries(source, file.path);
+      let itemIndex = 0, words = 0, sectionIndex = 0;
       for (const token of masked.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’-][\p{L}\p{M}\p{N}]+)*/gu)) {
         const counts = new Map<string, number>(); words++;
+        while (sections[sectionIndex + 1] && sections[sectionIndex + 1]!.offset <= token.index!) sectionIndex++;
+        const section = sections[sectionIndex];
+        if (section) section.words++;
         for (let position = token.index!; position < token.index! + token[0].length;) {
           while (itemIndex < items.length && items[itemIndex]!.start + items[itemIndex]!.text.length <= position) itemIndex++;
           const item = items[itemIndex], code = source.codePointAt(position)!, width = code > 0xffff ? 2 : 1;
           if (/[\p{L}\p{M}\p{N}]/u.test(String.fromCodePoint(code))) {
             const attribution = item ? owner(item.client, item.clock + position - item.start) : null;
-            const user = attribution?.userId ?? "";
-            if (attribution?.recordedAt) {
+            const user = attribution?.userId ?? (attribution?.source?.kind === "GITHUB" ? externalSourceKey : "");
+            if (attribution?.userId && attribution.recordedAt) {
               if (!recordedFrom || attribution.recordedAt < recordedFrom) recordedFrom = attribution.recordedAt;
               if (!recordedThrough || attribution.recordedAt > recordedThrough) recordedThrough = attribution.recordedAt;
             }
@@ -200,14 +388,23 @@ export function calculateRetainedWriting(files: { id: string; path: string; stat
           }
           position += width;
         }
-        for (const [user, units] of distribute([...counts].map(([key, value]) => ({ key, value })), 1000)) { totals.set(user, (totals.get(user) ?? 0) + units); if (!user) unknown += units; }
+        for (const [user, units] of distribute([...counts].map(([key, value]) => ({ key, value })), 1000)) {
+          totals.set(user, (totals.get(user) ?? 0) + units);
+          fileCounts.set(user, (fileCounts.get(user) ?? 0) + units);
+          if (section) section.counts.set(user, (section.counts.get(user) ?? 0) + units);
+        }
       }
-      totalWords += words; resultFiles.push({ id: file.id, path: file.path, totalWords: words, unknownWordUnits: unknown });
+      const resultSections: ManuscriptWritingSection[] = sections.filter(section => section.words).map(section => ({
+        title: section.title, level: section.level, line: section.line, ...allocation(section.words, section.counts),
+      }));
+      totalWords += words;
+      resultFiles.push({ id: file.id, path: file.path, ...allocation(words, fileCounts), ...(resultSections.length ? { sections: resultSections } : {}) });
     } finally { doc.destroy(); }
   }
-  const known = [...totals].filter(([id]) => id), knownTotal = known.reduce((n, [, units]) => n + units, 0), unknown = totals.get("") ?? 0;
-  const overall = distribute([...totals].map(([key, value]) => ({ key, value })), 10000), suggestions = distribute(known.map(([key, value]) => ({ key, value })), 10000);
-  return { algorithmVersion: "RETAINED_WRITING_V1", totalWords, attributedWordUnits: knownTotal, unknownWordUnits: unknown,
-    coverageBasisPoints: totalWords ? 10000 - (overall.get("") ?? 0) : 0, recordedFrom, recordedThrough,
-    members: known.sort(([a], [b]) => a < b ? -1 : 1).map(([userId, units]) => ({ userId, name: people.get(userId)?.name ?? "Researcher", retainedWordUnits: units, overallBasisPoints: overall.get(userId) ?? 0, suggestedBasisPoints: knownTotal ? suggestions.get(userId)! : null })), files: resultFiles };
+  const { members = [], ...overall } = allocation(totalWords, totals);
+  const knownTotal = members.reduce((sum, member) => sum + member.retainedWordUnits, 0);
+  const suggestions = distribute(members.map(member => ({ key: member.userId, value: member.retainedWordUnits })), 10000);
+  return { algorithmVersion: "RETAINED_WRITING_V1", ...overall, attributedWordUnits: knownTotal,
+    coverageBasisPoints: members.reduce((sum, member) => sum + member.overallBasisPoints, 0), recordedFrom, recordedThrough,
+    members: members.sort((a, b) => a.userId < b.userId ? -1 : 1).map(member => ({ ...member, name: people.get(member.userId)?.name ?? "Researcher", suggestedBasisPoints: suggestions.get(member.userId) ?? null })), files: resultFiles };
 }

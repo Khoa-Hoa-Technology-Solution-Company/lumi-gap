@@ -26,6 +26,23 @@ import { withResearchContributions } from "./research-contribution-projection.js
 import { effectiveMentorAccess } from "./mentor-access.service.js";
 import { readableReviewAssignments } from "../reviews/mentor-review-access.js";
 import { contributionAcknowledgement, declarationSource, isMeaningfulResearchActivity, meaningfulActivity } from "./research-contribution.rules.js";
+import { verifyGithubContributionEvidence } from "./github-contribution-evidence.js";
+
+type WritingEvidence = NonNullable<WorkContribution["writingEvidence"]>;
+function retainedWritingEvidence(entries: ProjectContributionHistory[]): WritingEvidence | undefined {
+  const creation = entries.find(entry => entry.action === "CREATED")?.snapshot as { creationInput?: { writingEvidence?: WritingEvidence } } | undefined;
+  return creation?.creationInput?.writingEvidence;
+}
+async function privateWritingDrafts(context: Pick<WorkspaceContext, "tx" | "project" | "actorId">, recordId: string | null = null) {
+  const rows = await context.tx.$queryRaw<{ id: string }[]>`
+    SELECT p.id FROM project_contribution_proposals p
+    WHERE p.project_id = ${context.project.id}::uuid AND p.proposed_by_id <> ${context.actorId}::uuid
+      AND p.status = 'DRAFT' AND (${recordId}::uuid IS NULL OR p.id = ${recordId}::uuid)
+      AND EXISTS (SELECT 1 FROM project_contribution_history h WHERE h.proposal_id = p.id AND h.action = 'CREATED'
+        AND h.snapshot->'creationInput'->'writingEvidence'->>'reportId' IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM project_contribution_history h WHERE h.proposal_id = p.id AND h.action = 'SUBMITTED')`;
+  return rows.map(row => row.id);
+}
 
 function deduplicateEvidenceRefs(refs: ContributionArtifactLink[]): ContributionArtifactLink[] {
   const seen = new Set<string>();
@@ -149,6 +166,8 @@ export async function withWorkRecord<T>(projectId: string, actorId: string, id: 
     const role = live.ownerId === actor.id ? "OWNER" : member?.status === "ACTIVE" ? "MEMBER" : null;
     const row = await tx.projectContributionProposal.findFirst({ where: { id, projectId: live.id } });
     if (!row) throw AppError.notFound("Contribution not found");
+    if (row.status === "DRAFT" && row.proposedById !== actor.id &&
+        (await privateWritingDrafts({ tx, project: live, actorId: actor.id }, id)).length) throw AppError.notFound("Contribution not found");
     if (!role && !await tx.contributionParticipant.findUnique({ where: { proposalId_userId: { proposalId: id, userId: actor.id } } })) {
       const history = await tx.projectContributionHistory.findMany({ where: { proposalId: id }, select: { snapshot: true } });
       if (!history.some(h => (h.snapshot as { participants?: { userId: string }[] }).participants?.some(p => p.userId === actor.id))) throw AppError.notFound("Contribution not found");
@@ -196,7 +215,8 @@ async function present(context: WorkspaceContext, row: ProjectContributionPropos
   const evidenceChanged = detail && row.status !== "DRAFT" && row.source !== "LEGACY" && visibleEvidenceRefs.length > 0
     ? await contributionEvidenceChanged(context.tx, context.project.id, row.id, row.version, visibleEvidenceRefs)
     : false;
-  return { mentorScoped: !context.role, sourceRecord: declarationSource(history), outcome: row.outcome, milestoneId: row.milestoneId, externalEvidence: context.role || ownMentorRecord ? row.externalEvidence as unknown as ContributionInput["externalEvidence"] : [], recognitionSource: row.source === "LEGACY" ? "IMPORTED" : participants.some(p => p.userId === row.proposedById) ? "SELF_DECLARED" : "MEMBER_DECLARED", reconciliationStatus, confirmation: reconciliationStatus === "CONFIRMED" && independent ? { userId: independent.userId, name: workspacePerson(people, independent.userId).name, version: row.version, confirmedAt: independent.createdAt.toISOString(), scope: "REPORTED_WORK_ONLY" } : null, id: row.id, projectId: row.projectId, title: row.title, description: row.description, category: resolveRowCategory(row), source: row.source as ContributionInput["source"], workDate: row.workDate.toISOString(), version: row.version, status: row.status, createdBy: workspacePerson(people, row.proposedById), participants: participants.map(p => ({ ...p, name: workspacePerson(people, p.userId).name, roles: p.roles as CreditRole[], participation: p.participation as unknown as ContributionInput["participants"][number]["participation"] })), evidence: row.evidence ?? "", evidenceRefs: visibleEvidenceRefs, evidenceRefDetails, ...(evidenceChanged ? { evidenceChanged } : {}), reviews: reviews.map(r => ({ ...r, scope: reviewScope(r), name: workspacePerson(people, r.userId).name, createdAt: r.createdAt.toISOString() })), history: (detail ? history : []).map(h => ({ ...h, snapshot: context.role ? h.snapshot : { title: (h.snapshot as { title?: string }).title, description: (h.snapshot as { description?: string }).description, participants: (h.snapshot as { participants?: unknown }).participants, status: (h.snapshot as { status?: string }).status }, createdAt: h.createdAt.toISOString() })), viewerId: context.actorId, reviewActions, canManage: Boolean(context.role || ownMentorRecord) && row.proposedById === context.actorId && row.source !== "LEGACY" && row.status !== "SUBMITTED" && context.project.status !== "ARCHIVED", readOnly: context.project.status === "ARCHIVED", createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  const writingEvidence = context.role && retainedWritingEvidence(history);
+  return { ...(writingEvidence && evidenceRefDetails.some(ref => ref.kind === "MANUSCRIPT_SNAPSHOT" && ref.id === writingEvidence.snapshotId && ref.available) ? { writingEvidence } : {}), mentorScoped: !context.role, sourceRecord: declarationSource(history), outcome: row.outcome, milestoneId: row.milestoneId, externalEvidence: context.role || ownMentorRecord ? row.externalEvidence as unknown as ContributionInput["externalEvidence"] : [], recognitionSource: row.source === "LEGACY" ? "IMPORTED" : participants.some(p => p.userId === row.proposedById) ? "SELF_DECLARED" : "MEMBER_DECLARED", reconciliationStatus, confirmation: reconciliationStatus === "CONFIRMED" && independent ? { userId: independent.userId, name: workspacePerson(people, independent.userId).name, version: row.version, confirmedAt: independent.createdAt.toISOString(), scope: "REPORTED_WORK_ONLY" } : null, id: row.id, projectId: row.projectId, title: row.title, description: row.description, category: resolveRowCategory(row), source: row.source as ContributionInput["source"], workDate: row.workDate.toISOString(), version: row.version, status: row.status, createdBy: workspacePerson(people, row.proposedById), participants: participants.map(p => ({ ...p, name: workspacePerson(people, p.userId).name, roles: p.roles as CreditRole[], participation: p.participation as unknown as ContributionInput["participants"][number]["participation"] })), evidence: row.evidence ?? "", evidenceRefs: visibleEvidenceRefs, evidenceRefDetails, ...(evidenceChanged ? { evidenceChanged } : {}), reviews: reviews.map(r => ({ ...r, scope: reviewScope(r), name: workspacePerson(people, r.userId).name, createdAt: r.createdAt.toISOString() })), history: (detail ? history : []).map(h => ({ ...h, snapshot: context.role ? h.snapshot : { title: (h.snapshot as { title?: string }).title, description: (h.snapshot as { description?: string }).description, participants: (h.snapshot as { participants?: unknown }).participants, status: (h.snapshot as { status?: string }).status }, createdAt: h.createdAt.toISOString() })), viewerId: context.actorId, reviewActions, canManage: Boolean(context.role || ownMentorRecord) && row.proposedById === context.actorId && row.source !== "LEGACY" && row.status !== "SUBMITTED" && context.project.status !== "ARCHIVED", readOnly: context.project.status === "ARCHIVED", createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 async function history(context: WorkspaceContext, row: ProjectContributionProposal, action: string, note?: string, input?: unknown) {
   const participants = await context.tx.contributionParticipant.findMany({ where: { proposalId: row.id } });
@@ -234,7 +254,7 @@ async function validateWork(context: WorkspaceContext, input: ContributionInput)
   }
   if (new Date(input.workDate) > new Date()) throw AppError.badRequest("Work date cannot be in the future");
 }
-const fields = (input: ContributionInput) => {
+const fields = (input: ContributionInput, external = input.externalEvidence ?? []) => {
   const allRoles = [...new Set(input.participants.flatMap(p => p.roles))];
   const category = input.category ?? inferContributionCategoryFromRoles(allRoles);
   return {
@@ -248,7 +268,7 @@ const fields = (input: ContributionInput) => {
     evidenceRefs: jsonSnapshot(deduplicateEvidenceRefs(input.evidenceRefs)),
     outcome: input.outcome ?? "",
     milestoneId: input.milestoneId ?? null,
-    externalEvidence: jsonSnapshot(input.externalEvidence ?? []),
+    externalEvidence: jsonSnapshot(external),
   };
 };
 export const workContributionsService = {
@@ -362,7 +382,8 @@ export const workContributionsService = {
                 WHERE r.proposal_id=c.id AND r.version=c.version AND r.decision='ACCEPT'))
       `).map(row => row.id).filter(id => !own || own.includes(id)) : undefined;
       const filteredParticipants = query.memberId || query.role ? await context.tx.contributionParticipant.findMany({ where: { ...(query.memberId ? { userId: query.memberId } : {}), ...(query.role ? { roles: { has: query.role } } : {}) }, select: { proposalId: true } }) : null;
-      const where = { projectId: context.project.id, AND: [...(filteredParticipants ? [{ id: { in: filteredParticipants.map(p => p.proposalId) } }] : []), ...(query.milestoneId ? [{ milestoneId: query.milestoneId }] : []), ...(query.status ? [{ status: query.status }] : [])], ...((pending ?? own) ? { id: { in: context.project.status === "ARCHIVED" && pending ? [] : (pending ?? own)! } } : {}), ...(query.filter === "PENDING" ? { status: "SUBMITTED" } : query.filter === "DISPUTED" ? { status: "DISPUTED" } : {}), ...(query.q ? { OR: [{ title: { contains: query.q, mode: "insensitive" as const } }, { description: { contains: query.q, mode: "insensitive" as const } }] } : {}) };
+      const privateDrafts = await privateWritingDrafts(context);
+      const where = { projectId: context.project.id, AND: [{ id: { notIn: privateDrafts } }, ...(filteredParticipants ? [{ id: { in: filteredParticipants.map(p => p.proposalId) } }] : []), ...(query.milestoneId ? [{ milestoneId: query.milestoneId }] : []), ...(query.status ? [{ status: query.status }] : [])], ...((pending ?? own) ? { id: { in: context.project.status === "ARCHIVED" && pending ? [] : (pending ?? own)! } } : {}), ...(query.filter === "PENDING" ? { status: "SUBMITTED" } : query.filter === "DISPUTED" ? { status: "DISPUTED" } : {}), ...(query.q ? { OR: [{ title: { contains: query.q, mode: "insensitive" as const } }, { description: { contains: query.q, mode: "insensitive" as const } }] } : {}) };
       const [rows, total] = await Promise.all([context.tx.projectContributionProposal.findMany({ where, skip: (query.page - 1) * query.pageSize, take: query.pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }), context.tx.projectContributionProposal.count({ where })]);
       const [participants, reviews, history] = await Promise.all([
         context.tx.contributionParticipant.findMany({ where: { proposalId: { in: rows.map(row => row.id) } } }),
@@ -376,13 +397,27 @@ export const workContributionsService = {
   async detail(projectId: string, actorId: string, id: string) { return withWorkRecord(projectId, actorId, id, false, async context => {
     return present(context, await record(context, id));
   }); },
-  async save(projectId: string, actorId: string, input: ContributionInput & { clientKey?: string; expectedVersion?: number; correctionReason?: string }, id?: string) {
+  async save(projectId: string, actorId: string, input: ContributionInput & { clientKey?: string; expectedVersion?: number; correctionReason?: string }, id?: string, writingEvidence?: WritingEvidence) {
+    const verifiedExternal = await verifyGithubContributionEvidence(projectId, actorId, input.externalEvidence ?? []);
     return withResearchContributions(projectId, actorId, async context => {
+      const values = fields(input, verifiedExternal);
+      const creationInput = writingEvidence ? { ...input, writingEvidence } : input;
       const previous = id ? await record(context, id) : await context.tx.projectContributionProposal.findUnique({ where: { projectId_proposedById_clientKey: { projectId: context.project.id, proposedById: context.actorId, clientKey: input.clientKey! } } });
       if (previous && !id) {
         const original = await context.tx.projectContributionHistory.findFirst({ where: { proposalId: previous.id, action: "CREATED" } });
-        if (!isDeepStrictEqual((original?.snapshot as { creationInput?: unknown })?.creationInput, jsonSnapshot(input))) throw AppError.conflict("Request key was used with different content");
+        if (!isDeepStrictEqual((original?.snapshot as { creationInput?: unknown })?.creationInput, jsonSnapshot(creationInput))) throw AppError.conflict("Request key was used with different content");
         return present(context, previous);
+      }
+      if (writingEvidence) {
+        const duplicates = await context.tx.$queryRaw<{ id: string }[]>`
+          SELECT h.id FROM project_contribution_history h
+          JOIN project_contribution_proposals p ON p.id = h.proposal_id
+          WHERE p.project_id = ${context.project.id}::uuid AND p.client_key = ${writingEvidence.reportId}::uuid
+            AND h.action = 'CREATED'
+            AND (h.snapshot->'creationInput'->'writingEvidence'->>'reportId' = ${writingEvidence.reportId}
+              OR starts_with(h.snapshot->'creationInput'->>'evidence', 'RETAINED_WRITING_V1'))
+          LIMIT 1`;
+        if (duplicates.length) throw AppError.conflict("A contribution already references this writing report.");
       }
       if (previous) {
         if (previous.proposedById !== context.actorId) throw AppError.forbidden("Only the record creator can submit a correction");
@@ -404,12 +439,12 @@ export const workContributionsService = {
         const parts = await context.tx.contributionParticipant.findMany({ where: { proposalId: previous.id } });
         const canonical = (people: { userId: string; roles: readonly string[]; participation?: unknown }[]) => people.map(p => ({ userId: p.userId, roles: [...p.roles].sort(), participation: p.participation ?? {} })).sort((a,b) => a.userId.localeCompare(b.userId));
         const before = fields({ ...input, title: previous.title, description: previous.description, category: resolveRowCategory(previous), source: previous.source as ContributionInput["source"], workDate: previous.workDate.toISOString(), evidence: previous.evidence ?? "", evidenceRefs: previous.evidenceRefs as unknown as ContributionArtifactLink[], outcome: previous.outcome, milestoneId: previous.milestoneId, externalEvidence: previous.externalEvidence as unknown as NonNullable<ContributionInput["externalEvidence"]> });
-        if (isDeepStrictEqual(before, fields(input)) && isDeepStrictEqual(canonical(parts), canonical(input.participants))) return present(context, previous);
+        if (isDeepStrictEqual(before, values) && isDeepStrictEqual(canonical(parts), canonical(input.participants))) return present(context, previous);
       }
-      const row = previous ? await context.tx.projectContributionProposal.update({ where: { id: previous.id }, data: { ...fields(input), status: "DRAFT", version: { increment: 1 }, confirmedById: null, confirmedAt: null } }) : await context.tx.projectContributionProposal.create({ data: { ...fields(input), projectId: context.project.id, proposedById: context.actorId, contributorId: input.participants[0]!.userId, status: "DRAFT", visibility: "PRIVATE", confirmationRequiredFrom: "CONTRIBUTOR", clientKey: input.clientKey } });
+      const row = previous ? await context.tx.projectContributionProposal.update({ where: { id: previous.id }, data: { ...values, status: "DRAFT", version: { increment: 1 }, confirmedById: null, confirmedAt: null } }) : await context.tx.projectContributionProposal.create({ data: { ...values, projectId: context.project.id, proposedById: context.actorId, contributorId: input.participants[0]!.userId, status: "DRAFT", visibility: "PRIVATE", confirmationRequiredFrom: "CONTRIBUTOR", clientKey: input.clientKey } });
       if (previous) await context.tx.contributionParticipant.deleteMany({ where: { proposalId: row.id } });
       await context.tx.contributionParticipant.createMany({ data: input.participants.map(p => ({ proposalId: row.id, userId: p.userId, roles: p.roles, participation: jsonSnapshot(p.participation ?? {}) })) });
-      await history(context, row, previous ? "CORRECTED" : "CREATED", input.correctionReason, previous ? undefined : input);
+      await history(context, row, previous ? "CORRECTED" : "CREATED", input.correctionReason, previous ? undefined : creationInput);
       // Saving a private draft never requests acknowledgement or notifies recipients.
       return present(context, row);
     }, true);
@@ -424,6 +459,9 @@ export const workContributionsService = {
       const roster = await context.tx.projectMember.findMany({ where: { projectId: context.project.id, status: "ACTIVE" } });
       const participants = await context.tx.contributionParticipant.findMany({ where: { proposalId: id } });
       const priorHistory = await context.tx.projectContributionHistory.findMany({ where: { proposalId: id } });
+      if (retainedWritingEvidence(priorHistory) && !participants.some(person => person.roles.length)) {
+        throw AppError.badRequest("Choose the CRediT roles that describe the work before submitting this writing declaration.");
+      }
       const priorReviews = await context.tx.contributionReview.findMany({ where: { proposalId: id } });
       const acknowledgement = contributionAcknowledgement(row.proposedById, row.version, participants, priorReviews, priorHistory);
       const single = acknowledgement.acknowledged && [context.project.ownerId, ...roster.map(person => person.userId)].every(userId => userId === row.proposedById || participants.some(person => person.userId === userId));

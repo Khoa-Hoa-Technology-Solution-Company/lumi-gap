@@ -1,22 +1,138 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ResearchVersion } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
-import { API_ROUTES } from "@/constants";
-import { api } from "@/services/api-client";
+import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
 import { diffContent } from "../content-diff";
 import { submissionsApi } from "../api/submissions.api";
 
-export function ContentComparison({ id, before, after }: { id: string; before?: ResearchVersion; after?: ResearchVersion }) {
-  const selectionRef = useRef("");
-  selectionRef.current = `${before?.id}:${after?.id}`;
-  const [urls, setUrls] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  const diff = useMemo(() => before?.contentSnapshot != null && after?.contentSnapshot != null ? diffContent(before.contentSnapshot, after.contentSnapshot) : undefined, [before?.contentSnapshot, after?.contentSnapshot]);
-  useEffect(() => { setUrls([]); setError(false); }, [before?.id, after?.id]);
-  useEffect(() => () => { urls.forEach(URL.revokeObjectURL); }, [urls]);
+function ComparisonPdf({ id, version, heightClass }: {
+  id: string;
+  version: ResearchVersion;
+  heightClass: string;
+}) {
+  const { t } = useI18n();
+  const [result, setResult] = useState<{ url: string } | { failed: true }>();
+  const [retry, setRetry] = useState(0);
+  const [downloadFailed, setDownloadFailed] = useState(false);
+  const { id: revisionId, revisionNumber } = version;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    submissionsApi.revisionBlob(id, revisionId, controller.signal)
+      .then(blob => {
+        if (controller.signal.aborted) return;
+        if (blob.type !== "application/pdf") {
+          setResult({ failed: true });
+          return;
+        }
+        url = URL.createObjectURL(blob);
+        setResult({ url });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ failed: true });
+      });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id, revisionId, retry]);
+
+  return (
+    <div className="min-w-0">
+      <h4 className="text-sm font-medium">v{revisionNumber}</h4>
+      {result && "url" in result ? (
+        <iframe
+          title={t("Nội dung PDF v") + revisionNumber}
+          src={result.url + "#view=FitH&navpanes=0"}
+          className={`mt-2 w-full rounded-md border ${heightClass}`}
+        />
+      ) : result ? (
+        <div className="mt-2 space-y-2 rounded-md border p-4 text-sm" role="alert">
+          <p className="text-destructive">{t("Không thể mở PDF.")}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => {
+            setResult(undefined);
+            setRetry(value => value + 1);
+          }}>
+            {t("Retry")}
+          </Button>
+        </div>
+      ) : (
+        <div className={`mt-2 grid place-items-center rounded-md border bg-muted/30 text-sm text-muted-foreground ${heightClass}`} role="status">
+          {t("Đang tải PDF…")}
+        </div>
+      )}
+      <Button
+        type="button"
+        className="mt-2"
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          setDownloadFailed(false);
+          void submissionsApi.downloadRevision(id, revisionId, revisionNumber).catch(() => setDownloadFailed(true));
+        }}
+      >
+        {t("Tải PDF v")}{revisionNumber}
+      </Button>
+      {downloadFailed && <p role="alert" className="text-xs text-destructive">{t("Không thể tải tệp PDF. Vui lòng kiểm tra quyền truy cập và thử lại.")}</p>}
+    </div>
+  );
+}
+
+export function ContentComparison({
+  id, before, after, expanded = false,
+}: { id: string; before?: ResearchVersion; after?: ResearchVersion; expanded?: boolean }) {
+  const { t } = useI18n();
+  const actor = useAuthStore(state => state.user?.id);
+  const diff = useMemo(() => before?.contentSnapshot != null && after?.contentSnapshot != null
+    ? diffContent(before.contentSnapshot, after.contentSnapshot)
+    : undefined, [before?.contentSnapshot, after?.contentSnapshot]);
   if (!before || !after) return null;
-  return <details className="mt-5 rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Đối chiếu nội dung v{before.revisionNumber} / v{after.revisionNumber}</summary>
-    {diff ? <div className="mt-3 max-h-96 overflow-auto rounded-md border font-mono text-xs leading-6" aria-label="Thay đổi nội dung Markdown"><p className="sticky top-0 bg-background px-3 py-2 font-sans text-xs">+ Thêm · − Xóa · = Giữ nguyên</p>{diff.map((line, index) => <div key={index} className={`whitespace-pre-wrap break-words px-3 ${line.kind === "added" ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200" : line.kind === "removed" ? "bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200" : "text-muted-foreground"}`}>{line.kind === "added" ? "+ " : line.kind === "removed" ? "− " : "= "}{line.text || " "}</div>)}</div> : before.hasPdf && after.hasPdf ? <div className="mt-3"><p className="text-xs text-muted-foreground">Xem hai PDF cạnh nhau để tự đối chiếu. Hệ thống chưa trích xuất và đánh dấu khác biệt trong PDF.</p><Button className="mt-3" variant="outline" size="sm" disabled={loading} onClick={async () => { const selection = selectionRef.current; setLoading(true); setError(false); try { const responses = await Promise.all([before, after].map((version) => api.get(API_ROUTES.submissions.revisionDownload(id, version.id), { responseType: "blob" }))); if (selection !== selectionRef.current) return; setUrls(responses.map((response) => URL.createObjectURL(response.data as Blob))); } catch { setError(true); } finally { setLoading(false); } }}>{loading ? "Đang tải…" : "Mở hai PDF"}</Button>{error ? <p className="mt-2 text-xs text-red-700">Không thể mở PDF. Bạn có thể tải từng bản bên dưới.</p> : null}<div className="mt-3 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">{[before, after].map((version, index) => <div key={`${version.id}-${index}`} className="min-w-0"><p className="text-sm font-medium">v{version.revisionNumber}</p>{urls[index] ? <iframe title={`Nội dung PDF v${version.revisionNumber}`} src={urls[index]} className="mt-2 h-[500px] w-full rounded-md border" /> : null}<Button className="mt-2" size="sm" variant="ghost" onClick={() => submissionsApi.downloadRevision(id, version.id, version.revisionNumber).catch(() => setError(true))}>Tải PDF v{version.revisionNumber}</Button></div>)}</div></div> : <div className="mt-3"><p className="text-xs text-muted-foreground">{diff === null ? "Tài liệu dài: hiển thị hai bản nội dung để đối chiếu trực tiếp." : "Hai bản có loại nội dung khác nhau; xem nội dung và tải PDF trong danh sách phiên bản."}</p>{diff === null ? <div className="mt-3 grid min-w-0 gap-3 md:grid-cols-2">{[before, after].map((version, index) => <pre key={`${version.id}-${index}`} className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border p-3 text-xs">{version.contentSnapshot}</pre>)}</div> : null}</div>}
-  </details>;
+
+  const textHeightClass = expanded ? "max-h-[max(14rem,calc(100cqh-4rem))]" : "max-h-96";
+  if (diff) {
+    return (
+      <section aria-label={t("Thay đổi nội dung Markdown")} className={`overflow-auto rounded-md border font-mono text-xs leading-6 ${textHeightClass}`}>
+        <p className="sticky top-0 bg-background px-3 py-2 font-sans text-xs">+ Thêm · − Xóa · = Giữ nguyên</p>
+        {diff.map((line, index) => (
+          <div key={index} className={`whitespace-pre-wrap break-words px-3 ${line.kind === "added"
+            ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+            : line.kind === "removed"
+              ? "bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200"
+              : "text-muted-foreground"}`}>
+            {line.kind === "added" ? "+ " : line.kind === "removed" ? "− " : "= "}{line.text || " "}
+          </div>
+        ))}
+      </section>
+    );
+  }
+
+  if (before.hasPdf && after.hasPdf) {
+    const gridClass = expanded ? "md:grid-cols-2" : "lg:grid-cols-2";
+    const heightClass = expanded ? "h-[max(18rem,calc(100cqh-5rem))]" : "h-[500px]";
+    return (
+      <div className={`grid min-w-0 grid-cols-1 gap-4 ${gridClass}`}>
+        <ComparisonPdf key={JSON.stringify([actor, id, before.id, "before"])} id={id} version={before} heightClass={heightClass} />
+        <ComparisonPdf key={JSON.stringify([actor, id, after.id, "after"])} id={id} version={after} heightClass={heightClass} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">{diff === null
+        ? "Tài liệu dài. Hai bản được hiển thị cạnh nhau để đối chiếu."
+        : "Hai bản có loại nội dung khác nhau."}</p>
+      {diff === null && (
+        <div className="grid min-w-0 gap-3 md:grid-cols-2">
+          {[before, after].map((version, index) => (
+            <pre key={`${version.id}-${index}`} className={`overflow-y-auto whitespace-pre-wrap break-words rounded-md border p-3 text-xs ${textHeightClass}`}>
+              {version.contentSnapshot}
+            </pre>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

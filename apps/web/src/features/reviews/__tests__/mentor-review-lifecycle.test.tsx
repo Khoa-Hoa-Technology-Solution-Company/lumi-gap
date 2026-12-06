@@ -77,12 +77,18 @@ it("shows the focused latest submitted feedback without inventing a score for un
 });
 it("keeps author responses awaiting verification and submits the exact current revision", async () => {
   detail.status = "RESUBMITTED";
+  detail.reviews[0]!.requiredRevisions[0]!.responses![0]!.status = "ADDRESSED";
   await mount("&detailTab=revisions");
   expect(host.textContent).toContain("Waiting for your verification");
   expect(host.textContent).toContain("Added the comparison criteria in Methods");
   const button = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Accept this revision")!;
   await act(async () => button.click());
   expect(mocks.verify).toHaveBeenCalledWith("request", "item", "ACCEPTED", "v2");
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(button.isConnected).toBe(false);
+    expect(host.textContent).toContain("Saved verification decision.");
+  });
 });
 it("preserves the requester's project manuscript link", async () => {
   mocks.actor = "owner";

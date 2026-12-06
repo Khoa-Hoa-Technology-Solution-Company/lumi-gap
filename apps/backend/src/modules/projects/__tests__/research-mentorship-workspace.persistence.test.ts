@@ -12,7 +12,7 @@ vi.mock("../../../infrastructure/queue.js", async importOriginal => ({ ...(await
 const enabled = process.env.RESEARCH_MENTORSHIP_INTEGRATION === "1";
 // These scenarios do not exercise uploads. Fail closed if a general-file provider is accidentally used.
 vi.mock("../../../infrastructure/file-storage.service.js", () => ({ fileStorageService: new Proxy({}, { get() { return () => { throw Error("External general-file storage is disabled in cross-role tests"); }; } }) }));
-if (enabled) { const url = new URL(process.env.DATABASE_URL!); if (url.pathname !== "/codex_mentorship_gap_import_test" || !["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "5433") throw Error("Isolated local research mentorship database only"); }
+if (enabled) { const url = new URL(process.env.DATABASE_URL!); if (!/^\/codex_(?:mentorship_gap_import|mentor_workspace_[a-f0-9]{12})_test$/.test(url.pathname) || !["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "5433") throw Error("Isolated local research mentorship database only"); }
 
 describe("explicit guidance contracts", () => {
   it("validates structured check-ins and never treats an ordinary message as actionable guidance", () => {

@@ -19,7 +19,7 @@ const ThreePrismBackground = lazy(() =>
  */
 export function AuthLayout() {
   const { pathname } = useLocation();
-  const isVerifyEmailRoute = pathname === "/verify-email";
+  const isVerifyEmailRoute = pathname === "/verify-email" || pathname === "/activate-account";
   const [isFormHidden, setIsFormHidden] = useState(false);
 
   useEffect(() => {

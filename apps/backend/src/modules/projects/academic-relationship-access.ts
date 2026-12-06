@@ -69,7 +69,6 @@ export async function assertMentorHasCapacity(
 
 export async function assertAcceptingNewMentorships(db: Db, userId: string) {
   const profile = await assertVerifiedLecturer(db, userId);
-  if (!(profile.supportAvailability as { enabled?: boolean } | null)?.enabled) throw AppError.conflict("This Lecturer is not open to mentoring");
-  if (!profile.allowCollaborationRequests) throw AppError.conflict("This Lecturer is not accepting collaboration requests");
+  if ((profile.supportAvailability as { enabled?: boolean } | null)?.enabled !== true) throw AppError.conflict("This Lecturer is not open to mentoring");
   return profile;
 }

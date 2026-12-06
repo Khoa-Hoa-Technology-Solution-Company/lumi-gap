@@ -17,6 +17,12 @@ export const SendProjectChatMessageSchema = z.object({
   message: z.string().trim().min(1).max(2000),
   scope: ProjectChatScopeSchema,
   clientKey: z.string().uuid().optional(),
+  paperId: databaseIdSchema.optional(),
+  selectedPassage: z.object({
+    quote: z.string().trim().min(1).max(2000),
+    locator: z.string().trim().max(200).optional(),
+    sourceScope: z.enum(["ABSTRACT", "FULL_TEXT", "UNSPECIFIED"]).optional(),
+  }).strict().optional(),
 });
 
 export const ListProjectChatQuerySchema = z.object({

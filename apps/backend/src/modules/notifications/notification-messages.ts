@@ -461,6 +461,66 @@ const CATALOG = {
   "workspace.task_unblocked": { title: WORKSPACE_UPDATE, message: { en: "A research task is ready to continue.", vi: "Một nhiệm vụ nghiên cứu đã có thể tiếp tục." } },
   "workspace.task_deadline": { title: WORKSPACE_UPDATE, message: { en: "A research task deadline changed.", vi: "Hạn của một nhiệm vụ nghiên cứu đã thay đổi." } },
   "workspace.milestone": { title: WORKSPACE_UPDATE, message: { en: "A project milestone changed. Review your upcoming work.", vi: "Một mốc dự án đã thay đổi. Xem lại các việc sắp tới." } },
+  "mentor.chat_received": {
+    title: { en: "New mentoring message", vi: "Tin nhắn hướng dẫn mới" },
+    message: { en: "You have a new message in a mentoring conversation.", vi: "Bạn có tin nhắn mới trong cuộc trao đổi với cố vấn." },
+  },
+  "workspace.mentor_task_assigned": {
+    title: { en: "Research workspace update", vi: "Cập nhật công việc nghiên cứu" },
+    message: { en: "A mentor assigned a research task to a team member.", vi: "Cố vấn vừa giao công việc nghiên cứu cho một thành viên." },
+  },
+  "workspace.mentor_task_withdrawn": {
+    title: { en: "Research workspace update", vi: "Cập nhật công việc nghiên cứu" },
+    message: { en: "A mentor withdrew a research assignment.", vi: "Cố vấn đã thu hồi một công việc nghiên cứu." },
+  },
+  "workspace.mentor_task_requirements": {
+    title: { en: "Research workspace update", vi: "Cập nhật công việc nghiên cứu" },
+    message: { en: "The team updated a mentor assignment.", vi: "Nhóm đã cập nhật công việc hướng dẫn." },
+  },
+  "workspace.mentor_task_reassign_needed": {
+    title: { en: "Research workspace update", vi: "Cập nhật công việc nghiên cứu" },
+    message: { en: "A former team member has open mentor assignments to reassign.", vi: "Có công việc hướng dẫn cần phân công lại sau khi thành viên rời nhóm." },
+  },
+  "projects.paper_pdf_added": {
+    title: { en: "A paper PDF is available", vi: "Đã có PDF toàn văn" },
+    message: { en: "A teammate added a PDF for {paper}. Your review is unchanged.", vi: "Một thành viên đã bổ sung PDF cho bài {paper}. Bản đánh giá của bạn vẫn được lưu." },
+  },
+  "projects.member_removed": {
+    title: { en: "Project access ended for {project}", vi: "Quyền truy cập dự án {project} đã kết thúc" },
+    message: { en: "Your prior contributions are preserved in your records.", vi: "Các đóng góp trước đây vẫn được lưu trong hồ sơ của bạn." },
+  },
+  "projects.member_left": {
+    title: { en: "{member} left {project}", vi: "{member} đã rời dự án {project}" },
+    message: { en: "Their prior contributions are preserved.", vi: "Các đóng góp trước đây của thành viên vẫn được lưu." },
+  },
+  "projects.member_left_with_tasks": {
+    title: { en: "{member} left {project}", vi: "{member} đã rời dự án {project}" },
+    message: { en: "Their prior contributions are preserved. Work items to reassign: {count}.", vi: "Các đóng góp trước đây vẫn được lưu. Số công việc cần giao lại: {count}." },
+  },
+  "projects.research_closed": {
+    title: { en: "Research project closed", vi: "Dự án nghiên cứu đã kết thúc" },
+    message: { en: "{project} has been marked {status} ({outcome}). Contribution records are preserved.", vi: "Dự án {project} đã chuyển sang trạng thái {status} ({outcome}). Hồ sơ đóng góp vẫn được lưu." },
+  },
+  "projects.integrity_response_requested": {
+    title: { en: "Response requested for research integrity case", vi: "Yêu cầu phản hồi về liêm chính nghiên cứu" },
+    message: { en: "An administrator requested your response on {caseTitle}.", vi: "Quản trị viên yêu cầu bạn phản hồi về hồ sơ {caseTitle}." },
+  },
+  "projects.integrity_sanction_recorded": {
+    title: { en: "Research integrity decision recorded", vi: "Đã ghi nhận quyết định về liêm chính" },
+    message: { en: "A decision ({decision}) has been recorded for {caseTitle}. You can submit an appeal with supporting evidence.", vi: "Quyết định ({decision}) đã được ghi nhận cho hồ sơ {caseTitle}. Bạn có thể gửi khiếu nại kèm minh chứng." },
+  },
+  "projects.integrity_case_resolved": {
+    title: { en: "Research integrity case resolved", vi: "Đã xử lý hồ sơ liêm chính nghiên cứu" },
+    message: { en: "Case {caseTitle} has been concluded ({decision}).", vi: "Hồ sơ {caseTitle} đã có kết luận ({decision})." },
+  },
+  "projects.integrity_appeal_decided": {
+    title: { en: "Integrity appeal decision recorded", vi: "Đã ghi nhận quyết định khiếu nại" },
+    message: { en: "Your appeal for {caseTitle} was {decision}.", vi: "Khiếu nại của bạn về hồ sơ {caseTitle} đã có kết quả ({decision})." },
+  },
+  "projects.publication_recorded": {
+    title: { en: "Publication recorded for research project", vi: "Đã ghi nhận công bố của dự án" },
+    message: { en: "A publication record at {venue} was added for {project}.", vi: "Thông tin công bố tại {venue} đã được thêm vào dự án {project}." },
+  },
   "projects.invitation": {
     title: { en: "Project invitation", vi: "Lời mời tham gia dự án" },
     message: { en: "You have a project invitation. Open your invitations to review and respond.", vi: "Bạn có lời mời tham gia dự án. Mở danh sách lời mời để xem và trả lời." },

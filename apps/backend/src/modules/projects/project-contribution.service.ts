@@ -5,6 +5,7 @@ import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { auditService } from "../audit/audit.service.js";
 import { capabilityService } from "../authorization/capability.service.js";
 import { canResolveContribution, contributionConfirmationParty, isProjectMember, isProjectOwner } from "./project-contribution.rules.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 
 function whereId(value: string) {
   const parsed = parseDatabaseId(value);
@@ -39,7 +40,8 @@ async function presentProposal(proposal: Awaited<ReturnType<typeof proposalOrThr
     prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, legacyMongoId: true, fullName: true, email: true, avatarUrl: true } }),
     prisma.projectContributionHistory.findMany({ where: { proposalId: proposal.id }, orderBy: { createdAt: "asc" } }),
   ]);
-  const byId = new Map(users.map((user) => [user.id, { ...user, id: publicDatabaseId(user) }]));
+  const avatarById = await resolveCanonicalAvatarMap(users, { authenticatedViewer: true, db: prisma });
+  const byId = new Map(users.map((user) => [user.id, { ...user, avatarUrl: avatarById.get(user.id) ?? null, id: publicDatabaseId(user) }]));
   return {
     ...proposal,
     id: publicDatabaseId(proposal),

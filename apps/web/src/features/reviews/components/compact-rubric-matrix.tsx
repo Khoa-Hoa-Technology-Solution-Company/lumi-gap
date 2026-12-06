@@ -23,6 +23,7 @@ import {
   type SystemRubricContext,
 } from "@/features/reviews/system-rubric-i18n";
 import { useI18n } from "@/i18n";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CriterionResponseDraft, RevisionItemDraft } from "@/features/reviews/review-readiness";
 import type { CompatiblePriorCriterionRef } from "@/features/reviews/revision-comparison";
 
@@ -153,14 +154,6 @@ export function CompactRubricMatrix({
   previousCriteriaMap?: Record<string, CompatiblePriorCriterionRef>;
 }) {
   const { t, language } = useI18n();
-
-  // Hover/focus level preview for keyboard & mouse discoverability without cluttering rows
-  const [previewLevel, setPreviewLevel] = useState<{
-    criterionKey: string;
-    score: number;
-    label: string;
-    description: string;
-  } | null>(null);
 
   // Per-criterion optional toggles inside detail region
   const [expandedDescKeys, setExpandedDescKeys] = useState<Record<string, boolean>>({});
@@ -326,8 +319,6 @@ export function CompactRubricMatrix({
       .filter(entry => entry.item.criterionKey === criterion.key && entry.item.description.trim().length > 0);
     const linkedCount = linkedEntries.length || (revisionCountByCriterion[criterion.key] ?? 0);
     const isComposerOpen = composerKey === criterion.key;
-    const activePreview =
-      previewLevel && previewLevel.criterionKey === criterion.key ? previewLevel : null;
     const hasEvidence = state.evidence.trim().length > 0;
     const isEvidenceExpanded = hasEvidence || Boolean(evidenceOpenKeys[criterion.key]);
     const isLongDesc = Boolean(loc.description && loc.description.length > DESCRIPTION_COLLAPSE_THRESHOLD);
@@ -391,17 +382,6 @@ export function CompactRubricMatrix({
             {state.notApplicable ? (
               <div className="rw-descriptor-box" data-compact="true">
                 <strong>{t("reviewWorkspace.notApplicable")}</strong>
-              </div>
-            ) : activePreview ? (
-              <div className="rw-descriptor-box">
-                <div className="rw-descriptor-heading">
-                  <strong>
-                    {activePreview.score} — {activePreview.label}
-                  </strong>
-                </div>
-                {activePreview.description ? (
-                  <p className="rw-descriptor-body">{activePreview.description}</p>
-                ) : null}
               </div>
             ) : selectedLevel ? (
               <div className="rw-descriptor-box">
@@ -860,7 +840,7 @@ export function CompactRubricMatrix({
   // Case 1: Compact Rubric Matrix table for uniform RUBRIC_ASSESSMENT on comfortable width
   if (isRubricAssessment && uniformScores && !isNarrowPanel && !preferAccordion) {
     const colCount = uniformScores.length + (anyAllowNA ? 1 : 0) + 2;
-    return (
+    return <TooltipProvider delayDuration={250}>
       <div className="rw-matrix-card">
         {allCriteriaRequired ? (
           <div className="rw-matrix-note-bar">
@@ -1016,40 +996,28 @@ export function CompactRubricMatrix({
                         );
                         return (
                           <td key={level.id} className="rw-matrix-td-score">
-                            <button
-                              type="button"
-                              disabled={disabled}
-                              aria-pressed={selected}
-                              aria-label={`${loc.title}: ${level.score} — ${label}`}
-                              title={`${level.score} — ${label}${desc ? `: ${desc}` : ""}`}
-                              className="rw-matrix-score-btn"
-                              onMouseEnter={() =>
-                                setPreviewLevel({
-                                  criterionKey: criterion.key,
-                                  score: level.score,
-                                  label,
-                                  description: desc ?? "",
-                                })
-                              }
-                              onMouseLeave={() => setPreviewLevel(null)}
-                              onFocus={() =>
-                                setPreviewLevel({
-                                  criterionKey: criterion.key,
-                                  score: level.score,
-                                  label,
-                                  description: desc ?? "",
-                                })
-                              }
-                              onBlur={() => setPreviewLevel(null)}
-                              onClick={() =>
-                                onUpdateResponse(criterion.key, {
-                                  performanceLevelId: level.id,
-                                  notApplicable: false,
-                                })
-                              }
-                            >
-                              {level.score}
-                            </button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  disabled={disabled}
+                                  aria-pressed={selected}
+                                  aria-label={`${loc.title}: ${level.score} — ${label}`}
+                                  className="rw-matrix-score-btn"
+                                  onClick={() =>
+                                    onUpdateResponse(criterion.key, {
+                                      performanceLevelId: level.id,
+                                      notApplicable: false,
+                                    })
+                                  }
+                                >
+                                  {level.score}
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" collisionPadding={12} className="max-w-64">
+                                {level.score} — {label}{desc ? `: ${desc}` : ""}
+                              </TooltipContent>
+                            </Tooltip>
                           </td>
                         );
                       })}
@@ -1112,18 +1080,8 @@ export function CompactRubricMatrix({
             </tbody>
           </table>
         </div>
-
-        {/* Live hover/focus level descriptor bar — lets reviewer verify score meaning without opening Details */}
-        {previewLevel && previewLevel.criterionKey !== expandedKey ? (
-          <div className="rw-matrix-preview-bar" role="status" aria-live="polite">
-            <strong>
-              {previewLevel.score} — {previewLevel.label}:
-            </strong>{" "}
-            <span>{previewLevel.description || t("reviewWorkspace.selectScoreHint")}</span>
-          </div>
-        ) : null}
       </div>
-    );
+    </TooltipProvider>;
   }
 
   // Case 2: Narrow-panel fallback for RUBRIC_ASSESSMENT (or non-uniform levels), and compact list for STRUCTURED_REVIEW / GUIDED_FEEDBACK

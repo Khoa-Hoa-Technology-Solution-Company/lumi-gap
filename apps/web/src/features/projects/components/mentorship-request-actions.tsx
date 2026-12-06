@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   MENTOR_SUPPORT_AREAS,
   mentorRoleLabelKeys,
-  type MentorPolicyInput,
   type MentorshipProposalHistoryEntry,
   type MentorshipRequest,
   type ResearchSupportType,
@@ -16,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/i18n";
 import { academicSupportApi } from "../api/academic-support.api";
-import { defaultMentorPolicy, MentorPolicyFields } from "./mentor-access-workspace";
+import { defaultMentorPolicy, MentorAssignmentNotice } from "./mentor-access-workspace";
 import { mentorshipError } from "./mentoring-preferences";
 import { formatSupportLabel } from "./research-team-dossier-sheet";
 
@@ -82,15 +81,7 @@ export function MentorshipCounterProposalDialog({
   const [changeSummary, setChangeSummary] = useState("");
   const [message, setMessage] = useState("");
   const [requestedAccessNote, setRequestedAccessNote] = useState("");
-  const [accessPolicy, setAccessPolicy] = useState<MentorPolicyInput>(() =>
-    item.accessPolicy
-      ? {
-          preset: item.accessPolicy.preset,
-          permissions: [...item.accessPolicy.permissions],
-          expiresAt: item.accessPolicy.expiresAt,
-        }
-      : defaultMentorPolicy(),
-  );
+  const accessPolicy = item.accessPolicy ?? defaultMentorPolicy();
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
   const submit = useMutation({
@@ -207,12 +198,7 @@ export function MentorshipCounterProposalDialog({
           </div>
 
           {isOwnerActing ? (
-            <div className="rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2">
-              <p className="text-xs font-semibold text-foreground">
-                {isVi ? "Điều chỉnh quyền truy cập dự kiến (chỉ chủ dự án)" : "Update prospective access policy (Owner only)"}
-              </p>
-              <MentorPolicyFields projectId={item.projectId} value={accessPolicy} onChange={setAccessPolicy} disabled={submit.isPending} />
-            </div>
+            <MentorAssignmentNotice policy={accessPolicy} />
           ) : (
             <div className="space-y-1">
               <Label htmlFor="counter-access-note" className="text-xs font-semibold">

@@ -1,9 +1,10 @@
-import { useState, useEffect, type ChangeEvent } from "react";
+import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { toast } from "sonner";
-import { FileText, Save } from "lucide-react";
+import { AlertTriangle, FileText, RotateCcw, Save } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useUpdateProjectPaper } from "../hooks/use-projects";
+import { useUnsavedWorkspace } from "./workspace-common";
 
 export function PaperNotesDialog({
   projectId,
@@ -24,15 +25,35 @@ export function PaperNotesDialog({
   onClose: () => void;
   readOnly: boolean;
 }) {
+  const baselineRef = useRef(initialNotes ?? "");
+  const initialNotesRef = useRef(initialNotes ?? "");
+  initialNotesRef.current = initialNotes ?? "";
   const [notes, setNotes] = useState(initialNotes ?? "");
+  const [conflict, setConflict] = useState(false);
   const updatePaper = useUpdateProjectPaper(projectId);
+  const dirty = notes !== baselineRef.current;
+
+  useUnsavedWorkspace(open && !readOnly && dirty);
+
+  // Sync from props when dialog opens or switches paper, without clobbering dirty edits during background refetch.
+  useEffect(() => {
+    if (!open) return;
+    const latest = initialNotesRef.current;
+    baselineRef.current = latest;
+    setNotes(latest);
+    setConflict(false);
+  }, [open, paperId]);
 
   useEffect(() => {
-    setNotes(initialNotes ?? "");
-  }, [initialNotes, open]);
+    if (!open || dirty) return;
+    const next = initialNotes ?? "";
+    baselineRef.current = next;
+    setNotes(next);
+  }, [initialNotes, open, dirty]);
 
   const handleSave = async () => {
     if (readOnly) return;
+    setConflict(false);
     try {
       await updatePaper.mutateAsync({
         paperId,
@@ -41,10 +62,17 @@ export function PaperNotesDialog({
           expectedUpdatedAt: updatedAt,
         },
       });
+      baselineRef.current = notes;
       toast.success("Đã lưu ghi chú cho bài báo thành công.");
       onClose();
-    } catch {
-      toast.error("Không thể lưu ghi chú. Vui lòng thử lại.");
+    } catch (error) {
+      const status = (error as { response?: { status?: number } } | null)?.response?.status;
+      if (status === 409) {
+        setConflict(true);
+        toast.error("Ghi chú vừa được thành viên khác cập nhật. Hãy tải lại phiên bản mới nhất trước khi lưu.");
+      } else {
+        toast.error("Không thể lưu ghi chú. Vui lòng thử lại.");
+      }
     }
   };
 
@@ -60,9 +88,33 @@ export function PaperNotesDialog({
             {paperTitle}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground mt-1">
-            Ghi chú riêng của nhóm về phương pháp, phát hiện hoặc điểm cần lưu ý khi trích xuất minh chứng.
+            Ghi chú tự do dùng chung của nhóm (ý tưởng, câu hỏi, điểm cần lưu ý). Không thay thế minh chứng đã kiểm chứng.
           </DialogDescription>
         </DialogHeader>
+
+        {conflict && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-200">
+            <span className="flex items-center gap-1.5">
+              <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+              Ghi chú vừa thay đổi ở nơi khác. Nội dung đang soạn của bạn vẫn được giữ lại.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2 text-xs"
+              onClick={() => {
+                const latest = initialNotes ?? "";
+                baselineRef.current = latest;
+                setNotes(latest);
+                setConflict(false);
+              }}
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              Tải bản mới
+            </Button>
+          </div>
+        )}
 
         <div className="space-y-3 py-2">
           <label className="text-xs font-semibold text-foreground flex items-center justify-between">

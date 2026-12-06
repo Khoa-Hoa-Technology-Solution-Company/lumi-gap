@@ -1,5 +1,23 @@
 import { expect, it } from "vitest";
-import { legacyAcademicSupportDestination, mentorWorkspaceDestination, researchProjectDirectoryDestination, resolveManuscriptDestination, safeMentorWorkReturn, withMentorWorkReturn } from "../utils/mentor-workspace-navigation";
+import { buildMentorReviewsReturn, canonicalMentorProjectQuery, legacyAcademicSupportDestination, mentorWorkspaceDestination, researchProjectDirectoryDestination, resolveManuscriptDestination, safeMentorWorkReturn, withMentorWorkReturn } from "../utils/mentor-workspace-navigation";
+
+it("canonicalizes a legacy overview link into the project guidance tab while preserving its destination", () => {
+  const original = new URLSearchParams({ view: "project", projectId: "project-1", tab: "overview", guidance: "1", guidanceSection: "proposals", returnTo: "/mentor-workspace?view=projects", mentorAccess: "access-1" });
+  const canonical = canonicalMentorProjectQuery(original);
+  expect(Object.fromEntries(canonical)).toMatchObject({ tab: "chat", channel: "mentors", guidanceSection: "proposals", returnTo: "/mentor-workspace?view=projects", mentorAccess: "access-1" });
+  expect(canonicalMentorProjectQuery(canonical)).toBe(canonical);
+});
+
+it("keeps filtered global and project request lists as safe return destinations", () => {
+  expect(mentorWorkspaceDestination("/reviews?reviewFilter=completed")).toBe("/mentor-workspace?view=reviews&reviewFilter=completed");
+  expect(safeMentorWorkReturn("/mentor-workspace?view=reviews&reviewFilter=sent&next=https://example.invalid"))
+    .toBe("/mentor-workspace?view=reviews&reviewFilter=sent");
+  const project = "11111111-1111-4111-8111-111111111111";
+  const scoped = buildMentorReviewsReturn(new URLSearchParams({ reviewFilter: "progress" }), project);
+  expect(safeMentorWorkReturn(scoped)).toBe(`/mentor-workspace?view=project&projectId=${project}&tab=submissions&reviewFilter=progress`);
+  expect(safeMentorWorkReturn(`/mentor-workspace?view=project&projectId=${project}&tab=papers&q=scoped`))
+    .toBe(`/mentor-workspace?view=project&projectId=${project}&tab=papers&q=scoped`);
+});
 
 it("preserves the exact conversation selector through lecturer and student invitation redirects", () => {
   const params = new URLSearchParams({ view: "incoming", invitationProjectId: "project-a", requestId: "request-a", invitationTab: "conversation" });

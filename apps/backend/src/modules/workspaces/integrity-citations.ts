@@ -17,6 +17,17 @@ export function citationSource(text: string) {
 }
 type Entry = { key: string; file: string; title?: string; author?: string; year?: string; doi?: string };
 export type CitationMetadata = CitationSourceEvidence;
+export interface ProjectCitationScreeningContext {
+  paperId: string;
+  doi?: string | null;
+  citationKey?: string;
+  screeningStatus: string;
+  citationPolicy: "APPROVED" | "BACKGROUND_REFERENCE" | "EXCLUDED_EXCEPTION_REQUIRED" | "NEEDS_SCREENING";
+  eligibilityReason?: string | null;
+  rescreening?: boolean;
+  excludedExceptionRecorded?: boolean;
+  excludedExceptionReason?: string | null;
+}
 /** Crossref update-to belongs to the notice, not the affected original work. Only updated-by is evidence here.
  * https://www.crossref.org/documentation/register-maintain-records/maintaining-your-metadata/registering-updates/
  */
@@ -61,8 +72,13 @@ function fields(body: string): Record<string, string> {
   }
   return result;
 }
-export function analyzeSnapshotCitations(manifest: ManuscriptManifest, metadata: CitationMetadata[] = []): IntegrityCitationAudit {
+export function analyzeSnapshotCitations(
+  manifest: ManuscriptManifest,
+  metadata: CitationMetadata[] = [],
+  screeningContext: ProjectCitationScreeningContext[] = [],
+): IntegrityCitationAudit {
   const findings: CitationFinding[] = [], entries: Entry[] = [], visited = new Set<string>(), bibs = new Set<string>(), keys = new Set<string>();
+  const markerPaperByKey = new Map<string, string>();
   const files = new Map(manifest.files.filter(file => file.kind === "TEXT").map(file => [file.path, file]));
   let findingLimitReported = false;
   const add = (code: string, message: string, file?: string, key?: string) => {
@@ -114,7 +130,11 @@ export function analyzeSnapshotCitations(manifest: ManuscriptManifest, metadata:
   visit(main.path);
   for (const filename of bibs) {
     visited.add(filename);
-    const text = citationSource(files.get(filename)?.text ?? ""); const start = /@([A-Za-z]+)\s*([{(])/g; let match: RegExpExecArray | null;
+    const rawBib = files.get(filename)?.text ?? "";
+    for (const markerMatch of rawBib.matchAll(/%\s*lumigap-paper:([0-9a-f-]{36})\s*\r?\n\s*@[A-Za-z]+\s*[{(]\s*([^,\s]+)\s*,/gi)) {
+      markerPaperByKey.set(markerMatch[2]!.trim(), markerMatch[1]!);
+    }
+    const text = citationSource(rawBib); const start = /@([A-Za-z]+)\s*([{(])/g; let match: RegExpExecArray | null;
     while ((match = start.exec(text))) {
       const block = group(text, start.lastIndex - 1, match[2], match[2] === "(" ? ")" : "}"); start.lastIndex = block.end;
       if (["comment", "preamble", "string"].includes(match[1]!.toLowerCase())) { if (match[1]!.toLowerCase() === "string") add("BIBTEX_MACRO", "Bibliography string macros require manual verification.", filename); continue; }
@@ -152,5 +172,69 @@ export function analyzeSnapshotCitations(manifest: ManuscriptManifest, metadata:
     } else add("UNABLE_TO_VERIFY", "No authorized cached provider metadata is available for this reference. This is not a finding of misconduct.", entry.file, entry.key);
     return { ...entry, verifiedFields, identity: evidence ? "CONFIRMED" as const : "UNAVAILABLE" as const, metadata: verified ? "VERIFIED" as const : evidence ? "NEEDS_REVIEW" as const : "UNAVAILABLE" as const, ...(evidence ? { evidence } : {}) };
   });
+
+  if (screeningContext.length) {
+    const byPaperId = new Map(screeningContext.map(item => [item.paperId, item]));
+    const byDoi = new Map(
+      screeningContext
+        .filter(item => item.doi)
+        .map(item => [normalizeProjectDoi(item.doi!), item]),
+    );
+    const byKey = new Map(
+      screeningContext
+        .filter(item => item.citationKey)
+        .map(item => [item.citationKey!, item]),
+    );
+    const checkedKeys = new Set<string>();
+    const checkKeyScreening = (key: string, file?: string, entryDoi?: string) => {
+      if (checkedKeys.has(key)) return;
+      const matched =
+        (markerPaperByKey.has(key) ? byPaperId.get(markerPaperByKey.get(key)!) : undefined) ??
+        (entryDoi ? byDoi.get(normalizeProjectDoi(entryDoi)) : undefined) ??
+        byKey.get(key);
+      if (!matched) return;
+      checkedKeys.add(key);
+      if (matched.citationPolicy === "EXCLUDED_EXCEPTION_REQUIRED") {
+        if (matched.excludedExceptionRecorded) {
+          add(
+            "SCREENING_EXCLUDED_REFERENCE",
+            "This reference is excluded from the project's formal study set and is recorded as a reference-only exception (not study evidence). Verify its contextual role in the manuscript.",
+            file,
+            key,
+          );
+        } else {
+          add(
+            "SCREENING_EXCLUDED_REVIEW_NEEDED",
+            "This cited paper is currently excluded from the project's screening set (either excluded after citation or inserted manually). Review whether it is intended as a contextual or PRISMA exclusion reference; do not treat it as valid study evidence.",
+            file,
+            key,
+          );
+        }
+      } else if (matched.citationPolicy === "NEEDS_SCREENING") {
+        add(
+          "SCREENING_NOT_APPROVED",
+          "This cited paper has not completed required project screening (undecided, conflicted, awaiting full-text screening, or legacy review needed). Complete screening or review this citation; existing manuscript text is preserved.",
+          file,
+          key,
+        );
+      }
+      if (matched.rescreening) {
+        add(
+          "SCREENING_RESCREENING_ACTIVE",
+          "This cited paper is currently undergoing re-screening. Review whether any screening change affects claims in this manuscript.",
+          file,
+          key,
+        );
+      }
+    };
+
+    for (const entry of entries) {
+      if (keys.has(entry.key)) checkKeyScreening(entry.key, entry.file, entry.doi);
+    }
+    for (const key of keys) {
+      checkKeyScreening(key);
+    }
+  }
+
   return result(rows);
 }

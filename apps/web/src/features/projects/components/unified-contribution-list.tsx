@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { contributionCategories, inferContributionCategoryFromRoles, type ResearchContributionRecord, type WorkContribution } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -139,16 +139,13 @@ export function UnifiedContributionList({ projectId, currentUserId, readOnly, me
       {!pending && <label>{t("Status")}<select value={filters.state} onChange={e => { setFilters({ ...filters, state: e.target.value }); setPage(1); }}>
         <option value="">{t("All")}</option>{states.map(state => <option key={state} value={state}>{t(state === "RECORDED" ? "contributionFlow.recorded" : (contributionStatusLabels[state] ?? state))}</option>)}
       </select></label>}
+      {!pending && <label>{t("contributionFlow.sourceFilter")}<select value={origin} onChange={e => { setPage(1); changeParams(next => { next.set("contributionTab", mine ? "my" : "work"); if (e.target.value) next.set("contributionOrigin", e.target.value); else next.delete("contributionOrigin"); }); }}>
+        <option value="">{t("All")}</option><option value="SYSTEM">{t("researchContribution.SYSTEM_RECORDED")}</option><option value="DECLARED">{t("contributionFlow.declared")}</option>
+      </select></label>}
     </div>
-    {!pending && <details className="contribution-feed-extra" open={origin || creditRole ? true : undefined}>
-      <summary><SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />{t("contributionFlow.sourceFilter")}</summary>
-      <div className="flex flex-wrap items-end gap-2 pt-2">
-        <label>{t("Source")} <select value={origin} onChange={e => { setPage(1); changeParams(next => { next.set("contributionTab", mine ? "my" : "work"); if (e.target.value) next.set("contributionOrigin", e.target.value); else next.delete("contributionOrigin"); }); }}>
-          <option value="">{t("All")}</option><option value="SYSTEM">{t("researchContribution.SYSTEM_RECORDED")}</option><option value="DECLARED">{t("contributionFlow.declared")}</option>
-        </select></label>
-        {creditRole && <Button type="button" size="sm" variant="ghost" onClick={() => changeParams(next => next.delete("creditRole"))}>{t("contributionFlow.clearRole")}</Button>}
-      </div>
-    </details>}
+    {!pending && creditRole && <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" size="sm" variant="ghost" onClick={() => changeParams(next => next.delete("creditRole"))}>{t("contributionFlow.clearRole")}</Button>
+    </div>}
     {data.isLoading ? <WorkspaceLoading /> : data.isError ? <WorkspaceError error={data.error} retry={() => void data.refetch()} /> : !data.data?.items.length ? (
       <p className="contribution-empty">{t(pending ? "contributionFlow.noPending" : filters.q || filters.state || filters.category || memberId || origin || creditRole ? "contributionFlow.noMatches" : "contributionFlow.noWork")}</p>
     ) : <ul className="contribution-feed-list">

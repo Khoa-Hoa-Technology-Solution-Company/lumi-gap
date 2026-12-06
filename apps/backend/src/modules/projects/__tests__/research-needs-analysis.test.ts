@@ -43,7 +43,7 @@ describe("specific, provisional research needs", () => {
     expect(needs.find(n => n.id === "challenge-unsure_support")?.uncertainty).toContain("Chưa xác định");
     expect(needs.every(n => n.status === "SUGGESTED")).toBe(true);
     expect(needs.map(n => n.description).join(" ")).not.toMatch(/LLM|bệnh nhân|khảo sát|MNIST/);
-    expect(needs.some(n => n.id === "need-early-stage-methodology")).toBe(true);
+    expect(needs.some(n => n.id === "need-early-stage-methodology")).toBe(false);
   });
   it.each([
     ["Environmental Science", "Water quality in coastal communities", "Environmental Science"],
@@ -88,7 +88,7 @@ describe("specific, provisional research needs", () => {
   it("updates matching after confirmation and retains a preliminary warning for mixed saved statuses", () => {
     const method = { ...need("method"), relatedTerms: ["Study Design"] };
     const writing = { ...need("writing", "SUGGESTED"), category: "ACADEMIC_WRITING" as const, supportType: "ACADEMIC_WRITING" as const, relatedTerms: ["Academic Writing"] };
-    const candidate = { lecturerId: "lecturer", publicId: "lecturer", fullName: "Lecturer", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 0, maxActiveProjects: null, expertiseAreas: [], researchSpecializations: [], skills: [], researchMethods: ["Study Design"], researchKeywords: [], researchInterests: [], supportTypes: ["RESEARCH_METHODOLOGY" as const], preferredTopics: [], preferredTopicIds: [], publications: [] };
+    const candidate = { lecturerId: "lecturer", publicId: "lecturer", fullName: "Lecturer", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 0, maxActiveProjects: null, expertiseAreas: [], researchSpecializations: [], skills: [], researchMethods: ["Study Design"], researchKeywords: [], researchInterests: [], supportTypes: ["RESEARCH_METHODOLOGY" as const], preferredTopics: [], preferredTopicIds: [], publications: [] };
     const result = evaluateCandidateRecommendation({ projectId: "p", publicProjectId: "p", stage: "DISCOVERY", wantedTerms: [], wantedMethods: ["Study Design"], wantedSupportTypes: [], needs: [method, writing], hasSufficientContext: true }, candidate);
     expect(result.recommendation.needs.find(n => n.needId === "method")?.relationship).toBe("DECLARED_SUPPORT");
     expect(result.recommendation.uncertainties.some(n => n.code === "PROJECT_NEEDS_UNCONFIRMED")).toBe(true);
@@ -120,7 +120,7 @@ describe("grounded AI additions and safe saving", () => {
     expect(() => validateResearchNeedsAi({ needs: [aiNeed()] }, buildAuthorizedNeedsContext(project(), null), { challenges: ["RESULT_EVALUATION", "MANUSCRIPT_FEEDBACK"] })).toThrow("omitted");
   });
   it("does not invent an implicit need after the team dismissed all saved needs", () => {
-    const candidate = { lecturerId: "l", publicId: "l", fullName: "Lecturer", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 0, maxActiveProjects: null, expertiseAreas: ["Water Quality"], researchSpecializations: [], skills: [], researchMethods: [], researchKeywords: [], researchInterests: [], supportTypes: [], preferredTopics: [], preferredTopicIds: [], publications: [] };
+    const candidate = { lecturerId: "l", publicId: "l", fullName: "Lecturer", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 0, maxActiveProjects: null, expertiseAreas: ["Water Quality"], researchSpecializations: [], skills: [], researchMethods: [], researchKeywords: [], researchInterests: [], supportTypes: [], preferredTopics: [], preferredTopicIds: [], publications: [] };
     const scored = evaluateCandidateRecommendation({ projectId: "p", publicProjectId: "p", stage: "DISCOVERY", wantedTerms: ["Water Quality"], wantedMethods: [], wantedSupportTypes: [], needs: [need("dismissed", "DISMISSED")], hasSufficientContext: true }, candidate);
     expect(scored.recommendation.needs).toEqual([]);
   });

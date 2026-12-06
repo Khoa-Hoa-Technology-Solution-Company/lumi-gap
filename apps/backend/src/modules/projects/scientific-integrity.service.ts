@@ -19,7 +19,9 @@ import { creditRoles } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { withWorkspace } from "./workspace-access.js";
 import { researchLedgerService } from "../audit/research-ledger.service.js";
-import { sourceText } from "../workspaces/manuscript-source.js";
+import { citationKey, sourceText } from "../workspaces/manuscript-source.js";
+import { evaluateProjectPaperCitationPolicy } from "../workspaces/manuscript-citation-policy.js";
+import { stripLatexComments } from "../workspaces/manuscript-citation-usage.js";
 import { normalizeProjectDoi } from "./project-paper-identity.js";
 
 // Input Validation Schemas
@@ -70,7 +72,20 @@ export const confirmAuthorshipSchema = z.object({
 
 // Helper for parsing BibTeX entries
 function bibliographyDigest(files: { id: string; path: string; crdtState: Uint8Array | null }[]) {
-  return createHash("sha256").update(JSON.stringify(files.filter(file => file.path.endsWith(".bib")).map(file => ({ id: file.id, path: file.path, source: file.crdtState ? sourceText(file.crdtState) : "" })).sort((a,b) => a.id.localeCompare(b.id)))).digest("hex");
+  return createHash("sha256")
+    .update(
+      JSON.stringify(
+        files
+          .filter(file => file.path.endsWith(".bib"))
+          .map(file => ({
+            id: file.id,
+            path: file.path,
+            source: file.crdtState ? sourceText(new Uint8Array(file.crdtState)) : "",
+          }))
+          .sort((a, b) => a.id.localeCompare(b.id)),
+      ),
+    )
+    .digest("hex");
 }
 
 function parseBibtexEntries(bibContent: string) {
@@ -108,13 +123,27 @@ export const scientificIntegrityService = {
     return withWorkspace(projectId, actorId, {}, async (context) => {
       const { tx, project } = context;
 
-      // 1. Gather all Project Members and Mentors
-      const [members, mentors] = await Promise.all([
+      // 1. Gather active Project Members and Mentors, plus historical rosters for accurate author/contributor display
+      const [members, mentors, historicalMembers, historicalMentors] = await Promise.all([
         tx.projectMember.findMany({ where: { projectId: project.id, status: "ACTIVE" } }),
         tx.mentorRelationship.findMany({ where: { projectId: project.id, status: "ACTIVE" } }),
+        tx.projectMember.findMany({ where: { projectId: project.id, status: { in: ["REMOVED", "LEFT"] } }, select: { userId: true } }),
+        tx.mentorRelationship.findMany({ where: { projectId: project.id, status: "ENDED" }, select: { mentorUserId: true } }),
       ]);
       const projectUsers = await tx.user.findMany({
-        where: { id: { in: [...new Set([project.ownerId, ...members.map(m => m.userId), ...mentors.map(m => m.mentorUserId)])] } },
+        where: {
+          id: {
+            in: [
+              ...new Set([
+                project.ownerId,
+                ...members.map(m => m.userId),
+                ...mentors.map(m => m.mentorUserId),
+                ...historicalMembers.map(m => m.userId),
+                ...historicalMentors.map(m => m.mentorUserId),
+              ]),
+            ],
+          },
+        },
         select: { id: true, fullName: true, email: true, systemRole: true },
       });
 
@@ -136,6 +165,7 @@ export const scientificIntegrityService = {
       // Extract citation keys from all .tex files
       const citedOccurrences: Array<{ key: string; filePath: string; line: number }> = [];
       const bibEntriesMap: Map<string, { type: string; title?: string; authors?: string[]; year?: number; doi?: string; journal?: string }> = new Map();
+      const markerPaperByKey = new Map<string, string>();
       const duplicateBibKeys = new Set<string>();
       const seenBibKeys = new Set<string>();
 
@@ -145,6 +175,9 @@ export const scientificIntegrityService = {
         if (!text) continue;
 
         if (file.path.endsWith(".bib")) {
+          for (const markerMatch of text.matchAll(/%\s*lumigap-paper:([0-9a-f-]{36})\s*\r?\n\s*@[A-Za-z]+\s*[{(]\s*([^,\s]+)\s*,/gi)) {
+            markerPaperByKey.set(markerMatch[2]!.trim(), markerMatch[1]!);
+          }
           const parsed = parseBibtexEntries(text);
           for (const [key, val] of parsed.entries()) {
             if (seenBibKeys.has(key)) {
@@ -154,13 +187,14 @@ export const scientificIntegrityService = {
             bibEntriesMap.set(key, val);
           }
         } else if (file.path.endsWith(".tex")) {
-          const lines = text.split(/\r?\n/);
+          const lines = stripLatexComments(text).split(/\r?\n/);
           for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
             const lineText = lines[lineIndex]!;
-            const citeRegex = /\\[A-Za-z]*cite[A-Za-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/gi;
+            const citeRegex = /\\([A-Za-z]*cite[A-Za-z]*)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/gi;
             let m: RegExpExecArray | null;
             while ((m = citeRegex.exec(lineText)) !== null) {
-              const keys = m[1]!.split(",").map(k => k.trim()).filter(Boolean);
+              if ((m[1] ?? "").toLowerCase() === "nocite") continue;
+              const keys = m[2]!.split(",").map(k => k.trim()).filter(Boolean);
               for (const k of keys) {
                 citedOccurrences.push({ key: k, filePath: file.path, line: lineIndex + 1 });
               }
@@ -169,12 +203,49 @@ export const scientificIntegrityService = {
         }
       }
 
-      // Query Paper Library in project
+      // Query Paper Library in project + canonical screening citation policy
       const projectLinks = await tx.projectPaper.findMany({ where: { projectId: project.id }, select: { paperId: true } });
-      const projectPapers = (await tx.paper.findMany({
-        where: { id: { in: projectLinks.map(link => link.paperId) } },
-        select: { id: true, title: true, doi: true, publicationYear: true },
-      })).map(paper => ({ paper }));
+      const projectPaperIds = projectLinks.map(link => link.paperId);
+      const [rawProjectPapers, projectPaperAuthors, citationPolicyMap, excludedCitationEvents] = await Promise.all([
+        projectPaperIds.length
+          ? tx.paper.findMany({
+              where: { id: { in: projectPaperIds } },
+              select: { id: true, title: true, doi: true, publicationYear: true },
+            })
+          : Promise.resolve([]),
+        projectPaperIds.length
+          ? tx.paperAuthor.findMany({
+              where: { paperId: { in: projectPaperIds } },
+              orderBy: { position: "asc" },
+              select: { paperId: true, displayName: true },
+            })
+          : Promise.resolve([]),
+        projectPaperIds.length
+          ? evaluateProjectPaperCitationPolicy(tx, project.id, projectPaperIds)
+          : Promise.resolve(new Map()),
+        typeof tx.researchEvidenceEvent?.findMany === "function"
+          ? tx.researchEvidenceEvent.findMany({
+              where: { projectId: project.id, eventType: "MANUSCRIPT_EXCLUDED_CITATION_RECORDED" },
+              orderBy: { createdAt: "desc" },
+              take: 200,
+              select: { metadata: true },
+            })
+          : Promise.resolve([]),
+      ]);
+      const projectPapers = rawProjectPapers.map(paper => ({ paper }));
+      const paperById = new Map(rawProjectPapers.map(p => [p.id, p]));
+      const paperByDefaultKey = new Map<string, (typeof rawProjectPapers)[number]>();
+      for (const p of rawProjectPapers) {
+        const names = projectPaperAuthors.filter(a => a.paperId === p.id).map(a => a.displayName);
+        paperByDefaultKey.set(citationKey(p, names), p);
+      }
+      const excludedReasonByPaper = new Map<string, string>();
+      for (const ev of excludedCitationEvents) {
+        const meta = (ev.metadata ?? {}) as Record<string, unknown>;
+        if (typeof meta.paperId === "string" && !excludedReasonByPaper.has(meta.paperId)) {
+          excludedReasonByPaper.set(meta.paperId, typeof meta.reason === "string" ? meta.reason : "");
+        }
+      }
 
       const papersByDoi = new Map<string, (typeof projectPapers)[number]["paper"]>();
       for (const pp of projectPapers) {
@@ -195,10 +266,13 @@ export const scientificIntegrityService = {
       const currentBibliographyDigest = bibliographyDigest(manuscriptFiles);
       const verificationMap = new Map<string, { verifiedById: string; verifiedByName: string; verifiedAt: string; note?: string; unverified?: boolean; bibliographyDigest?: string }>();
       for (const act of citationVerificationActivities) {
-        if (!act.entityId || verificationMap.has(act.entityId)) continue;
         const meta = (act.metadata ?? {}) as Record<string, unknown>;
+        const citationKeyValue = typeof meta.citationKey === "string" && meta.citationKey.trim()
+          ? meta.citationKey.trim()
+          : act.entityId;
+        if (!citationKeyValue || verificationMap.has(citationKeyValue)) continue;
         const actor = act.actorId ? userMap.get(act.actorId) : undefined;
-        verificationMap.set(act.entityId, {
+        verificationMap.set(citationKeyValue, {
           verifiedById: act.actorId || "",
           verifiedByName: actor?.fullName || "Thành viên dự án",
           verifiedAt: act.createdAt.toISOString(),
@@ -267,6 +341,55 @@ export const scientificIntegrityService = {
           issueMessage = "Tài liệu chưa có mã DOI. Cần nhóm kiểm tra tính hợp lệ thủ công.";
         }
 
+        if (!matchedPaperId) {
+          const fallbackPaper =
+            (markerPaperByKey.has(occ.key) ? paperById.get(markerPaperByKey.get(occ.key)!) : undefined) ??
+            paperByDefaultKey.get(occ.key);
+          if (fallbackPaper) {
+            matchedPaperId = fallbackPaper.id;
+            matchedPaperTitle = fallbackPaper.title;
+          }
+        }
+
+        const policy = matchedPaperId ? citationPolicyMap.get(matchedPaperId) : undefined;
+        let citationRole: CitationIntegrityItem["citationRole"] = null;
+        let screeningWarning: string | null = null;
+        if (policy) {
+          if (policy.citationPolicy === "APPROVED") {
+            citationRole = "STUDY_SOURCE";
+            if (policy.rescreening) {
+              screeningWarning = "Tài liệu đang được mở đánh giá lại (rescreening). Kết quả hiện tại vẫn được giữ cho đến khi vòng mới chốt.";
+            }
+          } else if (policy.citationPolicy === "BACKGROUND_REFERENCE") {
+            citationRole = "BACKGROUND_REFERENCE";
+            screeningWarning = "Tài liệu nền chỉ dùng để tham khảo bối cảnh, không tính là minh chứng của tập nghiên cứu.";
+          } else if (policy.citationPolicy === "EXCLUDED_EXCEPTION_REQUIRED") {
+            const recordedReason = excludedReasonByPaper.get(policy.paperId);
+            if (recordedReason) {
+              citationRole = "EXCLUDED_REFERENCE_CONFIRMED";
+              screeningWarning = `Trích dẫn tham khảo cho tài liệu đã loại (không phải minh chứng nghiên cứu). Mục đích đã ghi nhận: ${recordedReason}`;
+            } else {
+              citationRole = "NEEDS_SCREENING_REVIEW";
+              screeningWarning =
+                "Tài liệu đã bị loại khỏi tập nghiên cứu (bị loại sau khi trích dẫn hoặc chèn thủ công). Hãy rà soát lại: nếu dùng để giải thích lý do loại bỏ (PRISMA 2020) hoặc bối cảnh, không coi là minh chứng nghiên cứu.";
+              if (issueKind === "NONE") {
+                issueKind = "UNVERIFIED";
+                issueMessage = screeningWarning;
+              }
+            }
+          } else {
+            citationRole = "NEEDS_SCREENING_REVIEW";
+            const reasonText =
+              policy.eligibilityReason ||
+              "Tài liệu chưa hoàn tất sàng lọc hoặc đang có bất đồng — cần rà soát lại trích dẫn này (nội dung bản thảo vẫn được giữ nguyên).";
+            screeningWarning = reasonText;
+            if (issueKind === "NONE") {
+              issueKind = "UNVERIFIED";
+              issueMessage = reasonText;
+            }
+          }
+        }
+
         if (isManuallyVerified && !["MISSING_FROM_BIB", "DUPLICATE_KEY"].includes(issueKind)) {
           issueKind = "NONE";
           issueMessage = verification?.note || "Đã được xác minh thủ công bởi nhóm.";
@@ -286,6 +409,10 @@ export const scientificIntegrityService = {
           verifiedByName: isManuallyVerified ? verification?.verifiedByName : null,
           verifiedAt: isManuallyVerified ? verification?.verifiedAt : null,
           verificationNote: isManuallyVerified ? verification?.note : null,
+          screeningStatus: policy?.effectiveScreeningStatus ?? null,
+          citationPolicy: policy?.citationPolicy ?? null,
+          citationRole,
+          screeningWarning,
         });
       }
 
@@ -561,11 +688,11 @@ export const scientificIntegrityService = {
       });
 
       // Security Overview & Audit Events
-      const securityOverview = await researchLedgerService.getProjectSecurityOverview(project.id, actorId, 20);
+      const securityOverview = await researchLedgerService.getProjectSecurityOverview(project.id, context.actorId, 20);
       const openDisputesCount = await tx.researchIntegrityCase.count({
         where: {
           projectId: project.id,
-          status: { in: ["REPORTED", "UNDER_REVIEW", "CONTAINED"] },
+          status: { in: ["REPORTED", "UNDER_REVIEW", "CONTAINED", "ESCALATED"] },
         },
       });
 
@@ -644,18 +771,26 @@ export const scientificIntegrityService = {
 
   async verifyCitation(projectId: string, actorId: string, input: VerifyCitationInput) {
     return withWorkspace(projectId, actorId, { write: true }, async (context) => {
-      const { tx, project } = context;
+      const { tx, project, actorId: resolvedActorId } = context;
       const drafts = await tx.draftWorkspace.findMany({ where: { projectId: project.id, writingMode: "LATEX", deletedAt: null }, select: { id: true } });
-      const files = await tx.manuscriptFile.findMany({ where: { workspaceId: { in: drafts.map(d => d.id) }, deletedAt: null }, select: { id: true, path: true, crdtState: true } });
-      const cited = files.some(file => file.path.endsWith(".tex") && file.crdtState && [...sourceText(file.crdtState).matchAll(/\\[A-Za-z]*cite[A-Za-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/gi)].some(match => match[1]!.split(",").map(key => key.trim()).includes(input.citationKey)));
+      const files = drafts.length > 0
+        ? await tx.manuscriptFile.findMany({ where: { workspaceId: { in: drafts.map(d => d.id) }, deletedAt: null }, select: { id: true, path: true, crdtState: true } })
+        : [];
+      const cited = files.some(file =>
+        file.path.endsWith(".tex") &&
+        file.crdtState &&
+        [...stripLatexComments(sourceText(new Uint8Array(file.crdtState))).matchAll(/\\([A-Za-z]*cite[A-Za-z]*)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/gi)].some(
+          match => (match[1] ?? "").toLowerCase() !== "nocite" && match[2]!.split(",").map(key => key.trim()).includes(input.citationKey),
+        ),
+      );
       if (input.action === "VERIFY" && !cited) throw AppError.notFound("Citation is not present in the current project manuscript");
       const act = await tx.projectActivity.create({
         data: {
           projectId: project.id,
-          actorId,
+          actorId: resolvedActorId,
           type: "CITATION_VERIFIED" as any,
           entityKind: "CITATION",
-          entityId: input.citationKey,
+          entityId: input.citationKey.slice(0, 64),
           metadata: {
             citationKey: input.citationKey,
             action: input.action,
@@ -669,7 +804,7 @@ export const scientificIntegrityService = {
       await researchLedgerService.record({
         tx,
         projectId: project.id,
-        actorId,
+        actorId: resolvedActorId,
         eventType: "CITATION_VERIFIED",
         resourceKind: "CITATION",
         resourceId: input.citationKey,
@@ -683,18 +818,18 @@ export const scientificIntegrityService = {
 
   async declareExternalAi(projectId: string, actorId: string, input: DeclareExternalAiInput) {
     return withWorkspace(projectId, actorId, { write: true }, async (context) => {
-      const { tx, project } = context;
+      const { tx, project, actorId: resolvedActorId } = context;
       const declarationId = input.id || randomUUID();
       if (input.id) {
         const original = await tx.projectActivity.findFirst({ where: { projectId: project.id, type: "EXTERNAL_AI_DECLARED", entityId: input.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
         if (!original) throw AppError.notFound("AI disclosure not found");
-        if (original.actorId !== context.actorId) throw AppError.forbidden("Only the declarant can update their AI disclosure");
+        if (original.actorId !== resolvedActorId) throw AppError.forbidden("Only the declarant can update their AI disclosure");
       }
 
       const act = await tx.projectActivity.create({
         data: {
           projectId: project.id,
-          actorId,
+          actorId: resolvedActorId,
           type: "EXTERNAL_AI_DECLARED" as any,
           entityKind: "AI_DECLARATION",
           entityId: declarationId,
@@ -713,7 +848,7 @@ export const scientificIntegrityService = {
       await researchLedgerService.record({
         tx,
         projectId: project.id,
-        actorId,
+        actorId: resolvedActorId,
         eventType: "EXTERNAL_AI_DECLARED",
         resourceKind: "AI_DECLARATION",
         resourceId: declarationId,
@@ -727,14 +862,14 @@ export const scientificIntegrityService = {
 
   async deleteExternalAi(projectId: string, actorId: string, declarationId: string) {
     return withWorkspace(projectId, actorId, { write: true }, async (context) => {
-      const { tx, project } = context;
+      const { tx, project, actorId: resolvedActorId } = context;
       const original = await tx.projectActivity.findFirst({ where: { projectId: project.id, type: "EXTERNAL_AI_DECLARED", entityId: declarationId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
       if (!original) throw AppError.notFound("AI disclosure not found");
-      if (original.actorId !== context.actorId) throw AppError.forbidden("Only the declarant can withdraw their AI disclosure");
+      if (original.actorId !== resolvedActorId) throw AppError.forbidden("Only the declarant can withdraw their AI disclosure");
       return tx.projectActivity.create({
         data: {
           projectId: project.id,
-          actorId,
+          actorId: resolvedActorId,
           type: "EXTERNAL_AI_DECLARED" as any,
           entityKind: "AI_DECLARATION",
           entityId: declarationId,
@@ -746,16 +881,16 @@ export const scientificIntegrityService = {
 
   async updateMemberCredit(projectId: string, actorId: string, input: UpdateMemberCreditInput) {
     return withWorkspace(projectId, actorId, { write: true }, async (context) => {
-      const { tx, project } = context;
+      const { tx, project, actorId: resolvedActorId } = context;
 
-      if (context.role !== "OWNER" && actorId !== input.memberUserId) {
+      if (context.role !== "OWNER" && resolvedActorId !== input.memberUserId) {
         throw AppError.forbidden("Chỉ chủ dự án hoặc chính thành viên mới được chỉnh sửa vai trò đóng góp");
       }
 
       const act = await tx.projectActivity.create({
         data: {
           projectId: project.id,
-          actorId,
+          actorId: resolvedActorId,
           type: "MEMBER_CREDIT_UPDATED" as any,
           entityKind: "CREDIT_ROLES",
           entityId: input.memberUserId,
@@ -767,13 +902,13 @@ export const scientificIntegrityService = {
       });
 
       // Create Task for the member if updated by owner
-      if (context.role === "OWNER" && actorId !== input.memberUserId) {
+      if (context.role === "OWNER" && resolvedActorId !== input.memberUserId) {
         const clientKey = randomUUID();
         await tx.projectTask.upsert({
           where: {
             projectId_createdById_clientKey: {
               projectId: project.id,
-              createdById: actorId,
+              createdById: resolvedActorId,
               clientKey,
             },
           },
@@ -783,7 +918,7 @@ export const scientificIntegrityService = {
             description: "Chủ dự án đã đề xuất các vai trò CRediT. Vui lòng kiểm tra và xác nhận vai trò của bạn.",
             status: "TODO",
             assigneeId: input.memberUserId,
-            createdById: actorId,
+            createdById: resolvedActorId,
             clientKey,
           },
           update: {},
@@ -793,7 +928,7 @@ export const scientificIntegrityService = {
       await researchLedgerService.record({
         tx,
         projectId: project.id,
-        actorId,
+        actorId: resolvedActorId,
         eventType: "MEMBER_CREDIT_UPDATED",
         resourceKind: "CREDIT_ROLES",
         resourceId: input.memberUserId,
@@ -807,15 +942,15 @@ export const scientificIntegrityService = {
 
   async confirmCredit(projectId: string, actorId: string, input: ConfirmCreditInput) {
     return withWorkspace(projectId, actorId, { write: true }, async (context) => {
-      const { tx, project } = context;
+      const { tx, project, actorId: resolvedActorId } = context;
 
       const act = await tx.projectActivity.create({
         data: {
           projectId: project.id,
-          actorId,
+          actorId: resolvedActorId,
           type: "CREDIT_ROLES_CONFIRMED" as any,
           entityKind: "CREDIT_CONFIRMATION",
-          entityId: actorId,
+          entityId: resolvedActorId,
           metadata: {
             decision: input.decision,
             note: input.note || null,
@@ -827,24 +962,24 @@ export const scientificIntegrityService = {
       await tx.projectTask.updateMany({
         where: {
           projectId: project.id,
-          assigneeId: actorId,
+          assigneeId: resolvedActorId,
           title: { contains: "vai trò đóng góp CRediT" },
           status: "TODO",
         },
         data: {
           status: "DONE",
           completedAt: new Date(),
-          completedById: actorId,
+          completedById: resolvedActorId,
         },
       });
 
       await researchLedgerService.record({
         tx,
         projectId: project.id,
-        actorId,
+        actorId: resolvedActorId,
         eventType: "CREDIT_ROLES_CONFIRMED",
         resourceKind: "CREDIT_CONFIRMATION",
-        resourceId: actorId,
+        resourceId: resolvedActorId,
         reason: input.decision === "CONFIRM" ? "Xác nhận vai trò đóng góp CRediT" : `Bất đồng vai trò đóng góp: ${input.note || ""}`,
         metadata: { decision: input.decision },
       });
@@ -855,7 +990,7 @@ export const scientificIntegrityService = {
 
   async updateAuthorship(projectId: string, actorId: string, input: UpdateAuthorshipInput) {
     return withWorkspace(projectId, actorId, { write: true }, async (context) => {
-      const { tx, project } = context;
+      const { tx, project, actorId: resolvedActorId } = context;
 
       if (context.role !== "OWNER") {
         throw AppError.forbidden("Chỉ chủ dự án mới có quyền quản lý danh sách và thứ tự tác giả dự kiến");
@@ -864,7 +999,7 @@ export const scientificIntegrityService = {
       const act = await tx.projectActivity.create({
         data: {
           projectId: project.id,
-          actorId,
+          actorId: resolvedActorId,
           type: "AUTHORSHIP_UPDATED" as any,
           entityKind: "AUTHORSHIP",
           entityId: project.id,
@@ -878,7 +1013,7 @@ export const scientificIntegrityService = {
       await researchLedgerService.record({
         tx,
         projectId: project.id,
-        actorId,
+        actorId: resolvedActorId,
         eventType: "AUTHORSHIP_UPDATED",
         resourceKind: "AUTHORSHIP",
         resourceId: project.id,
@@ -892,15 +1027,15 @@ export const scientificIntegrityService = {
 
   async confirmAuthorship(projectId: string, actorId: string, input: ConfirmAuthorshipInput) {
     return withWorkspace(projectId, actorId, { write: true }, async (context) => {
-      const { tx, project } = context;
+      const { tx, project, actorId: resolvedActorId } = context;
 
       const act = await tx.projectActivity.create({
         data: {
           projectId: project.id,
-          actorId,
+          actorId: resolvedActorId,
           type: "AUTHORSHIP_CONFIRMED" as any,
           entityKind: "AUTHORSHIP_CONFIRMATION",
-          entityId: actorId,
+          entityId: resolvedActorId,
           metadata: {
             decision: input.decision,
             note: input.note || null,
@@ -911,10 +1046,10 @@ export const scientificIntegrityService = {
       await researchLedgerService.record({
         tx,
         projectId: project.id,
-        actorId,
+        actorId: resolvedActorId,
         eventType: "AUTHORSHIP_CONFIRMED",
         resourceKind: "AUTHORSHIP_CONFIRMATION",
-        resourceId: actorId,
+        resourceId: resolvedActorId,
         reason: input.decision === "CONFIRM" ? "Đồng thuận phiên bản bản thảo và danh sách tác giả" : `Bất đồng về quyền tác giả: ${input.note || ""}`,
         metadata: { decision: input.decision },
       });

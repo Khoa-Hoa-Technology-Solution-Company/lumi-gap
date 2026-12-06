@@ -447,7 +447,7 @@ describe("Mentor Decision Workspace UI", () => {
           onClearFilters={onClearFilters}
           projectAreas={["Machine Learning"]}
           otherAreas={["Software Engineering"]}
-          knownFacets={{ interests: ["Medical AI"], institutions: ["FPT"], positions: ["Lecturer"] }}
+          knownFacets={{ specializations: [], interests: ["Medical AI"], institutions: ["FPT"], positions: ["Lecturer"] }}
         />,
       );
     });
@@ -930,7 +930,7 @@ describe("Mentor Decision Workspace UI", () => {
           onClearFilters={vi.fn()}
           projectAreas={[]}
           otherAreas={[]}
-          knownFacets={{ interests: [], institutions: [], positions: [] }}
+          knownFacets={{ specializations: [], interests: [], institutions: [], positions: [] }}
         />,
       );
     });
@@ -952,7 +952,7 @@ describe("Mentor Decision Workspace UI", () => {
           onClearFilters={vi.fn()}
           projectAreas={[]}
           otherAreas={[]}
-          knownFacets={{ interests: [], institutions: [], positions: [] }}
+          knownFacets={{ specializations: [], interests: [], institutions: [], positions: [] }}
         />,
       );
     });

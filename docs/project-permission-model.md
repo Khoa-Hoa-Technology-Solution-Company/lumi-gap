@@ -68,3 +68,15 @@ Mục tiêu cốt lõi:
 - **Lecturer / Reviewer**: Xem chi tiết đóng góp thực tế (logs sửa đổi, commit, tổng hợp tài liệu, chạy thực nghiệm) của từng sinh viên làm cơ sở chấm điểm công bằng, tránh tình trạng "ngồi mát ăn bát vàng".
 - **Owner**: Giám sát toàn bộ tiến trình, lịch sử kiểm toán `research_evidence_events` và giải quyết các vụ việc khiếu nại liêm chính học thuật.
 
+---
+
+## 4. Quy chuẩn Kết thúc Cộng tác Nghiên cứu (Research Collaboration Offboarding)
+
+Nguyên tắc cốt lõi: **Thu hồi quyền truy cập dự án không đồng nghĩa với xóa bỏ công lao nghiên cứu.**
+
+| Tình huống | Trạng thái quan hệ | Thu hồi quyền & Realtime | Công việc / Sàng lọc / Phản biện dang dở | Bảo toàn lịch sử & Kênh truy cập giới hạn |
+| :--- | :--- | :--- | :--- | :--- |
+| **Owner kết thúc cộng tác với thành viên** | `ProjectMember.status = REMOVED` | Thu hồi quyền workspace ngay lập tức, reset `mentorshipProfileShared`, phát `publishMemberRevoked` (WS `4401` + Team Chat / AI Chat / Screening SSE + Redis pub/sub), chặn workspace push/SSE | Gỡ phân công `ProjectTask` chưa `DONE` (`assigneeId = null`, giữ nguyên trạng thái & toàn bộ task `DONE`/`completedById`); thu hồi phân công sàng lọc chưa nộp, gỡ `finalizerId`, hủy lời mời phân xử, làm sạch `ScreeningSettings` và `ScreeningObligation` | Giữ nguyên `ProjectMembershipPeriod`, bài đánh giá đã nộp, minh chứng, `ProjectContributionProposal`, `AllocationRevision`, `ResearchIntegrityCase`, và thông báo `PROJECT_MEMBER_REMOVED` dẫn về `/academics/contributions` |
+| **Thành viên chủ động rời nhóm** | `ProjectMember.status = LEFT` (Owner phải chuyển quyền trước) | Giống trên (tái sử dụng `finalizeMemberDepartureTx`) | Giống trên; thông báo `PROJECT_MEMBER_LEFT` cho Owner kèm số công việc cần phân công lại | Phân biệt rõ `LEFT` và `REMOVED` trong lịch sử thành viên (`GET /:id/members/history`) và Research Ledger |
+| **Owner hoặc Mentor kết thúc hướng dẫn** | `MentorRelationship.status = ENDED`, `MentorAccess.revokedAt` | Cả `projectMentorshipService.end()` và `mentorAccessService.revoke()` gọi chung `terminateMentorRelationshipTx`, phát `publishMemberRevoked` | Thu hồi `MentorResourceShare` & `PlanShare`, rút `MentorAgreement` `PROPOSED`, hủy `ReviewerAssignment` & `ReviewRequest` (`MENTOR_GUIDANCE`) đang chờ, cập nhật `Submission.status`/`Report.artifactStatus`, giải phóng `MentorCandidate` & `ScreeningRound.finalizerId` | Giữ nguyên `HumanReview` đã nộp, góp ý lịch sử, báo cáo tiến độ & snapshot, và các quyền phản biện độc lập khác; chặn cựu thành viên & cựu mentor làm independent peer reviewer (COI) |
+| **Tham gia lại / Hướng dẫn lại** | Lời mời mới + đồng ý tường minh | Không tự khôi phục `mentorshipProfileShared` hoặc quyền/chính sách cũ | Không tự giao lại công việc cũ; không cho phép đồng thời vừa là `ACTIVE` member vừa là `ACTIVE` mentor | Giữ nguyên các khoảng `ProjectMembershipPeriod` cũ, không nhân đôi đóng góp |

@@ -13,14 +13,42 @@ export const manuscriptsApi = {
   pdfImport: async (project: string, id: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptPdfImport }>(`${root(project)}/pdf-imports/${id}`)).data.data,
   pdfImportPreview: async (project: string, id: string) => (await api.get<Blob>(`${root(project)}/pdf-imports/${id}/pdf`, { responseType: "blob" })).data,
   acceptPdfImport: async (project: string, id: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project)}/pdf-imports/${id}/accept`, {})).data.data,
-  remote: async (project: string, id: string) => (await api.get<{ data: { repository: string; branch: string; head: string; baseline: Array<{ path: string; sha: string }>; revision: number } | null }>(root(project, id) + "/remote")).data.data,
+  remote: async (project: string, id: string) => (await api.get<{ data: { repository: string; branch: string; head: string; baseline: Array<{ path: string; sha: string }>; revision: number; isPrivate?: boolean | null; scopeConflict?: boolean } | null }>(root(project, id) + "/remote")).data.data,
   remoteHistory: async (project: string, id: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptRemoteHistoryEntry[] }>(root(project, id) + "/remote-history")).data.data,
-  bindRemote: async (project: string, id: string, input: { repository: string; branch: string; head: string; baseline: Array<{ path: string; sha: string }>; isPrivate?: boolean; expectedRevision: number; expectedVersion: number }) => (await api.put(root(project, id) + "/remote", input)).data.data,
+  fileWritingAttribution: async (project: string, id: string, fileId: string, sequence: number) => (await api.get<{ data: import("@trend/shared-types").ManuscriptWritingAttribution }>(
+    root(project, id) + `/files/${encodeURIComponent(fileId)}/writing-attribution`, { params: { sequence } },
+  )).data.data,
+  bindRemote: async (project: string, id: string, input: { repository: string; branch: string; head: string; baseline: Array<{ path: string; sha: string }>; isPrivate?: boolean; direction?: "LINK" | "PULL" | "PUSH"; expectedRevision: number; expectedVersion: number }) => (await api.put(root(project, id) + "/remote", input)).data.data,
+  unbindRemote: async (project: string, id: string, expectedRevision: number) => (await api.delete<{ data: { unlinked: boolean } }>(root(project, id) + "/remote", { data: { expectedRevision } })).data.data,
   createRepository: async (input: import("@trend/shared-types").CreateGithubRepoInput, userId?: string) => (await api.post<{ data: import("@trend/shared-types").CreatedGithubRepo }>("/integrations/github/create-repository", input, userId ? { expectedUserId: userId } : undefined)).data.data,
-  syncSource: async (project: string, id: string, bundle: { files: Array<{ path: string; content: string }> }, mainFile: string, expectedVersion: number, clientKey: string) => { const form = new FormData(); form.append("bundle", new Blob([JSON.stringify(bundle)], { type: "application/json" }), "source.json"); form.append("mainFile", mainFile); form.append("expectedVersion", String(expectedVersion)); form.append("clientKey", clientKey); return (await api.post<{ data: { version: number } }>(root(project, id) + "/sync-source", form)).data.data; },
+  syncSource: async (project: string, id: string, bundle: { files: Array<{ path: string; content: string }> }, mainFile: string, expectedVersion: number, clientKey: string, remote?: { head: string; revision: number }) => {
+    const form = new FormData();
+    form.append("bundle", new Blob([JSON.stringify(bundle)], { type: "application/json" }), "source.json");
+    form.append("mainFile", mainFile);
+    form.append("expectedVersion", String(expectedVersion));
+    form.append("clientKey", clientKey);
+    if (remote) {
+      form.append("remoteHead", remote.head);
+      form.append("bindingRevision", String(remote.revision));
+    }
+    return (await api.post<{ data: { version: number } }>(root(project, id) + "/sync-source", form)).data.data;
+  },
   compilerSettings: async (project: string, id: string, input: { engine: ManuscriptEngine; texLiveVersion: import("@trend/shared-types").ManuscriptTexLive; expectedRevision: number }) => (await api.patch<{ data: NonNullable<ManuscriptDetail["compilerSettings"]> }>(root(project, id) + "/compiler-settings", input)).data.data,
   sourceBundle: async (project: string, id: string, snapshot: string) => (await api.get<{ data: { files: Array<{ path: string; content: string }> } }>(`${root(project, id)}/snapshots/${snapshot}/source-bundle`)).data.data,
-  importBundle: async (project: string, bundle: { files: Array<{ path: string; content: string }> }, title: string, mainFile: string, clientKey: string) => { const form = new FormData(); form.append("bundle", new Blob([JSON.stringify(bundle)], { type: "application/json" }), "source.json"); form.append("title", title); form.append("mainFile", mainFile); form.append("clientKey", clientKey); return (await api.post<{ data: ManuscriptSummary & { ignoredFiles: string[] } }>(`${root(project)}/import-bundle`, form)).data.data; },
+  syncPreview: async (project: string, id: string) => (await api.get<{ data: { files: Array<{ path: string; content: string }>; sourceVersion: number; mainFile: string } }>(`${root(project, id)}/sync-preview`)).data.data,
+  importBundle: async (project: string, bundle: { files: Array<{ path: string; content: string }> }, title: string, mainFile: string, clientKey: string, github?: { repository: string; branch: string; head: string }) => {
+    const form = new FormData();
+    form.append("bundle", new Blob([JSON.stringify(bundle)], { type: "application/json" }), "source.json");
+    form.append("title", title);
+    form.append("mainFile", mainFile);
+    form.append("clientKey", clientKey);
+    if (github) {
+      form.append("repository", github.repository);
+      form.append("branch", github.branch);
+      form.append("head", github.head);
+    }
+    return (await api.post<{ data: ManuscriptSummary & { ignoredFiles: string[] } }>(`${root(project)}/import-bundle`, form)).data.data;
+  },
   suggestions: async (project: string, id: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptSuggestion[] }>(`${root(project, id)}/suggestions`)).data.data,
   suggest: async (project: string, id: string, input: import("@trend/shared-types").CreateManuscriptSuggestion) => (await api.post(`${root(project, id)}/suggestions`, input)).data.data,
   updateSuggestion: async (project: string, id: string, suggestion: string, expectedRevision: number, replacement: string): Promise<{ id: string; revision: number }> => (await api.patch(`${root(project, id)}/suggestions/${suggestion}`, { expectedRevision, replacement })).data.data,
@@ -44,10 +72,30 @@ export const manuscriptsApi = {
   create: async (project: string, input: CreateManuscript) => (await api.post<{ data: ManuscriptSummary }>(root(project), input)).data.data,
   detail: async (project: string, id: string) => (await api.get<{ data: ManuscriptDetail }>(root(project, id), { timeout: 20000 })).data.data,
   context: async (project: string, id: string) => (await api.get<{ data: ManuscriptContext }>(`${root(project, id)}/context`)).data.data,
-  insertCitation: async (project: string, id: string, paperId: string, requireIncluded = false) => (await api.post<{ data: { key: string } }>(`${root(project, id)}/citations`, { paperId, ...(requireIncluded ? { requireIncluded: true } : {}) })).data.data,
+  researchSources: async (project: string, id: string, params?: { q?: string; status?: "VERIFIED" | "ALL"; questionId?: string; theme?: string; page?: number; pageSize?: number }) =>
+    (await api.get<{ data: import("@trend/shared-types").ManuscriptResearchSourcesResponse }>(`${root(project, id)}/research-sources`, { params })).data.data,
+  adoptEvidence: async (project: string, id: string, input: { evidenceId: string; expectedVersion: number; fileId?: string; sequence?: number; citationKey?: string }) =>
+    (await api.post<{ data: { recorded: boolean; evidenceId: string; version: number } }>(`${root(project, id)}/research-sources/adopt`, input)).data.data,
+  insertCitation: async (
+    project: string,
+    id: string,
+    paperId: string,
+    options?: boolean | Omit<import("@trend/shared-types").InsertManuscriptCitationInput, "paperId">,
+  ) => {
+    const normalized: Omit<import("@trend/shared-types").InsertManuscriptCitationInput, "paperId"> =
+      typeof options === "boolean" ? { requireIncluded: options } : (options ?? {});
+    return (
+      await api.post<{ data: { key: string } }>(`${root(project, id)}/citations`, {
+        paperId,
+        ...(normalized.requireIncluded ? { requireIncluded: true } : {}),
+        ...(normalized.citationPurpose ? { citationPurpose: normalized.citationPurpose } : {}),
+        ...(normalized.exceptionReason ? { exceptionReason: normalized.exceptionReason } : {}),
+      })
+    ).data.data;
+  },
   snapshots: async (project: string, id: string) => (await api.get<{ data: ManuscriptSnapshot[] }>(`${root(project, id)}/snapshots`)).data.data,
   snapshot: async (project: string, id: string, input: CreateManuscriptSnapshot) => (await api.post<{ data: { id: string; sourceVersion: number } }>(`${root(project, id)}/snapshots`, input, { timeout: 30000 })).data.data,
-  viewSnapshot: async (project: string, id: string, snapshotId: string) => (await api.get<{ data: ManuscriptSnapshot }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}`)).data.data,
+  viewSnapshot: async (project: string, id: string, snapshotId: string, signal?: AbortSignal) => (await api.get<{ data: ManuscriptSnapshot }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}`, { signal, timeout: 20000 })).data.data,
   restore: async (project: string, id: string, snapshotId: string, title: string, clientKey: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project, id)}/snapshots/${snapshotId}/restore`, { title, clientKey })).data.data,
   attributionCheck: async (project: string, id: string, snapshotId: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-check`)).data.data,
   saveAttributionCheck: async (project: string, id: string, snapshotId: string, data: import("@trend/shared-types").SaveManuscriptAttributionInput) => (await api.post<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-check`, data)).data.data,

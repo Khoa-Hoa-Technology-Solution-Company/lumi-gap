@@ -549,18 +549,61 @@ export async function screeningCommand<T extends { clientKey: string }>(projectI
   }
   return result;
 }
-export async function revokeAdvancedScreeningAssignments(tx: WorkspaceDb, projectId: string, reviewerId: string, actorId: string) {
+export async function revokeAdvancedScreeningAssignments(tx: WorkspaceDb, projectId: string, reviewerId: string, actorId: string): Promise<number> {
+  const now = new Date();
   const unfinished = await tx.screeningAssignment.findMany({ where: { projectId, reviewerId, active: true, submittedAt: null } });
   for (const a of unfinished) {
     await tx.screeningAssignment.update({ where: { id: a.id }, data: { active: false } });
     await tx.screeningAudit.create({ data: { projectId, roundId: a.roundId, actorId, type: "ASSIGNMENT_REVOKED", details: { assignmentId: a.id, reviewerId } } });
   }
-  if (unfinished.length) {
+
+  // Clear departed user as active round finalizer and revoke pending adjudication invitations.
+  const finalizerRounds = await tx.screeningRound.findMany({
+    where: { projectId, active: true, finalizerId: reviewerId, status: { notIn: ["INCLUDED", "EXCLUDED", "BACKGROUND"] } },
+    select: { id: true },
+  });
+  if (finalizerRounds.length > 0) {
+    await tx.screeningRound.updateMany({
+      where: { id: { in: finalizerRounds.map(r => r.id) } },
+      data: { finalizerId: null },
+    });
+  }
+  await tx.screeningAdjudicationInvitation.updateMany({
+    where: { projectId, userId: reviewerId, status: { in: ["SENT", "ACCEPTED", "ASSIGNED"] } },
+    data: { status: "REVOKED", respondedAt: now },
+  });
+
+  // Prune departed user from ScreeningSettings adjudicator / coordinator config so future settings edits stay valid.
+  const settings = await tx.screeningSettings.findUnique({ where: { projectId } });
+  if (settings) {
+    const nextAuth = settings.authorizedAdjudicatorIds.filter(id => id !== reviewerId);
+    const nextCoord = settings.adjudicationCoordinatorIds.filter(id => id !== reviewerId);
+    const preferredChanged = settings.preferredAdjudicatorId === reviewerId;
+    if (
+      preferredChanged ||
+      nextAuth.length !== settings.authorizedAdjudicatorIds.length ||
+      nextCoord.length !== settings.adjudicationCoordinatorIds.length
+    ) {
+      await tx.screeningSettings.update({
+        where: { projectId },
+        data: {
+          ...(preferredChanged ? { preferredAdjudicatorId: null } : {}),
+          authorizedAdjudicatorIds: nextAuth,
+          adjudicationCoordinatorIds: nextCoord,
+        },
+      });
+    }
+  }
+
+  const affectedRoundIds = new Set([...unfinished.map(a => a.roundId), ...finalizerRounds.map(r => r.id)]);
+  if (affectedRoundIds.size > 0 || settings) {
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
     const context: WorkspaceContext = { tx, project, actorId, role: project.ownerId === actorId ? "OWNER" : "MEMBER" };
-    for (const roundId of new Set(unfinished.map(a => a.roundId))) {
+    for (const roundId of affectedRoundIds) {
       const round = await tx.screeningRound.findUniqueOrThrow({ where: { id: roundId } });
       if (round.active && !["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(round.status)) await recomputeScreening(context, round);
     }
+    await reconcileScreeningObligations(context);
   }
+  return unfinished.length + finalizerRounds.length;
 }

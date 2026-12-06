@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import { getNotificationDestination } from "./notification-destination";
+
+it("opens a direct assignment notification in the exact student task drawer", () => {
+  expect(getNotificationDestination({ type: "PROJECT_WORKSPACE_ASSIGNMENT", targetKind: "project", targetId: "project-id", workspaceTaskId: "task-id" }, false)).toBe("/projects/project-id?tab=tasks&task=task-id");
+});
+
+it("opens each recipient's existing view of the same mentor chat", () => {
+  const notice = { type: "MENTOR_CHAT_MESSAGE", targetKind: "project", targetId: "project-a", mentorAccessId: "access-a" } as const;
+  expect(getNotificationDestination({ ...notice, mentorChatRecipient: "mentor" }, false))
+    .toBe("/mentor-workspace?view=messages&projectId=project-a&mentorAccess=access-a");
+  expect(getNotificationDestination({ ...notice, mentorChatRecipient: "team" }, false))
+    .toBe("/projects/project-a?tab=chat&channel=mentors&mentorAccess=access-a&guidance=0&guidanceSection=messages");
+});
+
+it.each(["REVIEW_REQUESTED", "REVISION_RESUBMITTED"])("keeps the exact formal request for %s in both workspaces", type => {
+  const target = getNotificationDestination({ type, targetKind: "review_request", targetId: "request-id" }, false)!;
+  expect(target).toBe("/review-requests/request-id");
+  expect(mentorWorkspaceDestination(target)).toBe("/mentor-workspace?view=review-request&requestId=request-id");
+});
 
 it("opens private invitation messages at the exact request's conversation tab", () => {
   expect(getNotificationDestination({ type: "MENTORSHIP_INFO_REQUESTED", targetKind: "project", targetId: "project/one", mentorshipRequestId: "request/one" }, false)).toBe("/academic-support?view=incoming&invitationProjectId=project%2Fone&requestId=request%2Fone&invitationTab=conversation");
@@ -10,6 +29,11 @@ it("opens the exact guidance thread and mentor across both role interfaces", () 
   const url = new URL(href, "http://localhost");
   expect(url.pathname).toBe("/projects/project%2Fa");
   expect(Object.fromEntries(url.searchParams)).toEqual({ tab: "chat", channel: "mentors", guidance: "1", mentorAccess: "access/b", feedback: "feedback/c" });
+});
+
+it.each(["discussion", "progress", "proposals"] as const)("opens a %s update in its section", section => {
+  const href = getNotificationDestination({ type: "MENTOR_GUIDANCE_UPDATED", targetKind: "project", targetId: "project", mentorAccessId: "access", mentorFeedbackId: "thread", mentorGuidanceSection: section }, false)!;
+  expect(new URL(href, "http://localhost").searchParams.get("guidanceSection")).toBe(section);
 });
 
 it("opens mentor paper feedback beside the team's paper detail and retains mentor project context", () => {

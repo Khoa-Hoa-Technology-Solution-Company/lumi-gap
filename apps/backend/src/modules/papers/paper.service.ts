@@ -11,6 +11,7 @@ import { getAiActionCost } from "../credits/credit-policy.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { tokenService } from "../auth/token.service.js";
+import { resolveCanonicalAvatarMap } from "../academic-profiles/canonical-avatar.js";
 import type { CreatePaperInput } from "./dto/create-paper.schema.js";
 import type { SearchSortKey } from "./dto/paper-filters.schema.js";
 import type { PaperFilterInput } from "./paper-filter.match.js";
@@ -102,7 +103,8 @@ async function hydratePapers(rows: Array<NonNullable<Awaited<ReturnType<typeof r
   ]);
   const group = <T>(items: T[], key: (item: T) => string) => { const map = new Map<string, T[]>(); for (const item of items) { const k = key(item); const list = map.get(k) ?? []; list.push(item); map.set(k, list); } return map; };
   const authorMap = group(authors, (row) => row.paperId), keywordMap = group(keywords, (row) => row.paperId), topicMap = group(topics, (row) => row.paperId);
-  const journalMap = new Map(journals.map((row) => [row.id, row])); const userMap = new Map(users.map((row) => [row.id, row]));
+  const avatarById = workflow ? await resolveCanonicalAvatarMap(users, { authenticatedViewer: true, db: prisma }) : new Map<string, string | undefined>();
+  const journalMap = new Map(journals.map((row) => [row.id, row])); const userMap = new Map(users.map((row) => [row.id, { ...row, avatarUrl: avatarById.get(row.id) ?? null }]));
   return rows.map((row) => {
     const id = publicDatabaseId(row); const requestedBy = row.requestedById ? userMap.get(row.requestedById) : undefined; const uploadedBy = row.uploadedById ? userMap.get(row.uploadedById) : undefined;
     const raw = { ...row, _id: id, externalIds: { doi: row.doi ?? undefined, openalexId: row.openalexId ?? undefined, semanticScholarId: row.semanticScholarId ?? undefined, arxivId: row.arxivId ?? undefined, pubmedId: row.pubmedId ?? undefined },

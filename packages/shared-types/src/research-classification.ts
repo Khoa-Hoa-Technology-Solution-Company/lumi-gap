@@ -51,3 +51,5 @@ export interface ResearchTopicSuggestions {
   topicConfidence?: Record<string, number>;
 }
 export interface ResearchTopicSuggestionJob { jobId: string; status: "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED"; result?: ResearchTopicSuggestions }
+export const MENTOR_TOPIC_ABSTRACT_MIN = 20;
+export const MENTOR_TOPIC_TEXT_MAX = 2000;

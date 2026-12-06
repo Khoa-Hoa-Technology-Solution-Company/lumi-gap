@@ -12,6 +12,7 @@ import {
   Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 import { AcademicVerificationBadge } from "@/features/academic-profile/components/academic-verification-badge";
 import {
@@ -76,12 +77,12 @@ export function MentorCandidateCard({
   const isDemo = isDemoLecturer(mentor);
   const rec = mentor.recommendation;
   const availabilityState =
-    rec || mentor.acceptingMentorships !== undefined || mentor.capacityReached || mentor.mentorshipStatus || mentor.verifiedLecturer === false
+    rec || mentor.acceptingMentorships !== undefined || mentor.capacityReached || mentor.inCooldown || mentor.mentorshipStatus || mentor.verifiedLecturer === false
       ? comparisonAvailability(mentor)
       : "ACCEPTING";
   const isCapacityReached = availabilityState === "CAPACITY_REACHED";
   const mentorAcceptingInvite =
-    rec || mentor.acceptingMentorships !== undefined || mentor.capacityReached || mentor.mentorshipStatus || mentor.verifiedLecturer === false
+    rec || mentor.acceptingMentorships !== undefined || mentor.capacityReached || mentor.inCooldown || mentor.mentorshipStatus || mentor.verifiedLecturer === false
       ? comparisonCanInvite(mentor, true)
       : true;
   const canDirectlyInvite =
@@ -111,22 +112,45 @@ export function MentorCandidateCard({
   const maxCount = mentor.maxActiveProjects ?? rec?.eligibility.maxActiveProjects;
   const remainingSlots = rec?.eligibility.remainingSlots ?? mentor.remainingSlots;
 
+  const cooldownUntilLabel = (() => {
+    if (!mentor.cooldownUntil) return undefined;
+    const d = new Date(mentor.cooldownUntil);
+    if (Number.isNaN(d.getTime())) return undefined;
+    const now = new Date();
+    const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    return d.toLocaleString(isVi ? "vi-VN" : "en-US", sameDay
+      ? { hour: "2-digit", minute: "2-digit" }
+      : { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+  })();
+
   const availabilityText = isCapacityReached
     ? (maxCount !== null && maxCount !== undefined
         ? (isVi
             ? `Đã đủ chỉ tiêu (${activeCount ?? 0}/${maxCount})`
             : `Capacity reached (${activeCount ?? 0}/${maxCount})`)
         : comparisonAvailabilityLabel("CAPACITY_REACHED", isVi))
-    : availabilityState !== "ACCEPTING"
-      ? comparisonAvailabilityLabel(availabilityState, isVi)
-      : remainingSlots !== null && remainingSlots !== undefined
-        ? (isVi ? `Đang nhận nhóm · còn ${remainingSlots} suất` : `Accepting teams · ${remainingSlots} left`)
-        : t("supervisor.accepting");
+    : availabilityState === "COOLDOWN"
+      ? (cooldownUntilLabel
+          ? (isVi ? `Chờ mời lại sau ${cooldownUntilLabel}` : `Available after ${cooldownUntilLabel}`)
+          : comparisonAvailabilityLabel("COOLDOWN", isVi))
+      : availabilityState !== "ACCEPTING"
+        ? comparisonAvailabilityLabel(availabilityState, isVi)
+        : remainingSlots !== null && remainingSlots !== undefined
+          ? (isVi ? `Đang nhận nhóm · còn ${remainingSlots} suất` : `Accepting teams · ${remainingSlots} left`)
+          : t("supervisor.accepting");
 
   const disabledInviteReason = inviteDisabled
     ? isCapacityReached
       ? (isVi ? "Giảng viên hiện đã đủ chỉ tiêu nên chưa thể nhận lời mời mới." : "This lecturer has reached capacity and cannot accept new invitations right now.")
-      : availabilityState === "PENDING_REQUEST"
+      : availabilityState === "COOLDOWN"
+        ? (cooldownUntilLabel
+            ? (isVi
+                ? `Lời mời trước vừa bị từ chối hoặc thu hồi. Nhóm có thể gửi lại sau ${cooldownUntilLabel}.`
+                : `A recent invitation was declined or withdrawn. Your team can re-invite after ${cooldownUntilLabel}.`)
+            : (isVi
+                ? "Lời mời trước vừa bị từ chối hoặc thu hồi; cần chờ hết thời gian chờ trước khi gửi lại."
+                : "A recent invitation was declined or withdrawn; please wait until the cooldown ends."))
+        : availabilityState === "PENDING_REQUEST"
         ? (isVi ? "Đã có lời mời hoặc đề nghị hướng dẫn đang chờ phản hồi." : "An invitation or proposal is already awaiting a response.")
         : availabilityState === "ACTIVE_MENTOR"
           ? (isVi ? "Giảng viên hiện đang hướng dẫn nhóm nghiên cứu này." : "This lecturer is already mentoring this project.")
@@ -166,11 +190,7 @@ export function MentorCandidateCard({
       <div className="mentor-card-header">
         <div className="mentor-card-identity">
           <div className={`mentor-avatar ${avatarThemeClass}`} aria-hidden="true">
-            {mentor.avatarUrl ? (
-              <img src={mentor.avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
-            ) : (
-              initials
-            )}
+            <AvatarImage src={mentor.avatarUrl} fallback={initials} />
           </div>
 
           <div className="min-w-0 flex-1 space-y-0.5">

@@ -42,12 +42,22 @@ export const projectChatApi = {
     message: string,
     scope: ProjectChatScope = "private",
     clientKey?: string,
+    focus?: {
+      paperId?: string;
+      selectedPassage?: { quote: string; locator?: string; sourceScope?: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED" };
+    },
   ): Promise<SendProjectChatMessageResponse> {
     const res = await api.post<{
       success: boolean;
       data: SendProjectChatMessageResponse;
       meta: null;
-    }>(API_ROUTES.projects.chat.send(projectId), { message, scope, ...(clientKey ? { clientKey } : {}) });
+    }>(API_ROUTES.projects.chat.send(projectId), {
+      message,
+      scope,
+      ...(clientKey ? { clientKey } : {}),
+      ...(focus?.paperId ? { paperId: focus.paperId } : {}),
+      ...(focus?.selectedPassage ? { selectedPassage: focus.selectedPassage } : {}),
+    });
     return res.data.data;
   },
 

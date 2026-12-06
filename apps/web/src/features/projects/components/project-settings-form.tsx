@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { IProject, ResearchApproach, ResearchClassificationInput, UpdateProjectRequest } from "@trend/shared-types";
 import { normalizeResearchTerm } from "@trend/shared-types";
-import { ArrowUpRight, Globe, Lock } from "lucide-react";
+import { ArrowUpRight, FileText, Globe, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { authApi } from "@/features/auth/api/auth.api";
 import { ResearchClassificationFields } from "@/features/academic-profile/components/research-classification-fields";
@@ -151,7 +151,7 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
   return (
     <form
       onSubmit={save}
-      className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-5"
+      className="rounded-[10px] border border-border bg-[hsl(var(--content-bg))] p-5 sm:p-6 space-y-5"
       aria-labelledby="project-general-heading"
     >
       <div className="space-y-1">
@@ -224,7 +224,7 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
           </p>
         </div>
 
-        <details className="rounded-xl border border-border/80 bg-muted/20 px-4 py-3" open={classificationOpen} onToggle={event => setClassificationOpen(event.currentTarget.open)}>
+        <details className="rounded-lg border border-border bg-muted/20 px-4 py-3" open={classificationOpen} onToggle={event => setClassificationOpen(event.currentTarget.open)}>
           <summary className="cursor-pointer text-sm font-medium text-foreground">
             {t("Academic classification (optional)")}
           </summary>
@@ -284,10 +284,11 @@ export function ProjectGeneralSettings({ project }: { project: IProject }) {
   );
 }
 
-/** Mirrors the explicit public DTO: title, summary, areas, lifecycle status and record dates. */
+/** Mirrors the explicit public DTO: title, summary, README.md, areas, lifecycle status and record dates. */
 export function ProjectPublicPreview({ project, summary }: { project: IProject; summary: string }) {
   const { t, language } = useI18n();
   const status = { PLANNING: "Planning", ACTIVE: "Active", ON_HOLD: "On hold", COMPLETED: "Completed", ARCHIVED: "Archived" };
+  const hasReadme = Boolean(project.publicReadme?.trim());
   return (
     <section
       aria-label={t("Public preview")}
@@ -296,6 +297,13 @@ export function ProjectPublicPreview({ project, summary }: { project: IProject; 
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("Public preview")}</h4>
       <p className="font-semibold">{project.title}</p>
       <p className="whitespace-pre-wrap">{summary || t("No public description yet.")}</p>
+      {hasReadme ? (
+        <p className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 py-1 text-xs text-foreground">
+          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="font-mono font-medium">README.md</span>
+          <span className="text-muted-foreground">· {t("Included on the public project page.")}</span>
+        </p>
+      ) : null}
       <p className="text-muted-foreground">
         {(project.researchAreas ?? (project.researchField ? [project.researchField] : [])).map(area => t(area)).join(" · ") || t("No research areas selected")}
       </p>
@@ -318,6 +326,8 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
   const writable = project.accessRole === "OWNER" && project.status !== "ARCHIVED";
   const publicDraft = isPublic(draft.visibility);
   const publishing = publicDraft && !isPublic(baseline.visibility);
+  const generalDescription = researchContextText(project.description)?.trim() ?? "";
+  const usingGeneralDescription = Boolean(generalDescription) && draft.summary.trim() === generalDescription;
 
   async function save() {
     if (!writable || lock.current || !state.dirty) return;
@@ -345,7 +355,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
 
   return (
     <form
-      className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] p-5 sm:p-6 shadow-xs space-y-5"
+      className="rounded-[10px] border border-border bg-[hsl(var(--content-bg))] p-5 sm:p-6 space-y-5"
       aria-labelledby="project-privacy-heading"
       onSubmit={event => {
         event.preventDefault();
@@ -363,7 +373,7 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
           {t("Privacy")}
         </h3>
         <p className="text-sm text-muted-foreground">
-          {t("Public visitors can only see the project title, public description, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.")}
+          {t("Public visitors can only see the project title, public description, README.md, research areas, and status. Team chat, manuscripts, library, evidence matrix, screening, files, and private reviews always stay private.")}
         </p>
       </div>
 
@@ -384,7 +394,14 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
                   name="project-visibility"
                   className="mt-1 accent-primary shrink-0"
                   checked={publicDraft === value}
-                  onChange={() => setDraft({ ...draft, visibility: value ? "PUBLIC" : "PRIVATE" })}
+                  onChange={() => {
+                    setError("");
+                    setDraft(current => ({
+                      ...current,
+                      visibility: value ? "PUBLIC" : "PRIVATE",
+                      summary: value && !current.summary.trim() && generalDescription ? generalDescription : current.summary,
+                    }));
+                  }}
                 />
                 <span className="min-w-0 text-sm">
                   <strong className="flex items-center gap-1.5 font-medium text-foreground">
@@ -407,7 +424,25 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
         {publicDraft ? (
           <div className="space-y-4 pt-1">
             <div className="space-y-1.5">
-              <Label htmlFor="project-public-summary">{t("Public description")}</Label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="project-public-summary">{t("Public description")}</Label>
+                {generalDescription ? (
+                  usingGeneralDescription ? (
+                    <span className="text-xs text-muted-foreground">{t("Using short description")}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-primary hover:underline"
+                      onClick={() => {
+                        setError("");
+                        setDraft(current => ({ ...current, summary: generalDescription }));
+                      }}
+                    >
+                      {t("Use short description")}
+                    </button>
+                  )
+                ) : null}
+              </div>
               <textarea
                 id="project-public-summary"
                 className="project-form-textarea"
@@ -419,7 +454,11 @@ export function ProjectPrivacySettings({ project }: { project: IProject }) {
                 onChange={event => setDraft({ ...draft, summary: event.target.value })}
               />
               <p id="public-summary-help" className="text-xs text-muted-foreground">
-                {t("This text appears on the project introduction page.")}
+                {t(
+                  generalDescription
+                    ? "Auto-filled from General short description. Keep as-is or customize for public visitors."
+                    : "This text appears on the project introduction page.",
+                )}
               </p>
             </div>
             <ProjectPublicPreview project={project} summary={draft.summary} />

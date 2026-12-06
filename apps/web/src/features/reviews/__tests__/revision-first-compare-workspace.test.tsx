@@ -438,6 +438,10 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     await act(async () => acceptBtn.click());
     expect(mocks.verifyRevision).toHaveBeenCalledWith("req-1", "item-1", "ACCEPTED", "rev-4");
     expect(refetchMock).toHaveBeenCalledTimes(1);
+    const accepted = host.querySelector('[data-testid="prev-revision-item-item-1"]')!;
+    expect(accepted.getAttribute("data-status")).toBe("ACCEPTED");
+    expect(accepted.querySelector('button[aria-pressed]')).toBeNull();
+    expect(accepted.textContent).not.toContain("Cần sửa tiếp");
   });
 
   it("shows the persisted reopened decision and preserves unsaved rubric input after refresh", async () => {
@@ -465,10 +469,8 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     const item = host.querySelector('[data-testid="prev-revision-item-item-1"]')!;
     expect(item.getAttribute("data-status")).toBe("REOPENED");
     expect(item.querySelector('[role="status"]')?.textContent).toBe("reviewWorkspace.revisionFirst.saved.REOPENED");
-    const selected = item.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
-    expect(selected.disabled).toBe(true);
-    expect(selected.textContent).toContain("Cần sửa tiếp");
-    await act(async () => selected.click());
+    expect(item.querySelector('button[aria-pressed]')).toBeNull();
+    expect([...item.querySelectorAll("button")].map(button => button.textContent?.trim())).not.toContain("Đạt yêu cầu");
     expect(mocks.verifyRevision).toHaveBeenCalledTimes(1);
     await act(async () => rubricTab.click());
     if (!host.querySelector(".rw-matrix-score-btn")) {
@@ -481,10 +483,11 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
   it("explains an already saved reopened decision on initial load without sending a duplicate request", async () => {
     const workspace = makeRound2Workspace();
     workspace.previousRevisionItems[0]!.status = "REOPENED";
+    workspace.previousRevisionItems[0]!.responses[0]!.status = "REOPENED";
     await renderWorkspace(workspace);
     const item = host.querySelector('[data-testid="prev-revision-item-item-1"]')!;
     expect(item.querySelector('[role="status"]')?.textContent).toContain("saved.REOPENED");
-    expect(item.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.disabled).toBe(true);
+    expect([...item.querySelectorAll("button")].map(button => button.textContent?.trim())).not.toContain("Đạt yêu cầu");
     expect(mocks.verifyRevision).not.toHaveBeenCalled();
   });
 
@@ -522,6 +525,8 @@ describe("ReviewWorkspacePage — 3-PDF fix, Compare Mode, Revision-First & Stat
     await act(async () => reopen.click());
     expect(refetchMock).toHaveBeenCalledWith({ throwOnError: true });
     expect(host.querySelector('[data-testid="prev-revision-item-item-1"] [role="alert"]')?.textContent).toBe("reviewWorkspace.revisionFirst.refreshError");
+    expect(host.querySelector('[data-testid="prev-revision-item-item-1"]')?.getAttribute("data-status")).toBe("REOPENED");
+    expect(reopen.isConnected).toBe(false);
   });
 
   it("hides Compare UI cleanly on Round 1 when there is no previous revision (LAYOUT-08)", async () => {

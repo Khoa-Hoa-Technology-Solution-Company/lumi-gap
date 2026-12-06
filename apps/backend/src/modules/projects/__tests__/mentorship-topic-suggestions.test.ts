@@ -7,7 +7,7 @@ vi.mock("../../../infrastructure/cache.js", () => ({ cache: { get: mocks.get, se
 vi.mock("../../../infrastructure/redis.js", () => ({ redis: { set: mocks.gate } }));
 vi.mock("../../../infrastructure/queue.js", () => ({ aiJobsQueue: { add: mocks.add, getJob: mocks.job } }));
 vi.mock("../../api-sync/providers/openalex.client.js", () => ({ appendOpenAlexIdentity: vi.fn() }));
-const project = { title: "Research methods", mentorshipSummary: "Approved abstract for an interpretable research project.", status: "ACTIVE" };
+const project = { title: "Research methods", mentorshipSummary: "Approved abstract for an interpretable research project.", status: "ACTIVE", version: 8 };
 const result = { source: "OPENALEX" as const, generatedAt: new Date().toISOString(), classification: { nodeIds: [], keywordIds: [], skillIds: [], nodes: [], keywords: [], vocabularyVersion: "test" } };
 const payload = () => ({ ownerId: "owner", projectId: "project", title: project.title, abstract: project.mentorshipSummary, consentAt: new Date().toISOString(), inputHash: createHash("sha256").update(JSON.stringify([project.title, project.mentorshipSummary])).digest("hex") });
 beforeEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.stubGlobal("fetch", mocks.fetch); mocks.authorize.mockResolvedValue(project); mocks.get.mockResolvedValue(null); mocks.gate.mockResolvedValue("OK"); });
@@ -21,6 +21,11 @@ it("posts only the authorized approved text to the fixed provider endpoint and c
 it("makes no provider request when owner authorization was revoked or approved text changed", async () => {
   mocks.authorize.mockRejectedValueOnce(new Error("Access revoked")); await expect(service.process(payload())).rejects.toThrow("Access revoked"); expect(mocks.fetch).not.toHaveBeenCalled();
   await expect(service.process({ ...payload(), inputHash: "outdated" })).rejects.toThrow("Approved research brief changed"); expect(mocks.fetch).not.toHaveBeenCalled();
+});
+it("does not queue a newer project brief using consent for a previous version", async () => {
+  await expect(service.start("project", "owner", 7)).rejects.toMatchObject({ statusCode: 409 });
+  expect(mocks.add).not.toHaveBeenCalled();
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });
 it("uses local taxonomy on timeout, malformed response and provider failure without logging the body", async () => {
   const fallback = { ...result, source: "LOCAL" as const }; vi.spyOn(service, "localSuggestions").mockResolvedValue(fallback);

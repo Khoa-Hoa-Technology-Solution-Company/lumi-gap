@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   MENTOR_SUPPORT_AREAS,
+  STUDENT_RESEARCH_CHALLENGES,
   TECHNICAL_SKILLS,
   normalizeResearchTerm,
   researchContextText,
@@ -70,7 +71,6 @@ export interface RecommendationCandidateProfile {
   verifiedLecturer: boolean;
   profileVisible: boolean;
   acceptingNew: boolean;
-  allowCollaborationRequests: boolean;
   activeProjectCount: number;
   maxActiveProjects: number | null;
   completedMentorshipCount?: number;
@@ -218,7 +218,7 @@ export function evaluateLecturerEligibility(candidate: RecommendationCandidatePr
     currentAvailability = "COOLDOWN";
     canInvite = false;
     reasonCode = "COOLDOWN_ACTIVE";
-  } else if (!candidate.acceptingNew || !candidate.allowCollaborationRequests) {
+  } else if (!candidate.acceptingNew) {
     currentAvailability = "NOT_ACCEPTING";
     canInvite = false;
     reasonCode = "LECTURER_NOT_ACCEPTING";
@@ -272,8 +272,24 @@ export function evaluateCandidateRecommendation(
   const now = new Date().toISOString();
   const eligibility = evaluateLecturerEligibility(candidate);
 
-  const activeNeeds = project.needs.filter(n => n.status !== "DISMISSED");
-  const effectiveNeeds: ResearchSupportNeed[] = project.needs.length > 0
+  const declaredTypes = new Set(project.wantedSupportTypes);
+  const describedTypes = new Set(project.needs.filter(need => need.status === "CONFIRMED").map(need => need.supportType));
+  const declaredNeeds = [...declaredTypes].filter(type => !describedTypes.has(type)).map<ResearchSupportNeed>(type => {
+    const label = supportTypeLabel(type, isVi);
+    return {
+      id: `declared-${type.toLowerCase()}`, title: label, description: label,
+      supportType: type, category: STUDENT_RESEARCH_CHALLENGES.find(challenge => challenge.defaultSupportType === type)?.category ?? "OTHER",
+      priority: "IMPORTANT", taxonomyNodeIds: [], relatedTerms: [],
+      rationale: isVi ? "Nhóm đã chọn nhu cầu này." : "Your team selected this area.",
+      source: "GROUP_DECLARED", status: "CONFIRMED",
+    };
+  });
+  const activeNeeds = [
+    ...project.needs.filter(need => need.status !== "DISMISSED"
+      && !(need.status === "SUGGESTED" && need.supportType && declaredTypes.has(need.supportType) && need.id.startsWith("support-"))),
+    ...declaredNeeds,
+  ];
+  const effectiveNeeds: ResearchSupportNeed[] = activeNeeds.length > 0 || project.needs.length > 0
     ? activeNeeds
     : (project.wantedTerms.length > 0
         ? [{
@@ -553,10 +569,30 @@ export function evaluateCandidateRecommendation(
   }
 
   // --- Dimension Scores (0..1, anti-publication-count saturation, missing != zero competence) ---
-  const needDenominator = Math.max(1, effectiveNeeds.length);
+  // Each selected support area contributes at most one unit. Related details enrich its evidence.
+  const groupFor = (need: ResearchSupportNeed) => need.supportType && declaredTypes.has(need.supportType)
+    ? `support:${need.supportType}` : `need:${need.id}`;
+  const weightsByGroup = new Map<string, number>();
+  for (const need of effectiveNeeds) {
+    const group = groupFor(need);
+    const weight = need.status === "SUGGESTED" ? 0.25 : 1;
+    weightsByGroup.set(group, Math.max(weightsByGroup.get(group) ?? 0, weight));
+  }
+  const coverageFor = (needs: ResearchSupportNeed[], hits: Set<string>) => {
+    const weights = new Map<string, number>();
+    const matched = new Map<string, number>();
+    for (const need of needs) {
+      const group = groupFor(need);
+      const weight = weightsByGroup.get(group) ?? 1;
+      weights.set(group, weight);
+      if (hits.has(need.id)) matched.set(group, Math.max(matched.get(group) ?? 0, need.status === "SUGGESTED" ? 0.25 : weight));
+    }
+    const sum = (values: Iterable<number>) => [...values].reduce((total, value) => total + value, 0);
+    return sum(matched.values()) / Math.max(1, sum(weights.values()));
+  };
 
   // 1) Topic & Taxonomy relevance
-  const profileTopicCoverage = needDeclaredProfileHit.size / needDenominator;
+  const profileTopicCoverage = coverageFor(effectiveNeeds, needDeclaredProfileHit);
   const generalWantedOverlap = project.wantedTerms.length
     ? project.wantedTerms.filter(t => allProfileTopicTerms.some(p => normalizeResearchTerm(p) === normalizeResearchTerm(t) || containsEvidenceTerm(p, t))).length / Math.min(4, project.wantedTerms.length)
     : 0;
@@ -572,18 +608,21 @@ export function evaluateCandidateRecommendation(
 
   // 2) Publication evidence relevance — CAPPED at maxEffectiveRelevantPapers so volume never dominates!
   const topPubScores = relevantPubScores.sort((a, b) => b - a).slice(0, config.maxEffectiveRelevantPapers);
-  const pubNeedCoverage = needPublicationHit.size / needDenominator;
+  const pubNeedCoverage = coverageFor(effectiveNeeds, needPublicationHit);
   const pubQualityAvg = topPubScores.length ? topPubScores.reduce((s, v) => s + v, 0) / config.maxEffectiveRelevantPapers : 0;
   const publicationEvidenceScore = Math.min(1, pubQualityAvg * 0.65 + pubNeedCoverage * 0.35);
 
   // 3) Declared mentoring support relevance
-  const wantedSupportSet = new Set([
-    ...project.wantedSupportTypes,
-    ...effectiveNeeds.map(n => n.supportType).filter((s): s is ResearchSupportType => Boolean(s)),
-  ]);
-  const matchedSupportTypes = candidate.supportTypes.filter(s => wantedSupportSet.has(s));
-  const declaredSupportScore = wantedSupportSet.size > 0
-    ? Math.min(1, matchedSupportTypes.length / Math.min(3, wantedSupportSet.size))
+  const wantedSupportWeights = new Map<ResearchSupportType, number>();
+  for (const need of effectiveNeeds) {
+    if (!need.supportType) continue;
+    const weight = need.status === "SUGGESTED" ? 0.25 : 1;
+    wantedSupportWeights.set(need.supportType, Math.max(wantedSupportWeights.get(need.supportType) ?? 0, weight));
+  }
+  const matchedSupportTypes = candidate.supportTypes.filter(type => wantedSupportWeights.has(type));
+  const declaredSupportScore = wantedSupportWeights.size > 0
+    ? Math.min(1, matchedSupportTypes.reduce((total, type) => total + (wantedSupportWeights.get(type) ?? 0), 0)
+      / Math.max(1, Math.min(3, [...wantedSupportWeights.values()].reduce((total, value) => total + value, 0))))
     : (candidate.supportTypes.length > 0 ? 0.35 : 0);
 
   // 4) Research methodology relevance
@@ -592,7 +631,7 @@ export function evaluateCandidateRecommendation(
     candidate.researchMethods.some(cm => normalizeResearchTerm(cm) === normalizeResearchTerm(m) || containsEvidenceTerm(cm, m)),
   ).length;
   const methodologyScore = methodNeeds.length > 0
-    ? Math.min(1, (needMethodHit.size / methodNeeds.length) * 0.8 + (directMethodOverlap > 0 ? 0.2 : 0))
+    ? Math.min(1, coverageFor(methodNeeds, needMethodHit) * 0.8 + (directMethodOverlap > 0 ? 0.2 : 0))
     : (project.wantedMethods.length > 0 ? Math.min(1, directMethodOverlap / project.wantedMethods.length) : 0);
 
   // 5) Research stage relevance
@@ -1376,7 +1415,7 @@ const aiPreparationV2ResponseSchema = z.object({
   proposedSupportRequests: z.array(z.object({
     needId: z.string().trim().min(1).max(80),
     requestedSupport: z.string().trim().min(10).max(320),
-    evidenceIds: z.array(z.string().trim().min(1).max(120)).max(8),
+    evidenceIds: z.array(z.string().trim().min(1).max(120)).max(24),
     requiresConfirmation: z.literal(true).default(true),
   })).min(1).max(6),
   preparationItems: z.array(z.object({
@@ -1401,7 +1440,7 @@ const legacyAiExplanationResponseSchema = z.object({
   needNotes: z.array(z.object({
     needId: z.string().trim().min(1).max(80),
     note: z.string().trim().min(8).max(400),
-    evidenceIds: z.array(z.string().trim().min(1).max(120)).max(8),
+    evidenceIds: z.array(z.string().trim().min(1).max(120)).max(24),
   })).max(12),
   discussionQuestions: z.array(z.string().trim().min(8).max(300)).min(1).max(5),
   uncertainties: z.array(z.string().trim().min(8).max(300)).max(5),
@@ -1412,7 +1451,7 @@ const inlineAssessmentResponseSchema = z.object({
   needNotes: z.array(z.object({
     needId: z.string().trim().min(1).max(80),
     note: z.string().trim().min(12).max(500),
-    evidenceIds: z.array(z.string().trim().min(1).max(120)).max(8),
+    evidenceIds: z.array(z.string().trim().min(1).max(120)).max(24),
     uncertainty: z.string().trim().min(8).max(260),
     supportRequest: z.string().trim().min(12).max(360).optional(),
   }).strict()).min(1).max(16),
@@ -1424,7 +1463,7 @@ const inlineAssessmentResponseSchema = z.object({
   summary: z.string().trim().min(12).max(500).optional(),
   discussionQuestions: z.array(z.string().trim().min(12).max(300)).min(2).max(4).optional(),
   provisionalScope: z.string().trim().min(12).max(400).optional(),
-  researchProfile: z.array(z.object({ text: z.string().trim().min(12).max(500), evidenceIds: z.array(z.string().min(1).max(120)).max(8), uncertainty: z.string().max(260).optional() }).strict()).max(6).optional(),
+  researchProfile: z.array(z.object({ text: z.string().trim().min(12).max(500), evidenceIds: z.array(z.string().min(1).max(120)).max(24), uncertainty: z.string().max(260).optional() }).strict()).max(6).optional(),
   invitationDraft: z.object({ text: z.string().trim().min(100).max(1000), requiresUserReview: z.literal(true) }).strict().optional(),
 }).strict();
 
@@ -1847,8 +1886,17 @@ function invalidInlineInterpretation(text: string, scored: ScoredCandidateResult
   const declarationText = text.replace(/chuyên môn (?:tự khai|khai báo) là (?:thông tin )?tự (?:khai|xác nhận)(?=\s*(?:[,.;]|$))/gi, "");
   const declarationClaims = declarationText.matchAll(/(?:declared expertise in|declares? expertise in|lists? expertise in|chuyên môn (?:tự khai|khai báo) (?:về|là))\s+[“"']?([^.!?;\n”"']+)/gi);
   for (const claim of declarationClaims) {
-    const value = normalizeResearchTerm(claim[1]!.replace(/\s+(?:and|but|which|that)\s+.*$/i, ""));
-    if (!originalValues.some(original => normalizeResearchTerm(original) === value)) return true;
+    const value = normalizeResearchTerm(
+      claim[1]!
+        .replace(/,.*$/i, "")
+        .replace(/\s+(?:and|but|which|that|nhưng|tuy nhiên|để|nên|nhằm|cũng|chưa|không|có thể)\s+.*$/i, ""),
+    );
+    const normalizedOriginals = originalValues.map(o => normalizeResearchTerm(o)).filter(Boolean);
+    const segments = value.split(/\s+(?:và|hoặc|&)\s+/).map(s => s.trim()).filter(Boolean);
+    const matched =
+      normalizedOriginals.some(o => o === value) ||
+      (segments.length > 0 && segments.every(seg => normalizedOriginals.some(o => o === seg)));
+    if (!matched) return true;
   }
   if (declarations.length && declarations.every(ev => ev.matches?.length && ev.matches.every(match => match.specificity === "BROAD_DOMAIN"))
     && /(?:lecturer (?:has|possesses) (?:expertise|experience) (?:in|with)|giảng viên (?:có|sở hữu) (?:chuyên môn|kinh nghiệm) (?:về|trong))/i.test(text)) return true;
@@ -1924,7 +1972,19 @@ export function validateMentorAiExplanation(
       const invitation = normalizeResearchTerm(parsed.invitationDraft.text);
       const context = options.projectContext;
       if (context) {
-        if (!context.mentor?.name || !invitation.includes(normalizeResearchTerm(context.mentor.name)) || !invitation.includes(normalizeResearchTerm(context.title))) return invalid("invitation-identity");
+        const coreMentorName = normalizeResearchTerm(
+          (context.mentor?.name ?? "")
+            .replace(/\([^)]*\)/g, " ")
+            .replace(/^(?:pgs\.?\s*ts\.?|gs\.?\s*ts\.?|ts\.?|ths\.?|gs\.?|pgs\.?|dr\.?|prof\.?)\s+/i, "")
+            .trim(),
+        );
+        const fullMentorName = normalizeResearchTerm(context.mentor?.name ?? "");
+        const hasMentorName = Boolean(
+          (fullMentorName && invitation.includes(fullMentorName)) ||
+          (coreMentorName && invitation.includes(coreMentorName)),
+        );
+        const coreTitle = normalizeResearchTerm(context.title);
+        if (!context.mentor?.name || !hasMentorName || (coreTitle && !invitation.includes(coreTitle))) return invalid("invitation-identity");
         // Internal research-plan prose is for assessment only, never a shared invitation.
         const allowed = normalizeResearchTerm([context.title, context.stage, context.mentor.name, ...scored.recommendation.needs.map(need => need.needTitle), ...scored.evidenceItems.map(item => item.label)].join(" "));
         const privateText = [context.researchContext, context.problem, context.scope, context.methodology, ...(context.objectives ?? []), ...(context.researchQuestions ?? [])].filter(Boolean).join(" ");
@@ -1935,11 +1995,19 @@ export function validateMentorAiExplanation(
         }
       }
       const words = parsed.invitationDraft.text.split(/\s+/).filter(Boolean).length;
-      if (words < 120 || words > 220 || invalidInlineInterpretation(parsed.invitationDraft.text, scored)
+      if (words < 45 || words > 360 || invalidInlineInterpretation(parsed.invitationDraft.text, scored)
         || /(?:https?:\/\/|@[a-z0-9]|matching score|internal note|ghi chú nội bộ|điểm phù hợp)/i.test(parsed.invitationDraft.text)) return invalid("invitation-length-or-claims");
     }
     if (scored.publicationEvidence.some(pub => validEvidenceIds.has(pub.id) && !explainedIds.has(pub.id))) return invalid("omitted-publication");
-    if (invalidInlineInterpretation([parsed.summary, parsed.provisionalScope, ...parsed.discussionQuestions ?? []].filter(Boolean).join("\n"), scored)) return invalid("unsupported-summary-or-questions");
+    if (invalidInlineInterpretation([parsed.summary, parsed.provisionalScope].filter(Boolean).join("\n"), scored)) return invalid("unsupported-summary-or-questions");
+    const questionsText = (parsed.discussionQuestions ?? []).join("\n");
+    if (
+      questionsText &&
+      (hasUnsupportedEscalation(questionsText, scored) ||
+        /(?:\b\d+(?:[.,]\d+)?\s*%|\b(?:choose|select|prefer|prioriti[sz]e|recommend)\s+(?:this|the)\s+(?:lecturer|mentor|candidate)|\b(?:best|better|ideal|perfect|unsuitable)\s+(?:lecturer|mentor|candidate)|nên (?:chọn|ưu tiên)|khuyên (?:chọn|mời)|phù hợp (?:nhất|hơn)|thiếu năng lực|không đủ năng lực)/i.test(questionsText))
+    ) {
+      return invalid("unsupported-summary-or-questions");
+    }
     return {
       ...parsed, summary: parsed.summary ?? "", discussionQuestions: parsed.discussionQuestions ?? [], uncertainties: [],
       ...(options.contextHash ? { contextHash: options.contextHash } : {}),
@@ -2192,17 +2260,50 @@ Provide exactly one needNote for every supplied need. Cite at least one linked s
 ${JSON.stringify(payload)}
 </UNTRUSTED_STRUCTURED_EVIDENCE>`;
   try {
-    const raw = await cachedGenerateJSON({
-      task: "summary", promptVersion: MENTOR_AI_EXPLANATION_PROMPT_VERSION,
-      keyParts: { projectId: scored.recommendation.projectId, lecturerId: scored.recommendation.lecturerId, actorId: options.actorId, locale, contextHash, generationKey: options.generationKey },
-      prompt, options: { system, temperature: 0.2, maxOutputTokens: 7000 },
-      validate: (output: unknown) => {
-        const checked = validateMentorAiExplanation(output, bounded, { contextHash, projectContext: options.projectContext, onInvalid: reason => logger.warn({ reason, projectId: scored.recommendation.projectId, mentorId: scored.recommendation.lecturerId }, "mentor assessment output rejected") });
-        if (checked?.kind !== "NEED_EVIDENCE_ASSESSMENT") throw new AppError(503, "MENTOR_ASSESSMENT_INVALID", "Invalid inline evidence interpretation");
-        if (options.generationKey && (!checked.invitationDraft || !checked.researchProfile || !checked.summary.trim() || !checked.provisionalScope || checked.discussionQuestions.length < 2 || checked.needNotes.some(note => !note.supportRequest))) throw new AppError(503, "MENTOR_ASSESSMENT_INVALID", "Incomplete paid assessment");
-        return output;
-      },
-    });
+    let lastRejectionReason = "";
+    const runAttempt = async (attempt: number, correctiveHint?: string) => {
+      const attemptPrompt = correctiveHint
+        ? `${prompt}\n\n<VALIDATION_FIX_REQUIRED>\nYour previous draft was rejected for: ${correctiveHint}. Regenerate strict valid JSON obeying all evidence-grounding rules: never claim "giảng viên có kinh nghiệm/chuyên môn" without "tự khai", never promise "sẽ hướng dẫn/hỗ trợ" or "sẵn sàng nhận nhóm", never invent evidenceIds or unverified paper claims.\n</VALIDATION_FIX_REQUIRED>`
+        : prompt;
+      return cachedGenerateJSON({
+        task: "summary",
+        promptVersion: MENTOR_AI_EXPLANATION_PROMPT_VERSION,
+        keyParts: {
+          projectId: scored.recommendation.projectId,
+          lecturerId: scored.recommendation.lecturerId,
+          actorId: options.actorId,
+          locale,
+          contextHash,
+          generationKey: attempt === 1 ? options.generationKey : options.generationKey ? `${options.generationKey}:retry` : "retry",
+        },
+        prompt: attemptPrompt,
+        options: { system, temperature: attempt === 1 ? 0.2 : 0.1, maxOutputTokens: 7000 },
+        validate: (output: unknown) => {
+          const checked = validateMentorAiExplanation(output, bounded, {
+            contextHash,
+            projectContext: options.projectContext,
+            onInvalid: reason => {
+              lastRejectionReason = reason;
+              logger.warn({ reason, attempt, projectId: scored.recommendation.projectId, mentorId: scored.recommendation.lecturerId }, "mentor assessment output rejected");
+            },
+          });
+          if (checked?.kind !== "NEED_EVIDENCE_ASSESSMENT") throw new AppError(503, "MENTOR_ASSESSMENT_INVALID", "Invalid inline evidence interpretation");
+          if (options.generationKey && (!checked.invitationDraft || !checked.researchProfile || !checked.summary.trim() || !checked.provisionalScope || checked.discussionQuestions.length < 2 || checked.needNotes.some(note => !note.supportRequest))) throw new AppError(503, "MENTOR_ASSESSMENT_INVALID", "Incomplete paid assessment");
+          return output;
+        },
+      });
+    };
+
+    let raw: unknown;
+    try {
+      raw = await runAttempt(1);
+    } catch (firstErr) {
+      if (firstErr instanceof AppError && firstErr.code === "MENTOR_ASSESSMENT_INVALID" && lastRejectionReason) {
+        raw = await runAttempt(2, lastRejectionReason);
+      } else {
+        throw firstErr;
+      }
+    }
     const validated = validateMentorAiExplanation(raw, bounded, { contextHash, projectContext: options.projectContext });
     if (!validated || validated.kind !== "NEED_EVIDENCE_ASSESSMENT" || (options.generationKey && (!validated.invitationDraft || !validated.researchProfile || !validated.summary.trim() || !validated.provisionalScope || validated.discussionQuestions.length < 2 || validated.needNotes.some(note => !note.supportRequest)))) return unavailable(isVi ? "Diễn giải AI chưa vượt qua kiểm định căn cứ. Bạn vẫn có thể xem minh chứng gốc." : "AI interpretation did not pass evidence checks. Original evidence remains available.");
     return validated;

@@ -29,6 +29,7 @@ import { isValidOrcid } from "../academic-profiles/dto/academic-profile.schema.j
 import { contributionEvidenceChanged } from "../projects/contribution-evidence.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
+import { reconcileManuscriptSnapshotAuthors } from "./manuscript-author-reconciliation.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -38,7 +39,7 @@ const EXTERNAL_SUBMISSION_NOTICE =
 export const saveManuscriptAttributionSchema = z
   .object({
     expectedVersion: z.number().int().min(0).optional(),
-    publicationPolicy: z.object({ name: z.string().trim().min(3).max(200), version: z.string().trim().min(1).max(80), guidanceUrl: z.string().url().max(1000).refine(value => value.startsWith("https://"), "Use an HTTPS policy link").optional(), requireAcknowledgementPermission: z.boolean() }).strict().optional(),
+    publicationPolicy: z.object({ name: z.string().trim().min(3).max(200), version: z.string().trim().min(1).max(80), guidanceUrl: z.string().url().max(1000).refine(value => value.startsWith("https://"), "Use an HTTPS policy link").optional(), requireAcknowledgementPermission: z.boolean(), doubleBlind: z.boolean().optional() }).strict().optional(),
     proposedAuthors: z
       .array(
         z
@@ -231,7 +232,6 @@ async function gatherScopeState(
     ? await tx.mentorFeedback.findMany({
           where: {
             accessId: { in: accessIds },
-            status: { in: ["ACCEPTED", "RESOLVED"] },
           },
         })
     : [];
@@ -360,7 +360,13 @@ async function gatherScopeState(
   for (const fb of mentorFeedbacks) {
     const mentorId = accessMentorMap.get(fb.accessId);
     if (mentorId && fb.authorId === mentorId && fb.shareId && scopedFeedbackShares.has(fb.shareId) && fb.body.trim().length >= 20 && (fb.creditRoles.length > 0 || ["SUGGESTION", "REVIEW"].includes(fb.kind))) {
-      addSource(mentorId, `Accepted advisor ${fb.kind.toLowerCase()}`);
+      const isConfirmed = fb.status === "ACCEPTED" || fb.status === "RESOLVED";
+      addSource(
+        mentorId,
+        isConfirmed
+          ? `Accepted advisor ${fb.kind.toLowerCase()}`
+          : `Unconfirmed advisor ${fb.kind.toLowerCase()} (requires attribution review)`,
+      );
       addRoles(mentorId, fb.creditRoles);
     }
   }
@@ -583,6 +589,17 @@ async function gatherScopeState(
     );
   }
 
+  const authorReconciliation = reconcileManuscriptSnapshotAuthors({
+    manifest: snapshot.manifest,
+    proposedAuthors,
+    doubleBlindPolicy: Boolean(publicationPolicy?.doubleBlind),
+  });
+  if (latestCheck && proposedAuthors.length > 0 && authorReconciliation.status === "MISMATCH") {
+    blockingReasons.push(
+      `Manuscript LaTeX author list does not match declared attribution: ${authorReconciliation.summary}`,
+    );
+  }
+
   const readyForInternalSubmission = Boolean(latestCheck) && blockingReasons.length === 0;
   const computedStatus: ManuscriptAttributionStatus = !latestCheck
     ? "UNINITIALIZED"
@@ -616,6 +633,7 @@ async function gatherScopeState(
     readyForInternalSubmission,
     computedStatus,
     hasSucceededCompilation: successfulCompilations > 0,
+    authorReconciliation,
   };
 }
 
@@ -676,6 +694,7 @@ function buildView(
     publicationPolicy: state.publicationPolicy,
     pendingAcknowledgementIds: state.pendingAcknowledgementIds,
     sealed: state.sealed,
+    authorReconciliation: state.authorReconciliation,
     externalSubmissionNotice: EXTERNAL_SUBMISSION_NOTICE,
   };
 }
@@ -723,7 +742,9 @@ export const manuscriptAttributionService = {
       await lockProjectAccounts(tx, [actorId], projectId); await assertActiveProjectAccount(tx, actorId);
       const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId);
       const member = state.project.ownerId === actorId || state.memberMap.get(actorId)?.status === "ACTIVE";
-      if (!member && !state.proposedAuthors.some(author => author.userId === actorId)) throw AppError.notFound("Attribution review PDF not found");
+      const isProposedAuthor = state.proposedAuthors.some(author => author.userId === actorId);
+      const isAcknowledged = state.acknowledgements.some(entry => entry.userId === actorId);
+      if (!member && !isProposedAuthor && !isAcknowledged) throw AppError.notFound("Attribution review PDF not found");
       const compiled = await tx.manuscriptCompilation.findFirst({ where: { snapshotId, status: "SUCCESS" }, orderBy: { completedAt: "desc" }, select: { id: true, pdfData: true } });
       if (!compiled?.pdfData) throw AppError.notFound("Ask the team to compile this exact snapshot before opening its review PDF.");
       await researchLedgerService.record({ tx, projectId, actorId, eventType: "ATTRIBUTION_REVIEW_PDF_READ", resourceKind: "MANUSCRIPT_COMPILATION", resourceId: compiled.id, checksumSha256: state.snapshot.checksum, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId, snapshotId } });
@@ -1119,7 +1140,12 @@ export const manuscriptAttributionService = {
           verifiedAt: refreshed.computedStatus === "VERIFIED" ? new Date() : null,
         },
       });
-      if (check.createdById !== actorId) await notificationService.create({ userId: check.createdById, type: "MANUSCRIPT_ATTRIBUTION_RESPONSE", ...notificationText("manuscript.attribution_response"), targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_RESPONSE:${check.id}:${state.decisionViews.length + 1}:${actorId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId: check.snapshotId } }, tx);
+      const notifyTargets = new Set<string>();
+      if (check.createdById !== actorId) notifyTargets.add(check.createdById);
+      if (state.project.ownerId !== actorId) notifyTargets.add(state.project.ownerId);
+      for (const recipientId of notifyTargets) {
+        await notificationService.create({ userId: recipientId, type: "MANUSCRIPT_ATTRIBUTION_RESPONSE", ...notificationText("manuscript.attribution_response"), targetKind: "project", targetId: projectId, eventKey: `ATTRIBUTION_RESPONSE:${check.id}:${state.decisionViews.length + 1}:${actorId}:${recipientId}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId, snapshotId: check.snapshotId } }, tx);
+      }
 
       refreshed.latestCheck = await tx.manuscriptAttributionCheck.findUnique({ where: { id: check.id } });
       return buildView(refreshed, actorId);

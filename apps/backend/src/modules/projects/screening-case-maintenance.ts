@@ -23,7 +23,7 @@ export async function maintainScreeningCases(caseId?: string) {
       select: { id: true, ownerId: true }, orderBy: { id: "asc" }, take: 50, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) });
     if (!rows.length) break;
     for (const row of rows) {
-      try { await withWorkspace(row.id, row.ownerId, {}, async c => {
+      try { await withWorkspace(row.id, row.ownerId, { write: true }, async c => {
         await maintainProjectConsensus(c);
         await reconcileScreeningObligations(c);
       }); } catch (error) { logger.warn({ err: error, projectId: row.id }, "Consensus deadline maintenance will retry"); }
@@ -35,7 +35,7 @@ export async function maintainScreeningCases(caseId?: string) {
     for (const row of projects) {
       try {
         const project = await db.project.findUnique({ where: { id: row.projectId }, select: { ownerId: true } });
-        if (project) await withWorkspace(row.projectId, project.ownerId, {}, reconcileScreeningObligations);
+        if (project) await withWorkspace(row.projectId, project.ownerId, { write: true }, reconcileScreeningObligations);
       } catch (error) { logger.warn({ err: error, projectId: row.projectId }, "Screening obligation reconciliation will retry"); }
     }
   }

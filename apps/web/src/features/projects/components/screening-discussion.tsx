@@ -1,14 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { useLatest } from "@/hooks/use-latest";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, MessageSquare } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import type { ScreeningRoundView, WorkspacePerson } from "@trend/shared-types";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { screeningApi } from "../api/screening.api";
 import { useChatScroll } from "../hooks/use-chat-scroll";
-import { ProjectChatComposer, ProjectChatMessage } from "./project-chat-primitives";
+import { ChatScrollToBottomButton, isWithinChatGroup, ProjectChatComposer, ProjectChatDateDivider, ProjectChatMessage } from "./project-chat-primitives";
 import "../project-chat.css";
 import { screeningActorId, ScreeningError, useScreeningCommand } from "./screening-common";
 import { useUnsavedWorkspace } from "./workspace-common";
@@ -119,41 +119,55 @@ export function ScreeningDiscussion({ projectId, round, people, readOnly, query,
     <div className="project-chat-body">
       <div className="project-chat-feed-region">
         <div className="project-chat-feed" ref={containerRef} onScroll={onScroll} role="log" aria-label="Trao đổi về bài báo" aria-live="polite" aria-relevant="additions" aria-busy={query.isLoading} tabIndex={0}>
-          {query.hasNextPage && <Button type="button" size="sm" variant="ghost" disabled={query.isFetching} onClick={() => {
-            const feed = containerRef.current;
-            if (feed) olderAnchor.current = { height: feed.scrollHeight, top: feed.scrollTop };
-            void query.fetchNextPage();
-          }}>{query.isFetchingNextPage ? "Đang tải..." : "Xem tin nhắn trước"}</Button>}
-          {query.isLoading ? <div className="space-y-4 py-5" role="status" aria-label="Đang tải trao đổi"><Skeleton className="h-12 w-3/4" /><Skeleton className="ml-auto h-12 w-2/3" /></div> :
-            query.isError && !query.data ? <ScreeningError error={query.error} retry={() => void query.refetch()} /> : messages.length === 0 ?
-              <div className="project-chat-empty">
-                <span className="screening-chat-empty-badge" aria-hidden="true"><MessageSquare size={18} /></span>
-                <h4>Chưa có trao đổi</h4>
-                <p>Đối chiếu tiêu chí hoặc chia sẻ đoạn nguồn giúp làm rõ đánh giá của bạn.</p>
-                {canCompose && (
-                  <div className="screening-chat-starters" role="group" aria-label="Gợi ý mở đầu trao đổi">
-                    {starterPrompts.map(prompt => (
-                      <button key={prompt} type="button" onClick={() => applyStarter(prompt)}>
-                        <span>{prompt}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div> :
-              messages.map((item, index) => {
-                const own = item.actorId === actorId;
-                const name = item.actorName ?? people.find(p => p.id === item.actorId)?.name ?? round.assignments.find(a => a.reviewerId === item.actorId)?.name ?? "Thành viên";
-                const date = new Date(item.createdAt);
-                const previous = messages[index - 1];
-                const newDay = !previous || date.toDateString() !== new Date(previous.createdAt).toDateString();
-                const grouped = Boolean(!newDay && previous && previous.actorId === item.actorId && date.getTime() - new Date(previous.createdAt).getTime() < 5 * 60_000);
-                return <div key={item.id} data-message-id={item.id}>
-                  {newDay && <div className="project-chat-date"><time dateTime={item.createdAt}>{date.toLocaleDateString("vi-VN", { day: "numeric", month: "short", year: "numeric" })}</time></div>}
-                  <ProjectChatMessage showOwnAvatar={false} grouped={grouped} own={own} author={`${name}${own ? " (Bạn)" : ""}`} createdAt={item.createdAt} locale="vi-VN" content={typeof item.details?.comment === "string" ? item.details.comment : "Nội dung đang được ẩn theo quy tắc đánh giá độc lập."} />
-                </div>;
-              })}
+          <div className="project-chat-stream">
+            {query.hasNextPage && <Button type="button" size="sm" variant="ghost" disabled={query.isFetching} onClick={() => {
+              const feed = containerRef.current;
+              if (feed) olderAnchor.current = { height: feed.scrollHeight, top: feed.scrollTop };
+              void query.fetchNextPage();
+            }}>{query.isFetchingNextPage ? "Đang tải..." : "Xem tin nhắn trước"}</Button>}
+            {query.isLoading ? <div className="space-y-4 py-5" role="status" aria-label="Đang tải trao đổi"><Skeleton className="h-12 w-3/4" /><Skeleton className="ml-auto h-12 w-2/3" /></div> :
+              query.isError && !query.data ? <ScreeningError error={query.error} retry={() => void query.refetch()} /> : messages.length === 0 ?
+                <div className="project-chat-empty">
+                  <span className="screening-chat-empty-badge" aria-hidden="true"><MessageSquare size={18} /></span>
+                  <h4>Chưa có trao đổi</h4>
+                  <p>Đối chiếu tiêu chí hoặc chia sẻ đoạn nguồn giúp làm rõ đánh giá của bạn.</p>
+                  {canCompose && (
+                    <div className="screening-chat-starters" role="group" aria-label="Gợi ý mở đầu trao đổi">
+                      {starterPrompts.map(prompt => (
+                        <button key={prompt} type="button" onClick={() => applyStarter(prompt)}>
+                          <span>{prompt}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div> :
+                messages.map((item, index) => {
+                  const own = item.actorId === actorId;
+                  const name = item.actorName ?? people.find(p => p.id === item.actorId)?.name ?? round.assignments.find(a => a.reviewerId === item.actorId)?.name ?? "Thành viên";
+                  const date = new Date(item.createdAt);
+                  const previous = messages[index - 1];
+                  const newDay = !previous || date.toDateString() !== new Date(previous.createdAt).toDateString();
+                  const grouped = Boolean(!newDay && previous && previous.actorId === item.actorId && isWithinChatGroup(previous.createdAt, item.createdAt));
+                  return <div key={item.id} data-message-id={item.id}>
+                    {newDay && <ProjectChatDateDivider dateTime={item.createdAt} label={date.toLocaleDateString("vi-VN", { day: "numeric", month: "short", year: "numeric" })} />}
+                    <ProjectChatMessage
+                      grouped={grouped}
+                      own={own}
+                      author={name}
+                      createdAt={item.createdAt}
+                      locale="vi-VN"
+                      content={typeof item.details?.comment === "string" ? item.details.comment : "Nội dung đang được ẩn theo quy tắc đánh giá độc lập."}
+                    />
+                  </div>;
+                })}
+          </div>
         </div>
-        {!atBottom && <div className="project-chat-jump-bar"><button type="button" className="project-chat-jump" onClick={jumpToLatest}><ArrowDown size={14} aria-hidden="true" />{hasNewMessages ? "Có tin nhắn mới" : "Về tin mới nhất"}</button></div>}
+        <ChatScrollToBottomButton
+          visible={!atBottom}
+          hasNewMessages={hasNewMessages}
+          label={hasNewMessages ? "Có tin nhắn mới" : "Về tin mới nhất"}
+          onClick={jumpToLatest}
+        />
       </div>
       {query.isError && query.data && <ScreeningError error={query.error} retry={() => void query.refetch()} />}
       <ScreeningError error={command.error} />

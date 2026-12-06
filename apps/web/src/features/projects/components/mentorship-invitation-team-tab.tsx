@@ -1,6 +1,7 @@
 import type { DossierFeaturedWork, DossierPublicLink, DossierStudentProfile, DossierTeamMemberSummary, InvitationDossier } from "@trend/shared-types";
 import { BadgeCheck, BookOpen, ExternalLink, Lock, MessageSquarePlus, ShieldCheck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useI18n } from "@/i18n";
 
 function initials(name: string): string {
@@ -11,21 +12,12 @@ function initials(name: string): string {
 }
 
 function AvatarBadge({ name, avatarUrl }: { name: string; avatarUrl?: string }) {
-  if (avatarUrl) {
-    return (
-      <img
-        src={avatarUrl}
-        alt={name}
-        className="h-12 w-12 shrink-0 rounded-full border border-border/70 object-cover"
-      />
-    );
-  }
   return (
     <span
       aria-hidden="true"
-      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted text-xs font-semibold text-muted-foreground"
+      className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/70 bg-muted text-xs font-semibold text-muted-foreground"
     >
-      {initials(name)}
+      <AvatarImage src={avatarUrl} alt={name} fallback={initials(name)} />
     </span>
   );
 }
@@ -86,6 +78,7 @@ export function MemberProfileRow({
   profileUrl,
   affiliationVerified,
   redacted,
+  hideEmptyDetails = false,
   headline,
   shortBio,
   skills,
@@ -103,6 +96,7 @@ export function MemberProfileRow({
   profileUrl?: string;
   affiliationVerified?: boolean;
   redacted?: boolean;
+  hideEmptyDetails?: boolean;
   headline?: string;
   shortBio?: string;
   skills: string[];
@@ -148,7 +142,7 @@ export function MemberProfileRow({
                 </span>
               )}
             </div>
-            {!redacted && (
+            {!redacted && (institutionLine || !hideEmptyDetails) && (
               <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
                 {institutionLine || t("supervisor.notProvided")}
               </p>
@@ -212,7 +206,7 @@ export function MemberProfileRow({
           <FeaturedWorksList works={featuredWorks} label={t("supervisor.featuredWorksLabel")} />
           <PublicLinksList links={publicLinks} label={t("supervisor.externalLinksLabel")} />
 
-          {!hasAnyDetail && (
+          {!hasAnyDetail && !hideEmptyDetails && (
             <p className="text-xs text-muted-foreground">{t("supervisor.notProvided")}</p>
           )}
         </div>
@@ -239,6 +233,7 @@ export function MentorshipInvitationTeamTab({
   canRequestInfo,
   onRequestTeamInfo,
   compact = false,
+  showConsentDetails = false,
 }: {
   dossier?: InvitationDossier;
   fallbackRepresentativeName?: string;
@@ -246,6 +241,7 @@ export function MentorshipInvitationTeamTab({
   canRequestInfo?: boolean;
   onRequestTeamInfo?: (prefill: string) => void;
   compact?: boolean;
+  showConsentDetails?: boolean;
 }) {
   const { t } = useI18n();
   const team = dossier?.team;
@@ -292,7 +288,7 @@ export function MentorshipInvitationTeamTab({
   return (
     <div className="space-y-6" data-testid="invitation-team-tab">
       {/* Factual Team Summary */}
-      <section className="space-y-3 border-b border-border/70 pb-5">
+      {(showConsentDetails || hasAnyTeamSnapshot || team?.teamOverviewNote) && <section className="space-y-3 border-b border-border/70 pb-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -300,12 +296,11 @@ export function MentorshipInvitationTeamTab({
           </h3>
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{totalMembers}</span> {t("supervisor.members")}
-            {" · "}
-            <span className="font-medium text-foreground">{sharedProfileCount}</span> {t("supervisor.teamSharedCount")}
+            {showConsentDetails && <>{" · "}<span className="font-medium text-foreground">{sharedProfileCount}</span> {t("supervisor.teamSharedCount")}</>}
           </p>
         </div>
 
-        {declaredRoles.length > 0 && (
+        {showConsentDetails && declaredRoles.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span className="font-medium">{t("supervisor.teamRolesSummary")}:</span>
             <span>
@@ -316,7 +311,7 @@ export function MentorshipInvitationTeamTab({
           </div>
         )}
 
-        {declaredSkills.length > 0 && (
+        {showConsentDetails && declaredSkills.length > 0 && (
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground">{t("supervisor.teamSkillsSummary")}</p>
             <div className="flex flex-wrap gap-1.5">
@@ -333,16 +328,19 @@ export function MentorshipInvitationTeamTab({
         )}
 
         {team?.teamOverviewNote && (
-          <p className="whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{team.teamOverviewNote}</p>
+          <div className="space-y-1">
+            <h4 className="text-xs font-medium">{t("supervisor.teamOverviewTitle")}</h4>
+            <p className="whitespace-pre-wrap break-words text-sm leading-6">{team.teamOverviewNote}</p>
+          </div>
         )}
 
-        <p className="text-[11px] leading-5 text-muted-foreground">{t("supervisor.teamIntegrityShort")}</p>
-      </section>
+        {showConsentDetails && declaredSkills.length > 0 && <p className="text-[11px] leading-5 text-muted-foreground">{t("supervisor.teamIntegrityShort")}</p>}
+      </section>}
 
       {/* Member Profiles */}
       {!hasAnyTeamSnapshot ? (
-        <section className="rounded-lg border border-border/80 bg-muted/20 p-4 space-y-2" data-testid="legacy-team-missing-notice">
-          <p className="text-xs leading-5 text-muted-foreground">{t("supervisor.legacyTeamMissing")}</p>
+        showConsentDetails && <section className="rounded-lg border border-border/80 bg-muted/20 p-4 space-y-2" data-testid="legacy-team-missing-notice">
+          <p className="text-xs leading-5 text-muted-foreground">{t(dossier?.presentation === "BRIEF" ? "supervisor.noAttachedProfiles" : "supervisor.legacyTeamMissing")}</p>
         </section>
       ) : (
         <div className="divide-y divide-border/70">
@@ -351,6 +349,7 @@ export function MentorshipInvitationTeamTab({
               fullName={representative.fullName}
               avatarUrl={representative.avatarUrl}
               roleLabel={t("supervisor.teamLeadRole")}
+              hideEmptyDetails={!showConsentDetails}
               institutionLine={buildInstitutionLine(representative)}
               profileUrl={representative.profileUrl}
               affiliationVerified={representative.affiliationVerified}
@@ -372,6 +371,7 @@ export function MentorshipInvitationTeamTab({
               avatarUrl={member.avatarUrl}
               roleLabel={member.projectRole === "OWNER" ? t("supervisor.teamLeadRole") : t("supervisor.teamMemberRole")}
               roleNote={member.roleNote}
+              hideEmptyDetails={!showConsentDetails}
               institutionLine={buildInstitutionLine(member)}
               profileUrl={member.profileUrl}
               affiliationVerified={member.affiliationVerified}
@@ -388,7 +388,7 @@ export function MentorshipInvitationTeamTab({
       )}
 
       {/* Privacy-redacted / unshared members */}
-      {privacyRedactedCount > 0 && (
+      {showConsentDetails && privacyRedactedCount > 0 && (hasAnyTeamSnapshot || dossier?.presentation !== "BRIEF") && (
         <section
           className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-muted/25 px-3.5 py-3 text-xs text-muted-foreground"
           data-testid="unshared-members-notice"

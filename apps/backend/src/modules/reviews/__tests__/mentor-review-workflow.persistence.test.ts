@@ -328,6 +328,8 @@ describe.skipIf(!enabled).sequential("scoped mentor delivery and revision workfl
     expect((await read({ projectId: project })).facets).toMatchObject({ ACTIONABLE: 1, WAITING: 0, DONE: 1 });
     expect((await read({ projectId: project })).items.find(item => item.sourceId === request)).toMatchObject({ status: "TODO", version: 2 });
     await requests.resolveRevisionItem(request, revisionItem, "ACCEPTED", mentor, v2);
+    await requests.resolveRevisionItem(request, revisionItem, "ACCEPTED", mentor, v2);
+    await expect(requests.resolveRevisionItem(request, revisionItem, "REOPENED", mentor, v2)).rejects.toMatchObject({ statusCode: 409 });
     const approved = await reviews.saveReview(assignment, mentor, {
       ...await input("STRONG"),
       overallAssessment: undefined,

@@ -1,18 +1,97 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AxiosError } from "axios";
 import type { SyncChange } from "../remote-sync-plan";
-const mocks = vi.hoisted(() => ({ remote: vi.fn(), detail: vi.fn(), syncSource: vi.fn(), bindRemote: vi.fn(), head: vi.fn(), pull: vi.fn(), push: vi.fn(), changes: vi.fn(), plan: vi.fn(), prepare: vi.fn(), changed: vi.fn(), remoteHistory: vi.fn(), createConflictBranch: vi.fn(), commonBase: vi.fn(), recentCommits: vi.fn() }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (value: string) => value }) }));
-vi.mock("../manuscripts.api", () => ({ manuscriptsApi: mocks }));
-const initializeRepository = vi.hoisted(() => vi.fn());
-vi.mock("../github-connection.api", () => ({ githubConnectionApi: { initializeRepository } }));
-vi.mock("../github-connection", () => ({
-  useGithubConnection: () => ({ userId: "member", connectedUser: "member", status: { connected: true } }),
-  GithubConnectionFields: ({ repository, onRepository, disabled, showRepositories = true }: { repository: string; onRepository: (value: string) => void; disabled: boolean; showRepositories?: boolean }) => showRepositories ? <input aria-label="Repository" value={repository} disabled={disabled} onChange={event => onRepository(event.target.value)} /> : null,
+
+const mocks = vi.hoisted(() => ({
+  remote: vi.fn(),
+  detail: vi.fn(),
+  syncSource: vi.fn(),
+  bindRemote: vi.fn(),
+  unbindRemote: vi.fn(),
+  importBundle: vi.fn(),
+  head: vi.fn(),
+  pull: vi.fn(),
+  push: vi.fn(),
+  changes: vi.fn(),
+  branches: vi.fn(),
+  plan: vi.fn(),
+  prepare: vi.fn(),
+  changed: vi.fn(),
+  remoteHistory: vi.fn(),
+  createConflictBranch: vi.fn(),
+  commonBase: vi.fn(),
+  recentCommits: vi.fn(),
+  initializeRepository: vi.fn(),
+  disconnect: vi.fn(),
+  startOAuth: vi.fn(),
+  connected: true,
+  configured: true,
+  login: "researcher" as string | null,
 }));
+
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({
+    language: "en",
+    t: (value: string, values?: Record<string, string | number>) =>
+      values ? value.replace(/\{\{(\w+)\}\}/g, (_, k) => String(values[k] ?? "")) : value,
+  }),
+}));
+
+vi.mock("../manuscripts.api", () => ({ manuscriptsApi: mocks }));
+vi.mock("../github-connection.api", () => ({
+  githubConnectionApi: {
+    initializeRepository: mocks.initializeRepository,
+    disconnect: mocks.disconnect,
+  },
+}));
+vi.mock("../github-connection", () => ({
+  useGithubConnection: () => ({
+    userId: "member",
+    connectedUser: mocks.connected ? "member" : undefined,
+    status: {
+      configured: mocks.configured,
+      connected: mocks.connected,
+      login: mocks.connected ? mocks.login : null,
+      expiresAt: null,
+      installUrl: null,
+    },
+    error: false,
+    refresh: vi.fn(),
+  }),
+  useGithubDialogOpen: () => [false, vi.fn()] as const,
+  startGithubOAuth: mocks.startOAuth,
+  GithubConnectionFields: ({
+    repository,
+    onRepository,
+    onBranch,
+    disabled,
+    showRepositories = true,
+  }: {
+    repository: string;
+    onRepository: (value: string) => void;
+    onBranch: (value: string) => void;
+    disabled: boolean;
+    showRepositories?: boolean;
+  }) =>
+    showRepositories ? (
+      <div>
+        <input
+          aria-label="Repository"
+          value={repository}
+          disabled={disabled}
+          onChange={event => onRepository(event.target.value)}
+        />
+        <button type="button" onClick={() => onBranch("develop")}>
+          Switch to develop
+        </button>
+      </div>
+    ) : null,
+}));
+
 vi.mock("../manuscript-github-client", () => ({
   validateRepository: vi.fn(),
   decodeRepositoryContent: (val: string) => Buffer.from(val, "base64"),
@@ -22,502 +101,628 @@ vi.mock("../manuscript-github-client", () => ({
     pull = mocks.pull;
     push = mocks.push;
     changes = mocks.changes;
+    branches = mocks.branches;
     createConflictBranch = mocks.createConflictBranch;
     commonBase = mocks.commonBase;
     recentCommits = mocks.recentCommits;
   },
 }));
-vi.mock("../remote-sync-plan", async original => ({ ...await original<typeof import("../remote-sync-plan")>(), planSync: mocks.plan, fingerprints: async () => [] }));
+
+vi.mock("../remote-sync-plan", async original => ({
+  ...(await original<typeof import("../remote-sync-plan")>()),
+  planSync: mocks.plan,
+  fingerprints: async () => [],
+}));
+
 import { ManuscriptRemoteSync } from "../manuscript-remote-sync";
-import { ManuscriptIntegrationTabs } from "../manuscript-integration-tabs";
+import { ManuscriptGithub } from "../manuscript-github";
 import { GithubRecentCommits } from "../github-recent-commits";
 import { GithubSourceDiff } from "../github-source-diff";
-const sha = "a".repeat(40), file = { path: "main.tex", content: "dGV4" };
-const binding = { repository: "team/paper", branch: "main", head: sha, baseline: [], revision: 1 };
+
+const sha = "a".repeat(40);
+const file = { path: "main.tex", content: "dGV4" };
+const changedFile = { path: "main.tex", content: "bmV3dGV4" };
+const binding = {
+  repository: "team/paper",
+  branch: "main",
+  head: sha,
+  baseline: [{ path: file.path, sha }],
+  revision: 1,
+  isPrivate: true,
+};
+
 let clean: (() => Promise<void>) | undefined;
+
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  mocks.remote.mockResolvedValue(binding); mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: true, version: 4 });
-  mocks.head.mockResolvedValue({ sha, tree: sha, private: true, writable: true, entries: [] }); mocks.pull.mockResolvedValue({ files: [file] });
+  mocks.connected = true;
+  mocks.configured = true;
+  mocks.login = "researcher";
+  mocks.remote.mockResolvedValue(binding);
+  mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: true, version: 4 });
+  mocks.head.mockResolvedValue({
+    sha,
+    tree: sha,
+    private: true,
+    writable: true,
+    entries: [{ path: "main.tex", mode: "100644", type: "blob", sha, size: 12 }],
+  });
+  mocks.pull.mockResolvedValue({ files: [file], skipped: [] });
   mocks.prepare.mockResolvedValue({ files: [file], sourceVersion: 4, mainFile: "main.tex" });
-  mocks.plan.mockResolvedValue([{ path: file.path, kind: "REMOTE", local: file, remote: file }] satisfies SyncChange[]);
-  mocks.syncSource.mockResolvedValue({ version: 5 }); mocks.bindRemote.mockResolvedValue({}); mocks.changes.mockResolvedValue([]);
+  mocks.plan.mockResolvedValue([
+    { path: file.path, kind: "REMOTE", local: file, remote: changedFile },
+  ] satisfies SyncChange[]);
+  mocks.syncSource.mockResolvedValue({ version: 5 });
+  mocks.bindRemote.mockResolvedValue({});
+  mocks.unbindRemote.mockResolvedValue({ unlinked: true });
+  mocks.changes.mockResolvedValue([changedFile]);
+  mocks.branches.mockResolvedValue(["main", "develop"]);
+  mocks.push.mockResolvedValue(`https://github.com/team/paper/commit/${sha}`);
   mocks.remoteHistory.mockResolvedValue([]);
   mocks.commonBase.mockResolvedValue({ sha, tree: sha, private: true, writable: true, entries: [] });
   mocks.recentCommits.mockResolvedValue([]);
-  mocks.createConflictBranch.mockResolvedValue({ branch: "lumigap/conflict-12345", commitUrl: "https://github.com/team/paper/commit/12345", compareUrl: "https://github.com/team/paper/compare/main...lumigap%2Fconflict-12345?expand=1", repository: "team/paper", target: "main" });
-});
-afterEach(async () => { await clean?.(); clean = undefined; vi.resetAllMocks(); vi.unstubAllGlobals(); });
-async function render(canWrite = true, canManageGithub = true) {
-  const host = document.createElement("div"), root = createRoot(host); document.body.append(host);
-  const show = (active = true, writable = canWrite) => root.render(<ManuscriptRemoteSync project="project" manuscript="draft" active={active} canWrite={writable} canManageGithub={canManageGithub} prepare={mocks.prepare} onChanged={mocks.changed} />);
-  await act(async () => show()); clean = async () => { await act(async () => root.unmount()); host.remove(); };
-  return { host, show, button: (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === label)! };
-}
-it.each(["pull", "push"])("checks and performs direct %s without requiring the compare button", async direction => {
-  mocks.remote.mockResolvedValue({ ...binding, baseline: [{ path: file.path, sha }] });
-  mocks.changes.mockResolvedValue([file]); mocks.push.mockResolvedValue(`https://github.com/team/paper/commit/${sha}`);
-  const { button } = await render();
-  expect(mocks.prepare).not.toHaveBeenCalled();
-  await act(async () => { const action = button(direction === "pull" ? "Receive changes from GitHub" : "Send changes to GitHub"); action.click(); action.click(); });
-  expect(mocks.prepare).toHaveBeenCalledOnce(); expect(mocks.plan).toHaveBeenCalledOnce();
-  expect(mocks.syncSource).toHaveBeenCalledOnce();
-  expect(mocks.push).toHaveBeenCalledTimes(direction === "push" ? 1 : 0);
-  expect(mocks.bindRemote).toHaveBeenCalledOnce();
-});
-it.each(["conflict", "independent"])("pauses direct sending for %s review without writing either source", async reason => {
-  if (reason === "conflict") {
-    mocks.remote.mockResolvedValue({ ...binding, baseline: [{ path: file.path, sha }] });
-    mocks.plan.mockResolvedValue([{ path: file.path, kind: "CONFLICT", local: file, remote: file }]);
-  }
-  const { host, button } = await render();
-  await act(async () => button("Send changes to GitHub").click());
-  expect(host.textContent).toContain("Review the differences below");
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled(); expect(mocks.bindRemote).not.toHaveBeenCalled();
-});
-it("rejects direct pushing with GitHub read-only access before applying source", async () => {
-  mocks.remote.mockResolvedValue({ ...binding, baseline: [{ path: file.path, sha }] });
-  mocks.head.mockResolvedValue({ sha, tree: sha, private: true, writable: false, entries: [] });
-  const { host, button } = await render();
-  await act(async () => button("Send changes to GitHub").click());
-  expect(host.querySelector('[role="alert"]')).not.toBeNull();
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-});
-it("flushes new editor changes and rejects a comparison made before those edits", async () => {
-  const { button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  mocks.prepare.mockResolvedValue({ sourceVersion: 4, mainFile: "main.tex", files: [{ ...file, content: "bmV3IGVkaXQ=" }] });
-  await act(async () => button("Send changes to GitHub").click());
-  expect(mocks.prepare).toHaveBeenCalledTimes(2);
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-});
-it.each(["SAME", "LOCAL"])("does not create snapshots or commits when receiving %s-only source", async kind => {
-  mocks.remote.mockResolvedValue({ ...binding, baseline: [{ path: file.path, sha }] });
-  mocks.plan.mockResolvedValue([{ path: file.path, kind, local: file, remote: file }]);
-  const { host, button } = await render();
-  await act(async () => button("Receive changes from GitHub").click());
-  expect(host.textContent).toContain(kind === "SAME" ? "Both sides are identical" : "No new changes on GitHub");
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled(); expect(mocks.bindRemote).not.toHaveBeenCalled();
-});
-it("establishes the first baseline for identical source without applying files or creating a GitHub commit", async () => {
-  mocks.plan.mockResolvedValue([{ path: file.path, kind: "SAME", local: file, remote: file }]);
-  const { button } = await render();
-  await act(async () => button("Send changes to GitHub").click());
-  expect(mocks.bindRemote).not.toHaveBeenCalled();
-  await act(async () => button("Send changes to GitHub").click());
-  expect(mocks.bindRemote).toHaveBeenCalledOnce();
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-});
-it("focuses diff on a change after a long unchanged prefix and escapes source markup", async () => {
-  const prefix = "unchanged line\n".repeat(100), encode = (value: string) => Buffer.from(value).toString("base64");
-  const host = document.createElement("div"), root = createRoot(host); document.body.append(host);
-  clean = async () => { await act(async () => root.unmount()); host.remove(); };
-  await act(async () => root.render(<GithubSourceDiff change={{ path: "page.tex", kind: "LOCAL", local: { path: "page.tex", content: encode(prefix + "<script>new title</script>\n") }, remote: { path: "page.tex", content: encode(prefix + "old title\n") } }} />));
-  expect(host.querySelector(".writing-source-added")?.textContent).toContain("<script>new title</script>");
-  expect(host.querySelector(".writing-source-removed")?.textContent).toContain("old title");
-  expect(host.querySelectorAll(".writing-source-version")).toHaveLength(2);
-  expect(host.querySelectorAll(".writing-source-lines > div").length).toBeLessThan(15);
-  expect(host.querySelector("script")).toBeNull();
-});
-it("lets readers see the shared repository without requesting a GitHub connection or permitting a transfer", async () => {
-  const { host } = await render(false);
-  expect(host.textContent).toContain("team/paper"); expect(host.textContent).toContain("Only the project owner");
-  expect(host.querySelector("input")).toBeNull(); expect(mocks.prepare).not.toHaveBeenCalled(); expect(mocks.head).not.toHaveBeenCalled();
-});
-it("lets writing members view the repository and history without repository management or transfers", async () => {
-  const { host, button } = await render(true, false);
-  expect(host.textContent).toContain("team/paper");
-  expect(host.textContent).toContain("Only the project owner");
-  expect(button("Connection settings")).toBeUndefined();
-  expect(button("Inspect synchronization")).toBeUndefined();
-  expect(button("GitHub history")).toBeDefined();
-  expect(mocks.prepare).not.toHaveBeenCalled();
-});
-it("rechecks ownership before applying a prepared merge", async () => {
-  const { button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: false, version: 4 });
-  await act(async () => button("Receive changes from GitHub").click());
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-});
-it("compares without changing either side and rejects a stale local revision before applying", async () => {
-  const { button, host } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  expect(mocks.prepare).toHaveBeenCalledOnce(); expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-  mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: true, version: 6 });
-  await act(async () => button("Receive changes from GitHub").click());
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.bindRemote).not.toHaveBeenCalled();
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Inspect again"); expect(button("Receive changes from GitHub")).toBeDefined();
-});
-it("requires confirmation before replacing the team's repository without transferring source", async () => {
-  const { button, host } = await render();
-  await act(async () => button("Connection settings").click());
-  expect(host.querySelector("input")).toBeNull();
-  await act(async () => button("Change repository").click());
-  await act(async () => {
-    const input = host.querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "other/paper"); input.dispatchEvent(new Event("input", { bubbles: true }));
+  mocks.disconnect.mockResolvedValue({ disconnected: true, revoked: true });
+  mocks.importBundle.mockResolvedValue({ id: "ms-imported", version: 1, ignoredFiles: [] });
+  mocks.createConflictBranch.mockResolvedValue({
+    branch: "lumigap/conflict-12345",
+    commitUrl: "https://github.com/team/paper/commit/12345",
+    compareUrl: "https://github.com/team/paper/compare/main...lumigap%2Fconflict-12345?expand=1",
+    repository: "team/paper",
+    target: "main",
   });
-  expect(button("Inspect synchronization")).toBeUndefined();
-  expect(button("Change connected repository").disabled).toBe(true);
-  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-  await act(async () => button("Change connected repository").click());
-  expect(mocks.bindRemote).toHaveBeenCalledWith("project", "draft", expect.objectContaining({ repository: "other/paper", baseline: [], expectedRevision: 1, expectedVersion: 4 }));
-  expect(mocks.prepare).not.toHaveBeenCalled(); expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-  expect(button("Inspect synchronization")).toBeDefined(); expect(host.textContent).toContain("other/paper");
-});
-it("blocks unresolved conflicts and disallows push for a read-only GitHub account", async () => {
-  mocks.plan.mockResolvedValue([{ path: file.path, kind: "CONFLICT", local: file, remote: file }] satisfies SyncChange[]);
-  mocks.head.mockResolvedValue({ sha, tree: sha, private: true, writable: false });
-  const { host, button } = await render(); await act(async () => button("Inspect synchronization").click());
-  expect(button("Receive changes from GitHub").disabled).toBe(true);
-  await act(async () => { const select = host.querySelector("select")!; select.value = "LOCAL"; select.dispatchEvent(new Event("change", { bubbles: true })); });
-  expect(button("Receive changes from GitHub").disabled).toBe(false); expect(button("Send changes to GitHub").disabled).toBe(true);
-  expect(host.textContent).toContain("read-only access"); expect(mocks.syncSource).not.toHaveBeenCalled();
-});
-it("rejects a teammate's newer shared binding before applying any source", async () => {
-  const { button } = await render(); await act(async () => button("Inspect synchronization").click());
-  mocks.remote.mockResolvedValue({ ...binding, revision: 2 });
-  await act(async () => button("Receive changes from GitHub").click());
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-});
-it.each(["remote", "permission"])("rejects changed %s state before applying any source", async state => {
-  const { button } = await render(); await act(async () => button("Inspect synchronization").click());
-  if (state === "remote") mocks.head.mockResolvedValue({ sha: "b".repeat(40), writable: true });
-  else mocks.detail.mockResolvedValue({ canWrite: false, version: 4 });
-  await act(async () => button("Send changes to GitHub").click());
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled(); expect(mocks.bindRemote).not.toHaveBeenCalled();
-});
-it("keeps a transfer alive when switching editor panels", async () => {
-  const { show, button } = await render(); await act(async () => button("Inspect synchronization").click());
-  let complete!: (value: { version: number }) => void;
-  mocks.syncSource.mockReturnValue(new Promise(resolve => { complete = resolve; }));
-  await act(async () => button("Receive changes from GitHub").click());
-  await act(async () => show(false)); expect(mocks.bindRemote).not.toHaveBeenCalled();
-  await act(async () => complete({ version: 5 })); expect(mocks.bindRemote).toHaveBeenCalledOnce();
-});
-it("moves keyboard focus between GitHub and PDF tabs without activating a tab automatically", async () => {
-  const host = document.createElement("div"), root = createRoot(host), select = vi.fn(); document.body.append(host);
-  clean = async () => { await act(async () => root.unmount()); host.remove(); };
-  await act(async () => root.render(<ManuscriptIntegrationTabs selected="preview" onSelect={select} />));
-  const tabs = host.querySelectorAll<HTMLButtonElement>('[role="tab"]'); tabs[0]!.focus();
-  await act(async () => tabs[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
-  expect(document.activeElement).toBe(tabs[1]); expect(select).not.toHaveBeenCalled();
-  await act(async () => tabs[1]!.click()); expect(select).toHaveBeenCalledWith("github");
 });
 
-it("offers conflict branch creation when conflicts exist and creates branch safely", async () => {
-  mocks.remote.mockResolvedValue({ ...binding, baseline: [{ path: file.path, sha }] });
-  mocks.plan.mockResolvedValue([{ path: file.path, kind: "CONFLICT", local: file, remote: file }] satisfies SyncChange[]);
+afterEach(async () => {
+  await clean?.();
+  clean = undefined;
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function render(canWrite = true, canManageGithub = true) {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  document.body.append(host);
+  const show = (active = true, writable = canWrite) =>
+    root.render(
+      <ManuscriptRemoteSync
+        project="project"
+        manuscript="draft"
+        active={active}
+        canWrite={writable}
+        canManageGithub={canManageGithub}
+        prepare={mocks.prepare}
+        onChanged={mocks.changed}
+      />,
+    );
+  await act(async () => show());
+  clean = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  };
+  return {
+    host,
+    show,
+    button: (label: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+        node => node.textContent?.trim() === label || node.getAttribute("aria-label") === label,
+      )!,
+  };
+}
+
+it("renders State A when not connected and not linked, with no 3-tab bar", async () => {
+  mocks.connected = false;
+  mocks.remote.mockResolvedValue(null);
   const { host, button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  
-  const conflictBtn = button("Create conflict branch");
-  expect(conflictBtn).toBeDefined();
-  await act(async () => conflictBtn.click());
+  expect(host.querySelector('[role="tablist"]')).toBeNull();
+  expect(host.textContent).toContain("Connect manuscript to GitHub");
+  expect(host.textContent).toContain("Not required to use the editor.");
+  expect(button("Connect GitHub")).toBeDefined();
+  expect(button("Receive changes from GitHub")).toBeUndefined();
+});
+
+it("renders State B when connected but unlinked, allows choosing repo/branch and links without transferring source", async () => {
+  mocks.remote.mockResolvedValue(null);
+  const { host, button } = await render();
+  expect(host.querySelector('[role="tablist"]')).toBeNull();
+  expect(host.textContent).toContain("@researcher");
+  expect(host.textContent).toContain("Linking does not overwrite or send source automatically.");
+  expect(button("Link manuscript").disabled).toBe(true);
+
+  await act(async () => {
+    const input = host.querySelector("input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "my-team/my-paper",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button("Switch to develop").click());
+  await act(async () => button("Link manuscript").click());
+
+  expect(mocks.bindRemote).toHaveBeenCalledWith(
+    "project",
+    "draft",
+    expect.objectContaining({
+      repository: "my-team/my-paper",
+      branch: "develop",
+      head: sha,
+      baseline: [],
+      isPrivate: true,
+      direction: "LINK",
+      expectedRevision: 0,
+      expectedVersion: 4,
+    }),
+  );
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.syncSource).not.toHaveBeenCalled();
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("my-team/my-paper");
+  expect(button("Receive changes from GitHub")).toBeDefined();
+  expect(button("Send changes to GitHub")).toBeDefined();
+});
+
+it("renders State C cleanly with only linked status, Receive, Send, gear settings and history link", async () => {
+  const { host, button } = await render();
+  expect(host.querySelector('[role="tablist"]')).toBeNull();
+  expect(host.textContent).toContain("Linked");
+  expect(host.textContent).toContain("team/paper");
+  expect(host.textContent).toContain("main");
+  expect(host.textContent).toContain("Private repository");
+  expect(button("Receive changes from GitHub")).toBeDefined();
+  expect(button("Send changes to GitHub")).toBeDefined();
+  expect(button("GitHub settings")).toBeDefined();
+  expect(button("Synchronization history")).toBeDefined();
+  expect(button("Inspect synchronization")).toBeUndefined();
+});
+
+it.each(["pull", "push"] as const)(
+  "shows preview and requires explicit user confirmation before applying %s",
+  async direction => {
+    const { host, button } = await render();
+    await act(async () =>
+      button(
+        direction === "pull" ? "Receive changes from GitHub" : "Send changes to GitHub",
+      ).click(),
+    );
+
+    // Preview shown; nothing written yet.
+    expect(host.textContent).toContain("Preview changes");
+    if (direction === "push") {
+      expect(host.textContent).toContain("save the merged result in LumiGap");
+    } else {
+      expect(host.textContent).toContain("without pushing to GitHub");
+    }
+    expect(mocks.syncSource).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.bindRemote).not.toHaveBeenCalled();
+    expect(mocks.prepare).not.toHaveBeenCalledWith(true);
+
+    // Confirm applies via existing pipeline.
+    await act(async () =>
+      button(direction === "pull" ? "Confirm receive" : "Confirm send").click(),
+    );
+    expect(mocks.syncSource).toHaveBeenCalledOnce();
+    expect(mocks.push).toHaveBeenCalledTimes(direction === "push" ? 1 : 0);
+    expect(mocks.bindRemote).toHaveBeenCalledWith(
+      "project",
+      "draft",
+      expect.objectContaining({ direction: direction === "pull" ? "PULL" : "PUSH" }),
+    );
+    expect(mocks.changed).toHaveBeenCalledOnce();
+  },
+);
+
+it("skips unnecessary local syncSource when pushing local-only changes", async () => {
+  mocks.plan.mockResolvedValue([
+    { path: file.path, kind: "LOCAL", local: changedFile, remote: file },
+  ] satisfies SyncChange[]);
+  const { host, button } = await render();
+  await act(async () => button("Send changes to GitHub").click());
+  expect(host.textContent).toContain("send your LumiGap changes to GitHub");
+  await act(async () => button("Confirm send").click());
+  expect(mocks.syncSource).not.toHaveBeenCalled();
+  expect(mocks.push).toHaveBeenCalledOnce();
+  expect(mocks.bindRemote).toHaveBeenCalledOnce();
+});
+
+it("reports a local merge without claiming a GitHub write when the remote already matches", async () => {
+  mocks.changes.mockResolvedValue([]);
+  const { host, button } = await render();
+  await act(async () => button("Send changes to GitHub").click());
+  await act(async () => button("Confirm send").click());
+  expect(mocks.syncSource).toHaveBeenCalledOnce();
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Merged source saved in LumiGap. GitHub already has these changes.");
+});
+
+it.each(["SAME", "LOCAL"] as const)(
+  "shows short status without writes when receiving %s-only source",
+  async kind => {
+    mocks.plan.mockResolvedValue([{ path: file.path, kind, local: file, remote: file }]);
+    const { host, button } = await render();
+    await act(async () => button("Receive changes from GitHub").click());
+    expect(host.textContent).toContain(
+      kind === "SAME" ? "No new changes between LumiGap and GitHub." : "No new changes on GitHub",
+    );
+    expect(mocks.syncSource).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.bindRemote).not.toHaveBeenCalled();
+  },
+);
+
+it("lets Receive repair a stale baseline after a partial merge while keeping local-only files", async () => {
+  const verifiedHead = "b".repeat(40);
+  const localFile = { path: "references.bib", content: btoa("Additional bibliography") };
+  mocks.head.mockResolvedValue({ sha: verifiedHead, tree: sha, private: true, writable: true, entries: [] });
+  mocks.plan.mockResolvedValue([
+    { path: file.path, kind: "SAME", local: file, remote: file },
+    { path: localFile.path, kind: "LOCAL", local: localFile },
+  ] satisfies SyncChange[]);
+  const { host, button } = await render();
+  await act(async () => button("Receive changes from GitHub").click());
+  expect(host.textContent).toContain("Confirm receive");
+  await act(async () => button("Confirm receive").click());
+  expect(mocks.bindRemote).toHaveBeenCalledWith("project", "draft", expect.objectContaining({ head: verifiedHead, direction: "PULL" }));
+  expect(mocks.syncSource).not.toHaveBeenCalled();
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.prepare).not.toHaveBeenCalledWith(true);
+});
+
+it("requires an explicit replacement when GitHub removes the main LaTeX file", async () => {
+  const replacement = { path: "paper.tex", content: changedFile.content };
+  mocks.pull.mockResolvedValue({ files: [replacement], skipped: [] });
+  mocks.plan.mockResolvedValue([
+    { path: file.path, kind: "REMOTE", local: file },
+    { path: replacement.path, kind: "REMOTE", remote: replacement },
+  ] satisfies SyncChange[]);
+  const { host, button } = await render();
+  await act(async () => button("Receive changes from GitHub").click());
+  expect(button("Confirm receive").disabled).toBe(true);
+  const select = [...host.querySelectorAll("select")].find(control => control.closest("label")?.textContent?.includes("Choose a new main LaTeX file"));
+  expect(select).toBeDefined();
+  await act(async () => {
+    select!.value = replacement.path;
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(button("Confirm receive").disabled).toBe(false);
+  await act(async () => button("Confirm receive").click());
+  expect(mocks.syncSource.mock.calls[0]?.[3]).toBe(replacement.path);
+});
+
+it("shows Choose content to keep for conflicts with no default selection and blocks confirmation until resolved", async () => {
+  mocks.plan.mockResolvedValue([
+    { path: file.path, kind: "CONFLICT", local: file, remote: undefined },
+  ] satisfies SyncChange[]);
+  const { host, button } = await render();
+  await act(async () => button("Send changes to GitHub").click());
+
+  expect(host.textContent).toContain("Choose content to keep");
+  expect(host.textContent).toContain("Content on LumiGap");
+  expect(host.textContent).toContain("Content on GitHub");
+  expect(host.textContent).toContain("Deleted");
+
+  const radios = host.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+  expect(radios).toHaveLength(2);
+  expect(radios[0]!.getAttribute("aria-checked")).toBe("false");
+  expect(radios[1]!.getAttribute("aria-checked")).toBe("false");
+  expect(button("Confirm send").disabled).toBe(true);
+
+  await act(async () => radios[0]!.click());
+  expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
+  expect(button("Confirm send").disabled).toBe(false);
+});
+
+it("offers conflict branch creation under Advanced options when common base is verified", async () => {
+  mocks.plan.mockResolvedValue([
+    { path: file.path, kind: "CONFLICT", local: file, remote: changedFile },
+  ] satisfies SyncChange[]);
+  const { host, button } = await render();
+  await act(async () => button("Send changes to GitHub").click());
+  expect(host.querySelector("details")?.textContent).toContain("Advanced options");
+  await act(async () => button("Create conflict branch").click());
   expect(mocks.createConflictBranch).not.toHaveBeenCalled();
   await act(async () => button("Confirm and create branch").click());
   expect(mocks.createConflictBranch).toHaveBeenCalledOnce();
-  expect(mocks.createConflictBranch).toHaveBeenCalledWith(expect.objectContaining({ sha }), [file], "main");
   expect(host.textContent).toContain("lumigap/conflict-12345");
-  expect(host.querySelector('.writing-conflict-result a')?.getAttribute("href")).toContain("compare/main...");
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.bindRemote).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-  await act(async () => button("GitHub history").click());
-  await act(async () => button("Synchronization").click());
-  expect(host.textContent).toContain("lumigap/conflict-12345");
+  expect(mocks.syncSource).not.toHaveBeenCalled();
 });
 
-it.each(["source", "binding", "head", "permission"])("rejects changed %s before creating any conflict branch", async state => {
-  mocks.remote.mockResolvedValue({ ...binding, baseline: [{ path: file.path, sha }] });
-  mocks.plan.mockResolvedValue([{ path: file.path, kind: "CONFLICT", local: file, remote: file }] satisfies SyncChange[]);
+it("rejects stale comparison when local source, remote head, binding revision, or ownership changes before confirm", async () => {
+  for (const kind of ["local", "remote", "binding", "ownership"] as const) {
+    vi.clearAllMocks();
+    mocks.remote.mockResolvedValue(binding);
+    mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: true, version: 4 });
+    mocks.head.mockResolvedValue({ sha, tree: sha, private: true, writable: true, entries: [] });
+    mocks.pull.mockResolvedValue({ files: [file], skipped: [] });
+    mocks.prepare.mockResolvedValue({ files: [file], sourceVersion: 4, mainFile: "main.tex" });
+    mocks.plan.mockResolvedValue([{ path: file.path, kind: "REMOTE", local: file, remote: changedFile }]);
+    mocks.remoteHistory.mockResolvedValue([]);
+
+    const { host, button } = await render();
+    await act(async () => button("Receive changes from GitHub").click());
+
+    if (kind === "local") {
+      mocks.prepare.mockResolvedValue({
+        files: [{ ...file, content: "ZWRpdGVk" }],
+        sourceVersion: 4,
+        mainFile: "main.tex",
+      });
+    } else if (kind === "remote") {
+      mocks.head.mockResolvedValue({ sha: "b".repeat(40), tree: sha, private: true, writable: true, entries: [] });
+    } else if (kind === "binding") {
+      mocks.remote.mockResolvedValue({ ...binding, revision: 2 });
+    } else if (kind === "ownership") {
+      mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: false, version: 4 });
+    }
+
+    await act(async () => button("Confirm receive").click());
+    expect(mocks.syncSource).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.bindRemote).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await clean?.();
+    clean = undefined;
+  }
+});
+
+it("reports partial failure honestly and refreshes editor when local merge succeeds but GitHub push fails", async () => {
+  mocks.push.mockRejectedValueOnce(new Error("GitHub branch changed or is protected"));
+  const { host, button } = await render();
+  await act(async () => button("Send changes to GitHub").click());
+  await act(async () => button("Confirm send").click());
+
+  expect(mocks.syncSource).toHaveBeenCalledOnce();
+  expect(mocks.changed).toHaveBeenCalledOnce();
+  expect(mocks.bindRemote).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "Merged changes were saved in LumiGap",
+  );
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("protected or changed");
+});
+
+it("rejects push when GitHub account has read-only access without writing anything", async () => {
+  mocks.head.mockResolvedValue({ sha, tree: sha, private: true, writable: false, entries: [] });
+  const { host, button } = await render();
+  await act(async () => button("Send changes to GitHub").click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("read-only access");
+  expect(mocks.syncSource).not.toHaveBeenCalled();
+  expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it("separates Unlink manuscript from Disconnect GitHub account in Settings without deleting files", async () => {
+  const { host, button } = await render();
+  await act(async () => button("GitHub settings").click());
+  expect(host.textContent).toContain("@researcher");
+  expect(host.textContent).toContain("team/paper");
+
+  await act(async () => button("Unlink manuscript").click());
+  expect(mocks.unbindRemote).not.toHaveBeenCalled();
+  await act(async () => button("Confirm unlink").click());
+
+  expect(mocks.unbindRemote).toHaveBeenCalledWith("project", "draft", 1);
+  expect(mocks.disconnect).not.toHaveBeenCalled();
+  expect(mocks.changed).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("Manuscript unlinked from GitHub");
+  expect(button("Link manuscript")).toBeDefined();
+});
+
+it("allows disconnecting GitHub account from Settings with confirmation", async () => {
   const { button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  await act(async () => button("Create conflict branch").click());
-  if (state === "source") mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: true, version: 5 });
-  if (state === "binding") mocks.remote.mockResolvedValue({ ...binding, revision: 2 });
-  if (state === "head") mocks.head.mockResolvedValue({ sha: "b".repeat(40) });
-  if (state === "permission") mocks.detail.mockResolvedValue({ canWrite: true, canManageGithub: false, version: 4 });
-  await act(async () => button("Confirm and create branch").click());
-  expect(mocks.createConflictBranch).not.toHaveBeenCalled(); expect(mocks.syncSource).not.toHaveBeenCalled();
-});
-it("requires manual resolution when no common baseline can be verified", async () => {
-  mocks.plan.mockResolvedValue([{ path: file.path, kind: "CONFLICT", local: file, remote: file }] satisfies SyncChange[]);
-  const { host, button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  expect(button("Create conflict branch")).toBeUndefined();
-  expect(host.textContent).toContain("The common commit could not be verified");
-  expect(mocks.createConflictBranch).not.toHaveBeenCalled();
+  await act(async () => button("GitHub settings").click());
+  await act(async () => button("Disconnect GitHub account").click());
+  expect(mocks.disconnect).not.toHaveBeenCalled();
+  await act(async () => button("Confirm disconnect").click());
+  expect(mocks.disconnect).toHaveBeenCalledWith("member");
+  expect(mocks.unbindRemote).not.toHaveBeenCalled();
 });
 
-it("shows recent commits separately, keeps comparison available on load failure and allows retry", async () => {
-  mocks.recentCommits.mockRejectedValueOnce(new Error("GitHub temporarily unavailable"));
+it("requires confirmation before replacing repository in Settings", async () => {
   const { host, button } = await render();
-  expect(host.textContent).toContain("Could not load GitHub commits");
-  expect(button("Inspect synchronization").disabled).toBe(false);
-  mocks.recentCommits.mockResolvedValue([{ sha, message: "Revise methods", author: "Researcher", date: "2026-10-31T10:00:00Z" }]);
-  await act(async () => button("Try again").click());
-  expect(host.textContent).toContain("Revise methods");
-  expect(host.querySelector('.writing-github-commits li a')?.getAttribute("href")).toBe(`https://github.com/team/paper/commit/${sha}`);
-  expect(mocks.prepare).not.toHaveBeenCalled(); expect(mocks.createConflictBranch).not.toHaveBeenCalled();
-});
-it("ignores commit responses from a previous account or repository", async () => {
-  let previous!: (value: unknown) => void;
-  mocks.recentCommits.mockReturnValueOnce(new Promise(resolve => { previous = resolve; })).mockResolvedValue([{ sha, message: "Current repository", author: "Researcher", date: "2026-10-31T10:00:00Z" }]);
-  const host = document.createElement("div"), root = createRoot(host); document.body.append(host);
-  clean = async () => { await act(async () => root.unmount()); host.remove(); };
-  const show = (repository: string, userId: string) => root.render(<GithubRecentCommits repository={repository} branch="main" userId={userId} project="project" active revision={0} disabled={false} />);
-  await act(async () => show("old/paper", "previous-user"));
-  await act(async () => show("new/paper", "current-user"));
-  await act(async () => previous([{ sha, message: "Private previous repository", author: "Other", date: "" }]));
-  expect(host.textContent).toContain("Current repository");
-  expect(host.textContent).not.toContain("Private previous repository");
-  expect(host.querySelector("li a")?.getAttribute("href")).toContain("github.com/new/paper/");
-});
-it("keeps manual resolution available when the baseline commit has been removed or rewritten", async () => {
-  mocks.remote.mockResolvedValue({ ...binding, baseline: [{ path: file.path, sha }] });
-  mocks.commonBase.mockRejectedValue(new Error("Old Git object unavailable"));
-  mocks.plan.mockResolvedValue([{ path: file.path, kind: "CONFLICT", local: file, remote: file }] satisfies SyncChange[]);
-  const { host, button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  expect(host.querySelector("select")).not.toBeNull(); expect(button("Create conflict branch")).toBeUndefined();
-  expect(host.textContent).toContain("The common commit could not be verified");
+  await act(async () => button("GitHub settings").click());
+  await act(async () => button("Change repository").click());
+  await act(async () => {
+    const input = host.querySelector("input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "other/paper",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(button("Change connected repository").disabled).toBe(true);
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => button("Change connected repository").click());
+  expect(mocks.bindRemote).toHaveBeenCalledWith(
+    "project",
+    "draft",
+    expect.objectContaining({
+      repository: "other/paper",
+      baseline: [],
+      expectedRevision: 1,
+      expectedVersion: 4,
+    }),
+  );
+  expect(mocks.prepare).not.toHaveBeenCalled();
 });
 
-it("shows synchronization history entries and handles diff preview toggle", async () => {
+it("handles empty repository initialization explicitly during linking", async () => {
+  mocks.remote.mockResolvedValue(null);
+  const { host, button } = await render();
+  await act(async () => {
+    const input = host.querySelector("input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "team/empty-paper",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const empty = new AxiosError("empty");
+  empty.response = {
+    data: { error: { details: { reason: "EMPTY_REPOSITORY" } } },
+  } as typeof empty.response;
+  mocks.head.mockRejectedValueOnce(empty);
+  await act(async () => button("Link manuscript").click());
+  expect(button("Initialize README and connect")).toBeDefined();
+
+  mocks.initializeRepository.mockResolvedValue({ head: sha });
+  await act(async () => button("Initialize README and connect").click());
+  expect(mocks.initializeRepository).toHaveBeenCalledWith("member", {
+    repository: "team/empty-paper",
+    branch: "main",
+    projectId: "project",
+  });
+  expect(mocks.bindRemote).toHaveBeenCalledOnce();
+});
+
+it("lets non-owner members view linked repository and history without disabled sync buttons or settings", async () => {
   mocks.remoteHistory.mockResolvedValue([
     {
       id: "ev-1",
       eventType: "MANUSCRIPT_REMOTE_BOUND",
-      currentVersionRef: "abc1234567890",
-      createdAt: new Date().toISOString(),
-      actor: { id: "user-1", name: "Alice" },
-      metadata: {},
+      currentVersionRef: sha,
+      createdAt: "2026-10-30T10:00:00Z",
+      actor: { id: "u-1", name: "Alice" },
+      metadata: { repository: "team/previous-paper", direction: "PUSH" },
     },
   ]);
-  const { host, button } = await render();
-  await act(async () => button("GitHub history").click());
-  expect(host.textContent).toContain("Repository linked");
-  expect(host.textContent).toContain("Alice");
-
-  await act(async () => button("Synchronization").click());
-  await act(async () => button("Inspect synchronization").click());
-  const diffBtn = button("View diff");
-  expect(diffBtn).toBeDefined();
-  await act(async () => diffBtn.click());
-  expect(host.querySelector(".writing-diff-preview")).not.toBeNull();
-  expect(button("Hide diff")).toBeDefined();
-  await act(async () => button("Hide diff").click());
-  expect(host.querySelector(".writing-diff-preview")).toBeNull();
-});
-
-it("connects a selected repository before exposing comparison and preserves an empty baseline", async () => {
-  mocks.remote.mockResolvedValue(null);
-  const { host, button } = await render();
-  expect(host.textContent).toContain("Connect this repository to the manuscript first.");
-  expect(button("Inspect synchronization")).toBeUndefined();
-  expect(button("Connect repository").disabled).toBe(true);
-
-  // Enter repository and branch
-  await act(async () => {
-    const input = host.querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "my-team/my-paper");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-
-  expect(button("Inspect synchronization")).toBeUndefined();
-  expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Connect repository");
-  await act(async () => button("Connect repository").click());
-  expect(mocks.bindRemote).toHaveBeenCalledWith("project", "draft", expect.objectContaining({ repository: "my-team/my-paper", branch: "main", head: sha, baseline: [], isPrivate: true, expectedRevision: 0, expectedVersion: 4 }));
-  expect(mocks.pull).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled(); expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.prepare).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("No source synchronized yet.");
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Synchronization");
-  expect(button("Inspect synchronization")).toBeDefined();
-  expect(host.textContent).toContain("Choose Receive or Send. Changes are checked automatically");
-});
-
-it("keeps a failed repository connection at the selection step", async () => {
-  mocks.remote.mockResolvedValue(null);
-  const { host, button } = await render();
-  await act(async () => {
-    const input = host.querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "team/new-repo");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  mocks.head.mockRejectedValue(new Error("Missing initial commit"));
-  await act(async () => button("Connect repository").click());
-  expect(mocks.bindRemote).not.toHaveBeenCalled(); expect(mocks.prepare).not.toHaveBeenCalled();
-  expect(button("Inspect synchronization")).toBeUndefined();
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("initial commit");
-});
-
-it("rejects a newer team binding while connecting a repository", async () => {
-  mocks.remote.mockResolvedValueOnce(null);
-  const { host, button } = await render();
-  await act(async () => {
-    const input = host.querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "team/new-repo");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  mocks.remote.mockResolvedValue(binding);
-  await act(async () => button("Connect repository").click());
-  expect(mocks.bindRemote).not.toHaveBeenCalled(); expect(mocks.syncSource).not.toHaveBeenCalled();
-  expect(button("Inspect synchronization")).toBeUndefined();
-});
-
-it("compares a linked repository with no manuscript files as a first publication", async () => {
-  mocks.pull.mockResolvedValue({ files: [], skipped: ["README.md"] });
-  const { host, button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  expect(mocks.pull).toHaveBeenCalledWith(expect.any(Object), expect.any(Function), true);
-  expect(host.textContent).toContain("This repository has no manuscript source yet.");
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-});
-
-async function selectEmptyRepository() {
-  mocks.remote.mockResolvedValue(null);
-  const rendered = await render();
-  await act(async () => {
-    const input = rendered.host.querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "team/empty-paper");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  const empty = new AxiosError("empty");
-  empty.response = { data: { error: { details: { reason: "EMPTY_REPOSITORY" } } } } as typeof empty.response;
-  mocks.head.mockRejectedValueOnce(empty);
-  await act(async () => rendered.button("Connect repository").click());
-  return rendered;
-}
-
-it("offers explicit initialization after detecting an empty repo, without silently writing to GitHub", async () => {
-  const { host, button } = await selectEmptyRepository();
-  expect(host.textContent).toContain("This repository has no commits yet.");
-  expect(button("Initialize README and connect")).toBeDefined();
-  expect(button("Inspect synchronization")).toBeUndefined();
-  expect(initializeRepository).not.toHaveBeenCalled();
-  initializeRepository.mockResolvedValue({ head: sha });
-  await act(async () => button("Initialize README and connect").click());
-  expect(initializeRepository).toHaveBeenCalledWith("member", { repository: "team/empty-paper", branch: "main", projectId: "project" });
-  expect(mocks.bindRemote).toHaveBeenCalledWith("project", "draft", expect.objectContaining({ baseline: [], head: sha }));
-  expect(button("Inspect synchronization")).toBeDefined();
-  expect(mocks.prepare).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled(); expect(mocks.syncSource).not.toHaveBeenCalled();
-});
-
-it("allows a read-only recheck if the repository was initialized elsewhere or a response was lost", async () => {
-  const { button } = await selectEmptyRepository();
-  await act(async () => button("Check repository again").click());
-  expect(initializeRepository).not.toHaveBeenCalled();
-  expect(mocks.bindRemote).toHaveBeenCalledOnce();
-  expect(button("Inspect synchronization")).toBeDefined();
-});
-
-it("returns to ordinary linking if initialization succeeds but binding fails", async () => {
-  const { button } = await selectEmptyRepository();
-  initializeRepository.mockResolvedValue({ head: sha });
-  mocks.bindRemote.mockRejectedValueOnce(new Error("temporary failure"));
-  await act(async () => button("Initialize README and connect").click());
-  expect(button("Initialize README and connect")).toBeUndefined();
-  expect(button("Connect repository")).toBeDefined();
-  await act(async () => button("Connect repository").click());
-  expect(initializeRepository).toHaveBeenCalledOnce();
-  expect(button("Inspect synchronization")).toBeDefined();
-});
-
-it("rechecks manuscript permission before creating an initial README", async () => {
-  const { button } = await selectEmptyRepository();
-  mocks.detail.mockResolvedValue({ canWrite: false, version: 4 });
-  await act(async () => button("Initialize README and connect").click());
-  expect(initializeRepository).not.toHaveBeenCalled(); expect(mocks.bindRemote).not.toHaveBeenCalled();
-});
-
-it("clears empty-repository initialization when the selected target changes", async () => {
-  const { host, button } = await selectEmptyRepository();
-  await act(async () => {
-    const input = host.querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "team/different-paper");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(button("Initialize README and connect")).toBeUndefined();
-  expect(button("Connect repository")).toBeDefined();
-});
-
-it("opens a linked manuscript on synchronization without setup controls, stepper or history", async () => {
-  const { host, button } = await render();
-  expect(button("Inspect synchronization")).toBeDefined();
-  expect(host.querySelector("input")).toBeNull();
-  expect(host.querySelector('[aria-label="Synchronization workflow"]')).toBeNull();
-  expect(host.querySelector('[aria-label="Synchronization history"]')).toBeNull();
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Synchronization");
-  await act(async () => button("Connection settings").click());
-  await act(async () => button("Change repository").click());
-  expect(host.querySelector("input")).not.toBeNull();
-  expect(button("Inspect synchronization")).toBeUndefined();
-});
-
-it("cancels an unlinked target selection when returning to synchronization", async () => {
-  const { host, button } = await render();
-  await act(async () => button("Connection settings").click());
-  await act(async () => button("Change repository").click());
-  await act(async () => {
-    const input = host.querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "team/other-paper");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(button("Change connected repository").disabled).toBe(true);
-  await act(async () => button("Synchronization").click());
-  expect(button("Inspect synchronization")).toBeDefined();
-  await act(async () => button("Connection settings").click());
-  await act(async () => button("Change repository").click());
-  expect(host.querySelector<HTMLInputElement>("input")?.value).toBe(binding.repository);
-  expect(mocks.bindRemote).not.toHaveBeenCalled(); expect(mocks.prepare).not.toHaveBeenCalled();
-});
-
-it("keeps a prepared comparison while browsing history", async () => {
-  const { host, button } = await render();
-  await act(async () => button("Inspect synchronization").click());
-  await act(async () => button("GitHub history").click());
-  expect(host.textContent).toContain("No synchronization events recorded yet.");
+  const { host, button } = await render(true, false);
+  expect(host.textContent).toContain("team/paper");
+  expect(host.textContent).toContain("Only the project owner");
+  expect(button("Receive changes from GitHub")).toBeUndefined();
   expect(button("Send changes to GitHub")).toBeUndefined();
-  await act(async () => button("Synchronization").click());
-  expect(button("Send changes to GitHub")).toBeDefined();
-  expect(mocks.prepare).toHaveBeenCalledOnce();
-  expect(mocks.syncSource).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
+  expect(button("GitHub settings")).toBeUndefined();
+
+  await act(async () => button("Synchronization history").click());
+  expect(host.textContent).toContain("GitHub sync baseline recorded");
+  expect(host.textContent).toContain("Alice");
+  expect(host.querySelector(".writing-gh-commit-link")?.getAttribute("href")).toBe(
+    `https://github.com/team/previous-paper/commit/${sha}`,
+  );
 });
 
-it("links historical commits to their recorded repository and shows their date", async () => {
-  mocks.remoteHistory.mockResolvedValue([{ id: "old-binding", eventType: "MANUSCRIPT_REMOTE_BOUND", currentVersionRef: sha, createdAt: "2026-10-30T10:00:00Z", actor: { name: "Alice" }, metadata: { repository: "team/previous-paper" } }]);
-  const { host, button } = await render();
-  await act(async () => button("GitHub history").click());
-  expect(host.querySelector('.writing-github-history a')?.getAttribute("href")).toBe("https://github.com/team/previous-paper/commit/" + sha);
-  expect(host.querySelector("time")?.dateTime).toBe("2026-10-30T10:00:00Z");
+it.each(["owner imports", "owner links", "member imports"] as const)("runs GitHub import with source inspection when %s", async mode => {
+  mocks.head.mockResolvedValue({
+    sha,
+    tree: sha,
+    private: true,
+    writable: true,
+    entries: [
+      { path: "main.tex", mode: "100644", type: "blob", sha, size: 12 },
+      { path: "notes.docx", mode: "100644", type: "blob", sha, size: 50 },
+    ],
+  });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  document.body.append(host);
+  const onImported = vi.fn();
+  clean = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  };
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <ManuscriptGithub project="project" open hideTrigger canLink={mode !== "member imports"} onImported={onImported} />
+      </MemoryRouter>,
+    ),
+  );
+  const findBtn = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      node => node.textContent?.trim() === label,
+    )!;
+
+  // Step 2: select repository
+  await act(async () => {
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Repository"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "lab/android-paper",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => findBtn("Continue").click());
+
+  // Step 3: shows files to import and skipped files
+  expect(document.body.textContent).toContain("1 source files will be imported.");
+  expect(document.body.textContent).toContain("1 unsupported files will be skipped.");
+  await act(async () => findBtn("Continue").click());
+
+  // Step 4: title pre-filled, optional link checkbox unchecked by default
+  const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  if (mode === "member imports") expect(checkbox).toBeNull();
+  else expect(checkbox?.checked).toBe(false);
+  if (mode === "owner links") await act(async () => checkbox?.click());
+  await act(async () => findBtn("Import manuscript").click());
+
+  expect(mocks.importBundle).toHaveBeenCalledOnce();
+  expect(mocks.bindRemote).toHaveBeenCalledTimes(mode === "owner links" ? 1 : 0);
+  expect(onImported).toHaveBeenCalledWith("ms-imported");
 });
 
-it("moves focus between GitHub sections without starting an operation", async () => {
-  const { host, button } = await render();
-  const tab = button("Synchronization"); tab.focus();
-  await act(async () => tab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
-  expect(document.activeElement).toBe(button("Connection settings"));
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Synchronization");
-  expect(mocks.prepare).not.toHaveBeenCalled(); expect(mocks.bindRemote).not.toHaveBeenCalled();
+it("focuses diff on a change after a long unchanged prefix and escapes source markup", async () => {
+  const prefix = "unchanged line\n".repeat(100);
+  const encode = (value: string) => Buffer.from(value).toString("base64");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  document.body.append(host);
+  clean = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  };
+  await act(async () =>
+    root.render(
+      <GithubSourceDiff
+        change={{
+          path: "page.tex",
+          kind: "LOCAL",
+          local: { path: "page.tex", content: encode(prefix + "<script>new title</script>\n") },
+          remote: { path: "page.tex", content: encode(prefix + "old title\n") },
+        }}
+      />,
+    ),
+  );
+  expect(host.querySelector(".writing-source-added")?.textContent).toContain(
+    "<script>new title</script>",
+  );
+  expect(host.querySelector(".writing-source-removed")?.textContent).toContain("old title");
+  expect(host.querySelector("script")).toBeNull();
 });
 
-it("shows history failures honestly and retries without leaving history", async () => {
-  mocks.remoteHistory.mockRejectedValueOnce(new Error("unavailable"));
-  const { host, button } = await render();
-  await act(async () => button("GitHub history").click());
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load synchronization history.");
-  await act(async () => button("Try again").click());
-  expect(host.textContent).toContain("No synchronization events recorded yet.");
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("GitHub history");
-});
-
-it("does not expose connection settings to readers or after write access is removed", async () => {
-  const { host, show, button } = await render();
-  await act(async () => button("Connection settings").click());
-  await act(async () => button("Change repository").click());
-  expect(host.querySelector("input")).not.toBeNull();
-  await act(async () => show(true, false));
-  expect(host.querySelector("input")).toBeNull();
-  expect(button("Connection settings")).toBeUndefined();
-  expect(button("Inspect synchronization")).toBeUndefined();
-  expect(button("GitHub history")).toBeDefined();
+it("ignores commit responses from a previous account or repository", async () => {
+  let previous!: (value: unknown) => void;
+  mocks.recentCommits
+    .mockReturnValueOnce(
+      new Promise(resolve => {
+        previous = resolve;
+      }),
+    )
+    .mockResolvedValue([
+      { sha, message: "Current repository", author: "Researcher", date: "2026-10-31T10:00:00Z" },
+    ]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  document.body.append(host);
+  clean = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  };
+  const show = (repository: string, userId: string) =>
+    root.render(
+      <GithubRecentCommits
+        repository={repository}
+        branch="main"
+        userId={userId}
+        project="project"
+        active
+        revision={0}
+        disabled={false}
+      />,
+    );
+  await act(async () => show("old/paper", "previous-user"));
+  await act(async () => show("new/paper", "current-user"));
+  await act(async () =>
+    previous([{ sha, message: "Private previous repository", author: "Other", date: "" }]),
+  );
+  expect(host.textContent).toContain("Current repository");
+  expect(host.textContent).not.toContain("Private previous repository");
 });

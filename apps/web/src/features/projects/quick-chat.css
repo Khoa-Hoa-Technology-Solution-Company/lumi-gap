@@ -1,7 +1,7 @@
-/* Quick Chat Panel - Fixed Right Dock */
+/* Quick Chat Panel — Compact conversation dock (docs/design/CHAT.md) */
 .project-quick-chat-dock {
   position: fixed;
-  top: var(--app-header-offset, 108px);
+  top: var(--app-header-offset, var(--app-header-height, 53px));
   right: 0;
   bottom: 0;
   width: 390px;
@@ -11,22 +11,26 @@
   flex-direction: column;
   background: hsl(var(--card));
   border-left: 1px solid hsl(var(--border));
-  border-top: 1px solid hsl(var(--border));
-  border-top-left-radius: 12px;
-  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.08);
+  border-top: 0;
+  border-top-left-radius: 0;
+  box-shadow: var(--shadow-float);
   overflow: hidden;
   overscroll-behavior: contain;
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease;
+  transition: transform var(--dur-base) var(--ease-out-soft), opacity var(--dur-base) ease;
 }
 
-.dark .project-quick-chat-dock {
-  background: hsl(var(--card));
-  border-left-color: hsl(var(--border) / 0.8);
-  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.4);
+@media (prefers-reduced-motion: reduce) {
+  .project-quick-chat-dock {
+    transition: none;
+  }
 }
 
 /* Internal surface and body */
 .project-quick-chat-dock .project-quick-chat-surface {
+  --chat-text-size: 14px;
+  --chat-padding-inline: 12px;
+  --chat-avatar-size: 28px;
+  --chat-input-max-height: min(120px, 25dvh);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -41,8 +45,8 @@
 
 .project-quick-chat-dock .quick-chat-dock-header {
   flex-shrink: 0;
-  height: 48px;
   min-height: 48px;
+  background: hsl(var(--surface-2));
 }
 
 .project-quick-chat-dock .project-chat-body {
@@ -50,7 +54,6 @@
   flex-direction: column;
   flex: 1 1 0%;
   min-height: 0;
-  height: calc(100% - 48px) !important;
   overflow: hidden;
 }
 
@@ -63,60 +66,40 @@
   overflow: hidden;
 }
 
-.project-quick-chat-dock .project-chat-feed {
-  flex: 1 1 0%;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 14px;
-}
-
-/* Pin the composer at the bottom */
-.project-quick-chat-dock .project-chat-compose {
-  flex-shrink: 0;
-  border-top: 1px solid hsl(var(--border) / 0.8);
-  padding: 10px 14px 12px;
-  background: hsl(var(--card));
-}
-
-.project-quick-chat-dock .project-chat-surface .project-chat-compose textarea {
-  font-size: 14px;
-  min-height: 44px;
-  max-height: 120px;
-  padding: 8px 10px;
+.project-quick-chat-dock .project-chat-keyboard-hint {
+  display: none;
 }
 
 /* Quick Chat trigger button in project header */
 .quick-chat-trigger-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 550;
   flex-shrink: 0;
   white-space: nowrap;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 9999px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
   border: 1px solid hsl(var(--border));
-  background: hsl(var(--background));
+  background: hsl(var(--card));
   color: hsl(var(--foreground));
-  transition: all 160ms ease;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-glass);
 }
 
 .quick-chat-trigger-btn:hover {
-  background: hsl(var(--accent) / 0.15);
-  border-color: hsl(var(--primary) / 0.4);
+  background: hsl(var(--surface-2));
+  border-color: hsl(var(--primary) / 0.45);
   color: hsl(var(--primary));
 }
 
 .quick-chat-trigger-btn[aria-expanded="true"] {
-  background: hsl(var(--primary) / 0.12);
-  border-color: hsl(var(--primary) / 0.5);
+  background: hsl(var(--primary-soft));
+  border-color: hsl(var(--primary) / 0.45);
   color: hsl(var(--primary));
-  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.25);
 }
 
 .quick-chat-unread-badge {
@@ -129,16 +112,17 @@
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
   border-radius: 9999px;
   background: hsl(var(--destructive));
   color: hsl(var(--destructive-foreground));
 }
 
 /* Desktop workspace adjustment when Quick Chat is open */
-@media (min-width: 1360px) {
+@media (min-width: 1280px) {
   .has-quick-chat .project-workspace-shell {
-    margin-right: 400px;
-    transition: margin-right 200ms ease;
+    margin-right: 396px;
+    transition: margin-right var(--dur-base) var(--ease-out-soft);
   }
 }
 

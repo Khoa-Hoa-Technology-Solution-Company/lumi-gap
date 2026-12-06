@@ -197,9 +197,39 @@ export interface ResendEmailVerificationResponse {
 
 export interface VerifyEmailResponse {
   verified: boolean;
-  purpose: "PRIMARY_EMAIL_VERIFICATION" | "SECONDARY_EMAIL_VERIFICATION";
+  purpose: "PRIMARY_EMAIL_VERIFICATION" | "SECONDARY_EMAIL_VERIFICATION" | "ADMIN_EMAIL_CHANGE";
   alreadyVerified?: boolean;
   sessionMismatch?: boolean;
+  updatedEmail?: string;
+}
+
+export type AccountInvitationStatus =
+  | "PENDING"
+  | "AWAITING_ADMIN_CONFIRMATION"
+  | "COMPLETED"
+  | "EXPIRED"
+  | "REVOKED";
+
+export type AccountInvitationDeliveryStatus = "NOT_SENT" | "SENT" | "FAILED" | "DISABLED";
+
+export interface InspectAccountInvitationResponse {
+  valid: true;
+  fullName: string;
+  maskedEmail: string;
+  intendedRole: SystemRole;
+  expiresAt: ISODateString;
+  status: "PENDING";
+}
+
+export interface ActivateAccountRequest {
+  token: string;
+  password: string;
+}
+
+export interface ActivateAccountResponse {
+  activated: true;
+  email: string;
+  awaitingAdminConfirmation: boolean;
 }
 
 export interface UpdateUnverifiedEmailRequest {
