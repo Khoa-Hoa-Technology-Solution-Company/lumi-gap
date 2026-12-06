@@ -478,3 +478,69 @@ File đã build lại: R1–R7 và Research Component (docx + pdf). Chưa commit
 Build lại R1–R7 và Research Component; chỉ R3, R4, R6, R7 thay đổi (diff văn bản đúng các dòng trên). PDF: R3 89 trang, R4 36, R6 22, R7 211. Patch lưu ở `tpl/patch_final05.py`, đã thêm vào chuỗi `redo3.sh`.
 
 Trạng thái mục không đổi: **111 / 11 / 1 / 1**. Chưa commit.
+
+## Lượt 9 – đối chiếu với thực tế trên main 35f91428 (06/12/2026)
+
+Main đi từ a81873c5 lên 35f91428 (2 migration mới, 204 tổng): mentor review đơn giản hoá (4003f68f), PayOS đồng bộ / huỷ / hết hạn đơn (c82dfa69), công cụ admin của Agent có Confirm (762d9552, c4647dfb), ops monitor gửi thông báo cảnh báo (ea3bef2e), danh sách đóng góp gộp của project (bc7db193). Báo cáo đã cập nhật và commit d7d98a56, push lên nhánh docs/review2-cleanup.
+
+### Đã làm trong lượt này
+
+| Report | Đã sửa | Bằng chứng |
+|---|---|---|
+| R3 | FR-32, FR-33, FR-69, FR-80, FR-82 mở rộng (AC-32.3, AC-33.3..33.5, AC-69.9..69.12, AC-80.5..80.6, AC-82.5); BR-79..BR-85; NS-24, NS-25; UC-26 (huỷ đơn, hết hạn, quay lại từ PayOS); bảng quyết định BR-12 ghi mentor góp ý không cần template | `generator/r3_new7.py`; ROC 06 Dec 2026 |
+| R4 | Mục 2.2 đo lại trên PostgreSQL 16 sau migrate deploy 35f91428: 264 bảng, 940 cột, 144 FK, 111 CHECK, 5 UNIQUE, 79 unique index trên 47 bảng; ERD logic D5 và ERD khái niệm vẽ lại (ReviewTemplateVersion → ReviewRequest thành 0..1); dòng ghi chú của cả 8 hình D1..D8 đổi sang 35f91428; sequence WF-01 gộp thành 1 hình (3.2 còn 4 hình, Agent ở 3.6); đoạn PayOS, bảng API (sync, cancel), công cụ admin của Agent; số module / worker / migration / model sinh trên 35f91428 (51 / 13 / 204 / 264) | ROC 06/12/2026 |
+| R5 | Bảng alt coverage gọi tên sequence WF-01 đã gộp; ROC ghi BR-79..85 chưa có test, chưa chạy lại test trên 35f91428 | ROC 06/12/2026 |
+| R6 | 204 migration; biến PAYOS_ORDER_TTL_MINUTES, OPS_MONITOR_*; mục 3.5 thêm Check status, Cancel payment, link hết hạn 15 phút; mục 3.7 thêm thao tác Confirm và thông báo cảnh báo; xử lý sự cố worker-notifications | ROC 06/12/2026 |
+| R7 | Build lại, kế thừa R3–R6 | 224 trang |
+| Slide | Slide 12 hình WF-01 gộp; slide 14, 37 hình ERD mới; slide 15 và ghi chú slide 37 số mới | 38 slide |
+| Mẫu trường | File rà soát mẫu: mục 1–6 đều đã sửa | `LumiGap_Template_Conformance_2026-12-05.md` |
+
+### Mục đổi trạng thái
+
+| Report | # | Mục | Trước | Nay | Lý do |
+|---|---|---|---|---|---|
+| R5 | 3 | Test cho mọi BR | Đạt | Cần sửa | 7 BR mới (BR-79..BR-85) chưa có case hay test tự động; truy vết R3 dòng BR-82 trống cột test |
+| R5 | 13 | Ma trận TC, kết quả | Đạt | Cần sửa | Như mục 3 |
+| R4 | 10 | Endpoint, spec | Đạt | Cần sửa | `apps/backend/src/openapi.ts` trên 35f91428 không có route PayOS nào (create-payment-link, webhook, và 2 route mới sync, cancel); chỉ có /credits/balance, /credits/transactions |
+
+### Mục giữ nguyên nhưng có ghi chú mới
+
+| Report | # | Mục | Trạng thái | Ghi chú |
+|---|---|---|---|---|
+| R3 | 16 | Nội dung khớp code | Đạt | Đã đối chiếu 4003f68f, c82dfa69, 762d9552, c4647dfb, ea3bef2e với code |
+| R4 | 4, 6, 8 | Package; ERD; sequence | Đạt | Số sinh từ code 35f91428; ERD đo lại; 3.2 trong giới hạn 3–5 hình |
+| R5 | 8 | Lần chạy, CI | Đạt | Các RUN đều trên commit cũ hơn (đến f89f36f1); chưa có RUN trên 35f91428, R5 ghi rõ |
+| R6 | 4 | Máy sạch | Cần sửa | Cài sạch đã thử trên a81873c5 (RUN-16), chưa lặp lại trên 35f91428; vẫn chưa phải máy cài mới thật |
+| R6 | 7 | Ảnh demo | Cần sửa | 18 ảnh chụp lại 05/12 trên production bằng tài khoản admin (che e-mail), không phải dữ liệu demo; chưa có ảnh cho nút Check status, Cancel payment và thao tác admin qua Agent |
+| R7 | 26 | IV ↔ ADR ↔ test | Không đủ thông tin | Thí nghiệm RQ-1 chưa chạy; đã có hướng dẫn chạy `research_eval/RQ1_Run_Guide.md` (1 lần chạy mỗi chủ đề tách được A/B/C, 20 thay vì 60 lần); RC-2, RC-4 chưa sửa theo, chờ giảng viên chốt |
+
+### Tổng sau lượt 9
+
+| Report | Lượt 8: Đạt / Cần sửa / Không đạt / KĐTT | Lượt 9 |
+|---|---|---|
+| R1 (15) | 14 / 1 / 0 / 0 | 14 / 1 / 0 / 0 |
+| R2 (15) | 14 / 1 / 0 / 0 | 14 / 1 / 0 / 0 |
+| R3 (18) | 17 / 1 / 0 / 0 | 17 / 1 / 0 / 0 |
+| R4 (16) | 15 / 1 / 0 / 0 | 14 / 2 / 0 / 0 |
+| R5 (18) | 14 / 3 / 1 / 0 | 12 / 5 / 1 / 0 |
+| R6 (14) | 11 / 3 / 0 / 0 | 11 / 3 / 0 / 0 |
+| R7 (28) | 26 / 1 / 0 / 1 | 26 / 1 / 0 / 1 |
+| **Tổng (124)** | **111 / 11 / 1 / 1** | **108 / 14 / 1 / 1** |
+
+### Còn lại và ai làm
+
+| Report | # | Mục | Ai làm |
+|---|---|---|---|
+| R1 | 7 | Chỉ tiêu OBJ-01 | Nhóm + GVHD |
+| R2, R6, R7 | 9, 1, 11 | Tag release-1.0 trên bản bảo vệ | Leader chốt commit |
+| R3 | 8 | Ngưỡng AI-01..AI-06 | Nhóm + GVHD |
+| R4 | 3 | Xác nhận ADR-01..ADR-03 | Nhóm |
+| R4 | 10 | Thêm route PayOS (4 route) vào openapi.ts | Dev (Mình làm được trên nhánh riêng nếu nhóm đồng ý) |
+| R5 | 3, 13 | Test cho BR-79..BR-85 | Dev từng module (Mình viết được trên nhánh riêng) |
+| R5 | 5, 11, 12 | Staging: case cấp system, NFR-03/06/08, buổi validation với người dùng thật | Nhóm |
+| R5 | 9 | Số use case hoàn thành | Nhóm |
+| R6 | 4 | Cài trên máy mới thật, baseline cuối | Nhóm |
+| R6 | 7 | Ảnh bằng dữ liệu demo, thêm ảnh PayOS mới | Nhóm (cần key AI cho bản cài sạch) |
+| R7 | 26 | Thí nghiệm RQ-1 (sau khi GVHD xác nhận RC-1..RC-4) | Nhóm |
+
+Ngoài checklist: DFID-01 (Critical) chưa thấy bản sửa trên main đến 35f91428 (theo tiêu đề commit); chưa chạy lại bộ test nào trên 35f91428. Danh sách việc cho leader: `LumiGap_Viec_can_Leader_chot_2026-12-06.md`.

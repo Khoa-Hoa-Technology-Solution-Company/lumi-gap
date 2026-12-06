@@ -24,6 +24,7 @@ b.record_of_changes([
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Clean-clone installation tested (main a81873c5) and a restore rehearsed on disposable databases; screenshots of sections 3.1 to 3.5 retaken on the current interface and two screenshots added to section 3.8, all from the local clean installation with demo data."],
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Database scripts row: 202 SQL migrations, as in Report 4. Mentor review row: excerpts of selected sections (main a81873c5, PR #179)."],
     ["06/12/2026", "M", "Nguyen Duc Hoang", "Updated for main 35f91428: 204 migrations; configuration adds PAYOS_ORDER_TTL_MINUTES and the OPS_MONITOR settings; section 3.5 adds Check status, Cancel payment and the link expiry; section 3.7 adds the operations actions with Confirm and the alert notifications; troubleshooting adds the notification worker. Screenshots were not retaken for these changes and the clean installation was not repeated on this baseline."],
+    ["06/12/2026", "M", "Nguyen Duc Hoang", "Section 3.5: three screenshots from the production site after a real 10,000 VND top-up (paid order, Check status on a pending order, Cancel payment). The clean installation was not repeated on main 35f91428."],
     ["05/12/2026", "M", "Nguyen Duc Hoang", "Screenshots of section 3 retaken on the production site lumigap.io.vn (administrator account, e-mail and internal endpoints hidden); captions name the source."],
 ])
 for h in b.headings():
@@ -128,7 +129,7 @@ def wf(title, who, when, steps, result, errors, shots):
 b.rename_heading("3.1 WF-01 <Workflow name>", "3.1 WF-01 Generate an evidence-grounded analytical report")
 b.rename_heading("3.2 WF-02 <Workflow name>", "3.2 WF-02 Analyze research gaps and validate them with experts")
 b.fill("3. User Documentation by Workflow", [
-    ("p", "Screenshots of section 3 were taken on 05/12/2026 on the production site lumigap.io.vn with an administrator account; lists that this account has not used, such as its reports and reviews, are shown empty, and e-mail and internal endpoint addresses are hidden. Each workflow runs in the web app; the mobile app also lists reports, gaps and review requests, and opens the web app for the other steps."),
+    ("p", "Screenshots of section 3 were taken on 05/12/2026 on the production site lumigap.io.vn with an administrator account, except three screenshots of section 3.5 taken on 06/12/2026 after a real top-up; lists that this account has not used, such as its reports and reviews, are shown empty, and e-mail and internal endpoint addresses are hidden. Each workflow runs in the web app; the mobile app also lists reports, gaps and review requests, and opens the web app for the other steps."),
 ])
 b.fill("3.1 WF-01 Generate an evidence-grounded analytical report", wf("WF-01",
     "A student or researcher with a verified e-mail.", "Use it when you start a topic and want a summary of what the literature says, with every statement linked to papers.",
@@ -182,7 +183,7 @@ extra += wf("credit top-up", "Any signed-in user.", "Use it when your balance is
             [["The amount is refused", "Below 10,000 VND or not a multiple of 100", "Change the amount"],
              ["The balance did not change", "The payment was not completed or PayOS has not confirmed yet", "Press Check status on the order; a payment PayOS confirms is credited even if the order was closed"],
              ["\"This payment link has expired.\"", "The link was not paid within the time limit (15 minutes by default)", "Start a new top-up"]],
-            [("FR-31_credits.png", "Credits: balance, usage and credit activity (production lumigap.io.vn, 05/12/2026)"), ("FR-32_topup-dialog.png", "Credits: top-up dialog with the PayOS packages (production lumigap.io.vn, 05/12/2026)")])
+            [("FR-32_topup-dialog.png", "Credits: top-up dialog with the PayOS packages (production lumigap.io.vn, 05/12/2026)"), ("FR-31_credits-paid.png", "Credits after a real 10,000 VND PayOS top-up: balance 1,100 and the order shown as Paid in Top-up history (production lumigap.io.vn, 06/12/2026)"), ("FR-33_check-status.png", "A pending order with Check status and Cancel payment; Check status answers \"Payment is still pending.\" (production lumigap.io.vn, 06/12/2026)"), ("FR-33_cancel-payment.png", "After Cancel payment the order shows as Cancelled and the balance is unchanged (production lumigap.io.vn, 06/12/2026)")])
 extra.append(("h3", "3.6 Ask LumiGap Agent (AI assistant)"))
 extra += wf("LumiGap Agent", "Any signed-in user (web app; the mobile app has no agent).", "Use it to find papers, check your projects, reports and notifications, or to have it prepare an action for you.",
             ["Open Home: the box \"Ask LumiGap Agent\" is selected by default. On any other page, open the agent launcher in the corner.",
