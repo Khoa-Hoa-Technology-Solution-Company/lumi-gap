@@ -141,6 +141,7 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     await expect(work.review(f.projectId, f.peer, saved.id, { expectedVersion: 1, decision: "ACCEPT", note: "Cannot verify own contribution" })).rejects.toMatchObject({ statusCode: 403 });
     await db.draftWorkspace.update({ where: { id: d.d.id }, data: { name: "Materially changed evidence" } });
     expect((await statement(f.projectId, f.owner, `DRAFT:${d.d.id}`)).pendingReasons).toContain("EVIDENCE_CHANGED");
+    expect((await work.detail(f.projectId, f.member, saved.id)).evidenceChanged).toBe(true);
   });
   it("blocks a private corrected statement until removed contributors acknowledge the new attribution", async () => {
     const f = await fixture(), d = await draft(f);
@@ -316,6 +317,39 @@ describe.skipIf(!enabled).sequential("research contributions from real PostgreSQ
     const task=await projectTasksService.save(f.projectId,f.member,input); await projectTasksService.save(f.projectId,f.member,input);
     const data=await read(f.projectId,f.owner,query.parse({})); const records=data.items.filter(i=>i.type==="TASK_COMPLETED"); expect(records).toHaveLength(1); expect(records[0]).toMatchObject({actor:{id:f.member},link:{kind:"TASK",id:task.id},suggestedRoles:[],provenance:"SYSTEM_RECORDED"});
   });
+  it("lists a source-linked declaration once, with actionable reviews and scoped filters", async () => {
+    const f = await fixture();
+    const task = await projectTasksService.save(f.projectId, f.member, {
+      title: "Prepare the experiment protocol", description: "Protocol with reproducible deliverables",
+      status: "DONE", blockedReason: "", assigneeId: f.member, milestoneId: null, dueAt: null, link: null, clientKey: randomUUID(),
+    });
+    const readWork = (viewer = f.owner, filters = {}) => read(f.projectId, viewer, query.parse({ view: "WORK", ...filters }));
+    const recorded = (await readWork()).items.find(item => item.type === "TASK_COMPLETED")!;
+    expect(recorded).toMatchObject({ title: "Prepare the experiment protocol", description: "Protocol with reproducible deliverables", actor: { id: f.member }, link: { kind: "TASK", id: task.id } });
+    const sourceRecord = recorded.sourceRecord!;
+    const input = createWorkContributionSchema.parse({
+      ...claim(f), title: "Experiment protocol contributions", source: "WORKSPACE", sourceRecord,
+      participants: [{ userId: f.member, roles: ["METHODOLOGY"] }, { userId: f.owner, roles: ["VALIDATION"] }],
+      evidenceRefs: [sourceRecord, { kind: "TASK", id: task.id }],
+    });
+    const saved = await work.save(f.projectId, f.member, input);
+    expect((await readWork(f.owner, { origin: "DECLARED" })).items).toEqual([]);
+    await work.submit(f.projectId, f.member, saved.id, saved.version);
+    const grouped = await readWork(f.owner, { q: "experiment protocol", role: "VALIDATION" });
+    expect(grouped.total).toBe(1);
+    expect(grouped.items[0]).toMatchObject({ title: input.title, sourceId: saved.id, sourceRecord });
+    expect(grouped.items[0]?.participants?.map(person => person.id)).toEqual(expect.arrayContaining([f.member, f.owner]));
+    const all = await readWork();
+    expect(all.items.some(item => item.id === recorded.id)).toBe(false);
+    const system = await readWork(f.owner, { origin: "SYSTEM" });
+    expect(system.items.find(item => item.id === recorded.id)?.linkedDeclarationId).toBe(saved.id);
+    expect((await work.list(f.projectId, f.owner, contributionsPageSchema.parse({ filter: "PENDING" }))).items[0]?.reviewActions).toContain("ACKNOWLEDGE");
+    await work.review(f.projectId, f.owner, saved.id, { expectedVersion: saved.version, decision: "ACKNOWLEDGE", note: "" });
+    await work.review(f.projectId, f.peer, saved.id, { expectedVersion: saved.version, decision: "ACCEPT", note: "" });
+    expect((await readWork(f.owner, { mine: "true", state: "ACCEPTED" })).items[0]).toMatchObject({ independentlyAcknowledged: true, participantAcknowledged: true });
+    expect((await readWork(f.mentor)).items).toEqual([]);
+  });
+
   it("projects screening and evidence actions with source IDs while keeping blinded metadata private",async()=>{
     const f=await fixture();
     for(const [type,entityKind] of [["SCREENING_PARTICIPATION","PAPER"],["EVIDENCE_EXTRACTED","EXTRACTION"]]) await db.projectActivity.create({data:{projectId:f.projectId,actorId:f.member,type,entityKind,entityId:randomUUID(),idempotencyKey:randomUUID(),metadata:{secretDecision:"DO NOT LEAK",assigneeId:f.owner}}});

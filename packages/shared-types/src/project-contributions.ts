@@ -61,6 +61,7 @@ export interface WorkContribution extends Omit<ContributionInput, "participants"
   reviews: { userId: string; name: string; version: number; decision: string; note: string; createdAt: string; scope?: "SELF" | "INDEPENDENT_PEER" | "AFFECTED_CONTRIBUTOR" | "UNDETERMINED" }[];
   history: { id: string; action: string; version: number; actorId: string; note: string | null; snapshot: unknown; createdAt: string }[];
   evidenceRefDetails?: ResolvedContributionArtifactRef[];
+  evidenceChanged?: boolean;
   createdAt: string; updatedAt: string;
   readOnly: boolean;
   viewerId: string;
@@ -96,6 +97,12 @@ export type ContributionProvenance = "SYSTEM_RECORDED" | "USER_DECLARED" | "IMPO
 export interface ResearchContributionRecord {
   sourceRecord?: ContributionSourceRecord;
   activityCount?: number;
+  title?: string;
+  linkedDeclarationId?: string;
+  participants?: WorkspacePerson[];
+  workCategory?: ContributionCategoryKey;
+  independentlyAcknowledged?: boolean;
+  participantAcknowledged?: boolean;
   id: string; projectId: string; actor: WorkspacePerson; participantKind: "MEMBER" | "MENTOR";
   type: string; category: ActivityCategory; description: string; createdAt: string;
   provenance: ContributionProvenance; sourceType: string; sourceId: string;

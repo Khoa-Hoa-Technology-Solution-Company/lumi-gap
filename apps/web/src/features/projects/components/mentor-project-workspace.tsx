@@ -17,8 +17,7 @@ import { ProjectSectionNav, type ProjectTab } from "./project-section-nav";
 import { ProjectHorizontalTabs } from "./project-horizontal-tabs";
 import { MentorProjectTasks } from "./mentor-project-tasks";
 import { mentorWorkspaceDestination } from "../utils/mentor-workspace-navigation";
-import { ResearchContributionsPanel } from "./research-contributions-panel";
-import { WorkContributionsPanel } from "./work-contributions";
+import { UnifiedContributionList } from "./unified-contribution-list";
 import { PersonalContributionProfile } from "./personal-contribution-profile";
 import { MentorRoleAssignments } from "./mentor-role-assignments";
 import { formatPermissionLabel } from "./research-team-dossier-sheet";
@@ -205,28 +204,14 @@ export function MentorProjectWorkspace({
           : activeTab === "submissions" ? <div {...panelProps("submissions")}><MentorAccessWorkspace projectId={data.projectId} mentorView mode="reviews" embedded hideMentorHeader /></div>
           : activeTab === "contributions" ? (
             <div {...panelProps("contributions")} className="space-y-6">
-              {params.get("contributionTab") === "declarations" && contributionAccess ? (
+              {contributionAccess && ["declarations", "team", "work", "my", "pending"].includes(params.get("contributionTab") ?? "") ? (
                 <>
                   <Button asChild variant="ghost" size="sm">
                     <Link to={href(`/projects/${data.projectId}?tab=contributions`)}>
-                      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {isVi ? "Đóng góp của tôi" : "My contributions"}
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t("contributionFlow.personalHistory")}
                     </Link>
                   </Button>
-                  <WorkContributionsPanel
-                    projectId={data.projectId}
-                    currentUserId={data.viewerId}
-                    readOnly={data.readOnly}
-                    mentorView
-                  />
-                </>
-              ) : params.get("contributionTab") === "team" && contributionAccess ? (
-                <>
-                  <Button asChild variant="ghost" size="sm">
-                    <Link to={href(`/projects/${data.projectId}?tab=contributions`)}>
-                      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {isVi ? "Đóng góp của tôi" : "My contributions"}
-                    </Link>
-                  </Button>
-                  <ResearchContributionsPanel projectId={data.projectId} readOnly={data.readOnly} />
+                  <UnifiedContributionList projectId={data.projectId} currentUserId={data.viewerId} readOnly={data.readOnly} mentorView />
                 </>
               ) : (
                 <>
@@ -236,11 +221,6 @@ export function MentorProjectWorkspace({
                       <Button asChild variant="outline" size="sm">
                         <Link to={href(`/projects/${encodeURIComponent(data.projectId)}?tab=contributions&contributionTab=team`)}>
                           {t("researchContribution.research")}
-                        </Link>
-                      </Button>
-                      <Button asChild variant="outline" size="sm">
-                        <Link to={href(`/projects/${encodeURIComponent(data.projectId)}?tab=contributions&contributionTab=declarations`)}>
-                          {t("Declared contributions")}
                         </Link>
                       </Button>
                     </div>

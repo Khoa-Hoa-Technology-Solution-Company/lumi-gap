@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { creditRoles, creditRoleMetadata, escapeCreditLatex, type CreditRole, type SaveManuscriptAttributionInput } from "@trend/shared-types";
+import { creditRoles, creditRoleMetadata, escapeCreditLatex, type ContributionArtifactLink, type CreditRole, type SaveManuscriptAttributionInput } from "@trend/shared-types";
 import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { manuscriptService as writing } from "../manuscript.service.js";
@@ -37,7 +37,7 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
   const save=(f:F,input=declaration())=>attribution.saveAttributionCheck(f.project,users[0],f.manuscript,f.snapshot,input);
   const view=(f:F,actor=users[0])=>attribution.getAttributionCheck(f.project,actor,f.manuscript,f.snapshot);
   async function confirm(f:F,checkId:string,actor:string,decision:"CONFIRM"|"CLARIFY"|"DISPUTE"="CONFIRM") {const current=await view(f,actor);return attribution.decideAttributionCheck(f.project,actor,f.manuscript,checkId,{expectedDecisionId:current.decisions.filter(d=>d.userId===actor).at(-1)?.id ?? null,decision,note:decision==="CONFIRM"?"I reviewed this exact version and my attribution":"My scientific contribution or author order requires correction"});}
-  async function record(f:F,creator:string,participants=[creator],roles:CreditRole[]=["SOFTWARE","INVESTIGATION"]) {return work.save(f.project,creator,{title:"Research model work",description:"Implemented and evaluated the documented scientific research model",source:"MANUAL",workDate:new Date().toISOString(),participants:participants.map(userId=>({userId,roles})),evidence:"Experiment protocol and reproducibility notes",evidenceRefs:[],clientKey:randomUUID()});}
+  async function record(f:F,creator:string,participants=[creator],roles:CreditRole[]=["SOFTWARE","INVESTIGATION"], evidenceRefs: ContributionArtifactLink[] = []) {return work.save(f.project,creator,{title:"Research model work",description:"Implemented and evaluated the documented scientific research model",source:"MANUAL",workDate:new Date().toISOString(),participants:participants.map(userId=>({userId,roles})),evidence:"Experiment protocol and reproducibility notes",evidenceRefs,clientKey:randomUUID()});}
   it("has exactly the official fourteen roles, persistent IDs and safe LaTeX escaping",()=>{
     expect(Object.keys(creditRoleMetadata).sort()).toEqual([...creditRoles].sort());expect(new Set(Object.values(creditRoleMetadata).map(role=>role.id)).size).toBe(14);
     expect(creditRoleMetadata.DATA_CURATION.name).toBe("Data curation");expect(escapeCreditLatex("A&B_1%\\input{x}")).toBe("A\\&B\\_1\\%\\textbackslash{}input\\{x\\}");
@@ -69,7 +69,7 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     await expect(save(f,{...declaration(),expectedVersion:check.version})).rejects.toMatchObject({statusCode:409});await expect(confirm(f,check.checkId!,users[0],"DISPUTE")).rejects.toMatchObject({statusCode:409});
   });
   it("keeps omissions reviewable and preserves disputes across author-list and snapshot changes",async()=>{
-    const f=await fixture(),row=await record(f,users[1]);await work.submit(f.project,users[1],row.id,1);
+    const f=await fixture(),row=await record(f,users[1],undefined,undefined,[{kind:"MANUSCRIPT_SNAPSHOT",id:f.snapshot}]);await work.submit(f.project,users[1],row.id,1);
     const check=await save(f,{...declaration([users[0]]),omittedContributors:[{userId:users[1],justification:"Contribution reviewed as non-author under the venue policy"}]});expect(check.detectedContributors.some(c=>c.userId===users[1])).toBe(true);
     await confirm(f,check.checkId!,users[1],"DISPUTE");
     const revised=await save(f,{...declaration(),expectedVersion:check.version});expect(revised.unresolvedDisputes.some(d=>d.userId===users[1])).toBe(true);
@@ -80,9 +80,9 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     expect((await view(second)).readyForInternalSubmission).toBe(true);
   });
   it("retains work disputes through correction drafts until the affected reviewer acknowledges",async()=>{
-    const f=await fixture(),row=await record(f,users[0],[users[0],users[1]]);await work.submit(f.project,users[0],row.id,1);
+    const f=await fixture(),row=await record(f,users[0],[users[0],users[1]],undefined,[{kind:"MANUSCRIPT",id:f.manuscript}]);await work.submit(f.project,users[0],row.id,1);
     await work.review(f.project,users[1],row.id,{expectedVersion:1,decision:"DISPUTE",note:"My investigation contribution was described inaccurately"});
-    const corrected=await work.save(f.project,users[0],{title:row.title,description:row.description+"; corrected experiment attribution",source:"MANUAL",workDate:row.workDate,participants:row.participants,evidence:row.evidence,evidenceRefs:[],expectedVersion:1,correctionReason:"Corrected attribution after participant review"},row.id);
+    const corrected=await work.save(f.project,users[0],{title:row.title,description:row.description+"; corrected experiment attribution",source:"MANUAL",workDate:row.workDate,participants:row.participants,evidence:row.evidence,evidenceRefs:row.evidenceRefs,expectedVersion:1,correctionReason:"Corrected attribution after participant review"},row.id);
     expect((await view(f)).unresolvedDisputes.some(d=>d.source==="WORK_CORRECTION")).toBe(true);
     await work.submit(f.project,users[0],row.id,corrected.version);await work.review(f.project,users[1],row.id,{expectedVersion:2,decision:"ACKNOWLEDGE",note:"The correction resolves my concern"});expect((await view(f)).unresolvedDisputes).toHaveLength(0);
     expect((await work.detail(f.project,users[1],row.id)).history.some(h=>h.action==="DISPUTE")).toBe(true);
@@ -137,7 +137,7 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     const changed=await save(f,{...input,expectedVersion:check.version,proposedAuthors:[{userId:users[0],order:1,creditRoles:["SOFTWARE"]}]});expect(changed.blockingReasons.join(" ")).toContain("corresponding author");await expect(attribution.statement(f.project,users[0],f.manuscript,f.snapshot)).rejects.toMatchObject({statusCode:409});
   });
   it("records scoped mentor work without membership or unrelated evidence access",async()=>{
-    const f=await fixture(),request=await mentorship.request(f.project,users[0],{mentorUserId:users[3],message:"Please provide scientific methodology guidance"});await mentorship.accept(f.project,request.id,users[3],undefined,request.accessPolicy?.version,request.previewToken);
+    const f=await fixture(),request=await mentorship.request(f.project,users[0],{mentorUserId:users[3],message:"Please provide scientific methodology guidance",access:{preset:"ADVISOR",permissions:["OVERVIEW_VIEW","CONTRIBUTIONS_VIEW"],expiresAt:null}});await mentorship.accept(f.project,request.id,users[3],undefined,request.accessPolicy?.version,request.previewToken);
     const row=await record(f,users[3],[users[3]],["SUPERVISION","WRITING_REVIEW_EDITING"]);await work.submit(f.project,users[3],row.id,1);expect((await work.list(f.project,users[3],{page:1,pageSize:20,q:"",filter:"TEAM"})).items.map(r=>r.id)).toEqual([row.id]);expect(await db.projectMember.count({where:{projectId:f.project,userId:users[3]}})).toBe(0);
     await expect(work.save(f.project,users[3],{title:"Forged shared work",description:"Attempted unrelated private evidence reference",source:"WORKSPACE",workDate:new Date().toISOString(),participants:[{userId:users[3],roles:["SOFTWARE"]}],evidence:"",evidenceRefs:[{kind:"MANUSCRIPT",id:f.manuscript}],clientKey:randomUUID()})).rejects.toMatchObject({statusCode:403});
   });
@@ -152,7 +152,7 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
   });
   it("detects evidence tampering after acknowledgement and requires renewed review",async()=>{
     const f=await fixture(),task=await db.projectTask.create({data:{projectId:f.project,title:"Dataset preparation",createdById:users[0],clientKey:randomUUID()}});
-    const input={title:"Dataset curation",description:"Cleaned and documented a reproducible study dataset",source:"WORKSPACE" as const,workDate:new Date().toISOString(),participants:[{userId:users[1],roles:["DATA_CURATION" as const]}],evidence:"Dataset protocol",evidenceRefs:[{kind:"TASK" as const,id:task.id}],clientKey:randomUUID()};
+    const input={title:"Dataset curation",description:"Cleaned and documented a reproducible study dataset",source:"WORKSPACE" as const,workDate:new Date().toISOString(),participants:[{userId:users[1],roles:["DATA_CURATION" as const]}],evidence:"Dataset protocol",evidenceRefs:[{kind:"TASK" as const,id:task.id},{kind:"MANUSCRIPT_SNAPSHOT" as const,id:f.snapshot}],clientKey:randomUUID()};
     const row=await work.save(f.project,users[1],input);await work.submit(f.project,users[1],row.id,1);await work.review(f.project,users[2],row.id,{expectedVersion:1,decision:"ACCEPT",note:"Compared the documented deliverable"});
     await db.projectTask.update({where:{id:task.id},data:{title:"Replaced scientific evidence",version:{increment:1}}});
     expect((await view(f)).unresolvedDisputes.some(d=>d.source==="CHANGED_CONTRIBUTION_EVIDENCE")).toBe(true);
@@ -172,13 +172,13 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     } finally {server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
   });
   it("completes three students and one lecturer: work, feedback evidence, authorship, export and seal",async()=>{
-    const f=await fixture(),request=await mentorship.request(f.project,users[0],{mentorUserId:users[3],message:"Please critically review the scientific methods"});await mentorship.accept(f.project,request.id,users[3],undefined,request.accessPolicy?.version,request.previewToken);
+    const f=await fixture(),request=await mentorship.request(f.project,users[0],{mentorUserId:users[3],message:"Please critically review the scientific methods",access:{preset:"ADVISOR",permissions:["OVERVIEW_VIEW","CONTRIBUTIONS_VIEW","MANUSCRIPTS_VIEW","MANUSCRIPTS_COMMENT"],expiresAt:null}});await mentorship.accept(f.project,request.id,users[3],undefined,request.accessPolicy?.version,request.previewToken);
     const access=await db.mentorAccess.findUniqueOrThrow({where:{requestId:request.id}});
     const shared=await mentorAccessService.share(f.project,users[0],access.id,{expectedVersion:access.version,kind:"MANUSCRIPT",resourceId:f.manuscript,sectionKey:`snapshot:${f.snapshot}`,title:"Approved methodology section",content:"We compare models with stratified validation and report sensitivity analyses."});
     const feedback=await mentorAccessService.comment(f.project,users[3],access.id,{shareId:shared.id,replyToId:null,kind:"COMMENT",body:"The validation protocol needs patient-level separation to avoid leakage; report uncertainty and repeat the analysis with independent splits.",creditRoles:[],clientKey:randomUUID()});
     const roleSets:CreditRole[][]=[["SOFTWARE","INVESTIGATION"],["DATA_CURATION"],["WRITING_ORIGINAL_DRAFT"],["SUPERVISION","WRITING_REVIEW_EDITING"]];
     for(let i=0;i<4;i++){
-      const input={title:`Scientific work ${i}`,description:"Documented research work with participant-reviewed evidence",source:"WORKSPACE" as const,workDate:new Date().toISOString(),participants:[{userId:users[i],roles:roleSets[i]}],evidence:i===3?"Substantive review of the approved methodology version":"Research work documented by the team",evidenceRefs:i===3?[{kind:"MENTOR_FEEDBACK" as const,id:feedback.id}]:[],clientKey:randomUUID()};
+      const input={title:`Scientific work ${i}`,description:"Documented research work with participant-reviewed evidence",source:"WORKSPACE" as const,workDate:new Date().toISOString(),participants:[{userId:users[i],roles:roleSets[i]}],evidence:i===3?"Substantive review of the approved methodology version":"Research work documented by the team",evidenceRefs:i===3?[{kind:"MENTOR_FEEDBACK" as const,id:feedback.id}]:[{kind:"MANUSCRIPT_SNAPSHOT" as const,id:f.snapshot}],clientKey:randomUUID()};
       const record=await work.save(f.project,users[i],input);await work.submit(f.project,users[i],record.id,1);await work.review(f.project,users[i===0?1:0],record.id,{expectedVersion:1,decision:"ACCEPT",note:"Reviewed the contribution against the documented work"});
     }
     expect((await work.overview(f.project,users[0])).people.find(p=>p.userId===users[3])?.independentlyAcknowledgedRoles).toEqual(["SUPERVISION","WRITING_REVIEW_EDITING"]);

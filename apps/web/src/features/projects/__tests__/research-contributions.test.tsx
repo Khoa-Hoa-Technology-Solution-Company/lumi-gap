@@ -6,11 +6,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ResearchContributionResult } from "@trend/shared-types";
 import { ResearchContributionsPanel } from "../components/research-contributions-panel";
+import { ContributionIntegrityIssues } from "../components/contribution-integrity-issues";
 import { ProjectContributionsWorkspace } from "../components/project-contributions-workspace";
 import { researchContributionEn, researchContributionVi } from "@/i18n/locales/research-contribution";
 
-const mocks=vi.hoisted(()=>({research:vi.fn(),statement:vi.fn(),artifact:vi.fn(),activity:vi.fn(),summary:vi.fn(),overview:vi.fn()}));
+const mocks=vi.hoisted(()=>({research:vi.fn(),statement:vi.fn(),artifact:vi.fn(),activity:vi.fn(),summary:vi.fn(),overview:vi.fn(),work:vi.fn(),cases:vi.fn()}));
 vi.mock("../api/contributions.api",()=>({contributionsApi:mocks}));
+vi.mock("../api/projects.api",()=>({projectsApi:{integrityCases:mocks.cases}}));
 vi.mock("@/stores/auth-store",()=>({useAuthStore:(select:(state:unknown)=>unknown)=>select({user:{id:"me"}})}));
 vi.mock("@/i18n",()=>({useI18n:()=>({language:"en",t:(key:string,params:Record<string,string|number>={})=>{
   let text=researchContributionEn[key as keyof typeof researchContributionEn]??key;for(const[k,v]of Object.entries(params))text=text.replaceAll(`{{${k}}}`,String(v));return text;
@@ -75,6 +77,22 @@ it("keeps source reviews and external declarations inside the mentor sidebar",as
   await mount(<ResearchContributionsPanel projectId="p"/>,"/mentor-workspace?view=project&projectId=p&tab=contributions");await settle();
   expect(host.querySelector('a[href="/mentor-workspace?view=review&assignmentId=assignment"]')).not.toBeNull();
   expect(host.querySelector('a[href*="contributionTab=declarations"][href*="view=project"]')).not.toBeNull();
+});
+it("links open attribution cases and clarification requests to their existing resolution surfaces", async () => {
+  mocks.work.mockImplementation(async (_id: string, query: { status: string }) => ({
+    items: query.status === "NEEDS_CHANGES" ? [{ id: "work", title: "Clarify methodology", status: "NEEDS_CHANGES", participants: [] }] : [],
+  }));
+  mocks.cases.mockResolvedValue([
+    { id: "open", title: "Open authorship case", kind: "ATTRIBUTION_DISPUTE", status: "UNDER_REVIEW" },
+    { id: "closed", title: "Closed authorship case", kind: "ATTRIBUTION_DISPUTE", status: "CLOSED" },
+    { id: "private", title: "Unrelated security case", kind: "DATA_LEAK_INCIDENT", status: "REPORTED" },
+  ]);
+  await mount(<ContributionIntegrityIssues projectId="p" />);
+  expect(host.textContent).toContain("Open authorship case");
+  expect(host.textContent).not.toContain("Closed authorship case");
+  expect(host.textContent).not.toContain("Unrelated security case");
+  expect(host.querySelector('a[href*="section=audit"]')?.getAttribute("href")).toContain("#integrity-case-open");
+  expect(host.querySelector('a[href*="contributionId=work"]')).not.toBeNull();
 });
 it("has complete Vietnamese translations with the same interpolation keys",()=>{
   for(const key of Object.keys(researchContributionEn) as (keyof typeof researchContributionEn)[]){expect(researchContributionVi[key]).toBeTruthy();expect([...researchContributionVi[key].matchAll(/{{([^}]+)}}/g)].map(x=>x[1])).toEqual([...researchContributionEn[key].matchAll(/{{([^}]+)}}/g)].map(x=>x[1]));}

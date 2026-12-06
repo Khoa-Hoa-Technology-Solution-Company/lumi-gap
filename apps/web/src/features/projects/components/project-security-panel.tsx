@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   IProject,
@@ -48,6 +48,7 @@ const advancedValue = (p: IProject) => ({
 
 export function ProjectSecurityPanel({ project, section = "all" }: Props) {
   const { t, language } = useI18n();
+  const { hash } = useLocation();
   const queryClient = useQueryClient();
   const showSecurity = section === "all" || section === "security";
   const showAudit = section === "all" || section === "audit";
@@ -173,6 +174,10 @@ export function ProjectSecurityPanel({ project, section = "all" }: Props) {
   };
 
   const allCases = cases.data ?? [];
+  useEffect(() => {
+    if (!showAudit || !hash.startsWith("#integrity-case-") || !cases.data) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "center" });
+  }, [showAudit, hash, cases.data]);
   const activeCasesCount = allCases.filter(c => c.status !== "RESOLVED" && c.status !== "CLOSED").length;
   const totalEvents = securitySummary.data?.totalEventCount ?? 0;
   const securityErrorStatus = (securitySummary.error as { response?: { status?: number } } | null)?.response?.status;
@@ -534,7 +539,7 @@ export function ProjectSecurityPanel({ project, section = "all" }: Props) {
         {allCases.length > 0 ? (
           <div className="space-y-3 pt-1">
             {allCases.map(c => (
-              <div key={c.id} className="rounded-lg border border-border/70 p-4 space-y-3 bg-muted/20">
+              <div key={c.id} id={"integrity-case-" + c.id} className="rounded-lg border border-border/70 p-4 space-y-3 bg-muted/20">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Badge variant={c.status === "RESOLVED" ? "default" : "secondary"}>{t(c.status)}</Badge>

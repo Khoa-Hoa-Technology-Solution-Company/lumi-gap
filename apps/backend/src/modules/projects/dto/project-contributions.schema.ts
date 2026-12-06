@@ -7,6 +7,13 @@ export const contributionsPageSchema = z.object({ page: z.coerce.number().int().
 export const manuscriptContributionKey = z.string().regex(/^(DRAFT|SUBMISSION):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 export const researchContributionsQuerySchema = z.object({
   grouped: z.enum(["true", "false"]).optional(),
+  view: z.literal("WORK").optional(),
+  q: z.string().trim().max(200).optional(),
+  mine: z.enum(["true", "false"]).optional(),
+  origin: z.enum(["SYSTEM", "DECLARED"]).optional(),
+  state: z.enum(["RECORDED", "DRAFT", "SUBMITTED", "ACCEPTED", "SELF_RECORDED", "NEEDS_CHANGES", "DISPUTED"]).optional(),
+  workCategory: z.enum(contributionCategories).optional(),
+  role: z.enum(creditRoles).optional(),
   artifactKind: z.enum(["PAPER", "GAP", "TASK", "MANUSCRIPT", "EVIDENCE"]).optional(), artifactId: z.string().uuid().optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20),
   memberId: z.string().uuid().optional(), participantKind: z.enum(["MEMBER", "MENTOR"]).optional(),
