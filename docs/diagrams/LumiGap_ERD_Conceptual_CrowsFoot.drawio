@@ -1,0 +1,1290 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/29.3.6 Chrome/140.0.7339.249 Electron/38.8.0 Safari/537.36" version="29.3.6" pages="9">
+  <diagram id="C-overall" name="Overall">
+    <mxGraphModel dx="2977" dy="1789" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="3026" pageHeight="1968" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="LumiGap - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="2906" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="41 business entities (39 strong, 2 weak) in eight domains, 75 relationships. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026. One page per domain follows." vertex="1">
+          <mxGeometry height="44" width="2906" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables. Relationship names are business verbs." vertex="1">
+          <mxGeometry height="62" width="2906" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_identity" parent="1" style="rounded=1;arcSize=2;fillColor=#EEF4FC;strokeColor=#5B7DB1;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#5B7DB1;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="D1 Identity &amp; Academic Verification" vertex="1">
+          <mxGeometry height="542" width="938" x="1044" y="798" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_corpus" parent="1" style="rounded=1;arcSize=2;fillColor=#FDF5EC;strokeColor=#C77B30;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#C77B30;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="D2 Scholarly Corpus" vertex="1">
+          <mxGeometry height="542" width="938" x="60" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_analysis" parent="1" style="rounded=1;arcSize=2;fillColor=#F7F1FB;strokeColor=#9673A6;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#9673A6;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="D3 Research Analysis (AI)" vertex="1">
+          <mxGeometry height="542" width="938" x="1044" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_project" parent="1" style="rounded=1;arcSize=2;fillColor=#EAF7F6;strokeColor=#3E9C94;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#3E9C94;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="" vertex="1">
+          <mxGeometry height="542" width="938" x="1044" y="1386" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_review" parent="1" style="rounded=1;arcSize=2;fillColor=#FCEFEF;strokeColor=#B85450;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#B85450;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="D5 Manuscript &amp; Peer Review" vertex="1">
+          <mxGeometry height="542" width="938" x="60" y="1386" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_community" parent="1" style="rounded=1;arcSize=2;fillColor=#F1F7EA;strokeColor=#6A9C3E;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#6A9C3E;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="D6 Community &amp; Forum" vertex="1">
+          <mxGeometry height="542" width="938" x="60" y="798" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_credit" parent="1" style="rounded=1;arcSize=2;fillColor=#FFF9E6;strokeColor=#C9A227;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#C9A227;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="D7 Credits &amp; Payments" vertex="1">
+          <mxGeometry height="542" width="938" x="2028" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_ops" parent="1" style="rounded=1;arcSize=2;fillColor=#F4F4F4;strokeColor=#888888;dashed=1;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=16;spacingTop=8;fontColor=#888888;fontStyle=1;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;movable=1;" value="D8 Notifications &amp; System Operations" vertex="1">
+          <mxGeometry height="542" width="938" x="2028" y="798" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="User" vertex="1">
+          <mxGeometry height="144" width="330" x="1348" y="954" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AcademicProfile" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AcademicProfile" vertex="1">
+          <mxGeometry height="42" width="178.5" x="1438.6" y="1229" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AcademicExternalIdentity" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AcademicExternalIdentity" vertex="1">
+          <mxGeometry height="42" width="267.6" x="1057.4" y="1229" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Affiliation" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Affiliation" vertex="1">
+          <mxGeometry height="42" width="138.9" x="1824" y="987" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Institution" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Institution" vertex="1">
+          <mxGeometry height="42" width="138.9" x="1699" y="1110" as="geometry" />
+        </mxCell>
+        <mxCell id="E_VerificationEvidence" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="VerificationEvidence" vertex="1">
+          <mxGeometry height="54" width="228" x="1730" y="1252" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Paper" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Paper" vertex="1">
+          <mxGeometry height="72" width="222" x="418" y="402" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Author" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Author" vertex="1">
+          <mxGeometry height="42" width="120" x="759" y="641" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Journal" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Journal" vertex="1">
+          <mxGeometry height="42" width="120" x="488.3" y="257" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchTopic" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ResearchTopic" vertex="1">
+          <mxGeometry height="42" width="158.7" x="159.6" y="305" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PaperAuthor" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="PaperAuthor" vertex="1">
+          <mxGeometry height="42" width="138.9" x="749.5" y="529" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PaperTopic" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="PaperTopic" vertex="1">
+          <mxGeometry height="42" width="129" x="174.5" y="417" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Report" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Report" vertex="1">
+          <mxGeometry height="51" width="158" x="1075" y="601" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapAnalysis" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="GapAnalysis" vertex="1">
+          <mxGeometry height="54" width="195" x="1415.5" y="299" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchGap" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ResearchGap" vertex="1">
+          <mxGeometry height="60" width="204" x="1121" y="408" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapValidation" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="GapValidation" vertex="1">
+          <mxGeometry height="42" width="158.7" x="1723.7" y="641" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Project" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Project" vertex="1">
+          <mxGeometry height="114" width="285" x="1080.5" y="1445" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchPlan" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ResearchPlan" vertex="1">
+          <mxGeometry height="42" width="148.8" x="1093" y="1684" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ProjectTask" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ProjectTask" vertex="1">
+          <mxGeometry height="42" width="138.9" x="1401" y="1720" as="geometry" />
+        </mxCell>
+        <mxCell id="E_MentorshipRequest" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="MentorshipRequest" vertex="1">
+          <mxGeometry height="42" width="198.3" x="1490.7" y="1411" as="geometry" />
+        </mxCell>
+        <mxCell id="E_MentorRelationship" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="MentorRelationship" vertex="1">
+          <mxGeometry height="42" width="208.2" x="1459.0000000000002" y="1597" as="geometry" />
+        </mxCell>
+        <mxCell id="E_RecruitmentOpening" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="RecruitmentOpening" vertex="1">
+          <mxGeometry height="42" width="208.2" x="1374.2" y="1846" as="geometry" />
+        </mxCell>
+        <mxCell id="E_RecruitmentApplication" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="RecruitmentApplication" vertex="1">
+          <mxGeometry height="42" width="247.8" x="1679.1" y="1481" as="geometry" />
+        </mxCell>
+        <mxCell id="E_DraftWorkspace" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="DraftWorkspace" vertex="1">
+          <mxGeometry height="42" width="168.6" x="678" y="1431" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Submission" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Submission" vertex="1">
+          <mxGeometry height="60" width="204" x="427" y="1584" as="geometry" />
+        </mxCell>
+        <mxCell id="E_SubmissionRevision" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="SubmissionRevision" vertex="1">
+          <mxGeometry height="42" width="208.2" x="746" y="1696" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AiPreReview" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AiPreReview" vertex="1">
+          <mxGeometry height="42" width="138.9" x="841" y="1588" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewRequest" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewRequest" vertex="1">
+          <mxGeometry height="42" width="158.7" x="449.6" y="1705" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewerAssignment" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewerAssignment" vertex="1">
+          <mxGeometry height="42" width="208.2" x="134.9" y="1593" as="geometry" />
+        </mxCell>
+        <mxCell id="E_HumanReview" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="HumanReview" vertex="1">
+          <mxGeometry height="42" width="138.9" x="88" y="1815" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewTemplate" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewTemplate" vertex="1">
+          <mxGeometry height="42" width="168.6" x="794" y="1835" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewTemplateVersion" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewTemplateVersion" vertex="1">
+          <mxGeometry height="42" width="237.9" x="410" y="1863" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Community" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Community" vertex="1">
+          <mxGeometry height="42" width="120" x="579" y="1192" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumPost" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ForumPost" vertex="1">
+          <mxGeometry height="72" width="222" x="128" y="1102" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumComment" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ForumComment" vertex="1">
+          <mxGeometry height="60" width="204" x="603" y="1008" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ContentReport" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ContentReport" vertex="1">
+          <mxGeometry height="42" width="158.7" x="614" y="893" as="geometry" />
+        </mxCell>
+        <mxCell id="E_CreditTransaction" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="CreditTransaction" vertex="1">
+          <mxGeometry height="54" width="198.3" x="2107.8" y="523" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PaymentOrder" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="PaymentOrder" vertex="1">
+          <mxGeometry height="42" width="148.8" x="2132.6" y="641" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Notification" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Notification" vertex="1">
+          <mxGeometry height="42" width="148.8" x="2132.6" y="893" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AuditLog" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AuditLog" vertex="1">
+          <mxGeometry height="42" width="120" x="2242" y="1260" as="geometry" />
+        </mxCell>
+        <mxCell id="E_UserAiConnection" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=15;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="UserAiConnection" vertex="1">
+          <mxGeometry height="42" width="188.4" x="2156" y="1124" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR1" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_AcademicProfile" value="has profile">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1488" y="1188" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR2" edge="1" parent="1" source="E_AcademicProfile" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_AcademicExternalIdentity" value="links identity">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR3" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Affiliation" value="holds">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR4" edge="1" parent="1" source="E_Institution" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Affiliation" value="is affiliated at">
+          <mxGeometry relative="1" x="0.1982" y="4" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR5" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_VerificationEvidence" value="submits&amp;nbsp;&lt;div&gt;evidence&lt;/div&gt;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1688" y="1186" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR6" edge="1" parent="1" source="E_AcademicProfile" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_VerificationEvidence" value="supports">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR7" edge="1" parent="1" source="E_Paper" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_PaperAuthor" value="lists author">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR8" edge="1" parent="1" source="E_Author" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_PaperAuthor" value="is credited as">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR9" edge="1" parent="1" source="E_Journal" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Paper" value="publishes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR10" edge="1" parent="1" source="E_Paper" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_PaperTopic" value="has topic">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR11" edge="1" parent="1" source="E_ResearchTopic" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_PaperTopic" value="classifies">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR12" edge="1" parent="1" source="E_ResearchTopic" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=0.6;entryY=0;entryDx=0;entryDy=0;" target="E_ResearchTopic" value="is parent of">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="378.4" y="312" />
+              <mxPoint x="378.4" y="265" />
+              <mxPoint x="259" y="265" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR13" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Report" value="requests report">
+          <mxGeometry relative="1" x="0.3101" y="-74" as="geometry">
+            <mxPoint x="1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR14" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Paper" value="cites">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="896" y="484" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR15" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_GapAnalysis" value="runs analysis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR16" edge="1" parent="1" source="E_GapAnalysis" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Paper" value="analyzes">
+          <mxGeometry relative="1" x="-0.1897" y="-3" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR17" edge="1" parent="1" source="E_GapAnalysis" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ResearchGap" value="produces">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR18" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ResearchGap" value="suggests">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR19" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Paper" value="grounded in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR20" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_GapValidation" value="receives&amp;nbsp;&lt;div&gt;vote&lt;/div&gt;">
+          <mxGeometry relative="1" x="-0.6175" y="-1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR21" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_GapValidation" value="validates">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR22" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_CreditTransaction" value="has ledger entry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR23" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=0.6;entryY=0;entryDx=0;entryDy=0;" target="E_CreditTransaction" value="refunds">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2366.2" y="536" />
+              <mxPoint x="2366.2" y="483" />
+              <mxPoint x="2227" y="483" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR24" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Report" value="charges report">
+          <mxGeometry relative="1" x="-0.2231" as="geometry">
+            <mxPoint x="-1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR25" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_GapAnalysis" value="charges&amp;nbsp;&lt;div&gt;analysis&lt;/div&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR26" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_PaymentOrder" value="places order">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR27" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Notification" value="receives">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR28" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_AuditLog" value="performs">
+          <mxGeometry relative="1" x="-0.195" y="2" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1920" y="1124" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR29" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_UserAiConnection" value="configures">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR30" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.3333333333333333;exitY=1;exitDx=0;exitDy=0;entryX=0.598;entryY=0.015;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Project" value="owns">
+          <mxGeometry relative="1" x="-0.5206" y="-5" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR31" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.435;exitY=0.995;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;exitPerimeter=0;" target="E_Project" value="is member of">
+          <mxGeometry relative="1" x="0.3018" y="5" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR32" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.25;exitY=0;exitDx=0;exitDy=0;" target="E_Paper" value="collects">
+          <mxGeometry relative="1" x="0.2395" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR33" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.331;exitY=0.054;exitDx=0;exitDy=0;exitPerimeter=0;" target="E_Report" value="scopes report">
+          <mxGeometry relative="1" x="0.3573" y="2" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR34" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.353;entryY=0.963;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_GapAnalysis" value="scopes analysis">
+          <mxGeometry relative="1" x="0.4566" y="-2" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1332" y="859" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR35" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ResearchPlan" value="has plan">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR36" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ProjectTask" value="contains">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR37" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_MentorshipRequest" value="requests&amp;nbsp;&lt;div&gt;mentor&lt;/div&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR38" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_MentorshipRequest" value="is invited as mentor">
+          <mxGeometry relative="1" x="0.3551" y="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR39" edge="1" parent="1" source="E_MentorshipRequest" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.435;entryY=0.031;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_MentorRelationship" value="becomes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR40" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0;entryDx=0;entryDy=0;" target="E_MentorRelationship" value="is mentored in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR41" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" target="E_RecruitmentOpening" value="opens">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR42" edge="1" parent="1" source="E_RecruitmentOpening" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0;exitDx=0;exitDy=0;" target="E_RecruitmentApplication" value="receives application">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR43" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_RecruitmentApplication" value="applies">
+          <mxGeometry relative="1" x="0.7081" as="geometry">
+            <mxPoint x="-1" as="offset" />
+            <Array as="points">
+              <mxPoint x="1687" y="1320" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR44" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_DraftWorkspace" value="drafts in">
+          <mxGeometry relative="1" x="0.2608" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR45" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.887;entryY=-0.011;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Submission" value="submits">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR46" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Submission" value="is submitted as">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR47" edge="1" parent="1" source="E_Submission" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="E_SubmissionRevision" value="has revision">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="758" y="1638" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR48" edge="1" parent="1" source="E_Submission" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.25;exitDx=0;exitDy=0;" target="E_AiPreReview" value="is pre-reviewed by">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR49" edge="1" parent="1" source="E_Submission" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ReviewRequest" value="requests review">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR50" edge="1" parent="1" source="E_SubmissionRevision" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ReviewRequest" value="is reviewed in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR51" edge="1" parent="1" source="E_ReviewRequest" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ReviewerAssignment" value="assigns">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR52" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ReviewerAssignment" value="reviews as">
+          <mxGeometry relative="1" x="-0.1939" y="-2" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR53" edge="1" parent="1" source="E_ReviewerAssignment" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_HumanReview" value="produces round">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR54" edge="1" parent="1" source="E_ReviewTemplate" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ReviewTemplateVersion" value="has version">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR55" edge="1" parent="1" source="E_ReviewTemplateVersion" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ReviewRequest" value="is used by">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR56" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Community" value="joins">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR57" edge="1" parent="1" source="E_Community" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.938;entryY=0.985;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="hosts">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR58" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.991;entryY=0.656;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="authors post">
+          <mxGeometry relative="1" x="0.2477" y="-1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR59" edge="1" parent="1" source="E_ForumPost" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.971;exitY=-0.003;exitDx=0;exitDy=0;entryX=0;entryY=0.3333333333333333;entryDx=0;entryDy=0;exitPerimeter=0;" target="E_ForumComment" value="has comment">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="456" y="1063" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR60" edge="1" parent="1" source="E_ForumComment" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.35;exitDx=0;exitDy=0;" target="E_ForumComment" value="replies to">
+          <mxGeometry relative="1" x="0.371" y="-6" as="geometry">
+            <mxPoint y="-1" as="offset" />
+            <Array as="points">
+              <mxPoint x="855" y="1014" />
+              <mxPoint x="839" y="956" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR61" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=1;entryY=0.75;entryDx=0;entryDy=0;exitX=0.002;exitY=0.474;exitDx=0;exitDy=0;exitPerimeter=0;" target="E_ForumComment" value="writes&amp;nbsp;&lt;div&gt;comment&lt;/div&gt;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="979" y="1044" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR62" edge="1" parent="1" source="E_ForumPost" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ContentReport" value="is reported in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR63" edge="1" parent="1" source="E_ForumComment" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ContentReport" value="flags comment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR64" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ContentReport" value="files report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR65" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ForumPost" value="discusses gap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR66" edge="1" parent="1" source="E_Paper" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ForumPost" value="references paper">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR67" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="E_ForumPost" value="showcases project">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR68" edge="1" parent="1" source="E_ForumComment" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.6666666666666666;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" target="E_ForumPost" value="accepts answer">
+          <mxGeometry relative="1" x="0.2866" y="10" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR69" edge="1" parent="1" source="E_SubmissionRevision" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.93;entryY=0.037;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_HumanReview" value="assesses revision">
+          <mxGeometry relative="1" x="0.3973" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="578" y="1826" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR70" edge="1" parent="1" source="E_ReviewTemplateVersion" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=1;entryY=0.75;entryDx=0;entryDy=0;" target="E_HumanReview" value="follows rubric">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR71" edge="1" parent="1" source="E_SubmissionRevision" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0;exitDx=0;exitDy=0;entryX=0.958;entryY=0.947;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Submission" value="is current revision of">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR72" edge="1" parent="1" source="E_Institution" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_VerificationEvidence" value="concerns&amp;nbsp;&lt;div&gt;institution&lt;/div&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ovR73" edge="1" parent="1" source="E_VerificationEvidence" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=0.6;entryY=0;entryDx=0;entryDy=0;" target="E_VerificationEvidence" value="resubmits">
+          <mxGeometry relative="1" x="-0.1012" y="-3" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1977" y="1236" />
+              <mxPoint x="1958" y="1207" />
+              <mxPoint x="1870" y="1188" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR74" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_ReviewTemplate" value="defines rubric">
+          <mxGeometry relative="1" x="0.56" y="4" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="996" y="1743" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ovR75" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=13;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.432;exitY=0.026;exitDx=0;exitDy=0;exitPerimeter=0;" target="E_ResearchGap" value="scopes gap">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1316" y="698" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="AoN8tgSrjM48idu4EWZd-3" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;" value="&lt;span style=&quot;color: rgb(57, 138, 131); font-size: 18px; font-weight: 700; text-align: left;&quot;&gt;D4 Projects &amp;amp; Collaboration&lt;/span&gt;" vertex="1">
+          <mxGeometry height="30" width="262" x="1051" y="1893" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-identity" name="D1 Identity &amp; Academic Verification">
+    <mxGraphModel dx="1737" dy="1043" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1517" pageHeight="1727" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D1 Identity &amp; Academic Verification - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1397.6" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="6 business entities of this domain and 25 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1397.6" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1397.6" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="&lt;font style=&quot;font-size: 31px;&quot;&gt;User&lt;/font&gt;" vertex="1">
+          <mxGeometry height="206" width="430" x="492.59999999999997" y="416" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AcademicProfile" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AcademicProfile" vertex="1">
+          <mxGeometry height="44" width="157" x="742.0000000000001" y="797" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AcademicExternalIdentity" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AcademicExternalIdentity" vertex="1">
+          <mxGeometry height="44" width="230.8" x="987" y="637" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Affiliation" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Affiliation" vertex="1">
+          <mxGeometry height="44" width="124.2" x="1195" y="488" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Institution" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Institution" vertex="1">
+          <mxGeometry height="44" width="124.2" x="1199" y="981" as="geometry" />
+        </mxCell>
+        <mxCell id="E_VerificationEvidence" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="VerificationEvidence" vertex="1">
+          <mxGeometry height="71" width="220" x="564" y="1005" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AuditLog" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="AuditLog&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D8)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="408" y="235" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Community" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Community&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D6)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="581.7" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ContentReport" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ContentReport&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D6)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="140.6" x="227.6" y="258" as="geometry" />
+        </mxCell>
+        <mxCell id="E_CreditTransaction" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="CreditTransaction&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D7)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="173.4" x="30" y="587" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumComment" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ForumComment&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D6)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="132.4" x="1000" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumPost" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ForumPost&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D6)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="47" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapAnalysis" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="GapAnalysis&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="124.2" x="42.8" y="468" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapValidation" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="GapValidation&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="140.6" x="47" y="797" as="geometry" />
+        </mxCell>
+        <mxCell id="E_MentorshipRequest" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="MentorshipRequest&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D4)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="173.4" x="431" y="938" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Notification" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Notification&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D8)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="132.4" x="769" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PaymentOrder" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="PaymentOrder&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D7)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="132.4" x="1300" y="308" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Project" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Project&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D4)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="50.999999999999986" y="383" as="geometry" />
+        </mxCell>
+        <mxCell id="E_RecruitmentApplication" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="RecruitmentApplication&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D4)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="214.4" x="30" y="687" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Report" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Report&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="267" y="882" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewerAssignment" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ReviewerAssignment&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D5)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="181.6" x="32.99999999999998" y="898" as="geometry" />
+        </mxCell>
+        <mxCell id="E_UserAiConnection" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="UserAiConnection&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D8)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="165.2" x="1058.2" y="294" as="geometry" />
+        </mxCell>
+        <mxCell id="R1" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_AcademicProfile" value="has profile">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R2" edge="1" parent="1" source="E_AcademicProfile" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0;entryY=1;entryDx=0;entryDy=0;exitX=1;exitY=0;exitDx=0;exitDy=0;" target="E_AcademicExternalIdentity" value="links identity">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R3" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Affiliation" value="holds">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R4" edge="1" parent="1" source="E_Institution" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Affiliation" value="is affiliated at">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R5" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_VerificationEvidence" value="submits evidence">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R6" edge="1" parent="1" source="E_AcademicProfile" style="html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" target="E_VerificationEvidence" value="supports">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R13" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Report" value="requests report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R15" edge="1" parent="1" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_GapAnalysis" value="runs analysis">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="491" y="566" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R21" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.124;exitY=1.02;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0;entryDx=0;entryDy=0;" target="E_GapValidation" value="validates">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R22" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.86;exitDx=0;exitDy=0;exitPerimeter=0;" target="E_CreditTransaction" value="has ledger entry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R26" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_PaymentOrder" value="places order">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R27" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Notification" value="receives">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R28" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.25;exitY=0;exitDx=0;exitDy=0;" target="E_AuditLog" value="performs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R29" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.99;exitY=0.039;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=1;entryDx=0;entryDy=0;" target="E_UserAiConnection" value="configures">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R30" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.25;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" target="E_Project" value="owns">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R31" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=-0.006;exitY=0.446;exitDx=0;exitDy=0;entryX=1;entryY=1;entryDx=0;entryDy=0;exitPerimeter=0;" target="E_Project" value="is member of">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R38" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_MentorshipRequest" value="is invited as mentor">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R43" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.026;exitY=1.004;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0;entryDx=0;entryDy=0;" target="E_RecruitmentApplication" value="applies">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R52" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.187;exitY=1.005;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0;entryDx=0;entryDy=0;" target="E_ReviewerAssignment" value="reviews as">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R56" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;" target="E_Community" value="joins">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R58" edge="1" parent="1" source="E_User" style="html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.011;exitY=0.049;exitDx=0;exitDy=0;exitPerimeter=0;" target="E_ForumPost" value="authors post">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R61" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=0;entryY=1;entryDx=0;entryDy=0;" target="E_ForumComment" value="writes comment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R64" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=1;entryY=1;entryDx=0;entryDy=0;" target="E_ContentReport" value="files report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R72" edge="1" parent="1" source="E_Institution" style="html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;entryX=1.006;entryY=0.199;entryDx=0;entryDy=0;exitX=0;exitY=0.75;exitDx=0;exitDy=0;entryPerimeter=0;" target="E_VerificationEvidence" value="concerns institution">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R73" edge="1" parent="1" source="E_VerificationEvidence" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="E_VerificationEvidence" value="resubmits">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="842" y="1040" />
+              <mxPoint x="843" y="1194" />
+              <mxPoint x="833" y="1194" />
+              <mxPoint x="668" y="1194" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="O9x631XA4O5gdFRQizNz-2" edge="1" parent="1" source="E_AcademicExternalIdentity" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;" target="E_AcademicExternalIdentity">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-corpus" name="D2 Scholarly Corpus">
+    <mxGraphModel dx="1303" dy="783" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1152" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D2 Scholarly Corpus - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1380" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="6 business entities of this domain and 11 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1380" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1380" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Paper" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Paper" vertex="1">
+          <mxGeometry height="98" width="262" x="364" y="557" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Author" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Author" vertex="1">
+          <mxGeometry height="44" width="120" x="224" y="275" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Journal" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Journal" vertex="1">
+          <mxGeometry height="44" width="120" x="764" y="456" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchTopic" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ResearchTopic" vertex="1">
+          <mxGeometry height="44" width="140.6" x="553" y="712" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PaperAuthor" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="PaperAuthor" vertex="1">
+          <mxGeometry height="44" width="124.2" x="223.99999999999997" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PaperTopic" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="PaperTopic" vertex="1">
+          <mxGeometry height="44" width="120" x="316" y="738" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumPost" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ForumPost&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D6)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="60" y="581" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapAnalysis" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="GapAnalysis&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="124.2" x="783" y="573" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Project" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Project&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D4)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="60" y="699" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Report" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Report&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="60" y="463" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchGap" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ResearchGap&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="124.2" x="528" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="R7" edge="1" parent="1" source="E_Paper" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.25;exitY=0;exitDx=0;exitDy=0;entryX=0.5938;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_PaperAuthor" value="lists author">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R8" edge="1" parent="1" source="E_Author" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="E_PaperAuthor" value="is credited as">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R9" edge="1" parent="1" source="E_Journal" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.9291;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.0794;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="publishes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R10" edge="1" parent="1" source="E_Paper" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.215;exitY=1.002;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="E_PaperTopic" value="has topic">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="377" y="692" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R11" edge="1" parent="1" source="E_ResearchTopic" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" target="E_PaperTopic" value="classifies">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R12" edge="1" parent="1" source="E_ResearchTopic" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.3;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ResearchTopic" value="is parent of">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="747" y="724" />
+              <mxPoint x="750" y="747" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R14" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.8776;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.0794;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="cites">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R16" edge="1" parent="1" source="E_GapAnalysis" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="analyzes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R19" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.3934;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5991;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="grounded in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R32" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.1224;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.9206;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="collects">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R66" edge="1" parent="1" source="E_Paper" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="references paper">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-analysis" name="D3 Research Analysis (AI)">
+    <mxGraphModel dx="1489" dy="894" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1170" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D3 Research Analysis (AI) - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1380" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="4 business entities of this domain and 16 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1380" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1380" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Report" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Report" vertex="1">
+          <mxGeometry height="80" width="234" x="263.3" y="584" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapAnalysis" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="GapAnalysis" vertex="1">
+          <mxGeometry height="71" width="220" x="1020.3" y="824.5" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchGap" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ResearchGap" vertex="1">
+          <mxGeometry height="80" width="234" x="529" y="341" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapValidation" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="GapValidation" vertex="1">
+          <mxGeometry height="44" width="140.6" x="60" y="602" as="geometry" />
+        </mxCell>
+        <mxCell id="E_CreditTransaction" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="CreditTransaction&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D7)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="173.4" x="566" y="774.5" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumPost" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ForumPost&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D6)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="228.99999999999994" y="361" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Paper" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Paper&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D2)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="794" y="675" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Project" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Project&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D4)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="1070.3" y="599" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Submission" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Submission&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D5)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="327" y="783" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="User&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D1)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="70.3" y="862" as="geometry" />
+        </mxCell>
+        <mxCell id="R13" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.6471;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=1;entryDx=0;entryDy=0;" target="E_Report" value="requests report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R14" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.8452;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.2168;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="cites">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R15" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.3584;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.6828;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_GapAnalysis" value="runs analysis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R16" edge="1" parent="1" source="E_GapAnalysis" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.1581;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.9414;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="analyzes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R17" edge="1" parent="1" source="E_GapAnalysis" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.3633;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.831;entryY=0.99;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ResearchGap" value="produces">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R18" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.6207;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.138;entryY=1.004;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ResearchGap" value="suggests">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R19" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5905;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.3897;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Paper" value="grounded in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R20" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.75;exitDx=0;exitDy=0;entryX=0.7210;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_GapValidation" value="receives vote">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R21" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5000;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_GapValidation" value="validates">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R24" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.3473;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.6811;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Report" value="charges report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R25" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.5000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_GapAnalysis" value="charges analysis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R33" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Report" value="scopes report">
+          <mxGeometry relative="1" x="0.3483" as="geometry">
+            <mxPoint x="-1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R34" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_GapAnalysis" value="scopes analysis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R46" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Submission" value="is submitted as">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R65" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="E_ForumPost" value="discusses gap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R75" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.2057;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=1;entryDx=0;entryDy=0;" target="E_ResearchGap" value="scopes gap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-project" name="D4 Projects &amp; Collaboration">
+    <mxGraphModel dx="1303" dy="783" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1661" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D4 Projects &amp; Collaboration - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1380" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="7 business entities of this domain and 19 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1380" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1380" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Project" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Project" vertex="1">
+          <mxGeometry height="161" width="360" x="329.4" y="469.5" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchPlan" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ResearchPlan" vertex="1">
+          <mxGeometry height="44" width="132.4" x="68.2" y="469" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ProjectTask" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ProjectTask" vertex="1">
+          <mxGeometry height="44" width="124.2" x="797.9999999999999" y="566" as="geometry" />
+        </mxCell>
+        <mxCell id="E_MentorshipRequest" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="MentorshipRequest" vertex="1">
+          <mxGeometry height="44" width="173.4" x="849" y="438" as="geometry" />
+        </mxCell>
+        <mxCell id="E_MentorRelationship" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="MentorRelationship" vertex="1">
+          <mxGeometry height="44" width="181.6" x="763" y="236" as="geometry" />
+        </mxCell>
+        <mxCell id="E_RecruitmentOpening" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="RecruitmentOpening" vertex="1">
+          <mxGeometry height="44" width="181.6" x="467" y="831" as="geometry" />
+        </mxCell>
+        <mxCell id="E_RecruitmentApplication" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="RecruitmentApplication" vertex="1">
+          <mxGeometry height="44" width="214.4" x="808" y="831" as="geometry" />
+        </mxCell>
+        <mxCell id="E_DraftWorkspace" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="DraftWorkspace&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D5)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="148.8" x="60" y="348" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumPost" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ForumPost&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D6)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="74.4" y="702" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapAnalysis" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="GapAnalysis&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="124.2" x="72.3" y="820" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Paper" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Paper&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D2)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="74.4" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Report" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Report&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="574.4" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchGap" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ResearchGap&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="124.2" x="322.3" y="820" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewTemplate" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ReviewTemplate&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D5)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="148.8" x="310" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Submission" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Submission&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D5)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="74.4" y="584" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="User&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D1)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="206" x="882" y="692" as="geometry" />
+        </mxCell>
+        <mxCell id="R30" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.181;exitY=0.01;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.9880;entryY=0.9326;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Project" value="owns">
+          <mxGeometry relative="1" x="0.45" as="geometry" />
+        </mxCell>
+        <mxCell id="R31" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.011;exitY=0.67;exitDx=0;exitDy=0;entryX=0.842;entryY=0.999;entryDx=0;entryDy=0;entryPerimeter=0;exitPerimeter=0;" target="E_Project" value="is member of">
+          <mxGeometry relative="1" x="-0.45" as="geometry">
+            <Array as="points">
+              <mxPoint x="633" y="731" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R32" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.2157;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=1;entryDx=0;entryDy=0;" target="E_Paper" value="collects">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R33" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5948;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.4117;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Report" value="scopes report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R34" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.2157;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0;entryDx=0;entryDy=0;" target="E_GapAnalysis" value="scopes analysis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R35" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.3241;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.7367;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ResearchPlan" value="has plan">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R36" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.6759;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.2779;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ProjectTask" value="contains">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R37" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.3945;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.6860;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_MentorshipRequest" value="requests mentor">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R38" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.926;exitY=0.019;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="E_MentorshipRequest" value="is invited as mentor">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1073" y="460" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R39" edge="1" parent="1" source="E_MentorshipRequest" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.293;exitY=0.013;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.7567;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_MentorRelationship" value="becomes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R40" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.9738;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.2433;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_MentorRelationship" value="is mentored in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R41" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5948;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.4487;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_RecruitmentOpening" value="opens">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R42" edge="1" parent="1" source="E_RecruitmentOpening" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="E_RecruitmentApplication" value="receives application">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R43" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.165;exitY=0.989;exitDx=0;exitDy=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;exitPerimeter=0;" target="E_RecruitmentApplication" value="applies">
+          <mxGeometry relative="1" x="-0.2211" y="2" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R44" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0262;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=1;entryDx=0;entryDy=0;" target="E_DraftWorkspace" value="drafts in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R45" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.6759;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.3112;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Submission" value="submits">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R67" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0262;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.9414;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="showcases project">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R74" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.4052;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5712;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ReviewTemplate" value="defines rubric">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R75" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.4052;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5853;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ResearchGap" value="scopes gap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-review" name="D5 Manuscript &amp; Peer Review">
+    <mxGraphModel dx="1895" dy="1138" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1592" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D5 Manuscript &amp; Peer Review - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1380" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="9 business entities of this domain and 16 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1380" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1380" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_DraftWorkspace" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="DraftWorkspace" vertex="1">
+          <mxGeometry height="44" width="148.8" x="420" y="263" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Submission" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Submission" vertex="1">
+          <mxGeometry height="81" width="236.1" x="253" y="557" as="geometry" />
+        </mxCell>
+        <mxCell id="E_SubmissionRevision" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="SubmissionRevision" vertex="1">
+          <mxGeometry height="62" width="206" x="269.1" y="929" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AiPreReview" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AiPreReview" vertex="1">
+          <mxGeometry height="44" width="124.2" x="130.9" y="415" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewRequest" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewRequest" vertex="1">
+          <mxGeometry height="62" width="206" x="664" y="567" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewerAssignment" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewerAssignment" vertex="1">
+          <mxGeometry height="44" width="181.6" x="676.1999999999999" y="729" as="geometry" />
+        </mxCell>
+        <mxCell id="E_HumanReview" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="HumanReview" vertex="1">
+          <mxGeometry height="44" width="124.2" x="810" y="938" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewTemplate" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewTemplate" vertex="1">
+          <mxGeometry height="44" width="148.8" x="810" y="399" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ReviewTemplateVersion" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ReviewTemplateVersion" vertex="1">
+          <mxGeometry height="44" width="206.2" x="1038" y="572" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Project" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Project&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D4)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="538" y="399" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Report" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Report&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="312.1" y="345" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="User&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D1)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="608" y="849" as="geometry" />
+        </mxCell>
+        <mxCell id="R44" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0586;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.8132;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_DraftWorkspace" value="drafts in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R45" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0;entryDx=0;entryDy=0;" target="E_Submission" value="submits">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="467" y="560" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R46" edge="1" parent="1" source="E_Report" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Submission" value="is submitted as">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R47" edge="1" parent="1" source="E_Submission" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5513;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5583;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_SubmissionRevision" value="has revision">
+          <mxGeometry relative="1" x="-0.45" as="geometry" />
+        </mxCell>
+        <mxCell id="R48" edge="1" parent="1" source="E_Submission" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.091;exitY=0.005;exitDx=0;exitDy=0;entryX=0.778;entryY=0.997;entryDx=0;entryDy=0;entryPerimeter=0;exitPerimeter=0;" target="E_AiPreReview" value="is pre-reviewed by">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="191" y="431" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R49" edge="1" parent="1" source="E_Submission" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="E_ReviewRequest" value="requests review">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R50" edge="1" parent="1" source="E_SubmissionRevision" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.6594;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.3406;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ReviewRequest" value="is reviewed in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R51" edge="1" parent="1" source="E_ReviewRequest" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToOne;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ReviewerAssignment" value="assigns">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R52" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.9414;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.2433;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ReviewerAssignment" value="reviews as">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R53" edge="1" parent="1" source="E_ReviewerAssignment" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.801;exitY=0.983;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.136;entryY=0.057;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_HumanReview" value="produces round">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R54" edge="1" parent="1" source="E_ReviewTemplate" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="E_ReviewTemplateVersion" value="has version">
+          <mxGeometry relative="1" x="-0.2848" y="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1141" y="418" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R55" edge="1" parent="1" source="E_ReviewTemplateVersion" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="E_ReviewRequest" value="is used by">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R69" edge="1" parent="1" source="E_SubmissionRevision" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.5000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_HumanReview" value="assesses revision">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R70" edge="1" parent="1" source="E_ReviewTemplateVersion" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="E_HumanReview" value="follows rubric">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1093" y="956" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R71" edge="1" parent="1" source="E_SubmissionRevision" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.14;exitY=0.036;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.176;entryY=0.975;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Submission" value="is current revision of">
+          <mxGeometry relative="1" x="-0.45" as="geometry" />
+        </mxCell>
+        <mxCell id="R74" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="E_ReviewTemplate" value="defines rubric">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-community" name="D6 Community &amp; Forum">
+    <mxGraphModel dx="1303" dy="783" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1414" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D6 Community &amp; Forum - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1380" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="4 business entities of this domain and 13 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1380" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1380" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Community" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Community" vertex="1">
+          <mxGeometry height="44" width="120" x="812.1" y="351" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumPost" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ForumPost" vertex="1">
+          <mxGeometry height="98" width="262" x="365" y="442" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ForumComment" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ForumComment" vertex="1">
+          <mxGeometry height="80" width="234" x="723" y="798" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ContentReport" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="ContentReport" vertex="1">
+          <mxGeometry height="44" width="140.6" x="769.6999999999999" y="579" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Paper" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Paper&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D2)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="186" y="348" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Project" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Project&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D4)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="396" y="262" as="geometry" />
+        </mxCell>
+        <mxCell id="E_ResearchGap" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="ResearchGap&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="124.2" x="132" y="637" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="User&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D1)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="206" x="1019.1" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="R56" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToMany;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.1812;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.8884;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Community" value="joins">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R57" edge="1" parent="1" source="E_Community" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.9291;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.0794;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="hosts">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R58" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="authors post">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R59" edge="1" parent="1" source="E_ForumPost" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.43;exitY=1.001;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="E_ForumComment" value="has comment">
+          <mxGeometry relative="1" x="0.45" as="geometry">
+            <Array as="points">
+              <mxPoint x="476" y="836" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R60" edge="1" parent="1" source="E_ForumComment" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.3;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumComment" value="replies to">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1043" y="821" />
+              <mxPoint x="1042" y="861" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R61" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.3937;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.956;entryY=0.009;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumComment" value="writes comment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R62" edge="1" parent="1" source="E_ForumPost" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.9206;exitDx=0;exitDy=0;exitPerimeter=0;entryX=-0.002;entryY=0.124;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ContentReport" value="is reported in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R63" edge="1" parent="1" source="E_ForumComment" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.5000;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5000;entryY=1.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ContentReport" value="flags comment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R64" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.1812;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.982;entryY=0.086;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ContentReport" value="files report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R65" edge="1" parent="1" source="E_ResearchGap" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=1;entryDx=0;entryDy=0;" target="E_ForumPost" value="discusses gap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R66" edge="1" parent="1" source="E_Paper" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.8776;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.0794;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="references paper">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R67" edge="1" parent="1" source="E_Project" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.6103;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.4009;entryY=0.0000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="showcases project">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R68" edge="1" parent="1" source="E_ForumComment" style="html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0;exitDx=0;exitDy=0;entryX=0.858;entryY=0.998;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_ForumPost" value="accepts answer">
+          <mxGeometry relative="1" x="0.45" as="geometry">
+            <mxPoint x="573" y="540" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-credit" name="D7 Credits &amp; Payments">
+    <mxGraphModel dx="1097" dy="659" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="911" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D7 Credits &amp; Payments - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1380" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="2 business entities of this domain and 5 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1380" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1380" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_CreditTransaction" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="CreditTransaction" vertex="1">
+          <mxGeometry height="71" width="220" x="262.1" y="337.5" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PaymentOrder" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="PaymentOrder" vertex="1">
+          <mxGeometry height="44" width="132.4" x="317" y="473" as="geometry" />
+        </mxCell>
+        <mxCell id="E_GapAnalysis" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="GapAnalysis&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="124.2" x="220" y="205" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Report" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="Report&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D3)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="411" y="205" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="User&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D1)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="72" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="R22" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="E_CreditTransaction" value="has ledger entry">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="161" y="373" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R23" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.3;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_CreditTransaction" value="refunds">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="538.1" y="358.8" />
+              <mxPoint x="538.1" y="390.8" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="R24" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.817;exitY=0.018;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.25;entryY=1;entryDx=0;entryDy=0;" target="E_Report" value="charges report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R25" edge="1" parent="1" source="E_CreditTransaction" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.1581;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.622;entryY=0.97;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_GapAnalysis" value="charges analysis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R26" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="E_PaymentOrder" value="places order">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="C-ops" name="D8 Notifications &amp; System Operations">
+    <mxGraphModel dx="1226" dy="736" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="664" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_t" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#1B1B1B;fontFamily=Helvetica;" value="D8 Notifications &amp; System Operations - ERD, conceptual level (crow&#39;s foot)" vertex="1">
+          <mxGeometry height="40" width="1380" x="60" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_s" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=14;fontColor=#444444;fontFamily=Helvetica;" value="3 business entities of this domain and 3 relationships; part of the overall conceptual ERD. Grey dashed entities belong to another domain. Source: Prisma schema and SQL migrations; relationships and participation from Entity Dictionary 1.4, re-checked on main 35f91428 (204 migrations), measured on PostgreSQL 16 after prisma migrate deploy, 06/12/2026." vertex="1">
+          <mxGeometry height="44" width="1380" x="60" y="74" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_l" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=13;fontColor=#444444;fontFamily=Helvetica;fillColor=#FAFAFA;strokeColor=#D0D0D0;spacing=8;" value="Crow&#39;s foot: || exactly one, o| zero or one, |{ one or many, o{ zero or many, read from the entity at the other end. No data types, keys or junction tables (business view). N:M relationships are drawn directly." vertex="1">
+          <mxGeometry height="62" width="1380" x="60" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="E_Notification" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Notification" vertex="1">
+          <mxGeometry height="44" width="132.4" x="150" y="461" as="geometry" />
+        </mxCell>
+        <mxCell id="E_AuditLog" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="AuditLog" vertex="1">
+          <mxGeometry height="44" width="120" x="566.2" y="348" as="geometry" />
+        </mxCell>
+        <mxCell id="E_UserAiConnection" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="UserAiConnection" vertex="1">
+          <mxGeometry height="44" width="165.2" x="543.6" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="E_User" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontStyle=1;fontFamily=Helvetica;fontSize=13;strokeWidth=1.5;fillColor=#F5F5F5;strokeColor=#9E9E9E;dashed=1;fontColor=#616161;" value="User&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;(D1)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="50" width="120" x="316.2" y="345" as="geometry" />
+        </mxCell>
+        <mxCell id="R27" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.0586;exitY=1.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.984;entryY=0.038;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_Notification" value="receives">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R28" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=1.0000;exitY=0.5000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0000;entryY=0.5000;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_AuditLog" value="performs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="R29" edge="1" parent="1" source="E_User" style="edgeStyle=none;html=1;rounded=0;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#4D4D4D;strokeWidth=1.3;fontFamily=Helvetica;fontSize=11;fontColor=#333333;labelBackgroundColor=#FFFFFF;exitX=0.9414;exitY=0.0000;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.003;entryY=0.953;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_UserAiConnection" value="configures">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

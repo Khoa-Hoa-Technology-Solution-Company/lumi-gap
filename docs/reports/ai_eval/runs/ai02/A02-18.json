@@ -1,0 +1,788 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "7d20e1aa-207d-45a3-aed4-eec609e3706f",
+    "topic": "time series anomaly detection",
+    "status": "ready",
+    "gapIds": [
+      "5ff107ee-7ca8-4b84-a745-ae232781dae8",
+      "b8e4b5c0-9788-4db0-b20c-a420ed62cb2c",
+      "6b0ea1cd-48ed-4b2c-b71e-6f18c15ea9d9"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+        "score": 0.8406679517659276,
+        "title": "FedTADBench: Federated Time-series Anomaly Detection Benchmark",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Fanxing Liu",
+          "Cheng Hui Zeng",
+          "Le Zhang",
+          "Yingjie Zhou",
+          "Qing Mu",
+          "Yanru Zhang",
+          "Ling Zhang",
+          "Ce Zhu"
+        ],
+        "journalName": "IEEE International Conference on High Performance Computing and Communications; IEEE International Conference on Smart City; IEEE International Conference on Data Science and Systems (HPCC/SmartCity/DSS)",
+        "abstractText": "Time series anomaly detection strives to uncover potential abnormal behaviors and patterns from temporal data, and has fundamental significance in diverse application scenarios. Constructing an effective detection model usually requires adequate training data stored in a centralized manner, however, this requirement sometimes could not be satisfied in realistic scenarios. As a prevailing approach to address the above problem, federated learning has demonstrated its power to cooperate with the distributed data available while protecting the privacy of data providers. However, it is still unclear that how existing time series anomaly detection algorithms perform with decentralized data storage and privacy protection through federated learning. To study this, we conduct a federated time series anomaly detection benchmark, named FedTADBench, which involves five representative time series anomaly detection algorithms and four popular federated learning methods. We would like to answer the following questions: (l)How is the performance of time series anomaly detection algorithms when meeting federated learning? (2) Which federated learning method is the most appropriate one for time series anomaly detection? (3) How do federated time series anomaly detection approaches perform on different partitions of data in clients? Numbers of results as well as corresponding analysis are provided from extensive experiments with various settings. The source code of our benchmark is publicly available at https://github.com/fanxindiu2020/FedTADBench.",
+        "citationCount": 28,
+        "publicationYear": 2022
+      },
+      {
+        "id": "42180293-5872-4fdf-a62a-7098b8e61bb4",
+        "score": 0.8032208821089515,
+        "title": "LSTM-Based VAE-GAN for Time-Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zijian Niu",
+          "Ke Yu",
+          "Xiaofei Wu"
+        ],
+        "journalName": "Sensors",
+        "abstractText": "Time series anomaly detection is widely used to monitor the equipment sates through the data collected in the form of time series. At present, the deep learning method based on generative adversarial networks (GAN) has emerged for time series anomaly detection. However, this method needs to find the best mapping from real-time space to the latent space at the anomaly detection stage, which brings new errors and takes a long time. In this paper, we propose a long short-term memory-based variational autoencoder generation adversarial networks (LSTM-based VAE-GAN) method for time series anomaly detection, which effectively solves the above problems. Our method jointly trains the encoder, the generator and the discriminator to take advantage of the mapping ability of the encoder and the discrimination ability of the discriminator simultaneously. The long short-term memory (LSTM) networks are used as the encoder, the generator and the discriminator. At the anomaly detection stage, anomalies are detected based on reconstruction difference and discrimination results. Experimental results show that the proposed method can quickly and accurately detect anomalies.",
+        "citationCount": 297,
+        "publicationYear": 2020
+      },
+      {
+        "id": "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+        "score": 0.8012255636297012,
+        "title": "DCdetector: Dual Attention Contrastive Representation Learning for Time Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": {
+          "dataset": "multiple time series anomaly detection benchmark datasets",
+          "methods": "multi-scale dual attention contrastive representation learning; dual attention asymmetric design; pure contrastive loss",
+          "summary": "DCdetector is a multi-scale dual attention contrastive representation learning model designed for time series anomaly detection. It addresses the limitations of reconstruction-based methods by employing a dual attention asymmetric design...",
+          "findings": [
+            "DCdetector achieves state-of-the-art results on multiple time series anomaly detection benchmark datasets."
+          ],
+          "keyTerms": [
+            "time series anomaly detection",
+            "contrastive learning",
+            "dual attention",
+            "representation learning",
+            "dcdetector"
+          ],
+          "warnings": [
+            "Open-access PDF could not be indexed; analysis covers only the abstract. Upload a text PDF to index full text.",
+            "Abstract only; full manuscript conclusions and limitations may be missing."
+          ],
+          "futureWork": [],
+          "sourceKind": "abstract",
+          "contentHash": "576d68fac31b81f004c3acf78a527f02e1b6bf1c862d87e38e82c9a7264b6a97",
+          "extractedAt": "2026-12-06T06:13:36.274Z",
+          "extractedBy": "llm",
+          "limitations": [],
+          "contributions": [
+            "Proposed DCdetector, a multi-scale dual attention contrastive representation learning model.",
+            "Introduced a novel dual attention asymmetric design to create a permutated environment.",
+            "Utilized pure contrastive loss to guide the learning process for permutation invariant representation."
+          ],
+          "researchQuestions": [],
+          "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+        },
+        "authorNames": [
+          "Yiyuan Yang",
+          "Chaoli Zhang",
+          "Tian Zhou",
+          "Qingsong Wen",
+          "Liang Sun"
+        ],
+        "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+        "abstractText": "Time series anomaly detection is critical for a wide range of applications. It aims to identify deviant samples from the normal sample distribution in time series. The most fundamental challenge for this task is to learn a representation map that enables effective discrimination of anomalies. Reconstruction-based methods still dominate, but the representation learning with anomalies might hurt the performance with its large abnormal loss. On the other hand, contrastive learning aims to find a representation that can clearly distinguish any instance from the others, which can bring a more natural and promising representation for time series anomaly detection. In this paper, we propose DCdetector, a multi-scale dual attention contrastive representation learning model. DCdetector utilizes a novel dual attention asymmetric design to create the permutated environment and pure contrastive loss to guide the learning process, thus learning a permutation invariant representation with superior discrimination abilities. Extensive experiments show that DCdetector achieves state-of-the-art results on multiple time series anomaly detection benchmark datasets. Code is publicly available at https://github.com/DAMO-DI-ML/KDD2023-DCdetector.",
+        "citationCount": 663,
+        "publicationYear": 2023,
+        "knowledgeEvidence": {
+          "passages": [
+            {
+              "id": "20919647-ee12-4a09-b66c-febdba607923",
+              "text": "Time series anomaly detection is critical for a wide range of applications. It aims to identify deviant samples from the normal sample distribution in time series. The most fundamental challenge for this task is to learn a representation map that enables effective discrimination of anomalies. Reconstruction-based methods still dominate, but the representation learning with anomalies might hurt the performance with its large abnormal loss. On the other hand, contrastive learning aims to find a representation that can clearly distinguish any instance from the others, which can bring a more natural and promising representation for time series anomaly detection. In this paper, we propose DCdetector, a multi-scale dual attention contrastive representation learning model. DCdetector utilizes a novel dual attention asymmetric design to create the permutated environment and pure contrastive loss to guide the learning process, thus learning a permutation invariant representation with superior discrimination abilities. Extensive experiments show that DCdetector achieves state-of-the-art results on multiple time series anomaly detection benchmark datasets. Code is publicly available at https://github.com/DAMO-DI-ML/KDD2023-DCdetector.",
+              "relations": [
+                "USES_METHOD → Dual attention asymmetric design; source quote: DCdetector utilizes a novel dual attention asymmetric design to create the permutated environment and pure contrastive loss to guide the learning process, thus learning a permutation invariant representation with superior discrimination abilities.",
+                "REPORTS_FINDING → State-of-the-art performance; source quote: Extensive experiments show that DCdetector achieves state-of-the-art results on multiple time series anomaly detection benchmark datasets.",
+                "USES_DATASET → Time series anomaly detection benchmark datasets; source quote: Extensive experiments show that DCdetector achieves state-of-the-art results on multiple time series anomaly detection benchmark datasets.",
+                "STUDIES_CONCEPT → Time series anomaly detection; source quote: Time series anomaly detection is critical for a wide range of applications. It aims to identify deviant samples from the normal sample distribution in time series."
+              ],
+              "pageNumber": null
+            }
+          ],
+          "warnings": [
+            "Open-access PDF could not be indexed; analysis covers only the abstract. Upload a text PDF to index full text.",
+            "Abstract only; full manuscript conclusions and limitations may be missing."
+          ],
+          "sourceKind": "abstract",
+          "contentHash": "576d68fac31b81f004c3acf78a527f02e1b6bf1c862d87e38e82c9a7264b6a97"
+        }
+      },
+      {
+        "id": "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+        "score": 0.7906802050925801,
+        "title": "BiLSTM-AutoEncoder for Time Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yuchen Hu",
+          "Ziheng Xia",
+          "Yingxia Wang",
+          "Wenjun Huo"
+        ],
+        "journalName": "International Conference on Robotics, Control and Automation Engineering (RCAE)",
+        "abstractText": "Time series anomaly detection is a very important application field. Its purpose is to identify deviated samples from the normal sample distribution of the time series. Aiming at the challenges of accuracy and robustness faced by time series anomaly detection in industrial equipment monitoring, this paper proposes an innovative BiLSTM-AutoEncoder neural network model based on multi-scale feature fusion, which could, extract the features of time series data from multiple scales for anomaly detection, and combine a dual-path decoder for data decoding. Experiments on the Server Machine Dataset (SMD) show that the F1-Score of the proposed, model reaches 92.13%, significantly superior to mainstream baseline models such as iForest, OmniAnomaly, and Anomaly Transformer. It effectively solves the problems of insufficient capture of complex time series patterns and inadequate feature expression, providing an efficient and reliable anomaly detection solution for Artificial Intelligence for IT Operations (AIOps).",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+        "score": 0.7959623913070129,
+        "title": "A Novel LSTM-GAN Algorithm for Time Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Guangxuan Zhu",
+          "Hongbo Zhao",
+          "Haoqiang Liu",
+          "Sun Hua"
+        ],
+        "journalName": "Prognostics and System Health Management Conference",
+        "abstractText": "Time series anomaly detection is an important part of Prognostic and Health Management (PHM), and has been widely studied and followed with interest. The data with time series features often has non-stationary properties, and its fluctuation amplitude changes with time. Traditional anomaly detection algorithms can achieve the detection of shallow level anomalies when facing such data, however they fail to detect outliers on deep features of time series data. The gate structure of the long short-term memory network (LSTM) shows obvious advantages in processing time series data, while the confrontation training of generative adversarial network (GAN) performs well in detecting and acquiring deep features of data. Therefore, this paper focuses on the anomaly detection of time series data with the fusion model of LSTM and GANs, which is named the LSTM-GAN, and the performance of the algorithm is verified from two sets of time series data. The experimental results demonstrated that the proposed algorithm achieved superior performance in processing time series data compared to conventional algorithms. The research content of this article has profound guiding significance for time series anomaly detection.",
+        "citationCount": 75,
+        "publicationYear": 2019
+      },
+      {
+        "id": "d9439e6a-f474-48ee-9b80-395fdcceadce",
+        "score": 0.7668439428512218,
+        "title": "Large Language Models can Deliver Accurate and Interpretable Time Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jun Liu",
+          "Chaoyun Zhang",
+          "Jiaxu Qian",
+          "Minghua Ma",
+          "Si Qin",
+          "Chetan Bansal",
+          "Qingwei Lin",
+          "Saravan Rajmohan",
+          "Dongmei Zhang"
+        ],
+        "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+        "abstractText": "Time series anomaly detection (TSAD) plays a crucial role in various industrial applications. Traditional deep learning TSAD models require extensive training data and operate as black boxes, lacking interpretability for detected anomalies. To address these challenges, we propose LLMAD, a novel TSAD method that employs Large Language Models (LLMs) to deliver accurate and interpretable TSAD results. LLMAD applies in-context anomaly detection by retrieving both positive and negative similar time series segments, significantly enhancing LLMs' effectiveness. Furthermore, LLMAD employs the Anomaly Detection Chain-of-Thought approach to mimic expert logic for its decision-making process. This further enhances its performance and enables LLMAD to provide explanations for their detections through versatile perspectives. Experiments conducted on both offline datasets and through online deployment on a large-scale cloud system at Microsoft indicate that our LLMAD achieves detection performance comparable to state-of-the-art deep learning methods. Additionally, LLMAD offers human-readable interpretability for detections at a reasonable cost, significantly reducing engineers' effort.",
+        "citationCount": 136,
+        "publicationYear": 2025
+      },
+      {
+        "id": "034990be-5b4d-4614-894e-acb2f64e58c0",
+        "score": 0.760879275647844,
+        "title": "Toolkit for Time Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Dhaval Patel",
+          "Dzung T. Phan",
+          "Markus Mueller",
+          "Amaresh Rajasekharan"
+        ],
+        "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+        "abstractText": "Time series anomaly detection is an interesting practical problem that mostly falls into unsupervised learning segment. There has been continuous stream of work being published in top-tier data mining and machine learning conferences. We invented many anomaly algorithms, procedures, and applications while working on real industrial application settings. This tutorial presents a design and implementation of a scikit-compatible system for detecting anomalies from time series data for the purpose of offering a broad range of algorithms to the end user, with special focus on unsupervised/semi-supervised learning.",
+        "citationCount": 5,
+        "publicationYear": 2022
+      },
+      {
+        "id": "944815ac-f381-49b6-91b3-4cfecc4537d8",
+        "score": 0.7643295402916146,
+        "title": "Context-aware Domain Adaptation for Time Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Kwei-Herng Lai",
+          "Lan Wang",
+          "Huiyuan Chen",
+          "Kaixiong Zhou",
+          "Fei Wang",
+          "Hao Yang",
+          "Xia Hu"
+        ],
+        "journalName": "Society for Industrial and Applied Mathematics eBooks",
+        "abstractText": "Time series anomaly detection is a challenging task with a wide range of real-world applications. Due to label sparsity, training a deep anomaly detector often relies on unsupervised approaches. Recent efforts have been devoted to time series domain adaptation to leverage knowledge from similar domains. However, existing solutions may suffer from negative knowledge transfer on anomalies due to their diversity and sparsity. Motivated by the empirical study of context alignment between two domains, we aim to transfer knowledge between two domains via adaptively sampling context information for two domains. This is challenging because it requires simultaneously modeling the complex in-domain temporal dependencies and cross-domain correlations while exploiting label information from the source domain. To this end, we propose a framework that combines context sampling and anomaly detection into a joint learning procedure. We formulate context sampling into the Markov decision process and exploit deep reinforcement learning to optimize the time series domain adaptation process via context sampling and design a tailored reward function to generate domain-invariant features that better align two domains for anomaly detection. Experiments on three public datasets show promise for knowledge transfer between two similar domains and two entirely different domains.",
+        "citationCount": 33,
+        "publicationYear": 2023
+      },
+      {
+        "id": "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+        "score": 0.7668377344385335,
+        "title": "Contrastive Time-Series Anomaly Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "HyunGi Kim",
+          "Siwon Kim",
+          "Seonwoo Min",
+          "Byunghan Lee"
+        ],
+        "journalName": "IEEE Transactions on Knowledge and Data Engineering",
+        "abstractText": "In addition to its success in representation learning, contrastive learning is effective in image anomaly detection. Although contrastive learning depends significantly on data augmentation methods, time-series data augmentation for time-series anomaly detection is not investigated sufficiently. Additionally, although time-series data share a temporal context, the existing contrastive loss contrasts temporally related samples, in which deteriorated anomaly detection performance is observed on time-series data. Herein, we propose contrastive multivariate time-series anomaly detection (CTAD), a multivariate time-series anomaly detection framework that addresses these challenges by incorporating a one-class learning scheme into the contrastive loss based on meticulously designed time-series data augmentations. Specifically, we propose seven types of general time-series data augmentations to be applied variable- and point- wise, and provide guidance on data augmentation methods for contrastive time-series anomaly detection. The superiority of the one-class contrastive loss and the appropriate selection of time-series data augmentation allow CTAD to achieve outstanding performance in multiple datasets, even using a simple long short-term memory network. Furthermore, CTAD is robust to noise as it trains a noise-invariant network. This enables up to 47× faster and 20× more memory-efficient anomaly detection performance compared with existing methods while affording robustness, which are essential considerations in real-world applications.",
+        "citationCount": 68,
+        "publicationYear": 2023
+      },
+      {
+        "id": "34e751b6-f394-499f-83fc-6c5104731810",
+        "score": 0.7636782565610027,
+        "title": "Advances in Time-Series Anomaly Detection: Algorithms, Benchmarks, and Evaluation Measures",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "John Paparrizos",
+          "Paul Boniol",
+          "Qinghua Liu",
+          "Themis Palpanas"
+        ],
+        "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+        "abstractText": "Recent advances in data collection technology, accompanied by the ever-rising volume and velocity of streaming data, underscore the vital need for time series analytics. In this regard, time-series anomaly detection has been an important activity, entailing various applications in fields such as cyber security, financial markets, law enforcement, and health care. While traditional literature on anomaly detection is centered on statistical measures, the increasing number of machine learning algorithms in recent years call for a structured, general characterization of the research methods for time-series anomaly detection. In this paper, we present a process-centric taxonomy for time-series anomaly detection methods, systematically categorizing traditional statistical approaches and contemporary machine learning techniques. Beyond this taxonomy, we conduct a meta-analysis of the existing literature to identify broad research trends. Given the absence of a one-size-fits-all anomaly detector, we also introduce emerging trends for time-series anomaly detection. Furthermore, we review commonly used evaluation measures and benchmarks, followed by an analysis of benchmark results to provide insights into the impact of different design choices on model performance. Through these contributions, we aim to provide a holistic perspective on time-series anomaly detection and highlight promising avenues for future investigation.",
+        "citationCount": 66,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:17:29.924Z",
+    "updatedAt": "2026-12-06T06:18:04.477Z"
+  },
+  "gaps": [
+    {
+      "id": "5ff107ee-7ca8-4b84-a745-ae232781dae8",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "time series anomaly detection",
+      "normalizedTopic": "time series anomaly detection",
+      "title": "Interpretability-Accuracy Trade-off in Deep TSAD Models",
+      "description": "While deep learning models like GANs and AutoEncoders achieve high accuracy, they are often criticized as black boxes. Recent work suggests LLMs can provide interpretability, but the trade-off between the computational overhead of LLMs and the real-time requirements of industrial anomaly detection remains under-explored.",
+      "rationale": "Papers [2], [4], and [5] focus on architectural improvements for accuracy, while [6] introduces LLMs for interpretability. There is no evidence comparing the latency or resource efficiency of LLM-based interpretability against traditional deep learning architectures in high-velocity streaming contexts.",
+      "supportingPaperIds": [
+        "42180293-5872-4fdf-a62a-7098b8e61bb4",
+        "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+        "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+        "d9439e6a-f474-48ee-9b80-395fdcceadce"
+      ],
+      "supportingPapers": [
+        {
+          "id": "42180293-5872-4fdf-a62a-7098b8e61bb4",
+          "title": "LSTM-Based VAE-GAN for Time-Series Anomaly Detection",
+          "publicationYear": 2020,
+          "journalName": "Sensors",
+          "citationCount": 297
+        },
+        {
+          "id": "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+          "title": "BiLSTM-AutoEncoder for Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Robotics, Control and Automation Engineering (RCAE)",
+          "citationCount": 0
+        },
+        {
+          "id": "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+          "title": "A Novel LSTM-GAN Algorithm for Time Series Anomaly Detection",
+          "publicationYear": 2019,
+          "journalName": "Prognostics and System Health Management Conference",
+          "citationCount": 75
+        },
+        {
+          "id": "d9439e6a-f474-48ee-9b80-395fdcceadce",
+          "title": "Large Language Models can Deliver Accurate and Interpretable Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 136
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+        "42180293-5872-4fdf-a62a-7098b8e61bb4",
+        "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+        "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+        "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+        "d9439e6a-f474-48ee-9b80-395fdcceadce",
+        "034990be-5b4d-4614-894e-acb2f64e58c0",
+        "944815ac-f381-49b6-91b3-4cfecc4537d8",
+        "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+        "34e751b6-f394-499f-83fc-6c5104731810"
+      ],
+      "evidencePapers": [
+        {
+          "id": "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+          "title": "FedTADBench: Federated Time-series Anomaly Detection Benchmark",
+          "publicationYear": 2022,
+          "journalName": "IEEE International Conference on High Performance Computing and Communications; IEEE International Conference on Smart City; IEEE International Conference on Data Science and Systems (HPCC/SmartCity/DSS)",
+          "citationCount": 28
+        },
+        {
+          "id": "42180293-5872-4fdf-a62a-7098b8e61bb4",
+          "title": "LSTM-Based VAE-GAN for Time-Series Anomaly Detection",
+          "publicationYear": 2020,
+          "journalName": "Sensors",
+          "citationCount": 297
+        },
+        {
+          "id": "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+          "title": "DCdetector: Dual Attention Contrastive Representation Learning for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 663
+        },
+        {
+          "id": "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+          "title": "BiLSTM-AutoEncoder for Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Robotics, Control and Automation Engineering (RCAE)",
+          "citationCount": 0
+        },
+        {
+          "id": "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+          "title": "A Novel LSTM-GAN Algorithm for Time Series Anomaly Detection",
+          "publicationYear": 2019,
+          "journalName": "Prognostics and System Health Management Conference",
+          "citationCount": 75
+        },
+        {
+          "id": "d9439e6a-f474-48ee-9b80-395fdcceadce",
+          "title": "Large Language Models can Deliver Accurate and Interpretable Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 136
+        },
+        {
+          "id": "034990be-5b4d-4614-894e-acb2f64e58c0",
+          "title": "Toolkit for Time Series Anomaly Detection",
+          "publicationYear": 2022,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 5
+        },
+        {
+          "id": "944815ac-f381-49b6-91b3-4cfecc4537d8",
+          "title": "Context-aware Domain Adaptation for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "Society for Industrial and Applied Mathematics eBooks",
+          "citationCount": 33
+        },
+        {
+          "id": "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+          "title": "Contrastive Time-Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "IEEE Transactions on Knowledge and Data Engineering",
+          "citationCount": 68
+        },
+        {
+          "id": "34e751b6-f394-499f-83fc-6c5104731810",
+          "title": "Advances in Time-Series Anomaly Detection: Algorithms, Benchmarks, and Evaluation Measures",
+          "publicationYear": 2025,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 66
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "confirmed",
+      "nextStep": {
+        "kind": "run_closure",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "7d20e1aa-207d-45a3-aed4-eec609e3706f",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:18:04.451Z",
+      "probe": {
+        "topicA": "Large Language Models",
+        "topicB": "time series anomaly detection",
+        "yearFrom": 2023,
+        "yearTo": 2025
+      },
+      "intersectionCount": 2,
+      "parentCounts": {
+        "a": 292,
+        "b": 45
+      },
+      "parentTrend": {
+        "topic": "Large Language Models",
+        "growthRatePct": 85.4,
+        "cagrPct": 85.4,
+        "slope": 47.5
+      },
+      "evidenceConfidence": 0.93,
+      "underExplored": {
+        "expected": 15.332555425904317,
+        "ratio": 0.130441400304414,
+        "pValue": 2.9366967849242245e-05,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 857,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the integration of LLMs for interpretability significantly increase inference latency compared to BiLSTM-AutoEncoder models in industrial streaming environments?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "inference latency",
+        "comparison": "BiLSTM-AutoEncoder models",
+        "population": "industrial streaming environments",
+        "intervention": "LLM-based interpretability"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "6b0ea1cd-48ed-4b2c-b71e-6f18c15ea9d9",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "time series anomaly detection",
+      "normalizedTopic": "time series anomaly detection",
+      "title": "Negative Knowledge Transfer in Federated Anomaly Detection",
+      "description": "While federated learning addresses privacy in distributed settings, the risk of negative knowledge transfer—where anomalies in one domain degrade the performance of another—is not well-quantified in current federated TSAD benchmarks.",
+      "rationale": "Paper [1] highlights the need for federated learning in TSAD, while [8] identifies that domain adaptation often suffers from negative knowledge transfer due to anomaly diversity. The intersection of these two challenges in a federated setting is missing.",
+      "supportingPaperIds": [
+        "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+        "944815ac-f381-49b6-91b3-4cfecc4537d8"
+      ],
+      "supportingPapers": [
+        {
+          "id": "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+          "title": "FedTADBench: Federated Time-series Anomaly Detection Benchmark",
+          "publicationYear": 2022,
+          "journalName": "IEEE International Conference on High Performance Computing and Communications; IEEE International Conference on Smart City; IEEE International Conference on Data Science and Systems (HPCC/SmartCity/DSS)",
+          "citationCount": 28
+        },
+        {
+          "id": "944815ac-f381-49b6-91b3-4cfecc4537d8",
+          "title": "Context-aware Domain Adaptation for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "Society for Industrial and Applied Mathematics eBooks",
+          "citationCount": 33
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+        "42180293-5872-4fdf-a62a-7098b8e61bb4",
+        "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+        "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+        "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+        "d9439e6a-f474-48ee-9b80-395fdcceadce",
+        "034990be-5b4d-4614-894e-acb2f64e58c0",
+        "944815ac-f381-49b6-91b3-4cfecc4537d8",
+        "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+        "34e751b6-f394-499f-83fc-6c5104731810"
+      ],
+      "evidencePapers": [
+        {
+          "id": "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+          "title": "FedTADBench: Federated Time-series Anomaly Detection Benchmark",
+          "publicationYear": 2022,
+          "journalName": "IEEE International Conference on High Performance Computing and Communications; IEEE International Conference on Smart City; IEEE International Conference on Data Science and Systems (HPCC/SmartCity/DSS)",
+          "citationCount": 28
+        },
+        {
+          "id": "42180293-5872-4fdf-a62a-7098b8e61bb4",
+          "title": "LSTM-Based VAE-GAN for Time-Series Anomaly Detection",
+          "publicationYear": 2020,
+          "journalName": "Sensors",
+          "citationCount": 297
+        },
+        {
+          "id": "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+          "title": "DCdetector: Dual Attention Contrastive Representation Learning for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 663
+        },
+        {
+          "id": "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+          "title": "BiLSTM-AutoEncoder for Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Robotics, Control and Automation Engineering (RCAE)",
+          "citationCount": 0
+        },
+        {
+          "id": "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+          "title": "A Novel LSTM-GAN Algorithm for Time Series Anomaly Detection",
+          "publicationYear": 2019,
+          "journalName": "Prognostics and System Health Management Conference",
+          "citationCount": 75
+        },
+        {
+          "id": "d9439e6a-f474-48ee-9b80-395fdcceadce",
+          "title": "Large Language Models can Deliver Accurate and Interpretable Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 136
+        },
+        {
+          "id": "034990be-5b4d-4614-894e-acb2f64e58c0",
+          "title": "Toolkit for Time Series Anomaly Detection",
+          "publicationYear": 2022,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 5
+        },
+        {
+          "id": "944815ac-f381-49b6-91b3-4cfecc4537d8",
+          "title": "Context-aware Domain Adaptation for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "Society for Industrial and Applied Mathematics eBooks",
+          "citationCount": 33
+        },
+        {
+          "id": "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+          "title": "Contrastive Time-Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "IEEE Transactions on Knowledge and Data Engineering",
+          "citationCount": 68
+        },
+        {
+          "id": "34e751b6-f394-499f-83fc-6c5104731810",
+          "title": "Advances in Time-Series Anomaly Detection: Algorithms, Benchmarks, and Evaluation Measures",
+          "publicationYear": 2025,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 66
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "7d20e1aa-207d-45a3-aed4-eec609e3706f",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:18:04.474Z",
+      "probe": {
+        "topicA": "federated learning",
+        "topicB": "domain adaptation",
+        "yearFrom": 2022,
+        "yearTo": 2023
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 21,
+        "b": 3
+      },
+      "parentTrend": {
+        "topic": "domain adaptation",
+        "growthRatePct": 100,
+        "cagrPct": 100,
+        "slope": 1
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.15789473684210525,
+        "ratio": 0,
+        "pValue": 0.8539396656235352,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 399,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does context-aware sampling reduce negative knowledge transfer in federated time series anomaly detection compared to standard federated averaging?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "federated time series anomaly detection",
+        "outcome": "negative knowledge transfer",
+        "comparison": "standard federated averaging",
+        "intervention": "context-aware sampling"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "b8e4b5c0-9788-4db0-b20c-a420ed62cb2c",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "time series anomaly detection",
+      "normalizedTopic": "time series anomaly detection",
+      "title": "Data Augmentation Strategies for Contrastive TSAD",
+      "description": "Contrastive learning is gaining traction for anomaly detection, yet the specific impact of time-series-specific data augmentation techniques remains insufficiently investigated compared to image-based domains.",
+      "rationale": "Paper [9] explicitly states that time-series data augmentation for anomaly detection is not investigated sufficiently, despite its critical role in contrastive learning success.",
+      "supportingPaperIds": [
+        "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+        "dc04097f-0014-4d2f-b3e8-bd60336364d6"
+      ],
+      "supportingPapers": [
+        {
+          "id": "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+          "title": "DCdetector: Dual Attention Contrastive Representation Learning for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 663
+        },
+        {
+          "id": "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+          "title": "Contrastive Time-Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "IEEE Transactions on Knowledge and Data Engineering",
+          "citationCount": 68
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+        "42180293-5872-4fdf-a62a-7098b8e61bb4",
+        "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+        "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+        "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+        "d9439e6a-f474-48ee-9b80-395fdcceadce",
+        "034990be-5b4d-4614-894e-acb2f64e58c0",
+        "944815ac-f381-49b6-91b3-4cfecc4537d8",
+        "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+        "34e751b6-f394-499f-83fc-6c5104731810"
+      ],
+      "evidencePapers": [
+        {
+          "id": "d89e1c34-7205-45b6-bdc9-b3ab0022fb87",
+          "title": "FedTADBench: Federated Time-series Anomaly Detection Benchmark",
+          "publicationYear": 2022,
+          "journalName": "IEEE International Conference on High Performance Computing and Communications; IEEE International Conference on Smart City; IEEE International Conference on Data Science and Systems (HPCC/SmartCity/DSS)",
+          "citationCount": 28
+        },
+        {
+          "id": "42180293-5872-4fdf-a62a-7098b8e61bb4",
+          "title": "LSTM-Based VAE-GAN for Time-Series Anomaly Detection",
+          "publicationYear": 2020,
+          "journalName": "Sensors",
+          "citationCount": 297
+        },
+        {
+          "id": "4cdbd036-5ecd-4fe2-885a-36b9c9178b4d",
+          "title": "DCdetector: Dual Attention Contrastive Representation Learning for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 663
+        },
+        {
+          "id": "5026c3e9-0d2e-4971-ac8c-d4901f390de8",
+          "title": "BiLSTM-AutoEncoder for Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "International Conference on Robotics, Control and Automation Engineering (RCAE)",
+          "citationCount": 0
+        },
+        {
+          "id": "25b0fbd6-1dbf-41ab-bd56-709b336f32b1",
+          "title": "A Novel LSTM-GAN Algorithm for Time Series Anomaly Detection",
+          "publicationYear": 2019,
+          "journalName": "Prognostics and System Health Management Conference",
+          "citationCount": 75
+        },
+        {
+          "id": "d9439e6a-f474-48ee-9b80-395fdcceadce",
+          "title": "Large Language Models can Deliver Accurate and Interpretable Time Series Anomaly Detection",
+          "publicationYear": 2025,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 136
+        },
+        {
+          "id": "034990be-5b4d-4614-894e-acb2f64e58c0",
+          "title": "Toolkit for Time Series Anomaly Detection",
+          "publicationYear": 2022,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 5
+        },
+        {
+          "id": "944815ac-f381-49b6-91b3-4cfecc4537d8",
+          "title": "Context-aware Domain Adaptation for Time Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "Society for Industrial and Applied Mathematics eBooks",
+          "citationCount": 33
+        },
+        {
+          "id": "dc04097f-0014-4d2f-b3e8-bd60336364d6",
+          "title": "Contrastive Time-Series Anomaly Detection",
+          "publicationYear": 2023,
+          "journalName": "IEEE Transactions on Knowledge and Data Engineering",
+          "citationCount": 68
+        },
+        {
+          "id": "34e751b6-f394-499f-83fc-6c5104731810",
+          "title": "Advances in Time-Series Anomaly Detection: Algorithms, Benchmarks, and Evaluation Measures",
+          "publicationYear": 2025,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 66
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "7d20e1aa-207d-45a3-aed4-eec609e3706f",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:18:04.469Z",
+      "probe": {
+        "topicA": "contrastive learning",
+        "topicB": "data augmentation",
+        "yearFrom": 2023,
+        "yearTo": 2023
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 11,
+        "b": 9
+      },
+      "parentTrend": {
+        "topic": "contrastive learning",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.4479638009049774,
+        "ratio": 2.2323232323232323,
+        "pValue": 0.9251443434887111,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 221,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Do time-series-specific augmentation methods improve the discrimination ability of contrastive anomaly detection models compared to standard jittering or scaling techniques?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "discrimination ability",
+        "comparison": "standard jittering or scaling",
+        "intervention": "time-series-specific augmentation"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

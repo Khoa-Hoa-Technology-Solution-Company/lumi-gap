@@ -1,0 +1,123 @@
+Capstone Project Report
+Report 1 – Project Introduction – Guideline
+– SEP490 –
+I. Giới thiệu
+Report 1 là Statement of Work của dự án, xây từ phiếu đăng ký đề tài đã duyệt. Sau khi đọc Report 1, hội đồng phải trả lời được: làm gì, cho ai, vì sao, đến đâu, và đo thành công bằng gì. Không viết lại phiếu từ đầu: chuyển từng mục của phiếu vào đúng section, làm rõ hơn, và ghi lại thay đổi ở mục 10.
+Đi kèm tài liệu này: template SEP490_Report1_Project_Introduction_v2.docx để điền, và sample SEP490_Report1_Project_Introduction_Sample.docx viết theo ví dụ PRMS. Căn cứ: Statement of Work.
+# | Section | Mục tiêu
+1 | Project Information | Định danh dự án để mọi tài liệu và bằng chứng trỏ về cùng một chỗ.
+2 | Project Team | Cho biết ai chịu trách nhiệm chính mảng nào, để hội đồng biết hỏi ai.
+3 | Context & Problem Statement | Chứng minh vấn đề có thật và đáng giải quyết, trước khi nói tới giải pháp.
+4 | Proposed Solution | Cho thấy giải pháp trúng từng vấn đề đã nêu.
+5.1 | Functional Scope | Chốt ranh giới làm gì, không làm gì; đánh dấu MVP và 2–4 workflow lõi sẽ demo.
+5.2 | Quality Requirements Summary | Nêu 3–5 thuộc tính chất lượng quan trọng nhất và lý do; ngưỡng cụ thể viết ở R3 mục 7.
+5.3 | Limitations & Exclusions | Ghi những gì người đọc có thể nghĩ là có nhưng không làm, kèm lý do.
+6 | Project Objectives | Đặt thước đo thành công ngay từ đầu. Final Report mục VIII.1 sẽ đối chiếu từng mục tiêu này với kết quả.
+7 | Deliverables | Liệt kê những gì nhóm cam kết bàn giao, để cuối kỳ đối chiếu.
+8 | Work Packages | Chia công việc thành các gói lớn để R2 lập kế hoạch chi tiết.
+9 | Applied Theory & Practice | Giữ phần lý thuyết và thực hành đã khai trong phiếu.
+10 | Changes from Approved Register | Minh bạch mọi khác biệt giữa R1 và phiếu đăng ký đã duyệt.
+II. Hướng dẫn từng mục
+1. Project Information
+Mục tiêu. Định danh dự án để mọi tài liệu và bằng chứng trỏ về cùng một chỗ.
+Viết gì. Tên đề tài tiếng Anh và tiếng Việt, mã đề tài, mã nhóm, lớp, kỳ, loại sản phẩm (web, mobile, desktop, AI-enabled), link repo, link bản chạy, link thư mục tài liệu.
+Cách viết. Trình bày thành bảng hai cột. Tên đề tài giữ đúng như phiếu đã duyệt; nếu đổi thì ghi ở mục 10. Link phải mở được với tài khoản GVHD.
+Nguồn từ phiếu. Phần đầu phiếu và mục 3.1.
+Tham khảo. 29110 (Statement of Work). Dùng cho slide. V11 slide 01 Overview.
+2. Project Team
+Mục tiêu. Cho biết ai chịu trách nhiệm chính mảng nào, để hội đồng biết hỏi ai.
+Viết gì. GVHD, từng thành viên với mã sinh viên, email, vai trò trong nhóm, và mảng phụ trách chính (ví dụ backend, mobile, AI module, test).
+Cách viết. Mỗi người một mảng chính. Tránh ghi "all members do everything". Phân công chi tiết nằm ở Report 2 mục 4.
+Nguồn từ phiếu. Mục 1 và mục 2.
+Tham khảo. 29110 (Project Plan, thành phần nhóm).
+3. Context & Problem Statement
+Mục tiêu. Chứng minh vấn đề có thật và đáng giải quyết, trước khi nói tới giải pháp.
+Viết gì.
+Bối cảnh: lĩnh vực, tổ chức hoặc nhóm người dùng, quy mô, quy trình hiện tại đang chạy ra sao.
+2–4 vấn đề PB-xx, mỗi vấn đề có nguyên nhân, hậu quả và minh chứng (phỏng vấn, khảo sát, số liệu, log).
+Ai bị ảnh hưởng nhiều nhất.
+Cách viết. Bắt đầu từ tình huống thực tế, không bắt đầu từ công nghệ. Phần vấn đề viết dạng bảng PB-xx · Nguyên nhân · Hậu quả · Minh chứng. Tránh xu hướng chung chung ("digital transformation is growing") và tránh mô tả giải pháp ở đây.
+Ví dụ.
+PB-01 – Approval delays. Requests are sent by email and tracked in a shared spreadsheet. Cause: no single queue for managers. Impact: in a sample of 40 requests from March, the median approval time was 4 working days. Evidence: interview with 3 managers, spreadsheet export.
+Vẽ gì. Context diagram, đặt ở đây hoặc mục 5. Vai trò nhấn mạnh: stakeholder và hệ thống ngoài; hệ thống là một hộp đen duy nhất, không vẽ module bên trong. Mũi tên ghi dữ liệu trao đổi, không ghi thao tác. Câu hỏi phải trả lời: hệ thống trao đổi dữ liệu gì với ai?
+flowchart LR
+  EMP[Employee] -- request details --> PRMS((PRMS))
+  PRMS -- request status --> EMP
+  MGR[Manager] -- approval decision --> PRMS
+  PRMS -- pending requests --> MGR
+  ACC[Accountant] -- budget check result --> PRMS
+  PRMS -- spending report --> ACC
+  ADM[System Admin] -- accounts, budgets --> PRMS
+  PRMS -- notifications --> MAIL[Email Service]
+Nguồn từ phiếu. Mục 3.1 a. Context và danh sách vấn đề.
+Tham khảo. 29148 (business requirements); Wiegers phần business requirements và context diagram.
+Dùng cho slide. V11 slide 02 Context, 03 Problem.
+4. Proposed Solution
+Mục tiêu. Cho thấy giải pháp trúng từng vấn đề đã nêu.
+Viết gì. Một đoạn mô tả giải pháp tổng thể; bảng ánh xạ PB-xx → giải pháp → giá trị kỳ vọng; điểm khác biệt so với cách làm hiện tại.
+Cách viết. Mỗi PB-xx phải có ít nhất một dòng giải pháp. Không gọi tên công nghệ như một giá trị ("uses AI", "microservices") khi chưa nói nó giải quyết vấn đề nào.
+Ví dụ.
+PB-01 Approval delays → Single approval queue with reminders after 5 working days (BR-05) → Median approval time under 2 working days.
+Nguồn từ phiếu. Mục 3.2 Proposed Solutions.
+Tham khảo. 29110 (Statement of Work, mô tả sản phẩm). Dùng cho slide. V11 slide 04 Proposed Solution.
+5. Scope
+Mục tiêu. Chốt ranh giới: làm gì, không làm gì. Đây là căn cứ để hội đồng đánh giá mức độ hoàn thành.
+5.1 Functional Scope. Nhóm tính năng theo actor hoặc theo phân hệ, 3–5 nhóm, đánh dấu MVP và phần mở rộng. Đánh dấu 2–4 workflow lõi WF-xx sẽ demo. Mức tổng quan, không liệt kê từng màn hình.
+5.2 Quality Requirements Summary. Các thuộc tính chất lượng quan trọng nhất (thường 3–5) và vì sao quan trọng với đề tài này. Chỉ số và ngưỡng cụ thể viết ở Report 3 mục 7.
+5.3 Limitations & Exclusions. Những gì người đọc có thể nghĩ là có nhưng không làm, kèm lý do (thời gian, dữ liệu, pháp lý, ngoài chuyên môn).
+Cách viết. Out-of-scope phải cụ thể; "payment is out of scope because the company pays through its ERP" tốt hơn "some advanced features are not included".
+Ví dụ.
+In scope (MVP): request creation and tracking (Employee), approval queue (Manager), budget check and monthly report (Accountant). Out of scope: supplier ordering and payment, handled by the company ERP.
+Nguồn từ phiếu. Functional requirement và Non-functional requirement.
+Tham khảo. 29110 (Statement of Work, phạm vi); Wiegers phần scope và limitations.
+Dùng cho slide. V11 slide 06 Main Features.
+6. Project Objectives
+Mục tiêu. Đặt thước đo thành công ngay từ đầu. Final Report mục VIII.1 sẽ đối chiếu từng mục tiêu này với kết quả.
+Viết gì. 3–5 mục tiêu OBJ-xx, mỗi mục tiêu gắn với một hoặc nhiều PB-xx, có chỉ số, giá trị hiện tại nếu biết, giá trị mục tiêu, và cách đo.
+Cách viết. Mục tiêu phải kiểm chứng được trong thời gian học kỳ hoặc bằng thử nghiệm. Tránh "improve efficiency", "user-friendly". Nếu không thể đo trên người dùng thật, ghi rõ sẽ đo trong môi trường thử nghiệm nào.
+Ví dụ.
+OBJ-01 (PB-01): Median approval time under 2 working days, measured on 30 requests during the acceptance test week.
+Tham khảo. 29110 (Statement of Work, mục tiêu); Wiegers phần business objectives và success metrics. Dùng cho slide. V11 slide 22 Achievements.
+7. Deliverables
+Mục tiêu. Liệt kê những gì nhóm cam kết bàn giao, để cuối kỳ đối chiếu.
+Viết gì. Phần mềm (từng ứng dụng), mã nguồn, 7 reports, bộ test, gói triển khai, dữ liệu hoặc model nếu có. Mỗi dòng ghi định dạng và nơi bàn giao.
+Cách viết. Bảng Deliverable · Format · Location · Due. Chỉ ghi thứ thật sự bàn giao.
+Nguồn từ phiếu. Products (Expected Deliverables).
+Tham khảo. 29110 (Statement of Work, danh sách sản phẩm bàn giao).
+8. Work Packages
+Mục tiêu. Chia công việc thành các gói lớn để Report 2 lập kế hoạch chi tiết.
+Viết gì. 4–6 gói công việc, mỗi gói có mục tiêu, đầu ra, người phụ trách chính.
+Cách viết. Chia theo phần sản phẩm hoặc theo workflow, không chia theo pha ("Analysis", "Design").
+Ví dụ.
+WP2 – Approval workflow: approval queue, BR-01..BR-05, reminders. Output: WF-02 running end to end. Lead: member B.
+Nguồn từ phiếu. Proposed Tasks (TP1–TP5).
+Tham khảo. 29110 (Project Plan, task).
+9. Applied Theory & Practice (nếu cần)
+Mục tiêu. Giữ phần lý thuyết và thực hành đã khai trong phiếu.
+Viết gì. Kiến thức hoặc phương pháp nào được áp dụng và áp dụng vào phần nào của sản phẩm.
+Cách viết. Mỗi mục một dòng "áp dụng X vào Y". Không liệt kê tên môn học hoặc định nghĩa SDLC.
+Nguồn từ phiếu. Applied Theory (Theory, Practical).
+10. Changes from Approved Register
+Mục tiêu. Minh bạch mọi khác biệt giữa Report 1 và phiếu đăng ký đã duyệt.
+Viết gì. Bảng Mục trong phiếu · Nội dung cũ · Nội dung mới · Lý do · Ngày GVHD đồng ý. Không có thay đổi thì ghi một dòng "No changes from the approved register".
+Cách viết. Ghi cả thay đổi về phạm vi (thêm, bớt, tách giai đoạn) lẫn thay đổi về công nghệ. Lý do phải cụ thể.
+Ví dụ.
+Functional requirement – Supplier ordering: removed from scope. Reason: the company ERP already handles ordering; integration access was not granted. Agreed with supervisor on 2026-05-12.
+Tham khảo. 29110 (Change Request).
+III. Trước khi nộp
+Rà lại report theo checklist dưới đây trước mỗi lần nộp. Trang SEP490 (phần Reports) có nút copy prompt chứa checklist này để rà soát bằng công cụ AI; kết quả của AI chỉ là gợi ý, người chịu trách nhiệm vẫn tự kiểm tra từng mục.
+Mục 1: tên đề tài giữ đúng phiếu đã duyệt; link repo, bản chạy và thư mục tài liệu mở được với tài khoản GVHD.
+Mục 2: mỗi thành viên có một mảng phụ trách chính.
+Mục 3: 2–4 vấn đề PB-xx, mỗi vấn đề có nguyên nhân, hậu quả và minh chứng; mục này chưa mô tả giải pháp.
+Context diagram: hệ thống là một hộp đen duy nhất; mỗi mũi tên ghi dữ liệu trao đổi, không ghi thao tác.
+Mục 4: mỗi PB-xx có ít nhất một dòng giải pháp và giá trị kỳ vọng.
+Mục 5: phạm vi đánh dấu MVP và 2–4 workflow lõi WF-xx; phần không làm ghi cụ thể, có lý do; ngưỡng chất lượng để ở Report 3 mục 7.
+Mục 6: 3–5 mục tiêu OBJ-xx gắn với PB-xx, có chỉ số, giá trị mục tiêu và cách đo kiểm chứng được trong học kỳ.
+Mục 7: bảng Deliverable · Format · Location · Due chỉ gồm thứ thật sự bàn giao.
+Mục 8: 4–6 gói công việc chia theo phần sản phẩm hoặc workflow, không theo pha; mỗi gói có người phụ trách chính.
+Mục 10: mọi khác biệt với phiếu đã duyệt có lý do và ngày GVHD đồng ý, hoặc ghi "No changes from the approved register".
+Đã xóa toàn bộ hướng dẫn màu xanh và các dòng <<Sample>> của template.
+Record of Changes ghi lại thay đổi của lần nộp này.
+Mã định danh (PB, OBJ, WF, BR, UC, FR, NFR, UI, ADR, TC) khớp với các reports trước.
+Mỗi hình và bảng có số, chú thích; diagram dùng đúng ký pháp đã học và nguồn lưu trong repo.
+Việc dùng AI đã khai báo theo chính sách ở Report 2 mục 8.

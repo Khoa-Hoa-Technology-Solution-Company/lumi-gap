@@ -1,0 +1,243 @@
+Capstone Project Report
+Report 3 – Software Requirement Specification – Guideline
+– SEP490 –
+I. Giới thiệu
+Report 3 là Requirements Specification theo 29110, bổ sung Business Rules theo 29148. Thứ tự viết đi từ nghiệp vụ đến chức năng: actor và quy tắc trước, luồng nghiệp vụ và use case sau, màn hình cuối cùng. Mỗi yêu cầu có mã, kiểm chứng được, và truy vết được tới test ở Report 5.
+Đi kèm tài liệu này: template SEP490_Report3_Software_Requirement_Specification_v2.docx để điền, và sample SEP490_Report3_Software_Requirement_Specification_Sample.docx viết theo ví dụ PRMS. Căn cứ: Requirements Specification; Traceability Record (bắt đầu).
+# | Section | Mục tiêu
+1 | Introduction | Cho người đọc biết tài liệu này mô tả hệ thống nào, đến đâu, và dùng thuật ngữ gì.
+2 | Actors & User Classes | Xác định ai và cái gì tương tác với hệ thống, phân biệt với stakeholder chỉ có quyền lợi nhưng không dùng hệ thống.
+3 | Business Rules | Tách các quy tắc nghiệp vụ ra khỏi mô tả chức năng, để mỗi quy tắc được viết một lần, dẫn chiếu nhiều lần, và kiểm thử được. Đây là nơi nối yêu cầu với state machine ở mục 4.4 và test ở R5.
+4.1 | Business Flows | Cho thấy nghiệp vụ vận hành thế nào từ đầu đến cuối: ai làm gì, theo thứ tự nào, rẽ nhánh theo quy tắc nào. Đây là bức tranh đầu tiên hội đồng xem ở phần Design.
+4.2 | Use Cases | Mô tả mỗi actor đạt được mục tiêu gì qua hệ thống, và đặc tả đủ chi tiết cho các use case quan trọng nhất.
+4.3 | Functional Requirements | Chuyển use case thành các yêu cầu có mã, kiểm chứng được, làm đầu vào trực tiếp cho thiết kế và test.
+4.4 | Entity Lifecycle | Xác định các trạng thái hợp lệ của thực thể nghiệp vụ quan trọng và quy tắc chuyển giữa chúng. Mỗi chuyển hợp lệ và mỗi chuyển bị cấm đều phải có test ở R5.
+4.5 | Non-Screen Functions | Không bỏ sót chức năng không có màn hình.
+4.6 | AI Feature Requirements | Đặc tả hành vi của phần AI như một yêu cầu kiểm chứng được, kể cả khi AI sai.
+5 | User Interface Requirements | Cho thấy người dùng mỗi vai trò đi qua những màn hình nào để hoàn thành việc, và các yêu cầu chung về giao diện.
+6 | External Interfaces | Liệt kê mọi thứ bên ngoài mà hệ thống phụ thuộc hoặc phục vụ.
+7 | Quality Requirements | Biến các thuộc tính chất lượng thành yêu cầu đo được, để R5 có thể kiểm tra đạt hay không.
+8 | Constraints | Ghi những giới hạn nhóm không được tự chọn.
+9 | Requirements Traceability | Khởi đầu ma trận truy vết, phát hiện yêu cầu thiếu hoặc thừa ngay từ R3.
+II. Hướng dẫn từng mục
+1. Introduction
+Mục tiêu. Cho người đọc biết tài liệu này mô tả hệ thống nào, đến đâu, và dùng thuật ngữ gì.
+Viết gì. Mục đích tài liệu; phạm vi (dẫn Report 1 mục 5); bảng thuật ngữ nghiệp vụ; dẫn lại Context diagram của Report 1.
+Cách viết. Bảng thuật ngữ chỉ gồm thuật ngữ nghiệp vụ của đề tài (ví dụ "budget check"), không liệt kê API, JWT, UI. Thuật ngữ dùng nhất quán trong mọi reports.
+Tham khảo. 29110 (Requirements Specification, phần giới thiệu); 29148.
+2. Actors & User Classes
+Mục tiêu. Xác định ai và cái gì tương tác với hệ thống, phân biệt với stakeholder chỉ có quyền lợi nhưng không dùng hệ thống.
+Viết gì. Bảng Actor · Loại (người dùng, hệ thống ngoài, tác nhân thời gian) · Họ là ai · Mục tiêu khi dùng hệ thống · Tần suất dùng. Ghi riêng stakeholder không phải actor nếu có.
+Cách viết. Actor là vai trò, không phải người cụ thể. Mô tả họ là ai và cần gì, không chỉ ghi tên vai trò. Đừng bỏ quên hệ thống ngoài và tác nhân thời gian.
+Ví dụ. Xem bảng actor ở tab Tổng quan mục 2; Scheduler là tác nhân thời gian kích hoạt BR-05.
+Tham khảo. 29148 (stakeholder và user); Wiegers phần user classes.
+Dùng cho slide. V11 slide 05 Main Actors.
+3. Business Rules
+Mục tiêu. Tách các quy tắc nghiệp vụ ra khỏi mô tả chức năng, để mỗi quy tắc được viết một lần, dẫn chiếu nhiều lần, và kiểm thử được. Đây là nơi nối yêu cầu với state machine ở mục 4.4 và test ở Report 5.
+Viết gì. Bảng BR-xx · Quy tắc · Loại · Nguồn · Mức thi hành (cứng hoặc mềm) · Ngoại lệ. Năm loại theo Wiegers: fact, constraint, action enabler, computation, inference.
+Cách viết.
+Mỗi quy tắc một câu, có con số cụ thể nếu có ngưỡng.
+Ghi nguồn: chính sách công ty, luật, phỏng vấn, hay nhóm tự đặt.
+Con số và ngưỡng rải rác trong mô tả tính năng phải được gom về đây.
+Không viết yêu cầu giao diện thành business rule ("the button is blue" không phải BR).
+Ví dụ. Xem BR-01 đến BR-05 ở tab Tổng quan mục 2.
+Điều kiện và hành động | R1 | R2 | R3 | R4
+Approver is the requester (BR-01) | Y | N
+Total ≥ 50,000,000 VND (BR-02) | – | N | Y
+Department budget remaining ≥ total | – | Y | N
+Block approval | X | 
+Approve |  | X
+Send to accountant budget check |  | X
+Send to budget check, flagged as over budget |  | X
+Tham khảo. 29148; Wiegers phần business rules và decision table; ISTQB (decision table testing).
+Dùng cho slide. V11 slide 07 Business Flow (mã BR tại điểm rẽ), 08 State Machine (guard).
+4.1 Business Flows
+Mục tiêu. Cho thấy nghiệp vụ vận hành thế nào từ đầu đến cuối: ai làm gì, theo thứ tự nào, rẽ nhánh theo quy tắc nào. Đây là bức tranh đầu tiên hội đồng xem ở phần Design.
+Viết gì. Một luồng tổng thể cho toàn hệ thống và một luồng cho mỗi workflow lõi WF-xx. Mỗi luồng kèm 3–5 câu giải thích: trigger, kết quả, ngoại lệ quan trọng.
+Cách viết. Luồng nghiệp vụ là việc của con người và tổ chức, không phải các cú click. Gắn mã BR tại mọi điểm rẽ. Vẽ cả nhánh ngoại lệ quan trọng.
+Vẽ gì. UML activity diagram có swimlane. Vai trò nhấn mạnh: actor nghiệp vụ, mỗi actor một lane, hệ thống là một lane riêng. Giới hạn: 1 tổng thể và 1 cho mỗi workflow lõi. Câu hỏi: ai làm gì, rẽ nhánh theo quy tắc nào?
+flowchart TB
+  subgraph Employee
+    A[Create request] --> B[Submit request]
+  end
+  subgraph System
+    C[Calculate total, BR-04] --> D[Notify manager]
+    G{Total at least 50M? BR-02}
+    K[Notify employee of result]
+  end
+  subgraph Manager
+    E{Approve? BR-01}
+    F[Enter rejection reason, BR-03]
+  end
+  subgraph Accountant
+    H{Budget available?}
+    J[Return with budget note]
+  end
+  B --> C
+  D --> E
+  E -- no --> F --> K
+  E -- yes --> G
+  G -- no --> K
+  G -- yes --> H
+  H -- yes --> K
+  H -- no --> J --> K
+Tham khảo. 29148; Wiegers phần analysis models (swimlane diagram); OMG UML 2.5.
+Dùng cho slide. V11 slide 07 Business Flow; phụ lục A1 (activity từng workflow).
+4.2 Use Cases
+Mục tiêu. Mô tả mỗi actor đạt được mục tiêu gì qua hệ thống, và đặc tả đủ chi tiết cho các use case quan trọng nhất.
+Viết gì.
+Danh sách UC-xx theo actor, mỗi dòng một câu mô tả.
+Đặc tả đầy đủ cho UC thuộc workflow lõi: actor, trigger, pre-condition, post-condition, normal flow, alternative flow, exception flow, BR liên quan.
+Các UC còn lại chỉ cần mô tả ngắn. Nhóm UC quản lý dữ liệu cùng mẫu (CRUD) đặc tả một lần rồi tham chiếu.
+Cách viết. Tên UC là động từ cộng tân ngữ, theo góc nhìn actor ("Approve purchase request", không phải "Approval module"). Normal flow xen kẽ bước của actor và của hệ thống. Exception flow phải dẫn tới BR.
+Ví dụ.
+UC-05 Approve purchase request. Actor: Manager. Trigger: a request enters the manager's queue. Pre-condition: request is Submitted. Normal flow: 1. Manager opens the request. 2. System shows items, total and history. 3. Manager selects Approve. 4. System records the approval and applies BR-02. Exception E1: the manager created the request → system blocks approval (BR-01). Post-condition: request is Approved or PendingBudgetCheck.
+Vẽ gì. UML use case diagram, ký pháp UML. Vai trò nhấn mạnh: actor và mục tiêu của họ; không tách UC theo thao tác CRUD; dùng include và extend tiết kiệm. Giới hạn: 1 tổng quan và tối đa 1 cho mỗi phân hệ. Câu hỏi: mỗi actor đạt được gì qua hệ thống? Mermaid không có use case diagram; dùng PlantUML:
+@startuml
+left to right direction
+actor Employee
+actor Manager
+actor Accountant
+rectangle PRMS {
+  usecase "Submit purchase request" as UC1
+  usecase "Track request status" as UC2
+  usecase "Approve purchase request" as UC5
+  usecase "Check department budget" as UC6
+  usecase "View monthly spending report" as UC8
+}
+Employee --> UC1
+Employee --> UC2
+Manager --> UC5
+Accountant --> UC6
+Accountant --> UC8
+UC5 ..> UC6 : <<extend>>
+@enduml
+Tham khảo. 29148; Wiegers phần use cases; OMG UML 2.5.
+Dùng cho slide. V11 slide 06 Main Features; phụ lục A5 (danh sách use case).
+4.3 Functional Requirements
+Mục tiêu. Chuyển use case thành các yêu cầu có mã, kiểm chứng được, làm đầu vào trực tiếp cho thiết kế và test.
+Viết gì. Bảng FR-xx · Mô tả · Actor · UC · BR · Thực thể · Độ ưu tiên (MoSCoW). Mỗi FR mức Must có tiêu chí chấp nhận. Phân quyền theo vai trò ghi tại đây, dạng ma trận vai trò × chức năng.
+Cách viết. Mỗi FR một ý, dùng "The system shall…". Tiêu chí chấp nhận viết dạng Given/When/Then để chuyển thẳng thành test. Không liệt kê màn hình thay cho chức năng.
+Ví dụ.
+FR-12 The system shall prevent a manager from approving a request they created. Actor: Manager. UC-05. BR-01. Priority: Must. Acceptance: Given request PR-031 created by manager M1, when M1 selects Approve, then the action is blocked and message MSG-07 is shown.
+Tham khảo. 29110 (Requirements Specification, functionality); 29148; Wiegers phần writing excellent requirements.
+Dùng cho slide. V11 slide 06 Main Features, 16 Traceability.
+4.4 Entity Lifecycle
+Mục tiêu. Xác định các trạng thái hợp lệ của thực thể nghiệp vụ quan trọng và quy tắc chuyển giữa chúng. Mỗi chuyển hợp lệ và mỗi chuyển bị cấm đều phải có test ở Report 5.
+Viết gì. Cho 1–3 thực thể có vòng đời quan trọng: danh sách trạng thái và ý nghĩa; bảng chuyển trạng thái Từ · Sự kiện · Guard (BR) · Đến · Actor; danh sách các chuyển bị cấm quan trọng.
+Cách viết. Trạng thái nghiệp vụ, không phải trạng thái giao diện ("loading" không phải trạng thái của PurchaseRequest). Guard là BR đã có mã. Không dùng nhiều cờ boolean thay cho một trường trạng thái.
+Vẽ gì. UML state machine diagram, ký pháp UML. Vai trò nhấn mạnh: thực thể nghiệp vụ; sự kiện ghi actor kích hoạt; guard ghi mã BR. Giới hạn: 1–3 thực thể, không vẽ cho mỗi màn hình. Câu hỏi: chuyển nào hợp lệ, chuyển nào bị cấm?
+stateDiagram-v2
+  [*] --> Draft : Employee creates
+  Draft --> Submitted : Employee submits
+  Draft --> Cancelled : Employee cancels
+  Submitted --> Rejected : Manager rejects [reason given, BR-03]
+  Submitted --> Approved : Manager approves [under 50M, BR-01]
+  Submitted --> PendingBudgetCheck : Manager approves [50M or more, BR-02]
+  PendingBudgetCheck --> Approved : Accountant confirms budget
+  PendingBudgetCheck --> Rejected : Accountant rejects [reason given, BR-03]
+  Approved --> Closed : Items received
+  Rejected --> [*]
+  Cancelled --> [*]
+  Closed --> [*]
+Ví dụ chuyển bị cấm.
+Forbidden: Approved → Draft (an approved request cannot be edited); Rejected → Submitted (a rejected request must be recreated); any transition by the request creator acting as approver (BR-01).
+Tham khảo. 29148; Wiegers phần state-transition diagram; OMG UML 2.5; ISTQB (state transition testing).
+Dùng cho slide. V11 slide 08 State Machine.
+4.5 Non-Screen Functions
+Điều kiện. Khi hệ thống có job định kỳ, API cho hệ thống khác gọi, xử lý nền, hoặc tích hợp thiết bị.
+Mục tiêu. Không bỏ sót chức năng không có màn hình.
+Viết gì. Bảng Mã · Chức năng · Trigger (lịch, sự kiện, lời gọi) · Đầu vào · Đầu ra · BR.
+Ví dụ.
+NS-02 Overdue reminder. Trigger: daily at 08:00 by Scheduler. Input: requests in Submitted. Output: reminder email to the manager for each request older than 5 working days (BR-05).
+Tham khảo. 29110 (Requirements Specification, functionality).
+4.6 AI Feature Requirements
+Điều kiện. Khi sản phẩm có thành phần AI: mô hình học máy, LLM, nhận dạng, gợi ý.
+Mục tiêu. Đặc tả hành vi của phần AI như một yêu cầu kiểm chứng được, kể cả khi AI sai.
+Viết gì.
+Đầu vào, đầu ra và ý nghĩa của đầu ra với người dùng.
+Ngưỡng chấp nhận có số đo (ví dụ precision tối thiểu, thời gian phản hồi).
+Hệ thống làm gì khi AI sai, không chắc chắn, hoặc không phản hồi.
+Vai trò con người: ai xem, ai quyết định cuối cùng.
+Dữ liệu người dùng nào được gửi cho mô hình hoặc dịch vụ bên ngoài.
+Cách viết. Không hứa "AI chính xác" chung chung. Ngưỡng phải khớp với cách đo ở Report 5.
+Ví dụ.
+AI-01 Duplicate warning. When an employee submits a request, the system flags existing requests with similarity above the threshold. Acceptance: precision ≥ 0.85 on the labelled test set. If the service fails or times out after 2 s, the request is submitted without a warning and the event is logged. The employee decides whether to continue; the flag is shown to the manager.
+flowchart LR
+  A[Employee submits request] --> B[AI checks similarity]
+  B -- timeout or error --> E[Submit without warning, log event]
+  B -- no match --> E2[Submit normally]
+  B -- possible duplicate --> C{Employee reviews warning}
+  C -- continue --> D[Submit with flag visible to manager]
+  C -- cancel --> F[Request stays in Draft]
+Tham khảo. ISO/IEC 25059 (chất lượng hệ thống AI); ISO/IEC 5338.
+5. User Interface Requirements
+Mục tiêu. Cho thấy người dùng mỗi vai trò đi qua những màn hình nào để hoàn thành việc, và các yêu cầu chung về giao diện.
+Viết gì. Sitemap hoặc screen flow cho từng ứng dụng; bảng UI-xx · Tên màn hình · Actor · FR liên quan; link prototype (Figma hoặc tương đương); yêu cầu chung (ngôn ngữ, thiết bị, khả năng truy cập).
+Cách viết. Không dán ảnh từng màn hình vào report; ảnh nằm ở prototype. Mỗi màn hình phải gắn ít nhất một FR; màn hình không gắn FR nào là dấu hiệu thiếu yêu cầu hoặc thừa màn hình.
+Vẽ gì. Screen flow. Vai trò nhấn mạnh: người dùng theo từng vai trò; có thể tô màu hoặc tách nhánh theo vai trò. Giới hạn: một hình cho mỗi ứng dụng. Câu hỏi: người dùng đi từ đâu đến đâu để xong việc?
+flowchart LR
+  L[UI-01 Login] --> H[UI-02 Home]
+  H --> R1[UI-03 My requests]
+  R1 --> R2[UI-04 Create request]
+  R1 --> R3[UI-05 Request detail]
+  H --> Q1[UI-06 Approval queue]
+  Q1 --> R3
+  R3 -. Manager .-> D1([UI-07 Reject reason popup])
+  H --> B1[UI-08 Budget checks]
+  H --> P1[UI-09 Monthly report]
+Tham khảo. 29110 (Requirements Specification, user interface); Wiegers phần dialog map và prototyping.
+Dùng cho slide. V11 slide 11 UI/UX Design.
+6. External Interfaces
+Mục tiêu. Liệt kê mọi thứ bên ngoài mà hệ thống phụ thuộc hoặc phục vụ.
+Viết gì. Bảng Hệ thống hoặc thiết bị · Loại giao tiếp (REST, webhook, MQTT, file) · Dữ liệu trao đổi · Chiều · Yêu cầu riêng (xác thực, giới hạn tần suất, sandbox).
+Cách viết. Mỗi dòng phải khớp một mũi tên trên Context diagram.
+Ví dụ.
+Email Service – SMTP over TLS – notifications (request ID, status, link) – outbound – max 200 emails per hour on the free tier.
+Tham khảo. 29110 (Requirements Specification, external interfaces); 29148.
+7. Quality Requirements
+Mục tiêu. Biến các thuộc tính chất lượng thành yêu cầu đo được, để Report 5 có thể kiểm tra đạt hay không.
+Viết gì. Bảng NFR-xx · Đặc tính theo ISO/IEC 25010 · Chỉ số · Ngưỡng · Điều kiện đo · Cách đo. Gồm yêu cầu bảo mật và phân quyền ở mức chất lượng.
+Cách viết. Chọn 4–8 yêu cầu thật sự quan trọng với đề tài, không liệt kê đủ mọi đặc tính. Tránh "fast", "secure", "user-friendly" không có số. Điều kiện đo phải nói rõ tải, dữ liệu, môi trường.
+Ví dụ.
+Mã | Đặc tính | Chỉ số | Ngưỡng | Điều kiện | Cách đo
+NFR-01 | Performance efficiency | Thời gian phản hồi p95 khi mở hàng chờ duyệt | ≤ 1.5 s | 50 người dùng đồng thời, 10,000 yêu cầu trong CSDL | k6 load test
+NFR-04 | Security | Tỷ lệ request API không có token hợp lệ bị từ chối | 100% | Mọi endpoint trừ login | Integration test tự động
+Tham khảo. 29110 (Requirements Specification); ISO/IEC 25010:2023; Wiegers phần quality attributes.
+8. Constraints
+Mục tiêu. Ghi những giới hạn nhóm không được tự chọn.
+Viết gì. Ràng buộc công nghệ (do khách hàng hoặc hạ tầng yêu cầu), pháp lý, bảo vệ dữ liệu cá nhân, ngân sách, phần cứng. Mỗi ràng buộc có nguồn.
+Cách viết. Lựa chọn công nghệ nhóm tự quyết định không phải ràng buộc; nó thuộc ADR ở Report 4.
+Ví dụ.
+C-02: Employee personal data must stay on the company's servers in Vietnam. Source: company IT policy.
+Tham khảo. 29110 (Requirements Specification, ràng buộc thiết kế và pháp lý).
+9. Requirements Traceability
+Mục tiêu. Khởi đầu ma trận truy vết, phát hiện yêu cầu thiếu hoặc thừa ngay từ Report 3.
+Viết gì. Bảng BR → UC → FR → UI. Cột Class/Service, Entity được thêm ở Report 4; cột TC thêm ở Report 5.
+Cách viết. Mỗi BR phải xuất hiện ít nhất một lần; mỗi FR mức Must phải có UC. Ô trống là việc cần giải thích, không được xóa dòng để che.
+Ví dụ.
+BR | UC | FR | UI
+BR-01 | UC-05 | FR-12 | UI-05
+BR-02 | UC-05, UC-06 | FR-13, FR-15 | UI-05, UI-08
+Tham khảo. 29110 (Traceability Record); Wiegers phần requirements traceability.
+Dùng cho slide. V11 slide 16 Traceability.
+III. Trước khi nộp
+Rà lại report theo checklist dưới đây trước mỗi lần nộp. Trang SEP490 (phần Reports) có nút copy prompt chứa checklist này để rà soát bằng công cụ AI; kết quả của AI chỉ là gợi ý, người chịu trách nhiệm vẫn tự kiểm tra từng mục.
+Mục 1: phạm vi dẫn Report 1 mục 5; bảng thuật ngữ chỉ gồm thuật ngữ nghiệp vụ; dẫn lại Context diagram của Report 1.
+Mục 2: actor là vai trò, gồm cả hệ thống ngoài và tác nhân thời gian; stakeholder không phải actor ghi riêng.
+Mục 3: mỗi BR-xx một câu, có con số khi có ngưỡng, có nguồn và loại; không có yêu cầu giao diện viết thành BR.
+Mục 4.1: activity diagram có swimlane cho từng actor và hệ thống; mã BR ở mọi điểm rẽ; có nhánh ngoại lệ quan trọng.
+Mục 4.2: tên UC là động từ cộng tân ngữ; UC thuộc workflow lõi có đặc tả đầy đủ; exception flow dẫn tới BR; không tách UC theo CRUD.
+Mục 4.3: mỗi FR một ý, có UC và BR liên quan; FR độ ưu tiên Must có tiêu chí chấp nhận Given/When/Then; có ma trận phân quyền.
+Mục 4.4: trạng thái là trạng thái nghiệp vụ; bảng chuyển trạng thái có guard là mã BR; có danh sách chuyển bị cấm.
+Mục 4.5 và 4.6 (khi có): chức năng không có màn hình ghi trigger; yêu cầu AI có ngưỡng đo và cách xử lý khi AI sai hoặc không phản hồi.
+Mục 5: mỗi màn hình UI-xx gắn ít nhất một FR; screen flow khớp ma trận phân quyền.
+Mục 6: mỗi dòng External Interfaces khớp một mũi tên trên Context diagram.
+Mục 7: 4–8 NFR-xx, mỗi NFR có chỉ số, ngưỡng, điều kiện đo và cách đo.
+Mục 8: mỗi ràng buộc có nguồn; lựa chọn công nghệ nhóm tự quyết không ghi ở đây.
+Mục 9: mỗi BR xuất hiện ít nhất một lần; mỗi FR độ ưu tiên Must có UC; ô trống được giải thích.
+Đã xóa toàn bộ hướng dẫn màu xanh và các dòng <<Sample>> của template.
+Record of Changes ghi lại thay đổi của lần nộp này.
+Mã định danh (PB, OBJ, WF, BR, UC, FR, NFR, UI, ADR, TC) khớp với các reports trước.
+Mỗi hình và bảng có số, chú thích; diagram dùng đúng ký pháp đã học và nguồn lưu trong repo.
+Việc dùng AI đã khai báo theo chính sách ở Report 2 mục 8.

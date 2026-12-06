@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="900" viewBox="0 0 1640 900" font-family="Arial">
+<rect width="1640" height="900" fill="white"/>
+<text x="820.0" y="40" font-size="24" font-weight="bold" text-anchor="middle">LumiGap: UML component diagram (runtime blocks)</text>
+<rect x="22" y="52" width="1327" height="800" rx="6" fill="none" stroke="#1F4E79" stroke-width="1.6" stroke-dasharray="10,6"/>
+<text x="34.0" y="844.5" font-size="13" text-anchor="start" font-weight="bold" fill="#1F4E79">«system» LumiGap</text>
+<rect x="40" y="70" width="300" height="110" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.8"/>
+<rect x="310" y="80" width="18" height="22" fill="white" stroke="#2E75B6"/>
+<rect x="305" y="84" width="10" height="5" fill="white" stroke="#2E75B6"/><rect x="305" y="93" width="10" height="5" fill="white" stroke="#2E75B6"/>
+<text x="190.0" y="94.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«component»</text>
+<text x="190.0" y="117.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Web client (SPA)</text>
+<text x="190.0" y="132.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">React 18, Vite; served by nginx</text>
+<rect x="40" y="195" width="300" height="100" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.8"/>
+<rect x="310" y="205" width="18" height="22" fill="white" stroke="#2E75B6"/>
+<rect x="305" y="209" width="10" height="5" fill="white" stroke="#2E75B6"/><rect x="305" y="218" width="10" height="5" fill="white" stroke="#2E75B6"/>
+<text x="190.0" y="219.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«component»</text>
+<text x="190.0" y="242.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Mobile app</text>
+<text x="190.0" y="257.4" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">Flutter (Dart), Riverpod, go_router,</text>
+<text x="190.0" y="272.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">Dio; Android and iOS</text>
+<rect x="560" y="70" width="480" height="190" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.8"/>
+<rect x="1010" y="80" width="18" height="22" fill="white" stroke="#2E75B6"/>
+<rect x="1005" y="84" width="10" height="5" fill="white" stroke="#2E75B6"/><rect x="1005" y="93" width="10" height="5" fill="white" stroke="#2E75B6"/>
+<text x="800.0" y="94.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«component»</text>
+<text x="800.0" y="117.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">REST API</text>
+<text x="800.0" y="132.6" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">Express 5, /api/v1: auth, validation,</text>
+<text x="800.0" y="147.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">business services, Prisma;</text>
+<text x="800.0" y="161.8" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">ws + Yjs collaboration gateway</text>
+<rect x="560" y="700" width="480" height="130" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.8"/>
+<rect x="1010" y="710" width="18" height="22" fill="white" stroke="#2E75B6"/>
+<rect x="1005" y="714" width="10" height="5" fill="white" stroke="#2E75B6"/><rect x="1005" y="723" width="10" height="5" fill="white" stroke="#2E75B6"/>
+<text x="800.0" y="724.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«component»</text>
+<text x="800.0" y="747.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Background workers</text>
+<text x="800.0" y="762.6" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">13 BullMQ worker processes: report, gaps,</text>
+<text x="800.0" y="777.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">ai-jobs, embedding, sync, ingest,</text>
+<text x="800.0" y="791.8" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">notifications, ...</text>
+<path d="M50,434 L50,536 A120.0,14 0 0 0 290,536 L290,434" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.8"/>
+<ellipse cx="170.0" cy="434" rx="120.0" ry="14" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.8"/>
+<text x="170.0" y="466.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«database»</text>
+<text x="170.0" y="489.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">PostgreSQL 16 + pgvector</text>
+<text x="170.0" y="504.4" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">system of record,</text>
+<text x="170.0" y="519.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">vector search</text>
+<rect x="312" y="420" width="240" height="130" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.8"/>
+<rect x="522" y="430" width="18" height="22" fill="white" stroke="#C55A11"/>
+<rect x="517" y="434" width="10" height="5" fill="white" stroke="#C55A11"/><rect x="517" y="443" width="10" height="5" fill="white" stroke="#C55A11"/>
+<text x="432.0" y="444.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«datastore»</text>
+<text x="432.0" y="467.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">Redis 7</text>
+<text x="432.0" y="482.4" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">BullMQ queues, cache,</text>
+<text x="432.0" y="497.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">heartbeats</text>
+<rect x="574" y="420" width="240" height="130" fill="#FFF4E5" stroke="#C55A11" stroke-width="1.8"/>
+<rect x="784" y="430" width="18" height="22" fill="white" stroke="#C55A11"/>
+<rect x="779" y="434" width="10" height="5" fill="white" stroke="#C55A11"/><rect x="779" y="443" width="10" height="5" fill="white" stroke="#C55A11"/>
+<text x="694.0" y="444.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«datastore»</text>
+<text x="694.0" y="467.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">File storage</text>
+<text x="694.0" y="482.4" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">local volume, R2 (S3 API)</text>
+<text x="694.0" y="497.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">or Cloudinary</text>
+<rect x="836" y="420" width="240" height="130" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.8"/>
+<rect x="1046" y="430" width="18" height="22" fill="white" stroke="#2E75B6"/>
+<rect x="1041" y="434" width="10" height="5" fill="white" stroke="#2E75B6"/><rect x="1041" y="443" width="10" height="5" fill="white" stroke="#2E75B6"/>
+<text x="956.0" y="444.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«component»</text>
+<text x="956.0" y="467.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">AI reviewer service</text>
+<text x="956.0" y="482.4" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">Python 3.12, FastAPI;</text>
+<text x="956.0" y="497.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">SQLite</text>
+<rect x="1098" y="420" width="240" height="130" fill="#EAF1FB" stroke="#2E75B6" stroke-width="1.8"/>
+<rect x="1308" y="430" width="18" height="22" fill="white" stroke="#2E75B6"/>
+<rect x="1303" y="434" width="10" height="5" fill="white" stroke="#2E75B6"/><rect x="1303" y="443" width="10" height="5" fill="white" stroke="#2E75B6"/>
+<text x="1218.0" y="444.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«component»</text>
+<text x="1218.0" y="467.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">LaTeX compiler</text>
+<text x="1218.0" y="482.4" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">sandboxed compile</text>
+<text x="1218.0" y="497.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">service</text>
+<rect x="1360" y="420" width="240" height="130" fill="#F5F5F5" stroke="#666" stroke-width="1.8"/>
+<rect x="1570" y="430" width="18" height="22" fill="white" stroke="#666"/>
+<rect x="1565" y="434" width="10" height="5" fill="white" stroke="#666"/><rect x="1565" y="443" width="10" height="5" fill="white" stroke="#666"/>
+<text x="1480.0" y="444.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">«external»</text>
+<text x="1480.0" y="467.2" font-size="15" text-anchor="middle" font-weight="bold" fill="#1A1A1A">External services</text>
+<text x="1480.0" y="482.9" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">LLM providers (Gemini, Ollama,</text>
+<text x="1480.0" y="497.6" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">user keys), OpenAlex, PayOS,</text>
+<text x="1480.0" y="512.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">Google OIDC, ORCID, SMTP,</text>
+<text x="1480.0" y="526.8" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">GitHub, LibreTranslate, ccf-deadlines,</text>
+<text x="1480.0" y="541.5" font-size="12" text-anchor="middle" font-weight="normal" fill="#333">FCM push</text>
+<line x1="560" y1="100" x2="530" y2="100" stroke="#2E75B6" stroke-width="1.8"/>
+<circle cx="530" cy="100" r="8" fill="white" stroke="#2E75B6" stroke-width="1.8"/>
+<text x="505.0" y="85.8" font-size="11" text-anchor="middle" font-weight="bold" fill="#1F4E79">WSS /collab</text>
+<line x1="560" y1="200" x2="530" y2="200" stroke="#2E75B6" stroke-width="1.8"/>
+<circle cx="530" cy="200" r="8" fill="white" stroke="#2E75B6" stroke-width="1.8"/>
+<text x="512.0" y="185.8" font-size="11" text-anchor="middle" font-weight="bold" fill="#1F4E79">REST /api/v1</text>
+<polyline points="340.0,100.0 522.0,100.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="509.0,94.0 522.0,100.0 509.0,106.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="410.0" y="121.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">WSS Yjs updates, async</text>
+<polyline points="340.0,150.0 470.0,150.0 470.0,200.0 522.0,200.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="509.0,194.0 522.0,200.0 509.0,206.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="405.0" y="141.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS JSON, sync</text>
+<polyline points="340.0,245.0 470.0,245.0 470.0,200.0 522.0,200.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="509.0,194.0 522.0,200.0 509.0,206.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="405.0" y="266.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS JSON + SSE</text>
+<polyline points="600.0,260.0 600.0,310.0 170.0,310.0 170.0,420.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="176.0,407.0 170.0,420.0 164.0,407.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="245.0" y="332.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">SQL (Prisma), sync</text>
+<line x1="432.0" y1="420" x2="432.0" y2="394" stroke="#2E75B6" stroke-width="1.8"/>
+<circle cx="432.0" cy="394" r="8" fill="white" stroke="#2E75B6" stroke-width="1.8"/>
+<text x="490.0" y="397.9" font-size="11" text-anchor="middle" font-weight="bold" fill="#1F4E79">BullMQ queues</text>
+<polyline points="640.0,260.0 640.0,350.0 432.0,350.0 432.0,386.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="438.0,373.0 432.0,386.0 426.0,373.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="517.0" y="342.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">enqueue jobs, async</text>
+<polyline points="694.0,260.0 694.0,420.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="700.0,407.0 694.0,420.0 688.0,407.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="746.0" y="399.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">files (S3 API)</text>
+<polyline points="956.0,260.0 956.0,420.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="962.0,407.0 956.0,420.0 950.0,407.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="1038.0" y="376.9" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTP + X-Internal-Key</text>
+<text x="1038.0" y="391.5" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">(review, format), sync</text>
+<polyline points="1040.0,110.0 1480.0,110.0 1480.0,420.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="1486.0,407.0 1480.0,420.0 1474.0,407.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="1290.0" y="101.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS (LLM, OpenAlex, PayOS, OIDC), sync</text>
+<polyline points="560.0,790.0 170.0,790.0 170.0,550.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="164.0,563.0 170.0,550.0 176.0,563.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="220.0" y="614.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">SQL (Prisma)</text>
+<polyline points="600.0,700.0 600.0,620.0 432.0,620.0 432.0,550.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="426.0,563.0 432.0,550.0 438.0,563.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="487.0" y="594.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">consume jobs</text>
+<polyline points="956.0,700.0 956.0,550.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="950.0,563.0 956.0,550.0 962.0,563.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="898.0" y="664.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTP pre-review</text>
+<polyline points="1010.0,700.0 1010.0,620.0 1218.0,620.0 1218.0,550.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="1212.0,563.0 1218.0,550.0 1224.0,563.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="1270.0" y="594.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTP compile</text>
+<polyline points="1040.0,790.0 1480.0,790.0 1480.0,550.0" fill="none" stroke="#44546A" stroke-width="1.7" stroke-dasharray="7,5"/>
+<polyline points="1474.0,563.0 1480.0,550.0 1486.0,563.0" fill="none" stroke="#44546A" stroke-width="1.7"/>
+<text x="1290.0" y="816.2" font-size="12" text-anchor="middle" font-weight="normal" fill="#7A2E0E">HTTPS (LLM, OpenAlex, SMTP, FCM, ccf-deadlines)</text>
+<text x="40.0" y="874.5" font-size="13" text-anchor="start" font-weight="normal" fill="#555">Dashed arrow = dependency, from the caller; circle = provided interface. sync = request/response; async = queued job or event stream. Source: code on main 7e66d811 (docker-compose.yml, apps/*).</text>
+</svg>

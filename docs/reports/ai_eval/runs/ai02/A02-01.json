@@ -1,0 +1,887 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "f3e847df-46a1-4f6d-8407-3ff5ffd18846",
+    "topic": "federated learning privacy",
+    "status": "ready",
+    "gapIds": [
+      "c0b1a736-9c5d-4fa3-ac9c-244f1fcd93c2",
+      "3ed6b41d-8a2e-48e8-8e1e-bb4e73d7f8f3",
+      "0564c7ee-baeb-4b4f-8e71-7922b8cbd306"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "7411168e-635f-40f2-ab3c-cee1bcd0f78e",
+        "score": 0.9199556458022813,
+        "title": "LDP-Fed: federated learning with local differential privacy",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Stacey Truex",
+          "Ling Liu",
+          "Ka-Ho Chow",
+          "Mehmet Emre Gürsoy",
+          "Wenqi Wei"
+        ],
+        "abstractText": "This paper presents LDP-Fed, a novel federated learning system with a formal privacy guarantee using local differential privacy (LDP). Existing LDP protocols are developed primarily to ensure data privacy in the collection of single numerical or categorical values, such as click count in Web access logs. However, in federated learning model parameter updates are collected iteratively from each participant and consist of high dimensional, continuous values with high precision (10s of digits after the decimal point), making existing LDP protocols inapplicable. To address this challenge in LDP-Fed, we design and develop two novel approaches. First, LDP-Fed's LDP Module provides a formal differential privacy guarantee for the repeated collection of model training parameters in the federated training of large-scale neural networks over multiple individual participants' private datasets. Second, LDP-Fed implements a suite of selection and filtering techniques for perturbing and sharing select parameter updates with the parameter server. We validate our system deployed with a condensed LDP protocol in training deep neural networks on public data. We compare this version of LDP-Fed, coined CLDP-Fed, with other state-of-the-art approaches with respect to model accuracy, privacy preservation, and system capabilities.",
+        "citationCount": 596,
+        "publicationYear": 2020
+      },
+      {
+        "id": "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+        "score": 0.9147469597753268,
+        "title": "Privacy and Robustness in Federated Learning: Attacks and Defenses",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Lingjuan Lyu",
+          "Han Yu",
+          "Xingjun Ma",
+          "Chen Chen",
+          "Lichao Sun",
+          "Jun Zhao",
+          "Qiang Yang",
+          "Philip S. Yu"
+        ],
+        "journalName": "IEEE Transactions on Neural Networks and Learning Systems",
+        "abstractText": "As data are increasingly being stored in different silos and societies becoming more aware of data privacy issues, the traditional centralized training of artificial intelligence (AI) models is facing efficiency and privacy challenges. Recently, federated learning (FL) has emerged as an alternative solution and continues to thrive in this new reality. Existing FL protocol designs have been shown to be vulnerable to adversaries within or outside of the system, compromising data privacy and system robustness. Besides training powerful global models, it is of paramount importance to design FL systems that have privacy guarantees and are resistant to different types of adversaries. In this article, we conduct a comprehensive survey on privacy and robustness in FL over the past five years. Through a concise introduction to the concept of FL and a unique taxonomy covering: 1) threat models; 2) privacy attacks and defenses; and 3) poisoning attacks and defenses, we provide an accessible review of this important topic. We highlight the intuitions, key techniques, and fundamental assumptions adopted by various attacks and defenses. Finally, we discuss promising future research directions toward robust and privacy-preserving FL, and their interplays with the multidisciplinary goals of FL.",
+        "citationCount": 809,
+        "publicationYear": 2022
+      },
+      {
+        "id": "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+        "score": 0.9173517076936357,
+        "title": "Federated Learning with Bayesian Differential Privacy",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Aleksei Triastcyn",
+          "Boi V. Faltings"
+        ],
+        "journalName": "IEEE International Conference on Big Data (BigData)",
+        "abstractText": "We consider the problem of reinforcing federated learning with formal privacy guarantees. We propose to employ Bayesian differential privacy, a relaxation of differential privacy for similarly distributed data, to provide sharper privacy loss bounds. We adapt the Bayesian privacy accounting method to the federated setting and suggest multiple improvements for more efficient privacy budgeting at different levels. Our experiments show significant advantage over the state-of-the-art differential privacy bounds for federated learning on image classification tasks, including a medical application, bringing the privacy budget below ε = 1 at the client level, and below ε = 0.1 at the instance level. Lower amounts of noise also benefit the model accuracy and reduce the number of communication rounds.",
+        "citationCount": 284,
+        "publicationYear": 2019
+      },
+      {
+        "id": "6bcd62b1-3b80-4860-bf3a-8e971ade2cc2",
+        "score": 0.919698158538564,
+        "title": "A Hybrid Approach to Privacy-Preserving Federated Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Stacey Truex",
+          "Nathalie Baracaldo",
+          "Ali Anwar",
+          "Thomas Steinke",
+          "Heiko Ludwig",
+          "Rui Zhang",
+          "Yi Zhou"
+        ],
+        "journalName": "ACM Workshop on Artificial Intelligence and Security (AISec)",
+        "abstractText": "Federated learning facilitates the collaborative training of models without the sharing of raw data. However, recent attacks demonstrate that simply maintaining data locality during training processes does not provide sufficient privacy guarantees. Rather, we need a federated learning system capable of preventing inference over both the messages exchanged during training and the final trained model while ensuring the resulting model also has acceptable predictive accuracy. Existing federated learning approaches either use secure multiparty computation (SMC) which is vulnerable to inference or differential privacy which can lead to low accuracy given a large number of parties with relatively small amounts of data each. In this paper, we present an alternative approach that utilizes both differential privacy and SMC to balance these trade-offs. Combining differential privacy with secure multiparty computation enables us to reduce the growth of noise injection as the number of parties increases without sacrificing privacy while maintaining a pre-defined rate of trust. Our system is therefore a scalable approach that protects against inference threats and produces models with high accuracy. Additionally, our system can be used to train a variety of machine learning models, which we validate with experimental results on 3 different machine learning algorithms. Our experiments demonstrate that our approach out-performs state of the art solutions.",
+        "citationCount": 1417,
+        "publicationYear": 2019
+      },
+      {
+        "id": "2505085a-5a10-4c17-b02b-90ab796f8222",
+        "score": 0.9149800612014604,
+        "title": "Federated Learning Privacy Protection via Training Randomness",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zhiyuan Wang",
+          "Ming Tian",
+          "Yutao Qiu",
+          "Zhixu Zhao",
+          "Yong-po Zhang",
+          "Kun Liu"
+        ],
+        "journalName": "ICCK Transactions on Sensing Communication and Control",
+        "abstractText": "Federated learning is a collaborative machine learning paradigm that trains models across multiple computing nodes while aiming to preserve the privacy of local data held by participants. However, because of the open network environment, federated learning faces severe privacy and security challenges. Studies have shown that attackers can reconstruct original training data by intercepting gradients transmitted across the network, thereby posing a serious threat to user privacy. One representative attack is the Deep Leakage from Gradients (DLG), which iteratively recovers training data by optimizing dummy inputs to match the observed gradients. To address this challenge, this paper proposes a novel privacy-preserving strategy that leverages the randomness inherent in model training. Specifically, during the training process, we introduce the dropout method to selectively disconnect neuronal connections, while adding Gaussian noise to mask the gradients of the disconnected neurons. This approach effectively disrupts gradient-leakage attacks and reduces overfitting, thereby enhancing model generalization. We further provide a theoretical analysis of privacy guarantees using differential privacy metrics. Extensive experiments under federated-learning attack-defense scenarios demonstrate the effectiveness of the proposed strategy. Compared with existing defenses, our method achieves strong privacy protection against gradient leakage while maintaining competitive model accuracy, offering new insights and techniques for federated learning privacy preservation.",
+        "citationCount": 5,
+        "publicationYear": 2025
+      },
+      {
+        "id": "4b4d8f4c-0a65-4c29-8eb7-c2dfe507e7c0",
+        "score": 0.9114404988239473,
+        "title": "Privacy-first health research with federated learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Adam Sadilek",
+          "Luyang Liu",
+          "Dung T. Nguyen",
+          "Methun Kamruzzaman",
+          "Stylianos Serghiou",
+          "Benjamin M. Rader",
+          "Alex Ingerman",
+          "Stefan Mellem",
+          "Peter Kairouz",
+          "Elaine Okanyene Nsoesie",
+          "Jamie MacFarlane",
+          "Anil Kumar S. Vullikanti",
+          "Madhav V. Marathe",
+          "Paul Eastham",
+          "John S. Brownstein",
+          "Blaise Agüera y Arcas",
+          "Michael D. Howell",
+          "John Hernandez"
+        ],
+        "journalName": "npj Digital Medicine",
+        "abstractText": "Privacy protection is paramount in conducting health research. However, studies often rely on data stored in a centralized repository, where analysis is done with full access to the sensitive underlying content. Recent advances in federated learning enable building complex machine-learned models that are trained in a distributed fashion. These techniques facilitate the calculation of research study endpoints such that private data never leaves a given device or healthcare system. We show-on a diverse set of single and multi-site health studies-that federated models can achieve similar accuracy, precision, and generalizability, and lead to the same interpretation as standard centralized statistical models while achieving considerably stronger privacy protections and without significantly raising computational costs. This work is the first to apply modern and general federated learning methods that explicitly incorporate differential privacy to clinical and epidemiological research-across a spectrum of units of federation, model architectures, complexity of learning tasks and diseases. As a result, it enables health research participants to remain in control of their data and still contribute to advancing science-aspects that used to be at odds with each other.",
+        "citationCount": 292,
+        "publicationYear": 2021
+      },
+      {
+        "id": "3cb2d417-0ec7-4a89-8247-d06997b90a2b",
+        "score": 0.913637950474856,
+        "title": "Analyzing User-Level Privacy Attack Against Federated Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Mengkai Song",
+          "Zhibo Wang",
+          "Zhifei Zhang",
+          "Yang Song",
+          "Qian Wang",
+          "Ju Ren",
+          "Hairong Qi"
+        ],
+        "journalName": "IEEE Journal on Selected Areas in Communications",
+        "abstractText": "Federated learning has emerged as an advanced privacy-preserving learning technique for mobile edge computing, where the model is trained in a decentralized manner by the clients, preventing the server from directly accessing those private data from the clients. This learning mechanism significantly challenges the attack from the server side. Although the state-of-the-art attacking techniques that incorporated the advance of Generative adversarial networks (GANs) could construct class representatives of the global data distribution among all clients, it is still challenging to distinguishably attack a specific client (i.e., user-level privacy leakage), which is a stronger privacy threat to precisely recover the private data from a specific client. To analyze the privacy leakage of federated learning, this paper gives the first attempt to explore user-level privacy leakage by the attack from a malicious server. We propose a framework incorporating GAN with a multi-task discriminator, called multi-task GAN - Auxiliary Identification (mGAN-AI), which simultaneously discriminates category, reality, and client identity of input samples. The novel discrimination on client identity enables the generator to recover user specified private data. Unlike existing works interfering the federated learning process, the proposed method works “invisibly” on the server side. Furthermore, considering the anonymization strategy for mitigating mGAN-AI, we propose a beforehand linkability attack which re-identifies the anonymized updates by associating the client representatives. A novel siamese network fusing the identification and verification models is developed for measuring the similarity of representatives. The experimental results demonstrate the effectiveness of the proposed approaches and the superior to the state-of-the-art.",
+        "citationCount": 302,
+        "publicationYear": 2020
+      },
+      {
+        "id": "1835167b-3974-4a4c-a390-4e0cc1911102",
+        "score": 0.9156542222912076,
+        "title": "Local and Central Differential Privacy for Robustness and Privacy in Federated Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Mohammad Naseri",
+          "Jamie Hayes",
+          "Emiliano De Cristofaro"
+        ],
+        "journalName": "Network and Distributed System Security Symposium",
+        "abstractText": "Federated Learning (FL) allows multiple participants to train machine learning models collaboratively by keeping their datasets local while only exchanging model updates. Alas, this is not necessarily free from privacy and robustness vulnerabilities, e.g., via membership, property, and backdoor attacks. This paper investigates whether and to what extent one can use differential Privacy (DP) to protect both privacy and robustness in FL.To this end, we present a first-of-its-kind evaluation of Local and Central Differential Privacy (LDP/CDP) techniques in FL, assessing their feasibility and effectiveness. Our experiments show that both DP variants do defend against backdoor attacks, albeit with varying levels of protectionutility trade-offs, but anyway more effectively than other robustness defenses.DP also mitigates white-box membership inference attacks in FL, and our work is the first to show it empirically. Neither LDP nor CDP, however, defend against property inference. Overall, our work provides a comprehensive, re-usable measurement methodology to quantify the trade-offs between robustness/privacy and utility in differentially private FL.We run experiments on three datasets for backdoor attacks:",
+        "citationCount": 415,
+        "publicationYear": 2022
+      },
+      {
+        "id": "75cc2c3d-9a58-463a-87e2-481352f21be3",
+        "score": 0.9114968548563307,
+        "title": "Enhancing Federated Learning Privacy with QUBO",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Andras Ferenczi",
+          "Sutapa Samanta",
+          "Dagen Wang",
+          "Todd M.W. Hodges"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Federated learning (FL) is a widely used method for training machine learning (ML) models in a scalable way while preserving privacy (i.e., without centralizing raw data). Prior research shows that the risk of exposing sensitive data increases cumulatively as the number of iterations where a client's updates are included in the aggregated model increase. Attackers can launch membership inference attacks (MIA; deciding whether a sample or client participated), property inference attacks (PIA; inferring attributes of a client's data), and model inversion attacks (MI; reconstructing inputs), thereby inferring client-specific attributes and, in some cases, reconstructing inputs. In this paper, we mitigate risk by substantially reducing per client exposure using a quantum computing-inspired quadratic unconstrained binary optimization (QUBO) formulation that selects a small subset of client updates most relevant for each training round. In this work, we focus on two threat vectors: (i) information leakage by clients during training and (ii) adversaries who can query or obtain the global model. We assume a trusted central server and do not model server compromise. This method also assumes that the server has access to a validation/test set with global data distribution. Experiments on the MNIST dataset with 300 clients in 20 rounds showed a 95.2% per-round and 49% cumulative privacy exposure reduction, with 147 clients' updates never being used during training while maintaining in general the full-aggregation accuracy or even better. The method proved to be efficient at lower scale and more complex model as well. A CINIC-10 dataset-based experiment with 30 clients resulted in 82% per-round privacy improvement and 33% cumulative privacy.",
+        "citationCount": 1,
+        "publicationYear": 2025
+      },
+      {
+        "id": "9eae9e94-4524-4b6a-a963-c1526b2f9ea1",
+        "score": 0.9055187218762997,
+        "title": "A federated learning privacy framework for missing data inference in environmental crowd sensing",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Ningrinla Marchang"
+        ],
+        "journalName": "Transactions on Emerging Telecommunications Technologies",
+        "abstractText": "Federated learning (FL) is an attractive solution which holds promise to efficiently realize intelligent privacy‐preserving IoT systems. It does so by training local models at the IoT devices using locally collected data and aggregating these models at the server. First, user privacy is achieved as no data is shared with the server. Second, the traffic generated reduces significantly as only the model updates are exchanged between the server and the devices. The first part of this study examines the validity of using FL for provisioning user data privacy in the context of missing data inference in environmental MCS. Using a representative machine language (ML) model, namely, neural network (NN), it is found through simulations with the help of an existing dataset that FL performs as good as traditional ML, while maintaining user privacy. The second part of the study is the design of a privacy‐aware framework for FL sharing (sharing of model updates) so as to ensure privacy of model updates. The proposed framework is economical w.r.t. computational and communication overhead as it uses: (a) a single asymmetric key shared among the FL clients with the help of threshold cryptography, and (b) partial homomorphic encryption (PHE) for sharing the model updates. Additionally, security analysis of the framework supports its validity.",
+        "citationCount": 5,
+        "publicationYear": 2024
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:54:08.984Z",
+    "updatedAt": "2026-12-06T04:54:18.167Z"
+  },
+  "gaps": [
+    {
+      "id": "3ed6b41d-8a2e-48e8-8e1e-bb4e73d7f8f3",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "federated learning privacy",
+      "normalizedTopic": "federated learning privacy",
+      "title": "Bayesian Differential Privacy Performance in Non-IID IoT Federated Learning",
+      "description": "Investigate how Bayesian differential privacy mechanisms impact model accuracy when data distributions across IoT devices are non-IID compared to IID settings.",
+      "rationale": "Papers C1 and C3 address non-IID data and privacy in IoT but focus on specific framework proposals (fog computing, MPC, ZKP) rather than a comparative analysis of Bayesian DP's utility degradation under non-IID conditions.",
+      "supportingPaperIds": [
+        "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+        "9eae9e94-4524-4b6a-a963-c1526b2f9ea1"
+      ],
+      "supportingPapers": [
+        {
+          "id": "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+          "title": "Federated Learning with Bayesian Differential Privacy",
+          "publicationYear": 2019,
+          "journalName": "IEEE International Conference on Big Data (BigData)",
+          "citationCount": 284
+        },
+        {
+          "id": "9eae9e94-4524-4b6a-a963-c1526b2f9ea1",
+          "title": "A federated learning privacy framework for missing data inference in environmental crowd sensing",
+          "publicationYear": 2024,
+          "journalName": "Transactions on Emerging Telecommunications Technologies",
+          "citationCount": 5
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "ca0be174-a19d-4282-b3dc-12a40754fd36",
+        "13e0f2fb-f88d-4ad2-baf1-687a07f2491a",
+        "ed77060c-b313-4f90-bb5f-6477a8b16ebf"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "ca0be174-a19d-4282-b3dc-12a40754fd36",
+          "title": "Privacy-Preserving Federated Learning in Fog Computing",
+          "publicationYear": 2020,
+          "journalName": "IEEE Internet of Things Journal",
+          "citationCount": 284
+        },
+        {
+          "id": "13e0f2fb-f88d-4ad2-baf1-687a07f2491a",
+          "title": "Federated Learning Privacy Protection Scheme Based on Homomorphic Encryption",
+          "publicationYear": 2024,
+          "journalName": "International Symposium on Internet of Things and Smart Cities (ISITSC)",
+          "citationCount": 3
+        },
+        {
+          "id": "ed77060c-b313-4f90-bb5f-6477a8b16ebf",
+          "title": "RP-IoMT: A Robust and Provable Framework for Federated Learning Privacy-Preserving Intelligence in Healthcare IoMT",
+          "publicationYear": 2026,
+          "journalName": "Computer Modeling in Engineering & Sciences",
+          "citationCount": 0
+        }
+      ],
+      "evidencePaperIds": [
+        "7411168e-635f-40f2-ab3c-cee1bcd0f78e",
+        "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+        "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+        "6bcd62b1-3b80-4860-bf3a-8e971ade2cc2",
+        "2505085a-5a10-4c17-b02b-90ab796f8222",
+        "4b4d8f4c-0a65-4c29-8eb7-c2dfe507e7c0",
+        "3cb2d417-0ec7-4a89-8247-d06997b90a2b",
+        "1835167b-3974-4a4c-a390-4e0cc1911102",
+        "75cc2c3d-9a58-463a-87e2-481352f21be3",
+        "9eae9e94-4524-4b6a-a963-c1526b2f9ea1"
+      ],
+      "evidencePapers": [
+        {
+          "id": "7411168e-635f-40f2-ab3c-cee1bcd0f78e",
+          "title": "LDP-Fed: federated learning with local differential privacy",
+          "publicationYear": 2020,
+          "citationCount": 596
+        },
+        {
+          "id": "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+          "title": "Privacy and Robustness in Federated Learning: Attacks and Defenses",
+          "publicationYear": 2022,
+          "journalName": "IEEE Transactions on Neural Networks and Learning Systems",
+          "citationCount": 809
+        },
+        {
+          "id": "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+          "title": "Federated Learning with Bayesian Differential Privacy",
+          "publicationYear": 2019,
+          "journalName": "IEEE International Conference on Big Data (BigData)",
+          "citationCount": 284
+        },
+        {
+          "id": "6bcd62b1-3b80-4860-bf3a-8e971ade2cc2",
+          "title": "A Hybrid Approach to Privacy-Preserving Federated Learning",
+          "publicationYear": 2019,
+          "journalName": "ACM Workshop on Artificial Intelligence and Security (AISec)",
+          "citationCount": 1417
+        },
+        {
+          "id": "2505085a-5a10-4c17-b02b-90ab796f8222",
+          "title": "Federated Learning Privacy Protection via Training Randomness",
+          "publicationYear": 2025,
+          "journalName": "ICCK Transactions on Sensing Communication and Control",
+          "citationCount": 5
+        },
+        {
+          "id": "4b4d8f4c-0a65-4c29-8eb7-c2dfe507e7c0",
+          "title": "Privacy-first health research with federated learning",
+          "publicationYear": 2021,
+          "journalName": "npj Digital Medicine",
+          "citationCount": 292
+        },
+        {
+          "id": "3cb2d417-0ec7-4a89-8247-d06997b90a2b",
+          "title": "Analyzing User-Level Privacy Attack Against Federated Learning",
+          "publicationYear": 2020,
+          "journalName": "IEEE Journal on Selected Areas in Communications",
+          "citationCount": 302
+        },
+        {
+          "id": "1835167b-3974-4a4c-a390-4e0cc1911102",
+          "title": "Local and Central Differential Privacy for Robustness and Privacy in Federated Learning",
+          "publicationYear": 2022,
+          "journalName": "Network and Distributed System Security Symposium",
+          "citationCount": 416
+        },
+        {
+          "id": "75cc2c3d-9a58-463a-87e2-481352f21be3",
+          "title": "Enhancing Federated Learning Privacy with QUBO",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 1
+        },
+        {
+          "id": "9eae9e94-4524-4b6a-a963-c1526b2f9ea1",
+          "title": "A federated learning privacy framework for missing data inference in environmental crowd sensing",
+          "publicationYear": 2024,
+          "journalName": "Transactions on Emerging Telecommunications Technologies",
+          "citationCount": 5
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 3,
+        "globalWellCovered": true
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "While C1 and C3 acknowledge the challenge of non-IID data in IoT/FL, they propose specific frameworks to mitigate it. The gap remains open regarding the comparative performance of Bayesian differential privacy specifically in non-IID vs IID settings, which is not explicitly quantified in the provided abstracts.",
+        "original": {
+          "title": "Privacy-Preserving Inference for Non-IID Data in IoT",
+          "description": "Existing privacy frameworks often assume similarly distributed data, leaving a gap in how to maintain privacy guarantees when data across IoT devices is highly heterogeneous (non-IID)."
+        },
+        "counterCount": 3,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "f3e847df-46a1-4f6d-8407-3ff5ffd18846",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:18.153Z",
+      "probe": {
+        "topicA": "federated learning",
+        "topicB": "IoT"
+      },
+      "intersectionCount": 6,
+      "parentCounts": {
+        "a": 84,
+        "b": 60
+      },
+      "parentTrend": {
+        "topic": "federated learning",
+        "growthRatePct": 22.1,
+        "cagrPct": 22.1,
+        "slope": 2.89
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 3.5492957746478875,
+        "ratio": 1.6904761904761905,
+        "pValue": 0.93084434398035,
+        "global": {
+          "expected": 175.74022338086863,
+          "ratio": 35.34193755142421,
+          "pValue": 0.9999999999998672
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:54:15.797Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 46361,
+          "b": 293932
+        },
+        "intersectionCount": 6211
+      },
+      "evidenceScopeSize": 1420,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the use of Bayesian differential privacy maintain model accuracy in federated learning when data distributions are non-IID compared to IID settings?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "federated learning",
+        "outcome": "model accuracy",
+        "comparison": "IID vs non-IID data distribution",
+        "population": "IoT devices",
+        "intervention": "Bayesian differential privacy"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "0564c7ee-baeb-4b4f-8e71-7922b8cbd306",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "federated learning privacy",
+      "normalizedTopic": "federated learning privacy",
+      "title": "Long-term Privacy Leakage in Iterative Federated Learning",
+      "description": "There is a lack of longitudinal studies on how cumulative privacy loss affects model inversion and property inference risks over extended training cycles.",
+      "rationale": "Paper [9] notes that risk increases cumulatively with iterations, but current research focuses on single-snapshot attacks. There is no evidence quantifying the 'privacy budget exhaustion' over long-term deployment in real-world scenarios.",
+      "supportingPaperIds": [
+        "2505085a-5a10-4c17-b02b-90ab796f8222",
+        "75cc2c3d-9a58-463a-87e2-481352f21be3"
+      ],
+      "supportingPapers": [
+        {
+          "id": "2505085a-5a10-4c17-b02b-90ab796f8222",
+          "title": "Federated Learning Privacy Protection via Training Randomness",
+          "publicationYear": 2025,
+          "journalName": "ICCK Transactions on Sensing Communication and Control",
+          "citationCount": 5
+        },
+        {
+          "id": "75cc2c3d-9a58-463a-87e2-481352f21be3",
+          "title": "Enhancing Federated Learning Privacy with QUBO",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 1
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "180fad85-548b-4f5d-98a6-14e02d8597e8",
+        "ad2543c4-7bdf-4b6a-b5fb-6407eb04eed5",
+        "2781fdca-1d22-4c80-a959-4e6d553edb60",
+        "10a93055-616c-4e1a-a688-9e48adeedaad",
+        "c3ffac2c-4400-4606-a769-1d848d7fc33f",
+        "16d1a62d-f237-460c-abe5-0522a32232c9"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "180fad85-548b-4f5d-98a6-14e02d8597e8",
+          "title": "Security and Privacy Issues of Federated Learning",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 40
+        },
+        {
+          "id": "ad2543c4-7bdf-4b6a-b5fb-6407eb04eed5",
+          "title": "Privacy and Security in Federated Learning: A Survey",
+          "publicationYear": 2022,
+          "journalName": "Applied Sciences",
+          "citationCount": 215
+        },
+        {
+          "id": "2781fdca-1d22-4c80-a959-4e6d553edb60",
+          "title": "Privacy preservation for federated learning in health care",
+          "publicationYear": 2024,
+          "journalName": "Patterns",
+          "citationCount": 389
+        },
+        {
+          "id": "10a93055-616c-4e1a-a688-9e48adeedaad",
+          "title": "Differential Privacy for Deep and Federated Learning: A Survey",
+          "publicationYear": 2022,
+          "journalName": "IEEE Access",
+          "citationCount": 621
+        },
+        {
+          "id": "c3ffac2c-4400-4606-a769-1d848d7fc33f",
+          "title": "Iterative and mixed-spaces image gradient inversion attack in federated learning",
+          "publicationYear": 2024,
+          "journalName": "Cybersecurity",
+          "citationCount": 14
+        },
+        {
+          "id": "16d1a62d-f237-460c-abe5-0522a32232c9",
+          "title": "Decentralized Federated Learning: A Survey on Security and Privacy",
+          "publicationYear": 2024,
+          "journalName": "IEEE Transactions on Big Data",
+          "citationCount": 255
+        }
+      ],
+      "evidencePaperIds": [
+        "7411168e-635f-40f2-ab3c-cee1bcd0f78e",
+        "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+        "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+        "6bcd62b1-3b80-4860-bf3a-8e971ade2cc2",
+        "2505085a-5a10-4c17-b02b-90ab796f8222",
+        "4b4d8f4c-0a65-4c29-8eb7-c2dfe507e7c0",
+        "3cb2d417-0ec7-4a89-8247-d06997b90a2b",
+        "1835167b-3974-4a4c-a390-4e0cc1911102",
+        "75cc2c3d-9a58-463a-87e2-481352f21be3",
+        "9eae9e94-4524-4b6a-a963-c1526b2f9ea1"
+      ],
+      "evidencePapers": [
+        {
+          "id": "7411168e-635f-40f2-ab3c-cee1bcd0f78e",
+          "title": "LDP-Fed: federated learning with local differential privacy",
+          "publicationYear": 2020,
+          "citationCount": 596
+        },
+        {
+          "id": "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+          "title": "Privacy and Robustness in Federated Learning: Attacks and Defenses",
+          "publicationYear": 2022,
+          "journalName": "IEEE Transactions on Neural Networks and Learning Systems",
+          "citationCount": 809
+        },
+        {
+          "id": "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+          "title": "Federated Learning with Bayesian Differential Privacy",
+          "publicationYear": 2019,
+          "journalName": "IEEE International Conference on Big Data (BigData)",
+          "citationCount": 284
+        },
+        {
+          "id": "6bcd62b1-3b80-4860-bf3a-8e971ade2cc2",
+          "title": "A Hybrid Approach to Privacy-Preserving Federated Learning",
+          "publicationYear": 2019,
+          "journalName": "ACM Workshop on Artificial Intelligence and Security (AISec)",
+          "citationCount": 1417
+        },
+        {
+          "id": "2505085a-5a10-4c17-b02b-90ab796f8222",
+          "title": "Federated Learning Privacy Protection via Training Randomness",
+          "publicationYear": 2025,
+          "journalName": "ICCK Transactions on Sensing Communication and Control",
+          "citationCount": 5
+        },
+        {
+          "id": "4b4d8f4c-0a65-4c29-8eb7-c2dfe507e7c0",
+          "title": "Privacy-first health research with federated learning",
+          "publicationYear": 2021,
+          "journalName": "npj Digital Medicine",
+          "citationCount": 292
+        },
+        {
+          "id": "3cb2d417-0ec7-4a89-8247-d06997b90a2b",
+          "title": "Analyzing User-Level Privacy Attack Against Federated Learning",
+          "publicationYear": 2020,
+          "journalName": "IEEE Journal on Selected Areas in Communications",
+          "citationCount": 302
+        },
+        {
+          "id": "1835167b-3974-4a4c-a390-4e0cc1911102",
+          "title": "Local and Central Differential Privacy for Robustness and Privacy in Federated Learning",
+          "publicationYear": 2022,
+          "journalName": "Network and Distributed System Security Symposium",
+          "citationCount": 416
+        },
+        {
+          "id": "75cc2c3d-9a58-463a-87e2-481352f21be3",
+          "title": "Enhancing Federated Learning Privacy with QUBO",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 1
+        },
+        {
+          "id": "9eae9e94-4524-4b6a-a963-c1526b2f9ea1",
+          "title": "A federated learning privacy framework for missing data inference in environmental crowd sensing",
+          "publicationYear": 2024,
+          "journalName": "Transactions on Emerging Telecommunications Technologies",
+          "citationCount": 5
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 6,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "federated learning",
+          "topicB": "privacy",
+          "openAlexCount": 28876
+        }
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "The provided papers identify that privacy risks exist and that attacks like gradient inversion are possible, but they do not provide longitudinal studies or empirical quantification of how cumulative privacy loss over extended training cycles specifically increases the success rate of model inversion attacks.",
+        "counterCount": 6,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "f3e847df-46a1-4f6d-8407-3ff5ffd18846",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:18.159Z",
+      "probe": {
+        "topicA": "federated learning",
+        "topicB": "privacy"
+      },
+      "intersectionCount": 80,
+      "parentCounts": {
+        "a": 84,
+        "b": 111
+      },
+      "parentTrend": {
+        "topic": "federated learning",
+        "growthRatePct": 22.1,
+        "cagrPct": 22.1,
+        "slope": 2.89
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 6.566197183098591,
+        "ratio": 12.183612183612183,
+        "pValue": 1,
+        "global": {
+          "expected": 172.49246235653348,
+          "ratio": 167.4044164336568,
+          "pValue": 0.99999999999994
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:54:15.776Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 46361,
+          "b": 288500
+        },
+        "intersectionCount": 28876
+      },
+      "evidenceScopeSize": 1420,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the cumulative privacy loss in iterative federated learning significantly increase the success rate of model inversion attacks over time compared to early-stage training?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "success rate of model inversion attacks",
+        "comparison": "early-stage training",
+        "population": "federated learning systems",
+        "intervention": "iterative training cycles"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "c0b1a736-9c5d-4fa3-ac9c-244f1fcd93c2",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "federated learning privacy",
+      "normalizedTopic": "federated learning privacy",
+      "title": "Trade-off between Privacy Guarantees and Model Robustness",
+      "description": "While differential privacy (DP) is frequently applied to mitigate data leakage, its impact on the system's resilience against adversarial attacks like backdoors remains under-explored in a unified framework.",
+      "rationale": "Papers [2] and [8] acknowledge that privacy and robustness are distinct but related challenges. Current literature evaluates them separately or assumes that DP inherently provides robustness, yet there is no empirical evidence quantifying the degradation of robustness when strict privacy budgets are enforced.",
+      "supportingPaperIds": [
+        "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+        "1835167b-3974-4a4c-a390-4e0cc1911102"
+      ],
+      "supportingPapers": [
+        {
+          "id": "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+          "title": "Privacy and Robustness in Federated Learning: Attacks and Defenses",
+          "publicationYear": 2022,
+          "journalName": "IEEE Transactions on Neural Networks and Learning Systems",
+          "citationCount": 809
+        },
+        {
+          "id": "1835167b-3974-4a4c-a390-4e0cc1911102",
+          "title": "Local and Central Differential Privacy for Robustness and Privacy in Federated Learning",
+          "publicationYear": 2022,
+          "journalName": "Network and Distributed System Security Symposium",
+          "citationCount": 416
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "10a93055-616c-4e1a-a688-9e48adeedaad"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "10a93055-616c-4e1a-a688-9e48adeedaad",
+          "title": "Differential Privacy for Deep and Federated Learning: A Survey",
+          "publicationYear": 2022,
+          "journalName": "IEEE Access",
+          "citationCount": 621
+        }
+      ],
+      "evidencePaperIds": [
+        "7411168e-635f-40f2-ab3c-cee1bcd0f78e",
+        "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+        "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+        "6bcd62b1-3b80-4860-bf3a-8e971ade2cc2",
+        "2505085a-5a10-4c17-b02b-90ab796f8222",
+        "4b4d8f4c-0a65-4c29-8eb7-c2dfe507e7c0",
+        "3cb2d417-0ec7-4a89-8247-d06997b90a2b",
+        "1835167b-3974-4a4c-a390-4e0cc1911102",
+        "75cc2c3d-9a58-463a-87e2-481352f21be3",
+        "9eae9e94-4524-4b6a-a963-c1526b2f9ea1"
+      ],
+      "evidencePapers": [
+        {
+          "id": "7411168e-635f-40f2-ab3c-cee1bcd0f78e",
+          "title": "LDP-Fed: federated learning with local differential privacy",
+          "publicationYear": 2020,
+          "citationCount": 596
+        },
+        {
+          "id": "608b12c0-4c06-4c9b-a62e-f53b23b5b55b",
+          "title": "Privacy and Robustness in Federated Learning: Attacks and Defenses",
+          "publicationYear": 2022,
+          "journalName": "IEEE Transactions on Neural Networks and Learning Systems",
+          "citationCount": 809
+        },
+        {
+          "id": "52e80dfa-946f-4e79-8cd3-b1378d574dae",
+          "title": "Federated Learning with Bayesian Differential Privacy",
+          "publicationYear": 2019,
+          "journalName": "IEEE International Conference on Big Data (BigData)",
+          "citationCount": 284
+        },
+        {
+          "id": "6bcd62b1-3b80-4860-bf3a-8e971ade2cc2",
+          "title": "A Hybrid Approach to Privacy-Preserving Federated Learning",
+          "publicationYear": 2019,
+          "journalName": "ACM Workshop on Artificial Intelligence and Security (AISec)",
+          "citationCount": 1417
+        },
+        {
+          "id": "2505085a-5a10-4c17-b02b-90ab796f8222",
+          "title": "Federated Learning Privacy Protection via Training Randomness",
+          "publicationYear": 2025,
+          "journalName": "ICCK Transactions on Sensing Communication and Control",
+          "citationCount": 5
+        },
+        {
+          "id": "4b4d8f4c-0a65-4c29-8eb7-c2dfe507e7c0",
+          "title": "Privacy-first health research with federated learning",
+          "publicationYear": 2021,
+          "journalName": "npj Digital Medicine",
+          "citationCount": 292
+        },
+        {
+          "id": "3cb2d417-0ec7-4a89-8247-d06997b90a2b",
+          "title": "Analyzing User-Level Privacy Attack Against Federated Learning",
+          "publicationYear": 2020,
+          "journalName": "IEEE Journal on Selected Areas in Communications",
+          "citationCount": 302
+        },
+        {
+          "id": "1835167b-3974-4a4c-a390-4e0cc1911102",
+          "title": "Local and Central Differential Privacy for Robustness and Privacy in Federated Learning",
+          "publicationYear": 2022,
+          "journalName": "Network and Distributed System Security Symposium",
+          "citationCount": 416
+        },
+        {
+          "id": "75cc2c3d-9a58-463a-87e2-481352f21be3",
+          "title": "Enhancing Federated Learning Privacy with QUBO",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 1
+        },
+        {
+          "id": "9eae9e94-4524-4b6a-a963-c1526b2f9ea1",
+          "title": "A federated learning privacy framework for missing data inference in environmental crowd sensing",
+          "publicationYear": 2024,
+          "journalName": "Transactions on Emerging Telecommunications Technologies",
+          "citationCount": 5
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 1,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "differential privacy",
+          "topicB": "robustness",
+          "openAlexCount": 2328
+        }
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "The provided papers are general surveys that discuss DP and robustness as separate topics but do not provide empirical evidence quantifying the specific trade-off between DP-enforced privacy budgets and resilience against backdoor attacks.",
+        "counterCount": 1,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "f3e847df-46a1-4f6d-8407-3ff5ffd18846",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:18.142Z",
+      "probe": {
+        "topicA": "differential privacy",
+        "topicB": "robustness"
+      },
+      "intersectionCount": 3,
+      "parentCounts": {
+        "a": 29,
+        "b": 138
+      },
+      "parentTrend": {
+        "topic": "robustness",
+        "growthRatePct": 23.6,
+        "cagrPct": 23.6,
+        "slope": 4.32
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 2.8183098591549296,
+        "ratio": 1.0644677661169415,
+        "pValue": 0.6878612083636331,
+        "global": {
+          "expected": 274.6439509963834,
+          "ratio": 8.476429178775744,
+          "pValue": 0.9999999999991638
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:54:15.956Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 15192,
+          "b": 1401792
+        },
+        "intersectionCount": 2328
+      },
+      "evidenceScopeSize": 1420,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the application of local differential privacy increase the vulnerability of federated learning models to backdoor attacks compared to non-private training?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "vulnerability to backdoor attacks",
+        "comparison": "non-private training",
+        "population": "federated learning models",
+        "intervention": "local differential privacy"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

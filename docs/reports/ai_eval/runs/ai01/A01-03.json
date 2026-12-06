@@ -1,0 +1,819 @@
+{
+  "id": "577ed9e5-641f-49b5-86a9-c573a3e40ebe",
+  "legacyMongoId": null,
+  "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+  "projectId": null,
+  "title": "graph neural networks for recommendation",
+  "topic": "graph neural networks for recommendation",
+  "query": "How do graph neural networks improve recommendation quality compared with matrix factorization?",
+  "status": "ready",
+  "artifactType": "GENERAL_REPORT",
+  "artifactStatus": "DRAFT",
+  "isAiGenerated": true,
+  "markdown": "# Overview\nGraph Neural Networks (GNNs) have emerged as a powerful paradigm for recommendation systems, offering a structural approach to learning user and item representations [1, 5, 8]. Unlike traditional matrix factorization methods that often treat interactions in isolation, GNNs leverage the inherent graph structure of recommender systems, such as user-item bipartite graphs, social networks, and inter-item relationships [1, 3, 5].\n\n# Key trends\nResearch in this domain focuses on enhancing representation learning by integrating node information with topological structure [1, 3]. Key trends include:\n- **Contextual and Higher-Order Relations:** GNNs enable the acquisition of complex context and higher-order relations that are often missed by simpler factorization techniques [5].\n- **Heterogeneous Information Aggregation:** A significant area of development involves addressing the challenges of aggregating heterogeneous information, such as balancing user-user social graphs with user-item interaction graphs [1, 3, 7].\n- **Theoretical Expressiveness:** Recent efforts have begun to move beyond empirical performance to define the theoretical \"expressiveness\" of GNNs in recommendation, specifically regarding their ability to capture collaborative filtering signals [6].\n\n# Notable papers\n- **Fan et al. [1, 3]:** These papers establish the foundational utility of GNNs in social recommendation, highlighting how they integrate user-item and user-user graphs to learn latent factors.\n- **Sun et al. [7]:** Introduces the Separated Graph Neural Recommendation (SGNR) model, which addresses the challenge of heterogeneous information aggregation by splitting bipartite interaction networks into weighted homogeneous networks.\n- **Cai et al. [6]:** Examines the theoretical limits of GNNs, noting that while they are empirically effective, their expressiveness is often vaguely defined and requires more rigorous metrics than standard graph isomorphism tests.\n\n# Evidence limitations\nMost evidence provided consists of abstracts only [1, 3, 5, 6, 7, 8], which limits the ability to perform a deep technical comparison between specific GNN architectures and traditional matrix factorization algorithms. While the papers assert that GNNs outperform traditional methods, the provided text does not contain quantitative comparative benchmarks or detailed mathematical proofs of superiority.",
+  "researchGapSnapshots": [
+    {
+      "probe": {
+        "topicA": "Graph Neural Networks",
+        "topicB": "Matrix Factorization"
+      },
+      "title": "Quantitative Benchmarking Against Matrix Factorization",
+      "rationale": "The current evidence focuses on architectural proposals and taxonomies rather than empirical performance metrics comparing GNNs to established matrix factorization benchmarks.",
+      "confidence": 0,
+      "description": "While GNNs are qualitatively described as superior, there is a lack of direct, large-scale quantitative comparisons between GNN-based models and optimized matrix factorization baselines in the provided literature.",
+      "supportingPaperIds": [
+        "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+        "ae3089d8-daf8-4109-872b-690f01b95d01",
+        "c9840024-e9c7-45ea-b716-45e3f992c8be"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "GNN Expressiveness",
+        "topicB": "Collaborative Filtering"
+      },
+      "title": "Standardization of Expressiveness Metrics",
+      "rationale": "Cai et al. [6] explicitly note that graph-level isomorphism tests may not effectively assess the collaborative filtering signals essential for recommendation.",
+      "confidence": 0,
+      "description": "There is no consensus on how to measure the 'expressiveness' of GNNs specifically for recommendation tasks, as current metrics are borrowed from graph isomorphism tests.",
+      "supportingPaperIds": [
+        "65188153-3f0a-488b-8c9d-e315900c1f0c"
+      ]
+    }
+  ],
+  "evidenceSnapshot": [
+    {
+      "id": "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+      "score": 0.9213446787225554,
+      "title": "Graph Neural Networks for Social Recommendation",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Wenqi Fan",
+        "Yao Ma",
+        "Qing Li",
+        "Yuan He",
+        "Eric Zhao",
+        "Jiliang Tang",
+        "Dawei Yin"
+      ],
+      "journalName": "International World Wide Web Conference (WWW)",
+      "abstractText": "In recent years, Graph Neural Networks (GNNs), which can naturally integrate node information and topological structure, have been demonstrated to be powerful in learning on graph data. These advantages of GNNs provide great potential to advance social recommendation since data in social recommender systems can be represented as user-user social graph and user-item graph; and learning latent factors of users and items is the key. However, building social recommender systems based on GNNs faces challenges. For example, the user-item graph encodes both interactions and their associated opinions; social relations have heterogeneous strengths; users involve in two graphs (e.g., the user-user social graph and the user-item graph). To address the three aforementioned challenges simultaneously, in this paper, we present a novel graph neural network framework (GraphRec) for social recommendations. In particular, we provide a principled approach to jointly capture interactions and opinions in the user-item graph and propose the framework GraphRec, which coherently models two graphs and heterogeneous strengths. Extensive experiments on two real-world datasets demonstrate the effectiveness of the proposed framework GraphRec.",
+      "citationCount": 2884,
+      "publicationYear": 2019
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "score": 0.8221601333809081,
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Wikipedia (December 2018 dump); Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); MS-MARCO; Jeopardy question generation; FEVER; MSMARCO; SearchQA; FEVER; Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); Wikipedia; Wikipedia; Wikipedia; MS MARCO; Jeopardy; Natural Questions; TriviaQA; WebQuestions; CuratedTrec; Jeopardy Question Generation; MS-MARCO; FEVER",
+        "methods": "Retrieval-Augmented Generation (RAG); RAG-Sequence; RAG-Token; Dense Passage Retriever (DPR); BART-large; Maximum Inner Product Search (MIPS); End-to-end fine-tuning; Thorough Decoding; Fast Decoding; Retrieval-Augmented Generation (RAG); BART; DPR (Dense Passage Retrieval); BM25; Pairwise comparative human evaluation; Q-BLEU-1 metric; Hybrid generation models with parametric and non-parametric memory; Learned retrieval module; Dense vector index of raw text; End-to-end training of retrieval and generation components; RAG-Token model; RAG-Sequence model; Maximum Inner Product Search (MIPS); FAISS; Thorough Decoding; Fast Decoding; Greedy decoding; Mixed precision training; BART-large baseline; Retrieval-Augmented Generation (RAG); DPR (Dense Passage Retrieval); BART-large; Null document mechanism; Regex-based preprocessing for CuratedTrec",
+        "summary": "Retrieval-Augmented Generation (RAG) is a framework that combines pre-trained parametric seq2seq models (BART) with a non-parametric dense vector index of Wikipedia (retrieved via DPR) to improve performance on knowledge-intensive NLP ta...; The paper introduces Retrieval-Augmented Generation (RAG), a model architecture that combines parametric memory (a pre-trained seq2seq model) with non-parametric memory (a dense vector index of Wikipedia) to perform knowledge-intensive N...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid architecture that combines parametric memory (a pre-trained generative language model) with non-parametric memory (a dense vector index of raw text, such as Wikipedia)....; The paper introduces Retrieval-Augmented Generation (RAG) models, which combine a pre-trained parametric memory (a sequence-to-sequence model) with a non-parametric memory (a dense vector index of Wikipedia) to improve performance on kno...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid model combining parametric (BART) and non-parametric (DPR-based retrieval) components for knowledge-intensive NLP tasks. By retrieving relevant documents from a large co...",
+        "findings": [
+          "RAG models set the state of the art on three open-domain QA tasks (Natural Questions, WebQuestions, and CuratedTrec).",
+          "RAG models outperform parametric seq2seq models and task-specific retrieve-and-extract architectures.",
+          "For language generation tasks, RAG models generate more specific, diverse, and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+          "Unconstrained generation outperforms previous extractive approaches on knowledge-intensive tasks.",
+          "Updating the document encoder during training is not necessary for strong performance; keeping it fixed is sufficient.",
+          "RAG models achieve results within 4.3% of state-of-the-art pipeline models on FEVER fact verification.",
+          "RAG sets a new state of the art on all four open-domain QA tasks tested.",
+          "RAG models hallucinate less and generate factually correct text more often than BART.",
+          "RAG can generate correct answers even when the correct answer is not in any retrieved document.",
+          "RAG's world knowledge can be updated at test time by replacing its non-parametric memory index.",
+          "Learned retrieval improves results for all tasks compared to frozen retrieval.",
+          "RAG-Sequence generations are more diverse than RAG-Token's, and both are more diverse than BART.",
+          "RAG models obtain state-of-the-art results on open-domain QA.",
+          "Human evaluators prefer RAG’s generation over purely parametric BART, finding it more factual and specific.",
+          "The retrieval index can be hot-swapped to update the model without requiring retraining.",
+          "The learned retrieval component is effective for grounding generation.",
+          "RAG models effectively utilize retrieved documents to improve performance on knowledge-intensive tasks.",
+          "Greedy decoding was sufficient for open-domain QA as beam search did not improve results.",
+          "Thorough Decoding is preferred for short-answer tasks like QA, while Fast Decoding is used for generation tasks.",
+          "Document index compression using FAISS can reduce CPU memory requirements from ~100 GB to 36 GB.",
+          "RAG models can be trained using mixed precision arithmetic on 8 NVIDIA V100 GPUs.",
+          "RAG-Sequence achieves 44.5 EM on Natural Questions, outperforming T5-large (28.9 EM).",
+          "Hybrid parametric/non-parametric models require fewer trainable parameters than purely parametric models for strong open-domain QA performance.",
+          "Null document mechanisms did not improve performance for RAG.",
+          "Retrieval collapse can occur in tasks like story generation where the retriever learns to ignore input and retrieve the same documents regardless of the query."
+        ],
+        "keyTerms": [
+          "retrieval-augmented generation",
+          "parametric memory",
+          "non-parametric memory",
+          "seq2seq",
+          "dense passage retriever",
+          "bart",
+          "knowledge-intensive nlp tasks",
+          "open-domain question answering",
+          "fact verification",
+          "dense passage retrieval",
+          "index hot-swapping",
+          "dense retrieval",
+          "dense vector index",
+          "faiss",
+          "open-domain qa",
+          "retrieval collapse"
+        ],
+        "warnings": [],
+        "futureWork": [
+          "Investigate joint pre-training of the two components from scratch.",
+          "Explore RAG techniques in retrieve-and-edit settings.",
+          "Further research on the interaction between parametric and non-parametric memories.",
+          "Addressing the evidence extraction sub-task of FEVER."
+        ],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26",
+        "extractedAt": "2026-12-05T10:01:04.350Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Updating the document index is costly if the document encoder is updated during training.",
+          "Thorough decoding for RAG-Sequence can be computationally expensive for long output sequences due to the number of forward passes required.",
+          "Some MSMARCO questions cannot be answered using Wikipedia alone.",
+          "Performance on MSMARCO is lower without access to gold passages for certain questions.",
+          "BM25 performs better than dense retrieval on FEVER, likely due to the entity-centric nature of the claims.",
+          "External knowledge sources like Wikipedia are not entirely factual and may contain bias.",
+          "Potential for misuse in generating abuse, faked or misleading content, or spam/phishing.",
+          "Two human annotators were excluded from the evaluation due to poor performance on gold standard examples.",
+          "Directly tackling the evidence extraction sub-task of FEVER is not straightforward due to different Wikipedia dump versions.",
+          "Retrieval collapse in certain tasks where the generator learns to ignore retrieved documents."
+        ],
+        "contributions": [
+          "Introduced RAG, a general-purpose fine-tuning recipe for combining parametric and non-parametric memory.",
+          "Proposed two RAG formulations: RAG-Sequence and RAG-Token.",
+          "Demonstrated that non-parametric memory can be replaced to update model knowledge as the world changes.",
+          "Open-sourced the implementation as part of the HuggingFace Transformers Library.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP tasks.",
+          "Demonstration that RAG achieves state-of-the-art performance without specialized pre-training like salient span masking.",
+          "Evidence that RAG models can effectively combine parametric and non-parametric memories.",
+          "Demonstration of index hot-swapping to update model knowledge without retraining.",
+          "Introduction of a unified retrieval-augmented architecture for various NLP tasks.",
+          "Demonstration of improved factual grounding and interpretability compared to purely parametric models.",
+          "Provision of a human-readable and human-writable memory via raw text indexing.",
+          "Introduction of RAG-Token and RAG-Sequence architectures.",
+          "Implementation of RAG models using Fairseq and subsequent porting to HuggingFace Transformers.",
+          "Development of a human evaluation framework for assessing the factuality of generated text.",
+          "Optimization of document indexing and retrieval using FAISS for large-scale knowledge sources like Wikipedia.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP.",
+          "Demonstration that hybrid models are more parameter-efficient than large-scale parametric models for open-domain QA.",
+          "Provision of scripts and demos for RAG implementation."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Patrick Lewis",
+        "Ethan Perez",
+        "Aleksandra Piktus",
+        "Fabio Petroni",
+        "Vladimir Karpukhin",
+        "Naman Goyal",
+        "Heinrich Küttler",
+        "Mike Lewis",
+        "Wen-tau Yih",
+        "Tim Rocktäschel",
+        "Sebastian Riedel",
+        "Douwe Kiela"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when fine-tuned on downstream NLP tasks. However, their ability to access and precisely manipulate knowledge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-specific architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre-trained models with a differentiable access mechanism to explicit non-parametric memory can overcome this issue, but have so far been only investigated for extractive downstream tasks. We explore a general-purpose fine-tuning recipe for retrieval-augmented generation (RAG) -- models which combine pre-trained parametric and non-parametric memory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We compare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, the other can use different passages per token. We fine-tune and evaluate our models on a wide range of knowledge-intensive NLP tasks and set the state-of-the-art on three open domain QA tasks, outperforming parametric seq2seq models and task-specific retrieve-and-extract architectures. For language generation tasks, we find that RAG models generate more specific, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+      "citationCount": 10218,
+      "publicationYear": 2020,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "8bbb96d7-c605-43a4-9d17-dfef309bc46b",
+            "text": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks Patrick Lewis†‡, Ethan Perez⋆, Aleksandra Piktus†, Fabio Petroni†, Vladimir Karpukhin†, Naman Goyal†, Heinrich Küttler†, Mike Lewis†, Wen-tau Yih†, Tim Rocktäschel†‡, Sebastian Riedel†‡, Douwe Kiela† †Facebook AI Research;‡University College London;⋆New York University; plewis@fb.com Abstract Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when ﬁne-tuned on down- stream NLP tasks. However, their ability to access and precisely manipulate knowl- edge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-speciﬁc architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre- trained models with a differentiable access mechanism to explicit non-parametric memory have so far been only investigated for extractive downstream tasks. We explore a general-purpose ﬁne-tuning recipe for retrieval-augmented generation (RAG) — models which combine pre-trained parametric and non-parametric mem- ory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We com- pare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, and another which can use different passages per token. We ﬁne-tune and evaluate our models on a wide range of knowledge- intensive NLP tasks and set the state of the art on three open domain QA tasks, outperforming parametric seq2seq models and task-speciﬁc retrieve-and-extract architectures. For language generation tasks, we ﬁnd that RAG models generate more speciﬁc, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline. 1 Introduction Pre-trained neural language models have been shown to learn a substantial amount of in-depth knowl- edge from data [47]. They can do so without any access to an external memory, as a parameterized implicit knowledge base [51, 52]. While this development is exciting, such models do have down- sides: They cannot easily expand or revise their memory, can’t straightforwardly provide insight into their predictions,",
+            "relations": [
+              "REPORTS_FINDING → Generation quality; source quote: For language generation tasks, we ﬁnd that RAG models generate more speciﬁc, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline."
+            ],
+            "pageNumber": 1
+          },
+          {
+            "id": "91b6eab4-a177-4681-b11b-4ad2acaea664",
+            "text": "The Divine Comedy (x) q Query Encoder q(x) MIPS pθ Generator pθ (Parametric) Margin- alize This 14th century work is divided into 3 sections: \"Inferno\", \"Purgatorio\" & \"Paradiso\" (y) End-to-End Backprop through q and pθ Barack Obama was born in Hawaii.(x) Fact Veriﬁcation: Fact Query supports (y) Question Generation Fact Veriﬁcation: Label Generation Document Index Define \"middle ear\"(x) Question Answering: Question Query The middle ear includes the tympanic cavity and the three ossicles. (y) Question Answering: Answer GenerationRetriever pη (Non-Parametric) z4 z3 z2 z1 d(z) Jeopardy Question Generation: Answer Query Figure 1: Overview of our approach. We combine a pre-trained retriever (Query Encoder + Document Index) with a pre-trained seq2seq model (Generator) and ﬁne-tune end-to-end. For queryx, we use Maximum Inner Product Search (MIPS) to ﬁnd the top-K documentszi. For ﬁnal predictiony, we treatz as a latent variable and marginalize over seq2seq predictions given different documents. but have only explored open-domain extractive question answering. Here, we bring hybrid parametric and non-parametric memory to the “workhorse of NLP,” i.e. sequence-to-sequence (seq2seq) models. We endow pre-trained, parametric-memory generation models with a non-parametric memory through a general-purpose ﬁne-tuning approach which we refer to as retrieval-augmented generation (RAG). We build RAG models where the parametric memory is a pre-trained seq2seq transformer, and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We combine these components in a probabilistic model trained end-to-end (Fig. 1). The retriever (Dense Passage Retriever [26], henceforth DPR) provides latent documents conditioned on the input, and the seq2seq model (BART [32]) then conditions on these latent documents together with the input to generate the output. We marginalize the latent documents with a top-K approximation, either on a per-output basis (assuming the same document is responsible for all tokens) or a per-token basis (where different documents are responsible for different tokens). Like T5 [51] or BART, RAG can be ﬁne-tuned on any seq2seq task, whereby both the generator and retriever are jointly learned. There has been extensive previous work proposing architectures to enrich systems with non-parametric memory which are",
+            "relations": [],
+            "pageNumber": 2
+          },
+          {
+            "id": "e6fe3da9-d750-473f-9a5a-0e6c6e23ebbb",
+            "text": "ge base [51, 52]. While this development is exciting, such models do have down- sides: They cannot easily expand or revise their memory, can’t straightforwardly provide insight into their predictions, and may produce “hallucinations” [38]. Hybrid models that combine parametric memory with non-parametric (i.e., retrieval-based) memories [20, 26, 48] can address some of these issues because knowledge can be directly revised and expanded, and accessed knowledge can be inspected and interpreted. REALM [ 20] and ORQA [ 31], two recently introduced models that combine masked language models [8] with a differentiable retriever, have shown promising results, arXiv:2005.11401v4 [cs.CL] 12 Apr 2021",
+            "relations": [],
+            "pageNumber": 1
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26"
+      }
+    },
+    {
+      "id": "03e27aae-a14a-4ac5-9f31-297c78d870d8",
+      "score": 0.9178062375285043,
+      "title": "A Graph Neural Network Framework for Social Recommendations",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Wenqi Fan",
+        "Yao Ma",
+        "Qing Li",
+        "Jianping Wang",
+        "Guoyong Cai",
+        "Jiliang Tang",
+        "Dawei Yin"
+      ],
+      "journalName": "IEEE Transactions on Knowledge and Data Engineering",
+      "abstractText": "Data in many real-world applications such as social networks, users shopping behaviors, and inter-item relationships can be represented as graphs. Graph Neural Networks (GNNs) have shown great success in learning meaningful representations for graphs by inherently integrating node information and topological structure. Data in social recommendations can also be denotes as graph data in the form of user-user social graphs and user-item graphs. In addition, the relationships between items can be denoted as item-item graphs. GNNs provide an unprecedented opportunity to advance social recommendations. However, there are tremendous challenges in building GNNs-based social recommendations where (1) users (items) are simultaneously involved in the user-item graph and user-user social graph (item-item graph); (2) user-item graphs not only contain user-item interactions but also include users’ opinions on items; and (3) the nature of social relations are heterogeneous among users. In this paper, we propose a novel graph neural network framework (GraphRec+) for social recommendations, which is able to coherently model graph data in order to learn better user and item representations. Specifically, we introduce a principled approach for jointly capturing interactions and opinions in the user-item graph and also propose an attention mechanism to differentiate the heterogeneous strengths of social relations. Comprehensive experiments on three real-world datasets show the effectiveness of the proposed framework.",
+      "citationCount": 296,
+      "publicationYear": 2020
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "score": 0.801972406632335,
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Multi-organ segmentation datasets; Cardiac segmentation datasets; Synapse multi-organ segmentation dataset; Automated cardiac diagnosis challenge (ACDC); Synapse CT dataset; ACDC MR dataset",
+        "methods": "Hybrid CNN-Transformer encoder; Cascaded upsampler (CUP); Multi-head self-attention (MSA); Patch embedding; Skip-connections; Hybrid encoder (ResNet-50 and Vision Transformer); Cascaded Upsampling (CUP) decoder; Skip-connections; Data augmentation (random rotation and flipping); SGD optimizer; Slice-by-slice inference for 3D volumes; TransUNet; Transformer-based encoder; U-Net-like skip-connections; Hybrid architectural design",
+        "summary": "TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail retention of CNN-based U-Net architectures. It utilizes a hybrid CNN-Trans...; TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail preservation of CNN-based U-Net architectures. By utilizing a hybrid encod...; TransUNet is a hybrid medical image segmentation architecture that combines the global context-encoding capabilities of Transformers with the precise localization and low-level detail preservation of U-Net-like skip-connections. It is ev...",
+        "findings": [
+          "TransUNet achieves superior performance compared to competing methods on multi-organ and cardiac segmentation tasks.",
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Hybrid CNN-Transformer encoders perform better than pure Transformer encoders for segmentation.",
+          "Intensive incorporation of low-level features leads to better segmentation accuracy.",
+          "TransUNet outperforms prior state-of-the-art models like V-Net, DARR, U-Net, and AttnUNet on the Synapse dataset.",
+          "The CUP decoder provides a better decoding strategy than direct upsampling, improving average DSC by 6.36%.",
+          "The hybrid encoder design (R50-ViT) improves average DSC by 3.43% compared to pure ViT encoders.",
+          "Adding more skip-connections generally leads to better segmentation performance, particularly for smaller organs.",
+          "Increasing input resolution from 224x224 to 512x512 improves average DSC by 6.88%.",
+          "Smaller patch sizes (longer sequence lengths) generally yield higher segmentation performance.",
+          "TransUNet achieves superior performance compared to pure CNN-based methods and other Transformer-based baselines.",
+          "TransUNet predicts fewer false positives and preserves finer boundary and shape information compared to R50-ViT-CUP.",
+          "Transformer-based models have stronger power to encode global contexts and distinguish semantics compared to pure CNN-based methods.",
+          "TransUNet demonstrates consistent generalization improvements across different imaging modalities (CT and MR)."
+        ],
+        "keyTerms": [
+          "transunet",
+          "transformers",
+          "u-net",
+          "medical image segmentation",
+          "self-attention",
+          "hybrid architecture",
+          "cascaded upsampler",
+          "vision transformer",
+          "hybrid encoder",
+          "cascaded upsampling",
+          "skip-connections",
+          "global context"
+        ],
+        "warnings": [],
+        "futureWork": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5",
+        "extractedAt": "2026-12-05T10:01:04.383Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Naive usage of Transformers (direct upsampling) cannot produce satisfactory segmentation results.",
+          "High computational cost associated with high-resolution inputs (e.g., 512x512).",
+          "GPU memory constraints when applying Transformers in skip-connections."
+        ],
+        "contributions": [
+          "Proposed TransUNet, the first Transformer-based medical image segmentation framework.",
+          "Introduced a hybrid CNN-Transformer architecture to leverage both global context and high-resolution spatial information.",
+          "Developed a cascaded upsampler (CUP) to enable precise localization via skip-connections.",
+          "Introduction of TransUNet, a hybrid architecture for medical image segmentation.",
+          "Development of a Cascaded Upsampling (CUP) decoder to recover spatial resolution.",
+          "Demonstration that combining Transformers with CNNs enables learning both high-level semantic features and low-level details.",
+          "Proposed TransUNet as the first study to investigate the usage of Transformers for general medical image segmentation.",
+          "Introduced a hybrid architecture that integrates U-Net-like skip-connections into the Transformer design to enable precise localization.",
+          "Demonstrated that TransUNet effectively leverages both high-level global contextual information and low-level details."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Jieneng Chen",
+        "Yongyi Lu",
+        "Qihang Yu",
+        "Xiangde Luo",
+        "Ehsan Adeli",
+        "Yan Wang",
+        "Le Lü",
+        "Alan Yuille",
+        "Yuyin Zhou"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treatment planning. On various medical image segmentation tasks, the u-shaped architecture, also known as U-Net, has become the de-facto standard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limitations in explicitly modeling long-range dependency. Transformers, designed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can result in limited localization abilities due to insufficient low-level details. In this paper, we propose TransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a convolution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical image segmentation tasks, with the combination of U-Net to enhance finer details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on different medical applications including multi-organ segmentation and cardiac segmentation. Code and models are available at https://github.com/Beckschen/TransUNet.",
+      "citationCount": 10819,
+      "publicationYear": 2021,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "c261f3e6-b891-4d86-861c-f9b35f23838d",
+            "text": "ting low-level visual cues which can well remedy such ﬁne spatial details. To this end, we propose TransUNet, the ﬁrst medical image segmentation framework, which establishes self-attention mechanisms from the perspective of sequence-to-sequence prediction. To compensate for the loss of feature resolu- tion brought by Transformers, TransUNet employs a hybrid CNN-Transformer architecture to leverage both detailed high-resolution spatial information from CNN features and the global context encoded by Transformers. Inspired by the u-shaped architectural design, the self-attentive feature encoded by Transformers is then upsampled to be combined with diﬀerent high-resolution CNN features skipped from the encoding path, for enabling precise localization. We show that such a design allows our framework to preserve the advantages of Transformers and also beneﬁt medical image segmentation. Empirical results suggest that our Transformer-based architecture presents a better way to leverage self-attention compared with previous CNN-based self-attention methods. Additionally, we ob- serve that more intensive incorporation of low-level features generally leads to a better segmentation accuracy. Extensive experiments demonstrate the superi-",
+            "relations": [],
+            "pageNumber": 2
+          },
+          {
+            "id": "4415498b-dbdb-440b-8e95-c48288581eb6",
+            "text": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation Jieneng Chen1, Yongyi Lu1, Qihang Yu1, Xiangde Luo 2, Ehsan Adeli3, Yan Wang4, Le Lu 5, Alan L. Yuille 1, and Yuyin Zhou 3 1Johns Hopkins University 2University of Electronic Science and Technology of China 3Stanford University 4 East China Normal University 5PAII Inc. Abstract. Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treat- ment planning. On various medical image segmentation tasks, the u- shaped architecture, also known as U-Net, has become the de-facto stan- dard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limi- tations in explicitly modeling long-range dependency. Transformers, de- signed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can re- sult in limited localization abilities due to insuﬃcient low-level details. In this paper, we propose T ransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a con- volution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical im- age segmentation tasks, with the combination of U-Net to enhance ﬁner details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on diﬀerent medical applications including multi-organ segmentation and cardiac segmenta- tion. Code and models are available athttps://github.com/Beckschen/ TransUNet. 1 Introduction Convolutional neural networks (CNNs), especially fully convolutional networks (FCNs) [8], have become dominant in medical image segmentation. Among dif- ferent variants, U-Net [12], which consists of a symmetric encoder-decoder net- work with skip-connections to enhance detail retention, has become the de-facto choice. Based on this line of approach, tremendous success has been achieved in a wide range of medical",
+            "relations": [],
+            "pageNumber": 1
+          },
+          {
+            "id": "7dddf713-1a1e-4f0d-972a-06f123b373fc",
+            "text": "omputer vision and pattern recognition. pp. 248–255. Ieee (2009) 3. Devlin, J., Chang, M.W., Lee, K., Toutanova, K.: Bert: Pre-training of deep bidirec- tional transformers for language understanding. arXiv preprint arXiv:1810.04805 (2018) 4. Dosovitskiy, A., Beyer, L., Kolesnikov, A., Weissenborn, D., Zhai, X., Unterthiner, T., Dehghani, M., Minderer, M., Heigold, G., Gelly, S., et al.: An image is worth 16x16 words: Transformers for image recognition at scale. In: ICLR (2021)",
+            "relations": [],
+            "pageNumber": 11
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5"
+      }
+    },
+    {
+      "id": "ae3089d8-daf8-4109-872b-690f01b95d01",
+      "score": 0.9173562029175546,
+      "title": "Graph neural networks for recommendation systems: A survey and future directions",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "R. Keerthika",
+        "Abduvali Sottarov",
+        "Anant Deogaonkar",
+        "Chetna Vaid Kwatra",
+        "Rakhimjon Rajapboyevich Rakhimov",
+        "Abhinav Singhal"
+      ],
+      "journalName": "Modern Electronics Devices and Intelligent Communication Systems (MEDCOM)",
+      "abstractText": "Graph Neural Networks (GNNs) are now a powerful means of learning about data in a graph format, with special support of recommendation systems, where the interactions between users and items naturally form complex graphs. This survey provides a close-up view of the application of GNNs in recommendation systems. By highlighting their contribution to representation learning through the acquisition of context, user-item relations, and higher-order relations. In a broad sense, we categorize existing GNN-based recommendation models into four primary categories that are knowledge-aware recommendation, session-based recommendation, user-item bipartite graph methods, and social recommendation. The significant aspects of design, like graph building, aggregation methods, and scalability concerns, are discussed in detail. We also analyze the GNNs' performances in various areas and benchmarks, which are more advantageous than traditional deep learning and collaborative filtering methods. GNN-based recommenders have drawbacks in terms of explainability, dynamic modelling, and scalability, notwithstanding their potential. We list potential research avenues to solve issues, such as effective large-scale training, including temporal and heterogeneous data, and making recommendations that are interpretable. For scholars and practitioners looking to comprehend and progress the state-of-the-art in GNN-powered recommendation systems, this survey attempts to act as a fundamental resource.",
+      "citationCount": 0,
+      "publicationYear": 2025
+    },
+    {
+      "id": "65188153-3f0a-488b-8c9d-e315900c1f0c",
+      "score": 0.9155025830565351,
+      "title": "How Expressive are Graph Neural Networks in Recommendation?",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Xuheng Cai",
+        "Lianghao Xia",
+        "Xubin Ren",
+        "Chao Huang"
+      ],
+      "journalName": "ACM International Conference on Information and Knowledge Management (CIKM)",
+      "abstractText": "Graph Neural Networks (GNNs) have demonstrated superior performance in various graph learning tasks, including recommendation, where they explore user-item collaborative filtering signals within graphs. However, despite their empirical effectiveness in state-of-the-art recommender models, theoretical formulations of their capability are scarce. Recently, researchers have explored the expressiveness of GNNs, demonstrating that message passing GNNs are at most as powerful as the Weisfeiler-Lehman test, and that GNNs combined with random node initialization are universal. Nevertheless, the concept of \"expressiveness\" for GNNs remains vaguely defined. Most existing works adopt the graph isomorphism test as the metric of expressiveness, but this graph-level task may not effectively assess a model's ability in recommendation, where the objective is to distinguish nodes of different closeness. In this paper, we provide a comprehensive theoretical analysis of the expressiveness of GNNs in recommendation, considering three levels of expressiveness metrics: graph isomorphism (graph-level), node automorphism (node-level), and topological closeness (link-level). We propose the topological closeness metric to evaluate GNNs' ability to capture the structural distance between nodes, which closely aligns with the recommendation objective. To validate the effectiveness of this new metric in evaluating recommendation performance, we introduce a learning-less GNN algorithm that is optimal on the new metric and can be optimal on the node-level metric with suitable modification. We conduct extensive experiments comparing the proposed algorithm against various types of state-of-the-art GNN models to explore the effectiveness of the new metric in the recommendation task. For the sake of reproducibility, implementation codes are available at https://github.com/HKUDS/GTE.",
+      "citationCount": 16,
+      "publicationYear": 2023
+    },
+    {
+      "id": "a31946d5-c31f-4193-b0a8-bf745b03e8e8",
+      "score": 0.9136903326780779,
+      "title": "Separated Graph Neural Networks for Recommendation Systems",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Jianwen Sun",
+        "Lu Gao",
+        "Xiaoxuan Shen",
+        "Sannyuya Liu",
+        "Ruxia Liang",
+        "Shangheng Du",
+        "Shengyingjie Liu"
+      ],
+      "journalName": "IEEE Transactions on Industrial Informatics",
+      "abstractText": "Automatic recommendation has become an increasingly relevant problem for industries, which allows users to discover items that match their tastes and enables the system to target items at the right users. Graph neural networks have attracted many researchers' attention and have become a useful tool for recommendation. However, these models face two major challenges, which are heterogeneous information aggregation and aggregation weight estimation. In this article, we propose a graph neural networks-based recommendation model, i.e., a separated graph neural recommendation (SGNR) model, which achieves high-quality performance. SGNR separates BINs in recommendation systems into two weighted homogeneous networks for users and items, respectively, resolving the heterogeneous information aggregation problem. In addition, a propagation coefficient estimation method is proposed, which combines parametric and nonparametric estimation strategies. And, it is constructed with three characteristics, which are collaborative, side-information constrained, and adaptive. Thereinto, a three-hierarchy attention operator is contained for feature fusion, which optimizes the feature aggregation process via a more sensible and flexible propagation mechanism. Experimental results on four public databases indicate that the proposed methods perform better than the state-of-the-art recommendation algorithms on prediction accuracy in terms of quantitative assessments and achieve readability and interpretability to some extent.",
+      "citationCount": 28,
+      "publicationYear": 2022
+    },
+    {
+      "id": "c9840024-e9c7-45ea-b716-45e3f992c8be",
+      "score": 0.9133396251988888,
+      "title": "A Survey on Graph Neural Networks for Recommendation",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Zijian Liang",
+        "Hui Ding",
+        "Wenlong Fu"
+      ],
+      "journalName": "International Conference on Culture-oriented Science & Technology (ICCST)",
+      "abstractText": "The rapid development of the Internet has caused information overload, and recommendation algorithms have emerged. In recent years, graph neural network (GNN) has been increasingly used in recommendation algorithms due to its strong performance in learning the node and relationship representation of networks. Based on the perspective of graph structure, this paper provides a new taxonomy of graph neural networks for recommendation models, and introduces the latest typical models in each category. We compare the differences and commonalities of different models from the step of information aggregation and information combination of graph neural networks, and summarize the challenges and difficulties still faced by GNN recommendation, hoping to provide reference for future research.",
+      "citationCount": 9,
+      "publicationYear": 2021
+    }
+  ],
+  "modelVersion": "gemini-3.1-flash-lite",
+  "promptVersion": "report-v8-trend-verdict",
+  "cacheKey": "llm:report:report-v8-trend-verdict:ad0df1a04876711df04eda3432341639",
+  "groundingChecks": {
+    "version": 1,
+    "citationCoverage": {
+      "pct": 100,
+      "cited": 9,
+      "paragraphs": 9
+    },
+    "unsupportedPercents": [],
+    "trendMetricsProvided": false
+  },
+  "yearFrom": 2019,
+  "yearTo": 2025,
+  "scopeFilters": {},
+  "language": "en",
+  "deepAnalysis": false,
+  "fast": false,
+  "errorMessage": null,
+  "completedAt": "2026-12-06T04:52:12.004Z",
+  "creditTransactionId": "2c972d7f-2603-4513-9bfe-dc9250525e4d",
+  "creditCost": 50,
+  "creditAction": "standard_report",
+  "creditRefundedAt": null,
+  "createdAt": "2026-12-06T04:52:06.982Z",
+  "updatedAt": "2026-12-06T04:52:12.005Z",
+  "groundingPaperIds": [
+    "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+    "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+    "03e27aae-a14a-4ac5-9f31-297c78d870d8",
+    "84627b9a-5369-47aa-8205-c96e7f55bab0",
+    "ae3089d8-daf8-4109-872b-690f01b95d01",
+    "65188153-3f0a-488b-8c9d-e315900c1f0c",
+    "a31946d5-c31f-4193-b0a8-bf745b03e8e8",
+    "c9840024-e9c7-45ea-b716-45e3f992c8be"
+  ],
+  "selectedPaperIds": [],
+  "researchGaps": [
+    {
+      "probe": {
+        "topicA": "Graph Neural Networks",
+        "topicB": "Matrix Factorization"
+      },
+      "title": "Quantitative Benchmarking Against Matrix Factorization",
+      "rationale": "The current evidence focuses on architectural proposals and taxonomies rather than empirical performance metrics comparing GNNs to established matrix factorization benchmarks.",
+      "confidence": 0,
+      "description": "While GNNs are qualitatively described as superior, there is a lack of direct, large-scale quantitative comparisons between GNN-based models and optimized matrix factorization baselines in the provided literature.",
+      "supportingPaperIds": [
+        "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+        "ae3089d8-daf8-4109-872b-690f01b95d01",
+        "c9840024-e9c7-45ea-b716-45e3f992c8be"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "GNN Expressiveness",
+        "topicB": "Collaborative Filtering"
+      },
+      "title": "Standardization of Expressiveness Metrics",
+      "rationale": "Cai et al. [6] explicitly note that graph-level isomorphism tests may not effectively assess the collaborative filtering signals essential for recommendation.",
+      "confidence": 0,
+      "description": "There is no consensus on how to measure the 'expressiveness' of GNNs specifically for recommendation tasks, as current metrics are borrowed from graph isomorphism tests.",
+      "supportingPaperIds": [
+        "65188153-3f0a-488b-8c9d-e315900c1f0c"
+      ]
+    }
+  ],
+  "groundingPapers": [
+    {
+      "id": "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+      "title": "Graph Neural Networks for Social Recommendation",
+      "publicationYear": 2019,
+      "authors": [
+        {
+          "displayName": "Wenqi Fan",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yao Ma",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Qing Li",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yuan He",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Eric Zhao",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Jiliang Tang",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Dawei Yin",
+          "position": 6,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1145/3308558.3313488"
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "publicationYear": 2020,
+      "authors": [
+        {
+          "displayName": "Patrick Lewis",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ethan Perez",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Aleksandra Piktus",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Fabio Petroni",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Vladimir Karpukhin",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Naman Goyal",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Heinrich Küttler",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Mike Lewis",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Wen-tau Yih",
+          "position": 8,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Tim Rocktäschel",
+          "position": 9,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Sebastian Riedel",
+          "position": 10,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Douwe Kiela",
+          "position": 11,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2005.11401"
+    },
+    {
+      "id": "03e27aae-a14a-4ac5-9f31-297c78d870d8",
+      "title": "A Graph Neural Network Framework for Social Recommendations",
+      "publicationYear": 2020,
+      "authors": [
+        {
+          "displayName": "Wenqi Fan",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yao Ma",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Qing Li",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Jianping Wang",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Guoyong Cai",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Jiliang Tang",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Dawei Yin",
+          "position": 6,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/tkde.2020.3008732"
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "publicationYear": 2021,
+      "authors": [
+        {
+          "displayName": "Jieneng Chen",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yongyi Lu",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Qihang Yu",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xiangde Luo",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ehsan Adeli",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yan Wang",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Le Lü",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Alan Yuille",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yuyin Zhou",
+          "position": 8,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2102.04306"
+    },
+    {
+      "id": "ae3089d8-daf8-4109-872b-690f01b95d01",
+      "title": "Graph neural networks for recommendation systems: A survey and future directions",
+      "publicationYear": 2025,
+      "authors": [
+        {
+          "displayName": "R. Keerthika",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Abduvali Sottarov",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Anant Deogaonkar",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Chetna Vaid Kwatra",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Rakhimjon Rajapboyevich Rakhimov",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Abhinav Singhal",
+          "position": 5,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/medcom67532.2025.11404762"
+    },
+    {
+      "id": "65188153-3f0a-488b-8c9d-e315900c1f0c",
+      "title": "How Expressive are Graph Neural Networks in Recommendation?",
+      "publicationYear": 2023,
+      "authors": [
+        {
+          "displayName": "Xuheng Cai",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Lianghao Xia",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xubin Ren",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Chao Huang",
+          "position": 3,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1145/3583780.3614917"
+    },
+    {
+      "id": "a31946d5-c31f-4193-b0a8-bf745b03e8e8",
+      "title": "Separated Graph Neural Networks for Recommendation Systems",
+      "publicationYear": 2022,
+      "authors": [
+        {
+          "displayName": "Jianwen Sun",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Lu Gao",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xiaoxuan Shen",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Sannyuya Liu",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ruxia Liang",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Shangheng Du",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Shengyingjie Liu",
+          "position": 6,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/tii.2022.3194659"
+    },
+    {
+      "id": "c9840024-e9c7-45ea-b716-45e3f992c8be",
+      "title": "A Survey on Graph Neural Networks for Recommendation",
+      "publicationYear": 2021,
+      "authors": [
+        {
+          "displayName": "Zijian Liang",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Hui Ding",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Wenlong Fu",
+          "position": 2,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/iccst53801.2021.00086"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+ai-reviewer running Up 7 minutes (healthy)
+backend restarting Restarting (1) 25 seconds ago
+jwt-keys exited Exited (0) 4 seconds ago
+migrate exited Exited (0) 1 second ago
+postgres running Up 7 minutes (healthy)
+redis running Up 7 minutes (healthy)
+seed exited Exited (1) Less than a second ago
+web created Created
+worker-ai-jobs restarting Restarting (1) 57 seconds ago
+worker-community-summary restarting Restarting (1) 54 seconds ago
+worker-corpus-validation restarting Restarting (1) 50 seconds ago
+worker-embedding restarting Restarting (1) 26 seconds ago
+worker-gaps restarting Restarting (1) 51 seconds ago
+worker-notifications restarting Restarting (1) 53 seconds ago
+worker-openalex-ingest restarting Restarting (1) 28 seconds ago
+worker-paper-analysis restarting Restarting (1) 26 seconds ago
+worker-report restarting Restarting (1) 49 seconds ago
+worker-sync restarting Restarting (1) 8 seconds ago
+worker-tagging restarting Restarting (1) 28 seconds ago
+worker-topic-backfill restarting Restarting (1) 31 seconds ago

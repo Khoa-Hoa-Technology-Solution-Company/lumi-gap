@@ -1,0 +1,8 @@
+[
+"A1 Evidence-grounded report pipeline (rag.service.ts runRagPipeline)",
+"A2 Under-explored test for a candidate gap (gap-evidence.ts)",
+"ADR-01 Modular monolith API with BullMQ worker processes",
+"ADR-02 PostgreSQL with pgvector as the single data store",
+"ADR-03 Separate Python AI reviewer service",
+"ADR-04 Native collaborative LaTeX editor with isolated compilation"
+]

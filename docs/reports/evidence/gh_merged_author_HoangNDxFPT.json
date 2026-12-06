@@ -1,0 +1,85 @@
+{
+  "total_count": 16,
+  "incomplete_results": false,
+  "items": [
+    {
+      "url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/180",
+      "repository_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap",
+      "labels_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/180/labels{/name}",
+      "comments_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/180/comments",
+      "events_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/180/events",
+      "html_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/180",
+      "id": 6796904699,
+      "node_id": "PR_kwDOUXu4l88AAAABUMy99A",
+      "number": 180,
+      "title": "test(projects): align mentorship persistence tests with current rules",
+      "user": {
+        "login": "HoangNDxFPT",
+        "id": 199760898,
+        "node_id": "U_kgDOC-gcAg",
+        "avatar_url": "https://avatars.githubusercontent.com/u/199760898?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/HoangNDxFPT",
+        "html_url": "https://github.com/HoangNDxFPT",
+        "followers_url": "https://api.github.com/users/HoangNDxFPT/followers",
+        "following_url": "https://api.github.com/users/HoangNDxFPT/following{/other_user}",
+        "gists_url": "https://api.github.com/users/HoangNDxFPT/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/HoangNDxFPT/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/HoangNDxFPT/subscriptions",
+        "organizations_url": "https://api.github.com/users/HoangNDxFPT/orgs",
+        "repos_url": "https://api.github.com/users/HoangNDxFPT/repos",
+        "events_url": "https://api.github.com/users/HoangNDxFPT/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/HoangNDxFPT/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "labels": [
+
+      ],
+      "state": "closed",
+      "locked": false,
+      "assignees": [
+
+      ],
+      "milestone": null,
+      "comments": 0,
+      "created_at": "2026-12-04T16:48:29Z",
+      "updated_at": "2026-12-04T16:48:43Z",
+      "closed_at": "2026-12-04T16:48:42Z",
+      "assignee": null,
+      "author_association": "CONTRIBUTOR",
+      "issue_field_values": [
+
+      ],
+      "type": null,
+      "active_lock_reason": null,
+      "draft": false,
+      "pull_request": {
+        "url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pulls/180",
+        "html_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/180",
+        "diff_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/180.diff",
+        "patch_url": "https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap/pull/180.patch",
+        "merged_at": "2026-12-04T16:48:42Z"
+      },
+      "body": "Four database tests still expected behaviour that the code changed in 7b0309b3 and the mentor discovery update:\n\n- supervisor-discovery: invitations sent by a project to a lecturer now expire after mentorshipPolicy.expiryDays (7 days), so three tests check the 7-day expiry instead of \"no expiry\"\n- supervisor-discovery: a project has 2 mentor slots counted over active mentors and pending invitations; the test now checks that a third invitation is refused, an expired invitation frees a slot and cannot be accepted, two acceptances at once both succeed and a full project refuses another invitation\n- project-creation-team: a discovery item now lists the approved brief plus aggregate counts (teamMemberCount, sharedProfileCount, availableRoles); the expected keys are updated and still contain no member names or e-mails\n\nRun on a disposable PostgreSQL: project-creation-team 19 of 19, academic-safety 17 of 17, supervisor-discovery 18 of 18 (1 browser test skipped).",
+      "reactions": {
+        "url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/180/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "timeline_url": "https://api.github.com/repos/Khoa-Hoa-Technology-Solution-Company/lumi-gap/issues/180/timeline",
+      "performed_via_github_app": null,
+      "state_reason": null,
+      "score": 1.0
+    }
+  ],
+  "search_type": "lexical"
+}

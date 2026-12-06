@@ -1,0 +1,738 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "0f1da7ad-ccfd-4274-9f9a-7576f2325195",
+    "topic": "knowledge graph completion",
+    "status": "ready",
+    "gapIds": [
+      "27c1e14e-decd-4344-93f2-94edd9bb6422",
+      "498a8db0-7742-4158-ba1a-2f15e2c9a338",
+      "5e27902b-b7bd-4b7d-8a70-27c9ccf355ff"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "8b00f1f2-94c1-43da-b7e3-0c85ea1ed26f",
+        "score": 0.9292851048281858,
+        "title": "A Review of Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Mohamad Zamini",
+          "Hassan Reza",
+          "Minou Rabiei"
+        ],
+        "journalName": "Information",
+        "abstractText": "Information extraction methods proved to be effective at triple extraction from structured or unstructured data. The organization of such triples in the form of (head entity, relation, tail entity) is called the construction of Knowledge Graphs (KGs). Most of the current knowledge graphs are incomplete. In order to use KGs in downstream tasks, it is desirable to predict missing links in KGs. Different approaches have been recently proposed for representation learning of KGs by embedding both entities and relations into a low-dimensional vector space aiming to predict unknown triples based on previously visited triples. According to how the triples will be treated independently or dependently, we divided the task of knowledge graph completion into conventional and graph neural network representation learning and we discuss them in more detail. In conventional approaches, each triple will be processed independently and in GNN-based approaches, triples also consider their local neighborhood.",
+        "citationCount": 135,
+        "publicationYear": 2022
+      },
+      {
+        "id": "8c80578f-56e6-4185-9893-55caef03d405",
+        "score": 0.9289504629999192,
+        "title": "Compounding Geometric Operations for Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xiou Ge",
+          "Yun Cheng Wang",
+          "Bin Wang",
+          "C. Jay Kuo"
+        ],
+        "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+        "abstractText": "Geometric transformations including translation, rotation, and scaling are commonly used operations in image processing. Besides, some of them are successfully used in developing effective knowledge graph embedding (KGE). Inspired by the synergy, we propose a new KGE model by leveraging all three operations in this work. Since translation, rotation, and scaling operations are cascaded to form a composite one, the new model is named CompoundE. By casting CompoundE in the framework of group theory, we show that quite a few distanced-based KGE models are special cases of CompoundE. CompoundE extends the simple distance-based scoring functions to relation-dependent compound operations on head and/or tail entities. To demonstrate the effectiveness of CompoundE, we perform three prevalent KG prediction tasks including link prediction, path query answering, and entity typing, on a range of datasets. CompoundE outperforms extant models consistently, demonstrating its effectiveness and flexibility.",
+        "citationCount": 68,
+        "publicationYear": 2023
+      },
+      {
+        "id": "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+        "score": 0.9246332049369842,
+        "title": "An Open-World Extension to Knowledge Graph Completion Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Haseeb Shah",
+          "Johannes Villmow",
+          "Adrian Ulges",
+          "Ulrich Schwanecke",
+          "Faisal Shafait"
+        ],
+        "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+        "abstractText": "We present a novel extension to embedding-based knowledge graph completion models which enables them to perform open-world link prediction, i.e. to predict facts for entities unseen in training based on their textual description. Our model combines a regular link prediction model learned from a knowledge graph with word embeddings learned from a textual corpus. After training both independently, we learn a transformation to map the embeddings of an entity’s name and description to the graph-based embedding space. In experiments on several datasets including FB20k, DBPedia50k and our new dataset FB15k-237-OWE, we demonstrate competitive results. Particularly, our approach exploits the full knowledge graph structure even when textual descriptions are scarce, does not require a joint training on graph and text, and can be applied to any embedding-based link prediction model, such as TransE, ComplEx and DistMult.",
+        "citationCount": 96,
+        "publicationYear": 2019
+      },
+      {
+        "id": "1c6c8516-d1ec-46ef-9d30-353a7587d906",
+        "score": 0.9273363606534226,
+        "title": "Semantic-Enhanced Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xu Yuan",
+          "Jiaxi Chen",
+          "Yingbo Wang",
+          "Anni Chen",
+          "Yiou Huang",
+          "Wenhong Zhao",
+          "Shuo Yu"
+        ],
+        "journalName": "Mathematics",
+        "abstractText": "Knowledge graphs (KGs) serve as structured representations of knowledge, comprising entities and relations. KGs are inherently incomplete, sparse, and have a strong need for completion. Although many knowledge graph embedding models have been designed for knowledge graph completion, they predominantly focus on capturing observable correlations between entities. Due to the sparsity of KGs, potential semantic correlations are challenging to capture. To tackle this problem, we propose a model entitled semantic-enhanced knowledge graph completion (SE-KGC). SE-KGC effectively addresses the issue by incorporating predefined semantic patterns, enabling the capture of semantic correlations between entities and enhancing features for representation learning. To implement this approach, we employ a multi-relational graph convolution network encoder, which effectively encodes the KG. Subsequently, we utilize a scoring decoder to evaluate triplets. Experimental results demonstrate that our SE-KGC model outperforms other state-of-the-art methods in link-prediction tasks across three datasets. Specifically, compared to the baselines, SE-KGC achieved improvements of 11.7%, 1.05%, and 2.30% in terms of MRR on these three datasets. Furthermore, we present a comprehensive analysis of the contributions of different semantic patterns, and find that entities with higher connectivity play a pivotal role in effectively capturing and characterizing semantic information.",
+        "citationCount": 18,
+        "publicationYear": 2024
+      },
+      {
+        "id": "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+        "score": 0.9236151874065429,
+        "title": "Few-Shot Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Chuxu Zhang",
+          "Huaxiu Yao",
+          "Chao Huang",
+          "Meng Jiang",
+          "Zhenhui Li",
+          "Nitesh V. Chawla"
+        ],
+        "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+        "abstractText": "Knowledge graphs (KGs) serve as useful resources for various natural language processing applications. Previous KG completion approaches require a large number of training instances (i.e., head-tail entity pairs) for every relation. The real case is that for most of the relations, very few entity pairs are available. Existing work of one-shot learning limits method generalizability for few-shot scenarios and does not fully use the supervisory information; however, few-shot KG completion has not been well studied yet. In this work, we propose a novel few-shot relation learning model (FSRL) that aims at discovering facts of new relations with few-shot references. FSRL can effectively capture knowledge from heterogeneous graph structure, aggregate representations of few-shot references, and match similar entity pairs of reference set for every relation. Extensive experiments on two public datasets demonstrate that FSRL outperforms the state-of-the-art.",
+        "citationCount": 286,
+        "publicationYear": 2020
+      },
+      {
+        "id": "e1af1e3d-1233-4994-8234-83bc328bf928",
+        "score": 0.9192033410072357,
+        "title": "Temporal Knowledge Graph Completion Using Box Embeddings",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Johannes Messner",
+          "Ralph Abboud",
+          "İsmail İlkan Ceylan"
+        ],
+        "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+        "abstractText": "Knowledge graph completion is the task of inferring missing facts based on existing data in a knowledge graph. Temporal knowledge graph completion (TKGC) is an extension of this task to temporal knowledge graphs, where each fact is additionally associated with a time stamp. Current approaches for TKGC primarily build on existing embedding models which are developed for static knowledge graph completion, and extend these models to incorporate time, where the idea is to learn latent representations for entities, relations, and timestamps and then use the learned representations to predict missing facts at various time steps. In this paper, we propose BoxTE, a box embedding model for TKGC, building on the static knowledge graph embedding model BoxE. We show that BoxTE is fully expressive, and possesses strong inductive capacity in the temporal setting. We then empirically evaluate our model and show that it achieves state-of-the-art results on several TKGC benchmarks",
+        "citationCount": 180,
+        "publicationYear": 2022
+      },
+      {
+        "id": "8506d8de-f96a-4fe7-8299-ad68c831531a",
+        "score": 0.923517861084747,
+        "title": "RAGAT: Relation Aware Graph Attention Network for Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xiyang Liu",
+          "Huobin Tan",
+          "Qinghong Chen",
+          "Guangyan Lin"
+        ],
+        "journalName": "IEEE Access",
+        "abstractText": "Knowledge graph completion (KGC) is the task of predicting missing links based on known triples for knowledge graphs. Several recent works suggest that Graph Neural Networks (GNN) that exploit graph structures achieve promising performance on KGC. These models learn information called messages from neighboring entities and relations and then aggregate messages to update central entity representations. The drawback of existing GNN based models lies in that they tend to treat relations equally and learn fixed network parameters, overlooking the distinction of each relational information. In this work, we propose a Relation Aware Graph ATtention network (RAGAT) that constructs separate message functions for different relations, which aims at exploiting the heterogeneous characteristics of knowledge graphs. Specifically, we introduce relation specific parameters to augment the expressive capability of message functions, which enables the model to extract relational information in parameter space. To validate the effect of relation aware mechanism, RAGAT is implemented with a variety of relation aware message functions. Experiments show RAGAT outperforms state-of-the-art link prediction baselines on standard FB15k-237 and WN18RR datasets.",
+        "citationCount": 90,
+        "publicationYear": 2021
+      },
+      {
+        "id": "78272d03-a293-46d2-83ca-c0ffef64d32e",
+        "score": 0.9247229442165595,
+        "title": "Progressive Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jiayi Li",
+          "Ruilin Luo",
+          "Jiaqi Sun",
+          "Jing Zhong Xiao",
+          "Yujiu Yang"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Knowledge Graph Completion (KGC) has emerged as a promising solution to address the issue of incompleteness within Knowledge Graphs (KGs). Traditional KGC research primarily centers on triple classification and link prediction. Nevertheless, we contend that these tasks do not align well with real-world scenarios and merely serve as surrogate benchmarks. In this paper, we investigate three crucial processes relevant to real-world construction scenarios: (a) the verification process, which arises from the necessity and limitations of human verifiers; (b) the mining process, which identifies the most promising candidates for verification; and (c) the training process, which harnesses verified data for subsequent utilization; in order to achieve a transition toward more realistic challenges. By integrating these three processes, we introduce the Progressive Knowledge Graph Completion (PKGC) task, which simulates the gradual completion of KGs in real-world scenarios. Furthermore, to expedite PKGC processing, we propose two acceleration modules: Optimized Top-$k$ algorithm and Semantic Validity Filter. These modules significantly enhance the efficiency of the mining procedure. Our experiments demonstrate that performance in link prediction does not accurately reflect performance in PKGC. A more in-depth analysis reveals the key factors influencing the results and provides potential directions for future research.",
+        "citationCount": 2,
+        "publicationYear": 2024
+      },
+      {
+        "id": "58e5143d-71f3-4497-9ac6-832f006a536e",
+        "score": 0.9242404103279144,
+        "title": "Multi-Concept Representation Learning for Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jiapu Wang",
+          "Boyue Wang",
+          "Junbin Gao",
+          "Yongli Hu",
+          "Baocai Yin"
+        ],
+        "journalName": "ACM Transactions on Knowledge Discovery from Data",
+        "abstractText": "Knowledge Graph Completion (KGC) aims at inferring missing entities or relations by embedding them in a low-dimensional space. However, most existing KGC methods generally fail to handle the complex concepts hidden in triplets, so the learned embeddings of entities or relations may deviate from the true situation. In this article, we propose a novel M ulti- c oncept R epresentation L earning (McRL) method for the KGC task, which mainly consists of a multi-concept representation module, a deep residual attention module, and an interaction embedding module. Specifically, instead of the single-feature representation, the multi-concept representation module projects each entity or relation to multiple vectors to capture the complex conceptual information hidden in them. The deep residual attention module simultaneously explores the inter- and intra-connection between entities and relations to enhance the entity and relation embeddings corresponding to the current contextual situation. Moreover, the interaction embedding module further weakens the noise and ambiguity to obtain the optimal and robust embeddings. We conduct the link prediction experiment to evaluate the proposed method on several standard datasets, and experimental results show that the proposed method outperforms existing state-of-the-art KGC methods.",
+        "citationCount": 46,
+        "publicationYear": 2023
+      },
+      {
+        "id": "92af9af5-e466-471a-8652-a75c8d841580",
+        "score": 0.9211642428681182,
+        "title": "Relational Message Passing for Knowledge Graph Completion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Hongwei Wang",
+          "Hongyu Ren",
+          "Jure Leskovec"
+        ],
+        "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+        "abstractText": "Knowledge graph completion aims to predict missing relations between entities in a knowledge graph. In this work, we propose a relational message passing method for knowledge graph completion. Different from existing embedding-based methods, relational message passing only considers edge features (i.e., relation types) without entity IDs in the knowledge graph, and passes relational messages among edges iteratively to aggregate neighborhood information. Specifically, two kinds of neighborhood topology are modeled for a given entity pair under the relational message passing framework: (1) Relational context, which captures the relation types of edges adjacent to the given entity pair; (2) Relational paths, which characterize the relative position between the given two entities in the knowledge graph. The two message passing modules are combined together for relation prediction. Experimental results on knowledge graph benchmarks as well as our newly proposed dataset show that, our method PathCon outperforms state-of-the-art knowledge graph completion methods by a large margin. PathCon is also shown applicable to inductive settings where entities are not seen in training stage, and it is able to provide interpretable explanations for the predicted results. The code and all datasets are available at https://github.com/hwwang55/PathCon.",
+        "citationCount": 228,
+        "publicationYear": 2021
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:58:00.750Z",
+    "updatedAt": "2026-12-06T04:58:35.677Z"
+  },
+  "gaps": [
+    {
+      "id": "5e27902b-b7bd-4b7d-8a70-27c9ccf355ff",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "knowledge graph completion",
+      "normalizedTopic": "knowledge graph completion",
+      "title": "Human-in-the-loop Verification for Relational Message Passing",
+      "description": "While relational message passing [10] and GNN-based models [7] improve structural inference, they lack the human-in-the-loop verification processes proposed for real-world construction [8].",
+      "rationale": "Paper [8] argues that traditional benchmarks ignore human verification needs, yet [7] and [10] focus purely on automated structural message passing without considering verification constraints.",
+      "supportingPaperIds": [
+        "8506d8de-f96a-4fe7-8299-ad68c831531a",
+        "78272d03-a293-46d2-83ca-c0ffef64d32e",
+        "92af9af5-e466-471a-8652-a75c8d841580"
+      ],
+      "supportingPapers": [
+        {
+          "id": "8506d8de-f96a-4fe7-8299-ad68c831531a",
+          "title": "RAGAT: Relation Aware Graph Attention Network for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "IEEE Access",
+          "citationCount": 90
+        },
+        {
+          "id": "78272d03-a293-46d2-83ca-c0ffef64d32e",
+          "title": "Progressive Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 2
+        },
+        {
+          "id": "92af9af5-e466-471a-8652-a75c8d841580",
+          "title": "Relational Message Passing for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 228
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "8b00f1f2-94c1-43da-b7e3-0c85ea1ed26f",
+        "8c80578f-56e6-4185-9893-55caef03d405",
+        "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+        "1c6c8516-d1ec-46ef-9d30-353a7587d906",
+        "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+        "e1af1e3d-1233-4994-8234-83bc328bf928",
+        "8506d8de-f96a-4fe7-8299-ad68c831531a",
+        "78272d03-a293-46d2-83ca-c0ffef64d32e",
+        "58e5143d-71f3-4497-9ac6-832f006a536e",
+        "92af9af5-e466-471a-8652-a75c8d841580"
+      ],
+      "evidencePapers": [
+        {
+          "id": "8b00f1f2-94c1-43da-b7e3-0c85ea1ed26f",
+          "title": "A Review of Knowledge Graph Completion",
+          "publicationYear": 2022,
+          "journalName": "Information",
+          "citationCount": 135
+        },
+        {
+          "id": "8c80578f-56e6-4185-9893-55caef03d405",
+          "title": "Compounding Geometric Operations for Knowledge Graph Completion",
+          "publicationYear": 2023,
+          "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+          "citationCount": 68
+        },
+        {
+          "id": "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+          "title": "An Open-World Extension to Knowledge Graph Completion Models",
+          "publicationYear": 2019,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 96
+        },
+        {
+          "id": "1c6c8516-d1ec-46ef-9d30-353a7587d906",
+          "title": "Semantic-Enhanced Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "Mathematics",
+          "citationCount": 18
+        },
+        {
+          "id": "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+          "title": "Few-Shot Knowledge Graph Completion",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 286
+        },
+        {
+          "id": "e1af1e3d-1233-4994-8234-83bc328bf928",
+          "title": "Temporal Knowledge Graph Completion Using Box Embeddings",
+          "publicationYear": 2022,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 180
+        },
+        {
+          "id": "8506d8de-f96a-4fe7-8299-ad68c831531a",
+          "title": "RAGAT: Relation Aware Graph Attention Network for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "IEEE Access",
+          "citationCount": 90
+        },
+        {
+          "id": "78272d03-a293-46d2-83ca-c0ffef64d32e",
+          "title": "Progressive Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 2
+        },
+        {
+          "id": "58e5143d-71f3-4497-9ac6-832f006a536e",
+          "title": "Multi-Concept Representation Learning for Knowledge Graph Completion",
+          "publicationYear": 2023,
+          "journalName": "ACM Transactions on Knowledge Discovery from Data",
+          "citationCount": 46
+        },
+        {
+          "id": "92af9af5-e466-471a-8652-a75c8d841580",
+          "title": "Relational Message Passing for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 228
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "0f1da7ad-ccfd-4274-9f9a-7576f2325195",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:58:35.671Z",
+      "probe": {
+        "topicA": "message passing",
+        "topicB": "verification",
+        "yearFrom": 2021,
+        "yearTo": 2024
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 8,
+        "b": 21
+      },
+      "parentTrend": {
+        "topic": "verification",
+        "growthRatePct": 32.6,
+        "cagrPct": 32.6,
+        "slope": 1.3
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.1935483870967742,
+        "ratio": 0,
+        "pValue": 0.8240299628128845,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 868,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does incorporating human verification into relational message passing reduce false positive link predictions compared to fully automated message passing?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "false positive rate",
+        "comparison": "fully automated message passing",
+        "population": "knowledge graph links",
+        "intervention": "human verification"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "27c1e14e-decd-4344-93f2-94edd9bb6422",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "knowledge graph completion",
+      "normalizedTopic": "knowledge graph completion",
+      "title": "Few-Shot Learning for Complex Multi-Concept Relations",
+      "description": "Existing few-shot KGC methods [5] focus on relation learning with limited instances, but do not account for the complex, multi-concept nature of triplets addressed in [9].",
+      "rationale": "Paper [5] addresses data scarcity, while [9] addresses semantic complexity. The intersection of these challenges—learning complex concepts from few-shot data—remains unaddressed.",
+      "supportingPaperIds": [
+        "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+        "58e5143d-71f3-4497-9ac6-832f006a536e"
+      ],
+      "supportingPapers": [
+        {
+          "id": "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+          "title": "Few-Shot Knowledge Graph Completion",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 286
+        },
+        {
+          "id": "58e5143d-71f3-4497-9ac6-832f006a536e",
+          "title": "Multi-Concept Representation Learning for Knowledge Graph Completion",
+          "publicationYear": 2023,
+          "journalName": "ACM Transactions on Knowledge Discovery from Data",
+          "citationCount": 46
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "8b00f1f2-94c1-43da-b7e3-0c85ea1ed26f",
+        "8c80578f-56e6-4185-9893-55caef03d405",
+        "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+        "1c6c8516-d1ec-46ef-9d30-353a7587d906",
+        "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+        "e1af1e3d-1233-4994-8234-83bc328bf928",
+        "8506d8de-f96a-4fe7-8299-ad68c831531a",
+        "78272d03-a293-46d2-83ca-c0ffef64d32e",
+        "58e5143d-71f3-4497-9ac6-832f006a536e",
+        "92af9af5-e466-471a-8652-a75c8d841580"
+      ],
+      "evidencePapers": [
+        {
+          "id": "8b00f1f2-94c1-43da-b7e3-0c85ea1ed26f",
+          "title": "A Review of Knowledge Graph Completion",
+          "publicationYear": 2022,
+          "journalName": "Information",
+          "citationCount": 135
+        },
+        {
+          "id": "8c80578f-56e6-4185-9893-55caef03d405",
+          "title": "Compounding Geometric Operations for Knowledge Graph Completion",
+          "publicationYear": 2023,
+          "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+          "citationCount": 68
+        },
+        {
+          "id": "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+          "title": "An Open-World Extension to Knowledge Graph Completion Models",
+          "publicationYear": 2019,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 96
+        },
+        {
+          "id": "1c6c8516-d1ec-46ef-9d30-353a7587d906",
+          "title": "Semantic-Enhanced Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "Mathematics",
+          "citationCount": 18
+        },
+        {
+          "id": "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+          "title": "Few-Shot Knowledge Graph Completion",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 286
+        },
+        {
+          "id": "e1af1e3d-1233-4994-8234-83bc328bf928",
+          "title": "Temporal Knowledge Graph Completion Using Box Embeddings",
+          "publicationYear": 2022,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 180
+        },
+        {
+          "id": "8506d8de-f96a-4fe7-8299-ad68c831531a",
+          "title": "RAGAT: Relation Aware Graph Attention Network for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "IEEE Access",
+          "citationCount": 90
+        },
+        {
+          "id": "78272d03-a293-46d2-83ca-c0ffef64d32e",
+          "title": "Progressive Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 2
+        },
+        {
+          "id": "58e5143d-71f3-4497-9ac6-832f006a536e",
+          "title": "Multi-Concept Representation Learning for Knowledge Graph Completion",
+          "publicationYear": 2023,
+          "journalName": "ACM Transactions on Knowledge Discovery from Data",
+          "citationCount": 46
+        },
+        {
+          "id": "92af9af5-e466-471a-8652-a75c8d841580",
+          "title": "Relational Message Passing for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 228
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "0f1da7ad-ccfd-4274-9f9a-7576f2325195",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:58:35.659Z",
+      "probe": {
+        "topicA": "few-shot",
+        "topicB": "multi-concept",
+        "yearFrom": 2020,
+        "yearTo": 2023
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 12,
+        "b": 9
+      },
+      "parentTrend": {
+        "topic": "multi-concept",
+        "growthRatePct": 44.2,
+        "cagrPct": 44.2,
+        "slope": 0.7
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.1567489114658926,
+        "ratio": 0,
+        "pValue": 0.8549186921517662,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 689,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does multi-concept representation learning improve link prediction performance in few-shot scenarios compared to standard relation learning models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "link prediction performance",
+        "comparison": "standard relation learning models",
+        "population": "few-shot relations",
+        "intervention": "multi-concept representation learning"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "498a8db0-7742-4158-ba1a-2f15e2c9a338",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "knowledge graph completion",
+      "normalizedTopic": "knowledge graph completion",
+      "title": "Integration of Open-World Entities with Temporal Dynamics",
+      "description": "Current literature treats open-world link prediction [3] and temporal knowledge graph completion [6] as distinct research tracks, with no evidence of models that simultaneously handle unseen entities and time-varying facts.",
+      "rationale": "Paper [3] focuses on unseen entities via textual descriptions, while [6] focuses on temporal stamps for existing entities. There is no evidence of a hybrid approach addressing the cold-start problem in dynamic temporal graphs.",
+      "supportingPaperIds": [
+        "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+        "e1af1e3d-1233-4994-8234-83bc328bf928"
+      ],
+      "supportingPapers": [
+        {
+          "id": "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+          "title": "An Open-World Extension to Knowledge Graph Completion Models",
+          "publicationYear": 2019,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 96
+        },
+        {
+          "id": "e1af1e3d-1233-4994-8234-83bc328bf928",
+          "title": "Temporal Knowledge Graph Completion Using Box Embeddings",
+          "publicationYear": 2022,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 180
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "32d400e6-aa8d-4663-826e-69320b00769e"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "32d400e6-aa8d-4663-826e-69320b00769e",
+          "title": "Recent advances in Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "Applied and Computational Engineering",
+          "citationCount": 0
+        }
+      ],
+      "evidencePaperIds": [
+        "8b00f1f2-94c1-43da-b7e3-0c85ea1ed26f",
+        "8c80578f-56e6-4185-9893-55caef03d405",
+        "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+        "1c6c8516-d1ec-46ef-9d30-353a7587d906",
+        "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+        "e1af1e3d-1233-4994-8234-83bc328bf928",
+        "8506d8de-f96a-4fe7-8299-ad68c831531a",
+        "78272d03-a293-46d2-83ca-c0ffef64d32e",
+        "58e5143d-71f3-4497-9ac6-832f006a536e",
+        "92af9af5-e466-471a-8652-a75c8d841580"
+      ],
+      "evidencePapers": [
+        {
+          "id": "8b00f1f2-94c1-43da-b7e3-0c85ea1ed26f",
+          "title": "A Review of Knowledge Graph Completion",
+          "publicationYear": 2022,
+          "journalName": "Information",
+          "citationCount": 135
+        },
+        {
+          "id": "8c80578f-56e6-4185-9893-55caef03d405",
+          "title": "Compounding Geometric Operations for Knowledge Graph Completion",
+          "publicationYear": 2023,
+          "journalName": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+          "citationCount": 68
+        },
+        {
+          "id": "25854a0b-4a50-4b56-8722-f1cd7710a7d9",
+          "title": "An Open-World Extension to Knowledge Graph Completion Models",
+          "publicationYear": 2019,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 96
+        },
+        {
+          "id": "1c6c8516-d1ec-46ef-9d30-353a7587d906",
+          "title": "Semantic-Enhanced Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "Mathematics",
+          "citationCount": 18
+        },
+        {
+          "id": "fc31e065-96bb-4fc0-abb1-dc8f8170b5f3",
+          "title": "Few-Shot Knowledge Graph Completion",
+          "publicationYear": 2020,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 286
+        },
+        {
+          "id": "e1af1e3d-1233-4994-8234-83bc328bf928",
+          "title": "Temporal Knowledge Graph Completion Using Box Embeddings",
+          "publicationYear": 2022,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 180
+        },
+        {
+          "id": "8506d8de-f96a-4fe7-8299-ad68c831531a",
+          "title": "RAGAT: Relation Aware Graph Attention Network for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "IEEE Access",
+          "citationCount": 90
+        },
+        {
+          "id": "78272d03-a293-46d2-83ca-c0ffef64d32e",
+          "title": "Progressive Knowledge Graph Completion",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 2
+        },
+        {
+          "id": "58e5143d-71f3-4497-9ac6-832f006a536e",
+          "title": "Multi-Concept Representation Learning for Knowledge Graph Completion",
+          "publicationYear": 2023,
+          "journalName": "ACM Transactions on Knowledge Discovery from Data",
+          "citationCount": 46
+        },
+        {
+          "id": "92af9af5-e466-471a-8652-a75c8d841580",
+          "title": "Relational Message Passing for Knowledge Graph Completion",
+          "publicationYear": 2021,
+          "journalName": "ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)",
+          "citationCount": 228
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 1,
+        "globalWellCovered": false
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "While C1 acknowledges that knowledge graphs are dynamic and multimodal, it is a survey paper that identifies the limitation rather than proposing or evaluating a model that simultaneously handles unseen entities and temporal dynamics.",
+        "counterCount": 1,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "0f1da7ad-ccfd-4274-9f9a-7576f2325195",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:58:35.645Z",
+      "probe": {
+        "topicA": "open-world",
+        "topicB": "temporal",
+        "yearFrom": 2019,
+        "yearTo": 2022
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 10,
+        "b": 23
+      },
+      "parentTrend": {
+        "topic": "temporal",
+        "growthRatePct": 60,
+        "cagrPct": null,
+        "slope": 1.9
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.40636042402826855,
+        "ratio": 0,
+        "pValue": 0.6660700565037387,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 566,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a temporal embedding model incorporating textual descriptions improve link prediction accuracy for unseen entities compared to static open-world models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "link prediction accuracy",
+        "comparison": "static open-world models",
+        "population": "unseen entities",
+        "intervention": "temporal embedding model"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

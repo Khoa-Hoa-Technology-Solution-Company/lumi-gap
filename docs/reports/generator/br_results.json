@@ -1,0 +1,875 @@
+{
+ "rules": {
+  "BR-02": {
+   "tests": [
+    {
+     "file": "topic-backfill.routes.test.ts",
+     "title": "401 without a token and 403 for a non-admin, on every admin route",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): topic-backfill.routes.test.ts – \"401 without a token and 403 for a non-admin, on every admin route\""
+  },
+  "BR-05": {
+   "tests": [
+    {
+     "file": "credit-policy.test.ts",
+     "title": "should return 0 for free actions",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): credit-policy.test.ts – \"should return 0 for free actions\""
+  },
+  "BR-10": {
+   "tests": [
+    {
+     "file": "project-workspace.rules.test.ts",
+     "title": "makes archived projects read-only",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "project-creation-team.persistence.test.ts",
+     "title": "accepts an email invitation after registration without granting premature membership",
+     "status": "skipped",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "1 of 2 passed; 1 not run",
+   "cell": "Existing tests (RUN-08): project-workspace.rules.test.ts – \"makes archived projects read-only\"; project-creation-team.persistence.test.ts – \"accepts an email invitation after registration without granting premature membership\" [skipped]"
+  },
+  "BR-11": {
+   "tests": [
+    {
+     "file": "academic-relationships.persistence.test.ts",
+     "title": "offers require discovery opt-in and a separate invitation with lecturer consent",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "mentorship-applications.persistence.test.ts",
+     "title": "rejects closed discovery, members, owner, unavailable and unverified lecturers",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): academic-relationships.persistence.test.ts – \"offers require discovery opt-in and a separate invitation with lecturer consent\"; mentorship-applications.persistence.test.ts – \"rejects closed discovery, members, owner, unavailable and unverified lecturers\""
+  },
+  "BR-14": {
+   "tests": [
+    {
+     "file": "community.persistence.test.ts",
+     "title": "only admins and verified lecturers may create; proposals wait for approval",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "community.persistence.test.ts",
+     "title": "rejects duplicate names ignoring case and accents, and caps pending proposals",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): community.persistence.test.ts – \"only admins and verified lecturers may create; proposals wait for approval\"; community.persistence.test.ts – \"rejects duplicate names ignoring case and accents, and caps pending proposals\""
+  },
+  "BR-15": {
+   "tests": [
+    {
+     "file": "paper-workflow.test.ts",
+     "title": "lets requesters cancel only requests that never reached the corpus",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): paper-workflow.test.ts – \"lets requesters cancel only requests that never reached the corpus\" (part)"
+  },
+  "BR-18": {
+   "tests": [
+    {
+     "file": "screening.persistence.test.ts",
+     "title": "V4 enforces the exact reviewer cohort and keeps independent choices hidden until completion",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "screening-mentor-roles.test.ts",
+     "title": "does not assign a",
+     "status": "passed",
+     "part": false,
+     "n": 3
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): screening.persistence.test.ts – \"V4 enforces the exact reviewer cohort and keeps independent choices hidden until completion\"; screening-mentor-roles.test.ts – \"does not assign a\""
+  },
+  "BR-19": {
+   "tests": [
+    {
+     "file": "contribution-evaluation.persistence.test.ts",
+     "title": "invalidates changed sources/rules, resets consent on revisions",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "contribution-matrix.workflow.test.ts",
+     "title": "preserves legacy contribution records and ensures project contribution never auto-assigns publication authorship",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): contribution-evaluation.persistence.test.ts – \"invalidates changed sources/rules, resets consent on revisions\"; contribution-matrix.workflow.test.ts – \"preserves legacy contribution records and ensures project contribution never auto-assigns publication authorship\""
+  },
+  "BR-20": {
+   "tests": [
+    {
+     "file": "research-trust-security.workflow.test.ts",
+     "title": "Scenario 14: Clean attribution declaration enables sealed revision",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): research-trust-security.workflow.test.ts – \"Scenario 14: Clean attribution declaration enables sealed revision\""
+  },
+  "BR-21": {
+   "tests": [
+    {
+     "file": "research-trust-security.workflow.test.ts",
+     "title": "Scenario 16: Accused project owner is blocked from self-adjudicating",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "research-trust-security.workflow.test.ts",
+     "title": "Scenario 17: Dispute case escalates to institutional review and admin can resolve it",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): research-trust-security.workflow.test.ts – \"Scenario 16: Accused project owner is blocked from self-adjudicating\"; research-trust-security.workflow.test.ts – \"Scenario 17: Dispute case escalates to institutional review and admin can resolve it\""
+  },
+  "BR-22": {
+   "tests": [
+    {
+     "file": "personalization.persistence.test.ts",
+     "title": "25. following writes user_topic_follows",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "personalization.persistence.test.ts",
+     "title": "26. unfollowing a profile interest",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): personalization.persistence.test.ts – \"25. following writes user_topic_follows\"; personalization.persistence.test.ts – \"26. unfollowing a profile interest\""
+  },
+  "BR-23": {
+   "tests": [
+    {
+     "file": "orcid-oauth.service.test.ts",
+     "title": "15. blocks linking an ORCID iD already PROVIDER_CONNECTED to another user",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): orcid-oauth.service.test.ts – \"15. blocks linking an ORCID iD already PROVIDER_CONNECTED to another user\""
+  },
+  "BR-24": {
+   "tests": [
+    {
+     "file": "mentorship-applications.persistence.test.ts",
+     "title": "rejects closed discovery, members, owner, unavailable and unverified lecturers",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "mentorship-applications.persistence.test.ts",
+     "title": "makes concurrent identical submissions idempotent",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "mentorship-applications.persistence.test.ts",
+     "title": "limits applicant reads and decisions to the owner",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "mentorship-applications.persistence.test.ts",
+     "title": "allows only the applicant to withdraw",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): mentorship-applications.persistence.test.ts – \"rejects closed discovery, members, owner, unavailable and unverified lecturers\"; mentorship-applications.persistence.test.ts – \"makes concurrent identical submissions idempotent\"; mentorship-applications.persistence.test.ts – \"limits applicant reads and decisions to the owner\"; mentorship-applications.persistence.test.ts – \"allows only the applicant to withdraw\" (part)"
+  },
+  "BR-25": {
+   "tests": [
+    {
+     "file": "manuscript-integrity.persistence.test.ts",
+     "title": "enforces configured checks at publication, requires each author's own acknowledgment",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "manuscript-integrity.persistence.test.ts",
+     "title": "keeps archived projects read-only even when their author list",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): manuscript-integrity.persistence.test.ts – \"enforces configured checks at publication, requires each author's own acknowledgment\"; manuscript-integrity.persistence.test.ts – \"keeps archived projects read-only even when their author list\" (part)"
+  },
+  "BR-26": {
+   "tests": [
+    {
+     "file": "literature-workflow.persistence.test.ts",
+     "title": "groups accepted limitations, counts distinct papers and refuses unreviewed sources",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "literature-workflow.persistence.test.ts",
+     "title": "promotes a limitation into a gap candidate",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): literature-workflow.persistence.test.ts – \"groups accepted limitations, counts distinct papers and refuses unreviewed sources\"; literature-workflow.persistence.test.ts – \"promotes a limitation into a gap candidate\""
+  },
+  "BR-27": {
+   "tests": [
+    {
+     "file": "literature.rules.test.ts",
+     "title": "is FEASIBLE from a mean of 3.5 without blockers",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "literature.rules.test.ts",
+     "title": "is NOT_FEASIBLE below 2.5 or with any score of 1",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "literature-workflow.persistence.test.ts",
+     "title": "records one feasibility assessment per member and requires notes for low scores",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "literature-workflow.persistence.test.ts",
+     "title": "blocks team support without a feasibility assessment",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): literature.rules.test.ts – \"is FEASIBLE from a mean of 3.5 without blockers\"; literature.rules.test.ts – \"is NOT_FEASIBLE below 2.5 or with any score of 1\"; literature-workflow.persistence.test.ts – \"records one feasibility assessment per member and requires notes for low scores\"; literature-workflow.persistence.test.ts – \"blocks team support without a feasibility assessment\""
+  },
+  "BR-28": {
+   "tests": [
+    {
+     "file": "topic-watch.rules.test.ts",
+     "title": "later windows overlap the last completed one",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "topic-watch.service.test.ts",
+     "title": "does not call OpenAlex when the day's budget is already used",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "sync-free-text.test.ts",
+     "title": "is refused by default and queues nothing",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): topic-watch.rules.test.ts – \"later windows overlap the last completed one\"; topic-watch.service.test.ts – \"does not call OpenAlex when the day's budget is already used\"; sync-free-text.test.ts – \"is refused by default and queues nothing\""
+  },
+  "BR-29": {
+   "tests": [
+    {
+     "file": "project-creation-team.persistence.test.ts",
+     "title": "soft-deletes projects into 30-day trash",
+     "status": "skipped",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "0 of 1 passed; 1 not run",
+   "cell": "Existing tests (RUN-08): project-creation-team.persistence.test.ts – \"soft-deletes projects into 30-day trash\" (part) [skipped]"
+  },
+  "BR-30": {
+   "tests": [
+    {
+     "file": "manuscript-governance.test.ts",
+     "title": "blocks unilateral deletion on collaborative manuscripts and limits archiving to owner",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "manuscript-governance.test.ts",
+     "title": "marks submitted or reviewed manuscripts as protected academic records",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): manuscript-governance.test.ts – \"blocks unilateral deletion on collaborative manuscripts and limits archiving to owner\"; manuscript-governance.test.ts – \"marks submitted or reviewed manuscripts as protected academic records\""
+  },
+  "BR-32": {
+   "tests": [
+    {
+     "file": "scientific-review.rules.test.ts",
+     "title": "requires every applicable check",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "scientific-review.rules.test.ts",
+     "title": "allows N/A only when policy permits it",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "scientific-review.rules.test.ts",
+     "title": "requires a substantive concern note and prevents readiness regardless of scores",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): scientific-review.rules.test.ts – \"requires every applicable check\"; scientific-review.rules.test.ts – \"allows N/A only when policy permits it\"; scientific-review.rules.test.ts – \"requires a substantive concern note and prevents readiness regardless of scores\""
+  },
+  "BR-33": {
+   "tests": [
+    {
+     "file": "trend.emerging.test.ts",
+     "title": "keeps keywords that are large enough, new and rising significantly",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "trend.emerging.test.ts",
+     "title": "applies the novelty threshold inclusively",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "trend-follow.service.test.ts",
+     "title": "replaces a baseline stored with the earlier method without notifying",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): trend.emerging.test.ts – \"keeps keywords that are large enough, new and rising significantly\"; trend.emerging.test.ts – \"applies the novelty threshold inclusively\"; trend-follow.service.test.ts – \"replaces a baseline stored with the earlier method without notifying\""
+  },
+  "BR-34": {
+   "tests": [
+    {
+     "file": "conference.rules.test.ts",
+     "title": "classifies open, closing soon and closed",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): conference.rules.test.ts – \"classifies open, closing soon and closed\""
+  },
+  "BR-35": {
+   "tests": [
+    {
+     "file": "api-key-import.test.ts",
+     "title": "stops at the per-provider pool limit",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): api-key-import.test.ts – \"stops at the per-provider pool limit\""
+  },
+  "BR-36": {
+   "tests": [
+    {
+     "file": "orcid-oauth.service.test.ts",
+     "title": "15. blocks linking an ORCID iD already PROVIDER_CONNECTED to another user",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "orcid-conflict.test.ts",
+     "title": "returns a private conflict without issuing transfer proof",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): orcid-oauth.service.test.ts – \"15. blocks linking an ORCID iD already PROVIDER_CONNECTED to another user\"; orcid-conflict.test.ts – \"returns a private conflict without issuing transfer proof\""
+  },
+  "BR-37": {
+   "tests": [
+    {
+     "file": "tag-suggestion.service.test.ts",
+     "title": "drops small, too broad, ruled, decided, mostly tagged and name-clashing candidates",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): tag-suggestion.service.test.ts – \"drops small, too broad, ruled, decided, mostly tagged and name-clashing candidates\""
+  },
+  "BR-38": {
+   "tests": [
+    {
+     "file": "mentor-recommendation.engine.test.ts",
+     "title": "separates eligibility & capacity from academic relevance",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): mentor-recommendation.engine.test.ts – \"separates eligibility & capacity from academic relevance\" (part)"
+  },
+  "BR-41": {
+   "tests": [
+    {
+     "file": "api-key-pool.test.ts",
+     "title": "uses enabled pool keys in priority order, skipping invalid and cooling-down keys",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "api-key-pool.test.ts",
+     "title": "marks an invalid key and ends with the env key",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): api-key-pool.test.ts – \"uses enabled pool keys in priority order, skipping invalid and cooling-down keys\"; api-key-pool.test.ts – \"marks an invalid key and ends with the env key\""
+  },
+  "BR-43": {
+   "tests": [
+    {
+     "file": "tag-delete.service.test.ts",
+     "title": "counts what would go and allows an archived tag with nothing live",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "tag-delete.service.test.ts",
+     "title": "blocks an active tag, a live campaign and a live import",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "tag-delete.service.test.ts",
+     "title": "requires the exact tag name",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "tag-delete.service.test.ts",
+     "title": "refuses a tag that is not archived",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): tag-delete.service.test.ts – \"counts what would go and allows an archived tag with nothing live\"; tag-delete.service.test.ts – \"blocks an active tag, a live campaign and a live import\"; tag-delete.service.test.ts – \"requires the exact tag name\"; tag-delete.service.test.ts – \"refuses a tag that is not archived\""
+  },
+  "BR-44": {
+   "tests": [
+    {
+     "file": "mentor-plan.persistence.test.ts",
+     "title": "counter-proposes scope without roles and requires acceptance of the exact revised version",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): mentor-plan.persistence.test.ts – \"counter-proposes scope without roles and requires acceptance of the exact revised version\""
+  },
+  "BR-45": {
+   "tests": [
+    {
+     "file": "mentorship-applications.persistence.test.ts",
+     "title": "rejects closed discovery, members, owner, unavailable and unverified lecturers",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): mentorship-applications.persistence.test.ts – \"rejects closed discovery, members, owner, unavailable and unverified lecturers\" (part)"
+  },
+  "BR-47": {
+   "tests": [
+    {
+     "file": "mentorship-invitation-lifecycle.persistence.test.ts",
+     "title": "enforces 0+2, 1+1, 2+0 capacity combinations and blocks the 3rd invite",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "mentorship-workflow.persistence.test.ts",
+     "title": "enforces unified 2-slot capacity",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): mentorship-invitation-lifecycle.persistence.test.ts – \"enforces 0+2, 1+1, 2+0 capacity combinations and blocks the 3rd invite\"; mentorship-workflow.persistence.test.ts – \"enforces unified 2-slot capacity\""
+  },
+  "BR-48": {
+   "tests": [
+    {
+     "file": "mentorship-invitation-lifecycle.persistence.test.ts",
+     "title": "sets 7-day expiry without auto-extending",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): mentorship-invitation-lifecycle.persistence.test.ts – \"sets 7-day expiry without auto-extending\" (part)"
+  },
+  "BR-49": {
+   "tests": [
+    {
+     "file": "mentor-access.persistence.test.ts",
+     "title": "exposes only the public preview and proposed policy before two-way consent",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): mentor-access.persistence.test.ts – \"exposes only the public preview and proposed policy before two-way consent\""
+  },
+  "BR-50": {
+   "tests": [
+    {
+     "file": "review.rules.test.ts",
+     "title": "blocks self-review, declared conflicts, and project contributors",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "academic-review.rules.test.ts",
+     "title": "creates a new version number instead of mutating a published version",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): review.rules.test.ts – \"blocks self-review, declared conflicts, and project contributors\"; academic-review.rules.test.ts – \"creates a new version number instead of mutating a published version\""
+  },
+  "BR-53": {
+   "tests": [
+    {
+     "file": "community.persistence.test.ts",
+     "title": "rejects a visibility field: research communities are always public",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "community.persistence.test.ts",
+     "title": "joins instantly and idempotently, and refuses banned users",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): community.persistence.test.ts – \"rejects a visibility field: research communities are always public\"; community.persistence.test.ts – \"joins instantly and idempotently, and refuses banned users\""
+  },
+  "BR-54": {
+   "tests": [
+    {
+     "file": "forum-anti-spam.persistence.test.ts",
+     "title": "never lets a moderator restrict the owner, a peer moderator or an administrator",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "forum.moderation.test.ts",
+     "title": "lets moderators escalate legacy own, peer and Admin reports without permitting content decisions",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): forum-anti-spam.persistence.test.ts – \"never lets a moderator restrict the owner, a peer moderator or an administrator\"; forum.moderation.test.ts – \"lets moderators escalate legacy own, peer and Admin reports without permitting content decisions\""
+  },
+  "BR-55": {
+   "tests": [
+    {
+     "file": "community.persistence.test.ts",
+     "title": "rejects duplicate names ignoring case and accents",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "community.persistence.test.ts",
+     "title": "B2: concurrent creates cannot duplicate a name",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): community.persistence.test.ts – \"rejects duplicate names ignoring case and accents\"; community.persistence.test.ts – \"B2: concurrent creates cannot duplicate a name\""
+  },
+  "BR-56": {
+   "tests": [
+    {
+     "file": "community.persistence.test.ts",
+     "title": "joins instantly and idempotently, and refuses banned users",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "community.persistence.test.ts",
+     "title": "A1: a banned member cannot leave to clear the ban",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): community.persistence.test.ts – \"joins instantly and idempotently, and refuses banned users\"; community.persistence.test.ts – \"A1: a banned member cannot leave to clear the ban\""
+  },
+  "BR-57": {
+   "tests": [
+    {
+     "file": "community.persistence.test.ts",
+     "title": "hides proposals from everyone except the owner and admins",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "community.persistence.test.ts",
+     "title": "E4: the owner of a pending proposal sees it, outsiders get 404",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): community.persistence.test.ts – \"hides proposals from everyone except the owner and admins\"; community.persistence.test.ts – \"E4: the owner of a pending proposal sees it, outsiders get 404\""
+  },
+  "BR-58": {
+   "tests": [
+    {
+     "file": "academic-safety.persistence.test.ts",
+     "title": "captures only permitted profile claim fields, keeps reporting separate from credentials and rejects self/duplicates",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): academic-safety.persistence.test.ts – \"captures only permitted profile claim fields, keeps reporting separate from credentials and rejects self/duplicates\" (part)"
+  },
+  "BR-63": {
+   "tests": [
+    {
+     "file": "payos.service.test.ts",
+     "title": "rejects invalid amount",
+     "status": "passed",
+     "part": true,
+     "n": 9
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): payos.service.test.ts – \"rejects invalid amount\" (part)"
+  },
+  "BR-64": {
+   "tests": [
+    {
+     "file": "credit-policy.test.ts",
+     "title": "should return the correct cost for standard actions",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    },
+    {
+     "file": "search.understanding.test.ts",
+     "title": "rerank path: an empty filtered pool falls back and reports it",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): credit-policy.test.ts – \"should return the correct cost for standard actions\" (part); search.understanding.test.ts – \"rerank path: an empty filtered pool falls back and reports it\" (part)"
+  },
+  "BR-65": {
+   "tests": [
+    {
+     "file": "screening-team-screening-workflow.test.ts",
+     "title": "INCLUDE + INCLUDE -> FINAL_INCLUDED",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "screening-team-screening-workflow.test.ts",
+     "title": "EXCLUDE + EXCLUDE with valid criteria -> EXCLUDED",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "screening-team-screening-workflow.test.ts",
+     "title": "EXCLUDE + EXCLUDE without valid criteria -> NEEDS_CLARIFICATION",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    },
+    {
+     "file": "screening-team-screening-workflow.test.ts",
+     "title": "INCLUDE + UNSURE -> NEEDS_CLARIFICATION",
+     "status": "passed",
+     "part": false,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): screening-team-screening-workflow.test.ts – \"INCLUDE + INCLUDE -> FINAL_INCLUDED\"; screening-team-screening-workflow.test.ts – \"EXCLUDE + EXCLUDE with valid criteria -> EXCLUDED\"; screening-team-screening-workflow.test.ts – \"EXCLUDE + EXCLUDE without valid criteria -> NEEDS_CLARIFICATION\"; screening-team-screening-workflow.test.ts – \"INCLUDE + UNSURE -> NEEDS_CLARIFICATION\""
+  },
+  "BR-66": {
+   "tests": [
+    {
+     "file": "screening-team-screening-workflow.test.ts",
+     "title": "validates close unresolved schema",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): screening-team-screening-workflow.test.ts – \"validates close unresolved schema\" (part)"
+  },
+  "BR-67": {
+   "tests": [
+    {
+     "file": "screening-workspace-refactor.persistence.test.ts",
+     "title": "atomically switches legacy solo 0/2 rounds via adoptSoloWorkflow",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    },
+    {
+     "file": "screening-eligibility.test.ts",
+     "title": "proposer remains eligible in a solo project (1 eligible member)",
+     "status": "passed",
+     "part": true,
+     "n": 1
+    }
+   ],
+   "state": "Passed",
+   "cell": "Existing tests (RUN-08): screening-workspace-refactor.persistence.test.ts – \"atomically switches legacy solo 0/2 rounds via adoptSoloWorkflow\" (part); screening-eligibility.test.ts – \"proposer remains eligible in a solo project (1 eligible member)\" (part)"
+  }
+ },
+ "none": {
+  "BR-17": "the rule is not enforced in code (Report 3 marks it Soft)",
+  "BR-31": "no test of mentor-roles.service.ts proposals found",
+  "BR-39": "no test of the 5 projects x 5 conferences limit found",
+  "BR-40": "no test of the DISABLED AI data policy in conference advice found",
+  "BR-46": "no test of conference discovery keeping administrator edits found",
+  "BR-51": "no test of the 180-day due date or 14-day expiry found",
+  "BR-52": "no test of an immutable submitted review round found",
+  "BR-59": "no test of one appeal within 30 days found",
+  "BR-60": "no test of the USER/ADMIN token roles found",
+  "BR-61": "no test of the last active administrator found",
+  "BR-62": "no test of INITIAL_USER_CREDITS found"
+ }
+}

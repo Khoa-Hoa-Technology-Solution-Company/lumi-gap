@@ -1,0 +1,729 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "e0eb5d8f-aff2-4ee2-a65e-644f1fe3477d",
+    "topic": "intelligent tutoring systems",
+    "status": "ready",
+    "gapIds": [
+      "cdbc656d-c300-4afb-96ee-37e8e0f44720",
+      "86b5068c-c435-447f-92ee-36ec98ac80d8",
+      "f3be6806-bc89-4bc0-9090-422a350be4dc"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+        "score": 0.8045827202331494,
+        "title": "Introducing Intelligent Tutoring Systems for Personalized Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Sunbok Lee"
+        ],
+        "journalName": "The journal of Educational Studies",
+        "abstractText": "Personalized learning is arguably the ultimate direction in which education should be headed, and researchers have been working to make it happen for a long time. However, despite the long-standing interest in and expectations for personalized learning, it has been difficult for human instructors to deliver personalized learning to large groups of learners due to time and resource constraints. As a solution to this problem, technology-based personalized learning has been in the spotlight, and with recent advances in artificial intelligence technology, the expectations for implementing personalized learning using AI are greater than ever. An intelligent tutoring system is an artificial intelligence-based computer system for providing personalized learning, and a general understanding of intelligent tutoring systems can help inform many of the current research and development efforts to implement personalized learning using artificial intelligence. As interest in and expectations for intelligent tutoring systems for personalized learning are increasing, we need to reflect on what we mean by truly personalized learning, understand the general structure and limitations of intelligent tutoring systems, and consider the direction of future research and development in intelligent tutoring systems. Based on the premise that personalized learning and intelligent tutoring systems should be discussed together as both ends and means, this study aimed to provide an overview of personalized learning and intelligent tutoring systems in an interrelated way, and based on this overview, suggestions were made for future research and development in intelligent tutoring systems.",
+        "citationCount": 1,
+        "publicationYear": 2024
+      },
+      {
+        "id": "6ebb89ca-8986-4a24-9407-ac46db7009c6",
+        "score": 0.7985222771423518,
+        "title": "An agent-based intelligent tutoring systems review",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Ines Šarić‐Grgić",
+          "Ani Grubišić",
+          "Slavomir Stankov",
+          "Maja Štula"
+        ],
+        "journalName": "International Journal of Learning Technology",
+        "abstractText": "This paper presents the current state of research in the fields of intelligent tutoring systems and intelligent agents. The architecture of intelligent tutoring systems typically consists of four major components: the domain knowledge module, the learner diagnosis module, the tutoring module, and the communication module. An agent-based approach to intelligent tutoring systems research and development is applied as the set of agents that constitute the general architecture, and as animated characters - pedagogical agents. Therefore, the paper focuses on the components of intelligent tutoring systems that can be implemented as agents, as well as on functions that these intelligent agents can perform in each intelligent tutoring system component. Also, we present the recent endeavours in the intelligent tutoring systems community that moves from standalone systems focused on a single instructional domain to adaptive instructional systems that comprise learners, intelligent tutoring systems, and external (non-adaptive) environment.",
+        "citationCount": 16,
+        "publicationYear": 2019
+      },
+      {
+        "id": "b363ffec-af98-45e2-a3cc-b19af39339a6",
+        "score": 0.758685415270631,
+        "title": "Participant or spectator? Comprehending the willingness of faculty to use intelligent tutoring systems in the artificial intelligence era",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Shanyong Wang",
+          "Haotian Yu",
+          "Xianfeng Hu",
+          "Jun Li"
+        ],
+        "journalName": "British Journal of Educational Technology",
+        "abstractText": "The advancement of technology, especially the development and application of artificial intelligence, has deeply affected the education sector and brought opportunities for pedagogical adaptation. Intelligent tutoring systems, a major application of artificial intelligence in education, have drawn extensive concerns. However, in reality, the penetration rate of intelligent tutoring systems and the enthusiasm of faculty to use are still relatively low. This research examined the determinants of the willingness of faculty to use intelligent tutoring systems. Innovation diffusion theory was the theoretical basis of this research and it was adapted by incorporating perceived trust and experience. To gather data, a cross‐sectional questionnaire survey was performed and structural equation modeling was employed to analyze the data. The findings indicated that relative advantage, compatibility, perceived trust and experience are the contributing determinants of the willingness of faculty to use intelligent tutoring systems, while complexity has no significant effect. Meanwhile, complexity is significantly negatively affected by experience and compatibility. Relative advantage is significantly positively affected by perceived trust but not by complexity. Based on the research findings, relevant recommendations for encouraging faculty to use intelligent tutoring systems were proposed.",
+        "citationCount": 118,
+        "publicationYear": 2020
+      },
+      {
+        "id": "45753ed1-0d4f-4fb9-a0c0-82cd39084eab",
+        "score": 0.7273058378197179,
+        "title": "Deskilling of Teaching and the Case for Intelligent Tutoring Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "James Hughes"
+        ],
+        "journalName": "Journal of Ethics and Emerging Technologies",
+        "abstractText": "This essay describes trends in the organization of work that have laid the groundwork for the adoption of interactive AI-driven instruction tools, and the technological innovations that will make intelligent tutoring systems truly competitive with human teachers. Since the origin of occupational specialization, the collection and transmission of knowledge have been tied to individual careers and job roles, specifically doctors, teachers, clergy, and lawyers, the paradigmatic knowledge professionals. But these roles have also been tied to texts and organizations that can disseminate knowledge independently from professionals. Professionals and organizations turn knowledge into texts and tools that enable lay people to access knowledge without the intermediation of professionals or organizations. In the 21st century, one emerging tool for transmitting knowledge is the intelligent tutoring system. This paper examines how technological, epistemic, and economic trends in education are supporting the routinization, proletarianization, and automation of the occupation of teaching, leading to the increasing substitution of intelligent tutoring systems for human instruction. Some trends, such as standardized curricula and testing, both restrict teachers’ professional autonomy and facilitate the creation of pedagogical tools. Other trends reduce teachers’ ability to resist automation. The growth of adjunct teaching and paraprofessional roles in higher education allows organizations to take over and rationalize parts of the traditional teacher role. Faculty evaluations and learning outcomes assessment weaken professional claims to be the sole arbiters of instructional quality and student learning. The widespread use of intelligent tutoring systems also depends on the sophistication of software capable of performing the social-emotional and cognitive roles that educators perform. Eventually, pedagogical software will be able to interactively individualize curricula to the needs and interests of every learner, more cheaply, quickly, and accurately than any human teacher. Assessment of learning will be continuous, and certification of learning will be for specific skills instead of broad area competencies. Intelligent tutoring systems will help transition education from its medieval and industrial-era model to more accessible and flexible continuing education for employment and life enrichment.",
+        "citationCount": 28,
+        "publicationYear": 2021
+      },
+      {
+        "id": "62e44d62-2409-4716-b894-9b5496d68ac6",
+        "score": 0.7198078050249502,
+        "title": "GaTO: An Ontological Model to Apply Gamification in Intelligent Tutoring Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Diego Dermeval",
+          "Josmário Albuquerque",
+          "Ig Ibert Bittencourt",
+          "Seiji Isotani",
+          "Alan Pedro da Silva",
+          "Julita Vassileva"
+        ],
+        "journalName": "Frontiers in Artificial Intelligence",
+        "abstractText": "Intelligent Tutoring Systems (ITSs) are concerned with the use of artificial intelligence techniques for performing adaptive tutoring to learners' according to what they know about the domain. Researchers are increasingly interested in applying gamification in e-learning systems to engage students and to drive desired learning behaviors. However, little attention has been drawn to the effective application of gamification in ITS, and how to connect theories of both concepts in a standard and formal way. Moreover, gamified ITS should manipulate a huge amount of knowledge regarding several models, i.e., gamification, domain, student and pedagogical models. Formally connecting such theories as well as representing system's knowledge relies on the use of ontologies. In this paper, we present an ontological model that connects gamification and ITS concepts. Our model takes advantage of ontologies to allow automated reasoning (e.g., on the domain, student, pedagogical or gamification models), to enable interoperability, and create awareness about theories and good practices for the designers of gamified ITS. To evaluate our model, we use an ontology evaluation method based on five knowledge representation roles. We also illustrate how it could support the development of an intelligent authoring tool to design gamified ITS.",
+        "citationCount": 48,
+        "publicationYear": 2019
+      },
+      {
+        "id": "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+        "score": 0.7196261632264425,
+        "title": "Personality-aware Student Simulation for Conversational Intelligent Tutoring Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zhengyuan Liu",
+          "Stella Xin Yin",
+          "Geyu Lin",
+          "Nancy F. Chen"
+        ],
+        "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+        "abstractText": "Intelligent Tutoring Systems (ITSs) can provide personalized and self-paced learning experience. The emergence of large language models (LLMs) further enables better human-machine interaction, and facilitates the development of conversational ITSs in various disciplines such as math and language learning. In dialogic teaching, recognizing and adapting to individual characteristics can significantly enhance student engagement and learning efficiency. However, characterizing and simulating student’s persona remain challenging in training and evaluating conversational ITSs. In this work, we propose a framework to construct profiles of different student groups by refining and integrating both cognitive and noncognitive aspects, and leverage LLMs for personality-aware student simulation in a language learning scenario. We further enhance the framework with multi-aspect validation, and conduct extensive analysis from both teacher and student perspectives. Our experimental results show that state-of-the-art LLMs can produce diverse student responses according to the given language ability and personality traits, and trigger teacher’s adaptive scaffolding strategies.",
+        "citationCount": 104,
+        "publicationYear": 2024
+      },
+      {
+        "id": "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+        "score": 0.7168029164079547,
+        "title": "A Unified Interpretable Intelligent Learning Diagnosis Framework for Learning Performance Prediction in Intelligent Tutoring Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zhifeng Wang",
+          "Wenxing Yan",
+          "Chunyan Zeng",
+          "Yuan Tian",
+          "Shi Dong"
+        ],
+        "journalName": "International Journal of Intelligent Systems",
+        "abstractText": "Intelligent learning diagnosis is a critical engine of intelligent tutoring systems, which aims to estimate learners’ current knowledge mastery status and predict their future learning performance. The significant challenge with traditional learning diagnosis methods is the inability to balance diagnostic accuracy and interpretability. Although the existing psychometric‐based learning diagnosis methods provide some domain interpretation through cognitive parameters, they have insufficient modeling capability with a shallow structure for large‐scale learning data. While the deep learning‐based learning diagnosis methods have improved the accuracy of learning performance prediction, their inherent black‐box properties lead to a lack of interpretability, making their results untrustworthy for educational applications. To settle the abovementioned problem, the proposed unified interpretable intelligent learning diagnosis framework, which benefits from the powerful representation learning ability of deep learning and the interpretability of psychometrics, achieves a better performance of learning prediction and provides interpretability from three aspects: cognitive parameters, learner‐resource response network, and weights of self‐attention mechanism. Within the proposed framework, this paper presents a two‐channel learning diagnosis mechanism LDM‐ID as well as a three‐channel learning diagnosis mechanism LDM‐HMI. Experiments on two real‐world datasets and a simulation dataset show that our method has higher accuracy in predicting learners’ performances compared with the state‐of‐the‐art models and can provide valuable educational interpretability for applications such as precise learning resource recommendation and personalized learning tutoring in intelligent tutoring systems.",
+        "citationCount": 78,
+        "publicationYear": 2023
+      },
+      {
+        "id": "96ccb42b-99c5-4515-b724-1032099e2de7",
+        "score": 0.7196261632264425,
+        "title": "Automated Data-Driven Generation of Personalized Pedagogical Interventions in Intelligent Tutoring Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Ekaterina Kochmar",
+          "Dung D. Vu",
+          "Robert Belfer",
+          "Varun Gupta",
+          "Iulian Vlad Serban",
+          "Joëlle Pineau"
+        ],
+        "journalName": "International Journal of Artificial Intelligence in Education",
+        "abstractText": "Intelligent tutoring systems (ITS) have been shown to be highly effective at promoting learning as compared to other computer-based instructional approaches. However, many ITS rely heavily on expert design and hand-crafted rules. This makes them difficult to build and transfer across domains and limits their potential efficacy. In this paper, we investigate how feedback in a large-scale ITS can be automatically generated in a data-driven way, and more specifically how personalization of feedback can lead to improvements in student performance outcomes. First, in this paper we propose a machine learning approach to generate personalized feedback in an automated way, which takes individual needs of students into account, while alleviating the need of expert intervention and design of hand-crafted rules. We leverage state-of-the-art machine learning and natural language processing techniques to provide students with personalized feedback using hints and Wikipedia-based explanations . Second, we demonstrate that personalized feedback leads to improved success rates at solving exercises in practice: our personalized feedback model is used in Korbit , a large-scale dialogue-based ITS with around 20,000 students launched in 2019. We present the results of experiments with students and show that the automated, data-driven, personalized feedback leads to a significant overall improvement of 22.95% in student performance outcomes and substantial improvements in the subjective evaluation of the feedback.",
+        "citationCount": 200,
+        "publicationYear": 2021
+      },
+      {
+        "id": "949e2a83-1dbe-41a6-ab3a-3de825b53fab",
+        "score": 0.7026047566885504,
+        "title": "Survey of Intelligent Tutoring Systems Up To the End of 2016",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Alaa N. Akkila",
+          "Abdelbaset Almasri",
+          "Adel Ali Ahmed",
+          "Naser Masri",
+          "Yousef S. Abu Sultan",
+          "Ahmed Y. Mahmoud",
+          "Ihab S. Zaqout",
+          "Samy S. Abu-Naser"
+        ],
+        "journalName": "PhilPapers (PhilPapers Foundation)",
+        "abstractText": "The main goals of Intelligent Tutoring Systems (ITS) are: providing highly developed instructional guidance on a one-to-one foundation that is improved than what is attained with traditional computer aided instruction and is analogous to that of a decent human tutor; and developing and testing models of intelligent processes associated with instruction. ITS is a subfield of artificial intelligence. ITS consists of four interacting components: the student model which embodies the student's present knowledge state, the pedagogical module which comprises appropriate instructional measures which are depending on the content of the student model, the knowledge model which contains the domain knowledge, and the user interface model which permits an effective dialog among ITS and the user. Usually, the knowledge model is the central part in the instructional process but there is a diversity of approaches that also put the stress on the other components. In this paper we survey the existing intelligent tutoring system found in the literature prior to publishing it. There might be other intelligent tutoring systems that we have missed; but when found, they will be added to the next release of the intelligent tutoring systems survey.",
+        "citationCount": 14,
+        "publicationYear": 2019
+      },
+      {
+        "id": "46236cb5-9f3a-48e3-8267-a75fa66c1be6",
+        "score": 0.6844892259074696,
+        "title": "Intelligent Tutoring Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Sidney K. D’Mello",
+          "Art C. Graesser"
+        ],
+        "journalName": "Routledge eBooks",
+        "abstractText": "Intelligent Tutoring System (ITSs) implement many affordances of digital technologies that were articulated in the National Academy of Sciences, Engineering, and Medicine report How People Learn II. ITSs systematically respond to actions of the student (interactivity), present information contingent on the behavior, knowledge, and characteristics of the student (adaptivity), immediately provide feedback on the quality of the student's responses and how they could be improved (feedback), and generate hints, explanations, and other informational guides. Socratic tutoring, modeling-scaffolding-fading, reciprocal teaching, frontier learning, building on prerequisites, or diagnosis/remediation of deep misconceptions are some of the complex tutoring strategies that are highly regarded in the education and ITS communities. Conversational tutors converse with students in natural language and are very different from cognitive tutors and CBM-based tutors. ITS development has also largely followed a cottage industry approach where individual researchers build new prototype systems, essentially starting from scratch each time.",
+        "citationCount": 83,
+        "publicationYear": 2023
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:18:15.192Z",
+    "updatedAt": "2026-12-06T06:18:49.852Z"
+  },
+  "gaps": [
+    {
+      "id": "f3be6806-bc89-4bc0-9090-422a350be4dc",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "intelligent tutoring systems",
+      "normalizedTopic": "intelligent tutoring systems",
+      "title": "Evaluation of Conversational ITS Persona Consistency",
+      "description": "While LLMs enable conversational ITS, there is a lack of standardized methods for evaluating the persona consistency and pedagogical validity of these agents over long-term interactions.",
+      "rationale": "Paper [6] explicitly states that characterizing and simulating student persona remains challenging, and current literature lacks longitudinal evaluation of how these personas affect learning outcomes.",
+      "supportingPaperIds": [
+        "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+        "46236cb5-9f3a-48e3-8267-a75fa66c1be6"
+      ],
+      "supportingPapers": [
+        {
+          "id": "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+          "title": "Personality-aware Student Simulation for Conversational Intelligent Tutoring Systems",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 104
+        },
+        {
+          "id": "46236cb5-9f3a-48e3-8267-a75fa66c1be6",
+          "title": "Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "Routledge eBooks",
+          "citationCount": 83
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+        "6ebb89ca-8986-4a24-9407-ac46db7009c6",
+        "b363ffec-af98-45e2-a3cc-b19af39339a6",
+        "45753ed1-0d4f-4fb9-a0c0-82cd39084eab",
+        "62e44d62-2409-4716-b894-9b5496d68ac6",
+        "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+        "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+        "96ccb42b-99c5-4515-b724-1032099e2de7",
+        "949e2a83-1dbe-41a6-ab3a-3de825b53fab",
+        "46236cb5-9f3a-48e3-8267-a75fa66c1be6"
+      ],
+      "evidencePapers": [
+        {
+          "id": "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+          "title": "Introducing Intelligent Tutoring Systems for Personalized Learning",
+          "publicationYear": 2024,
+          "journalName": "The journal of Educational Studies",
+          "citationCount": 1
+        },
+        {
+          "id": "6ebb89ca-8986-4a24-9407-ac46db7009c6",
+          "title": "An agent-based intelligent tutoring systems review",
+          "publicationYear": 2019,
+          "journalName": "International Journal of Learning Technology",
+          "citationCount": 16
+        },
+        {
+          "id": "b363ffec-af98-45e2-a3cc-b19af39339a6",
+          "title": "Participant or spectator? Comprehending the willingness of faculty to use intelligent tutoring systems in the artificial intelligence era",
+          "publicationYear": 2020,
+          "journalName": "British Journal of Educational Technology",
+          "citationCount": 118
+        },
+        {
+          "id": "45753ed1-0d4f-4fb9-a0c0-82cd39084eab",
+          "title": "Deskilling of Teaching and the Case for Intelligent Tutoring Systems",
+          "publicationYear": 2021,
+          "journalName": "Journal of Ethics and Emerging Technologies",
+          "citationCount": 28
+        },
+        {
+          "id": "62e44d62-2409-4716-b894-9b5496d68ac6",
+          "title": "GaTO: An Ontological Model to Apply Gamification in Intelligent Tutoring Systems",
+          "publicationYear": 2019,
+          "journalName": "Frontiers in Artificial Intelligence",
+          "citationCount": 48
+        },
+        {
+          "id": "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+          "title": "Personality-aware Student Simulation for Conversational Intelligent Tutoring Systems",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 104
+        },
+        {
+          "id": "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+          "title": "A Unified Interpretable Intelligent Learning Diagnosis Framework for Learning Performance Prediction in Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "International Journal of Intelligent Systems",
+          "citationCount": 78
+        },
+        {
+          "id": "96ccb42b-99c5-4515-b724-1032099e2de7",
+          "title": "Automated Data-Driven Generation of Personalized Pedagogical Interventions in Intelligent Tutoring Systems",
+          "publicationYear": 2021,
+          "journalName": "International Journal of Artificial Intelligence in Education",
+          "citationCount": 200
+        },
+        {
+          "id": "949e2a83-1dbe-41a6-ab3a-3de825b53fab",
+          "title": "Survey of Intelligent Tutoring Systems Up To the End of 2016",
+          "publicationYear": 2019,
+          "journalName": "PhilPapers (PhilPapers Foundation)",
+          "citationCount": 14
+        },
+        {
+          "id": "46236cb5-9f3a-48e3-8267-a75fa66c1be6",
+          "title": "Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "Routledge eBooks",
+          "citationCount": 83
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "e0eb5d8f-aff2-4ee2-a65e-644f1fe3477d",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:18:49.848Z",
+      "probe": {
+        "topicA": "conversational",
+        "topicB": "intelligent tutoring systems",
+        "yearFrom": 2023,
+        "yearTo": 2024
+      },
+      "intersectionCount": 3,
+      "parentCounts": {
+        "a": 8,
+        "b": 19
+      },
+      "parentTrend": {
+        "topic": "conversational",
+        "growthRatePct": 0,
+        "cagrPct": 0,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.27941176470588236,
+        "ratio": 10.736842105263158,
+        "pValue": 0.9997966944335641,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 544,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does persona-aware conversational feedback improve long-term knowledge retention compared to standard LLM-based tutoring responses?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "conversational intelligent tutoring systems",
+        "outcome": "long-term knowledge retention",
+        "comparison": "standard LLM-based tutoring",
+        "population": "students",
+        "intervention": "persona-aware conversational feedback"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "86b5068c-c435-447f-92ee-36ec98ac80d8",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "intelligent tutoring systems",
+      "normalizedTopic": "intelligent tutoring systems",
+      "title": "Faculty Adoption and Human-in-the-loop ITS Design",
+      "description": "There is a disconnect between the technical development of ITS and the factors influencing faculty willingness to adopt these systems in real-world classrooms.",
+      "rationale": "Paper [3] highlights low penetration rates and faculty reluctance, yet technical papers [6] and [7] focus exclusively on system performance metrics without addressing the pedagogical integration or teacher-facing interfaces.",
+      "supportingPaperIds": [
+        "b363ffec-af98-45e2-a3cc-b19af39339a6",
+        "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+        "4f5a9acf-c6d8-489a-9781-0f8826cf0248"
+      ],
+      "supportingPapers": [
+        {
+          "id": "b363ffec-af98-45e2-a3cc-b19af39339a6",
+          "title": "Participant or spectator? Comprehending the willingness of faculty to use intelligent tutoring systems in the artificial intelligence era",
+          "publicationYear": 2020,
+          "journalName": "British Journal of Educational Technology",
+          "citationCount": 118
+        },
+        {
+          "id": "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+          "title": "Personality-aware Student Simulation for Conversational Intelligent Tutoring Systems",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 104
+        },
+        {
+          "id": "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+          "title": "A Unified Interpretable Intelligent Learning Diagnosis Framework for Learning Performance Prediction in Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "International Journal of Intelligent Systems",
+          "citationCount": 78
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+        "6ebb89ca-8986-4a24-9407-ac46db7009c6",
+        "b363ffec-af98-45e2-a3cc-b19af39339a6",
+        "45753ed1-0d4f-4fb9-a0c0-82cd39084eab",
+        "62e44d62-2409-4716-b894-9b5496d68ac6",
+        "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+        "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+        "96ccb42b-99c5-4515-b724-1032099e2de7",
+        "949e2a83-1dbe-41a6-ab3a-3de825b53fab",
+        "46236cb5-9f3a-48e3-8267-a75fa66c1be6"
+      ],
+      "evidencePapers": [
+        {
+          "id": "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+          "title": "Introducing Intelligent Tutoring Systems for Personalized Learning",
+          "publicationYear": 2024,
+          "journalName": "The journal of Educational Studies",
+          "citationCount": 1
+        },
+        {
+          "id": "6ebb89ca-8986-4a24-9407-ac46db7009c6",
+          "title": "An agent-based intelligent tutoring systems review",
+          "publicationYear": 2019,
+          "journalName": "International Journal of Learning Technology",
+          "citationCount": 16
+        },
+        {
+          "id": "b363ffec-af98-45e2-a3cc-b19af39339a6",
+          "title": "Participant or spectator? Comprehending the willingness of faculty to use intelligent tutoring systems in the artificial intelligence era",
+          "publicationYear": 2020,
+          "journalName": "British Journal of Educational Technology",
+          "citationCount": 118
+        },
+        {
+          "id": "45753ed1-0d4f-4fb9-a0c0-82cd39084eab",
+          "title": "Deskilling of Teaching and the Case for Intelligent Tutoring Systems",
+          "publicationYear": 2021,
+          "journalName": "Journal of Ethics and Emerging Technologies",
+          "citationCount": 28
+        },
+        {
+          "id": "62e44d62-2409-4716-b894-9b5496d68ac6",
+          "title": "GaTO: An Ontological Model to Apply Gamification in Intelligent Tutoring Systems",
+          "publicationYear": 2019,
+          "journalName": "Frontiers in Artificial Intelligence",
+          "citationCount": 48
+        },
+        {
+          "id": "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+          "title": "Personality-aware Student Simulation for Conversational Intelligent Tutoring Systems",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 104
+        },
+        {
+          "id": "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+          "title": "A Unified Interpretable Intelligent Learning Diagnosis Framework for Learning Performance Prediction in Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "International Journal of Intelligent Systems",
+          "citationCount": 78
+        },
+        {
+          "id": "96ccb42b-99c5-4515-b724-1032099e2de7",
+          "title": "Automated Data-Driven Generation of Personalized Pedagogical Interventions in Intelligent Tutoring Systems",
+          "publicationYear": 2021,
+          "journalName": "International Journal of Artificial Intelligence in Education",
+          "citationCount": 200
+        },
+        {
+          "id": "949e2a83-1dbe-41a6-ab3a-3de825b53fab",
+          "title": "Survey of Intelligent Tutoring Systems Up To the End of 2016",
+          "publicationYear": 2019,
+          "journalName": "PhilPapers (PhilPapers Foundation)",
+          "citationCount": 14
+        },
+        {
+          "id": "46236cb5-9f3a-48e3-8267-a75fa66c1be6",
+          "title": "Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "Routledge eBooks",
+          "citationCount": 83
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "e0eb5d8f-aff2-4ee2-a65e-644f1fe3477d",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:18:49.844Z",
+      "probe": {
+        "topicA": "faculty",
+        "topicB": "intelligent tutoring systems",
+        "yearFrom": 2020,
+        "yearTo": 2024
+      },
+      "intersectionCount": 2,
+      "parentCounts": {
+        "a": 2,
+        "b": 41
+      },
+      "parentTrend": {
+        "topic": "intelligent tutoring systems",
+        "growthRatePct": 0,
+        "cagrPct": 0,
+        "slope": 0.1
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.08102766798418973,
+        "ratio": 24.68292682926829,
+        "pValue": 0.999916553126223,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1012,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the inclusion of teacher-facing interpretability dashboards increase faculty willingness to adopt intelligent tutoring systems compared to black-box diagnostic models?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "intelligent tutoring systems",
+        "outcome": "willingness to adopt",
+        "comparison": "black-box diagnostic models",
+        "population": "faculty",
+        "intervention": "teacher-facing interpretability dashboards"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "cdbc656d-c300-4afb-96ee-37e8e0f44720",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "intelligent tutoring systems",
+      "normalizedTopic": "intelligent tutoring systems",
+      "title": "Integration of Gamification and Pedagogical Personalization",
+      "description": "While ITS research focuses on adaptive feedback and student modeling, there is a lack of formal frameworks that bridge gamification theories with adaptive pedagogical interventions.",
+      "rationale": "Paper [5] identifies that little attention has been paid to the effective application of gamification in ITS, despite the prevalence of personalization research in [1] and [8].",
+      "supportingPaperIds": [
+        "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+        "62e44d62-2409-4716-b894-9b5496d68ac6",
+        "96ccb42b-99c5-4515-b724-1032099e2de7"
+      ],
+      "supportingPapers": [
+        {
+          "id": "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+          "title": "Introducing Intelligent Tutoring Systems for Personalized Learning",
+          "publicationYear": 2024,
+          "journalName": "The journal of Educational Studies",
+          "citationCount": 1
+        },
+        {
+          "id": "62e44d62-2409-4716-b894-9b5496d68ac6",
+          "title": "GaTO: An Ontological Model to Apply Gamification in Intelligent Tutoring Systems",
+          "publicationYear": 2019,
+          "journalName": "Frontiers in Artificial Intelligence",
+          "citationCount": 48
+        },
+        {
+          "id": "96ccb42b-99c5-4515-b724-1032099e2de7",
+          "title": "Automated Data-Driven Generation of Personalized Pedagogical Interventions in Intelligent Tutoring Systems",
+          "publicationYear": 2021,
+          "journalName": "International Journal of Artificial Intelligence in Education",
+          "citationCount": 200
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+        "6ebb89ca-8986-4a24-9407-ac46db7009c6",
+        "b363ffec-af98-45e2-a3cc-b19af39339a6",
+        "45753ed1-0d4f-4fb9-a0c0-82cd39084eab",
+        "62e44d62-2409-4716-b894-9b5496d68ac6",
+        "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+        "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+        "96ccb42b-99c5-4515-b724-1032099e2de7",
+        "949e2a83-1dbe-41a6-ab3a-3de825b53fab",
+        "46236cb5-9f3a-48e3-8267-a75fa66c1be6"
+      ],
+      "evidencePapers": [
+        {
+          "id": "79b75a24-8ec3-4aa2-917c-409d65adffa4",
+          "title": "Introducing Intelligent Tutoring Systems for Personalized Learning",
+          "publicationYear": 2024,
+          "journalName": "The journal of Educational Studies",
+          "citationCount": 1
+        },
+        {
+          "id": "6ebb89ca-8986-4a24-9407-ac46db7009c6",
+          "title": "An agent-based intelligent tutoring systems review",
+          "publicationYear": 2019,
+          "journalName": "International Journal of Learning Technology",
+          "citationCount": 16
+        },
+        {
+          "id": "b363ffec-af98-45e2-a3cc-b19af39339a6",
+          "title": "Participant or spectator? Comprehending the willingness of faculty to use intelligent tutoring systems in the artificial intelligence era",
+          "publicationYear": 2020,
+          "journalName": "British Journal of Educational Technology",
+          "citationCount": 118
+        },
+        {
+          "id": "45753ed1-0d4f-4fb9-a0c0-82cd39084eab",
+          "title": "Deskilling of Teaching and the Case for Intelligent Tutoring Systems",
+          "publicationYear": 2021,
+          "journalName": "Journal of Ethics and Emerging Technologies",
+          "citationCount": 28
+        },
+        {
+          "id": "62e44d62-2409-4716-b894-9b5496d68ac6",
+          "title": "GaTO: An Ontological Model to Apply Gamification in Intelligent Tutoring Systems",
+          "publicationYear": 2019,
+          "journalName": "Frontiers in Artificial Intelligence",
+          "citationCount": 48
+        },
+        {
+          "id": "9e74011d-fdd7-4b63-9c88-b081b4d9b724",
+          "title": "Personality-aware Student Simulation for Conversational Intelligent Tutoring Systems",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 104
+        },
+        {
+          "id": "4f5a9acf-c6d8-489a-9781-0f8826cf0248",
+          "title": "A Unified Interpretable Intelligent Learning Diagnosis Framework for Learning Performance Prediction in Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "International Journal of Intelligent Systems",
+          "citationCount": 78
+        },
+        {
+          "id": "96ccb42b-99c5-4515-b724-1032099e2de7",
+          "title": "Automated Data-Driven Generation of Personalized Pedagogical Interventions in Intelligent Tutoring Systems",
+          "publicationYear": 2021,
+          "journalName": "International Journal of Artificial Intelligence in Education",
+          "citationCount": 200
+        },
+        {
+          "id": "949e2a83-1dbe-41a6-ab3a-3de825b53fab",
+          "title": "Survey of Intelligent Tutoring Systems Up To the End of 2016",
+          "publicationYear": 2019,
+          "journalName": "PhilPapers (PhilPapers Foundation)",
+          "citationCount": 14
+        },
+        {
+          "id": "46236cb5-9f3a-48e3-8267-a75fa66c1be6",
+          "title": "Intelligent Tutoring Systems",
+          "publicationYear": 2023,
+          "journalName": "Routledge eBooks",
+          "citationCount": 83
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "e0eb5d8f-aff2-4ee2-a65e-644f1fe3477d",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:18:49.833Z",
+      "probe": {
+        "topicA": "gamification",
+        "topicB": "intelligent tutoring systems",
+        "yearFrom": 2019,
+        "yearTo": 2024
+      },
+      "intersectionCount": 2,
+      "parentCounts": {
+        "a": 2,
+        "b": 55
+      },
+      "parentTrend": {
+        "topic": "intelligent tutoring systems",
+        "growthRatePct": 0,
+        "cagrPct": 0,
+        "slope": -0.77
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.0990990990990991,
+        "ratio": 20.18181818181818,
+        "pValue": 0.9998493879794422,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1110,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the integration of gamification elements into adaptive feedback loops improve student engagement compared to non-gamified personalized feedback in intelligent tutoring systems?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "intelligent tutoring systems",
+        "outcome": "student engagement",
+        "comparison": "non-gamified personalized feedback",
+        "population": "students",
+        "intervention": "gamified adaptive feedback"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

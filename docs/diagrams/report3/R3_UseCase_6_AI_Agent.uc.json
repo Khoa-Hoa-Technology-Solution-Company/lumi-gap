@@ -1,8 +1,1 @@
-{
- "title": "Use Case Diagram 6 - LumiGap Agent and AI operations (UC-70..UC-74)",
- "ucs": [["UC70", "UC-70", "Chat with LumiGap Agent"], ["UC71", "UC-71", "Confirm or reject an agent action"], ["UC72", "UC-72", "Personalize LumiGap Agent"], ["UC73", "UC-73", "Monitor AI operations"], ["UC74", "UC-74", "Configure the agent AI connection"]],
- "actors": [["US", "User"], ["AD", "Administrator"]],
- "exts": [["AI", "AI model\nprovider", "system"]],
- "gens": [["AD", "US"]],
- "links": [["US", "UC70"], ["US", "UC71"], ["US", "UC72"], ["AD", "UC73"], ["AD", "UC74"], ["UC70", "AI"], ["UC73", "AI"]]
-}
+{"title": "Use Case Diagram 8 - LumiGap Agent and AI operations", "ucs": [["UC70", "UC-70", "Chat with LumiGap Agent"], ["UC71", "UC-71", "Confirm or reject an agent action"], ["UC72", "UC-72", "Personalize LumiGap Agent"], ["UC73", "UC-73", "Monitor AI operations"], ["UC74", "UC-74", "Configure the agent AI connection"], ["UC75", "UC-75", "Schedule AI-written community posts"]], "actors": [["US", "User"], ["AD", "Administrator"]], "exts": [["AI", "AI model\nprovider", "system"]], "gens": [["AD", "US"]], "links": [["US", "UC70"], ["US", "UC71"], ["US", "UC72"], ["AD", "UC73"], ["AD", "UC74"], ["UC70", "AI"], ["UC73", "AI"], ["AD", "UC75"]]}
