@@ -1,0 +1,844 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "441ecb5a-330c-48bc-a11e-4f548b0dff13",
+    "topic": "hallucination in large language models",
+    "status": "ready",
+    "gapIds": [
+      "1c636d97-e935-424c-9236-8be89c7cd11f",
+      "2f6e56eb-cbbe-4ea1-b902-c587183a30dd",
+      "71117728-7a26-47c8-bee6-a95a7329778e"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "c93bda68-e34a-422a-b417-010711846b44",
+        "score": 0.9228589006838026,
+        "title": "Hallucinations in Large Language Models (LLMs)",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Gogulamudi Pradeep Reddy",
+          "Y. V. Pavan Kumar",
+          "Kasaraneni Purna Prakash"
+        ],
+        "journalName": "IEEE Open Conference of Electrical, Electronic and Information Sciences (eStream)",
+        "abstractText": "The recent advancements in neural network architectures, particularly transformers, have played a crucial role in the rapid progress of Large Language Models (LLMs). LLMs are trained on many parameters. By training these parameters on vast amounts of text data, LLMs can learn to generate reactions to a wide variety of prompts. These models have enabled machines to generate new data (human-like), driving significant developments in Natural Language Processing (NLP). They have demonstrated remarkable capabilities in producing new content. Besides their impressive performance, LLMs occasionally generate hallucinatory responses that produce nonsensical or inaccurate information. In simple terms, hallucinations in LLMs happen when the model generates information that may sound believable but is actually wrong. It can make up details or go beyond what it has learned from the training data, resulting in inaccurate output. These hallucinatory responses appear to be authentic but lack grounding in reality. Such hallucinations can include fabrications such as facts, events, or statements that lack support from real-world data. Addressing this issue is important to enhance the reliability of AI-generated content. Hallucinations can be a significant challenge in critical applications such as healthcare, law, etc. In this view, this paper delves into the phenomenon of hallucinations in the context of LLMs. The objective is to understand the causes, explore the implications, and discuss potential strategies for mitigation.",
+        "citationCount": 87,
+        "publicationYear": 2024
+      },
+      {
+        "id": "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+        "score": 0.9071648870300715,
+        "title": "Chain-of-Verification Reduces Hallucination in Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Shehzaad Dhuliawala",
+          "Mojtaba Komeili",
+          "Jing Xu",
+          "Roberta Răileanu",
+          "Xian Li",
+          "Aslı Çelikyılmaz",
+          "Jason Weston"
+        ],
+        "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+        "abstractText": "Generation of plausible yet incorrect factual information, termed hallucination, is an unsolved issue in large language models. We study the ability of language models to deliberate on the responses they give in order to correct their mistakes. We develop the Chain-of-Verification (CoVe) method whereby the model first (i) drafts an initial response; then (ii) plans verification questions to fact-check its draft; (iii) answers those questions independently so the answers are not biased by other responses; and (iv) generates its final verified response. In experiments, we show CoVe decreases hallucinations across a variety of tasks, from list-based questions from Wikidata, closed book MultiSpanQA and longform text generation.",
+        "citationCount": 801,
+        "publicationYear": 2024
+      },
+      {
+        "id": "44a4b25f-d4df-439b-a259-576bb2a832e5",
+        "score": 0.9137026235678543,
+        "title": "🧜Siren’s Song in the AI Ocean: A Survey on Hallucination in Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yue Zhang",
+          "Yafu Li",
+          "Leyang Cui",
+          "Deng Cai",
+          "Lemao Liu",
+          "Tingchen Fu",
+          "Xinting Huang",
+          "Enbo Zhao",
+          "Yu Zhang",
+          "Yulong Chen",
+          "Longyue Wang",
+          "Anh Tuan Luu",
+          "Wei Bi",
+          "Freda Shi",
+          "Shuming Shi"
+        ],
+        "journalName": "Computational Linguistics",
+        "abstractText": "While large language models (LLMs) have demonstrated remarkable capabilities across a range of downstream tasks, a significant concern revolves around their propensity to exhibit hallucinations: LLMs occasionally generate content that diverges from the user input, contradicts previously generated context, or misaligns with established world knowledge. This phenomenon poses a substantial challenge to the reliability of LLMs in real-world scenarios. In this article, we survey recent efforts on the detection, explanation, and mitigation of hallucination, with an emphasis on the unique challenges posed by LLMs. We present taxonomies of the LLM hallucination phenomena and evaluation benchmarks, analyze existing approaches aiming at mitigating LLM hallucination, and discuss potential directions for future research.",
+        "citationCount": 2407,
+        "publicationYear": 2025
+      },
+      {
+        "id": "aae982e7-b9b0-4274-9377-88d6a18ad498",
+        "score": 0.9115484461227046,
+        "title": "The Hallucinations Leaderboard -- An Open Effort to Measure Hallucinations in Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Giwon Hong",
+          "Aryo Pradipta Gema",
+          "Rohit Saxena",
+          "Xiaotang Du",
+          "Ping Nie",
+          "Yu Zhao",
+          "Laura Perez-Beltrachini",
+          "Max Ryabinin",
+          "Xuanli He",
+          "Clémentine Fourrier",
+          "Pasquale Minervini"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Large Language Models (LLMs) have transformed the Natural Language Processing (NLP) landscape with their remarkable ability to understand and generate human-like text. However, these models are prone to ``hallucinations'' -- outputs that do not align with factual reality or the input context. This paper introduces the Hallucinations Leaderboard, an open initiative to quantitatively measure and compare the tendency of each model to produce hallucinations. The leaderboard uses a comprehensive set of benchmarks focusing on different aspects of hallucinations, such as factuality and faithfulness, across various tasks, including question-answering, summarisation, and reading comprehension. Our analysis provides insights into the performance of different models, guiding researchers and practitioners in choosing the most reliable models for their applications.",
+        "citationCount": 70,
+        "publicationYear": 2024
+      },
+      {
+        "id": "0af3de8c-9831-4748-a9c0-97399cc39eac",
+        "score": 0.9088108905087127,
+        "title": "Knowledge Overshadowing Causes Amalgamated Hallucination in Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yuji Zhang",
+          "Sha Li",
+          "Jiateng Liu",
+          "Pengfei Yu",
+          "Yi R. Fung",
+          "Jing Li",
+          "Manling Li",
+          "Heng Ji"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Hallucination is often regarded as a major impediment for using large language models (LLMs), especially for knowledge-intensive tasks. Even when the training corpus consists solely of true statements, language models still generate hallucinations in the form of amalgamations of multiple facts. We coin this phenomenon as ``knowledge overshadowing'': when we query knowledge from a language model with multiple conditions, some conditions overshadow others, leading to hallucinated outputs. This phenomenon partially stems from training data imbalance, which we verify on both pretrained models and fine-tuned models, over a wide range of LM model families and sizes. From a theoretical point of view, knowledge overshadowing can be interpreted as over-generalization of the dominant conditions (patterns). We show that the hallucination rate grows with both the imbalance ratio (between the popular and unpopular condition) and the length of dominant condition description, consistent with our derived generalization bound. Finally, we propose to utilize overshadowing conditions as a signal to catch hallucination before it is produced, along with a training-free self-contrastive decoding method to alleviate hallucination during inference. Our proposed approach showcases up to 82% F1 for hallucination anticipation and 11.2% to 39.4% hallucination control, with different models and datasets.",
+        "citationCount": 75,
+        "publicationYear": 2024
+      },
+      {
+        "id": "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+        "score": 0.9123304222134019,
+        "title": "Detection and mitigation of hallucination in large language models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Funebi Francis Ijebu"
+        ],
+        "journalName": "Open Research Knowledge Graph (ORKG)",
+        "abstractText": "As more sophisticated large language models (LLMs) and artificial intelligence (AI) solutions continue to emerge, an eminent challenge called Hallucination; exist with these models. Hallucination describes the situation where LLMs and AI models generate very coherent but factually incorrect output or response to a query. The presence of hallucination in LLMs discourages their use in many real-world scenarios in the health, legal, and other related sectors, to avoid the implications of hallucinated outputs. Consequently, NLP researchers have continued to seek sophisticated methods, beyond simple fact-checking, to detect and mitigate LLM hallucinations. Diverse methods including retrieval-augmented generation (RAG), advanced decoding, and prompting techniques have been proposed, but no single solution seem to sufficiently eliminate the challenge compared to validation by human experts. In this comparison therefore, some recent solutions for the detection and mitigation of hallucination in different downstream NLP tasks are highlighted.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+        "score": 0.9127716195081544,
+        "title": "A comprehensive taxonomy of hallucinations in Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Manuel Cossio"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Large language models (LLMs) have revolutionized natural language processing, yet their propensity for hallucination, generating plausible but factually incorrect or fabricated content, remains a critical challenge. This report provides a comprehensive taxonomy of LLM hallucinations, beginning with a formal definition and a theoretical framework that posits its inherent inevitability in computable LLMs, irrespective of architecture or training. It explores core distinctions, differentiating between intrinsic (contradicting input context) and extrinsic (inconsistent with training data or reality), as well as factuality (absolute correctness) and faithfulness (adherence to input). The report then details specific manifestations, including factual errors, contextual and logical inconsistencies, temporal disorientation, ethical violations, and task-specific hallucinations across domains like code generation and multimodal applications. It analyzes the underlying causes, categorizing them into data-related issues, model-related factors, and prompt-related influences. Furthermore, the report examines cognitive and human factors influencing hallucination perception, surveys evaluation benchmarks and metrics for detection, and outlines architectural and systemic mitigation strategies. Finally, it introduces web-based resources for monitoring LLM releases and performance. This report underscores the complex, multifaceted nature of LLM hallucinations and emphasizes that, given their theoretical inevitability, future efforts must focus on robust detection, mitigation, and continuous human oversight for responsible and reliable deployment in critical applications.",
+        "citationCount": 83,
+        "publicationYear": 2025
+      },
+      {
+        "id": "4b92f62d-285d-466d-a28c-5a7c54eaa215",
+        "score": 0.9113079292614339,
+        "title": "The Troubling Emergence of Hallucination in Large Language Models - An Extensive Definition, Quantification, and Prescriptive Remediations",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Vipula Rawte",
+          "Swagata Chakraborty",
+          "Agnibh Pathak",
+          "Anubhav Sarkar",
+          "S. M Towhidul Islam Tonmoy",
+          "Aman R. Chadha",
+          "Amit Sheth",
+          "Amitava Das"
+        ],
+        "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+        "abstractText": "The recent advancements in Large Language Models (LLMs) have garnered widespread acclaim for their remarkable emerging capabilities. However, the issue of hallucination has parallelly emerged as a by-product, posing significant concerns. While some recent endeavors have been made to identify and mitigate different types of hallucination, there has been a limited emphasis on the nuanced categorization of hallucination and associated mitigation methods. To address this gap, we offer a fine-grained discourse on profiling hallucination based on its degree, orientation, and category, along with offering strategies for alleviation. As such, we define two overarching orientations of hallucination: (i) factual mirage (FM) and (ii) silver lining (SL). To provide a more comprehensive understanding, both orientations are further sub-categorized into intrinsic and extrinsic, with three degrees of severity - (i) mild, (ii) moderate, and (iii) alarming. We also meticulously categorize hallucination into six types: (i) acronym ambiguity, (ii) numeric nuisance, (iii) generated golem, (iv) virtual voice, (v) geographic erratum, and (vi) time wrap. Furthermore, we curate HallucInation eLiciTation (HILT), a publicly available dataset comprising of 75,000 samples generated using 15 contemporary LLMs along with human annotations for the aforementioned categories. Finally, to establish a method for quantifying and to offer a comparative spectrum that allows us to evaluate and rank LLMs based on their vulnerability to producing hallucinations, we propose Hallucination Vulnerability Index (HVI). Amidst the extensive deliberations on policy-making for regulating AI development, it is of utmost importance to assess and measure which LLM is more vulnerable towards hallucination. We firmly believe that HVI holds significant value as a tool for the wider NLP community, with the potential to serve as a rubric in AI-related policy-making. In conclusion, we propose two solution strategies for mitigating hallucinations.",
+        "citationCount": 359,
+        "publicationYear": 2023
+      },
+      {
+        "id": "0fa07633-128e-410a-8c76-b3e917148ab7",
+        "score": 0.9112585237287852,
+        "title": "Strategies to mitigate hallucinations in large language models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Ranjeeta Bhattacharya"
+        ],
+        "journalName": "Applied marketing analytics",
+        "abstractText": "In the world of enterprise-level applications, the construction and utilisation of large language models (LLMs) carry a paramount significance, accompanied by the crucial task of mitigating hallucinations. These instances of generating factually inaccurate information pose challenges during both the initial development phase of LLMs and the subsequent refinement process through prompt engineering. This paper delves into a variety of approaches such as retrieval augmented generation, advanced prompting methodologies, harnessing the power of knowledge graphs, construction of entirely new LLMs from scratch etc, aimed at alleviating these challenges. The paper also underscores the indispensable role of human oversight and user education in addressing this evolving issue. As the field continues to evolve, the importance of continuous vigilance and adaptation cannot be overstated, with a focus on refining strategies to effectively combat hallucinations within LLMs.",
+        "citationCount": 17,
+        "publicationYear": 2024
+      },
+      {
+        "id": "bc40a1c3-ce9c-47db-ad12-6c970b563362",
+        "score": 0.9084158820828796,
+        "title": "Theoretical Foundations and Mitigation of Hallucination in Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Esmail Gumaan"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Hallucination in Large Language Models (LLMs) refers to the generation of content that is not faithful to the input or the real-world facts. This paper provides a rigorous treatment of hallucination in LLMs, including formal definitions and theoretical analyses. We distinguish between intrinsic and extrinsic hallucinations, and define a \\textit{hallucination risk} for models. We derive bounds on this risk using learning-theoretic frameworks (PAC-Bayes and Rademacher complexity). We then survey detection strategies for hallucinations, such as token-level uncertainty estimation, confidence calibration, and attention alignment checks. On the mitigation side, we discuss approaches including retrieval-augmented generation, hallucination-aware fine-tuning, logit calibration, and the incorporation of fact-verification modules. We propose a unified detection and mitigation workflow, illustrated with a diagram, to integrate these strategies. Finally, we outline evaluation protocols for hallucination, recommending datasets, metrics, and experimental setups to quantify and reduce hallucinations. Our work lays a theoretical foundation and practical guidelines for addressing the crucial challenge of hallucination in LLMs.",
+        "citationCount": 19,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:55:04.600Z",
+    "updatedAt": "2026-12-06T04:55:14.719Z"
+  },
+  "gaps": [
+    {
+      "id": "1c636d97-e935-424c-9236-8be89c7cd11f",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "hallucination in large language models",
+      "normalizedTopic": "hallucination in large language models",
+      "title": "Comparative Efficacy of RAG in High-Stakes vs. General Domains",
+      "description": "Investigate whether the hallucination reduction efficacy of RAG systems differs significantly when applied to specialized high-stakes domains (e.g., legal or medical) compared to general-purpose benchmarks.",
+      "rationale": "While [C1] and [C2] establish RAG as a tool for reliability, they lack domain-specific comparative performance data to determine if mitigation efficacy is consistent across different task complexities.",
+      "supportingPaperIds": [
+        "aae982e7-b9b0-4274-9377-88d6a18ad498",
+        "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+        "0fa07633-128e-410a-8c76-b3e917148ab7"
+      ],
+      "supportingPapers": [
+        {
+          "id": "aae982e7-b9b0-4274-9377-88d6a18ad498",
+          "title": "The Hallucinations Leaderboard -- An Open Effort to Measure Hallucinations in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 70
+        },
+        {
+          "id": "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+          "title": "Detection and mitigation of hallucination in large language models",
+          "publicationYear": 2025,
+          "journalName": "Open Research Knowledge Graph (ORKG)",
+          "citationCount": 0
+        },
+        {
+          "id": "0fa07633-128e-410a-8c76-b3e917148ab7",
+          "title": "Strategies to mitigate hallucinations in large language models",
+          "publicationYear": 2024,
+          "journalName": "Applied marketing analytics",
+          "citationCount": 17
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "82a45cb5-c305-4375-a090-7535461eebf5",
+        "1878419e-f103-499b-a24d-09bb155ff446"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "82a45cb5-c305-4375-a090-7535461eebf5",
+          "title": "Trustworthiness in Retrieval-Augmented Generation Systems: A Survey",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 242
+        },
+        {
+          "id": "1878419e-f103-499b-a24d-09bb155ff446",
+          "title": "RAG-HAT: A Hallucination-Aware Tuning Pipeline for LLM in Retrieval-Augmented Generation",
+          "publicationYear": 2024,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 104
+        }
+      ],
+      "evidencePaperIds": [
+        "c93bda68-e34a-422a-b417-010711846b44",
+        "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+        "44a4b25f-d4df-439b-a259-576bb2a832e5",
+        "aae982e7-b9b0-4274-9377-88d6a18ad498",
+        "0af3de8c-9831-4748-a9c0-97399cc39eac",
+        "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+        "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+        "4b92f62d-285d-466d-a28c-5a7c54eaa215",
+        "0fa07633-128e-410a-8c76-b3e917148ab7",
+        "bc40a1c3-ce9c-47db-ad12-6c970b563362"
+      ],
+      "evidencePapers": [
+        {
+          "id": "c93bda68-e34a-422a-b417-010711846b44",
+          "title": "Hallucinations in Large Language Models (LLMs)",
+          "publicationYear": 2024,
+          "journalName": "IEEE Open Conference of Electrical, Electronic and Information Sciences (eStream)",
+          "citationCount": 87
+        },
+        {
+          "id": "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+          "title": "Chain-of-Verification Reduces Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 801
+        },
+        {
+          "id": "44a4b25f-d4df-439b-a259-576bb2a832e5",
+          "title": "🧜Siren’s Song in the AI Ocean: A Survey on Hallucination in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "Computational Linguistics",
+          "citationCount": 2407
+        },
+        {
+          "id": "aae982e7-b9b0-4274-9377-88d6a18ad498",
+          "title": "The Hallucinations Leaderboard -- An Open Effort to Measure Hallucinations in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 70
+        },
+        {
+          "id": "0af3de8c-9831-4748-a9c0-97399cc39eac",
+          "title": "Knowledge Overshadowing Causes Amalgamated Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 75
+        },
+        {
+          "id": "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+          "title": "Detection and mitigation of hallucination in large language models",
+          "publicationYear": 2025,
+          "journalName": "Open Research Knowledge Graph (ORKG)",
+          "citationCount": 0
+        },
+        {
+          "id": "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+          "title": "A comprehensive taxonomy of hallucinations in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 83
+        },
+        {
+          "id": "4b92f62d-285d-466d-a28c-5a7c54eaa215",
+          "title": "The Troubling Emergence of Hallucination in Large Language Models - An Extensive Definition, Quantification, and Prescriptive Remediations",
+          "publicationYear": 2023,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 359
+        },
+        {
+          "id": "0fa07633-128e-410a-8c76-b3e917148ab7",
+          "title": "Strategies to mitigate hallucinations in large language models",
+          "publicationYear": 2024,
+          "journalName": "Applied marketing analytics",
+          "citationCount": 17
+        },
+        {
+          "id": "bc40a1c3-ce9c-47db-ad12-6c970b563362",
+          "title": "Theoretical Foundations and Mitigation of Hallucination in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 19
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 2,
+        "globalWellCovered": true
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "Existing papers [C1, C2] discuss RAG's general role in reducing hallucinations and propose frameworks for trustworthiness, but they do not provide comparative empirical evidence specifically contrasting performance across high-stakes domains (health/law) versus general-purpose tasks.",
+        "original": {
+          "title": "Cross-sectoral efficacy of mitigation strategies",
+          "description": "While mitigation methods like CoVe and RAG are proposed, there is a lack of comparative evidence regarding their performance across high-stakes domains like health and law versus general-purpose tasks."
+        },
+        "counterCount": 2,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "441ecb5a-330c-48bc-a11e-4f548b0dff13",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:55:14.700Z",
+      "probe": {
+        "topicA": "hallucination",
+        "topicB": "real-world scenarios"
+      },
+      "intersectionCount": 6,
+      "parentCounts": {
+        "a": 99,
+        "b": 50
+      },
+      "parentTrend": {
+        "topic": "real-world scenarios",
+        "growthRatePct": 79.2,
+        "cagrPct": 79.2,
+        "slope": 3.07
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 3.481012658227848,
+        "ratio": 1.7236363636363636,
+        "pValue": 0.9361658707147923,
+        "global": {
+          "expected": 32.80139048918203,
+          "ratio": 9.999576088342202,
+          "pValue": 0.9999999999999862
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:55:12.824Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 26156,
+          "b": 97241
+        },
+        "intersectionCount": 328
+      },
+      "evidenceScopeSize": 1422,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "How does the hallucination reduction performance of RAG systems compare between legal document summarization and general-purpose question answering?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "Hallucination rate",
+        "comparison": "General-purpose tasks vs. legal document summarization",
+        "population": "Large Language Models",
+        "intervention": "Retrieval-Augmented Generation"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "2f6e56eb-cbbe-4ea1-b902-c587183a30dd",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "hallucination in large language models",
+      "normalizedTopic": "hallucination in large language models",
+      "title": "Impact of knowledge overshadowing on multi-step reasoning",
+      "description": "The phenomenon of 'knowledge overshadowing' is identified as a cause for amalgamated hallucinations, but its interaction with multi-step reasoning chains remains unexplored.",
+      "rationale": "Paper [5] defines knowledge overshadowing as a failure mode during multi-condition queries, but does not investigate if verification methods like CoVe [2] can effectively decouple these overshadowed facts.",
+      "supportingPaperIds": [
+        "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+        "0af3de8c-9831-4748-a9c0-97399cc39eac"
+      ],
+      "supportingPapers": [
+        {
+          "id": "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+          "title": "Chain-of-Verification Reduces Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 801
+        },
+        {
+          "id": "0af3de8c-9831-4748-a9c0-97399cc39eac",
+          "title": "Knowledge Overshadowing Causes Amalgamated Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 75
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "c93bda68-e34a-422a-b417-010711846b44",
+        "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+        "44a4b25f-d4df-439b-a259-576bb2a832e5",
+        "aae982e7-b9b0-4274-9377-88d6a18ad498",
+        "0af3de8c-9831-4748-a9c0-97399cc39eac",
+        "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+        "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+        "4b92f62d-285d-466d-a28c-5a7c54eaa215",
+        "0fa07633-128e-410a-8c76-b3e917148ab7",
+        "bc40a1c3-ce9c-47db-ad12-6c970b563362"
+      ],
+      "evidencePapers": [
+        {
+          "id": "c93bda68-e34a-422a-b417-010711846b44",
+          "title": "Hallucinations in Large Language Models (LLMs)",
+          "publicationYear": 2024,
+          "journalName": "IEEE Open Conference of Electrical, Electronic and Information Sciences (eStream)",
+          "citationCount": 87
+        },
+        {
+          "id": "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+          "title": "Chain-of-Verification Reduces Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 801
+        },
+        {
+          "id": "44a4b25f-d4df-439b-a259-576bb2a832e5",
+          "title": "🧜Siren’s Song in the AI Ocean: A Survey on Hallucination in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "Computational Linguistics",
+          "citationCount": 2407
+        },
+        {
+          "id": "aae982e7-b9b0-4274-9377-88d6a18ad498",
+          "title": "The Hallucinations Leaderboard -- An Open Effort to Measure Hallucinations in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 70
+        },
+        {
+          "id": "0af3de8c-9831-4748-a9c0-97399cc39eac",
+          "title": "Knowledge Overshadowing Causes Amalgamated Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 75
+        },
+        {
+          "id": "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+          "title": "Detection and mitigation of hallucination in large language models",
+          "publicationYear": 2025,
+          "journalName": "Open Research Knowledge Graph (ORKG)",
+          "citationCount": 0
+        },
+        {
+          "id": "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+          "title": "A comprehensive taxonomy of hallucinations in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 83
+        },
+        {
+          "id": "4b92f62d-285d-466d-a28c-5a7c54eaa215",
+          "title": "The Troubling Emergence of Hallucination in Large Language Models - An Extensive Definition, Quantification, and Prescriptive Remediations",
+          "publicationYear": 2023,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 359
+        },
+        {
+          "id": "0fa07633-128e-410a-8c76-b3e917148ab7",
+          "title": "Strategies to mitigate hallucinations in large language models",
+          "publicationYear": 2024,
+          "journalName": "Applied marketing analytics",
+          "citationCount": 17
+        },
+        {
+          "id": "bc40a1c3-ce9c-47db-ad12-6c970b563362",
+          "title": "Theoretical Foundations and Mitigation of Hallucination in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 19
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 0,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "knowledge overshadowing",
+          "topicB": "Chain-of-Verification",
+          "openAlexCount": 2
+        }
+      },
+      "source": "standalone",
+      "analysisId": "441ecb5a-330c-48bc-a11e-4f548b0dff13",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:55:14.708Z",
+      "probe": {
+        "topicA": "knowledge overshadowing",
+        "topicB": "Chain-of-Verification"
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 2,
+        "b": 2
+      },
+      "parentTrend": {
+        "topic": "knowledge overshadowing",
+        "growthRatePct": -100,
+        "cagrPct": null,
+        "slope": 0.14
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.0028129395218002813,
+        "ratio": 0,
+        "pValue": 0.9971910130855592,
+        "global": {
+          "expected": 0.6147063364231645,
+          "ratio": 3.2535861133912207,
+          "pValue": 0.975407012047483
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:55:11.131Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 1405,
+          "b": 33925
+        },
+        "intersectionCount": 2
+      },
+      "evidenceScopeSize": 1422,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the Chain-of-Verification method mitigate amalgamated hallucinations caused by knowledge overshadowing in multi-condition queries?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "multi-condition queries",
+        "outcome": "amalgamated hallucinations",
+        "comparison": "standard generation",
+        "intervention": "Chain-of-Verification"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "71117728-7a26-47c8-bee6-a95a7329778e",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "hallucination in large language models",
+      "normalizedTopic": "hallucination in large language models",
+      "title": "Theoretical bounds vs. empirical mitigation performance",
+      "description": "There is a disconnect between theoretical frameworks positing the 'inevitability' of hallucination and the empirical success of current mitigation techniques.",
+      "rationale": "Paper [7] and [10] argue that hallucination is theoretically inevitable in computable LLMs, yet papers [2] and [9] report successful mitigation. The gap lies in whether these mitigations are merely reducing symptoms or addressing the theoretical root causes.",
+      "supportingPaperIds": [
+        "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+        "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+        "0fa07633-128e-410a-8c76-b3e917148ab7",
+        "bc40a1c3-ce9c-47db-ad12-6c970b563362"
+      ],
+      "supportingPapers": [
+        {
+          "id": "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+          "title": "Chain-of-Verification Reduces Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 801
+        },
+        {
+          "id": "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+          "title": "A comprehensive taxonomy of hallucinations in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 83
+        },
+        {
+          "id": "0fa07633-128e-410a-8c76-b3e917148ab7",
+          "title": "Strategies to mitigate hallucinations in large language models",
+          "publicationYear": 2024,
+          "journalName": "Applied marketing analytics",
+          "citationCount": 17
+        },
+        {
+          "id": "bc40a1c3-ce9c-47db-ad12-6c970b563362",
+          "title": "Theoretical Foundations and Mitigation of Hallucination in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 19
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "dcd7a03a-08c3-4133-bb07-428f657caa6f"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "dcd7a03a-08c3-4133-bb07-428f657caa6f",
+          "title": "Hallucination in Large Language Models: From Mechanistic Understanding to Novel Control Frameworks",
+          "publicationYear": 2024,
+          "journalName": "International Conference on Universal Village (UV)",
+          "citationCount": 61
+        }
+      ],
+      "evidencePaperIds": [
+        "c93bda68-e34a-422a-b417-010711846b44",
+        "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+        "44a4b25f-d4df-439b-a259-576bb2a832e5",
+        "aae982e7-b9b0-4274-9377-88d6a18ad498",
+        "0af3de8c-9831-4748-a9c0-97399cc39eac",
+        "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+        "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+        "4b92f62d-285d-466d-a28c-5a7c54eaa215",
+        "0fa07633-128e-410a-8c76-b3e917148ab7",
+        "bc40a1c3-ce9c-47db-ad12-6c970b563362"
+      ],
+      "evidencePapers": [
+        {
+          "id": "c93bda68-e34a-422a-b417-010711846b44",
+          "title": "Hallucinations in Large Language Models (LLMs)",
+          "publicationYear": 2024,
+          "journalName": "IEEE Open Conference of Electrical, Electronic and Information Sciences (eStream)",
+          "citationCount": 87
+        },
+        {
+          "id": "39c2aca5-f86c-4969-a751-1ddbfb6604e7",
+          "title": "Chain-of-Verification Reduces Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Findings of the Association for Computational Linguistics: ACL (Findings of ACL)",
+          "citationCount": 801
+        },
+        {
+          "id": "44a4b25f-d4df-439b-a259-576bb2a832e5",
+          "title": "🧜Siren’s Song in the AI Ocean: A Survey on Hallucination in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "Computational Linguistics",
+          "citationCount": 2407
+        },
+        {
+          "id": "aae982e7-b9b0-4274-9377-88d6a18ad498",
+          "title": "The Hallucinations Leaderboard -- An Open Effort to Measure Hallucinations in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 70
+        },
+        {
+          "id": "0af3de8c-9831-4748-a9c0-97399cc39eac",
+          "title": "Knowledge Overshadowing Causes Amalgamated Hallucination in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 75
+        },
+        {
+          "id": "195ec120-3119-4dd1-a35b-4fbddf3d63c9",
+          "title": "Detection and mitigation of hallucination in large language models",
+          "publicationYear": 2025,
+          "journalName": "Open Research Knowledge Graph (ORKG)",
+          "citationCount": 0
+        },
+        {
+          "id": "a8ea04fc-7c6c-4140-865d-31d39088b1e6",
+          "title": "A comprehensive taxonomy of hallucinations in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 83
+        },
+        {
+          "id": "4b92f62d-285d-466d-a28c-5a7c54eaa215",
+          "title": "The Troubling Emergence of Hallucination in Large Language Models - An Extensive Definition, Quantification, and Prescriptive Remediations",
+          "publicationYear": 2023,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 359
+        },
+        {
+          "id": "0fa07633-128e-410a-8c76-b3e917148ab7",
+          "title": "Strategies to mitigate hallucinations in large language models",
+          "publicationYear": 2024,
+          "journalName": "Applied marketing analytics",
+          "citationCount": 17
+        },
+        {
+          "id": "bc40a1c3-ce9c-47db-ad12-6c970b563362",
+          "title": "Theoretical Foundations and Mitigation of Hallucination in Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 19
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 1,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "theoretical foundations",
+          "topicB": "mitigation",
+          "openAlexCount": 1401
+        }
+      },
+      "refinement": {
+        "action": "keep",
+        "reason": "The gap addresses the disconnect between theoretical 'inevitability' and empirical mitigation. While [C1] discusses the mechanistic origins and the 'mathematical inevitability' of uncertainty, it does not evaluate whether current mitigation strategies (like those in [C2]) actually align with or address the specific theoretical bounds (e.g., PAC-Bayes) mentioned in the gap.",
+        "counterCount": 1,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "441ecb5a-330c-48bc-a11e-4f548b0dff13",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:55:14.715Z",
+      "probe": {
+        "topicA": "theoretical foundations",
+        "topicB": "mitigation"
+      },
+      "intersectionCount": 3,
+      "parentCounts": {
+        "a": 6,
+        "b": 34
+      },
+      "parentTrend": {
+        "topic": "mitigation",
+        "growthRatePct": 100,
+        "cagrPct": null,
+        "slope": 2.82
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.14345991561181434,
+        "ratio": 20.911764705882355,
+        "pValue": 0.9999842606019772,
+        "global": {
+          "expected": 933.6928182067893,
+          "ratio": 1.5004934949491215,
+          "pValue": 0.9999999999940368
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2019,
+        "fetchedAt": "2026-12-06T04:55:10.670Z",
+        "scopeSize": 77540481,
+        "parentCounts": {
+          "a": 67690,
+          "b": 1069567
+        },
+        "intersectionCount": 1401
+      },
+      "evidenceScopeSize": 1422,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Do current mitigation strategies provide a measurable reduction in hallucination risk as defined by PAC-Bayes bounds?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "PAC-Bayes bounds",
+        "outcome": "hallucination risk",
+        "intervention": "mitigation strategies"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

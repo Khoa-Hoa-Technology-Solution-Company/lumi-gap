@@ -1,0 +1,775 @@
+{
+  "id": "7ed851db-2b87-4920-9911-40cf4ea5fe2e",
+  "legacyMongoId": null,
+  "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+  "projectId": null,
+  "title": "automated program repair",
+  "topic": "automated program repair",
+  "query": "How effective are learning-based approaches to automated program repair on real-world bug benchmarks?",
+  "status": "ready",
+  "artifactType": "GENERAL_REPORT",
+  "artifactStatus": "DRAFT",
+  "isAiGenerated": true,
+  "markdown": "# Overview\nAutomated Program Repair (APR) has increasingly shifted toward learning-based methodologies, primarily leveraging deep learning (DL) and large language models (LLMs) to treat bug fixing as a neural machine translation task [1, 3]. While these approaches demonstrate significant potential in learning bug-fixing patterns from large-scale repositories, their practical efficacy on real-world software remains a subject of critical evaluation [1, 5, 7].\n\n# Key trends\n* **Shift to Neural Architectures:** Modern APR research has moved from heuristic-based search toward neural machine translation and LLMs [1, 3, 6].\n* **Benchmark Limitations:** A significant trend is the recognition that existing APR benchmarks may not be suitable for evaluating modern ML-based techniques, particularly due to data leakage where training sets overlap with evaluation problems [3].\n* **Industrial vs. Open-Source Gap:** While many techniques show promise in academic settings, industrial applications face substantial hurdles, including low recall rates (e.g., 7.7%) and a lack of sufficient bug-exposing tests [7].\n* **Quality and Generalization Concerns:** Learning-based APR is frequently criticized for producing low-quality patches that overfit to provided test suites, failing to generalize to the intended software specifications [5].\n\n# Notable papers\n* **Zhang et al. [1]:** Provides a systematic survey of learning-based APR, highlighting the transition to neural machine translation paradigms.\n* **Renzullo et al. [3]:** Critically examines the validity of current APR benchmarks, noting that LLM-based repair is often evaluated on datasets that may have been included in their training.\n* **Noda et al. [7]:** Offers a rare industrial case study, revealing that state-of-the-art APR tools often struggle with the scale and test-suite limitations of real-world industrial software.\n* **Sun et al. [8]:** Conducts a large-scale empirical evaluation of modern open-source LLMs (e.g., CodeLlama, DeepSeek-Coder) across multiple languages and bug scenarios, addressing the need for broader model evaluation.\n\n# Evidence limitations\n* **Lack of Full-Text Access:** Several key papers [1, 3, 5, 6, 7, 8] are only available via abstract, limiting the ability to analyze specific experimental methodologies or detailed performance metrics.\n* **Benchmark Bias:** The evidence suggests that current benchmarks are often insufficient or poorly designed for modern ML-based APR, making it difficult to definitively quantify the \"effectiveness\" of these models across diverse real-world scenarios [3].",
+  "researchGapSnapshots": [
+    {
+      "probe": {
+        "topicA": "automated program repair",
+        "topicB": "industrial software benchmarks"
+      },
+      "title": "Standardization of Industrial APR Benchmarks",
+      "rationale": "Current benchmarks are often criticized for being unsuitable for ML-based APR and potentially contaminated by training data; industrial case studies show significantly lower performance than academic benchmarks.",
+      "confidence": 0,
+      "description": "There is a lack of standardized, high-quality benchmarks that reflect the complexities of industrial software development, such as legacy codebases and sparse test coverage.",
+      "supportingPaperIds": [
+        "8907b3d8-7ea0-46b2-aacd-56d5db901723",
+        "a2061a83-e3c5-43d9-b9bf-ae5468cf60fa"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "automated program repair",
+        "topicB": "patch generalization"
+      },
+      "title": "Generalization Metrics for Learning-based APR",
+      "rationale": "Existing evidence highlights that learning-based APR frequently suffers from overfitting and poor generalization to intended specifications, yet there is no consensus on how to measure this effectively.",
+      "confidence": 0,
+      "description": "Research is needed to develop metrics that measure the semantic correctness and generalization of patches beyond simple test-suite passing.",
+      "supportingPaperIds": [
+        "8a6d23c8-3fd3-4d41-aa00-4191b3c543a9"
+      ]
+    }
+  ],
+  "evidenceSnapshot": [
+    {
+      "id": "086965a5-9e99-44b1-95ab-e869ed863c7a",
+      "score": 0.9567546314473483,
+      "title": "A Survey of Learning-based Automated Program Repair",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Quanjun Zhang",
+        "Chunrong Fang",
+        "Yuxiang Ma",
+        "Weisong Sun",
+        "Zhenyu Chen"
+      ],
+      "journalName": "ACM Transactions on Software Engineering and Methodology",
+      "abstractText": "Automated program repair (APR) aims to fix software bugs automatically and plays a crucial role in software development and maintenance. With the recent advances in deep learning (DL), an increasing number of APR techniques have been proposed to leverage neural networks to learn bug-fixing patterns from massive open-source code repositories. Such learning-based techniques usually treat APR as a neural machine translation (NMT) task, where buggy code snippets (i.e., source language) are translated into fixed code snippets (i.e., target language) automatically. Benefiting from the powerful capability of DL to learn hidden relationships from previous bug-fixing datasets, learning-based APR techniques have achieved remarkable performance. In this article, we provide a systematic survey to summarize the current state-of-the-art research in the learning-based APR community. We illustrate the general workflow of learning-based APR techniques and detail the crucial components, including fault localization, patch generation, patch ranking, patch validation, and patch correctness phases. We then discuss the widely adopted datasets and evaluation metrics and outline existing empirical studies. We discuss several critical aspects of learning-based APR techniques, such as repair domains, industrial deployment, and the open science issue. We highlight several practical guidelines on applying DL techniques for future APR studies, such as exploring explainable patch generation and utilizing code features. Overall, our article can help researchers gain a comprehensive understanding about the achievements of the existing learning-based APR techniques and promote the practical application of these techniques. Our artifacts are publicly available at the repository: https://github.com/iSEngLab/AwesomeLearningAPR.",
+      "citationCount": 304,
+      "publicationYear": 2023
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "score": 0.830662239231452,
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Wikipedia (December 2018 dump); Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); MS-MARCO; Jeopardy question generation; FEVER; MSMARCO; SearchQA; FEVER; Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); Wikipedia; Wikipedia; Wikipedia; MS MARCO; Jeopardy; Natural Questions; TriviaQA; WebQuestions; CuratedTrec; Jeopardy Question Generation; MS-MARCO; FEVER",
+        "methods": "Retrieval-Augmented Generation (RAG); RAG-Sequence; RAG-Token; Dense Passage Retriever (DPR); BART-large; Maximum Inner Product Search (MIPS); End-to-end fine-tuning; Thorough Decoding; Fast Decoding; Retrieval-Augmented Generation (RAG); BART; DPR (Dense Passage Retrieval); BM25; Pairwise comparative human evaluation; Q-BLEU-1 metric; Hybrid generation models with parametric and non-parametric memory; Learned retrieval module; Dense vector index of raw text; End-to-end training of retrieval and generation components; RAG-Token model; RAG-Sequence model; Maximum Inner Product Search (MIPS); FAISS; Thorough Decoding; Fast Decoding; Greedy decoding; Mixed precision training; BART-large baseline; Retrieval-Augmented Generation (RAG); DPR (Dense Passage Retrieval); BART-large; Null document mechanism; Regex-based preprocessing for CuratedTrec",
+        "summary": "Retrieval-Augmented Generation (RAG) is a framework that combines pre-trained parametric seq2seq models (BART) with a non-parametric dense vector index of Wikipedia (retrieved via DPR) to improve performance on knowledge-intensive NLP ta...; The paper introduces Retrieval-Augmented Generation (RAG), a model architecture that combines parametric memory (a pre-trained seq2seq model) with non-parametric memory (a dense vector index of Wikipedia) to perform knowledge-intensive N...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid architecture that combines parametric memory (a pre-trained generative language model) with non-parametric memory (a dense vector index of raw text, such as Wikipedia)....; The paper introduces Retrieval-Augmented Generation (RAG) models, which combine a pre-trained parametric memory (a sequence-to-sequence model) with a non-parametric memory (a dense vector index of Wikipedia) to improve performance on kno...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid model combining parametric (BART) and non-parametric (DPR-based retrieval) components for knowledge-intensive NLP tasks. By retrieving relevant documents from a large co...",
+        "findings": [
+          "RAG models set the state of the art on three open-domain QA tasks (Natural Questions, WebQuestions, and CuratedTrec).",
+          "RAG models outperform parametric seq2seq models and task-specific retrieve-and-extract architectures.",
+          "For language generation tasks, RAG models generate more specific, diverse, and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+          "Unconstrained generation outperforms previous extractive approaches on knowledge-intensive tasks.",
+          "Updating the document encoder during training is not necessary for strong performance; keeping it fixed is sufficient.",
+          "RAG models achieve results within 4.3% of state-of-the-art pipeline models on FEVER fact verification.",
+          "RAG sets a new state of the art on all four open-domain QA tasks tested.",
+          "RAG models hallucinate less and generate factually correct text more often than BART.",
+          "RAG can generate correct answers even when the correct answer is not in any retrieved document.",
+          "RAG's world knowledge can be updated at test time by replacing its non-parametric memory index.",
+          "Learned retrieval improves results for all tasks compared to frozen retrieval.",
+          "RAG-Sequence generations are more diverse than RAG-Token's, and both are more diverse than BART.",
+          "RAG models obtain state-of-the-art results on open-domain QA.",
+          "Human evaluators prefer RAG’s generation over purely parametric BART, finding it more factual and specific.",
+          "The retrieval index can be hot-swapped to update the model without requiring retraining.",
+          "The learned retrieval component is effective for grounding generation.",
+          "RAG models effectively utilize retrieved documents to improve performance on knowledge-intensive tasks.",
+          "Greedy decoding was sufficient for open-domain QA as beam search did not improve results.",
+          "Thorough Decoding is preferred for short-answer tasks like QA, while Fast Decoding is used for generation tasks.",
+          "Document index compression using FAISS can reduce CPU memory requirements from ~100 GB to 36 GB.",
+          "RAG models can be trained using mixed precision arithmetic on 8 NVIDIA V100 GPUs.",
+          "RAG-Sequence achieves 44.5 EM on Natural Questions, outperforming T5-large (28.9 EM).",
+          "Hybrid parametric/non-parametric models require fewer trainable parameters than purely parametric models for strong open-domain QA performance.",
+          "Null document mechanisms did not improve performance for RAG.",
+          "Retrieval collapse can occur in tasks like story generation where the retriever learns to ignore input and retrieve the same documents regardless of the query."
+        ],
+        "keyTerms": [
+          "retrieval-augmented generation",
+          "parametric memory",
+          "non-parametric memory",
+          "seq2seq",
+          "dense passage retriever",
+          "bart",
+          "knowledge-intensive nlp tasks",
+          "open-domain question answering",
+          "fact verification",
+          "dense passage retrieval",
+          "index hot-swapping",
+          "dense retrieval",
+          "dense vector index",
+          "faiss",
+          "open-domain qa",
+          "retrieval collapse"
+        ],
+        "warnings": [],
+        "futureWork": [
+          "Investigate joint pre-training of the two components from scratch.",
+          "Explore RAG techniques in retrieve-and-edit settings.",
+          "Further research on the interaction between parametric and non-parametric memories.",
+          "Addressing the evidence extraction sub-task of FEVER."
+        ],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26",
+        "extractedAt": "2026-12-05T10:01:04.350Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Updating the document index is costly if the document encoder is updated during training.",
+          "Thorough decoding for RAG-Sequence can be computationally expensive for long output sequences due to the number of forward passes required.",
+          "Some MSMARCO questions cannot be answered using Wikipedia alone.",
+          "Performance on MSMARCO is lower without access to gold passages for certain questions.",
+          "BM25 performs better than dense retrieval on FEVER, likely due to the entity-centric nature of the claims.",
+          "External knowledge sources like Wikipedia are not entirely factual and may contain bias.",
+          "Potential for misuse in generating abuse, faked or misleading content, or spam/phishing.",
+          "Two human annotators were excluded from the evaluation due to poor performance on gold standard examples.",
+          "Directly tackling the evidence extraction sub-task of FEVER is not straightforward due to different Wikipedia dump versions.",
+          "Retrieval collapse in certain tasks where the generator learns to ignore retrieved documents."
+        ],
+        "contributions": [
+          "Introduced RAG, a general-purpose fine-tuning recipe for combining parametric and non-parametric memory.",
+          "Proposed two RAG formulations: RAG-Sequence and RAG-Token.",
+          "Demonstrated that non-parametric memory can be replaced to update model knowledge as the world changes.",
+          "Open-sourced the implementation as part of the HuggingFace Transformers Library.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP tasks.",
+          "Demonstration that RAG achieves state-of-the-art performance without specialized pre-training like salient span masking.",
+          "Evidence that RAG models can effectively combine parametric and non-parametric memories.",
+          "Demonstration of index hot-swapping to update model knowledge without retraining.",
+          "Introduction of a unified retrieval-augmented architecture for various NLP tasks.",
+          "Demonstration of improved factual grounding and interpretability compared to purely parametric models.",
+          "Provision of a human-readable and human-writable memory via raw text indexing.",
+          "Introduction of RAG-Token and RAG-Sequence architectures.",
+          "Implementation of RAG models using Fairseq and subsequent porting to HuggingFace Transformers.",
+          "Development of a human evaluation framework for assessing the factuality of generated text.",
+          "Optimization of document indexing and retrieval using FAISS for large-scale knowledge sources like Wikipedia.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP.",
+          "Demonstration that hybrid models are more parameter-efficient than large-scale parametric models for open-domain QA.",
+          "Provision of scripts and demos for RAG implementation."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Patrick Lewis",
+        "Ethan Perez",
+        "Aleksandra Piktus",
+        "Fabio Petroni",
+        "Vladimir Karpukhin",
+        "Naman Goyal",
+        "Heinrich Küttler",
+        "Mike Lewis",
+        "Wen-tau Yih",
+        "Tim Rocktäschel",
+        "Sebastian Riedel",
+        "Douwe Kiela"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when fine-tuned on downstream NLP tasks. However, their ability to access and precisely manipulate knowledge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-specific architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre-trained models with a differentiable access mechanism to explicit non-parametric memory can overcome this issue, but have so far been only investigated for extractive downstream tasks. We explore a general-purpose fine-tuning recipe for retrieval-augmented generation (RAG) -- models which combine pre-trained parametric and non-parametric memory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We compare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, the other can use different passages per token. We fine-tune and evaluate our models on a wide range of knowledge-intensive NLP tasks and set the state-of-the-art on three open domain QA tasks, outperforming parametric seq2seq models and task-specific retrieve-and-extract architectures. For language generation tasks, we find that RAG models generate more specific, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+      "citationCount": 10218,
+      "publicationYear": 2020,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "7c385fd5-1e17-40c7-bbeb-9680bbd39c07",
+            "text": "approaches 2016 co-located with the 30th Annual Conference on Neural Information Processing Systems (NIPS 2016), Barcelona, Spain, December 9, 2016, volume 1773 of CEUR Workshop Proceedings. CEUR-WS.org, 2016. URL http://ceur-ws.org/Vol-1773/CoCoNIPS_ 2016_paper9.pdf. [44] Rodrigo Nogueira and Kyunghyun Cho. Passage re-ranking with BERT. arXiv preprint arXiv:1901.04085, 2019. URL https://arxiv.org/abs/1901.04085. [45] Myle Ott, Sergey Edunov, Alexei Baevski, Angela Fan, Sam Gross, Nathan Ng, David Grangier, and Michael Auli. fairseq: A fast, extensible toolkit for sequence modeling. In Proceedings of the 2019 Conference of the North American Chapter of the Association for Computational Linguistics (Demonstrations), pages 48–53, Minneapolis, Minnesota, June 2019. Association for Computational Linguistics. doi: 10.18653/v1/N19-4009. URL https://www.aclweb. org/anthology/N19-4009. [46] Ethan Perez, Siddharth Karamcheti, Rob Fergus, Jason Weston, Douwe Kiela, and Kyunghyun Cho. Finding generalizable evidence by learning to convince q&a models. In Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP) , pages 2402–2411, Hong Kong, China, November 2019. Association for Computational Linguistics. doi: 10.18653/v1/D19-1244. URL https://www.aclweb.org/anthology/D19-1244. [47] Fabio Petroni, Tim Rocktäschel, Sebastian Riedel, Patrick Lewis, Anton Bakhtin, Yuxiang Wu, and Alexander Miller. Language models as knowledge bases? In Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP), pages 2463–2473, Hong Kong, China, November 2019. Association for Computational Linguistics. doi: 10.18653/v1/ D19-1250. URL https://www.aclweb.org/anthology/D19-1250. [48] Fabio Petroni, Patrick Lewis, Aleksandra Piktus, Tim Rocktäschel, Yuxiang Wu, Alexander H. Miller, and Sebastian Riedel. How context affects language models’ factual predictions. In Automated Knowledge Base Construction, 2020. URL https://openreview.net/forum? id=025X0zPfn. [49] Alec Radford, Karthik Narasimhan, Tim Salimans, and Ilya Sutskever. Im- proving Language Understanding by Generative Pre-Training, 2018. URL https://s3-us-west-2.amazonaws.com/openai-assets/research-covers/",
+            "relations": [],
+            "pageNumber": 14
+          },
+          {
+            "id": "8bbb96d7-c605-43a4-9d17-dfef309bc46b",
+            "text": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks Patrick Lewis†‡, Ethan Perez⋆, Aleksandra Piktus†, Fabio Petroni†, Vladimir Karpukhin†, Naman Goyal†, Heinrich Küttler†, Mike Lewis†, Wen-tau Yih†, Tim Rocktäschel†‡, Sebastian Riedel†‡, Douwe Kiela† †Facebook AI Research;‡University College London;⋆New York University; plewis@fb.com Abstract Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when ﬁne-tuned on down- stream NLP tasks. However, their ability to access and precisely manipulate knowl- edge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-speciﬁc architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre- trained models with a differentiable access mechanism to explicit non-parametric memory have so far been only investigated for extractive downstream tasks. We explore a general-purpose ﬁne-tuning recipe for retrieval-augmented generation (RAG) — models which combine pre-trained parametric and non-parametric mem- ory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We com- pare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, and another which can use different passages per token. We ﬁne-tune and evaluate our models on a wide range of knowledge- intensive NLP tasks and set the state of the art on three open domain QA tasks, outperforming parametric seq2seq models and task-speciﬁc retrieve-and-extract architectures. For language generation tasks, we ﬁnd that RAG models generate more speciﬁc, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline. 1 Introduction Pre-trained neural language models have been shown to learn a substantial amount of in-depth knowl- edge from data [47]. They can do so without any access to an external memory, as a parameterized implicit knowledge base [51, 52]. While this development is exciting, such models do have down- sides: They cannot easily expand or revise their memory, can’t straightforwardly provide insight into their predictions,",
+            "relations": [
+              "REPORTS_FINDING → Generation quality; source quote: For language generation tasks, we ﬁnd that RAG models generate more speciﬁc, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline."
+            ],
+            "pageNumber": 1
+          },
+          {
+            "id": "c558cc13-208e-4e13-bfa1-c691b8a906a5",
+            "text": "robust artiﬁcial intelligence. arXiv preprint arXiv:2002.06177, 2020. URL https://arxiv.org/abs/2002.06177. [39] Luca Massarelli, Fabio Petroni, Aleksandra Piktus, Myle Ott, Tim Rocktäschel, Vassilis Plachouras, Fabrizio Silvestri, and Sebastian Riedel. How decoding strategies affect the veriﬁability of generated text. arXiv preprint arXiv:1911.03587 , 2019. URL https: //arxiv.org/abs/1911.03587. [40] Paulius Micikevicius, Sharan Narang, Jonah Alben, Gregory Diamos, Erich Elsen, David Garcia, Boris Ginsburg, Michael Houston, Oleksii Kuchaiev, Ganesh Venkatesh, and Hao Wu. Mixed precision training. In ICLR, 2018. URL https://openreview.net/forum?id=r1gs9JgRZ. [41] Nikita Moghe, Siddhartha Arora, Suman Banerjee, and Mitesh M. Khapra. Towards exploit- ing background knowledge for building conversation systems. In Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing, pages 2322–2332, Brus- sels, Belgium, October-November 2018. Association for Computational Linguistics. doi: 10.18653/v1/D18-1255. URL https://www.aclweb.org/anthology/D18-1255. [42] Preksha Nema and Mitesh M. Khapra. Towards a better metric for evaluating question generation systems. In Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing, pages 3950–3959, Brussels, Belgium, October-November 2018. Association for Computational Linguistics. doi: 10.18653/v1/D18-1429. URL https://www.aclweb.org/ anthology/D18-1429. [43] Tri Nguyen, Mir Rosenberg, Xia Song, Jianfeng Gao, Saurabh Tiwary, Rangan Majumder, and Li Deng. MS MARCO: A human generated machine reading comprehension dataset. In Tarek Richard Besold, Antoine Bordes, Artur S. d’Avila Garcez, and Greg Wayne, editors, Proceedings of the Workshop on Cognitive Computation: Integrating neural and symbolic 13",
+            "relations": [],
+            "pageNumber": 13
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26"
+      }
+    },
+    {
+      "id": "8907b3d8-7ea0-46b2-aacd-56d5db901723",
+      "score": 0.9565157896780159,
+      "title": "Automated Program Repair: Emerging Trends Pose and Expose Problems for Benchmarks",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Joseph Renzullo",
+        "Pemma Reiter",
+        "Westley R. Weimer",
+        "Stephanie Forrest"
+      ],
+      "journalName": "ACM Computing Surveys",
+      "abstractText": "Machine learning (ML) pervades the field of Automated Program Repair (APR). Algorithms deploy neural machine translation and large language models (LLMs) to generate software patches, among other tasks. But, there are important differences between these applications of ML and earlier work, which complicates the task of ensuring that results are valid and likely to generalize. A challenge is that the most popular APR evaluation benchmarks were not designed with ML techniques in mind. This is especially true for LLMs, whose large and often poorly-disclosed training datasets may include problems on which they are evaluated. This article reviews work in APR published in the field’s top five venues since 2018, emphasizing emerging trends in the field, including the dramatic rise of ML models, including LLMs. ML-based articles are categorized along structural and functional dimensions, and a variety of issues are identified that these new methods raise. Importantly, data leakage and contamination concerns arise from the challenge of validating ML-based APR using existing benchmarks, which were designed before these techniques were popular. We discuss inconsistencies in evaluation design and performance reporting and offer pointers to solutions where they are available. Finally, we highlight promising new directions that the field is already taking.",
+      "citationCount": 28,
+      "publicationYear": 2025
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "score": 0.8290550289731297,
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Multi-organ segmentation datasets; Cardiac segmentation datasets; Synapse multi-organ segmentation dataset; Automated cardiac diagnosis challenge (ACDC); Synapse CT dataset; ACDC MR dataset",
+        "methods": "Hybrid CNN-Transformer encoder; Cascaded upsampler (CUP); Multi-head self-attention (MSA); Patch embedding; Skip-connections; Hybrid encoder (ResNet-50 and Vision Transformer); Cascaded Upsampling (CUP) decoder; Skip-connections; Data augmentation (random rotation and flipping); SGD optimizer; Slice-by-slice inference for 3D volumes; TransUNet; Transformer-based encoder; U-Net-like skip-connections; Hybrid architectural design",
+        "summary": "TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail retention of CNN-based U-Net architectures. It utilizes a hybrid CNN-Trans...; TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail preservation of CNN-based U-Net architectures. By utilizing a hybrid encod...; TransUNet is a hybrid medical image segmentation architecture that combines the global context-encoding capabilities of Transformers with the precise localization and low-level detail preservation of U-Net-like skip-connections. It is ev...",
+        "findings": [
+          "TransUNet achieves superior performance compared to competing methods on multi-organ and cardiac segmentation tasks.",
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Hybrid CNN-Transformer encoders perform better than pure Transformer encoders for segmentation.",
+          "Intensive incorporation of low-level features leads to better segmentation accuracy.",
+          "TransUNet outperforms prior state-of-the-art models like V-Net, DARR, U-Net, and AttnUNet on the Synapse dataset.",
+          "The CUP decoder provides a better decoding strategy than direct upsampling, improving average DSC by 6.36%.",
+          "The hybrid encoder design (R50-ViT) improves average DSC by 3.43% compared to pure ViT encoders.",
+          "Adding more skip-connections generally leads to better segmentation performance, particularly for smaller organs.",
+          "Increasing input resolution from 224x224 to 512x512 improves average DSC by 6.88%.",
+          "Smaller patch sizes (longer sequence lengths) generally yield higher segmentation performance.",
+          "TransUNet achieves superior performance compared to pure CNN-based methods and other Transformer-based baselines.",
+          "TransUNet predicts fewer false positives and preserves finer boundary and shape information compared to R50-ViT-CUP.",
+          "Transformer-based models have stronger power to encode global contexts and distinguish semantics compared to pure CNN-based methods.",
+          "TransUNet demonstrates consistent generalization improvements across different imaging modalities (CT and MR)."
+        ],
+        "keyTerms": [
+          "transunet",
+          "transformers",
+          "u-net",
+          "medical image segmentation",
+          "self-attention",
+          "hybrid architecture",
+          "cascaded upsampler",
+          "vision transformer",
+          "hybrid encoder",
+          "cascaded upsampling",
+          "skip-connections",
+          "global context"
+        ],
+        "warnings": [],
+        "futureWork": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5",
+        "extractedAt": "2026-12-05T10:01:04.383Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Naive usage of Transformers (direct upsampling) cannot produce satisfactory segmentation results.",
+          "High computational cost associated with high-resolution inputs (e.g., 512x512).",
+          "GPU memory constraints when applying Transformers in skip-connections."
+        ],
+        "contributions": [
+          "Proposed TransUNet, the first Transformer-based medical image segmentation framework.",
+          "Introduced a hybrid CNN-Transformer architecture to leverage both global context and high-resolution spatial information.",
+          "Developed a cascaded upsampler (CUP) to enable precise localization via skip-connections.",
+          "Introduction of TransUNet, a hybrid architecture for medical image segmentation.",
+          "Development of a Cascaded Upsampling (CUP) decoder to recover spatial resolution.",
+          "Demonstration that combining Transformers with CNNs enables learning both high-level semantic features and low-level details.",
+          "Proposed TransUNet as the first study to investigate the usage of Transformers for general medical image segmentation.",
+          "Introduced a hybrid architecture that integrates U-Net-like skip-connections into the Transformer design to enable precise localization.",
+          "Demonstrated that TransUNet effectively leverages both high-level global contextual information and low-level details."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Jieneng Chen",
+        "Yongyi Lu",
+        "Qihang Yu",
+        "Xiangde Luo",
+        "Ehsan Adeli",
+        "Yan Wang",
+        "Le Lü",
+        "Alan Yuille",
+        "Yuyin Zhou"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treatment planning. On various medical image segmentation tasks, the u-shaped architecture, also known as U-Net, has become the de-facto standard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limitations in explicitly modeling long-range dependency. Transformers, designed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can result in limited localization abilities due to insufficient low-level details. In this paper, we propose TransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a convolution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical image segmentation tasks, with the combination of U-Net to enhance finer details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on different medical applications including multi-organ segmentation and cardiac segmentation. Code and models are available at https://github.com/Beckschen/TransUNet.",
+      "citationCount": 10819,
+      "publicationYear": 2021,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "7dddf713-1a1e-4f0d-972a-06f123b373fc",
+            "text": "omputer vision and pattern recognition. pp. 248–255. Ieee (2009) 3. Devlin, J., Chang, M.W., Lee, K., Toutanova, K.: Bert: Pre-training of deep bidirec- tional transformers for language understanding. arXiv preprint arXiv:1810.04805 (2018) 4. Dosovitskiy, A., Beyer, L., Kolesnikov, A., Weissenborn, D., Zhai, X., Unterthiner, T., Dehghani, M., Minderer, M., Heigold, G., Gelly, S., et al.: An image is worth 16x16 words: Transformers for image recognition at scale. In: ICLR (2021)",
+            "relations": [],
+            "pageNumber": 11
+          },
+          {
+            "id": "4415498b-dbdb-440b-8e95-c48288581eb6",
+            "text": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation Jieneng Chen1, Yongyi Lu1, Qihang Yu1, Xiangde Luo 2, Ehsan Adeli3, Yan Wang4, Le Lu 5, Alan L. Yuille 1, and Yuyin Zhou 3 1Johns Hopkins University 2University of Electronic Science and Technology of China 3Stanford University 4 East China Normal University 5PAII Inc. Abstract. Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treat- ment planning. On various medical image segmentation tasks, the u- shaped architecture, also known as U-Net, has become the de-facto stan- dard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limi- tations in explicitly modeling long-range dependency. Transformers, de- signed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can re- sult in limited localization abilities due to insuﬃcient low-level details. In this paper, we propose T ransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a con- volution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical im- age segmentation tasks, with the combination of U-Net to enhance ﬁner details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on diﬀerent medical applications including multi-organ segmentation and cardiac segmenta- tion. Code and models are available athttps://github.com/Beckschen/ TransUNet. 1 Introduction Convolutional neural networks (CNNs), especially fully convolutional networks (FCNs) [8], have become dominant in medical image segmentation. Among dif- ferent variants, U-Net [12], which consists of a symmetric encoder-decoder net- work with skip-connections to enhance detail retention, has become the de-facto choice. Based on this line of approach, tremendous success has been achieved in a wide range of medical",
+            "relations": [],
+            "pageNumber": 1
+          },
+          {
+            "id": "d4f21788-3554-4819-8dd1-6da1b430f252",
+            "text": "Title Suppressed Due to Excessive Length 13 age Analysis and Multimodal Learning for Clinical Decision Support, pp. 3–11. Springer (2018)",
+            "relations": [],
+            "pageNumber": 13
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5"
+      }
+    },
+    {
+      "id": "8a6d23c8-3fd3-4d41-aa00-4191b3c543a9",
+      "score": 0.956031921633826,
+      "title": "Quality of Automated Program Repair on Real-World Defects",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Manish Motwani",
+        "Mauricio Soto",
+        "Yuriy Brun",
+        "René Just",
+        "Claire Le Goues"
+      ],
+      "journalName": "IEEE Transactions on Software Engineering",
+      "abstractText": "Automated program repair is a promising approach to reducing the costs of manual debugging and increasing software quality. However, recent studies have shown that automated program repair techniques can be prone to producing patches of low quality, overfitting to the set of tests provided to the repair technique, and failing to generalize to the intended specification. This paper rigorously explores this phenomenon on real-world Java programs, analyzing the effectiveness of four well-known repair techniques, GenProg, Par, SimFix, and TrpAutoRepair, on defects made by the projects’ developers during their regular development process. We find that: (1) When applied to real-world Java code, automated program repair techniques produce patches for between 10.6 and 19.0 percent of the defects, which is less frequent than when applied to C code. (2) The produced patches often overfit to the provided test suite, with only between 13.8 and 46.1 percent of the patches passing an independent set of tests. (3) Test suite size has an extremely small but significant effect on the quality of the patches, with larger test suites producing higher-quality patches, though, surprisingly, higher-coverage test suites correlate with lower-quality patches. (4) The number of tests that a buggy program fails has a small but statistically significant positive effect on the quality of the produced patches. (5) Test suite provenance, whether the test suite is written by a human or automatically generated, has a significant effect on the quality of the patches, with developer-written tests typically producing higher-quality patches. And (6) the patches exhibit insufficient diversity to improve quality through some method of combining multiple patches. We develop JaRFly, an open-source framework for implementing techniques for automatic search-based improvement of Java programs. Our study uses JaRFly to faithfully reimplement GenProg and TrpAutoRepair to work on Java code, and makes the first public release of an implementation of Par. Unlike prior work, our study carefully controls for confounding factors and produces a methodology, as well as a dataset of automatically-generated test suites, for objectively evaluating the quality of Java repair techniques on real-world defects.",
+      "citationCount": 71,
+      "publicationYear": 2020
+    },
+    {
+      "id": "af50b57a-7fc7-47c6-a1ed-0463645913d0",
+      "score": 0.9530596700244751,
+      "title": "Reinforcement learning for mutation operator selection in automated program repair",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Carol Hanna",
+        "Aymeric Blot",
+        "Justyna Petke"
+      ],
+      "journalName": "Automated Software Engineering",
+      "abstractText": "Automated program repair techniques aim to aid software developers with the challenging task of fixing bugs. In heuristic-based program repair, a search space of mutated program variants is explored to find potential patches for bugs. Most commonly, every selection of a mutation operator during search is performed uniformly at random, which can generate many buggy, even uncompilable programs. Our goal is to reduce the generation of variants that do not compile or break intended functionality which waste considerable resources. In this paper, we investigate the feasibility of a reinforcement learning-based approach for the selection of mutation operators in heuristic-based program repair. Our proposed approach is programming language, granularity-level, and search strategy agnostic and allows for easy augmentation into existing heuristic-based repair tools. We conducted an extensive empirical evaluation of four operator selection techniques, two reward types, two credit assignment strategies, two integration methods, and three sets of mutation operators using 30,080 independent repair attempts. We evaluated our approach on 353 real-world bugs from the Defects4J benchmark. The reinforcement learning-based mutation operator selection results in a higher number of test-passing variants, but does not exhibit a noticeable improvement in the number of bugs patched in comparison with the baseline, uniform random selection. While reinforcement learning has been previously shown to be successful in improving the search of evolutionary algorithms, often used in heuristic-based program repair, it has yet to demonstrate such improvements when applied to this area of research.",
+      "citationCount": 18,
+      "publicationYear": 2025
+    },
+    {
+      "id": "a2061a83-e3c5-43d9-b9bf-ae5468cf60fa",
+      "score": 0.9525475488915159,
+      "title": "Experience Report: How Effective is Automated Program Repair for Industrial Software?",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Kunihiro Noda",
+        "Yusuke Nemoto",
+        "Keisuke Hotta",
+        "Tanida Hideo",
+        "Shinji Kikuchi"
+      ],
+      "journalName": "IEEE International Conference on Software Analysis, Evolution and Reengineering (SANER)",
+      "abstractText": "Recent advances in automated program repair (APR) have widely caught the attention of industrial developers as a way of reducing debugging costs. While hundreds of studies have evaluated the effectiveness of APR on open-source software, industrial case studies on APR have been rarely reported; it is still unclear whether APR can work well for industrial software. This paper reports our experience applying a state-of-the-art APR technique, ELIXIR, to large industrial software consisting of 150+ Java projects and 13 years of development histories. It provides lessons learned and recommendations regarding obstacles to the industrial use of current APR: low recall (7.7%), lack of bug-exposing tests (90%), low success rate (10%), among others. We also report the preliminary results of our ongoing improvement of ELIXIR. With some simple enhancements, the success rate of repair has been greatly improved by up to 40%.",
+      "citationCount": 26,
+      "publicationYear": 2020
+    },
+    {
+      "id": "02e9a218-ad68-4c20-a30d-5b4bb16d93a9",
+      "score": 0.95106571684619,
+      "title": "Empirical Evaluation of Large Language Models in Automated Program Repair",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Jiajun Sun",
+        "Fengjie Li",
+        "Xinzhu Qi",
+        "Hongyu Zhang",
+        "Jiajun Jiang"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "The increasing prevalence of software bugs has made automated program repair (APR) a key research focus. Large language models (LLMs) offer new opportunities for APR, but existing studies mostly rely on smaller, earlier-generation models and Java benchmarks. The repair capabilities of modern, large-scale LLMs across diverse languages and scenarios remain underexplored. To address this, we conduct a comprehensive empirical study of four open-source LLMs, CodeLlama, LLaMA, StarCoder, and DeepSeek-Coder, spanning 7B to 33B parameters, diverse architectures, and purposes. We evaluate them across two bug scenarios (enterprise-grades and algorithmic), three languages (Java, C/C++, Python), and four prompting strategies, analyzing over 600K generated patches on six benchmarks. Key findings include: (1) model specialization (e.g., CodeLlama) can outperform larger general-purpose models (e.g., LLaMA); (2) repair performance does not scale linearly with model size; (3) correct patches often appear early in generation; and (4) prompts significantly affect results. These insights offer practical guidance for designing effective and efficient LLM-based APR systems.",
+      "citationCount": 10,
+      "publicationYear": 2025
+    }
+  ],
+  "modelVersion": "gemini-3.1-flash-lite",
+  "promptVersion": "report-v8-trend-verdict",
+  "cacheKey": "llm:report:report-v8-trend-verdict:f17ab14e5f1432c562cc26f947b85b10",
+  "groundingChecks": {
+    "version": 1,
+    "citationCoverage": {
+      "pct": 100,
+      "cited": 11,
+      "paragraphs": 11
+    },
+    "unsupportedPercents": [],
+    "trendMetricsProvided": false
+  },
+  "yearFrom": 2019,
+  "yearTo": 2025,
+  "scopeFilters": {},
+  "language": "en",
+  "deepAnalysis": false,
+  "fast": false,
+  "errorMessage": null,
+  "completedAt": "2026-12-06T04:53:57.723Z",
+  "creditTransactionId": "7551f8b4-278c-49c4-91f5-4550d41542ff",
+  "creditCost": 50,
+  "creditAction": "standard_report",
+  "creditRefundedAt": null,
+  "createdAt": "2026-12-06T04:53:52.913Z",
+  "updatedAt": "2026-12-06T04:53:57.724Z",
+  "groundingPaperIds": [
+    "086965a5-9e99-44b1-95ab-e869ed863c7a",
+    "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+    "8907b3d8-7ea0-46b2-aacd-56d5db901723",
+    "84627b9a-5369-47aa-8205-c96e7f55bab0",
+    "8a6d23c8-3fd3-4d41-aa00-4191b3c543a9",
+    "af50b57a-7fc7-47c6-a1ed-0463645913d0",
+    "a2061a83-e3c5-43d9-b9bf-ae5468cf60fa",
+    "02e9a218-ad68-4c20-a30d-5b4bb16d93a9"
+  ],
+  "selectedPaperIds": [],
+  "researchGaps": [
+    {
+      "probe": {
+        "topicA": "automated program repair",
+        "topicB": "industrial software benchmarks"
+      },
+      "title": "Standardization of Industrial APR Benchmarks",
+      "rationale": "Current benchmarks are often criticized for being unsuitable for ML-based APR and potentially contaminated by training data; industrial case studies show significantly lower performance than academic benchmarks.",
+      "confidence": 0,
+      "description": "There is a lack of standardized, high-quality benchmarks that reflect the complexities of industrial software development, such as legacy codebases and sparse test coverage.",
+      "supportingPaperIds": [
+        "8907b3d8-7ea0-46b2-aacd-56d5db901723",
+        "a2061a83-e3c5-43d9-b9bf-ae5468cf60fa"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "automated program repair",
+        "topicB": "patch generalization"
+      },
+      "title": "Generalization Metrics for Learning-based APR",
+      "rationale": "Existing evidence highlights that learning-based APR frequently suffers from overfitting and poor generalization to intended specifications, yet there is no consensus on how to measure this effectively.",
+      "confidence": 0,
+      "description": "Research is needed to develop metrics that measure the semantic correctness and generalization of patches beyond simple test-suite passing.",
+      "supportingPaperIds": [
+        "8a6d23c8-3fd3-4d41-aa00-4191b3c543a9"
+      ]
+    }
+  ],
+  "groundingPapers": [
+    {
+      "id": "086965a5-9e99-44b1-95ab-e869ed863c7a",
+      "title": "A Survey of Learning-based Automated Program Repair",
+      "publicationYear": 2023,
+      "authors": [
+        {
+          "displayName": "Quanjun Zhang",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Chunrong Fang",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yuxiang Ma",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Weisong Sun",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Zhenyu Chen",
+          "position": 4,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1145/3631974"
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "publicationYear": 2020,
+      "authors": [
+        {
+          "displayName": "Patrick Lewis",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ethan Perez",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Aleksandra Piktus",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Fabio Petroni",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Vladimir Karpukhin",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Naman Goyal",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Heinrich Küttler",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Mike Lewis",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Wen-tau Yih",
+          "position": 8,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Tim Rocktäschel",
+          "position": 9,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Sebastian Riedel",
+          "position": 10,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Douwe Kiela",
+          "position": 11,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2005.11401"
+    },
+    {
+      "id": "8907b3d8-7ea0-46b2-aacd-56d5db901723",
+      "title": "Automated Program Repair: Emerging Trends Pose and Expose Problems for Benchmarks",
+      "publicationYear": 2025,
+      "authors": [
+        {
+          "displayName": "Joseph Renzullo",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Pemma Reiter",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Westley R. Weimer",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Stephanie Forrest",
+          "position": 3,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1145/3704997"
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "publicationYear": 2021,
+      "authors": [
+        {
+          "displayName": "Jieneng Chen",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yongyi Lu",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Qihang Yu",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xiangde Luo",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ehsan Adeli",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yan Wang",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Le Lü",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Alan Yuille",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yuyin Zhou",
+          "position": 8,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2102.04306"
+    },
+    {
+      "id": "8a6d23c8-3fd3-4d41-aa00-4191b3c543a9",
+      "title": "Quality of Automated Program Repair on Real-World Defects",
+      "publicationYear": 2020,
+      "authors": [
+        {
+          "displayName": "Manish Motwani",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Mauricio Soto",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yuriy Brun",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "René Just",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Claire Le Goues",
+          "position": 4,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/tse.2020.2998785"
+    },
+    {
+      "id": "af50b57a-7fc7-47c6-a1ed-0463645913d0",
+      "title": "Reinforcement learning for mutation operator selection in automated program repair",
+      "publicationYear": 2025,
+      "authors": [
+        {
+          "displayName": "Carol Hanna",
+          "position": 0,
+          "isCorresponding": true
+        },
+        {
+          "displayName": "Aymeric Blot",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Justyna Petke",
+          "position": 2,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1007/s10515-025-00501-z"
+    },
+    {
+      "id": "a2061a83-e3c5-43d9-b9bf-ae5468cf60fa",
+      "title": "Experience Report: How Effective is Automated Program Repair for Industrial Software?",
+      "publicationYear": 2020,
+      "authors": [
+        {
+          "displayName": "Kunihiro Noda",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yusuke Nemoto",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Keisuke Hotta",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Tanida Hideo",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Shinji Kikuchi",
+          "position": 4,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/saner48275.2020.9054829"
+    },
+    {
+      "id": "02e9a218-ad68-4c20-a30d-5b4bb16d93a9",
+      "title": "Empirical Evaluation of Large Language Models in Automated Program Repair",
+      "publicationYear": 2025,
+      "authors": [
+        {
+          "displayName": "Jiajun Sun",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Fengjie Li",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xinzhu Qi",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Hongyu Zhang",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Jiajun Jiang",
+          "position": 4,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2506.13186"
+    }
+  ]
+}

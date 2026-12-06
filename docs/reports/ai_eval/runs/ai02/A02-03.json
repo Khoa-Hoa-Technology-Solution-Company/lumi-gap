@@ -1,0 +1,780 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "21f0d91b-1203-4bc2-95cc-8e47b8de3193",
+    "topic": "graph neural networks for recommendation",
+    "status": "ready",
+    "gapIds": [
+      "bba1528e-9c9a-4ac2-a81e-f06aa554f493",
+      "8db6ffdd-0869-40f3-b64e-c0bf7339b547",
+      "dbca086e-43d0-4cf6-887a-844d266ee074"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "ae3089d8-daf8-4109-872b-690f01b95d01",
+        "score": 0.9339878817789677,
+        "title": "Graph neural networks for recommendation systems: A survey and future directions",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "R. Keerthika",
+          "Abduvali Sottarov",
+          "Anant Deogaonkar",
+          "Chetna Vaid Kwatra",
+          "Rakhimjon Rajapboyevich Rakhimov",
+          "Abhinav Singhal"
+        ],
+        "journalName": "Modern Electronics Devices and Intelligent Communication Systems (MEDCOM)",
+        "abstractText": "Graph Neural Networks (GNNs) are now a powerful means of learning about data in a graph format, with special support of recommendation systems, where the interactions between users and items naturally form complex graphs. This survey provides a close-up view of the application of GNNs in recommendation systems. By highlighting their contribution to representation learning through the acquisition of context, user-item relations, and higher-order relations. In a broad sense, we categorize existing GNN-based recommendation models into four primary categories that are knowledge-aware recommendation, session-based recommendation, user-item bipartite graph methods, and social recommendation. The significant aspects of design, like graph building, aggregation methods, and scalability concerns, are discussed in detail. We also analyze the GNNs' performances in various areas and benchmarks, which are more advantageous than traditional deep learning and collaborative filtering methods. GNN-based recommenders have drawbacks in terms of explainability, dynamic modelling, and scalability, notwithstanding their potential. We list potential research avenues to solve issues, such as effective large-scale training, including temporal and heterogeneous data, and making recommendations that are interpretable. For scholars and practitioners looking to comprehend and progress the state-of-the-art in GNN-powered recommendation systems, this survey attempts to act as a fundamental resource.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+        "score": 0.9333576878013508,
+        "title": "Graph Neural Networks for Social Recommendation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Wenqi Fan",
+          "Yao Ma",
+          "Qing Li",
+          "Yuan He",
+          "Eric Zhao",
+          "Jiliang Tang",
+          "Dawei Yin"
+        ],
+        "journalName": "International World Wide Web Conference (WWW)",
+        "abstractText": "In recent years, Graph Neural Networks (GNNs), which can naturally integrate node information and topological structure, have been demonstrated to be powerful in learning on graph data. These advantages of GNNs provide great potential to advance social recommendation since data in social recommender systems can be represented as user-user social graph and user-item graph; and learning latent factors of users and items is the key. However, building social recommender systems based on GNNs faces challenges. For example, the user-item graph encodes both interactions and their associated opinions; social relations have heterogeneous strengths; users involve in two graphs (e.g., the user-user social graph and the user-item graph). To address the three aforementioned challenges simultaneously, in this paper, we present a novel graph neural network framework (GraphRec) for social recommendations. In particular, we provide a principled approach to jointly capture interactions and opinions in the user-item graph and propose the framework GraphRec, which coherently models two graphs and heterogeneous strengths. Extensive experiments on two real-world datasets demonstrate the effectiveness of the proposed framework GraphRec.",
+        "citationCount": 2884,
+        "publicationYear": 2019
+      },
+      {
+        "id": "506de620-153b-489d-a439-55be8efb3499",
+        "score": 0.921176901003957,
+        "title": "GReS: Workshop on Graph Neural Networks for Recommendation and Search",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Thibaut Thonet",
+          "Stéphane Clinchant",
+          "Carlos Lassance",
+          "Elvin Isufi",
+          "Jiaqi Ma",
+          "Yutong Xie",
+          "Jean-Michel Renders",
+          "Michael M. Bronstein"
+        ],
+        "journalName": "ACM Conference on Recommender Systems (RecSys)",
+        "abstractText": "Graph neural networks (GNNs) have recently gained significant momentum in the recommendation community, demonstrating state-of-the-art performance in top-k recommendation and next-item recommendation. Despite promising results on GNN-based recommendation and search, most of the current GNN research remains essentially concentrated on more traditional tasks such as classification or regression. The GReS workshop on Graph Neural Networks for Recommendation and Search is then a first endeavor to bridge the gap between the RecSys and GNN communities, and promote recommendation and search problems amongst GNN practitioners.",
+        "citationCount": 0,
+        "publicationYear": 2021
+      },
+      {
+        "id": "65188153-3f0a-488b-8c9d-e315900c1f0c",
+        "score": 0.9228253570586988,
+        "title": "How Expressive are Graph Neural Networks in Recommendation?",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xuheng Cai",
+          "Lianghao Xia",
+          "Xubin Ren",
+          "Chao Huang"
+        ],
+        "journalName": "ACM International Conference on Information and Knowledge Management (CIKM)",
+        "abstractText": "Graph Neural Networks (GNNs) have demonstrated superior performance in various graph learning tasks, including recommendation, where they explore user-item collaborative filtering signals within graphs. However, despite their empirical effectiveness in state-of-the-art recommender models, theoretical formulations of their capability are scarce. Recently, researchers have explored the expressiveness of GNNs, demonstrating that message passing GNNs are at most as powerful as the Weisfeiler-Lehman test, and that GNNs combined with random node initialization are universal. Nevertheless, the concept of \"expressiveness\" for GNNs remains vaguely defined. Most existing works adopt the graph isomorphism test as the metric of expressiveness, but this graph-level task may not effectively assess a model's ability in recommendation, where the objective is to distinguish nodes of different closeness. In this paper, we provide a comprehensive theoretical analysis of the expressiveness of GNNs in recommendation, considering three levels of expressiveness metrics: graph isomorphism (graph-level), node automorphism (node-level), and topological closeness (link-level). We propose the topological closeness metric to evaluate GNNs' ability to capture the structural distance between nodes, which closely aligns with the recommendation objective. To validate the effectiveness of this new metric in evaluating recommendation performance, we introduce a learning-less GNN algorithm that is optimal on the new metric and can be optimal on the node-level metric with suitable modification. We conduct extensive experiments comparing the proposed algorithm against various types of state-of-the-art GNN models to explore the effectiveness of the new metric in the recommendation task. For the sake of reproducibility, implementation codes are available at https://github.com/HKUDS/GTE.",
+        "citationCount": 16,
+        "publicationYear": 2023
+      },
+      {
+        "id": "c9840024-e9c7-45ea-b716-45e3f992c8be",
+        "score": 0.9320645589867163,
+        "title": "A Survey on Graph Neural Networks for Recommendation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Zijian Liang",
+          "Hui Ding",
+          "Wenlong Fu"
+        ],
+        "journalName": "International Conference on Culture-oriented Science & Technology (ICCST)",
+        "abstractText": "The rapid development of the Internet has caused information overload, and recommendation algorithms have emerged. In recent years, graph neural network (GNN) has been increasingly used in recommendation algorithms due to its strong performance in learning the node and relationship representation of networks. Based on the perspective of graph structure, this paper provides a new taxonomy of graph neural networks for recommendation models, and introduces the latest typical models in each category. We compare the differences and commonalities of different models from the step of information aggregation and information combination of graph neural networks, and summarize the challenges and difficulties still faced by GNN recommendation, hoping to provide reference for future research.",
+        "citationCount": 9,
+        "publicationYear": 2021
+      },
+      {
+        "id": "5184d9d2-ded1-497f-b30a-d67dbbb1b775",
+        "score": 0.9226805039288123,
+        "title": "Link Prediction Using Graph Neural Networks for Recommendation Systems",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Safae Hmaidi",
+          "Mohamed Lazaar",
+          "Abdellah Chehri",
+          "El Madani El Alami Yasser",
+          "Rachid Saadane"
+        ],
+        "journalName": "Procedia Computer Science",
+        "abstractText": "Link prediction is a challenging issue in practical applications such as recommendation systems. The purpose of such applications is to predict the presence of links between distinct objects based on examining structured data within a network. In this paper, we develop a graph convolutional neural network (GCNN) model to address this problem while incorporating interaction relationships and content information on various elements. The suggested GGCN improves prediction accuracy by constraining the consistencies of the graph embedding from multiple perspectives, in contrast to existing strategies that directly combine hybrid approaches based on interaction and content information into a single display. Experimental results were tested on three datasets, including Facebook, Google+, and Twitter, using various hyperparameters.",
+        "citationCount": 6,
+        "publicationYear": 2023
+      },
+      {
+        "id": "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+        "score": 0.9230202975029569,
+        "title": "Graph Neural Network based Recommendation Focusing on Heterophilic Edges and New Edges",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Seokhwi Choi",
+          "Heasoo Hwang"
+        ],
+        "journalName": "정보과학회 컴퓨팅의 실제 논문지",
+        "abstractText": "Graph neural network-based collaborative filtering improves recommendation performance by learning higher-order connection information between users and items. However, heterophilic edges connected to items that users do not usually prefer cause over-smoothing problems, and model retraining is inevitable in a dynamic recommendation environment caused by the addition of new edges. Research on each problem is actively underway, but no model has been proposed to solve the problems simultaneously. This paper proposes Inductive Embedded Graph Trend Filtering Networks (IGTN) to solve these two problems simultaneously. First, the inductive embedding module selects template nodes for dynamic recommendation environments and initializes their representations. The template nodes representations are improved by the graph trend module based on collaborative filtering in the direction of reducing over-smoothing. Combining the template nodes representations enable effective recommendations without model retraining when adding new nodes. Experiments on two recommender system datasets demonstrated that IGTN has better recommendation performance than GTN in graphs with heterophilic edges and new edges.",
+        "citationCount": 0,
+        "publicationYear": 2024
+      },
+      {
+        "id": "e46d0d9f-4c8b-448c-948c-4c8ec31ec257",
+        "score": 0.9221558716304998,
+        "title": "Linear-Time Graph Neural Networks for Scalable Recommendations",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Jiahao Zhang",
+          "Rui Xue",
+          "Wenqi Fan",
+          "Xu Xin",
+          "Qing Li",
+          "Jian Pei",
+          "Xiaorui Liu"
+        ],
+        "journalName": "International World Wide Web Conference (WWW)",
+        "abstractText": "In an era of information explosion, recommender systems are vital tools to deliver personalized recommendations for users. The key of recommender systems is to forecast users' future behaviors based on previous user-item interactions. Due to their strong expressive power of capturing high-order connectivities in user-item interaction data, recent years have witnessed a rising interest in leveraging Graph Neural Networks (GNNs) to boost the prediction performance of recommender systems. Nonetheless, classic Matrix Factorization (MF) and Deep Neural Network (DNN) approaches still play an important role in real-world large-scale recommender systems due to their scalability advantages. Despite the existence of GNN-acceleration solutions, it remains an open question whether GNN-based recommender systems can scale as efficiently as classic MF and DNN methods. In this paper, we propose a Linear-Time Graph Neural Network (LTGNN) to scale up GNN-based recommender systems to achieve comparable scalability as classic MF approaches while maintaining GNNs' powerful expressiveness for superior prediction accuracy. Extensive experiments and ablation studies are presented to validate the effectiveness and scalability of the proposed algorithm. Our implementation based on PyTorch is available.",
+        "citationCount": 91,
+        "publicationYear": 2024
+      },
+      {
+        "id": "c95c5160-74a6-4829-9944-d76bbc970b78",
+        "score": 0.9189079548881738,
+        "title": "Attributed Graph Neural Networks for Recommendation Systems on Large-Scale and Sparse Graph",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Yifei Zhao",
+          "Mingdong Ou",
+          "Rongzhi Zhang",
+          "Meng Li"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Link prediction in structured-data is an important problem for many applications, especially for recommendation systems. Existing methods focus on how to learn the node representation based on graph-based structure. High-dimensional sparse edge features are not fully exploited. Because balancing precision and computation efficiency is significant for recommendation systems in real world, multiple-level feature representation in large-scale sparse graph still lacks effective and efficient solution. In this paper, we propose a practical solution about graph neural networks called Attributed Graph Convolutional Networks(AGCN) to incorporate edge attributes when apply graph neural networks in large-scale sparse networks. We formulate the link prediction problem as a subgraph classification problem. We firstly propose an efficient two-level projection to decompose topological structures to node-edge pairs and project them into the same interaction feature space. Then we apply multi-layer GCN to combine the projected node-edge pairs to capture the topological structures. Finally, the pooling representation of two units is treated as the input of classifier to predict the probability. We conduct offline experiments on two industrial datasets and one public dataset and demonstrate that AGCN outperforms other excellent baselines. Moreover, we also deploy AGCN method to important scenarios on Xianyu and AliExpress. In online systems, AGCN achieves over 5% improvement on online metrics.",
+        "citationCount": 10,
+        "publicationYear": 2021
+      },
+      {
+        "id": "38fff4f4-5999-4dff-8d28-a964f5570281",
+        "score": 0.9246361716931242,
+        "title": "Graph Neural Networks for Recommendation: Reproducibility, Graph Topology, and Node Representation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Daniele Malitesta",
+          "Claudio Pomo",
+          "Tommaso Di Noia"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Graph neural networks (GNNs) have gained prominence in recommendation systems in recent years. By representing the user-item matrix as a bipartite and undirected graph, GNNs have demonstrated their potential to capture short- and long-distance user-item interactions, thereby learning more accurate preference patterns than traditional recommendation approaches. In contrast to previous tutorials on the same topic, this tutorial aims to present and examine three key aspects that characterize GNNs for recommendation: (i) the reproducibility of state-of-the-art approaches, (ii) the potential impact of graph topological characteristics on the performance of these models, and (iii) strategies for learning node representations when training features from scratch or utilizing pre-trained embeddings as additional item information (e.g., multimodal features). The goal is to provide three novel theoretical and practical perspectives on the field, currently subject to debate in graph learning but long been overlooked in the context of recommendation systems.",
+        "citationCount": 5,
+        "publicationYear": 2023
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:54:49.455Z",
+    "updatedAt": "2026-12-06T04:54:57.124Z"
+  },
+  "gaps": [
+    {
+      "id": "8db6ffdd-0869-40f3-b64e-c0bf7339b547",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "graph neural networks for recommendation",
+      "normalizedTopic": "graph neural networks for recommendation",
+      "title": "Impact of Random Node Initialization on GNN Expressiveness in Sparse Recommendation Graphs",
+      "description": "While C1 explores the spectral expressiveness of GNNs for collaborative filtering, the specific role of random node initialization in enhancing the expressiveness of message-passing architectures on sparse user-item graphs remains unexplored.",
+      "rationale": "C1 provides a theoretical framework for GNN expressiveness in CF using spectral filters, but does not investigate the specific architectural modification of random node initialization.",
+      "supportingPaperIds": [
+        "65188153-3f0a-488b-8c9d-e315900c1f0c"
+      ],
+      "supportingPapers": [
+        {
+          "id": "65188153-3f0a-488b-8c9d-e315900c1f0c",
+          "title": "How Expressive are Graph Neural Networks in Recommendation?",
+          "publicationYear": 2023,
+          "journalName": "ACM International Conference on Information and Knowledge Management (CIKM)",
+          "citationCount": 16
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "871ecd5a-7c06-453a-b511-402b14c3c23d",
+        "27740958-b16b-4aaa-bfc2-9d556de43c54"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "871ecd5a-7c06-453a-b511-402b14c3c23d",
+          "title": "PolyCF: Towards Optimal Spectral Graph Filters for Collaborative Filtering",
+          "publicationYear": 2025,
+          "journalName": "ACM Transactions on Information Systems",
+          "citationCount": 25
+        },
+        {
+          "id": "27740958-b16b-4aaa-bfc2-9d556de43c54",
+          "title": "Classic GNNs are Strong Baselines: Reassessing GNNs for Node Classification",
+          "publicationYear": 2024,
+          "journalName": "neural information processing systems",
+          "citationCount": 181
+        }
+      ],
+      "evidencePaperIds": [
+        "ae3089d8-daf8-4109-872b-690f01b95d01",
+        "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+        "506de620-153b-489d-a439-55be8efb3499",
+        "65188153-3f0a-488b-8c9d-e315900c1f0c",
+        "c9840024-e9c7-45ea-b716-45e3f992c8be",
+        "5184d9d2-ded1-497f-b30a-d67dbbb1b775",
+        "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+        "e46d0d9f-4c8b-448c-948c-4c8ec31ec257",
+        "c95c5160-74a6-4829-9944-d76bbc970b78",
+        "38fff4f4-5999-4dff-8d28-a964f5570281"
+      ],
+      "evidencePapers": [
+        {
+          "id": "ae3089d8-daf8-4109-872b-690f01b95d01",
+          "title": "Graph neural networks for recommendation systems: A survey and future directions",
+          "publicationYear": 2025,
+          "journalName": "Modern Electronics Devices and Intelligent Communication Systems (MEDCOM)",
+          "citationCount": 0
+        },
+        {
+          "id": "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+          "title": "Graph Neural Networks for Social Recommendation",
+          "publicationYear": 2019,
+          "journalName": "International World Wide Web Conference (WWW)",
+          "citationCount": 2884
+        },
+        {
+          "id": "506de620-153b-489d-a439-55be8efb3499",
+          "title": "GReS: Workshop on Graph Neural Networks for Recommendation and Search",
+          "publicationYear": 2021,
+          "journalName": "ACM Conference on Recommender Systems (RecSys)",
+          "citationCount": 0
+        },
+        {
+          "id": "65188153-3f0a-488b-8c9d-e315900c1f0c",
+          "title": "How Expressive are Graph Neural Networks in Recommendation?",
+          "publicationYear": 2023,
+          "journalName": "ACM International Conference on Information and Knowledge Management (CIKM)",
+          "citationCount": 16
+        },
+        {
+          "id": "c9840024-e9c7-45ea-b716-45e3f992c8be",
+          "title": "A Survey on Graph Neural Networks for Recommendation",
+          "publicationYear": 2021,
+          "journalName": "International Conference on Culture-oriented Science & Technology (ICCST)",
+          "citationCount": 9
+        },
+        {
+          "id": "5184d9d2-ded1-497f-b30a-d67dbbb1b775",
+          "title": "Link Prediction Using Graph Neural Networks for Recommendation Systems",
+          "publicationYear": 2023,
+          "journalName": "Procedia Computer Science",
+          "citationCount": 6
+        },
+        {
+          "id": "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+          "title": "Graph Neural Network based Recommendation Focusing on Heterophilic Edges and New Edges",
+          "publicationYear": 2024,
+          "journalName": "정보과학회 컴퓨팅의 실제 논문지",
+          "citationCount": 0
+        },
+        {
+          "id": "e46d0d9f-4c8b-448c-948c-4c8ec31ec257",
+          "title": "Linear-Time Graph Neural Networks for Scalable Recommendations",
+          "publicationYear": 2024,
+          "journalName": "International World Wide Web Conference (WWW)",
+          "citationCount": 91
+        },
+        {
+          "id": "c95c5160-74a6-4829-9944-d76bbc970b78",
+          "title": "Attributed Graph Neural Networks for Recommendation Systems on Large-Scale and Sparse Graph",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 10
+        },
+        {
+          "id": "38fff4f4-5999-4dff-8d28-a964f5570281",
+          "title": "Graph Neural Networks for Recommendation: Reproducibility, Graph Topology, and Node Representation",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 5
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 2,
+        "globalWellCovered": true
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "C1 addresses the expressiveness of embedding-based GNNs in CF by reframing the task as a graph-signal processing problem, but does not specifically evaluate the impact of random node initialization on sparse graphs.",
+        "original": {
+          "title": "Theoretical expressiveness of GNNs in recommendation tasks",
+          "description": "While empirical performance is high, there is a lack of theoretical understanding regarding the expressiveness of GNNs specifically tailored for recommendation-based graph structures."
+        },
+        "counterCount": 2,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "21f0d91b-1203-4bc2-95cc-8e47b8de3193",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:57.110Z",
+      "probe": {
+        "topicA": "Graph Neural Networks",
+        "topicB": "expressiveness",
+        "yearFrom": 2023,
+        "yearTo": 2023
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 23,
+        "b": 1
+      },
+      "parentTrend": {
+        "topic": "Graph Neural Networks",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.10407239819004525,
+        "ratio": 9.608695652173912,
+        "pValue": 0.994945940540512,
+        "global": {
+          "expected": 11.147947227467203,
+          "ratio": 26.641676170499593,
+          "pValue": 1
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2023,
+        "yearFrom": 2023,
+        "fetchedAt": "2026-12-06T04:54:55.761Z",
+        "scopeSize": 10654103,
+        "parentCounts": {
+          "a": 10733,
+          "b": 11066
+        },
+        "intersectionCount": 297
+      },
+      "evidenceScopeSize": 221,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does incorporating random node initialization improve the recommendation performance of GNNs compared to standard message-passing architectures on sparse user-item graphs?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "recommendation performance",
+        "comparison": "standard message-passing GNNs",
+        "population": "sparse user-item graphs",
+        "intervention": "random node initialization"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "dbca086e-43d0-4cf6-887a-844d266ee074",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "graph neural networks for recommendation",
+      "normalizedTopic": "graph neural networks for recommendation",
+      "title": "Efficient feature representation for large-scale sparse graphs",
+      "description": "There is a lack of effective and efficient solutions for multi-level feature representation in large-scale, sparse graphs that balance precision and computational cost.",
+      "rationale": "Paper [9] highlights that high-dimensional sparse edge features are not fully exploited and that a practical solution balancing precision and efficiency remains a challenge.",
+      "supportingPaperIds": [
+        "c95c5160-74a6-4829-9944-d76bbc970b78"
+      ],
+      "supportingPapers": [
+        {
+          "id": "c95c5160-74a6-4829-9944-d76bbc970b78",
+          "title": "Attributed Graph Neural Networks for Recommendation Systems on Large-Scale and Sparse Graph",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 10
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "ae3089d8-daf8-4109-872b-690f01b95d01",
+        "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+        "506de620-153b-489d-a439-55be8efb3499",
+        "65188153-3f0a-488b-8c9d-e315900c1f0c",
+        "c9840024-e9c7-45ea-b716-45e3f992c8be",
+        "5184d9d2-ded1-497f-b30a-d67dbbb1b775",
+        "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+        "e46d0d9f-4c8b-448c-948c-4c8ec31ec257",
+        "c95c5160-74a6-4829-9944-d76bbc970b78",
+        "38fff4f4-5999-4dff-8d28-a964f5570281"
+      ],
+      "evidencePapers": [
+        {
+          "id": "ae3089d8-daf8-4109-872b-690f01b95d01",
+          "title": "Graph neural networks for recommendation systems: A survey and future directions",
+          "publicationYear": 2025,
+          "journalName": "Modern Electronics Devices and Intelligent Communication Systems (MEDCOM)",
+          "citationCount": 0
+        },
+        {
+          "id": "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+          "title": "Graph Neural Networks for Social Recommendation",
+          "publicationYear": 2019,
+          "journalName": "International World Wide Web Conference (WWW)",
+          "citationCount": 2884
+        },
+        {
+          "id": "506de620-153b-489d-a439-55be8efb3499",
+          "title": "GReS: Workshop on Graph Neural Networks for Recommendation and Search",
+          "publicationYear": 2021,
+          "journalName": "ACM Conference on Recommender Systems (RecSys)",
+          "citationCount": 0
+        },
+        {
+          "id": "65188153-3f0a-488b-8c9d-e315900c1f0c",
+          "title": "How Expressive are Graph Neural Networks in Recommendation?",
+          "publicationYear": 2023,
+          "journalName": "ACM International Conference on Information and Knowledge Management (CIKM)",
+          "citationCount": 16
+        },
+        {
+          "id": "c9840024-e9c7-45ea-b716-45e3f992c8be",
+          "title": "A Survey on Graph Neural Networks for Recommendation",
+          "publicationYear": 2021,
+          "journalName": "International Conference on Culture-oriented Science & Technology (ICCST)",
+          "citationCount": 9
+        },
+        {
+          "id": "5184d9d2-ded1-497f-b30a-d67dbbb1b775",
+          "title": "Link Prediction Using Graph Neural Networks for Recommendation Systems",
+          "publicationYear": 2023,
+          "journalName": "Procedia Computer Science",
+          "citationCount": 6
+        },
+        {
+          "id": "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+          "title": "Graph Neural Network based Recommendation Focusing on Heterophilic Edges and New Edges",
+          "publicationYear": 2024,
+          "journalName": "정보과학회 컴퓨팅의 실제 논문지",
+          "citationCount": 0
+        },
+        {
+          "id": "e46d0d9f-4c8b-448c-948c-4c8ec31ec257",
+          "title": "Linear-Time Graph Neural Networks for Scalable Recommendations",
+          "publicationYear": 2024,
+          "journalName": "International World Wide Web Conference (WWW)",
+          "citationCount": 91
+        },
+        {
+          "id": "c95c5160-74a6-4829-9944-d76bbc970b78",
+          "title": "Attributed Graph Neural Networks for Recommendation Systems on Large-Scale and Sparse Graph",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 10
+        },
+        {
+          "id": "38fff4f4-5999-4dff-8d28-a964f5570281",
+          "title": "Graph Neural Networks for Recommendation: Reproducibility, Graph Topology, and Node Representation",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 5
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 0,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "sparse graph",
+          "topicB": "feature representation",
+          "openAlexCount": 85
+        }
+      },
+      "source": "standalone",
+      "analysisId": "21f0d91b-1203-4bc2-95cc-8e47b8de3193",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:57.120Z",
+      "probe": {
+        "topicA": "sparse graph",
+        "topicB": "feature representation",
+        "yearFrom": 2021,
+        "yearTo": 2021
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 5,
+        "b": 8
+      },
+      "parentTrend": {
+        "topic": "sparse graph",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.273972602739726,
+        "ratio": 3.6500000000000004,
+        "pValue": 0.9686687713735089,
+        "global": {
+          "expected": 1.264199247452372,
+          "ratio": 67.23623682840574,
+          "pValue": 0.9999999999999998
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2021,
+        "yearFrom": 2021,
+        "fetchedAt": "2026-12-06T04:54:55.039Z",
+        "scopeSize": 10350707,
+        "parentCounts": {
+          "a": 1741,
+          "b": 7516
+        },
+        "intersectionCount": 85
+      },
+      "evidenceScopeSize": 146,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the proposed Attributed GNN improve computational efficiency compared to standard GNNs while maintaining recommendation precision on large-scale sparse graphs?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "large-scale sparse graphs",
+        "outcome": "computational efficiency and precision",
+        "comparison": "standard GNNs",
+        "intervention": "Attributed GNN"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "bba1528e-9c9a-4ac2-a81e-f06aa554f493",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "graph neural networks for recommendation",
+      "normalizedTopic": "graph neural networks for recommendation",
+      "title": "Simultaneous mitigation of over-smoothing and dynamic edge updates",
+      "description": "Current literature lacks a unified framework that addresses both the over-smoothing problem caused by heterophilic edges and the necessity for model retraining in dynamic environments with new edges.",
+      "rationale": "Paper [7] explicitly identifies that while research exists for these problems individually, no model has been proposed to solve them simultaneously, suggesting a gap in integrated architectural design.",
+      "supportingPaperIds": [
+        "9619a5ab-4fd4-4d4b-b54e-37f3100150e7"
+      ],
+      "supportingPapers": [
+        {
+          "id": "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+          "title": "Graph Neural Network based Recommendation Focusing on Heterophilic Edges and New Edges",
+          "publicationYear": 2024,
+          "journalName": "정보과학회 컴퓨팅의 실제 논문지",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "ae3089d8-daf8-4109-872b-690f01b95d01",
+        "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+        "506de620-153b-489d-a439-55be8efb3499",
+        "65188153-3f0a-488b-8c9d-e315900c1f0c",
+        "c9840024-e9c7-45ea-b716-45e3f992c8be",
+        "5184d9d2-ded1-497f-b30a-d67dbbb1b775",
+        "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+        "e46d0d9f-4c8b-448c-948c-4c8ec31ec257",
+        "c95c5160-74a6-4829-9944-d76bbc970b78",
+        "38fff4f4-5999-4dff-8d28-a964f5570281"
+      ],
+      "evidencePapers": [
+        {
+          "id": "ae3089d8-daf8-4109-872b-690f01b95d01",
+          "title": "Graph neural networks for recommendation systems: A survey and future directions",
+          "publicationYear": 2025,
+          "journalName": "Modern Electronics Devices and Intelligent Communication Systems (MEDCOM)",
+          "citationCount": 0
+        },
+        {
+          "id": "f0e3d089-f0ea-4a72-afd2-89d8d26ca958",
+          "title": "Graph Neural Networks for Social Recommendation",
+          "publicationYear": 2019,
+          "journalName": "International World Wide Web Conference (WWW)",
+          "citationCount": 2884
+        },
+        {
+          "id": "506de620-153b-489d-a439-55be8efb3499",
+          "title": "GReS: Workshop on Graph Neural Networks for Recommendation and Search",
+          "publicationYear": 2021,
+          "journalName": "ACM Conference on Recommender Systems (RecSys)",
+          "citationCount": 0
+        },
+        {
+          "id": "65188153-3f0a-488b-8c9d-e315900c1f0c",
+          "title": "How Expressive are Graph Neural Networks in Recommendation?",
+          "publicationYear": 2023,
+          "journalName": "ACM International Conference on Information and Knowledge Management (CIKM)",
+          "citationCount": 16
+        },
+        {
+          "id": "c9840024-e9c7-45ea-b716-45e3f992c8be",
+          "title": "A Survey on Graph Neural Networks for Recommendation",
+          "publicationYear": 2021,
+          "journalName": "International Conference on Culture-oriented Science & Technology (ICCST)",
+          "citationCount": 9
+        },
+        {
+          "id": "5184d9d2-ded1-497f-b30a-d67dbbb1b775",
+          "title": "Link Prediction Using Graph Neural Networks for Recommendation Systems",
+          "publicationYear": 2023,
+          "journalName": "Procedia Computer Science",
+          "citationCount": 6
+        },
+        {
+          "id": "9619a5ab-4fd4-4d4b-b54e-37f3100150e7",
+          "title": "Graph Neural Network based Recommendation Focusing on Heterophilic Edges and New Edges",
+          "publicationYear": 2024,
+          "journalName": "정보과학회 컴퓨팅의 실제 논문지",
+          "citationCount": 0
+        },
+        {
+          "id": "e46d0d9f-4c8b-448c-948c-4c8ec31ec257",
+          "title": "Linear-Time Graph Neural Networks for Scalable Recommendations",
+          "publicationYear": 2024,
+          "journalName": "International World Wide Web Conference (WWW)",
+          "citationCount": 91
+        },
+        {
+          "id": "c95c5160-74a6-4829-9944-d76bbc970b78",
+          "title": "Attributed Graph Neural Networks for Recommendation Systems on Large-Scale and Sparse Graph",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 10
+        },
+        {
+          "id": "38fff4f4-5999-4dff-8d28-a964f5570281",
+          "title": "Graph Neural Networks for Recommendation: Reproducibility, Graph Topology, and Node Representation",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 5
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 0,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "heterophilic edges",
+          "topicB": "dynamic recommendation",
+          "openAlexCount": 1
+        }
+      },
+      "source": "standalone",
+      "analysisId": "21f0d91b-1203-4bc2-95cc-8e47b8de3193",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:54:57.100Z",
+      "probe": {
+        "topicA": "heterophilic edges",
+        "topicB": "dynamic recommendation",
+        "yearFrom": 2024,
+        "yearTo": 2024
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 1,
+        "b": 2
+      },
+      "parentTrend": {
+        "topic": "heterophilic edges",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.006211180124223602,
+        "ratio": 161,
+        "pValue": 0.9999807903082059,
+        "global": {
+          "expected": 0.02297516810477619,
+          "ratio": 43.52525280509766,
+          "pValue": 0.9997400787531171
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2024,
+        "yearFrom": 2024,
+        "fetchedAt": "2026-12-06T04:54:54.853Z",
+        "scopeSize": 10997308,
+        "parentCounts": {
+          "a": 35,
+          "b": 7219
+        },
+        "intersectionCount": 1
+      },
+      "evidenceScopeSize": 322,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the IGTN model improve recommendation accuracy compared to baseline GNNs when handling both heterophilic edges and new edge additions in dynamic environments?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "recommendation accuracy",
+        "comparison": "baseline GNNs",
+        "population": "dynamic recommendation environments",
+        "intervention": "IGTN model"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

@@ -1,0 +1,688 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "bec69a93-2c36-4415-98ce-091ae9bdff39",
+    "topic": "Vietnamese natural language processing",
+    "status": "ready",
+    "gapIds": [
+      "99dbd693-6abf-4346-833d-0979a2962106",
+      "cf3d2422-5595-4f69-9b69-270c9dc4a3a1",
+      "77e7e163-d100-4540-b25c-ca74ed6dfe72"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "2b08b629-02cf-42fd-ac52-e075ee300a97",
+        "score": 0.5030282980817856,
+        "title": "Vietnamese natural language processing for interaction between human and robot",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Luong Huu Thanh Nam",
+          "Nguyen Dao Xuan Hai",
+          "Tuong Phuoc Tho",
+          "Nguyen Truong Thinh"
+        ],
+        "journalName": "Technical Education Science/Giáo dục Kỹ thuật",
+        "abstractText": "Service robot has been designed and developed for different objectives and requirements. Since the robotic revolution, Vietnam is one of the most influenced among South-east Asia countries in developing artificial intelligence. People believe that robot will replace all blue-collars in almost company, even hospital and school in the next few decades, therefore developers are trying to improve natural language interaction between human and robot, especially helping new vision for Vietnamese robotics. We have built a robot application that capable of understanding Vietnamese natural language, there are four tasks which were mentioned solving the problems, even more AI method. Deep learning, on the other hand, is a sub-field of machine learning. In this paper, with these algorithms, artificial intelligent supported is much complex, people can communicate naturally with robot, not only English but also Vietnamese as well. In this paper, we will introduce the specification and intelligent interaction processing in naturally Vietnamese.",
+        "citationCount": 0,
+        "publicationYear": 2019
+      },
+      {
+        "id": "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+        "score": 0.42438814451778367,
+        "title": "Vietnamese Words Are Not Constructed from Syllables: Rethinking the Role of Word Segmentation in Natural Language Processing for Vietnamese Texts",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Nghia Hieu Nguyen",
+          "Dat Tien Nguyen",
+          "Ngan Luu-Thuy Nguyen"
+        ],
+        "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+        "abstractText": "The definition of words is the fundamental and crucial linguistic concept. Any changes in word definition lead to changes in the theoretical system of the respective language. Traditionally, researchers in Natural Language Processing (NLP) for Vietnamese texts believe Vietnamese words are constructed from syllables. However, their works did not explicitly mention which linguistic theory they followed for this assumption. Although there are no theoretical guarantees, most NLP studies in Vietnamese accept this assumption. Consequently, word segmentation is recognized as one of the essential stages in NLP for Vietnamese texts. In this study, we address the role of word segmentation for Vietnamese texts from linguistic perspectives. Through our extensive experiments, we show that, based on linguistic theories, performing word segmentation is not appropriate for Vietnamese text understanding. Moreover, we present a novel method, Vietnamese Word TransFormer (ViWordFormer), for modeling Vietnamese word formation. Experimental results indicate that our method is appropriate for modeling Vietnamese word formation from both theoretical and experimental aspects and embark on a novel approach to Vietnamese word representation.",
+        "citationCount": 7,
+        "publicationYear": 2025
+      },
+      {
+        "id": "03119e84-63cd-4cb3-82e6-f20a54862950",
+        "score": 0.33090737036900997,
+        "title": "RESEARCH ON HEIDELTIME WITH VIETNAMESE LANGUAGE PROCESSING AND EXPERIMENTAL APPLICATION DEVELOPMENT AND EVALUATION",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "DIEN Thi Hong Ha"
+        ],
+        "journalName": "Vinh University Journal of Science",
+        "abstractText": "This paper presents software development for searching and extracting temporal information from text to help users access and understand content from electronic documents stored on organizational computer systems and websites using the HeidelTime tool. HeidelTime is a natural language processing tool customized to analyze temporal elements in Vietnamese contexts. The research methodology includes the following key steps: Surveying systems and user needs for time-based text search; analyzing and selecting natural language processing techniques, where HeidelTime is applied to identify and extract temporal information from Vietnamese text. The research results demonstrate that the time-based search software achieves high accuracy when deployed on the organization's document management system. It effectively supports time-based information retrieval and extraction, meeting users' practical needs. This study highlights the potential application of natural language processing technology in Vietnamese document management, contributing to improved storage and search efficiency within organizational information systems. Keywords: Text extraction; natural language processing; information extraction; Vietnamese text; HeidelTime",
+        "citationCount": 0,
+        "publicationYear": 2024
+      },
+      {
+        "id": "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+        "score": 0.31818181910544385,
+        "title": "Evaluating the Symbol Binding Ability of Large Language Models for Multiple-Choice Questions in Vietnamese General Education",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Duc-Vu Nguyen",
+          "Quoc-Nam Nguyen"
+        ],
+        "journalName": "International Symposium on Information and Communication Technology",
+        "abstractText": "In this paper, we evaluate the ability of large language models (LLMs) to perform multiple choice symbol binding (MCSB) for multiple choice question answering (MCQA) tasks in zero-shot, one-shot, and few-shot settings. We focus on Vietnamese, with fewer challenging MCQA datasets than in English. The two existing datasets, ViMMRC 1.0 and ViMMRC 2.0, focus on literature. Recent research in Vietnamese natural language processing (NLP) has focused on the Vietnamese National High School Graduation Examination (VNHSGE) from 2019 to 2023 to evaluate ChatGPT. However, these studies have mainly focused on how ChatGPT solves the VNHSGE step by step. We aim to create a novel and high-quality dataset by providing structured guidelines for typing LaTeX formulas for mathematics, physics, chemistry, and biology. This dataset can be used to evaluate the MCSB ability of LLMs and smaller language models (LMs) because it is typed in a strict LaTeX style. We determine the most probable character answer (A, B, C, or D) based on context, instead of finding the answer step by step as in previous Vietnamese works. This reduces computational costs and accelerates the evaluation of LLMs. Our evaluation of six well-known LLMs, namely BLOOMZ-7.1B-MT, LLaMA-2-7B, LLaMA-2-70B, GPT-3, GPT-3.5, and GPT-4.0, on the ViMMRC 1.0 and ViMMRC 2.0 benchmarks and our proposed dataset shows promising results on the MCSB ability of LLMs for Vietnamese. The dataset is available1 for research purposes only.",
+        "citationCount": 12,
+        "publicationYear": 2023
+      },
+      {
+        "id": "305c0406-4b75-42b1-ba74-4336254b8e23",
+        "score": 0.2876344192172249,
+        "title": "Detecting Vietnamese Opinion Spam",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Trong Hai Duong",
+          "Tien-Thanh Vu",
+          "Vuong M. Ngo"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Recently, Vietnamese Natural Language Processing has been researched by experts in academic and business. However, the existing papers have been focused only on information classification or extraction from documents. Nowadays, with quickly development of the e-commerce websites, forums and social networks, the products, people, organizations or wonders are targeted of comments or reviews of the network communities. Many people often use that reviews to make their decision on something. Whereas, there are many people or organizations use the reviews to mislead readers. Therefore, it is so necessary to detect those bad behaviors in reviews. In this paper, we research this problem and propose an appropriate method for detecting Vietnamese reviews being spam or non-spam. The accuracy of our method is up to 90%.",
+        "citationCount": 0,
+        "publicationYear": 2019
+      },
+      {
+        "id": "0f0abc6b-94a1-48d8-832f-579830d88ba2",
+        "score": 0.2883895119966029,
+        "title": "Fine-Tuning Pre-Trained language models for Vietnamese: A comparative study of full fine-tuning and Lora",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xanh Van Nguyen",
+          "Hao Nhat Van Luu",
+          "Hung Dinh",
+          "Hoa Minh Dinh"
+        ],
+        "journalName": "Tạp chí Khoa học HUFLIT",
+        "abstractText": "Pre-trained language models have brought significant improvements to Vietnamese natural language processing tasks. However, full fine-tuning of these large models remains resource-intensive and poses challenges for settings with limited computational capacity. This paper presents a comparative study between full fine-tuning and Low-Rank Adaptation – a parameter-efficient fine-tuning method, focusing on the trade-off between model performance and resource usage. Experiments are conducted on two core NLP tasks – sentiment analysis and named entity recognition – using benchmark Vietnamese datasets and pre-trained models such as PhoBERT, BARTpho and ViT5. The results show that LoRA achieves comparable accuracy to full fine-tuning while significantly reducing training cost, especially in transformer-based architectures. These findings suggest that LoRA is a viable and efficient alternative to full fine-tuning for fine-tuning Vietnamese PLMs in low-resource environments. Our work provides practical insights and experimental benchmarks to support informed decision-making in selecting fine-tuning strategies for Vietnamese NLP applications.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "8cb9b804-a008-4075-bc27-bd7191769a8b",
+        "score": 0.15228364768655606,
+        "title": "ViCGCN: Graph Convolutional Network with Contextualized Language Models for Social Media Mining in Vietnamese",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Chau-Thang Phan",
+          "Quoc-Nam Nguyen",
+          "Chi-Thanh Dang",
+          "Trong-Hop Do",
+          "Kiet Van Nguyen"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "Social media processing is a fundamental task in natural language processing with numerous applications. As Vietnamese social media and information science have grown rapidly, the necessity of information-based mining on Vietnamese social media has become crucial. However, state-of-the-art research faces several significant drawbacks, including imbalanced data and noisy data on social media platforms. Imbalanced and noisy are two essential issues that need to be addressed in Vietnamese social media texts. Graph Convolutional Networks can address the problems of imbalanced and noisy data in text classification on social media by taking advantage of the graph structure of the data. This study presents a novel approach based on contextualized language model (PhoBERT) and graph-based method (Graph Convolutional Networks). In particular, the proposed approach, ViCGCN, jointly trained the power of Contextualized embeddings with the ability of Graph Convolutional Networks, GCN, to capture more syntactic and semantic dependencies to address those drawbacks. Extensive experiments on various Vietnamese benchmark datasets were conducted to verify our approach. The observation shows that applying GCN to BERTology models as the final layer significantly improves performance. Moreover, the experiments demonstrate that ViCGCN outperforms 13 powerful baseline models, including BERTology models, fusion BERTology and GCN models, other baselines, and SOTA on three benchmark social media datasets. Our proposed ViCGCN approach demonstrates a significant improvement of up to 6.21%, 4.61%, and 2.63% over the best Contextualized Language Models, including multilingual and monolingual, on three benchmark datasets, UIT-VSMEC, UIT-ViCTSD, and UIT-VSFC, respectively. Additionally, our integrated model ViCGCN achieves the best performance compared to other BERTology integrated with GCN models.",
+        "citationCount": 7,
+        "publicationYear": 2023
+      },
+      {
+        "id": "2be5b5c4-e745-43de-a759-813cad620e74",
+        "score": 0.1384843095708452,
+        "title": "Combining natural language processing and optical character recognition for multilingual plagiarism detection: An English-Vietnamese case study",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Huu Thanh Duong",
+          "Quy Thanh Tsan"
+        ],
+        "journalName": "HO CHI MINH CITY OPEN UNIVERSITY JOURNAL OF SCIENCE - ENGINEERING AND TECHNOLOGY",
+        "abstractText": "This paper focuses on multilingual plagiarism problem and plagiarized content hidden in images. We suggest a system that combines Natural Language Processing and Optical Character Recognition to process both text and images. Specifically, we have fine-tuned multilingual-e5-base for English-Vietnamese semantic similarity recognition and integrated it with Tesseract OCR for extracting text from images. Our experimental results on semantic similarity datasets indicate that it achieved a Pearson correlation coefficient of 0.725 and a Spearman correlation coefficient of 0.736. Applying a threshold of 0.55 on the similarity scores provided the best results for detecting plagiarism in our tests, helping balance precision and recall, and achieving the highest accuracy (0.896) and F1-score (0.921).",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "724b4bb7-d4f5-4116-8680-c0881f82e26a",
+        "score": 0.10808803079595168,
+        "title": "From Universal Language Model to Downstream Task: Improving RoBERTa-Based Vietnamese Hate Speech Detection",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Quang Huu Pham",
+          "Viet Anh Nguyen",
+          "Linh Bao Doan",
+          "Ngoc Tran",
+          "Tạ Minh Thanh"
+        ],
+        "journalName": "International Conference on Knowledge and Systems Engineering/Proceedings",
+        "abstractText": "Natural language processing (NLP) is a fast-growing field of artificial intelligence. Since the Transformer [32] was introduced by Google in 2017, a large number of language models such as BERT, GPT, and ELMo have been inspired by this architecture. These models were trained on huge datasets and achieved state-of-the-art results on natural language understanding. However, fine-tuning a pre-trained language model on much smaller datasets for downstream tasks requires a carefully-designed pipeline to mitigate problems of the datasets such as lack of training data and imbalanced data. In this paper, we propose a pipeline to adapt the general-purpose RoBERTa language model to a specific text classification task: Vietnamese Hate Speech Detection. We first tune the PhoBERT1[9] on our dataset by re-training the model on the Masked Language Model (MLM) task; then, we employ its encoder for text classification. In order to preserve pre-trained weights while learning new feature representations, we further utilize different training techniques: layer freezing, block-wise learning rate, and label smoothing. Our experiments proved that our proposed pipeline boosts the performance significantly, achieving a new state-of-the-art on Vietnamese Hate Speech Detection (HSD) campaign2with 0.7221 F1 score.",
+        "citationCount": 19,
+        "publicationYear": 2020
+      },
+      {
+        "id": "72cf22fe-b673-45d8-80e5-72434a2e2c5f",
+        "score": 0.09381663462822368,
+        "title": "From Textbooks to Chatbots: Applying Large Language Models in Vietnamese History Learning",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Nguyen Nang Hung Van",
+          "Ngo Van Uc",
+          "Pham Van Quan",
+          "Truc Thanh Tran",
+          "Phan Thanh Tra",
+          "Truc Thi Kim Nguyen"
+        ],
+        "journalName": "IEEE/ACIS International Conference on Software Engineering Research, Management and Applications (SERA)",
+        "abstractText": "In the era of digital transformation, the integration of Large Language Models (LLMs) into education has opened new avenues for interactive and effective learning. This paper introduces the development of a chatbot designed to support learning Vietnamese history by using advanced LLM to deliver accurate and contextually appropriate responses. The chatbot employs modern natural language processing (NLP) techniques, including the Vietnamese Bi-Encoder and Meta-LLaMA models, to convert historical textbook content into a structured and conversational format. Data was sourced from Vietnamese history textbooks for grades 6 to 12, systematically organized into a database, and processed using embedding and retrieval mechanisms to enable seamless question-answer interactions. Built on the Django framework, the system provides a user-friendly interface and a scalable back-end for diverse educational applications. Initial evaluations indicate the chatbot’s high accuracy and relevance in answering historical queries, enhancing both user engagement and accessibility. This project not only supports historical education but also promotes Vietnamese cultural heritage through the application of artificial intelligence. Future developments include expanding the dataset, incorporating multilingual capabilities, and optimizing the user experience, further establishing the chatbot as a valuable tool for learning and preserving history.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:14:28.837Z",
+    "updatedAt": "2026-12-06T06:15:02.991Z"
+  },
+  "gaps": [
+    {
+      "id": "77e7e163-d100-4540-b25c-ca74ed6dfe72",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "Vietnamese natural language processing",
+      "normalizedTopic": "vietnamese natural language processing",
+      "title": "Cross-Modal Plagiarism Detection in Vietnamese",
+      "description": "Most Vietnamese NLP research focuses on text-only inputs. There is a lack of research on integrating OCR with NLP for detecting plagiarized content that is intentionally obfuscated within images.",
+      "rationale": "Paper [8] identifies a specific need for combining OCR and NLP for multilingual plagiarism, noting that current NLP-only approaches fail to address content hidden in images.",
+      "supportingPaperIds": [
+        "2be5b5c4-e745-43de-a759-813cad620e74"
+      ],
+      "supportingPapers": [
+        {
+          "id": "2be5b5c4-e745-43de-a759-813cad620e74",
+          "title": "Combining natural language processing and optical character recognition for multilingual plagiarism detection: An English-Vietnamese case study",
+          "publicationYear": 2025,
+          "journalName": "HO CHI MINH CITY OPEN UNIVERSITY JOURNAL OF SCIENCE - ENGINEERING AND TECHNOLOGY",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "2b08b629-02cf-42fd-ac52-e075ee300a97",
+        "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+        "03119e84-63cd-4cb3-82e6-f20a54862950",
+        "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+        "305c0406-4b75-42b1-ba74-4336254b8e23",
+        "0f0abc6b-94a1-48d8-832f-579830d88ba2",
+        "8cb9b804-a008-4075-bc27-bd7191769a8b",
+        "2be5b5c4-e745-43de-a759-813cad620e74",
+        "724b4bb7-d4f5-4116-8680-c0881f82e26a",
+        "72cf22fe-b673-45d8-80e5-72434a2e2c5f"
+      ],
+      "evidencePapers": [
+        {
+          "id": "2b08b629-02cf-42fd-ac52-e075ee300a97",
+          "title": "Vietnamese natural language processing for interaction between human and robot",
+          "publicationYear": 2019,
+          "journalName": "Technical Education Science/Giáo dục Kỹ thuật",
+          "citationCount": 0
+        },
+        {
+          "id": "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+          "title": "Vietnamese Words Are Not Constructed from Syllables: Rethinking the Role of Word Segmentation in Natural Language Processing for Vietnamese Texts",
+          "publicationYear": 2025,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 7
+        },
+        {
+          "id": "03119e84-63cd-4cb3-82e6-f20a54862950",
+          "title": "RESEARCH ON HEIDELTIME WITH VIETNAMESE LANGUAGE PROCESSING AND EXPERIMENTAL APPLICATION DEVELOPMENT AND EVALUATION",
+          "publicationYear": 2024,
+          "journalName": "Vinh University Journal of Science",
+          "citationCount": 0
+        },
+        {
+          "id": "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+          "title": "Evaluating the Symbol Binding Ability of Large Language Models for Multiple-Choice Questions in Vietnamese General Education",
+          "publicationYear": 2023,
+          "journalName": "International Symposium on Information and Communication Technology",
+          "citationCount": 12
+        },
+        {
+          "id": "305c0406-4b75-42b1-ba74-4336254b8e23",
+          "title": "Detecting Vietnamese Opinion Spam",
+          "publicationYear": 2019,
+          "journalName": "arXiv",
+          "citationCount": 0
+        },
+        {
+          "id": "0f0abc6b-94a1-48d8-832f-579830d88ba2",
+          "title": "Fine-Tuning Pre-Trained language models for Vietnamese: A comparative study of full fine-tuning and Lora",
+          "publicationYear": 2025,
+          "journalName": "Tạp chí Khoa học HUFLIT",
+          "citationCount": 0
+        },
+        {
+          "id": "8cb9b804-a008-4075-bc27-bd7191769a8b",
+          "title": "ViCGCN: Graph Convolutional Network with Contextualized Language Models for Social Media Mining in Vietnamese",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 7
+        },
+        {
+          "id": "2be5b5c4-e745-43de-a759-813cad620e74",
+          "title": "Combining natural language processing and optical character recognition for multilingual plagiarism detection: An English-Vietnamese case study",
+          "publicationYear": 2025,
+          "journalName": "HO CHI MINH CITY OPEN UNIVERSITY JOURNAL OF SCIENCE - ENGINEERING AND TECHNOLOGY",
+          "citationCount": 0
+        },
+        {
+          "id": "724b4bb7-d4f5-4116-8680-c0881f82e26a",
+          "title": "From Universal Language Model to Downstream Task: Improving RoBERTa-Based Vietnamese Hate Speech Detection",
+          "publicationYear": 2020,
+          "journalName": "International Conference on Knowledge and Systems Engineering/Proceedings",
+          "citationCount": 19
+        },
+        {
+          "id": "72cf22fe-b673-45d8-80e5-72434a2e2c5f",
+          "title": "From Textbooks to Chatbots: Applying Large Language Models in Vietnamese History Learning",
+          "publicationYear": 2025,
+          "journalName": "IEEE/ACIS International Conference on Software Engineering Research, Management and Applications (SERA)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "bec69a93-2c36-4415-98ce-091ae9bdff39",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:15:02.985Z",
+      "probe": {
+        "topicA": "natural language processing",
+        "topicB": "optical character recognition",
+        "yearFrom": 2025,
+        "yearTo": 2025
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 42,
+        "b": 1
+      },
+      "parentTrend": {
+        "topic": "natural language processing",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.134185303514377,
+        "ratio": 7.4523809523809526,
+        "pValue": 0.991763403600337,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 313,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the integration of OCR with semantic similarity models reduce the rate of undetected image-based plagiarism compared to text-only detection systems?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "undetected plagiarism rate",
+        "comparison": "text-only detection systems",
+        "population": "Vietnamese electronic documents",
+        "intervention": "OCR-integrated semantic similarity"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "cf3d2422-5595-4f69-9b69-270c9dc4a3a1",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "Vietnamese natural language processing",
+      "normalizedTopic": "vietnamese natural language processing",
+      "title": "Symbol Binding and Reasoning in Vietnamese LLMs",
+      "description": "While LLMs are being applied to Vietnamese education, their ability to perform complex symbol binding and logical reasoning remains under-evaluated compared to simple content retrieval.",
+      "rationale": "Paper [4] notes that while LLMs are applied to Vietnamese education, existing evaluations focus on literature or general exams, leaving a gap in understanding how these models handle symbolic reasoning tasks specifically in Vietnamese contexts.",
+      "supportingPaperIds": [
+        "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+        "72cf22fe-b673-45d8-80e5-72434a2e2c5f"
+      ],
+      "supportingPapers": [
+        {
+          "id": "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+          "title": "Evaluating the Symbol Binding Ability of Large Language Models for Multiple-Choice Questions in Vietnamese General Education",
+          "publicationYear": 2023,
+          "journalName": "International Symposium on Information and Communication Technology",
+          "citationCount": 12
+        },
+        {
+          "id": "72cf22fe-b673-45d8-80e5-72434a2e2c5f",
+          "title": "From Textbooks to Chatbots: Applying Large Language Models in Vietnamese History Learning",
+          "publicationYear": 2025,
+          "journalName": "IEEE/ACIS International Conference on Software Engineering Research, Management and Applications (SERA)",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "2b08b629-02cf-42fd-ac52-e075ee300a97",
+        "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+        "03119e84-63cd-4cb3-82e6-f20a54862950",
+        "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+        "305c0406-4b75-42b1-ba74-4336254b8e23",
+        "0f0abc6b-94a1-48d8-832f-579830d88ba2",
+        "8cb9b804-a008-4075-bc27-bd7191769a8b",
+        "2be5b5c4-e745-43de-a759-813cad620e74",
+        "724b4bb7-d4f5-4116-8680-c0881f82e26a",
+        "72cf22fe-b673-45d8-80e5-72434a2e2c5f"
+      ],
+      "evidencePapers": [
+        {
+          "id": "2b08b629-02cf-42fd-ac52-e075ee300a97",
+          "title": "Vietnamese natural language processing for interaction between human and robot",
+          "publicationYear": 2019,
+          "journalName": "Technical Education Science/Giáo dục Kỹ thuật",
+          "citationCount": 0
+        },
+        {
+          "id": "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+          "title": "Vietnamese Words Are Not Constructed from Syllables: Rethinking the Role of Word Segmentation in Natural Language Processing for Vietnamese Texts",
+          "publicationYear": 2025,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 7
+        },
+        {
+          "id": "03119e84-63cd-4cb3-82e6-f20a54862950",
+          "title": "RESEARCH ON HEIDELTIME WITH VIETNAMESE LANGUAGE PROCESSING AND EXPERIMENTAL APPLICATION DEVELOPMENT AND EVALUATION",
+          "publicationYear": 2024,
+          "journalName": "Vinh University Journal of Science",
+          "citationCount": 0
+        },
+        {
+          "id": "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+          "title": "Evaluating the Symbol Binding Ability of Large Language Models for Multiple-Choice Questions in Vietnamese General Education",
+          "publicationYear": 2023,
+          "journalName": "International Symposium on Information and Communication Technology",
+          "citationCount": 12
+        },
+        {
+          "id": "305c0406-4b75-42b1-ba74-4336254b8e23",
+          "title": "Detecting Vietnamese Opinion Spam",
+          "publicationYear": 2019,
+          "journalName": "arXiv",
+          "citationCount": 0
+        },
+        {
+          "id": "0f0abc6b-94a1-48d8-832f-579830d88ba2",
+          "title": "Fine-Tuning Pre-Trained language models for Vietnamese: A comparative study of full fine-tuning and Lora",
+          "publicationYear": 2025,
+          "journalName": "Tạp chí Khoa học HUFLIT",
+          "citationCount": 0
+        },
+        {
+          "id": "8cb9b804-a008-4075-bc27-bd7191769a8b",
+          "title": "ViCGCN: Graph Convolutional Network with Contextualized Language Models for Social Media Mining in Vietnamese",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 7
+        },
+        {
+          "id": "2be5b5c4-e745-43de-a759-813cad620e74",
+          "title": "Combining natural language processing and optical character recognition for multilingual plagiarism detection: An English-Vietnamese case study",
+          "publicationYear": 2025,
+          "journalName": "HO CHI MINH CITY OPEN UNIVERSITY JOURNAL OF SCIENCE - ENGINEERING AND TECHNOLOGY",
+          "citationCount": 0
+        },
+        {
+          "id": "724b4bb7-d4f5-4116-8680-c0881f82e26a",
+          "title": "From Universal Language Model to Downstream Task: Improving RoBERTa-Based Vietnamese Hate Speech Detection",
+          "publicationYear": 2020,
+          "journalName": "International Conference on Knowledge and Systems Engineering/Proceedings",
+          "citationCount": 19
+        },
+        {
+          "id": "72cf22fe-b673-45d8-80e5-72434a2e2c5f",
+          "title": "From Textbooks to Chatbots: Applying Large Language Models in Vietnamese History Learning",
+          "publicationYear": 2025,
+          "journalName": "IEEE/ACIS International Conference on Software Engineering Research, Management and Applications (SERA)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "bec69a93-2c36-4415-98ce-091ae9bdff39",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:15:02.981Z",
+      "probe": {
+        "topicA": "Large Language Models",
+        "topicB": "symbol binding",
+        "yearFrom": 2023,
+        "yearTo": 2025
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 292,
+        "b": 1
+      },
+      "parentTrend": {
+        "topic": "Large Language Models",
+        "growthRatePct": 85.4,
+        "cagrPct": 85.4,
+        "slope": 47.5
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.34072345390898484,
+        "ratio": 2.934931506849315,
+        "pValue": 0.9535970324138551,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 857,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the use of chain-of-thought prompting improve symbol binding accuracy in Vietnamese multiple-choice question answering compared to zero-shot prompting?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "symbol binding accuracy",
+        "comparison": "zero-shot prompting",
+        "population": "Vietnamese students",
+        "intervention": "chain-of-thought prompting"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "99dbd693-6abf-4346-833d-0979a2962106",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "Vietnamese natural language processing",
+      "normalizedTopic": "vietnamese natural language processing",
+      "title": "Theoretical Foundations of Vietnamese Word Segmentation",
+      "description": "Current Vietnamese NLP relies on a traditional assumption that words are constructed from syllables, yet this lacks explicit linguistic theoretical grounding. There is a gap in evaluating how alternative linguistic definitions of 'word' impact downstream performance.",
+      "rationale": "Paper [2] explicitly identifies that the dominant word segmentation paradigm in Vietnamese NLP lacks a theoretical basis, suggesting that current methodologies may be built on an unverified linguistic assumption.",
+      "supportingPaperIds": [
+        "b2fa7e3d-fb41-48b8-86ea-d73589775233"
+      ],
+      "supportingPapers": [
+        {
+          "id": "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+          "title": "Vietnamese Words Are Not Constructed from Syllables: Rethinking the Role of Word Segmentation in Natural Language Processing for Vietnamese Texts",
+          "publicationYear": 2025,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 7
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "2b08b629-02cf-42fd-ac52-e075ee300a97",
+        "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+        "03119e84-63cd-4cb3-82e6-f20a54862950",
+        "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+        "305c0406-4b75-42b1-ba74-4336254b8e23",
+        "0f0abc6b-94a1-48d8-832f-579830d88ba2",
+        "8cb9b804-a008-4075-bc27-bd7191769a8b",
+        "2be5b5c4-e745-43de-a759-813cad620e74",
+        "724b4bb7-d4f5-4116-8680-c0881f82e26a",
+        "72cf22fe-b673-45d8-80e5-72434a2e2c5f"
+      ],
+      "evidencePapers": [
+        {
+          "id": "2b08b629-02cf-42fd-ac52-e075ee300a97",
+          "title": "Vietnamese natural language processing for interaction between human and robot",
+          "publicationYear": 2019,
+          "journalName": "Technical Education Science/Giáo dục Kỹ thuật",
+          "citationCount": 0
+        },
+        {
+          "id": "b2fa7e3d-fb41-48b8-86ea-d73589775233",
+          "title": "Vietnamese Words Are Not Constructed from Syllables: Rethinking the Role of Word Segmentation in Natural Language Processing for Vietnamese Texts",
+          "publicationYear": 2025,
+          "journalName": "Proceedings of the AAAI Conference on Artificial Intelligence",
+          "citationCount": 7
+        },
+        {
+          "id": "03119e84-63cd-4cb3-82e6-f20a54862950",
+          "title": "RESEARCH ON HEIDELTIME WITH VIETNAMESE LANGUAGE PROCESSING AND EXPERIMENTAL APPLICATION DEVELOPMENT AND EVALUATION",
+          "publicationYear": 2024,
+          "journalName": "Vinh University Journal of Science",
+          "citationCount": 0
+        },
+        {
+          "id": "675534cf-cdd0-4bc7-a631-77f02b892a0c",
+          "title": "Evaluating the Symbol Binding Ability of Large Language Models for Multiple-Choice Questions in Vietnamese General Education",
+          "publicationYear": 2023,
+          "journalName": "International Symposium on Information and Communication Technology",
+          "citationCount": 12
+        },
+        {
+          "id": "305c0406-4b75-42b1-ba74-4336254b8e23",
+          "title": "Detecting Vietnamese Opinion Spam",
+          "publicationYear": 2019,
+          "journalName": "arXiv",
+          "citationCount": 0
+        },
+        {
+          "id": "0f0abc6b-94a1-48d8-832f-579830d88ba2",
+          "title": "Fine-Tuning Pre-Trained language models for Vietnamese: A comparative study of full fine-tuning and Lora",
+          "publicationYear": 2025,
+          "journalName": "Tạp chí Khoa học HUFLIT",
+          "citationCount": 0
+        },
+        {
+          "id": "8cb9b804-a008-4075-bc27-bd7191769a8b",
+          "title": "ViCGCN: Graph Convolutional Network with Contextualized Language Models for Social Media Mining in Vietnamese",
+          "publicationYear": 2023,
+          "journalName": "arXiv",
+          "citationCount": 7
+        },
+        {
+          "id": "2be5b5c4-e745-43de-a759-813cad620e74",
+          "title": "Combining natural language processing and optical character recognition for multilingual plagiarism detection: An English-Vietnamese case study",
+          "publicationYear": 2025,
+          "journalName": "HO CHI MINH CITY OPEN UNIVERSITY JOURNAL OF SCIENCE - ENGINEERING AND TECHNOLOGY",
+          "citationCount": 0
+        },
+        {
+          "id": "724b4bb7-d4f5-4116-8680-c0881f82e26a",
+          "title": "From Universal Language Model to Downstream Task: Improving RoBERTa-Based Vietnamese Hate Speech Detection",
+          "publicationYear": 2020,
+          "journalName": "International Conference on Knowledge and Systems Engineering/Proceedings",
+          "citationCount": 19
+        },
+        {
+          "id": "72cf22fe-b673-45d8-80e5-72434a2e2c5f",
+          "title": "From Textbooks to Chatbots: Applying Large Language Models in Vietnamese History Learning",
+          "publicationYear": 2025,
+          "journalName": "IEEE/ACIS International Conference on Software Engineering Research, Management and Applications (SERA)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "bec69a93-2c36-4415-98ce-091ae9bdff39",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:15:02.972Z",
+      "probe": {
+        "topicA": "word segmentation",
+        "topicB": "linguistic theory",
+        "yearFrom": 2025,
+        "yearTo": 2025
+      },
+      "intersectionCount": 1,
+      "parentCounts": {
+        "a": 1,
+        "b": 1
+      },
+      "parentTrend": {
+        "topic": "word segmentation",
+        "growthRatePct": 0,
+        "cagrPct": null,
+        "slope": 0
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 0.003194888178913738,
+        "ratio": 313,
+        "pValue": 0.9999949072021547,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 313,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does a non-syllable-based word segmentation model improve performance on named entity recognition compared to traditional syllable-based segmentation?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "named entity recognition performance",
+        "comparison": "traditional syllable-based segmentation",
+        "population": "Vietnamese text",
+        "intervention": "non-syllable-based word segmentation"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

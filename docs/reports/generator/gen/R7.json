@@ -1,0 +1,21 @@
+[
+"3.3 WF-03 Submit a manuscript for peer review and revise it",
+"3.4 WF-04 Verify a lecturer's academic position",
+"3.5 Supporting flow: top up credits through PayOS",
+"A1 Evidence-grounded report pipeline (rag.service.ts runRagPipeline)",
+"A2 Under-explored test for a candidate gap (gap-evidence.ts)",
+"ADR-01 Modular monolith API with BullMQ worker processes",
+"ADR-02 PostgreSQL with pgvector as the single data store",
+"ADR-03 Separate Python AI reviewer service",
+"ADR-04 Native collaborative LaTeX editor with isolated compilation",
+"AI-01 Evidence-grounded analytical report (FR-14, FR-15, FR-16)",
+"AI-02 Research-gap analysis and directions (FR-17, FR-18, FR-19)",
+"AI-03 Search re-ranking (FR-07)",
+"AI-04 AI paper review, format check and submission pre-review (FR-29, FR-30, FR-48)",
+"AI-05 Project AI assistant (FR-25)",
+"AI-06 Screening suggestions and contribution evaluation (FR-54, FR-55)",
+"ReviewRequest",
+"Submission",
+"Use case specifications (core workflows)",
+"VerificationEvidence"
+]

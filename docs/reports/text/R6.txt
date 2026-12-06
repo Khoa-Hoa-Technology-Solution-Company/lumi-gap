@@ -1,0 +1,205 @@
+Capstone Project Report
+Report 6 – Software User Guides
+– Ho Chi Minh, November 2026 –
+## I. Record of Changes
+Date | A* / M, D | In charge | Change Description
+18/11/2026 | A | Nguyen Duc Hoang | First version of Report 6 on the SEP490 template v2 (ISO/IEC 29110 Software Configuration, Product Operation Guide, Software User Documentation): deliverable package, installation with Docker Compose, native and mobile, configuration and demo data, user documentation for WF-01..WF-04 and the credit top-up flow, operation and maintenance, troubleshooting. Code baseline main 471cffb1.
+25–28/11/2026 | M | Nguyen Duc Hoang | Updated for main 40b22ffc: 168 migrations; other functions table adds the mentor workspace, mentor review, trends and followed topics, tasks and Trash. Updated for main 8f638288: running system at lumigap.io.vn; production installation on one virtual machine (deploy/vps); daily backup script; blank EMAIL_DELIVERY_MODE means disabled; mentor review suggestions.
+30/11 – 03/12/2026 | M, D | Nguyen Duc Hoang | Updated for main 15d04066: 186 migrations; mobile defaults now point to production; configuration adds PUBLIC_WEB_ORIGIN, the API key pool, conference discovery, suggested tags and continuous workers; other functions add conferences, ORCID import and recovery, two-way mentorship and the new admin screens. Updated for main 7e66d811: 187 migrations; configuration adds FCM_SERVICE_ACCOUNT_JSON_BASE64 (mobile push). Code re-checked on main 471cffb1: ORCID recovery was removed from the code, so the other functions and administration rows no longer describe it. Section 3 adds screenshots of Conferences, Admin > Conferences and Admin > API keys from the production site. Baseline main 471cffb1 (193 SQL migrations), the same as Report 4.
+*A - Added M - Modified D - Deleted
+## II. Release Package & User Guides
+## 1. Deliverable Package
+The release tag is not created yet; release-1.0 is planned for the defence version (Report 2, section 9). Until then every artefact refers to main 471cffb1.
+Table 1. Deliverable package
+Artefact | Version / tag | Location | Notes
+Source code (monorepo) | release-1.0 (planned); now main 471cffb1 | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap | apps/web, apps/backend, apps/ai-reviewer, apps/flutter_mobile, packages/shared-types
+Web application | lumigap-web image (Dockerfile.web) | https://lumigap.io.vn | React SPA served by nginx behind Caddy
+API and background workers | lumigap-backend image (Dockerfile.backend) | https://api.lumigap.io.vn/api/v1 | One image for the API and the workers (12 run in production); API docs at /api-docs
+AI reviewer service | lumigap-ai-reviewer image | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap/​tree/​main/​apps/​ai-reviewer | Started by docker-compose, also on the production virtual machine (Report 4, section 1.2)
+LaTeX compiler | apps/​backend/​compiler | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap/​tree/​main/​apps/​backend/​compiler | Optional; required for manuscript compilation; not started in production
+Mobile app (Android, iOS) | Flutter 1.0.0+1 (pubspec); release build TBD | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap/​tree/​main/​apps/​flutter_​mobile | Built with flutter run / flutter build; API address set with API_BASE_URL
+Database scripts | Prisma schema and 193 SQL migrations | https:​/​/​github.​com/​Khoa-Hoa-Technology-Solution-Company/​lumi-gap/​tree/​main/​apps/​backend/​prisma | Applied by the migrate service; seed scripts seed.ts and seed-*.ts
+AI models | Configured, not shipped | Google Gemini API | Models set by GEMINI_MODEL_FAST, GEMINI_MODEL_DEEP and GEMINI_​EMBEDDING_​MODEL (768 dimensions); no model files are delivered
+Documents | Reports 1-7 and Research Component Report | Course submission system; diagram sources in docs/diagrams | .docx and PDF
+## 2. Installation & Configuration
+The recommended installation runs everything in Docker Compose. A native installation and the mobile app are described after it. A test on a clean machine has not been recorded yet; the date of that test is TBD and must be added before submission.
+## 2.1 System Requirements
+Table 2. System requirements
+Item | Requirement
+Hardware | About 8 GB of memory for Docker with all workers running (fewer workers need less); free disk space for images, the database and uploads (size depends on the corpus).
+Software | Docker with Docker Compose. Optional for a native run: Node.js 22 and pnpm 11.3. For the mobile app: Flutter SDK with Dart ^3.12, Android Studio or Xcode. Python 3.12 is only needed inside the AI reviewer container.
+External services / accounts | Required: a Google Gemini API key. Optional: OpenAlex API key (ingestion), Google OAuth client, ORCID client, PayOS test keys including the checksum key, SMTP account, Cloudflare R2 or Cloudinary, GitHub OAuth app, LibreTranslate.
+## 2.2 Installation Steps
+A. Docker Compose (recommended)
+1. git clone https://github.com/Khoa-Hoa-Technology-Solution-Company/lumi-gap.git && cd lumi-gap
+2. cp .env.example .env    (Windows PowerShell: Copy-Item .env.example .env); set GEMINI_API_KEY and replace the example passwords. With Node installed, pnpm setup creates .env with random secrets instead.
+3. docker compose config -q    (checks the configuration)
+4. docker compose up -d --build    (the migrate service applies all migrations; the API and workers start after it)
+5. docker compose --profile seed up seed    (loads the demo accounts and data; development only)
+6. Open http://localhost:8080 and sign in with a demo account from section 2.3.
+Check the installation. docker compose ps -a shows every service running or completed; curl http://localhost:4000/health returns OK; http://localhost:4000/ready returns ready (PostgreSQL and Redis reachable); curl http://localhost:8080/api/v1/auth/me returns HTTP 401 without a token; the seeded administrator can sign in.
+B. Native development run
+1. pnpm install && pnpm setup    (then set GEMINI_API_KEY in .env)
+2. pnpm docker:infra    (starts only PostgreSQL and Redis)
+3. pnpm --filter backend db:migrate:deploy && pnpm --filter backend db:seed
+4. pnpm dev:backend    (API on http://localhost:4000) and, in a second terminal, pnpm dev:web (web on http://localhost:3000)
+5. Optional: pnpm --filter backend dev:workers for background jobs; docker compose up -d --build ai-reviewer for AI review.
+C. Mobile app
+1. Install the Flutter SDK (Dart ^3.12) and an Android emulator or a device.
+2. Set API_BASE_URL and WEB_ORIGIN in the root .env. The defaults in app_config.dart point to production (https://api.lumigap.io.vn/api/v1 and https://lumigap.io.vn); for a local backend on the Android emulator use API_BASE_URL=http://10.0.2.2:4000/api/v1.
+3. pnpm dev:flutter_mobile    (writes public-config.json and runs flutter run with --dart-define-from-file)
+D. Production on one virtual machine (deploy/vps, docs/DEPLOY_AZURE.md)
+1. On a fresh Ubuntu 24.04 server: bash deploy/vps/bootstrap-server.sh <deploy-user> "<ssh-public-key>"    (Docker, deploy user, 4 GB swap, firewall for SSH, HTTP and HTTPS only)
+2. Point the web domain and api.<domain> to the server, clone the repository as the deploy user and create .env with LUMIGAP_DOMAIN, API_DOMAIN and the production secrets.
+3. bash deploy/vps/deploy.sh    (docker compose with the deploy/vps override: Caddy obtains the certificates; migrations run before the API)
+4. bash deploy/vps/first-run.sh    (OpenAlex provider and taxonomy), register an account in the web app, then bash deploy/vps/make-admin.sh <email>
+5. Add deploy/vps/backup-db.sh to the deploy user's crontab; set the repository secrets of the deploy workflow so that every push to main redeploys.
+## 2.3 Configuration & Demo Data
+Table 3. Main environment variables (values are never written in this report)
+Variable | Meaning
+GEMINI_API_KEY, GEMINI_MODEL_FAST, GEMINI_MODEL_DEEP, GEMINI_EMBEDDING_MODEL | Default AI provider and models; LLM_PROVIDER switches to Ollama
+POSTGRES_*, DATABASE_URL, REDIS_URL | Database and queue connection; host ports POSTGRES_HOST_PORT (default 5433) and REDIS_HOST_PORT
+JWT_* (RS256 key paths, issuer, audience, TTLs) | Session tokens (access 15 min, refresh 7 days by default)
+INTERNAL_SERVICE_KEY, AI_REVIEWER_URL | Shared key and address of the AI reviewer service
+AI_CONNECTION_ENCRYPTION_KEY | Encrypts personal AI keys
+STORAGE_PROVIDER, R2_*, CLOUDINARY_* | File storage: local, r2 or cloudinary
+EMAIL_DELIVERY_MODE, SMTP_* | E-mail: disabled (default, also when the value is left blank), log or smtp
+GOOGLE_CLIENT_*, ORCID_CLIENT_*, GITHUB_* | Sign-in and account linking
+PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY | Credit top-up; without the checksum key webhooks are refused
+OPENALEX_API_KEY, OPENALEX_MAILTO, SYNC_CRON, TOPIC_WATCH_* | Scholarly data ingestion and daily topic watches
+API_BASE_URL, WEB_ORIGIN | Mobile app: API address and web address for links
+PUBLIC_WEB_ORIGIN | Web address used in verification, password-reset and welcome e-mails; required (HTTPS) in production
+FCM_SERVICE_ACCOUNT_JSON_BASE64 | Firebase service account (base64) for push notifications to the mobile app; unset means no push, in-app notifications still work
+API_KEY_POOL_STRATEGY | Platform API key pool: failover (default) or spread; keys themselves are added in Admin > API keys
+CONFERENCE_DISCOVERY_URL, CONFERENCE_DISCOVERY_CRON | Conference discovery source (ccf-deadlines) and daily schedule (default 30 2 * * *)
+TAG_SUGGEST_FIELD_IDS, TAG_SUGGEST_MIN_PAPERS, TAG_SUGGEST_MAX | Suggested tags: OpenAlex fields (default 17), minimum papers (30), pending suggestions (20)
+EMBED_CONTINUOUS, PAPER_ANALYSIS_CONTINUOUS | Keep the embedding and paper-analysis workers draining their backlog (default true)
+Table 4. Demo accounts
+Actor | Username | Password | Purpose in demo
+Administrator | admin@lumigap.com | Seed password (see seed.ts) | Lecturer verification decisions (WF-04), corpus and pipeline administration
+Verified lecturer / gap validation expert | lecturer@fpt.edu.vn | Seed password in seed.ts | Expert validation (WF-02), peer review (WF-03), mentoring
+Student | student@fpt.edu.vn | Seed password in seed.ts | Reports (WF-01), gap analysis (WF-02), submissions (WF-03), credit top-up
+Forum demo users | minh.anh.nguyen@lumigap.demo, hoang.tran@lumigap.demo, thanh.pham@lumigap.demo | Seed password in seed.ts | Community and forum content
+Demo passwords are seed values for local demonstrations only; change them before any shared demo. Running the seed again resets demo data and passwords. Full reset: pnpm docker:reset (deletes the database, Redis, uploads, reviewer data and Docker JWT keys) followed by steps A.4 and A.5.
+## 3. User Documentation by Workflow
+Screenshots were taken from a local build with demo data (main af46d5d, 28/10/2026); later versions may differ in small details. Each workflow runs in the web app; the mobile app also lists reports, gaps and review requests, and opens the web app for the other steps.
+## 3.1 WF-01 Generate an evidence-grounded analytical report
+Who and when. A student or researcher with a verified e-mail. Use it when you start a topic and want a summary of what the literature says, with every statement linked to papers.
+Steps.
+1. Open Reports and enter your research question; choose the scope or select papers you already know.
+2. Click Preview evidence to see the papers that will be used (free).
+3. Choose the depth (fast, standard or deep) and confirm; the credit cost is shown before you confirm.
+4. Wait while the report is generated; the page updates by itself.
+5. Read the report and click a citation number to open the paper it comes from.
+Expected result. A finished report whose statements cite papers of the corpus. If generation fails, the report is marked failed and your credits are returned.
+Figure 1. WF-01: report setup with evidence preview
+Figure 2. WF-01: list of reports and their status
+Table 5. Common errors: WF-01
+What you see | Why | What to do
+Insufficient credits (MSG12) | The report costs more than your balance | Top up credits (section 3.5) or choose a cheaper depth
+Too many reports in progress or per hour (MSG13, MSG14) | At most 2 reports at the same time and 10 per hour | Wait for running reports to finish, then try again
+No active evidence papers were found (MSG21) | The question does not match papers in the corpus | Use broader words or ask the administrator to import the topic
+Verify your email to use this research workflow (MSG07) | Your e-mail address is not verified | Open the verification link in your mailbox or resend it
+## 3.2 WF-02 Analyze research gaps and validate them with experts
+Who and when. A student or researcher starts the analysis; a gap validation expert (for example a verified lecturer with the validation right) votes. Use it when you need a research question that the literature has not answered yet.
+Steps.
+1. Open Research gaps, describe the scope or pick at least 3 papers, and preview the evidence.
+2. Start the analysis (30 credits) and wait for the candidates.
+3. Read each candidate gap with its supporting and counter evidence; generate research directions if useful.
+4. Click Request validation on the gap you want to use.
+5. The expert opens Gap validation, reads the evidence and votes; two matching expert votes decide the result.
+Expected result. The gap is VALIDATED, REFINED (to be rewritten) or REJECTED. A validated gap can be used to start a project.
+Figure 3. WF-02: gap analysis and candidate gaps
+Figure 4. WF-02: expert validation queue
+Table 6. Common errors: WF-02
+What you see | Why | What to do
+Select at least 3 papers (HTTP 400) | Too few papers in the selected mode | Add papers or switch to topic mode
+Gap analysis rate limit exceeded (MSG15) | At most 10 analyses per hour | Try again later
+You cannot vote (HTTP 403) | Only experts with the validation right, who did not create the gap and are not project members, can vote | Ask an administrator for an expert account
+The gap returned to CANDIDATE | The gap or its evidence was edited | Request validation again
+## 3.3 WF-03 Submit a manuscript for peer review and revise it
+Who and when. An author who is a project member submits; a verified lecturer or an invited external reviewer reviews. Use it when a manuscript or report is ready for structured feedback.
+Steps.
+1. Open Submissions, choose New submission, attach the PDF (or a finished report) and save; revision 1 is created.
+2. Optionally request an AI pre-review and read its notes.
+3. Click Request review, choose a reviewer and a published rubric version, and send.
+4. The reviewer accepts in Review center (web or mobile), writes the review with the rubric and submits it.
+5. If a revision is requested, upload a new revision and resubmit; the reviewer reviews it again.
+Expected result. A completed review round on the current revision, kept unchanged, with the reviewer's comments.
+Figure 5. WF-03: new submission
+Figure 6. WF-03: review center
+Table 7. Common errors: WF-03
+What you see | Why | What to do
+Reviewer is not a verified lecturer (MSG34) | Only verified lecturers can do a formal review | Choose another reviewer or ask the lecturer to verify first
+You cannot review your own artifact (MSG35) | Authors and project contributors cannot review | Choose a reviewer outside the project
+The request expired | The reviewer did not accept within 14 days | Send a new request
+Submitted review rounds are immutable (MSG36) | A submitted round cannot be edited | Answer in the next round
+## 3.4 WF-04 Verify a lecturer's academic position
+Who and when. A lecturer submits evidence; an administrator decides. Use it once, before mentoring or reviewing.
+Steps.
+1. Open Settings > Lecturer verification (the mobile app shows the status and opens this page).
+2. Enter your position and institution and upload 1 to 6 PDF documents (at most 10 MB each); submit.
+3. The administrator opens Admin > Academic verifications, checks the evidence with the checklist and approves, asks for more information, or rejects.
+4. If more information is asked, upload it and submit again.
+Expected result. Your position is VERIFIED and review and mentoring features open for you.
+Figure 7. WF-04: lecturer verification request
+Figure 8. WF-04: administrator verification queue
+Table 8. Common errors: WF-04
+What you see | Why | What to do
+Lecturer verification is already pending (MSG33) | One request at a time | Wait for the decision
+The file is refused | Only PDF files up to 10 MB are accepted | Convert the document to PDF
+Your request became INVALIDATED | You changed position, institution or institutional e-mail | Submit new evidence
+## 3.5 Supporting flow: top up credits through PayOS
+Who and when. Any signed-in user. Use it when your balance is too low for a report or an analysis.
+Steps.
+1. Open Settings > Credits and choose Top up.
+2. Enter an amount of at least 10,000 VND, in steps of 100 VND (1 credit = 100 VND).
+3. Pay on the PayOS page.
+4. Return to LumiGap; the balance updates when PayOS confirms the payment.
+Expected result. The credits are added once and the order shows as paid.
+Figure 9. Credits: balance and ledger
+Figure 10. Credits: top-up dialog
+Table 9. Common errors: credit top-up
+What you see | Why | What to do
+The amount is refused | Below 10,000 VND or not a multiple of 100 | Change the amount
+The balance did not change | The payment was not completed or PayOS has not confirmed yet | Check the order status; an abandoned payment stays pending
+Table 10. Other functions
+Function | Where | Short guide
+Search and paper detail | Literature search; mobile Explore tab | Type keywords; open a paper for metadata, references and translation
+Trends | Trends; mobile Explore tab | Pick a topic to see yearly counts and the trend verdict
+Projects and team chat | Projects; mobile Projects tab | Create a project, invite members, add papers, chat with the team
+Communities and forum | Forum, Communities; mobile Community tab | Join communities, post questions and discussions
+Bookmarks, notifications, rankings | Account area; mobile Profile and Home | Save papers, read notifications, see your rank
+ORCID linking | Settings > Academic | Connect your ORCID iD through ORCID sign-in
+Mentorship | Academic support; Mentor workspace | Apply as a mentor or invite a verified lecturer; mentors work on their projects, shared papers and feedback in the mentor workspace
+Mentor review | Submission or manuscript > Ask mentor | Ask your mentor for a scientific review of a saved manuscript version; answer every major and minor comment before resubmitting (suggestions are optional)
+Trends and followed topics | Trends | See each topic's verdict and emerging keywords; follow a topic to be notified when its trend changes
+Tasks and Trash | Project workspace > Tasks; Projects > Trash | Move tasks across the board columns; a deleted project can be restored for 30 days
+Conferences | Filter calls for papers by area, country, rank and deadline; signed in, ask which open conferences fit your active projects
+ORCID import | Settings > Academic | Preview your ORCID public record and import the items you choose; an ORCID iD that is already connected to another LumiGap account cannot be connected again
+Two-way mentorship | Project > Mentorship; Academic support | Publish what mentoring the team needs, choose whether your profile is shared, and answer or counter a lecturer's proposal
+Administration: conferences, API keys, suggested tags | Admin > Conferences, API keys, Tags | Curate the conference list and run discovery; add or import API keys; accept, merge or dismiss suggested tags
+Figure 11. Conferences: open calls, filters and statistics (production lumigap.io.vn, 02/12/2026)
+Figure 12. Admin > Conferences: catalogue and automatic discovery (production lumigap.io.vn, 02/12/2026)
+Figure 13. Admin > API keys: platform key pool, keys shown only by their last four characters (production lumigap.io.vn, 02/12/2026)
+## 4. Operation & Maintenance
+Table 11. Operation tasks
+Task | How
+Monitoring | GET /health (liveness) and GET /ready (PostgreSQL and Redis); Admin > Pipeline shows queues, worker heartbeats, stuck jobs and failures; docker compose logs -f shows structured logs (pino).
+Scheduled jobs | Run by the workers: SYNC_CRON (02:00, OpenAlex sync and topic watches), EMBED_CRON (03:00), TAGGING_CRON (03:15), PAPER_ANALYSIS_CRON (04:00); stuck reports and analyses are failed and refunded by sweeps.
+Backup | Data lives in the Docker volumes postgres-data, redis-data, backend-uploads, ai-reviewer-data and shared-storage-*. In production, deploy/vps/backup-db.sh makes a daily pg_dump and keeps the last 7 dumps; copy the upload volumes and the AI reviewer data separately before any reset. A restore has not been rehearsed yet (TBD).
+Updates | Production: every push to main runs the deploy workflow, which calls deploy/vps/deploy.sh on the virtual machine (git pull, rebuild, migrate, restart). Local: pull the new version, rebuild the backend image (docker compose build backend) and run docker compose run --rm --no-deps migrate before starting the API, so that migrations and the Prisma client match the code.
+AI models | Change GEMINI_MODEL_FAST / GEMINI_MODEL_DEEP to switch generation models. Changing GEMINI_EMBEDDING_MODEL or its version needs papers to be embedded again by the embedding worker.
+Evidence retention | Verification evidence files are deleted after ACADEMIC_VERIFICATION_EVIDENCE_RETENTION_DAYS; the request status is kept.
+## 5. Troubleshooting
+Table 12. Troubleshooting
+Problem | Cause | Resolution
+The API fails with missing columns although migrate status says up to date | An old backend image holds old migration files | Rebuild the backend image, then run the migrate service again
+PostgreSQL does not start on Windows | A local PostgreSQL already uses port 5432 | Docker publishes PostgreSQL on host port 5433 (POSTGRES_HOST_PORT)
+PayOS webhooks return HTTP 503 | PAYOS_CHECKSUM_KEY is not set | Set the PayOS keys including the checksum key
+Manuscript compile shows COMPILER_NOT_CONFIGURED | The compiler URL is not set | Start the compiler and set MANUSCRIPT_COMPILER_URL
+AI paper review does not answer | The AI reviewer container is stopped or failed | docker compose up -d --build ai-reviewer and check INTERNAL_SERVICE_KEY
+The OpenAlex ingest worker stays idle | OPENALEX_API_KEY is missing, or no campaign was started | Set the key and start a campaign from the tag page
+Paper translation is not enabled (MSG31) | TRANSLATION_PROVIDER is disabled | Set libretranslate or gemini and start the translation profile
+A security test fails only on one machine | PDF storage needs Cloudinary credentials there | Run with local storage or provide the credentials
+The mobile app does not build | The local Flutter SDK has Dart older than 3.12 | Upgrade Flutter so that Dart is 3.12 or newer

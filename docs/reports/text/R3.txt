@@ -1,0 +1,781 @@
+Capstone Project Report
+Report 3 – Software Requirement Specification
+– Ho Chi Minh, November 2026 –
+## I. Record of Changes
+Date | A* / M, D | In charge | Change Description
+24 Sep 2026 | A | Nguyen Duc Hoang | Completed Report 3 for LumiGap: actors, use cases, functional requirements FR-01..FR-53, non-functional requirements, business rules and messages.
+21 Oct – 05 Nov 2026 | M | Nguyen Duc Hoang | Review 2 update: requirements re-verified against the code (commits ab1a6c5, c006ee1, ca8fe4d); FR-54..FR-58 added; NFRs given metrics and thresholds. FR-59 For you feed added (main 38bd889).
+16 Nov 2026 | A, M, D | Nguyen Duc Hoang | Restructured to the SEP490 Report 3 template v2 (ISO/IEC 29110, ISO/IEC/IEEE 29148): business glossary; actor table with type and frequency; business rules moved to section 3 with type, source, enforcement and a decision table; overall business flow added; full use-case specifications kept only for the core workflows; FR table with MoSCoW priority and Given/When/Then criteria for Must requirements; role x function matrix; entity lifecycles (moved from Report 4); non-screen functions NS-01..NS-17; AI feature requirements AI-01..AI-06; UI-01..UI-35 table and screen flows (per-screen screenshots removed); external interfaces incl. ORCID; quality requirements reduced to eight NFRs; constraints; traceability BR -> UC -> FR -> UI. Requirement content unchanged from the verified version (main 38bd889); features added later are listed as not yet specified. Core workflows reduced to WF-01..WF-04; credit top-up through PayOS (former WF-05) is a supporting flow. FR-31..FR-33 stay Must.
+17–18 Nov 2026 | A, M | Nguyen Duc Hoang | Mobile app added: UI-38..UI-52 mobile screens with a screen flow, mobile client in external interfaces, constraint C-01 updated. Code re-checked on main 0be3737: FR-60..FR-65, UC-52..UC-56, BR-23..BR-28, UI-36..UI-37 and NS-18 added for ORCID linking, mentorship applications, manuscript integrity and AI acceptance, literature matrix with limitations and feasibility, and topic watches; team screening mode added to BR-18 and FR-54; application messages table added. Mobile screens UI-53..UI-56 added for main 59f3fe4 (PR #97): community tab and forum, project invitations, review center; five-tab navigation.
+25–28 Nov 2026 | A, M | Nguyen Duc Hoang | Code re-checked on main 40b22ffc: FR-66..FR-71, UC-57..UC-62, BR-29..BR-33, UI-57..UI-58 and NS-19 added (project and manuscript Trash, mentor workspace and supervision roles, mentor scientific review, trend analysis phase 2 with emerging keywords and followed topics, Kanban task board); unresolved closure added to BR-18. Code re-checked on main 8f638288 (no new migration): FR-68 adds AC-68.4 (status counts, read-only items of archived or completed projects); FR-69 adds AC-69.4 (SUGGESTION items need no response) and AC-69.5 (shared integrity checklist); running system link moved to lumigap.io.vn.
+30 Nov – 03 Dec 2026 | A, M, D | Nguyen Duc Hoang | Code re-checked on main 15d04066 (18 new migrations): FR-72..FR-77, UC-63..UC-68, BR-34..BR-46 (one rule per BR), UI-59..UI-62, NS-20..NS-21 and use case diagram 5 added (conferences and submission advice, conference catalogue and discovery, platform API key pool, ORCID import and recovery, suggested tags, two-way mentorship); AC-05.3, AC-25.2, AC-39.2, AC-55.3 and AC-69.6 added; ccf-deadlines added to the external interfaces; role x function matrix corrected (marks had moved one column to the left). Code re-checked on main 7e66d811: mobile screens UI-63..UI-67 added (onboarding, submissions list, public profile, credits, conferences) and UI-38, UI-53 extended; mobile screen flow redrawn; push services (FCM) added to the external interfaces; AC-34.2 (device tokens and push) and the knowledge-embedding key purpose (AC-74.4) added; screen flows show UI ids, an entry point, route-guard conditions in [ ] and the new screens UI-59..UI-62, with a separate colour for screens drawn in another diagram; use case diagram 5 added. Use case diagrams mark external systems with the stereotype «system». Code re-checked on main 471cffb1: ORCID recovery was removed from the code, so FR-75 and UC-66 keep only the public-record import, BR-36 now states the one-account rule for an ORCID iD (HTTP 409), BR-42 and UI-62 are withdrawn and the admin screen flow and use case diagram 5 are redrawn. Checklist review: BR-11, BR-12 and BR-14 split into one-rule BRs (BR-47..BR-57); academic profile reports added (FR-78, UC-69, UI-68, BR-58, BR-59; code on main 471cffb1); FR-43, FR-45 and BR-13 follow the lecturer-verification rules of 471cffb1 (proven institutional mailbox, administrator assessment); UI-66 tops up through PayOS.
+*A - Added M - Modified D - Deleted
+## II. Software Requirement Specification
+## 1. Introduction
+Purpose. This document specifies what LumiGap must do: its actors, business rules, business flows, use cases, functional requirements, entity lifecycles, AI behaviour, user interface, external interfaces, quality requirements and constraints. It is the input for the design in Report 4 and the tests in Report 5.
+Scope. The scope, feature groups and core workflows WF-01..WF-04 and the supporting credit top-up flow (former WF-05) are defined in Report 1, section 5. FR-01..FR-59 were verified against the source code up to main 38bd889 (05/11/2026); FR-60..FR-65 and the team screening mode of FR-54 were added on 17/11/2026 after checking the code on main 0be3737; FR-66..FR-71 were added on 25/11/2026 after checking main 40b22ffc; FR-68 and FR-69 were extended on 28/11/2026 after checking main 8f638288; FR-72..FR-77 were added and FR-05, FR-22, FR-25, FR-39, FR-55, FR-57 and FR-69 were extended on 30/11/2026 after checking main 15d04066.
+Context. The context diagram in Report 1, Figure 1, shows the system boundary, the four user roles and the external systems.
+Table 1. Business glossary
+Term | Definition
+Corpus | The set of scholarly papers stored in LumiGap, imported from OpenAlex and enriched with embeddings and analyses.
+Evidence | Papers or excerpts from the corpus that support or contradict a claim in a report or a research gap.
+Analytical report | A report generated from evidence papers for a research question; every claim must link to its evidence.
+Research gap | A candidate under-explored research question, shown with supporting and counter evidence; advisory until validated.
+Gap validation | Voting by at least two qualified experts that turns a candidate gap into VALIDATED, REFINED or REJECTED.
+Gap Closure Protocol | A check that searches and screens newer literature that may already close a validated gap.
+Credit | The platform currency charged for AI work (for example 50 credits for a standard report); 1 credit = 100 VND when bought.
+Top-up | Buying credits through a PayOS payment link.
+Research project | A team workspace with members, papers, screening, chat, AI assistant and manuscripts.
+Screening | Independent include/exclude review of papers by project members, with disagreement settled by discussion or adjudication.
+Manuscript | A LaTeX document written collaboratively in a project and compiled to PDF.
+Submission | A manuscript or finished report submitted for review; it keeps immutable revisions.
+Revision | An immutable version of a submitted artefact; a revision request leads to a new revision.
+Review request | An invitation to a qualified reviewer to review a submission; it can be accepted, declined, expired or cancelled.
+Review round / rubric | One structured review based on a published version of a review template (rubric).
+Verified lecturer | A user whose lecturer position was approved by an administrator from submitted evidence; only verified lecturers mentor and review formally.
+Mentorship | A consent-based relationship in which a verified lecturer supports a project.
+Community | A moderated academic group with its own forum categories.
+Contribution record | A private record of review, supervision and other contributions; participation does not imply authorship.
+## 2. Actors & User Classes
+Actors are roles derived from the access checks in the code. In the access token the only system roles are user and admin; Student, Researcher and Lecturer are academic profile types, and owner, member and moderator are object-scoped roles. Frequencies are expected values for planning, not measurements.
+Table 2. Actors
+Actor | Type | Description | Goals | Frequency of use
+Guest | User | Unauthenticated visitor. | Search the corpus, view papers, trends, the public forum and public profiles; register or sign in. | Occasional (expected)
+Researcher / Student | User | Registered account with system role USER and profile type student or researcher; research workflows need a verified e-mail. | Generate reports and gap analyses, run projects, write manuscripts, submit for review, buy credits. | Several times a week during a project (expected)
+Lecturer | User | A user with academic role LECTURER; after administrator verification receives the review and mentoring capabilities. | Get verified, mentor projects, review submissions with rubrics. | Weekly (expected)
+Gap validation expert | User | A user holding the capability GAP_VALIDATION. | Vote on candidate research gaps. | When validation is requested
+Project owner / member / author | User (object-scoped) | Membership roles inside a project; authors of a submission are project members. | Collaborate on literature, manuscripts and submissions. | Daily to weekly during a project (expected)
+Community moderator | User (object-scoped) | Owner or moderator of a community. | Moderate reports and members of the community. | When reports arrive
+External reviewer | User (invited) | A person invited by an e-mail token (valid 14 days) to review an artefact. | Accept the invitation and review. | Per invitation
+Administrator | User | System role ADMIN. | Manage users, corpus, ingestion, pipeline, lecturer verification and moderation. | Daily (expected)
+Scheduler | Time actor | Repeatable BullMQ jobs inside LumiGap (for example EMBED_CRON 03:00, PAPER_ANALYSIS_CRON 04:00, TAGGING_CRON 03:15, SYNC_CRON 02:00). | Trigger embeddings, paper analyses, tagging, sync and stuck-job sweeps (NS-xx). | Daily or periodic
+OpenAlex | External system | Scholarly metadata API. | Provide works, authors and topics. | On sync and ingestion
+LLM providers | External system | Google Gemini (default), optional Ollama, user-supplied Gemini or OpenAI-compatible providers. | Generate text and embeddings. | On every AI job
+PayOS | External system | Payment provider for VND top-ups. | Create payment links and send signed webhooks. | Per top-up
+Google OIDC, ORCID, SMTP, LibreTranslate, object storage, GitHub, ccf-deadlines dataset | External systems | Sign-in, account linking and ORCID public record, e-mail, translation, file storage, manuscript sync, conference calls for papers. | Support the functions in section 6. | As used
+Stakeholders who are not actors: the supervisor and the university's research community, who benefit from traceable research work but do not use the system as a role of their own.
+## 3. Business Rules
+Each rule is written once and referenced by ID from use cases, functional requirements, state transitions and tests. Types follow Wiegers: fact, constraint, action enabler, computation, inference. Source names who set the rule and where the code enforces it; no rule comes from an external law or customer policy.
+Table 3. Business rules
+ID | Rule | Type | Source | Enforcement | Exceptions
+BR-01 | Research workflows (reports, gaps, closure, projects, submissions, reviews, manuscripts, bookmarks, re-rank) require an ACTIVE account and a verified e-mail; administrators are exempt. Otherwise HTTP 403 EMAIL_​VERIFICATION_​REQUIRED "Verify your email to use this research workflow". | Constraint | Team policy; auth middleware requireVerifiedAuth | Hard | Administrators are exempt.
+BR-02 | Administrative operations require systemRole ADMIN. Only the roles USER and ADMIN exist in the token; the last active admin cannot be demoted or disabled. | Constraint | Team policy; requireSystemRole(ADMIN) | Hard | The last active admin cannot be demoted or disabled.
+BR-03 | Credit costs: semantic search 0; AI re-rank 5; fast report 20; standard 50; deep 100; gap analysis 30; research directions 15; gap closure check 10; project chat message 1; paper request 100; AI paper review 10 (system key) or 3 (personal key); format check 2 (defined in policy, not charged in code). Source: credits/credit-policy.ts (the shared-types table lists only a subset). | Computation | Team policy; credits/credit-policy.ts | Hard | AI paper review costs 3 credits with a personal key; the format-check cost is defined but not charged.
+BR-04 | A charge is idempotent per idempotency key and a refund happens at most once per charged transaction. A new user receives INITIAL_USER_CREDITS (1000). Top-up: 1 credit = 100 VND, minimum 10,000 VND, amount multiple of 100. | Computation | Team policy; credits service | Hard | –
+BR-05 | Plain semantic search uses no LLM and is free. LLM re-rank is opt-in, requires sign-in, charges 5 credits only on a cache miss, re-scores a fixed pool of 20 candidates and falls back to vector order (with refund) on failure. (Corrects the earlier BR-07 statement that contradicted LLM re-rank, SR-44.) | Constraint | Team policy; search re-rank service | Hard | On re-rank failure the vector order is returned and credits are refunded.
+BR-06 | A user may have at most 2 queued or generating reports and creates at most 10 reports and 10 gap analyses per hour. | Constraint | Team policy (cost control); rate limiters | Hard | –
+BR-07 | AI-generated reports, gaps, directions, reviews and chat answers are advisory and must remain traceable to supporting papers; failed AI jobs are refunded. | Constraint | Team policy (academic integrity) | Hard for refunds; soft for advisory use | –
+BR-08 | A low publication count alone is not proof of a research gap: gap analysis uses an observed/expected statistical test (GAP_​UNDEREXPLORED_​MAX_​RATIO) and external evidence before a candidate is shown; candidates need expert validation. | Inference | Team method; GAP_​UNDEREXPLORED_​MAX_​RATIO | Hard | –
+BR-09 | Gap validation: quorum of 2 distinct experts (GAP_​VALIDATION_​QUORUM)​; the creator and project members cannot validate; experts need the GAP_VALIDATION capability. | Constraint | Team policy; GAP_VALIDATION_QUORUM | Hard | No grant path for GAP_VALIDATION exists yet (known defect).
+BR-10 | Projects: members join only through accepted invitations; archived projects are read-only; a project with history is archived, not deleted. | Constraint | Team policy; projects service | Hard | –
+BR-11 | Lecturer mentorship needs a verified Lecturer and the consent of the receiving party, and a project member cannot be the project's mentor. | Constraint | Team policy; mentorship service | Hard | –
+BR-12 | Formal peer review needs a reviewer with a verified Lecturer position and a verified e-mail who has accepted an explicit review request. | Constraint | Team policy (review integrity); reviews service | Hard | –
+BR-13 | Lecturer verification: one PENDING request at a time; evidence PDF <= 10 MB, 1-6 entries; approval needs the administrator's assessment of the institution evidence, the applicant link and the current position; changing position, institution or institutional e-mail invalidates pending evidence. | Constraint | Team policy; academic-profiles verification | Hard | –
+BR-14 | Only administrators and verified lecturers or researchers can create communities, and a non-admin proposal waits for approval with at most 3 pending per user. | Constraint | Team policy; communities service | Hard | Administrators can create communities without approval.
+BR-15 | Paper requests cost 100 credits, are refunded once on cancellation before activation, and are refused when the DOI or title already exists; administrators cannot submit papers. | Constraint | Team policy; paper requests | Hard | –
+BR-16 | PayOS webhooks credit an order once, only for code 00 and when the amount equals the order amount. | Action enabler | PayOS webhook contract; payos.service.ts | Hard | –
+BR-17 | Review contributions are recorded privately when a review is completed; participation does not imply authorship (not enforced as a rule in code). | Fact | Team policy | Soft (not enforced in code) | –
+BR-18 | Paper screening: reviews stay independent until the protocol allows otherwise; a disagreement is settled by discussion or adjudication, never by AI; AI suggestions are advisory (FR-54). In team screening mode two assigned reviewers reach a joint decision with exactly two outcomes, Include or Exclude; an exclusion needs a valid exclusion criterion, and asking for more information leaves the round unresolved. A round that cannot reach agreement can be closed as unresolved only when both reviewers confirm the closure. | Constraint | Team method (screening protocol) | Hard | –
+BR-19 | Contribution evaluation supports team discussion and does not assign authorship automatically; decisions are immutable, so changes need a new revision (FR-55). | Constraint | Team policy; contribution evaluation | Hard | –
+BR-20 | Manuscript attribution: sealing a snapshot for internal submission needs a verified attribution check that matches the declared authors (FR-27). | Action enabler | Team policy; manuscript attribution | Hard | –
+BR-21 | An accused project owner cannot resolve their own integrity case; escalated cases need an administrator (FR-56). | Constraint | Team policy; research integrity cases | Hard | –
+BR-22 | Following or muting a topic for the For you feed never changes the research interests in the academic profile (FR-59). | Fact | Team policy; personalization | Hard | –
+BR-23 | An ORCID iD can be connected to only one LumiGap account, and an account to one ORCID iD at a time; a connected ORCID proves ownership of the iD only, not an academic position (LI-06) (FR-60). | Constraint | Team policy; orcid-oauth.service.ts | Hard | –
+BR-24 | Mentorship applications: only an active, e-mail-verified, verified lecturer who is open to mentoring and not a project member can apply, to a project that is seeking a mentor and to a role that is still open; one live application per project; after a decline the lecturer waits ACADEMIC_​RELATIONSHIP_​COOLDOWN_​HOURS; hourly limit ACADEMIC_​RELATIONSHIP_​REQUEST_​LIMIT; only the owner shortlists or declines and only the applicant withdraws; at most 100 clarification notes; no attachments are shared before selection (FR-61). | Constraint | Team policy; mentorship-applications.​service.​ts | Hard | –
+BR-25 | Manuscript integrity records are append-only and versioned with a checksum; AI and rights declarations count only when every author acknowledged the same evidence digest; records are read-only when the manuscript is archived or the project is completed (FR-62, FR-63). | Constraint | Team policy (research integrity); manuscript-integrity.​service.​ts | Hard | –
+BR-26 | A limitation must be supported by human-accepted extractions of papers that are still included; only an OPEN limitation can be promoted to a gap candidate, once (FR-64). | Constraint | Team method; project-limitation.service.ts | Hard | –
+BR-27 | Feasibility is scored 1-5 on data availability, expertise, resources, timeline and risk; a score of 1 by any assessor is a blocker; verdict FEASIBLE when no blocker and mean >= 3.5, CONDITIONAL when no blocker and mean >= 2.5, otherwise NOT_FEASIBLE; scores of 1 or 2 need notes; team support cannot be recorded for a NOT_FEASIBLE candidate (FR-64). | Computation | Team method; literature.rules.ts | Hard | –
+BR-28 | The daily topic-watch run imports at most min​(TOPIC_​WATCH_​DAILY_​MAX_​PAPERS, EMBED_​MAX_​PAPERS_​PER_​RUN) new papers (default 500) and re-reads TOPIC_​WATCH_​OVERLAP_​DAYS (default 7) before the last run; free-text sync is off unless SYNC_​FREE_​TEXT_​ENABLED is true (FR-65). | Constraint | Team policy (cost control); topic-watch.service.ts, env.ts | Hard | Administrators can run the job on demand within the same budget.
+BR-29 | A project moved to Trash can be restored for 30 days (PROJECT_​TRASH_​RETENTION_​DAYS)​; it can be deleted permanently only after that, and expired projects are purged by a background job (FR-66). | Constraint | Team policy; project-workspace.rules.ts | Hard | –
+BR-30 | A manuscript that has submissions or reviews, or that is shared with co-authors, cannot be deleted directly and must be archived; archived manuscripts are read-only (FR-67). | Constraint | Team policy (research integrity); manuscript.service.ts | Hard | The creator or the project owner can delete an unshared personal draft.
+BR-31 | Only the project owner proposes supervision roles (PRIMARY, SECONDARY or UNASSIGNED, the default); one proposal can be pending at a time and the mentors accept or decline it (FR-68). | Constraint | Team policy; mentor-roles.service.ts | Hard | –
+BR-32 | A submitted mentor scientific review must answer every academic-integrity check (checked, concern or not applicable where allowed); a concern needs a note of at least 10 characters, and an overall assessment of STRONG is not allowed while a concern is open (FR-69). | Constraint | Team policy (research integrity); scientific-review.rules.ts | Hard | Some checks allow not applicable (data, AI disclosure, ethics, confidentiality).
+BR-33 | Trend verdicts use the share of a topic in a fixed IT scope over 15 complete years; a keyword is emerging only with at least 20 papers in the last 3 years and at least 70% of its 10-year papers there; a verdict change caused by a new method version is not notified (FR-70). | Computation | Team method; trend.verdict.ts, trend.emerging.ts, trend-follow.service.ts | Hard | –
+BR-47 | A project has at most 2 active mentors and 2 pending mentor requests, at most 1 per mentor role. | Constraint | Team policy; mentorship service | Hard | –
+BR-48 | A user sends at most 10 mentor requests per hour, and a mentor request expires after 14 days. | Constraint | Team policy; mentorship service | Hard | –
+BR-49 | A mentor has no access to private project data before the mentorship is accepted. | Constraint | Team policy (privacy); mentor access | Hard | –
+BR-50 | A formal review uses a published template version, and self-review or review by a project contributor is refused. | Constraint | Team policy (review integrity); reviews service | Hard | –
+BR-51 | A review request has a due date within 180 days and expires after 14 days without an answer. | Constraint | Team policy; review requests | Hard | –
+BR-52 | A submitted review round cannot be changed. | Constraint | Team policy (review integrity); reviews service | Hard | –
+BR-53 | Research communities are always public and joining them is immediate. | Constraint | Team policy; communities (PR #71) | Hard | –
+BR-54 | Moderators cannot act on their own content, and removal, moving threads, global restrictions and reassignment are reserved to administrators. | Constraint | Team policy; moderation | Hard | –
+BR-55 | Community names are unique among ACTIVE and PENDING_APPROVAL communities. | Constraint | Database unique index; communities | Hard | –
+BR-56 | A banned user can neither join nor leave the community. | Constraint | Team policy; communities | Hard | –
+BR-57 | A pending or rejected community proposal is visible only to its owner and to administrators. | Constraint | Team policy (privacy); communities | Hard | –
+BR-58 | A participant of an academic profile case, the reporter or the subject, cannot report their own profile, claim the case or decide it. | Constraint | Team policy (account safety); academic-safety.service.ts | Hard | –
+BR-59 | The subject can appeal an adverse academic profile decision once per decision, within 30 days. | Constraint | Team policy (due process); academic-safety.service.ts | Hard | –
+BR-34 | A conference call is CLOSED after its paper deadline and CLOSING_SOON when its next deadline is at most 14 days away (FR-72). | Computation | Team policy; conference.rules.ts | Hard | –
+BR-35 | A provider holds at most 300 platform API keys (FR-74). | Constraint | Team policy; api-key.service.ts | Hard | –
+BR-36 | An ORCID iD can be connected to only one LumiGap account; connecting it to another account is refused and the existing link is not moved (FR-75). | Constraint | Team policy (account security); orcid-conflict.ts, orcid-oauth.service.ts | Hard | –
+BR-37 | A tag is suggested only when it has at least TAG_​SUGGEST_​MIN_​PAPERS papers, at most half of the papers in scope and at least 20% untagged papers (FR-76). | Computation | Team policy; tag-suggestion.service.ts | Hard | –
+BR-38 | A mentor cannot send or accept a mentorship proposal beyond their active-project capacity (FR-77). | Constraint | Team policy; project-mentorship.service.ts | Hard | –
+BR-39 | Conference advice covers at most 5 active projects of the user, with at most 5 conferences per project (FR-72). | Constraint | Team policy; conference-recommendation.​service.​ts | Hard | –
+BR-40 | A project whose AI data policy is DISABLED is never sent to the AI for conference advice (FR-72). | Constraint | Team policy (data protection); conference-recommendation.​service.​ts | Hard | –
+BR-41 | Platform calls use the highest-priority ready key; a key rejected for quota or billing rests for 60 minutes and a key rejected as invalid is not used until it is tested or replaced (FR-74). | Computation | Team policy; api-key-pool.ts | Hard | API_​KEY_​POOL_​STRATEGY=​spread spreads calls round-robin instead of failover.
+BR-42 | Withdrawn: ORCID recovery was removed on main 471cffb1. | Constraint | Withdrawn (code removed on main 471cffb1) | –
+BR-43 | Only an archived tag with no live ingestion campaign or backfill run can be deleted permanently, after its name is typed (FR-76). | Constraint | Team policy; tag-delete.service.ts | Hard | –
+BR-44 | A counter-proposal supersedes the earlier version of a mentorship proposal (FR-77). | Constraint | Team policy; project-mentorship.service.ts | Hard | –
+BR-45 | A project member cannot become the academic mentor of the same project (FR-77). | Constraint | Team policy (conflict of interest); project-mentorship.service.ts | Hard | –
+BR-46 | Conference discovery never overwrites a conference that an administrator created or edited (FR-73). | Constraint | Team policy; conference-discovery.​service.​ts | Hard | –
+Decision table for BR-12 (formal peer review). A review request is created and can be accepted only when every condition holds; any N blocks it.
+Table 4. Decision table: who may perform a formal review (BR-12)
+Condition and action | R1 | R2 | R3 | R4 | R5
+Reviewer has a verified lecturer position and a verified e-mail | Y | N
+Reviewer is not the author and not a project contributor | Y | – | N
+A published template version is selected | Y | – | N
+The reviewer accepted before expiry (14 days) | Y | – | N
+Allow the review round | X | 
+Block with MSG34 (not verified) |  | X
+Block with MSG35 (self review) |  | X
+Block the request (no published template) |  | X
+Request expires; acceptance refused |  | X
+## 4. Functional Requirements
+## 4.1 Business Flows
+The first figure below shows the overall business flow; the following figures show one flow per core workflow WF-01..WF-04, followed by the supporting credit top-up flow. Each flow starts from a person's action, and every decision carries the business rule that decides it.
+Figure 1. Overall business flow of LumiGap (UML activity diagram with swimlanes). Source: docs/diagrams/report3/R3_Overall_Business_Flow.drawio
+WF-01 Generate an evidence-grounded analytical report. Trigger: a researcher asks a question and previews evidence (FR-14). Result: a ready report whose claims link to evidence papers (FR-15). Exceptions: insufficient credits or rate limits block creation (BR-03, BR-06); a permanent failure refunds the credits once (FR-16, BR-04, BR-07).
+Figure 2. WF-01 activity (a): evidence preview and report creation. Source: docs/diagrams/report4/R4_WF01_Activity_a.drawio
+Figure 3. WF-01 activity (b): report generation by the worker and failure handling. Source: docs/diagrams/report4/R4_WF01_Activity_b.drawio
+WF-02 Analyze research gaps and validate them with experts. Trigger: a researcher runs gap analysis on a scope (FR-17). Result: candidate gaps with supporting and counter evidence (BR-08) that experts validate with a quorum of two (FR-20, BR-09). Exceptions: a failed analysis can be retried as a new analysis (FR-18); editing a gap resets it to CANDIDATE.
+Figure 4. WF-02 activity (a): gap analysis. Source: docs/diagrams/report4/R4_WF02_Activity_a.drawio
+Figure 5. WF-02 activity (b): expert validation. Source: docs/diagrams/report4/R4_WF02_Activity_b.drawio
+WF-03 Submit a manuscript for peer review and revise it. Trigger: an author creates a submission (FR-48). Result: a completed review round on an immutable revision (FR-50). Exceptions: reviewer eligibility (BR-12), expiry after 14 days, revision requests that loop back to resubmission.
+Figure 6. WF-03 activity (a): submission and AI pre-review. Source: docs/diagrams/report4/R4_WF03_Activity_a.drawio
+Figure 7. WF-03 activity (b): review request and answer. Source: docs/diagrams/report4/R4_WF03_Activity_b.drawio
+Figure 8. WF-03 activity (c): review rounds and revision. Source: docs/diagrams/report4/R4_WF03_Activity_c.drawio
+WF-04 Verify a lecturer's academic position. Trigger: a lecturer submits position evidence (FR-43). Result: an administrator decision VERIFIED, NEEDS_MORE_INFORMATION or REJECTED (FR-45, BR-13). Exception: changing position, institution or institutional e-mail invalidates pending evidence (FR-44).
+Figure 9. WF-04 activity: lecturer position verification. Source: docs/diagrams/report4/R4_WF04_Activity.drawio
+Supporting flow: top up credits through PayOS (former WF-05). Trigger: a user requests a payment link (FR-32). Result: the order is paid and credits are added once (FR-33, BR-16). Exceptions: amounts below 10,000 VND or not a multiple of 100 are rejected (BR-04); forged or duplicate webhooks change nothing.
+Figure 10. Credit top-up activity (a): payment link (supporting flow). Source: docs/diagrams/report4/R4_WF05_Activity_a.drawio
+Figure 11. Credit top-up activity (b): webhook processing (supporting flow). Source: docs/diagrams/report4/R4_WF05_Activity_b.drawio
+Note: the per-workflow activity diagrams were drawn for Report 4 at main 38bd889 and moved here; their decision labels state the condition, and the governing BR codes are given in the text above.
+## 4.2 Use Cases
+The use cases are named from the actor's point of view. All 69 use cases are listed below; full specifications are given for the use cases of the core workflows and of the supporting credit top-up flow. The use-case diagrams after the table show the actors, the system boundary and include/extend relations.
+Table 5. Use cases
+ID | Use case | Actor | Description | Core workflow
+UC-01 | Register Account | Guest | Create an account (FR-01). | –
+UC-02 | Sign In | Guest; Google OIDC | Sign in with e-mail/password or Google and keep the session (FR-02, FR-03, FR-04). | –
+UC-03 | Verify E-mail and Recover Password | Guest, User; SMTP | Confirm e-mail ownership and reset a forgotten password (FR-05). | –
+UC-04 | Complete Onboarding and Manage Profile | User | Provide academic role, institution, interests and change password (FR-06). | –
+UC-05 | Search Papers | Guest, User | Semantic or keyword search with filters; optional AI re-rank for 5 credits (FR-07). | –
+UC-06 | View Paper Details | Guest, User | View metadata, references, related works (FR-08). | –
+UC-07 | Translate Paper | User; translation provider | Translate title and abstract (FR-09). | –
+UC-08 | Compare Papers | User; LLM provider | Compare 2-4 papers with AI (FR-10). | –
+UC-09 | Explore Research Trends | Guest, User | Topic statistics and AI explanation (FR-11). | –
+UC-10 | Manage Bookmarks | User | Save papers or reports with notes (FR-12). | –
+UC-11 | Request Paper Addition | User | Request that a paper be added to the corpus for 100 credits (FR-13). | –
+UC-12 | Generate Research Report | User; LLM provider | Preview evidence, create a queued, credit-charged report (processed by the report worker), handle failure and refund (FR-14, FR-15, FR-16). | WF-01
+UC-13 | Discover Research Gaps | User, Project member; LLM provider | Run, retry gap analysis (processed by the gaps worker) and generate directions (FR-17, FR-18, FR-19). | WF-02
+UC-14 | Validate Research Gap | Gap validation expert | Vote on candidate gaps; quorum 2 (FR-20). | WF-02
+UC-15 | Check Gap Closure | User; LLM provider; OpenAlex | Search and screen literature that may close a gap (FR-21). | –
+UC-16 | Manage Research Project | User, Project owner | Create, update, archive, restore, transfer a project (FR-22). | –
+UC-17 | Manage Project Literature | Project member | Add papers and screen them (FR-23). | –
+UC-18 | Manage Members and Invitations | Project owner, invitee | Invite, accept, decline, cancel, remove (FR-24). | –
+UC-19 | Consult Project AI Assistant | Project member | Ask grounded questions, 1 credit each (FR-25). | –
+UC-20 | Chat with Team | Project member | Team messaging (FR-26). | –
+UC-21 | Write Manuscript Collaboratively | Project member; GitHub | Collaborative LaTeX editing and compile (FR-27). | –
+UC-22 | Manage Recruitment Openings | Project owner, applicant | Publish openings and apply (FR-28, partial). | –
+UC-23 | Obtain AI Paper Review | User | Upload PDF and get a review from the internal AI Reviewer service for 10 credits (FR-29). | –
+UC-24 | Check Paper Format | User | Measure layout against a preset (internal AI Reviewer service) (FR-30). | –
+UC-25 | View Credits | User | Balance, summary, ledger, orders (FR-31). | –
+UC-26 | Top Up Credits | User; PayOS | Create a payment link and receive the webhook (FR-32, FR-33). | –
+UC-27 | Manage Notifications | User | List and mark notifications (FR-34). | –
+UC-28 | View Rankings | User | Leaderboard and own rank (FR-35). | –
+UC-29 | Manage User Accounts | Administrator | List, create, update, role, status, revoke sessions (FR-36). | –
+UC-30 | Manage Paper Corpus | Administrator | Approve or reject paper requests, delete PDFs and papers (FR-37). | –
+UC-31 | Operate Sync and Ingestion | Administrator; OpenAlex | Sync and ingestion campaigns (run by the sync and ingestion workers) (FR-38). | –
+UC-32 | Monitor Pipeline and Evaluate Quality | Administrator | Queues, workers, readiness, evaluation (FR-39). | –
+UC-33 | Review Lecturer Verification | Administrator | Approve, reject or request more information (FR-45). | WF-04
+UC-34 | Participate in Academic Forum | User; Guest (read) | Threads, comments, votes (FR-40). | –
+UC-35 | Manage Communities | User, Community owner, Administrator | Propose, approve, join, manage (FR-41). | –
+UC-36 | Report and Moderate Content | User, Community moderator, Administrator | Report, claim, act, appeal (FR-42). | –
+UC-37 | Submit Lecturer Verification | Lecturer candidate | Submit evidence; invalidation on change (FR-43, FR-44). | WF-04
+UC-38 | Manage Academic Profile and Review Availability | User, Lecturer | Profile and opt-in availability (FR-46). | –
+UC-39 | Request or Offer Lecturer Mentoring | Project owner, Lecturer | Consent-based mentorship (FR-47). | –
+UC-40 | Create Submission and Request AI Pre-Review | Author | Create submission, then request AI pre-review with a separate call (POST /submissions/:id/ai-pre-review, run by the ai-jobs worker) (FR-48). | WF-03
+UC-41 | Request Peer Review | Author, Lecturer, External reviewer | Create and answer review requests (FR-49). | WF-03
+UC-42 | Perform Structured Review | Lecturer, External reviewer, Author | Draft, submit, revise (FR-50). | WF-03
+UC-43 | Manage Review Templates | User, Lecturer | Versioned templates (FR-51). | WF-03
+UC-44 | View Contribution Archive | Guest, User | Recorded contributions (FR-52). | –
+UC-45 | Browse Lecturer Directory | Guest, User | Find lecturers and public profiles (FR-53). | –
+UC-46 | Screen Papers Collaboratively | Project member, LLM provider | Independent review, disagreement handling and adjudication (FR-54). | –
+UC-47 | Evaluate Contributions | Project member, Project owner | Rules, outcomes, participant decisions and snapshots (FR-55). | –
+UC-48 | Handle Research Integrity Cases | Project member, Project owner, Administrator | Disputes, data-leak containment and project security policies (FR-56). | –
+UC-49 | Share Project with Mentor | Project owner, Lecturer | Permission presets, shared resources, feedback and agreements (FR-57). | –
+UC-50 | Manage Taxonomy, Keywords and Tags | Administrator, OpenAlex | Catalog curation, tag rules, tag campaigns and topic backfill (FR-58). | –
+UC-51 | Follow Topics and Read For You Feed | User | Follow or mute topics; personalized posts, papers and community suggestions (FR-59). | –
+UC-52 | Link ORCID iD | User; ORCID | Connect or disconnect an ORCID iD through ORCID OAuth (FR-60). | –
+UC-53 | Apply to Mentor a Project | Verified lecturer, Project owner | Apply, shortlist, decline, withdraw and clarify before a mentorship invitation (FR-61). | –
+UC-54 | Record Manuscript Integrity | Project member (author) | Record integrity records and acknowledgements on a snapshot; accept AI suggestions with provenance (FR-62, FR-63). | –
+UC-55 | Build Literature Matrix and Assess Feasibility | Project member | Compare papers, record limitations, promote to gap candidates, assess feasibility (FR-64). | –
+UC-56 | Manage Topic Watches | Administrator; OpenAlex | Follow catalogue entries with the daily OpenAlex job (FR-65). | –
+UC-57 | Manage Project Trash | Project owner | Move to Trash, restore within 30 days, delete permanently (FR-66). | –
+UC-58 | Archive and Restore Manuscripts | Project member, Project owner | Archive, trash and restore manuscripts (FR-67). | –
+UC-59 | Work as a Mentor | Verified lecturer, Project owner | Mentor workspace, internal mentor suggestions and supervision roles (FR-68). | –
+UC-60 | Get a Mentor Scientific Review | Project member, Mentor | Request a mentor guidance review and respond to it (FR-69). | –
+UC-61 | Explore Trends and Follow Topics | Guest, User | Verdicts, emerging keywords, topic comparison and followed topics (FR-70). | –
+UC-62 | Track Tasks on the Board | Project member | Kanban board for project tasks (FR-71). | –
+UC-63 | Browse Conferences and Get Advice | Guest, User | Conference calls for papers and submission advice for projects (FR-72). | –
+UC-64 | Curate Conferences | Administrator | Conference catalogue and automatic discovery (FR-73). | –
+UC-65 | Manage API Key Pool | Administrator | Platform keys with failover (FR-74). | –
+UC-66 | Import an ORCID Record | User | ORCID public-record import (FR-75). | –
+UC-67 | Review Suggested Tags | Administrator | Tag suggestions, tags from taxonomy, permanent deletion of archived tags (FR-76). | –
+UC-69 | Report an Academic Profile | User, Administrator | Report an academic profile claim, answer a clarification, appeal a decision; administrators decide the case (FR-78). | –
+UC-68 | Negotiate a Mentorship | Project owner, Project member, Verified lecturer | Recruitment profile, team dossier, proposals and counter-proposals (FR-77). | –
+Figure 12. Use case diagram 1(a): account, profile and credits. Source: docs/diagrams/report3/R3_UseCase_1a_Account_Credits.drawio
+Figure 13. Use case diagram 1(b): paper discovery. Source: docs/diagrams/report3/R3_UseCase_1b_Paper_Discovery.drawio
+Figure 14. Use case diagram 2(a): reports, research gaps and AI paper review. Source: docs/diagrams/report3/R3_UseCase_2a_Reports_Gaps.drawio
+Figure 15. Use case diagram 2(b): research projects and collaboration. Source: docs/diagrams/report3/R3_UseCase_2b_Projects.drawio
+Figure 16. Use case diagram 3(a): community, lecturer verification and mentoring. Source: docs/diagrams/report3/R3_UseCase_3a_Community_Lecturer.drawio
+Figure 17. Use case diagram 3(b): submission and peer review. Source: docs/diagrams/report3/R3_UseCase_3b_Submission_Review.drawio
+Figure 18. Use case diagram 4: administration. Source: docs/diagrams/report3/R3_UseCase_4_Administration.drawio
+Figure 19. Use case diagram 5: UC-57..UC-68 added after the first diagrams, with the Scheduler as a time actor. Source: docs/diagrams/report3/R3_UseCase_5_Added_Features.drawio
+## Use case specifications (core workflows)
+Table 6. Use case specification UC-12
+Field | Content
+Use case ID and name | UC-12 Generate Research Report (WF-01)
+Actor | Researcher / Student; LLM provider
+Trigger | The user asks a research question on Reports (/reports).
+Pre-condition | Signed in, ACTIVE, e-mail verified (BR-01).
+Post-condition | A report is queued and later ready with evidence links, or failed with credits refunded.
+Normal flow | 1. User enters the question and scope. 2. System previews evidence papers without charge (FR-14). 3. User selects depth (fast, standard, deep) and confirms. 4. System checks credits and limits, debits the cost and queues the report (FR-15). 5. Report worker retrieves evidence, calls the LLM and stores the report. 6. User reads the report and inspects the evidence.
+Alternative flows | 2a. No evidence found: system shows MSG21 and the user changes the query.
+Exceptions | E1 Insufficient credits: MSG12, no report (BR-03). E2 Limit reached: MSG13 or MSG14 (BR-06). E3 Provider fails after retries: report failed and credits refunded once (FR-16, BR-04, BR-07).
+Business rules | BR-01, BR-03, BR-04, BR-06, BR-07
+Table 7. Use case specification UC-13
+Field | Content
+Use case ID and name | UC-13 Discover Research Gaps (WF-02)
+Actor | Researcher / Student, project member; LLM provider
+Trigger | The user starts an analysis on Research gaps (/research-gaps).
+Pre-condition | Signed in with a verified e-mail; enough credits.
+Post-condition | Candidate gaps with supporting and counter evidence are stored, or the analysis failed and was refunded.
+Normal flow | 1. User defines the scope (topic or selected papers). 2. System previews evidence free of charge. 3. User starts the analysis; system debits 30 credits and queues it (FR-17). 4. Gaps worker applies the observed/expected test and external evidence (BR-08) and stores candidates. 5. User reviews candidates and may generate research directions (FR-19).
+Alternative flows | 4a. Analysis failed: user retries, which creates a new analysis (FR-18).
+Exceptions | E1 Selected mode with fewer than 3 papers: HTTP 400. E2 Limit reached: MSG15 (BR-06). E3 Insufficient credits: MSG12.
+Business rules | BR-01, BR-03, BR-06, BR-07, BR-08
+Table 8. Use case specification UC-14
+Field | Content
+Use case ID and name | UC-14 Validate Research Gap (WF-02)
+Actor | Gap validation expert; gap owner
+Trigger | The gap owner requests validation; the gap appears in the validation queue.
+Pre-condition | Gap is CANDIDATE, REFINED or DRAFT; the expert holds GAP_VALIDATION and is not the creator or a project member.
+Post-condition | Gap is VALIDATED, REFINED, REJECTED or still UNDER_VALIDATION.
+Normal flow | 1. Owner requests validation. 2. System sets UNDER_VALIDATION. 3. Expert opens the queue and reads the evidence. 4. Expert votes VALIDATE, REJECT, REFINE_SCOPE, CHALLENGE or REQUEST_EVIDENCE. 5. System recomputes the status with quorum 2 (FR-20).
+Alternative flows | 4a. REFINE_SCOPE: gap becomes REFINED and the owner edits it, which resets it to CANDIDATE.
+Exceptions | E1 User without the capability: HTTP 403, no vote stored (BR-09).
+Business rules | BR-09
+Table 9. Use case specification UC-40 / UC-41 / UC-42
+Field | Content
+Use case ID and name | UC-40 / UC-41 / UC-42 Submit, request review and perform structured review (WF-03)
+Actor | Author (project member); verified lecturer or external reviewer
+Trigger | The author creates a submission on Submissions (/submissions/new).
+Pre-condition | Author is a project member; the reviewer is a verified lecturer with a verified e-mail.
+Post-condition | A completed review round on the current revision, or a revision request answered by a resubmission.
+Normal flow | 1. Author uploads the PDF; system stores the submission and revision 1 (FR-48). 2. Author optionally requests AI pre-review; system marks ready_for_review when it completes. 3. Author requests review from a reviewer with a published template version (FR-49). 4. Reviewer accepts. 5. Reviewer drafts and submits the review (FR-50). 6. System records the outcome: COMPLETED or REVISION_REQUESTED.
+Alternative flows | 6a. Revision requested: author adds a new immutable revision and resubmits; the reviewer reviews again (RESUBMITTED).
+Exceptions | E1 Reviewer not verified: MSG34. E2 Self review: MSG35. E3 Request not accepted within 14 days: EXPIRED. E4 Edit of a submitted round: MSG36.
+Business rules | BR-12, BR-17
+Table 10. Use case specification UC-37 / UC-33
+Field | Content
+Use case ID and name | UC-37 / UC-33 Submit and review lecturer verification (WF-04)
+Actor | Lecturer candidate; Administrator
+Trigger | The lecturer opens Settings > Lecturer verification.
+Pre-condition | User has academic role LECTURER and no PENDING request.
+Post-condition | Request is VERIFIED, NEEDS_MORE_INFORMATION, REJECTED or INVALIDATED.
+Normal flow | 1. Lecturer uploads 1-6 PDF evidence entries (max 10 MB each) and submits (FR-43). 2. System creates a PENDING request. 3. Administrator reviews the evidence with the checklist (FR-45). 4. Administrator approves, asks for more information or rejects. 5. System updates the status and the lecturer's capabilities.
+Alternative flows | 4a. More information: lecturer resubmits; the old request is superseded and a new PENDING revision is created.
+Exceptions | E1 Second request while pending: MSG33 (BR-13). E2 Non-PDF evidence rejected. E3 Position, institution or institutional e-mail changed: pending evidence INVALIDATED (FR-44).
+Business rules | BR-13
+Table 11. Use case specification UC-26
+Field | Content
+Use case ID and name | UC-26 Top Up Credits (supporting flow)
+Actor | Researcher / Student; PayOS
+Trigger | The user chooses an amount on Settings > Credits.
+Pre-condition | Signed in; PayOS keys configured.
+Post-condition | Order paid and credits added exactly once, or the order stays pending.
+Normal flow | 1. User enters an amount. 2. System validates it (minimum 10,000 VND, multiple of 100) and creates a pending order and a PayOS payment link (FR-32). 3. User pays on PayOS. 4. PayOS sends a signed webhook. 5. System verifies the signature, code 00 and amount, adds credits with idempotency key payos:orderCode and marks the order paid (FR-33).
+Alternative flows | 3a. User abandons payment: order stays pending (no cancellation is written).
+Exceptions | E1 Invalid amount rejected (BR-04). E2 Wrong signature: HTTP 400, no change (MSG32). E3 Duplicate webhook: credits added once (BR-16).
+Business rules | BR-04, BR-16
+## 4.3 Functional Requirements
+Priority (MoSCoW): Must = requirements of the core workflows WF-01..WF-04, of the supporting credit top-up flow and of account access (22); Should = other implemented requirements (52); Could = requirements verified as Partial in the code (4). Must requirements have Given/When/Then criteria; the others keep their verified acceptance criteria. Implementation status per requirement (Implemented or Partial) is unchanged from the verified version.
+Table 12. Functional requirements
+ID | Requirement | Actor | UC | BR | Priority | Acceptance criteria
+FR-01 | Register Account. The system shall create a LumiGap account (system role USER, status ACTIVE) with initial credits, a primary account email, an empty academic profile and the BASIC_RESEARCH capability, send an email-verification message and return an access/refresh token pair. | Guest | UC-01 | – | Must | Given a guest on Register, when they submit a 9-character password, then HTTP 400 is returned (AC-01.1). Given an existing e-mail, when they register, then HTTP 409 is returned and no row is created (AC-01.2). Given valid data, when they register, then the account has 1000 credits (AC-01.3).
+FR-02 | Sign In with E-mail and Password. The system shall verify the credentials and account status and issue an RS256 access token (default TTL 15 minutes) and an opaque refresh token (default TTL 7 days, stored hashed). | Guest | UC-02 | – | Must | Given a wrong password or an unknown e-mail, when the guest signs in, then HTTP 401 with the same message is returned (AC-02.1). Given a SUSPENDED account, when it signs in, then HTTP 403 is returned (AC-02.2).
+FR-03 | Manage Session (Refresh and Logout). The system shall rotate the refresh token (one-time use) and revoke the whole session family on logout or when reuse of a rotated token is detected. | User | UC-02 | – | Must | Given a refresh token already used once, when it is used again, then HTTP 401 is returned and the newer token stops working (AC-03.1). Given a user who logged out, when the old refresh token is used, then HTTP 401 is returned (AC-03.2).
+FR-04 | Sign In with Google. The system shall authenticate through Google OpenID Connect, link or create the account and exchange a one-time code for LumiGap tokens. | Guest; Google OIDC (external) | UC-02 | – | Must | Given a Google identity with email_verified=false, when the guest completes Google sign-in, then HTTP 401 is returned (AC-04.1).
+FR-05 | Verify E-mail and Recover Password. The system shall confirm ownership of an e-mail address with a single-use token and let a user set a new password with a single-use reset token. | Guest, User; SMTP (external) | UC-03 | – | Must | Given a consumed verification token, when it is reused, then HTTP 400 is returned (AC-05.1). Given a used reset token, when it is used again, then it is rejected (AC-05.2). Given an unused verification link, when a new link is requested for the same address, then the earlier link is rejected (AC-05.3).
+FR-06 | Complete Onboarding and Manage Profile. The system shall collect academic role (STUDENT, RESEARCHER, LECTURER), institution, program or position, research areas, interests and skills, and let the user update name, institution, interests and password. | User (Student, Researcher, Lecturer candidate) | UC-04 | – | Should | AC-06.1 Submitting onboarding with 4 research areas returns HTTP 400. AC-06.2 Changing the password with a wrong current password returns HTTP 400 and keeps the old hash.
+FR-07 | Search Papers. The system shall retrieve papers by pgvector semantic similarity with filters, sorting and pagination. | Guest, User | UC-05 | BR-03, BR-05 | Should | AC-07.1 Search without rerank by a guest returns HTTP 200 and writes no credit transaction. AC-07.2 rerank=true by a guest returns HTTP 401. AC-07.3 A repeated identical re-rank (cache hit) debits 0 credits.
+FR-08 | View Paper Details. The system shall show metadata, quality information, references and related works that are in the corpus, and the number of ready reports citing the paper. | Guest, User | UC-06 | – | Should | AC-08.1 A guest requesting a draft paper receives HTTP 404.
+FR-09 | Translate Paper Title and Abstract. The system shall translate the title and abstract to the requested language through the configured provider (disabled | libretranslate | gemini). | User (signed in, verified e-mail) | UC-07 | – | Should | AC-09.1 A request without a token returns HTTP 401. AC-09.2 The 31st request within an hour returns HTTP 429.
+FR-10 | Compare Papers. The system shall produce an LLM-assisted side-by-side comparison of the selected papers. | User (signed in, verified e-mail) | UC-08 | – | Should | AC-10.1 One id or five ids returns HTTP 400.
+FR-11 | Analyze Research Trends. The system shall show deterministic topic statistics (yearly counts, growth, citation trend, top journals/authors/keywords, related topics) and an optional AI explanation grounded in those numbers. | Guest, User | UC-09 | – | Should | AC-11.1 GET /trends works for a guest and debits nothing. AC-11.2 yearFrom > yearTo returns HTTP 400. AC-11.3 GET /trends/periods?periods=4 and ?periods=25 return HTTP 400; ?periods=5 is accepted. AC-11.4 GET /​trends/​periods?granularity=​month&window=​rolling&periods=​12 lists 13 periods in time order, only the last with complete = false, and no topic is tested on the running period. AC-11.5 GET /trends?verdict=rising returns only topics whose classification.verdict is rising, matchedTopicCount equals verdictCounts.rising, and offset moves to the next page of the same list.
+FR-12 | Manage Bookmarks. The system shall save papers or reports with an optional note, list, check, update the note and delete bookmarks of the caller. | User (signed in, verified e-mail) | UC-10 | – | Should | AC-12.1 Bookmarking the same paper twice returns HTTP 409.
+FR-13 | Submit and Manage Paper Requests. The system shall allow its users to submit and Manage Paper Requests. A user asks to add a paper to the corpus, optionally with a PDF. | User (not Admin) | UC-11 | BR-03, BR-15 | Should | AC-13.1 Creating a request debits 100 credits and writes one credit_transactions row (action paper_request). AC-13.2 Cancelling a non-active request credits 100 back exactly once. AC-13.3 An abstract of 49 words returns HTTP 400.
+FR-14 | Preview Report Evidence. The system shall return the papers that would ground a report (selected papers plus optional retrieved papers) without charging credits. | User (signed in, verified e-mail) | UC-12 | BR-01 | Must | Given a signed-in user with a verified e-mail, when they preview evidence, then at most maxEvidencePapers papers are returned and 0 credits are debited (AC-14.1). Given a query with no evidence, when they preview, then the warning MSG21 is returned (AC-14.2). Given a paper outside the project, when it is selected, then HTTP 400 is returned (AC-14.3).
+FR-15 | Create Analytical Report (queued). The system shall charge credits, store a Report with status queued and enqueue a BullMQ job. | User (signed in, verified e-mail) | UC-12 | BR-01, BR-03, BR-06, BR-07 | Must | Given enough credits, when the user creates a standard report, then 50 credits are debited and the report is queued with one job (AC-15.1). Given insufficient credits, when they create a report, then HTTP 400 is returned and no report row exists (AC-15.2). Given 10 reports created in the last hour, when an 11th is created, then HTTP 429 is returned (AC-15.3). Given 2 reports in progress, when a third is created, then HTTP 429 is returned (AC-15.4).
+FR-16 | Handle Report Failure and Refund. The system shall mark the report failed with errorMessage and refund the charged credits exactly once. | none (system function performed by the report worker) | UC-12 | BR-04, BR-07 | Must | Given a report that failed permanently, when the failure is handled, then the balance equals the balance before the request (AC-16.1). Given the failure handler runs twice, when the ledger is checked, then credits were refunded once (AC-16.2).
+FR-17 | Run Research-Gap Analysis. The system shall charge 30 credits, queue an analysis (status queued, analyzing, ready, failed) and store candidate gaps linked to evidence papers. | User (signed in, verified e-mail) / project member | UC-13 | BR-01, BR-03, BR-06, BR-07, BR-08 | Must | Given enough credits, when the user starts a gap analysis, then 30 credits are debited and the analysis is queued (AC-17.1). Given 10 analyses in the last hour, when an 11th is started, then HTTP 429 is returned (AC-17.2). Given selected mode with 2 papers, when the analysis is started, then HTTP 400 is returned (AC-17.3).
+FR-18 | Retry a Failed Gap Analysis. The system shall create a new analysis from the settings of the caller's own failed analysis and charge the analysis credits again. | User (owner of the analysis) | UC-13 | – | Must | Given an analysis with status ready, when the owner retries it, then the request is rejected and the status is unchanged (AC-18.1).
+FR-19 | Generate Research Directions. The system shall generate directions linked to the gap and its papers (15 credits). | User with access to the gap | UC-13 | BR-03, BR-07 | Must | Given directions already cached for a gap, when the user requests them again, then the balance is unchanged (AC-19.1).
+FR-20 | Validate a Research Gap (Expert Validation). The system shall allow its users to validate a Research Gap (Expert Validation). A candidate gap is created, submitted for validation and judged by experts. | Gap validation expert (capability GAP_​VALIDATION)​; gap creator / project member | UC-14 | BR-09 | Must | Given a gap under validation, when two experts vote VALIDATE without a blocking vote, then the gap is VALIDATED (AC-20.1); when two vote REJECT, then it is REJECTED (AC-20.2). Given a user without GAP_VALIDATION, when they vote, then HTTP 403 is returned and no vote is stored (AC-20.3).
+FR-21 | Check Gap Closure (Gap Closure Protocol). The system shall search the literature for work that would close a gap, screen documents with reviewer labels and record a decision (CLOSED, OPEN_CERTIFIED, ABSTAIN). | User with access to the gap (gap creator or project owner decides) | UC-15 | BR-01, BR-03 | Should | AC-21.1 Starting a check debits 10 credits. AC-21.2 A second check while one runs returns HTTP 409.
+FR-22 | Manage Research Project. The system shall create and maintain a project (title, description, field, up to 3 research areas, approach, visibility, status, criteria) with ownership transfer, archive and restore. | User (owner), project member | UC-16 | BR-01, BR-10 | Should | AC-22.1 Updating with a stale expectedVersion returns HTTP 409. AC-22.2 PUT with status ARCHIVED returns HTTP 400.
+FR-23 | Manage Project Literature and Screening. The system shall add corpus papers to the project and record screening (UNDECIDED, INCLUDED, EXCLUDED, MAYBE), reading status and notes. | Project member | UC-17 | – | Should | AC-23.1 EXCLUDED without a reason returns HTTP 400.
+FR-24 | Manage Members and Invitations. The system shall allow its users to manage Members and Invitations. Members join only through an invitation (user or e-mail) that the invitee accepts. | Project owner, invitee | UC-18 | BR-10 | Should | AC-24.1 An invitation accepted by a different account returns HTTP 403.
+FR-25 | Use Project AI Assistant. The system shall answer questions using the project's papers as grounding. | Project member | UC-19 | BR-03, BR-07 | Should | AC-25.1 A message debits 1 credit; a failed LLM call restores it. AC-25.2 Each citation of an answer is stored with its citation number, source kind and excerpt, so the answer can show where a claim comes from.
+FR-26 | Use Team Chat. The system shall allow its users to use Team Chat. Human-to-human project messaging with read receipts and soft delete. | Project member | UC-20 | – | Should | AC-26.1 The 21st message within a minute returns HTTP 429.
+FR-27 | Write Manuscript Collaboratively. The system shall allow its users to write Manuscript Collaboratively. Collaborative LaTeX editor (Yjs over WebSocket) with files, snapshots, compile via a compiler sidecar, suggestions, comments, AI assistance, citations from project papers and GitHub synchronization. | Project member | UC-21 | BR-20 | Could | AC-27.1 TBD: acceptance tests for the editor are not specified in this release.
+FR-28 | Manage Recruitment Openings and Applications. The system shall allow its users to manage Recruitment Openings and Applications. A project owner publishes a recruitment opening. | Project owner, applicant | UC-22 | – | Could | AC-28.1 TBD: blocked until the permission defect is resolved.
+FR-29 | Review Paper with AI. The system shall upload a PDF, charge credits, call the internal FastAPI AI Reviewer (timeout 180 s) and store the review in history. | User (signed in, verified e-mail) | UC-23 | BR-03, BR-07 | Could | AC-29.1 A review with the system key debits 10 credits. AC-29.2 When the reviewer service fails the balance returns to its previous value. AC-29.3 A file larger than 50 MB is rejected by the upload filter.
+FR-30 | Check Paper Format. The system shall measure the PDF layout against a preset (default "IEEE Conference - A4") via the internal service (timeout 60 s) and store the result. | User (signed in, verified e-mail) | UC-24 | – | Should | AC-30.1 A format check writes a paper_format_checks row and no credit transaction.
+FR-31 | View Credit Balance and Ledger. The system shall show the caller's balance, aggregates (spent, refunded, rewards, purchased) and ledger/orders. | User (signed in) | UC-25 | BR-04 | Must | Given users A and B, when B requests credit data, then A's balance and transactions are never returned (AC-31.1). Given a new user, when the balance is read, then it is 1000 credits (AC-31.2).
+FR-32 | Create PayOS Top-up Payment Link. The system shall create a pending PaymentOrder and a PayOS checkout link. | User; PayOS (external) | UC-26 | BR-04 | Must | Given a top-up of 9,900 VND, when the link is requested, then it is rejected; given 10,000 VND, then a pending order with 100 credits is created (AC-32.1). Given 10,050 VND, when the link is requested, then it is rejected (AC-32.2).
+FR-33 | Process PayOS Webhook. The system shall verify the signature and credit the order once. | PayOS (external) | UC-26 | BR-16 | Must | Given a webhook with a forged signature, when it arrives, then HTTP 400 is returned and no balance changes (AC-33.1). Given the same valid webhook twice, when both are processed, then credits are added once (AC-33.2).
+FR-34 | Manage Notifications. The system shall list the user's (and role-addressed) notifications and mark them read. | User (signed in) | UC-27 | – | Should | AC-34.1 read-all marks every notification of the caller read and none of other users. AC-34.2 POST /notifications/device-token registers a device and DELETE /notifications/device-token removes it; with FCM_​SERVICE_​ACCOUNT_​JSON_​BASE64 unset no push is sent and in-app notifications still work.
+FR-35 | View Rankings. The system shall show a points leaderboard and the caller's rank and level. | User (the web screen requires sign-in; the API is public) | UC-28 | – | Should | AC-35.1 limit=51 returns HTTP 400.
+FR-36 | Manage Users. The system shall list, create and update accounts, change system role and account status with a reason, and revoke sessions. | Administrator (systemRole ADMIN) | UC-29 | BR-02 | Should | AC-36.1 A non-admin gets HTTP 403 on every /admin/users route. AC-36.2 Demoting the only admin returns HTTP 400.
+FR-37 | Manage Paper Corpus. The system shall approve or reject paper requests (status transitions) and remove PDFs or papers. | Administrator | UC-30 | BR-02, BR-15 | Should | AC-37.1 A non-admin PATCH /papers/:id/status returns HTTP 403.
+FR-38 | Operate Sync and OpenAlex Ingestion. The system shall start metadata syncs and plan and control large OpenAlex ingestion campaigns with partitions, dead letters and validation. | Administrator; OpenAlex | UC-31 | BR-02 | Should | AC-38.1 A non-admin gets HTTP 403. AC-38.2 targetUniqueWorks = 500 returns HTTP 400.
+FR-39 | Monitor Pipeline, Workers and Evaluation. The system shall show queue counters, backlog and failure flags, worker heartbeats, stuck jobs, and quality evaluation summaries. | Administrator | UC-32 | BR-02 | Should | AC-39.1 With Redis down /ready returns HTTP 503. AC-39.2 With EMBED_CONTINUOUS on, an embedding run that used its whole paper budget queues the next run at once; a failed run is retried after EMBED_RETRY_MINUTES (default 15).
+FR-40 | Participate in Academic Forum. The system shall allow its users to participate in Academic Forum. Structured academic threads (QUESTION, DISCUSSION, PAPER_DISCUSSION, RESEARCH_​GAP_​DISCUSSION) linked to papers, gaps, projects and references, with comments, votes and accepted answers. | User; Guest (read) | UC-34 | – | Should | AC-40.1 A post without category returns HTTP 400. AC-40.2 A restricted user gets HTTP 403.
+FR-41 | Manage Academic Communities. The system shall propose, approve, join, leave and manage research communities and their members. | User, Community owner, Community moderator, Administrator | UC-35 | BR-14, BR-53, BR-54, BR-55, BR-56, BR-57 | Should | AC-41.1 A student creating a community gets HTTP 403. AC-41.2 A fourth pending proposal returns HTTP 409. AC-41.3 A banned user calling join or leave gets HTTP 403 and the ban remains. AC-41.4 Two communities named "Machine Learning" and "machine  learning" cannot both be ACTIVE or PENDING_APPROVAL (HTTP 409). AC-41.5 Joining an ACTIVE community returns membership status active at once (no pending request); GET members/public?pageSize=101 gets HTTP 400. AC-41.6 A pending proposal opened by a user who is neither its owner nor an administrator returns HTTP 404.
+FR-42 | Report and Moderate Content. The system shall allow its users to report and Moderate Content. Users report content. | User (report), Community moderator, Administrator | UC-36 | BR-14, BR-53, BR-54, BR-55, BR-56, BR-57 | Should | AC-42.1 A moderator calling REMOVE_CONTENT gets HTTP 403.
+FR-43 | Submit Lecturer Verification Evidence. The system shall submit institutional evidence (e-mail and official profile, or manual documents) for position verification. | Lecturer candidate (User with academic role LECTURER) | UC-37 | BR-13 | Must | Given a PENDING verification request, when the lecturer submits another, then HTTP 409 is returned (AC-43.1). Given a DOCX evidence file, when it is uploaded, then it is rejected (AC-43.2).
+FR-44 | Invalidate Verification on Profile Change. The system shall allow its users to invalidate Verification on Profile Change. Pending or more-information evidence becomes INVALIDATED and verified evidence is stamped invalidated so that capabilities are re-evaluated. | System | UC-37 | BR-13 | Must | Given a PENDING request, when the user changes the institution, then the request becomes INVALIDATED (AC-44.1); when only the bio changes, then no evidence changes (AC-44.2).
+FR-45 | Decide Lecturer Verification (Admin). The system shall approve, reject or request more information for a PENDING request. | Administrator | UC-33 | BR-02, BR-13 | Must | Given a PENDING request, when the administrator approves, asks for more information or rejects, then the status becomes VERIFIED, NEEDS_MORE_INFORMATION or REJECTED (AC-45.1). Given a non-admin, when they decide, then HTTP 403 is returned (AC-45.2).
+FR-46 | Manage Academic Profile and Review Availability. The system shall maintain academic details, public handle, external identity links and opt-in review or support availability. | User, Lecturer | UC-38 | – | Should | AC-46.1 maximumActiveReviews = 21 returns HTTP 400.
+FR-47 | Request or Offer Lecturer Support (Mentorship). The system shall allow its users to request or Offer Lecturer Support (Mentorship). A project owner invites a verified lecturer, or a lecturer offers support to a project that is seeking a mentor. | Project owner, verified Lecturer | UC-39 | BR-11, BR-47, BR-48, BR-49 | Should | AC-47.1 A request by a non-owner is refused. AC-47.2 A project member cannot be invited as mentor (HTTP 409). AC-47.3 Accepting after expiry returns HTTP 409.
+FR-48 | Create Submission and Request AI Pre-Review. The system shall create a submission with revision 1 (status submitted). | Author (project member) | UC-40 | BR-01 | Must | Given a project member, when they create a submission, then its status is submitted and no AI job runs (AC-48.1). Given a COMPLETED pre-review, when the status is read, then it is ready_for_review (AC-48.2). Given 5 pre-review requests in the last hour, when a 6th is made, then HTTP 429 is returned (AC-48.3).
+FR-49 | Request Peer Review and Respond. The system shall create a ReviewRequest (REQUESTED) with a ReviewerAssignment and a pinned template version. | Author or project owner (requester), verified Lecturer (reviewer), external reviewer | UC-41 | BR-12, BR-50, BR-51, BR-52 | Must | Given a submission, when the author requests review, then the request is REQUESTED and the submission is under_review (AC-49.1). Given a request past expiresAt, when the reviewer accepts, then it is EXPIRED and cannot be accepted; only the invited reviewer can accept (AC-49.2).
+FR-50 | Perform Structured Review and Revision Cycle. The system shall allow its users to perform Structured Review and Revision Cycle. The reviewer saves a draft (IN_REVIEW) and submits criterion-level responses. | Assigned reviewer; author | UC-42 | BR-12, BR-50, BR-51, BR-52 | Must | Given an accepted request, when the reviewer saves a draft, then it is IN_REVIEW (AC-50.1). When they submit MAJOR_REVISION, then it is REVISION_REQUESTED; when they submit STRONG, then it is COMPLETED (AC-50.2). Given REVISION_REQUESTED, when the author resubmits, then it is RESUBMITTED (AC-50.3).
+FR-51 | Manage Review Templates. The system shall create SYSTEM, PERSONAL or PROJECT templates with versioned criteria. | User, Lecturer | UC-43 | BR-12, BR-50, BR-51, BR-52 | Must | Given a review template, when a rubric criterion without levels is saved, then HTTP 400 is returned (AC-51.1).
+FR-52 | View Contribution Archive. The system shall show a user's recorded contributions (e.g. REVIEW contributions created at review completion, project contribution proposals). | Guest, User | UC-44 | BR-17 | Could | AC-52.1 A completed review creates one REVIEW contribution for the reviewer.
+FR-53 | Browse Lecturer Directory and Public Profiles. The system shall allow its users to browse Lecturer Directory and Public Profiles. Public discovery of lecturers (verifiedOnly default true) by expertise, interest, institution and availability. | Guest, User | UC-45 | – | Should | AC-53.1 verifiedOnly defaults to true.
+FR-54 | Screen Papers Collaboratively. The system shall allow its users to screen Papers Collaboratively. Two or more reviewers screen each paper against a stored protocol. | Project owner, Project member, invited adjudicator; LLM provider | UC-46 | BR-18 | Should | AC-54.1 Two INCLUDE reviews under UNANIMOUS give INCLUDED; INCLUDE and EXCLUDE give NEEDS_RESOLUTION. AC-54.2 A person who has not submitted a review cannot open an adjudication case (HTTP 403).
+FR-55 | Evaluate Contributions. The system shall allow its users to evaluate Contributions. The team groups recorded contributions into outcomes, named participants confirm their share, the owner confirms the weight, and a queued run stores a snapshot that an allocation revision can reference. | Project owner, Project member | UC-47 | BR-19 | Should | AC-55.1 A non-owner WEIGHT decision returns HTTP 403. AC-55.2 Repeating a decision with different content returns HTTP 409. AC-55.3 A contribution review decision is one of ACKNOWLEDGE, ACCEPT, NEEDS_CHANGES, DISPUTE or INSUFFICIENT_INFORMATION; the milestone of a contribution must belong to the same project.
+FR-56 | Handle Research Integrity Cases and Project Security. The system shall allow its users to handle Research Integrity Cases and Project Security. Members open contribution disputes, attribution disputes or data-leak incidents. | Project member, Project owner, Administrator | UC-48 | BR-21 | Should | AC-56.1 An accused owner resolving their own case gets HTTP 403. AC-56.2 A non-administrator resolving an escalated case gets HTTP 403.
+FR-57 | Share Project with Mentor. The system shall allow its users to share Project with Mentor. After a mentorship is accepted (FR-47), the owner decides what the mentor can see and do, shares resources, and handles feedback and agreements. | Project owner, verified Lecturer (mentor) | UC-49 | BR-11, BR-47, BR-48, BR-49 | Should | AC-57.1 A member who is not the owner cannot change mentor access (HTTP 403). AC-57.2 A revoked mentor can no longer open a shared resource.
+FR-58 | Manage Taxonomy, Keywords and Tags. The system shall allow its users to manage Taxonomy, Keywords and Tags. Administrators curate topics, keywords and tags. | Administrator, User, OpenAlex | UC-50 | – | Should | AC-58.1 A non-admin gets HTTP 403 on /admin/tags. AC-58.2 A second live campaign for a tag returns HTTP 409.
+FR-59 | Follow Topics and Read the For You Feed. The system shall show posts, papers and community suggestions chosen from the user's topics: followed, from the academic profile, from joined communities and inferred from activity. | User (signed in) | UC-51 | BR-22 | Should | AC-59.1 Following a topic outside the vocabulary returns HTTP 422. AC-59.2 Following a topic does not change users.research_interests.
+FR-60 | Link an ORCID iD. The system shall connect the user's ORCID iD through ORCID OAuth 2.0 (scope /authenticate) and store it as an academic identity link with status PROVIDER_CONNECTED. | User (signed in); ORCID (external) | UC-52 | BR-23 | Should | AC-60.1 An ORCID iD already connected to another LumiGap account returns HTTP 409. AC-60.2 Connecting a second ORCID while one is connected returns HTTP 409. AC-60.3 Without ORCID_CLIENT_ID / ORCID_CLIENT_SECRET the start call returns HTTP 503.
+FR-61 | Apply to Mentor a Project. The system shall let a verified lecturer who is open to mentoring apply to a project that is seeking a mentor. | Verified lecturer (applicant); project owner | UC-53 | BR-24 | Should | AC-61.1 A project member who applies gets HTTP 403. AC-61.2 A second application while one is APPLIED, SHORTLISTED, INVITED or ACCEPTED returns HTTP 409. AC-61.3 Shortlist or decline by anyone other than the owner returns HTTP 403; a stale expectedVersion returns HTTP 409.
+FR-62 | Record Manuscript Integrity. The system shall record versioned, checksummed integrity records on a manuscript snapshot (citation audit, AI declaration, rights declaration, policy, readiness report), collects author acknowledgements, and exports the declaration. | Project member (author) | UC-54 | BR-25 | Should | AC-62.1 Writing an integrity record on an archived manuscript or a completed project returns HTTP 409. AC-62.2 Reusing a command key with different content returns HTTP 409. AC-62.3 An AI or rights declaration counts as acknowledged only when every author acknowledged the same evidence digest.
+FR-63 | Accept an AI Writing Suggestion. The system shall record that a member accepted an AI writing run into a manuscript file (file, sequence, optional source paper), so AI-assisted text keeps its provenance for the integrity record. | Project member (author) | UC-54 | BR-25 | Should | AC-63.1 An acceptance is idempotent per client key; the same key with a different payload is rejected.
+FR-64 | Build Literature Matrix, Limitations and Feasibility. The system shall maintain a comparison matrix of included papers with custom criteria, record limitations backed by reviewed extractions, promotes an open limitation to a gap candidate, and store per-member feasibility assessments with a team verdict. | Project member | UC-55 | BR-26, BR-27 | Should | AC-64.1 A limitation supported by an extraction that is not human-accepted returns HTTP 400. AC-64.2 Promoting a limitation that is not OPEN returns HTTP 409. AC-64.3 A score of 1 on any dimension makes the verdict NOT_FEASIBLE; scores of 1 or 2 without notes return HTTP 400.
+FR-65 | Manage Topic Watches. The system shall let administrators choose catalogue entries (topics, keywords, tags) that the daily OpenAlex job keeps following, with a per-watch limit and a shared daily budget, and run the job on demand. | Administrator; OpenAlex (external) | UC-56 | BR-28 | Should | AC-65.1 One daily run imports at most min​(TOPIC_​WATCH_​DAILY_​MAX_​PAPERS, EMBED_​MAX_​PAPERS_​PER_​RUN) new papers (default 500). AC-65.2 Watching an entry that is not active returns HTTP 404.
+FR-66 | Move a Project to Trash, Restore and Delete Permanently. The system shall move a project to Trash with deletedAt and purgeAt, list trashed projects, restores a project within 30 days, delete it permanently only after the retention period, and purges expired projects in a background job. | Project owner; Scheduler | UC-57 | BR-29 | Should | AC-66.1 Restoring a project whose 30-day window has passed returns HTTP 410 RETENTION_EXPIRED. AC-66.2 Permanent deletion before purgeAt returns HTTP 409. AC-66.3 Permanent deletion of a project that is not in Trash returns HTTP 409.
+FR-67 | Archive, Trash and Restore Manuscripts. The system shall archive and unarchives manuscripts, moves an unshared personal draft to Trash and restores it, list compilations, and keep document-type labels and template metadata from the template registry. | Project member (author), project owner | UC-58 | BR-30 | Should | AC-67.1 Editing an archived manuscript returns HTTP 409 (read-only). AC-67.2 Deleting a manuscript that has submissions or reviews returns HTTP 409 and suggests archiving. AC-67.3 A member who is not the creator or the owner cannot delete a personal draft (HTTP 403).
+FR-68 | Use the Mentor Workspace, Mentor Suggestions and Supervision Roles. The system shall give mentors one workspace with their mentored projects, shared papers and resources and feedback threads. | Verified lecturer (mentor); project owner | UC-59 | BR-31 | Should | AC-68.1 Only the project owner can propose supervision roles; others get HTTP 403. AC-68.2 A second role proposal while one is pending returns HTTP 409. AC-68.3 Dismissing a mentor suggestion records the reason and notifies the member who made it. AC-68.4 Work items of ARCHIVED or COMPLETED projects are returned read-only; the status filters show counts for All, Actionable, Overdue, To do, In progress, Blocked, Waiting and Done.
+FR-69 | Request and Write a Mentor Scientific Review. The system shall create a mentor guidance review on a saved manuscript revision, let the mentor complete a rubric with an academic-integrity checklist and criterion-located items (locator and quotation), and let the author save response drafts before resubmitting. | Project member (author); mentor | UC-60 | BR-32 | Should | AC-69.1 Requesting a mentor review without a saved manuscript revision returns HTTP 400. AC-69.2 Submitting with an integrity concern but a note shorter than 10 characters returns HTTP 400. AC-69.3 An overall assessment of STRONG with any integrity concern is rejected. AC-69.4 A feedback item can be MAJOR, MINOR or SUGGESTION; on resubmission every MAJOR and MINOR item needs an author response, a SUGGESTION does not. AC-69.5 The author sees the shared integrity checklist with each item as CHECKED, CONCERN or NOT_APPLICABLE; a note is kept only for CONCERN. AC-69.6 An excerpt review covers at most 100 pages of a compiled LaTeX manuscript PDF; excerpt reviews and full-manuscript reviews are kept in separate submissions (HTTP 400 otherwise).
+FR-70 | Analyse Topic Trends with Emerging Keywords and Followed Topics. The system shall measure each topic's yearly share inside a fixed Information Technology scope over a 15-year window, classifies it as rising, saturated, stable, past peak, declining or insufficient, show exploratory statistics with robust outliers, compares topics by size band, list emerging keywords, and let signed-in users follow topics and be notified when a verdict changes. | Guest, User; Scheduler | UC-61 | BR-33 | Should | AC-70.1 A keyword is listed as emerging only with at least 20 papers in the last 3 complete years and at least 70% of its 10-year papers in those years. AC-70.2 A verdict computed with an older method version does not trigger a change notification. AC-70.3 Following a topic requires sign-in (HTTP 401 for guests).
+FR-71 | Track Project Tasks on a Kanban Board. The system shall show project tasks in To do, In progress, Blocked and Done columns, return the Done column in bounded pages ordered by completion time, and keep subtasks consistent with their parent task. | Project member | UC-62 | – | Should | AC-71.1 Reopening or adding an unfinished subtask under a Done parent returns HTTP 409 TASK_PARENT_DONE. AC-71.2 The Done column returns a bounded page ordered by completedAt, newest first.
+FR-72 | Browse Conferences and Get Submission Advice. The system shall list published conference calls for papers with filters (research area, country, CORE rank, indexing, paper type, deadline) and summary statistics, mark each call as open, closing soon or closed, and let a signed-in user ask which open conferences fit their active projects. | Guest, User | UC-63 | BR-34, BR-39, BR-40 | Should | AC-72.1 A conference whose paper deadline has passed is CLOSED; one whose next deadline (the abstract deadline while it is ahead, otherwise the paper deadline) is at most 14 days away is CLOSING_SOON. AC-72.2 Recommendations need sign-in (HTTP 401 for guests) and cover at most 5 of the user's projects in PLANNING or ACTIVE status, with at most 5 conferences per project chosen from a shortlist of 15. AC-72.3 A project whose AI data policy is DISABLED is never sent to the AI; it gets rule-based recommendations with the reason shown.
+FR-73 | Curate the Conference Catalogue. The system shall let administrators create, edit and archive conferences, import a starter catalogue and start a discovery run, and imports conference editions with CORE and CCF ranks from the community-maintained ccf-deadlines dataset every day in the sync worker (CONFERENCE_​DISCOVERY_​CRON, default 30 2 * * *). | Administrator; Scheduler; ccf-deadlines dataset (external) | UC-64 | BR-46 | Should | AC-73.1 Discovery never overwrites a conference that an administrator created or edited; it is counted as skipped. AC-73.2 Deleting a conference archives it; archived conferences are no longer returned to non-administrators (HTTP 404 on detail). AC-73.3 Creating, editing, archiving and discovery runs need the ADMIN role (HTTP 403 otherwise).
+FR-74 | Manage the Platform API Key Pool. The system shall let administrators store encrypted Gemini, OpenAlex and OpenAI-compatible (base URL and model) keys, test them, set priority and purpose (generation, embeddings or both, Gemini only), import keys from a JSON file and delete them in bulk. | Administrator | UC-65 | BR-35, BR-41 | Should | AC-74.1 A provider holds at most 300 keys; one more returns HTTP 400. AC-74.2 Adding a key that is already in the pool returns HTTP 409. AC-74.3 A key rejected for quota, billing or permission rests for 60 minutes (cooldown); a key rejected as invalid is not used until an administrator tests or replaces it. AC-74.4 Only Gemini keys can be reserved for generation, embeddings or knowledge embeddings (purpose KNOWLEDGE_EMBED), and only OpenAI-compatible keys take a base URL and a model (HTTP 400 otherwise).
+FR-75 | Import an ORCID Public Record. The system shall let a user with a linked ORCID iD preview the public record (works, education and employment), with works matched to LumiGap papers by DOI, import the selected items, choose who can see each imported item and refresh the record. | User (signed in); ORCID (external) | UC-66 | BR-36 | Should | AC-75.1 Importing from a preview older than 15 minutes returns HTTP 409 and the preview must be reloaded. AC-75.2 Other viewers see only imported items that are not withdrawn and are PUBLIC (guests) or PUBLIC or REGISTERED_USERS (signed-in users). AC-75.3 Connecting an ORCID iD that is already connected to another LumiGap account returns HTTP 409 (ORCID_ALREADY_LINKED) and the existing link is not moved.
+FR-76 | Review Suggested Tags and Delete Archived Tags. The system shall allow its users to review Suggested Tags and Delete Archived Tags. The tagging worker proposes tags from OpenAlex topics and keywords in the configured fields (TAG_SUGGEST_FIELD_IDS, default 17 Computer Science) that have at least TAG_​SUGGEST_​MIN_​PAPERS papers (default 30), keeping at most TAG_SUGGEST_MAX pending (default 20). | Administrator; Scheduler | UC-67 | BR-37, BR-43 | Should | AC-76.1 A candidate is not suggested when it covers more than half of the papers in scope, when fewer than 20% of its papers are still untagged, or when its name matches an existing tag. AC-76.2 Deciding a suggestion that is no longer pending returns HTTP 409; only a dismissed suggestion can be restored. AC-76.3 Permanent deletion needs an archived tag with no live ingestion campaign or backfill run (HTTP 409) and the exact tag name typed as confirmation (HTTP 400).
+FR-77 | Propose and Negotiate a Two-Way Mentorship. The system shall let the project team publish a mentor recruitment profile (support types, meeting frequency, duration, working mode and a safe summary) and open discovery, let each member consent to sharing their profile in the team dossier, and let a lecturer read the dossier and send a formal proposal. | Project owner and members; Verified lecturer (mentor) | UC-68 | BR-38, BR-44, BR-45 | Should | AC-77.1 Opening discovery as SEEKING_MENTOR needs a summary of at least 10 characters (HTTP 400). AC-77.2 Sending or accepting a proposal when the mentor's active-project capacity is reached returns HTTP 409; pending versions do not reserve a place. AC-77.3 Acting on a SUPERSEDED proposal version returns HTTP 409, and a project member cannot propose themselves as the project's mentor (HTTP 403).
+FR-78 | Report an Academic Profile and Handle the Case. The system shall let a user report an academic profile claim (category IMPERSONATION, FALSE_​LECTURER_​POSITION, INCORRECT_AFFILIATION, FRAUDULENT_​CREDENTIALS, MISATTRIBUTED_OUTPUTS or OTHER. | User with a verified e-mail; Administrator | UC-69 | BR-58, BR-59 | Should | AC-78.1 Reporting one's own profile returns HTTP 400; a sixth report within one hour returns HTTP 429. AC-78.2 A report that repeats an open case, or a case of the last 24 hours, for the same target, category and claim is refused. AC-78.3 A case participant cannot claim or decide the case (HTTP 403), and a decision needs the claimed case and the expected version. AC-78.4 The subject can appeal an adverse decision (RESTRICT, REVOKE, REVERIFY) once per decision within 30 days.
+Common requirements. Success and error responses use one envelope ({success, data} / {success:false, error:{code, message}}); every write route validates its input with strict schemas; identifiers are UUIDs; list endpoints are paginated (page size at most 50, 30 for the forum, 100 for admin lists); asynchronous AI work charges with an idempotency key, runs as a queued job with retries and is refunded on failure; sensitive actions are written to the audit log; web text goes through the i18n dictionaries (11 locales). Application messages MSG01..MSG45 are listed in the table at the end of this section.
+Role x function matrix. X = allowed; C = conditional (project membership or ownership, assignment, capability, verified lecturer status or community role); blank = not allowed.
+Table 13. Role x function matrix
+Function | Guest | User | Lecturer | Moderator | Admin
+Home, Literature search, Paper detail, Trends, Docs | X
+Search papers (semantic / keyword) | X
+AI re-rank of results (5 credits) |  | X
+Translate paper; compare papers; bookmark |  | X
+Forum, Communities, Lecturer directory, Public profile (read) | X
+Login, Register, Forgot / Reset password | X | 
+Verify e-mail, Onboarding |  | X
+Dashboard, Bookmarks, Notifications, Profile, Settings, Rankings (web) |  | X
+AI paper review, Format checker |  | X
+Settings: Submit paper, My papers |  | X
+Reports, Research gaps, Gap closure, Projects, Submissions, Review templates (verified e-mail) |  | X
+Create report / gap analysis (credits) |  | X
+Query / update own data (reports, gaps, bookmarks) |  | X
+Project workspace actions |  | C
+Gap validation (capability GAP_VALIDATION) |  | C
+Lecturer verification page |  | X
+Academic support (mentor requests / offers) |  | C
+Review opportunities, Reviews, Review workspace (verified Lecturer, assigned) |  | C
+Create community (verified lecturer / researcher, or admin) |  | C | X
+Forum moderation (community owner / moderator) |  | C | X
+Remove content, move thread, global restriction, reassign |  | X
+Admin area (/admin/*): users, papers, sync, pipeline, evaluation, verification |  | X
+Lecturer verification decision |  | X
+Conferences: browse calls for papers | X
+Conference advice for own projects |  | C
+Two-way mentorship: recruitment profile, proposals, counter-proposals |  | C
+ORCID public-record import |  | X
+Conference catalogue, API key pool, tag suggestions |  | X
+Report an academic profile; answer and appeal own cases |  | X
+Investigate and decide academic profile cases |  | X
+Requirements added on 30/11/2026. FR-72..FR-77 cover conference calls for papers with submission advice, the conference catalogue and its automatic discovery, the platform API key pool, ORCID public-record import, suggested tags with permanent deletion of archived tags, and two-way mentorship proposals. Their acceptance criteria were derived from the checks in the code on main 15d04066; no committed test case covers them yet. The role x function matrix was rewritten with all five role columns: the previous version had lost its empty cells, which moved some marks one column to the left.
+Requirements added on 25/11/2026. FR-66..FR-71 cover the project and manuscript Trash, the mentor workspace with internal mentor suggestions and supervision roles, mentor scientific reviews, the second phase of trend analysis (IT scope, lifecycle verdicts, emerging keywords, followed topics) and the Kanban task board. Their acceptance criteria were derived from the checks in the code on main 40b22ffc; no committed test case covers them yet. FR-11 is kept for the topic statistics; FR-70 describes the new verdict method.
+Requirements added on 17/11/2026. FR-60..FR-65 cover features merged after main 38bd889 (ORCID linking, mentorship applications, manuscript integrity and AI acceptance, literature matrix with limitations and feasibility, topic watches). Their acceptance criteria were derived from the checks in the code on main 0be3737; no committed test case covers them yet (Report 5).
+Table 14. Application messages
+# | Code | Type | Context | Content
+1 | MSG01 | In line (HTTP 400) | Any request fails schema validation | Invalid request payload
+2 | MSG02 | In line (HTTP 401) | Wrong password or unknown e-mail | Invalid credentials
+3 | MSG03 | In line (HTTP 401) | Protected route without bearer token | Missing or malformed Authorization header
+4 | MSG04 | In line (HTTP 401) | Session revoked or user disabled | Account or session is no longer active
+5 | MSG05 | In line (HTTP 401) | Invalid, reused or expired refresh token | Invalid refresh token
+6 | MSG06 | In line (HTTP 403) | Suspended or disabled account signs in | Account cannot access the platform
+7 | MSG07 | In line (HTTP 403) | Research workflow with unverified e-mail | Verify your email to use this research workflow
+8 | MSG08 | In line (HTTP 403) | Insufficient privilege | Forbidden
+9 | MSG09 | In line (HTTP 409) | Duplicate registration | Email already registered
+10 | MSG10 | In line (HTTP 400) | Verification token invalid | Email verification token is invalid or expired
+11 | MSG11 | In line (HTTP 400) | Reset token invalid | Password reset token is invalid or expired
+12 | MSG12 | In line (HTTP 400) | Not enough credits | Insufficient credits. Required: {amount}, available: {available}
+13 | MSG13 | In line (HTTP 429) | Report creation limit | Report creation rate limit exceeded - try again later.
+14 | MSG14 | In line (HTTP 429) | Too many reports in progress | You already have {n} report(s) in progress - wait for them to finish first.
+15 | MSG15 | In line (HTTP 429) | Gap analysis limit | Gap analysis rate limit exceeded - try again later.
+16 | MSG16 | In line (HTTP 429) | Re-rank limit | Re-rank rate limit exceeded - try again later.
+17 | MSG17 | In line (HTTP 429) | Semantic search limit | Semantic search limit exceeded. Try again shortly.
+18 | MSG18 | In line (HTTP 429) | Translation limit | Translation limit exceeded. Try again later.
+19 | MSG19 | In line (HTTP 429) | Project chat limit | Project chat rate limit exceeded - try again later.
+20 | MSG20 | In line (HTTP 429) | Login attempts limit | Too many login attempts. Please try again in 15 minutes.
+21 | MSG21 | Warning in response | Evidence preview finds nothing | No active evidence papers were found for this query.
+22 | MSG22 | In line (HTTP 401) | Re-rank requested by a guest | Authentication is required for AI re-ranking
+23 | MSG23 | In line (HTTP 409) | Duplicate bookmark | Item is already bookmarked
+24 | MSG24 | In line (HTTP 409) | Duplicate paper request | A paper with the same DOI or title already exists
+25 | MSG25 | In line (HTTP 400) | Non-PDF upload | Uploaded file is not a valid PDF
+26 | MSG26 | In line (HTTP 400) | PDF larger than 10 MB | PDF file is too large. Maximum size is 10MB.
+27 | MSG27 | In line (HTTP 404) | Unknown paper / project / report | Paper not found / Project not found / Report not found
+28 | MSG28 | In line (HTTP 409) | Stale version | Project settings changed. Refresh before saving again
+29 | MSG29 | In line (HTTP 409) | Archived project write | Archived projects are read-only
+30 | MSG30 | In line (HTTP 503) | LLM unreachable in project chat | LLM provider unreachable
+31 | MSG31 | In line (HTTP 503) | Translation disabled | Paper translation is not enabled on this deployment.
+32 | MSG32 | In line (HTTP 400) | PayOS webhook with wrong signature | Chu ky webhook PayOS khong hop le (Vietnamese text in code)
+33 | MSG33 | In line (HTTP 409) | Verification already pending | Lecturer verification is already pending
+34 | MSG34 | In line (HTTP 403) | Reviewer is not a verified Lecturer | Formal Academic Review requires a verified Lecturer position and an explicit assignment.
+35 | MSG35 | In line (HTTP 409) | Self review | You cannot review your own artifact
+36 | MSG36 | In line (HTTP 409) | Submitted review round edited | Submitted review rounds are immutable
+37 | MSG37 | In line (HTTP 400) | Last admin | Cannot demote the last active admin
+38 | MSG38 | In line (HTTP 404) | Unknown route | Route {method} {path} not found
+39 | MSG39 | In line (HTTP 500) | Unhandled error | Internal server error
+40 | MSG40 | In line (HTTP 409) | Create, rename, restore or resubmit a community with a name already in use | A community with this name already exists
+41 | MSG41 | In line (HTTP 403) | Banned user joins or leaves a community | You are banned from this community
+42 | MSG42 | In line (HTTP 403) | Outsider opens a private forum category (research communities are always public) | This community is private
+43 | MSG43 | In line (HTTP 403) | Member update by someone who is no longer owner/moderator | Community moderator access is required
+44 | MSG44 | In line (HTTP 409) | Join a community that is not ACTIVE | Only active communities can accept new members
+45 | MSG45 | In line (HTTP 409) | Owner leaves without transferring ownership | Transfer ownership to another member before leaving this community
+## 4.4 Entity Lifecycle
+Three entities have lifecycles that matter to the core workflows: ReviewRequest and Submission (WF-03) and VerificationEvidence (WF-04). Each allowed and each forbidden transition below needs a test in Report 5. State diagrams for the other entities (Report, GapAnalysis, ResearchGap validation, AiPreReview, PaymentOrder, ContentReport, Project) are kept in docs/diagrams/report4.
+## ReviewRequest
+States: REQUESTED (sent, waiting for the reviewer), ACCEPTED, IN_REVIEW (draft saved), REVISION_REQUESTED, RESUBMITTED, COMPLETED, DECLINED, CANCELLED, EXPIRED. SUBMITTED exists in the database check but is never written.
+Figure 20. State machine: ReviewRequest (a) request and answer. Source: docs/diagrams/report4/R4_State_ReviewRequest_a.drawio
+Figure 21. State machine: ReviewRequest (b) review rounds. Source: docs/diagrams/report4/R4_State_ReviewRequest_b.drawio
+Table 15. ReviewRequest transitions
+From | Event | Guard (BR) | To | Actor
+[start] | Request review | BR-12 (verified reviewer, no self review, published template, due within 180 days) | REQUESTED | Author or project owner
+[start] | Accept external invitation | Invited e-mail verified; token valid 14 days | ACCEPTED | External reviewer
+REQUESTED | Accept | Only the invited reviewer; before expiresAt | ACCEPTED | Reviewer
+REQUESTED / ACCEPTED / IN_REVIEW | Decline | No round submitted yet | DECLINED | Reviewer
+REQUESTED (ACCEPTED, IN_REVIEW after deadline) | Cancel | canCancelReviewRequest | CANCELLED | Requester or Administrator
+REQUESTED | Expiry | expiresAt passed (14 days) | EXPIRED | Scheduler
+ACCEPTED / RESUBMITTED | Save draft | Assigned reviewer | IN_REVIEW | Reviewer
+ACCEPTED / IN_REVIEW / RESUBMITTED | Submit review | Outcome MINOR/MAJOR_REVISION or revision items | REVISION_​REQUESTED | Reviewer
+ACCEPTED / IN_REVIEW / RESUBMITTED | Submit review | Any other outcome | COMPLETED | Reviewer
+REVISION_REQUESTED | Resubmit | New revision exists | RESUBMITTED | Author
+Forbidden: EXPIRED -> ACCEPTED (an expired request cannot be accepted); COMPLETED -> IN_REVIEW (submitted rounds are immutable, BR-12, MSG36); DECLINED after a round was submitted; any request where the reviewer is the author or a project contributor (BR-12, MSG35).
+## Submission
+States: submitted, ready_for_review (AI pre-review completed or report-based artefact), under_review, revision_requested, revised, completed. accepted, rejected and withdrawn are used only as closed-state guards and are never set.
+Figure 22. State machine: Submission. Source: docs/diagrams/report4/R4_State_Submission.drawio
+Table 16. Submission transitions
+From | Event | Guard (BR) | To | Actor
+[start] | Create submission | Author is a project member; PDF valid | submitted | Author
+submitted | AI pre-review completed | Pre-review COMPLETED | ready_​for_​review | System (ai-jobs worker)
+any not closed | Review request created or external invitation accepted | BR-12 | under_review | Author / External reviewer
+any not closed | Review outcome recomputed | From assignments and request statuses | under_review / revision_​requested / completed / revised | System
+any not closed | New version or revision added | Submission not closed | revised | Author
+Forbidden: adding a revision to a closed submission; changing an existing revision (revisions are immutable); completed without a submitted review of the current revision (becomes revised instead).
+## VerificationEvidence
+States: PENDING, VERIFIED, NEEDS_MORE_INFORMATION, REJECTED, INVALIDATED. UNVERIFIED, NOT_SUBMITTED and EXPIRED are allowed by the database check but never written on this table.
+Figure 23. State machine: VerificationEvidence. Source: docs/diagrams/report4/R4_State_VerificationEvidence.drawio
+Table 17. VerificationEvidence transitions
+From | Event | Guard (BR) | To | Actor
+[start] | Submit verification | BR-13 (one PENDING at a time; 1-6 PDF entries, 10 MB each) | PENDING | Lecturer
+[start] | Institutional e-mail domain matches | Automatic affiliation verification | VERIFIED | System
+PENDING | Approve | BR-13 (complete administrator checklist) | VERIFIED | Administrator
+PENDING | Ask for more information | BR-13 | NEEDS_​MORE_​INFORMATION | Administrator
+PENDING | Reject | BR-13 | REJECTED | Administrator
+PENDING / NEEDS_MORE_INFORMATION | Position, institution or institutional e-mail changed | BR-13 | INVALIDATED | Lecturer (profile change)
+NEEDS_MORE_INFORMATION | Resubmit | BR-13 | superseded; new PENDING revision | Lecturer
+Forbidden: a second PENDING request (MSG33); deciding a request that is not PENDING (the update is guarded by status PENDING); any decision by a non-administrator (HTTP 403).
+## 4.5 Non-Screen Functions
+Table 18. Non-screen functions
+ID | Function | Trigger | Input | Output | BR
+NS-01 | report worker (Report generation): Consumes the report queue: claims queued reports, retrieves evidence, calls the LLM, stores markdown, handles failure and refund; sweeps stuck jobs (FR-15, FR-16). | Event: report job queued | Queued report, scope | Stored report or failed report with refund | BR-04, BR-07
+NS-02 | gaps worker (Gap analysis): Processes analysis jobs and stores gaps; stuck sweep after 5 min (analyzing) / 30 min (queued) (FR-17). | Event: gap-analysis job queued | Queued analysis | Candidate gaps or failed analysis | BR-07, BR-08
+NS-03 | embedding worker (Embedding): Generates 768-dimension gemini-embedding vectors for papers; repeatable job EMBED_CRON default 0 3 * * *. | Schedule: EMBED_CRON (default 03:00 daily) | Papers without embeddings | 768-dimension embeddings | –
+NS-04 | paper-analysis worker (Paper analysis): AI structured analysis of papers; PAPER_ANALYSIS_CRON default 0 4 * * *. | Schedule: PAPER_​ANALYSIS_​CRON (default 04:00 daily) | Papers without analysis | Structured AI analysis | –
+NS-05 | sync worker (Metadata sync): Scheduled (SYNC_CRON default 0 2 * * *) or admin-triggered OpenAlex sync (FR-38); not started in the normal production deployment. | Schedule: SYNC_CRON (default 02:00) or administrator call | OpenAlex query window | New or updated papers | –
+NS-06 | openalex-ingest worker (OpenAlex ingestion): Partitioned campaign ingestion with leases, retry, dead letters; on demand only (FR-38). | Administrator starts an ingestion campaign | Campaign partitions | Imported papers; dead letters on failure | –
+NS-07 | corpus-validation worker (Corpus validation): Validates corpus quality after ingestion. | Event: ingestion finished | Imported papers | Corpus quality results | –
+NS-08 | notification worker (Notifications): Delivers notifications and e-mail; maintenance timer every 60 s. | Event: notification created; timer every 60 s | Notifications | In-app notifications and e-mails | –
+NS-09 | ai-jobs worker (AI jobs): Runs submission AI pre-reviews (3 attempts) (FR-48); also screening AI suggestions (FR-54), contribution evaluation runs (FR-55) and manuscript writing reports (FR-27). | Event: AI job queued (pre-review, screening suggestion, contribution evaluation, writing report) | AI job record | Pre-review, suggestions, evaluation or writing report | BR-07, BR-18
+NS-10 | community-summary worker (Community summary): AI summaries of communities. | Event: community summary requested | Community content | AI summary | –
+NS-11 | manuscript-compile worker (Manuscript compile): Queues LaTeX compilation on the compiler sidecar (FR-27). | Event: compile requested in the manuscript editor | Manuscript files | Compiled PDF and log | –
+NS-12 | Internal FastAPI service (AI Reviewer): Endpoints /internal/health, /format-presets, /pre-review, /format-check, /review, called with header X-Internal-Key (FR-29, FR-30, FR-48). | Call from the backend with X-Internal-Key | PDF, preset | Review, format check, pre-review | BR-03
+NS-13 | PayOS webhook (Payments): POST /credits/payos/webhook (FR-33). | Call from PayOS | Signed webhook | Paid order and credits | BR-16
+NS-14 | SSE endpoints (Real-time): Project AI chat and team chat events (FR-25, FR-26). | Call from the web client (SSE) | Chat messages | Real-time events | –
+NS-15 | /health, /ready (Health): Liveness and readiness (PostgreSQL and Redis) (FR-39). | Call from the orchestrator / monitor | – | Liveness / readiness status
+NS-16 | tagging worker (Tagging): Applies curated tag rules to papers; repeatable job TAGGING_CRON default 15 3 * * * (FR-58). | Schedule: TAGGING_CRON (default 03:15 daily) | Papers, tag rules | Paper tags | –
+NS-17 | topic-backfill worker (Topic backfill): On-demand OpenAlex import for search topics with few local papers (FR-58). | Event: search topic with few local papers | Topic | Imported papers for the topic | –
+NS-18 | sync worker (topic-watch run) (Topic watches): Follows the watched catalogue entries in OpenAlex within the daily budget (FR-65). | Schedule: SYNC_CRON (default 02:00) or administrator run | Watched catalogue entries | New papers within the daily budget | BR-28
+NS-19 | notification worker (trash purge) (Project trash): Deletes projects whose 30-day Trash period has ended (FR-66). | Timer in the notification worker | Projects in Trash past purgeAt | Permanently deleted projects | BR-29
+NS-20 | sync worker (conference discovery) (Conference discovery): Imports conference editions from the ccf-deadlines dataset daily (CONFERENCE_DISCOVERY_CRON) or when an administrator starts a run (FR-73). | Schedule: CONFERENCE_​DISCOVERY_​CRON (default 02:30) or administrator run | ccf-deadlines dataset | New or updated conferences; administrator-edited ones skipped | BR-46
+NS-21 | tagging worker (suggest-tags job) (Tag suggestions): Builds the suggested-tags queue from OpenAlex topics and keywords (FR-76). | Event: administrator refresh or tagging run (suggest-tags job) | OpenAlex topics and keywords of papers in scope | Pending tag suggestions (at most TAG_​SUGGEST_​MAX) | BR-37
+## 4.6 AI Feature Requirements
+LumiGap uses LLMs and embeddings from external providers. Acceptance thresholds marked TBD must be agreed by the team and measured in Report 5 on a labelled set; no accuracy figure has been measured yet.
+## AI-01 Evidence-grounded analytical report (FR-14, FR-15, FR-16)
+Table 19. AI feature requirement AI-01
+Field | Content
+AI feature ID and name | AI-01 Evidence-grounded analytical report
+Input / output | Input: research question, scope and evidence papers retrieved by vector and keyword search. Output: markdown report whose claims cite evidence papers; shown to the user as an advisory report.
+Acceptance threshold | Share of claims with a matching evidence excerpt: TBD (team to set; measured on gold cases).
+On error / uncertainty / timeout | 5 attempts with exponential backoff; then the report is failed and credits are refunded once (BR-04, BR-07). No evidence: warning MSG21 and no report.
+Human role | The researcher judges the report; it is advisory (BR-07, LI-01).
+Data sent outside | Question and paper excerpts (titles, abstracts, analyses) to the configured LLM provider (Gemini by default, or the user's own provider).
+## AI-02 Research-gap analysis and directions (FR-17, FR-18, FR-19)
+Table 20. AI feature requirement AI-02
+Field | Content
+AI feature ID and name | AI-02 Research-gap analysis and directions
+Input / output | Input: scope (topic or selected papers) and evidence. Output: candidate gaps with supporting and counter evidence, and research directions.
+Acceptance threshold | Every candidate passes the observed/expected test (GAP_UNDEREXPLORED_MAX_RATIO) and has external evidence (BR-08); quality threshold: TBD.
+On error / uncertainty / timeout | Not enough evidence: analysis failed and refunded; stuck jobs are failed after 5 min (analyzing) or 30 min (queued).
+Human role | Candidates need expert validation with quorum 2 (FR-20, BR-09).
+Data sent outside | Scope text and paper excerpts to the LLM provider.
+## AI-03 Search re-ranking (FR-07)
+Table 21. AI feature requirement AI-03
+Field | Content
+AI feature ID and name | AI-03 Opt-in LLM re-rank
+Input / output | Input: query and a fixed pool of 20 candidates. Output: re-scored order.
+Acceptance threshold | TBD (ranking quality); cost 5 credits only on a cache miss (BR-05).
+On error / uncertainty / timeout | Falls back to the vector order and refunds the credits (BR-05).
+Human role | The user chooses whether to use re-rank.
+Data sent outside | Query and candidate titles/abstracts to the LLM provider.
+## AI-04 AI paper review, format check and submission pre-review (FR-29, FR-30, FR-48)
+Table 22. AI feature requirement AI-04
+Field | Content
+AI feature ID and name | AI-04 AI paper review and pre-review
+Input / output | Input: uploaded PDF and a format preset or strictness. Output: structured review, format findings or pre-review report.
+Acceptance threshold | TBD; timeouts 60 s (format check) and 180 s (review, pre-review).
+On error / uncertainty / timeout | Pre-review: 3 attempts, then FAILED; the submission can still go to human review.
+Human role | Formal decisions come only from verified human reviewers (BR-12); AI output is advisory.
+Data sent outside | The manuscript text goes to the internal AI reviewer service, which calls the configured LLM provider.
+## AI-05 Project AI assistant (FR-25)
+Table 23. AI feature requirement AI-05
+Field | Content
+AI feature ID and name | AI-05 Project AI assistant
+Input / output | Input: a member's question and project papers. Output: grounded answer streamed by SSE.
+Acceptance threshold | TBD; 1 credit per message; at most 40 messages per hour.
+On error / uncertainty / timeout | Provider unreachable: HTTP 503 MSG30.
+Human role | Members decide what to use.
+Data sent outside | Question and project paper excerpts to the LLM provider.
+## AI-06 Screening suggestions and contribution evaluation (FR-54, FR-55)
+Table 24. AI feature requirement AI-06
+Field | Content
+AI feature ID and name | AI-06 Screening suggestions and contribution evaluation
+Input / output | Input: papers and screening criteria, or contribution data. Output: advisory suggestions.
+Acceptance threshold | TBD.
+On error / uncertainty / timeout | The ai-jobs worker runs one attempt; members continue manually.
+Human role | Disagreements are settled by discussion or adjudication, never by AI (BR-18); authorship is never assigned automatically (BR-19).
+Data sent outside | Paper metadata and criteria, or contribution summaries, to the LLM provider.
+## 5. User Interface Requirements
+General. Two applications: the web application for desktop browsers and a Flutter mobile app for Android and iOS (apps/flutter_mobile) with Vietnamese and English text. The web application has 11 interface languages (de, en, es, fr, id, ja, ko, pt, ru, vi, zh); private pages need sign-in, a verified e-mail and completed onboarding; /admin is limited to administrators. Prototype: the running system at https://lumigap.io.vn is the reference; a Figma link: TBD. Screenshots of the main screens are in Report 4 (UI design) and Report 6, not here.
+Table 25. Screens
+UI ID | Screen | Actor | Linked FR
+UI-01 | Home (/home) - Landing and overview statistics (API GET /home/overview); signed-in users see research home (GET /home/research). | Guest, User | –
+UI-02 | Literature search (/literature) - Semantic/keyword search, filters, sort, pagination, AI re-rank (FR-07). /search redirects here. | Guest, User | FR-07
+UI-03 | Paper detail (/papers/:id) - Metadata, references, related works, translation, PDF link, actions (FR-08, FR-09). | Guest, User | FR-08, FR-09
+UI-04 | Trends (/trends), Trend topic (/trends/:topic) - Topic statistics, verdict filter, trends by month or quarter (tab "By month / quarter") and explanation (FR-11). | Guest, User | FR-11, FR-70
+UI-05 | Docs (/docs, /docs/:sectionId) - In-app documentation. | Guest, User | –
+UI-06 | Login, Register (/login, /register) - Authentication and account creation (FR-01, FR-02). | Guest | FR-01, FR-02
+UI-07 | OAuth callback (/auth/oauth-callback) - Completes Google sign-in (FR-04). | Guest | FR-04
+UI-08 | Verify e-mail, Forgot password, Reset password - /verify-email, /forgot-password, /reset-password (FR-05). | Guest | FR-05
+UI-09 | Academic onboarding (/onboarding/academic-profile) - Required profile completion (FR-06). | User | FR-06
+UI-10 | Dashboard (/dashboard) - Personal activity overview (not the post-login landing page: sign-in lands on /home, administrators on /admin). | User | –
+UI-11 | Settings (/settings/:section), Profile (/profile) - Profile, security, credits, preferences, AI connection, academic, submit-paper, my-papers (FR-06, FR-13, FR-31, FR-46). | User | FR-06, FR-13, FR-31, FR-46, FR-60, FR-75
+UI-12 | Lecturer verification (/settings/verification/lecturer) - Evidence submission and status (FR-43). | User | FR-43
+UI-13 | Bookmarks (/bookmarks) - Saved items (FR-12). | User | FR-12
+UI-14 | Notifications (/notifications) - Notification list (FR-34). | User | FR-34
+UI-15 | Rankings (/rankings) - Leaderboard (FR-35). | User | FR-35
+UI-16 | Reports (/reports), Report viewer (/reports/:id) - Create and read reports (FR-14 to FR-16). | User | FR-14, FR-15, FR-16
+UI-17 | Research gaps (/research-gaps), Gap discover (/research-gap/discover) - Analysis, candidates, directions (FR-17 to FR-19). | User | FR-17, FR-18, FR-19
+UI-18 | Gap validation (/research-gaps/validation) - Expert validation queue (FR-20). | User | FR-20
+UI-19 | Gap closure (/gap-closure) - Closure checks (FR-21). | User | FR-21
+UI-20 | Projects (/projects), Project detail (/projects/:id) - Project workspace with papers, team, AI chat, team chat (FR-22 to FR-26). | User | FR-22, FR-23, FR-24, FR-25, FR-26, FR-64, FR-66, FR-71, FR-77
+UI-21 | Plan review, Allocation, Contribution review - /projects/:id/plan-review, /allocation, /contribution-review (project workspace features; not specified in detail: TBD). | User | –
+UI-22 | Manuscript editor (/projects/:projectId/manuscripts/:id) - Collaborative LaTeX editor (FR-27). | User | FR-27, FR-67
+UI-23 | Project invitation (/invitations/:token) - Accept or decline an invitation (FR-24). | User | FR-24
+UI-24 | AI paper review (/papers/review) - FR-29. | User | FR-29
+UI-25 | Format checker (/papers/format-check) - FR-30. | User | FR-30
+UI-26 | Forum (/forum, /forum/categories, /forum/category/:slug, /forum/:id, /forum/new) - Threads and comments (FR-40). For you feed: FR-59. | User | FR-40, FR-59
+UI-27 | Communities (/communities, /communities/new, /communities/:slug, /manage) - FR-41. For you section: FR-59. | User | FR-41, FR-59
+UI-28 | Forum moderation, categories management, copyright - /forum/moderation, /forum/categories/manage, /forum/copyright, /copyright/verify (FR-42). | User | FR-42
+UI-29 | Lecturer directory (/lecturers), Public profile (/u/:handle, /academics/:userId, /:handle), Forum activity, Contribution archive - FR-52, FR-53. /lecturers and /profile/:handle/contributions have no in-app link in the current build. | User | FR-52, FR-53
+UI-30 | Academic support (/academic-support), Screening adjudication (/academic-support/projects/:projectId/screening/:roundId) - Mentorship requests and offers (FR-47, FR-54, FR-57). | User / Lecturer | FR-47, FR-54, FR-57, FR-61, FR-77
+UI-31 | Submissions (/submissions, /new, /:id) - FR-48. | User / Lecturer | FR-48
+UI-32 | Review opportunities, Reviews, Review workspace, Review request detail - /review-opportunities, /reviews, /reviews/:assignmentId, /review-requests/:requestId (FR-49, FR-50); /review-opportunities has no in-app link in the current build. | User / Lecturer | FR-49, FR-50
+UI-33 | Review templates (/review-templates, /new, /:id/edit) - FR-51. | User / Lecturer | FR-51
+UI-34 | Admin home, Users, Academic verifications, Papers, Sync, Taxonomy, Keywords, Tags, Pipeline, Corpus validation, Community, AI jobs, Evaluation, Audit logs, Trust and safety, Workers, Settings, Analytics - /admin and its children (FR-36 to FR-39, FR-42, FR-45); /admin/analytics has no in-app link in the current build. Catalog screens: FR-58. | Administrator | FR-36, FR-37, FR-38, FR-39, FR-42, FR-45, FR-58, FR-65, FR-76, FR-78
+UI-35 | Not found (*) - Fallback page. | All | –
+UI-36 | Manuscript integrity (/projects/:projectId/manuscripts/:id/integrity) - Integrity records, acknowledgements and export (FR-62, FR-63). | User | FR-62, FR-63
+UI-37 | ORCID callback (/integrations/orcid/callback) - Completes ORCID linking (FR-60). | User | FR-60
+UI-57 | Mentor workspace (/mentor-workspace) - Mentored projects, shared resources, feedback threads and role proposals (FR-68). | User / Lecturer | FR-68
+UI-58 | Mentor review entry (/reviews/mentor-entry/:submissionId) - Starts or opens a mentor scientific review (FR-69). | User / Lecturer | FR-69
+UI-59 | Conferences (/conferences) - Calls for papers, filters, statistics and submission advice (FR-72). | User | FR-72
+UI-60 | Admin > Conferences (/admin/conferences) - Conference catalogue and discovery runs (FR-73). | Administrator | FR-73
+UI-61 | Admin > API keys (/admin/api-keys) - Platform API key pool (FR-74). | Administrator | FR-74
+UI-68 | Profile reports (/profile-reports) - My reports and cases about my profile: status, clarification answer and appeal (FR-78). | User | FR-78
+UI-62 | Withdrawn: Admin > ORCID recovery - Removed on main 471cffb1; /admin/orcid-recovery now redirects to /admin. | Administrator | –
+UI-05 (Docs), UI-10 (Dashboard), UI-21 (plan review, allocation, contribution review) and UI-35 (Not found) link to no FR: they are informational or not yet specified.
+Figure 24. Screen flow 1(a): public discovery and academic profiles. Source: docs/diagrams/report3/R3_ScreenFlow_1a_Public.drawio
+Figure 25. Screen flow 1(b): sign-in, registration and onboarding. Source: docs/diagrams/report3/R3_ScreenFlow_1b_Auth.drawio
+Figure 26. Screen flow 1(c): account, notifications and bookmarks. Source: docs/diagrams/report3/R3_ScreenFlow_1c_Account.drawio
+Figure 27. Screen flow 2(a): reports, research gaps and paper tools. Source: docs/diagrams/report3/R3_ScreenFlow_2a_Reports_Gaps.drawio
+Figure 28. Screen flow 2(b): research projects. Source: docs/diagrams/report3/R3_ScreenFlow_2b_Projects.drawio
+Figure 29. Screen flow 3(a): forum and communities. Source: docs/diagrams/report3/R3_ScreenFlow_3a_Forum_Communities.drawio
+Figure 30. Screen flow 3(b): submissions, peer review and academic support. Source: docs/diagrams/report3/R3_ScreenFlow_3b_Submissions_Review.drawio
+Mobile app. The app opens on a splash screen, signs in with e-mail and password (tokens kept in secure storage), and uses a bottom navigation with five tabs: Home, Explore, Projects, Community and Profile. Lecturers see their verification status in the account screen; submitting evidence opens the web page /settings/verification/lecturer. It registers a device token with POST /notifications/device-token; no push-notification sender was found in the backend, so notifications are read in the app.
+Table 26. Mobile app screens
+UI ID | Screen | Actor | Linked FR
+UI-38 | Splash, Login (also Google sign-in with PKCE), Register, Forgot password (/splash, /login, /register, /forgot-password) | Guest | FR-01, FR-02, FR-04, FR-05
+UI-39 | Home tab (/) | User | –
+UI-40 | Explore tab and keyword view (/explore, /keyword/:keyword) | User | FR-07
+UI-41 | Search (/search) | User | FR-07
+UI-42 | Paper detail (/paper/:id) | User | FR-08
+UI-43 | Trends (/trends) | User | FR-11
+UI-44 | Reports and report detail (/reports, /report/:id) | User | FR-14, FR-15
+UI-45 | Research gaps (/gaps) | User | FR-17
+UI-46 | Projects tab and project detail with team chat (/projects, /project/:id) | Project member | FR-22, FR-26
+UI-47 | Bookmarks (/bookmarks) | User | FR-12
+UI-48 | Notifications (/notifications) | User | FR-34
+UI-49 | Rankings (/rankings) | User | FR-35
+UI-50 | Profile tab and account (/profile, /account) | User | FR-06
+UI-51 | My papers and submit paper (/my-papers, /submit-paper) | User | FR-13
+UI-52 | Admin sync with pipeline tab (/admin/sync) | Administrator | FR-38, FR-39
+UI-53 | Community tab with the For you feed, and community detail (/community, /communities/:slug) | User | FR-41, FR-59
+UI-63 | Account setup and academic onboarding (/onboarding) | User | FR-06
+UI-64 | Submissions list with status filters and sort (/submissions) | Project member (author) | FR-48
+UI-65 | Public academic profile (/academics/:userId, /u/:handle) | Guest, User | FR-53
+UI-66 | Credits and usage: balance, totals, ledger and top-up through PayOS (/credits) | User | FR-31, FR-32
+UI-67 | Conferences: open calls, filters and AI advice per project (/conferences) | Guest, User | FR-72
+UI-54 | Forum post, new post and edit post (/forum/post/:id, /forum/new, /forum/edit) | User | FR-40, FR-42
+UI-55 | Project invitation (/invitations/:token) | Invitee | FR-24
+UI-56 | Review center and review request (/reviews, /review-requests/:id): accept or decline | Lecturer / Reviewer | FR-49
+Figure 31. Screen flow of the mobile app. Source: docs/diagrams/report3/R3_ScreenFlow_Mobile.drawio
+Figure 32. Screen flow 4: administration console. Source: docs/diagrams/report3/R3_ScreenFlow_4_Admin.drawio
+## 6. External Interfaces
+Each row matches an arrow on the context diagram (Report 1, Figure 1), except the internal services, which are inside the system boundary.
+Table 27. External interfaces
+System / device | Interface type | Data exchanged | Direction | Notes
+Mobile app (internal client) | HTTPS REST /api/v1 JSON; SSE for team chat | Same requests and responses as the web client, with a JWT bearer token | App to API | API_BASE_URL set at build time
+Web client | HTTPS REST /api/v1 JSON (body limit 1 MB, GitHub repository route 8 MB) | HTTPS REST /api/v1 JSON (body limit 1 MB, GitHub repository route 8 MB); SSE for chat; WebSocket (Yjs) for the manuscript editor. | Browser to API | 
+ccf-deadlines dataset | HTTPS GET of a YAML file (CONFERENCE_​DISCOVERY_​URL) | Conference calls for papers with deadlines and CORE / CCF ranks | Outbound | Daily discovery in the sync worker (FR-73)
+OpenAlex | HTTPS api.openalex.org | HTTPS api.openalex.org: works metadata for sync, ingestion, trends, gap evidence; env OPENALEX_API_KEY, OPENALEX_MAILTO. | Outbound | 
+Google Gemini / Ollama / user AI provider | LLM and embeddings (gemini-embedding-2, 768 dimensions) | LLM and embeddings (gemini-embedding-2, 768 dimensions); LLM_PROVIDER gemini or ollama; per-user keys encrypted AES-256-GCM. | Outbound | 
+Google OIDC | Authorization code flow for sign-in. | Browser and API | 
+ORCID | OAuth 2.0 authorization code (HTTPS); public record API | Authorization request; ORCID iD for account linking; works, education and employment for the public-record import | Browser and API | Specified as FR-60 and FR-75 (section 4.3)
+PayOS | Create payment link | Create payment link; webhook with HMAC signature to /credits/payos/webhook. | Outbound and inbound | 
+SMTP | Verification, reset, invitations, mentorship and review e-mails (EMAIL_​DELIVERY_​MODE disabled, log or smtp). | Verification, reset, invitations, mentorship and review e-mails (EMAIL_DELIVERY_MODE disabled, log or smtp). | Outbound | 
+LibreTranslate / Gemini | Paper translation (TRANSLATION_​PROVIDER disabled, libretranslate or gemini). | Paper translation (TRANSLATION_PROVIDER disabled, libretranslate or gemini). | Outbound | 
+Object storage | local disk, Cloudflare R2 (S3 API, signed URL TTL 300 s default) or Cloudinary for PDFs and evidence. | Outbound | 
+GitHub | OAuth and repository sync for manuscripts. | Outbound | 
+AI Reviewer (internal) | HTTP to FastAPI service with X-Internal-Key | HTTP to FastAPI service with X-Internal-Key; timeouts 5 s (presets), 60 s (format check), 180 s (review/pre-review). | Internal | 
+LaTeX compiler sidecar | HTTP to apps/​backend/​compiler for manuscript compilation. | HTTP to apps/backend/compiler for manuscript compilation. | Internal | 
+Push services (FCM, Expo) | HTTPS: FCM HTTP v1 with a service account; Expo push for tokens of the former Expo app | Push notifications to registered mobile devices | Outbound | Skipped when FCM_​SERVICE_​ACCOUNT_​JSON_​BASE64 is unset (FR-34)
+Semantic Scholar and Crossref API keys exist in the configuration but no application code uses them.
+## 7. Quality Requirements
+Eight quality requirements matter most for LumiGap (ISO/IEC 25010:2023). Former IDs from the previous version are kept in brackets for traceability; values marked PROPOSED have no measured baseline yet.
+Table 28. Quality requirements
+ID | Characteristic | Metric | Threshold | Condition | Method
+NFR-01 (SEC-01) | Security - authenticity | Token lifetimes and refresh-token reuse | Access 15 min, refresh 7 days (RS256); a reused rotated refresh token is rejected and revokes the family in 100% of runs | Any signed-in session | Vitest on token and auth services with a fake clock
+NFR-02 (SEC-02) | Security - integrity | Share of forged PayOS webhooks rejected | 100% return HTTP 400 and change no balance; without PAYOS_CHECKSUM_KEY every webhook gets HTTP 503 | Signed and tampered payloads | Vitest (payos.​service.​test.​ts) in CI
+NFR-03 (SEC-04) | Security - confidentiality | Admin routes reachable by non-admins | 0 routes | Every /admin route, user token | Route tests (supertest) per router
+NFR-04 (REL-01) | Reliability - fault tolerance | Attempts and ledger outcome when the LLM fails permanently | 5 attempts, backoff base 2000 ms; then failed and refunded exactly once in 10 of 10 injected failures | Stubbed provider | Vitest with a stubbed provider asserting attempts and ledger rows
+NFR-05 (REL-05) | Reliability - recoverability of money flows | Duplicate ledger rows per idempotency key | 0 duplicates (charge, refund, payos:<orderCode>) | Duplicate PayOS orders and replays | Vitest with mocked persistence; credit-service persistence test
+NFR-06 (REL-03) | Reliability - availability | Readiness when a dependency is down | GET /ready returns HTTP 503 SERVICE_NOT_READY when PostgreSQL or Redis fails | Redis or PostgreSQL stopped | Integration test or manual stop of Redis
+NFR-07 (PER-01) | Performance efficiency - capacity | Requests accepted per user per hour | Reports <= 10/h and gap analyses <= 10/h; request 11 returns HTTP 429 in 100% of runs | One user, one hour window | Vitest/supertest loop of 11 requests in CI
+NFR-08 (PER-02) | Performance efficiency - time behaviour | p95 latency of POST /​reports/​evidence-preview | PROPOSED: p95 <= 3 s | 10 concurrent users, seeded staging corpus | k6 script against staging (Report 5)
+Further quality-related limits (page sizes, external-call timeouts, upload types and sizes, password policy, login rate limits, interface locales) are part of the common requirements in section 4.3 and of the business rules.
+## 8. Constraints
+Table 29. Constraints
+ID | Constraint | Source
+C-01 | The product is a web application with a companion mobile app for Android and iOS. | Approved Capstone Project Register (to confirm in Report 1, section 10)
+C-02 | The project is delivered in one semester (12 weeks) by five students. | SEP490 course rules
+C-03 | Documentation follows the SEP490 templates based on ISO/IEC 29110-5-1-2:2025. | SEP490 course rules
+C-04 | OpenAlex use follows its API policy: polite access with OPENALEX_MAILTO and an optional API key, within its rate limits. | OpenAlex API terms
+C-05 | Online payment is in VND through PayOS, with webhook signatures verified by the PayOS checksum key. | PayOS merchant integration terms
+C-06 | Personal data of users (e-mail, academic profile, evidence files) must be processed and protected according to Vietnamese personal data protection rules; evidence files are deleted after the retention period. | Decree 13/2023/ND-CP on personal data protection
+C-07 | LLM usage is limited by the provider's quota and terms; user-supplied keys stay the user's responsibility and are stored encrypted (AES-256-GCM). | LLM provider terms (Google Gemini and others)
+Technology choices made by the team (TypeScript, PostgreSQL with pgvector, Redis/BullMQ, Gemini) are not constraints; they are explained as architecture decisions in Report 4.
+## 9. Requirements Traceability
+Every business rule traces to at least one use case and functional requirement, and to a screen where the rule has one. The columns Class/Service and Entity are added in Report 4, and the test cases in Report 5.
+Table 30. Traceability BR -> UC -> FR -> UI
+BR | UC | FR | UI
+BR-01 | UC-12, UC-13, UC-15, UC-16, UC-40 | FR-14, FR-15, FR-17, FR-21, FR-22, FR-48 | UI-16, UI-17, UI-19, UI-20, UI-31, UI-44, UI-45, UI-46, UI-64
+BR-02 | UC-29, UC-30, UC-31, UC-32, UC-33 | FR-36, FR-37, FR-38, FR-39, FR-45 | UI-34, UI-52
+BR-03 | UC-05, UC-11, UC-12, UC-13, UC-15, UC-19, UC-23 | FR-07, FR-13, FR-15, FR-17, FR-19, FR-21, FR-25, FR-29 | UI-02, UI-11, UI-16, UI-17, UI-19, UI-20, UI-24, UI-40, UI-41, UI-44, UI-45, UI-51
+BR-04 | UC-12, UC-25, UC-26 | FR-16, FR-31, FR-32 | UI-11, UI-16, UI-66
+BR-05 | UC-05 | FR-07 | UI-02, UI-40, UI-41
+BR-06 | UC-12, UC-13 | FR-15, FR-17 | UI-16, UI-17, UI-44, UI-45
+BR-07 | UC-12, UC-13, UC-19, UC-23 | FR-15, FR-16, FR-17, FR-19, FR-25, FR-29 | UI-16, UI-17, UI-20, UI-24, UI-44, UI-45
+BR-08 | UC-13 | FR-17 | UI-17, UI-45
+BR-09 | UC-14 | FR-20 | UI-18
+BR-10 | UC-16, UC-18 | FR-22, FR-24 | UI-20, UI-23, UI-46, UI-55
+BR-11 | UC-39, UC-49 | FR-47, FR-57 | UI-30
+BR-12 | UC-41, UC-42, UC-43 | FR-49, FR-50, FR-51 | UI-32, UI-33, UI-56
+BR-13 | UC-33, UC-37 | FR-43, FR-44, FR-45 | UI-12, UI-34
+BR-14 | UC-35, UC-36 | FR-41, FR-42 | UI-27, UI-28, UI-34, UI-53, UI-54
+BR-15 | UC-11, UC-30 | FR-13, FR-37 | UI-11, UI-34, UI-51
+BR-16 | UC-26 | FR-33 | –
+BR-17 | UC-44 | FR-52 | UI-29
+BR-18 | UC-46 | FR-54 | UI-30
+BR-19 | UC-47 | FR-55 | –
+BR-20 | UC-21 | FR-27 | UI-22
+BR-21 | UC-48 | FR-56 | –
+BR-22 | UC-51 | FR-59 | UI-26, UI-27, UI-53
+BR-23 | UC-52 | FR-60 | UI-11, UI-37
+BR-24 | UC-53 | FR-61 | UI-30
+BR-25 | UC-54 | FR-62, FR-63 | UI-36
+BR-26 | UC-55 | FR-64 | UI-20
+BR-27 | UC-55 | FR-64 | UI-20
+BR-28 | UC-56 | FR-65 | UI-34
+BR-29 | UC-57 | FR-66 | UI-20
+BR-30 | UC-58 | FR-67 | UI-22
+BR-31 | UC-59 | FR-68 | UI-57
+BR-32 | UC-60 | FR-69 | UI-58
+BR-33 | UC-61 | FR-70 | UI-04
+BR-34 | UC-63 | FR-72 | UI-59, UI-67
+BR-35 | UC-65 | FR-74 | UI-61
+BR-36 | UC-66 | FR-75 | UI-11
+BR-37 | UC-67 | FR-76 | UI-34
+BR-38 | UC-68 | FR-77 | UI-20, UI-30
+BR-39 | UC-63 | FR-72 | UI-59, UI-67
+BR-40 | UC-63 | FR-72 | UI-59, UI-67
+BR-41 | UC-65 | FR-74 | UI-61
+BR-43 | UC-67 | FR-76 | UI-34
+BR-44 | UC-68 | FR-77 | UI-20, UI-30
+BR-45 | UC-68 | FR-77 | UI-20, UI-30
+BR-46 | UC-64 | FR-73 | UI-60
+BR-47 | UC-39, UC-49 | FR-47, FR-57 | UI-30
+BR-48 | UC-39, UC-49 | FR-47, FR-57 | UI-30
+BR-49 | UC-39, UC-49 | FR-47, FR-57 | UI-30
+BR-50 | UC-41, UC-42, UC-43 | FR-49, FR-50, FR-51 | UI-32, UI-33, UI-56
+BR-51 | UC-41, UC-42, UC-43 | FR-49, FR-50, FR-51 | UI-32, UI-33, UI-56
+BR-52 | UC-41, UC-42, UC-43 | FR-49, FR-50, FR-51 | UI-32, UI-33, UI-56
+BR-53 | UC-35, UC-36 | FR-41, FR-42 | UI-27, UI-28, UI-34, UI-53, UI-54
+BR-54 | UC-35, UC-36 | FR-41, FR-42 | UI-27, UI-28, UI-34, UI-53, UI-54
+BR-55 | UC-35, UC-36 | FR-41, FR-42 | UI-27, UI-28, UI-34, UI-53, UI-54
+BR-56 | UC-35, UC-36 | FR-41, FR-42 | UI-27, UI-28, UI-34, UI-53, UI-54
+BR-57 | UC-35, UC-36 | FR-41, FR-42 | UI-27, UI-28, UI-34, UI-53, UI-54
+BR-58 | UC-69 | FR-78 | UI-34, UI-68
+BR-59 | UC-69 | FR-78 | UI-34, UI-68
+Empty UI cells: BR-16 is enforced by a non-screen function (NS-13, PayOS webhook); FR-55 and FR-56 run inside the project workspace pages (UI-20, UI-21), which are not yet specified screen by screen.
+Functional requirements governed by no business rule (23): FR-01, FR-02, FR-03, FR-04, FR-05, FR-06, FR-08, FR-09, FR-10, FR-11, FR-12, FR-18, FR-23, FR-26, FR-28, FR-30, FR-34, FR-35, FR-40, FR-46, FR-53, FR-58, FR-71. They are traced through their use cases and screens in section 4.3 and section 5. Every Must requirement has a use case.

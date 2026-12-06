@@ -1,0 +1,811 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "b9290387-ab06-4de3-8dc2-27a7b800b866",
+    "topic": "code generation with large language models",
+    "status": "ready",
+    "gapIds": [
+      "f3550fd0-73dc-4a7e-9778-02f7326dcebe",
+      "094bdd85-305e-43b0-b00f-d1045df358b7",
+      "21c7a3f8-a2fb-4565-8fd2-06fc4a9c39c8"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "97109067-b9f8-492d-a5f0-d41e98c717ca",
+        "score": 0.9180348835515042,
+        "title": "Usage of Large Language Model for Code Generation Tasks: A Review",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Stefano Bistarelli",
+          "Marco Fiore",
+          "Ivan Mercanti",
+          "Marina Mongiello"
+        ],
+        "journalName": "SN Computer Science",
+        "abstractText": "Large Language Models have received a lot of attention in recent years due to their outstanding performance on various Natural Language Processing tasks. They can be used for lots of applications, including assistance in code generation tasks. Actual literature lacks an exhaustive analysis of the benefits and drawbacks of using a Large Language Model for the generation of simple and complex code. This paper aims to overcome the issue: we perform a Literature Review to explore the state-of-the-art of the proposed topic, answering 4 Research Questions. Using the PRISMA methodology, we reviewed 66 papers published between 2021 and 2023. Our analysis reveals Python’s dominance as the preferred language and identifies a significant research gap in addressing ethical constraints. Additionally, we provide insights into the performance of models such as GPT-4 and CodeLlama, and their comparative utility in tasks ranging from debugging to multi-turn program synthesis. The findings offer a foundation for future research aimed at optimizing LLMs for code generation.",
+        "citationCount": 52,
+        "publicationYear": 2025
+      },
+      {
+        "id": "0731b1ff-ec8b-4421-b59e-be890b896dff",
+        "score": 0.9171835728932884,
+        "title": "Planning with Large Language Models for Code Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Shun Zhang",
+          "Zhenfang Chen",
+          "Yikang Shen",
+          "Mingyu Ding",
+          "Joshua B. Tenenbaum",
+          "Chuang Gan"
+        ],
+        "journalName": "International Conference on Learning Representations",
+        "abstractText": "Existing large language model-based code generation pipelines typically use beam search or sampling algorithms during the decoding process. Although the programs they generate achieve high token-matching-based scores, they often fail to compile or generate incorrect outputs. The main reason is that conventional Transformer decoding algorithms may not be the best choice for code generation. In this work, we propose a novel Transformer decoding algorithm, Planning-Guided Transformer Decoding (PG-TD), that uses a planning algorithm to do lookahead search and guide the Transformer to generate better programs. Specifically, instead of simply optimizing the likelihood of the generated sequences, the Transformer makes use of a planner to generate candidate programs and test them on public test cases. The Transformer can therefore make more informed decisions and generate tokens that will eventually lead to higher-quality programs. We also design a mechanism that shares information between the Transformer and the planner to make our algorithm computationally efficient. We empirically evaluate our framework with several large language models as backbones on public coding challenge benchmarks, showing that 1) it can generate programs that consistently achieve higher performance compared with competing baseline methods; 2) it enables controllable code generation, such as concise codes and highly-commented codes by optimizing modified objective.",
+        "citationCount": 327,
+        "publicationYear": 2023
+      },
+      {
+        "id": "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+        "score": 0.9136230831735528,
+        "title": "An Exploratory Study of Bayesian Prompt Optimization for Test-Driven Code Generation with Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Shlok Tomar",
+          "Aryan Deshwal",
+          "Ethan Villalovoz",
+          "Mattia Fazzini",
+          "Haipeng Cai",
+          "Janardhan Rao Doppa"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "We consider the task of generating functionally correct code using large language models (LLMs). The correctness of generated code is influenced by the prompt used to query the given base LLM. We formulate the problem of finding the appropriate prompt as combinatorial search process and propose a Bayesian optimization (BO) approach referred to as {\\em BO for Code GENeration (BODE-GEN)}. BODE-GEN performs an adaptive data-driven search over prompts guided by training data in the form of prompts tried and the functional accuracy of the generated code over a set of given test cases. The key insight is to perform BO in continuous embedding space by using an auxiliary LLM to bridge the gap between discrete prompt space and continuous embedding space. We leverage two synergistic ideas, namely, random projections and dimensionality scaled priors, to build effective Gaussian process based surrogate models over the high-dimensional embedding space. Our experiments on the HumanEval+ benchmark using multiple base LLMs show that BODE-GEN can improve performance in terms of code generation accuracy compared to fixed prompts and manual prompt engineering. Additionally, we demonstrate that BODE-GEN is sample-efficient, requiring relatively few iterations of BO to demonstrate improvements in code accuracy.",
+        "citationCount": 4,
+        "publicationYear": 2025
+      },
+      {
+        "id": "c00413e2-45f1-4612-a57e-560660ada281",
+        "score": 0.9139868687493096,
+        "title": "Enhancing programming productivity through domain specific code generation with large language models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Aatishkumar Dhami",
+          "Munish Kumar"
+        ],
+        "journalName": "International Journal of Research in all Subjects in Multi Languages",
+        "abstractText": "This paper investigates the potential of large language models (LLMs) to enhance programming productivity through domain-specific code generation. By integrating domain expertise with advanced machine learning techniques, our approach tailors LLMs to generate code that aligns closely with specialized application requirements. The study outlines a systematic framework for fine-tuning language models using domain-specific datasets, enabling the automated synthesis of accurate and efficient code. Experimental results demonstrate that this targeted methodology not only reduces development time and mitigates common coding errors but also improves overall code maintainability. Comparisons with traditional programming practices reveal that domain-adapted LLMs provide significant gains in both speed and reliability. The insights derived from this research contribute to a broader understanding of how artificial intelligence can be leveraged to streamline software development processes, ultimately offering a robust toolset for modern developers.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      },
+      {
+        "id": "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+        "score": 0.9146575934919499,
+        "title": "L2CEval: Evaluating Language-to-Code Generation Capabilities of Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Ansong Ni",
+          "Pengcheng Yin",
+          "Yilun Zhao",
+          "Martin Riddell",
+          "Troy Feng",
+          "Rui Shen",
+          "Stephen Yin",
+          "Liu Ye",
+          "Semih Yavuz",
+          "Caiming Xiong",
+          "Shafiq Joty",
+          "Yingbo Zhou",
+          "Dragomir Radev",
+          "Arman Cohan"
+        ],
+        "journalName": "Transactions of the Association for Computational Linguistics",
+        "abstractText": "Recently, large language models (LLMs), especially those that are pretrained on code, have demonstrated strong capabilities in generating programs from natural language inputs. Despite promising results, there is a notable lack of a comprehensive evaluation of these models’ language-to-code generation capabilities. Existing studies often focus on specific tasks, model architectures, or learning paradigms, leading to a fragmented understanding of the overall landscape. In this work, we present L2CEval, a systematic evaluation of the language-to-code generation capabilities of LLMs on 7 tasks across the domain spectrum of semantic parsing, math reasoning, and Python programming, analyzing the factors that potentially affect their performance, such as model size, pretraining data, instruction tuning, and different prompting methods. In addition, we assess confidence calibration, and conduct human evaluations to identify typical failures across different tasks and models. L2CEval offers a comprehensive understanding of the capabilities and limitations of LLMs in language-to-code generation. We release the evaluation framework1 and all model outputs, hoping to lay the groundwork for further future research. All future evaluations (e.g., LLaMA-3, StarCoder2, etc) will be updated on the project website: https://l2c-eval.github.io/.",
+        "citationCount": 79,
+        "publicationYear": 2024
+      },
+      {
+        "id": "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+        "score": 0.9142336155811537,
+        "title": "DemoCraft: Using In-Context Learning to Improve Code Generation in Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Kapu Nirmal Joshua",
+          "Mihit Sreejith"
+        ],
+        "journalName": "TechRxiv",
+        "abstractText": "Generating executable code from natural language instructions using Large Language Models (LLMs) poses challenges such as semantic ambiguity and understanding task-specific contexts. To address these issues, we propose a system called DemoCraft, which enhances code generation by leveraging in-context learning and demonstration selection, combined with latent concept learning. Latent concept learning introduces additional concept tokens, which are trainable embeddings that capture task-specific knowledge. We then test our system on two major datasets: MBPP and Humaneval. Our experimental results demonstrate that the proposed system achieves an approximate 2x increase in the pass@k metric compared to baseline models. Furthermore, we introduce two novel evaluation metrics: correctness@k and similarity@k. Our empirical studies indicate that our system attains nearly a 3x improvement in these metrics as well.",
+        "citationCount": 0,
+        "publicationYear": 2024
+      },
+      {
+        "id": "eb75f0f7-cb0a-4b2e-82c4-e64bb3958827",
+        "score": 0.9158804567074321,
+        "title": "An Efficient Transformer-Based Model for Automated Code Generation: Leveraging Large Language Models for Software Engineering",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Leema Rose"
+        ],
+        "journalName": "International Journal of Emerging Research in Engineering and Technology",
+        "abstractText": "Automated code generation (ACG) is a critical component of modern software engineering, enabling developers to write code more efficiently and with fewer errors. This paper presents a novel transformer-based model, CodeGen-Transformer, designed to enhance the capabilities of large language models (LLMs) in generating high-quality, contextually relevant code. We explore the architecture, training methodologies, and performance metrics of CodeGen-Transformer, and compare it with existing state-of-the-art models. Our model leverages the strengths of transformers, including self-attention mechanisms and deep neural networks, to generate code that is both syntactically correct and semantically meaningful. We also discuss the integration of CodeGen-Transformer into software development workflows and its potential impact on productivity and code quality. The results of our experiments demonstrate that CodeGen-Transformer outperforms existing models in terms of code accuracy, context understanding, and adaptability to diverse programming languages.",
+        "citationCount": 2,
+        "publicationYear": 2020
+      },
+      {
+        "id": "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+        "score": 0.917823691887002,
+        "title": "On the Effectiveness of Large Language Models in Domain-Specific Code Generation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xiaodong Gu",
+          "Meng Chen",
+          "Yalan Lin",
+          "Yuhan Hu",
+          "Hongyu Zhang",
+          "Chengcheng Wan",
+          "Zhao Wei",
+          "Yong Xu",
+          "Juhong Wang"
+        ],
+        "journalName": "ACM Transactions on Software Engineering and Methodology",
+        "abstractText": "Large language models (LLMs) such as ChatGPT have shown remarkable capabilities in code generation. Despite significant achievements, they rely on enormous training data to acquire a broad spectrum of open-domain knowledge. Besides, their evaluation revolves around open-domain benchmarks like HumanEval, which primarily consist of programming contests. Therefore, it is hard to fully characterize the intricacies and challenges associated with particular domains (e.g., Web, game, and math). In this article, we conduct an in-depth study of the LLMs in domain-specific code generation. Our results demonstrate that LLMs exhibit sub-optimal performance in generating domain-specific code, due to their limited proficiency in utilizing domain-specific libraries. We further observe that incorporating API knowledge as prompts can empower LLMs to generate more professional code. Based on these findings, we further investigate how to effectively incorporate API knowledge into the code generation process. We experiment with three strategies for incorporating domain knowledge, namely, external knowledge inquirer, chain-of-thought prompting, and chain-of-thought fine-tuning. We refer to these strategies as a new code generation approach called DomCoder. Experimental results show that all strategies of DomCoder improve the effectiveness of domain-specific code generation under certain settings.",
+        "citationCount": 180,
+        "publicationYear": 2025
+      },
+      {
+        "id": "ce8bdc5c-e2aa-4591-a1a2-726c4c20d6cf",
+        "score": 0.91284590057235,
+        "title": "A Comparative Empirical Study of Prompting Strategies for Code Generation with Large Language Models",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Fanyi Zhao",
+          "Mingzhuo Yu",
+          "Chuankai Luo"
+        ],
+        "journalName": "Journal of Advanced Computing Systems",
+        "abstractText": "Large language models have demonstrated strong capabilities in automated code generation, yet the influence of prompting strategies on generation quality remains insufficiently characterized under controlled experimental conditions. This study presents a systematic comparative evaluation of five prompting strategies — direct instruction, few-shot, zero-shot chain-of-thought, few-shot chain-of-thought, and self-consistency — across seven code-oriented large language models spanning both open-source and proprietary families. Experiments are conducted on four established benchmarks: HumanEval, MBPP, HumanEval+, and MBPP+. Results measured by pass@1 indicate that self-consistency with ten sampling paths yields the highest average accuracy, achieving 82.3% on HumanEval with DeepSeek-Coder-33B-Instruct, while few-shot chain-of-thought offers the strongest single-pass performance. Smaller-parameter models exhibit larger relative gains from structured prompting, with Code Llama-13B-Instruct improving by 8.5 percentage points from direct prompting to self-consistency on HumanEval. Larger models such as GPT-4 show comparatively modest gains of 3.7 percentage points under the same comparison. Evaluation on the more rigorous EvalPlus benchmarks reveals consistent pass@1 reductions averaging 8.3 percentage points, confirming that standard benchmarks overestimate functional correctness. A cost-effectiveness analysis demonstrates that zero-shot chain-of-thought provides favorable accuracy-to-cost trade-offs for latency-sensitive deployments, while self-consistency is preferable when accuracy is prioritized over computational budget. These findings offer actionable guidance for selecting prompting strategies in practical code generation workflows.",
+        "citationCount": 3,
+        "publicationYear": 2025
+      },
+      {
+        "id": "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8",
+        "score": 0.914153198700809,
+        "title": "Code Generation with Large Language Models: Inductive Reasoning and Calibration",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Wen-Ding Li"
+        ],
+        "journalName": "eCommons (Cornell University)",
+        "abstractText": "Large Language Models (LLMs) have demonstrated remarkable capabilities across various domains, including code generation. However, complex inductive reasoning, deriving general rules from limited observations, remains a significant challenge. Programming-by-Examples (PBE) aims to synthesize programs from input-output examples, representing an important inductive reasoning task in programming languages with practical applications. We propose an approach to enhance LLMs on PBE using code-grounded synthetic data generation to provide high-quality training data for finetuning LLMs and address the scarcity of domain-specific data. Furthermore, we demonstrate how scaling test-time computation significantly improves inference results in this PBE setting. Our approach achieves state-of-the-art results on common PBE benchmarks including string, number sequence, and logo graphics domains. We further extend our methods to ARC-AGI, a very challenging benchmark requiring visual inductive reasoning from a few examples involving concepts such as physics, objects and symmetry. By applying our synthetic data and test-time scaling method, and then combining with transduction, we can approach human-level performance on ARC-AGI, demonstrating the framework's effectiveness even in highly challenging, visually-grounded domains. Unlike PBE and ARC-AGI tasks where examples enable direct validation, real-world code generation often begins with ambiguous natural language specifications. This inherent ambiguity creates uncertainty about code correctness. We develop an approach that samples both code and tests from LLMs and uses execution results to build a classifier that estimates correctness probabilities. The method produces human-interpretable predicates explaining code behavior, a feature that users preferred in the user study, and helps create more trustworthy program synthesis while maintaining state-of-the-art accuracy.",
+        "citationCount": 0,
+        "publicationYear": 2025
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T04:55:29.760Z",
+    "updatedAt": "2026-12-06T04:55:40.771Z"
+  },
+  "gaps": [
+    {
+      "id": "f3550fd0-73dc-4a7e-9778-02f7326dcebe",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "code generation with large language models",
+      "normalizedTopic": "code generation with large language models",
+      "title": "Cross-Domain Transferability Metrics for Code Generation Models",
+      "description": "Develop a standardized metric to quantify the performance degradation of code generation models when transferring knowledge between disparate technical domains, moving beyond static domain-specific benchmarks.",
+      "rationale": "C1 introduces a multi-domain dataset but focuses on task-specific capability rather than cross-domain transferability. C3 examines performance degradation in a single domain (medical) but does not provide a generalized framework for measuring transfer across multiple technical code domains.",
+      "supportingPaperIds": [
+        "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+        "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c"
+      ],
+      "supportingPapers": [
+        {
+          "id": "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+          "title": "L2CEval: Evaluating Language-to-Code Generation Capabilities of Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Transactions of the Association for Computational Linguistics",
+          "citationCount": 79
+        },
+        {
+          "id": "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+          "title": "On the Effectiveness of Large Language Models in Domain-Specific Code Generation",
+          "publicationYear": 2025,
+          "journalName": "ACM Transactions on Software Engineering and Methodology",
+          "citationCount": 180
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [
+        "dad89d06-053e-4690-92b3-c4a350b8354f",
+        "aa8994a3-2bf9-40bd-8a12-d5127f5d4cbc",
+        "1460640e-b46f-4808-9aa8-e707a7a711e2"
+      ],
+      "possibleCounterPapers": [
+        {
+          "id": "dad89d06-053e-4690-92b3-c4a350b8354f",
+          "title": "AICoderEval: Improving AI Domain Code Generation of Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "arXiv",
+          "citationCount": 12
+        },
+        {
+          "id": "aa8994a3-2bf9-40bd-8a12-d5127f5d4cbc",
+          "title": "Repository-Level Solidity Code Generation with Large Language Models: From Prompting to Fine-Tuning",
+          "publicationYear": 2026,
+          "journalName": "arXiv",
+          "citationCount": 2
+        },
+        {
+          "id": "1460640e-b46f-4808-9aa8-e707a7a711e2",
+          "title": "Domain-Specific Jargon in Large Language Models: A Comparative Analysis between General-Purpose and Specialist Models",
+          "publicationYear": 2026,
+          "journalName": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+          "citationCount": 0
+        }
+      ],
+      "evidencePaperIds": [
+        "97109067-b9f8-492d-a5f0-d41e98c717ca",
+        "0731b1ff-ec8b-4421-b59e-be890b896dff",
+        "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+        "c00413e2-45f1-4612-a57e-560660ada281",
+        "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+        "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+        "eb75f0f7-cb0a-4b2e-82c4-e64bb3958827",
+        "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+        "ce8bdc5c-e2aa-4591-a1a2-726c4c20d6cf",
+        "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8"
+      ],
+      "evidencePapers": [
+        {
+          "id": "97109067-b9f8-492d-a5f0-d41e98c717ca",
+          "title": "Usage of Large Language Model for Code Generation Tasks: A Review",
+          "publicationYear": 2025,
+          "journalName": "SN Computer Science",
+          "citationCount": 52
+        },
+        {
+          "id": "0731b1ff-ec8b-4421-b59e-be890b896dff",
+          "title": "Planning with Large Language Models for Code Generation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 327
+        },
+        {
+          "id": "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+          "title": "An Exploratory Study of Bayesian Prompt Optimization for Test-Driven Code Generation with Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 4
+        },
+        {
+          "id": "c00413e2-45f1-4612-a57e-560660ada281",
+          "title": "Enhancing programming productivity through domain specific code generation with large language models",
+          "publicationYear": 2025,
+          "journalName": "International Journal of Research in all Subjects in Multi Languages",
+          "citationCount": 0
+        },
+        {
+          "id": "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+          "title": "L2CEval: Evaluating Language-to-Code Generation Capabilities of Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Transactions of the Association for Computational Linguistics",
+          "citationCount": 79
+        },
+        {
+          "id": "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+          "title": "DemoCraft: Using In-Context Learning to Improve Code Generation in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "TechRxiv",
+          "citationCount": 0
+        },
+        {
+          "id": "eb75f0f7-cb0a-4b2e-82c4-e64bb3958827",
+          "title": "An Efficient Transformer-Based Model for Automated Code Generation: Leveraging Large Language Models for Software Engineering",
+          "publicationYear": 2020,
+          "journalName": "International Journal of Emerging Research in Engineering and Technology",
+          "citationCount": 2
+        },
+        {
+          "id": "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+          "title": "On the Effectiveness of Large Language Models in Domain-Specific Code Generation",
+          "publicationYear": 2025,
+          "journalName": "ACM Transactions on Software Engineering and Methodology",
+          "citationCount": 180
+        },
+        {
+          "id": "ce8bdc5c-e2aa-4591-a1a2-726c4c20d6cf",
+          "title": "A Comparative Empirical Study of Prompting Strategies for Code Generation with Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "Journal of Advanced Computing Systems",
+          "citationCount": 3
+        },
+        {
+          "id": "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8",
+          "title": "Code Generation with Large Language Models: Inductive Reasoning and Calibration",
+          "publicationYear": 2025,
+          "journalName": "eCommons (Cornell University)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refined",
+        "counterCount": 3,
+        "globalWellCovered": true
+      },
+      "refinement": {
+        "action": "narrow",
+        "reason": "While C1 provides a dataset for multiple domains (NLP, CV, Multimodal) and C3 compares general vs. specialist models, there is still a lack of a unified cross-domain transferability metric that quantifies the 'generalization gap' across disparate technical domains (e.g., Web vs. Math vs. Systems).",
+        "original": {
+          "title": "Lack of Cross-Domain Generalization Metrics",
+          "description": "Current literature focuses heavily on either open-domain benchmarks or isolated domain-specific studies, lacking a unified framework to measure how code generation models transfer knowledge across disparate technical domains."
+        },
+        "counterCount": 3,
+        "promptVersion": "gap-refine-v1"
+      },
+      "source": "standalone",
+      "analysisId": "b9290387-ab06-4de3-8dc2-27a7b800b866",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:55:40.751Z",
+      "probe": {
+        "topicA": "domain-specific",
+        "topicB": "benchmarks",
+        "yearFrom": 2024,
+        "yearTo": 2025
+      },
+      "intersectionCount": 15,
+      "parentCounts": {
+        "a": 52,
+        "b": 151
+      },
+      "parentTrend": {
+        "topic": "domain-specific",
+        "growthRatePct": 26.1,
+        "cagrPct": 26.1,
+        "slope": 6
+      },
+      "evidenceConfidence": 0,
+      "underExplored": {
+        "expected": 12.365354330708662,
+        "ratio": 1.2130667345899133,
+        "pValue": 0.8167862617329849,
+        "global": {
+          "expected": 778.0255352717294,
+          "ratio": 8.638533949470768,
+          "pValue": 0.999999999995957
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2024,
+        "fetchedAt": "2026-12-06T04:55:36.142Z",
+        "scopeSize": 25638380,
+        "parentCounts": {
+          "a": 94033,
+          "b": 212131
+        },
+        "intersectionCount": 6721
+      },
+      "evidenceScopeSize": 635,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "How can we quantify the cross-domain transferability of code generation models when moving between disparate technical domains using a unified metric?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "Performance degradation metric",
+        "population": "Code generation LLMs",
+        "intervention": "Cross-domain knowledge transfer"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "21c7a3f8-a2fb-4565-8fd2-06fc4a9c39c8",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "code generation with large language models",
+      "normalizedTopic": "code generation with large language models",
+      "title": "Inductive Reasoning vs. In-Context Learning Efficiency",
+      "description": "There is a gap in understanding the trade-offs between training-heavy inductive reasoning (PBE) and inference-time in-context learning (DemoCraft) for complex code synthesis.",
+      "rationale": "Paper [10] emphasizes fine-tuning for inductive reasoning (PBE), whereas [6] emphasizes in-context learning and latent concept tokens. The literature lacks a direct comparison of these paradigms regarding computational cost versus code quality.",
+      "supportingPaperIds": [
+        "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+        "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8"
+      ],
+      "supportingPapers": [
+        {
+          "id": "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+          "title": "DemoCraft: Using In-Context Learning to Improve Code Generation in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "TechRxiv",
+          "citationCount": 0
+        },
+        {
+          "id": "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8",
+          "title": "Code Generation with Large Language Models: Inductive Reasoning and Calibration",
+          "publicationYear": 2025,
+          "journalName": "eCommons (Cornell University)",
+          "citationCount": 0
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "97109067-b9f8-492d-a5f0-d41e98c717ca",
+        "0731b1ff-ec8b-4421-b59e-be890b896dff",
+        "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+        "c00413e2-45f1-4612-a57e-560660ada281",
+        "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+        "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+        "eb75f0f7-cb0a-4b2e-82c4-e64bb3958827",
+        "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+        "ce8bdc5c-e2aa-4591-a1a2-726c4c20d6cf",
+        "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8"
+      ],
+      "evidencePapers": [
+        {
+          "id": "97109067-b9f8-492d-a5f0-d41e98c717ca",
+          "title": "Usage of Large Language Model for Code Generation Tasks: A Review",
+          "publicationYear": 2025,
+          "journalName": "SN Computer Science",
+          "citationCount": 52
+        },
+        {
+          "id": "0731b1ff-ec8b-4421-b59e-be890b896dff",
+          "title": "Planning with Large Language Models for Code Generation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 327
+        },
+        {
+          "id": "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+          "title": "An Exploratory Study of Bayesian Prompt Optimization for Test-Driven Code Generation with Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 4
+        },
+        {
+          "id": "c00413e2-45f1-4612-a57e-560660ada281",
+          "title": "Enhancing programming productivity through domain specific code generation with large language models",
+          "publicationYear": 2025,
+          "journalName": "International Journal of Research in all Subjects in Multi Languages",
+          "citationCount": 0
+        },
+        {
+          "id": "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+          "title": "L2CEval: Evaluating Language-to-Code Generation Capabilities of Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Transactions of the Association for Computational Linguistics",
+          "citationCount": 79
+        },
+        {
+          "id": "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+          "title": "DemoCraft: Using In-Context Learning to Improve Code Generation in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "TechRxiv",
+          "citationCount": 0
+        },
+        {
+          "id": "eb75f0f7-cb0a-4b2e-82c4-e64bb3958827",
+          "title": "An Efficient Transformer-Based Model for Automated Code Generation: Leveraging Large Language Models for Software Engineering",
+          "publicationYear": 2020,
+          "journalName": "International Journal of Emerging Research in Engineering and Technology",
+          "citationCount": 2
+        },
+        {
+          "id": "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+          "title": "On the Effectiveness of Large Language Models in Domain-Specific Code Generation",
+          "publicationYear": 2025,
+          "journalName": "ACM Transactions on Software Engineering and Methodology",
+          "citationCount": 180
+        },
+        {
+          "id": "ce8bdc5c-e2aa-4591-a1a2-726c4c20d6cf",
+          "title": "A Comparative Empirical Study of Prompting Strategies for Code Generation with Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "Journal of Advanced Computing Systems",
+          "citationCount": 3
+        },
+        {
+          "id": "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8",
+          "title": "Code Generation with Large Language Models: Inductive Reasoning and Calibration",
+          "publicationYear": 2025,
+          "journalName": "eCommons (Cornell University)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 0,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "inductive reasoning",
+          "topicB": "in-context learning",
+          "openAlexCount": 125
+        }
+      },
+      "source": "standalone",
+      "analysisId": "b9290387-ab06-4de3-8dc2-27a7b800b866",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:55:40.766Z",
+      "probe": {
+        "topicA": "inductive reasoning",
+        "topicB": "in-context learning",
+        "yearFrom": 2024,
+        "yearTo": 2025
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 2,
+        "b": 56
+      },
+      "parentTrend": {
+        "topic": "in-context learning",
+        "growthRatePct": 94.7,
+        "cagrPct": 94.7,
+        "slope": 18
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.1763779527559055,
+        "ratio": 0,
+        "pValue": 0.838301085249145,
+        "global": {
+          "expected": 15.395474441052828,
+          "ratio": 8.119269105905632,
+          "pValue": 0.9999999999999978
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2024,
+        "fetchedAt": "2026-12-06T04:55:36.235Z",
+        "scopeSize": 25638380,
+        "parentCounts": {
+          "a": 2068,
+          "b": 190868
+        },
+        "intersectionCount": 125
+      },
+      "evidenceScopeSize": 635,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does fine-tuning for inductive reasoning yield higher functional accuracy than in-context learning when applied to complex programming-by-examples tasks?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "context": "programming-by-examples",
+        "outcome": "functional accuracy",
+        "comparison": "in-context learning",
+        "population": "large language models",
+        "intervention": "fine-tuning for inductive reasoning"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "094bdd85-305e-43b0-b00f-d1045df358b7",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "code generation with large language models",
+      "normalizedTopic": "code generation with large language models",
+      "title": "Integration of Planning Algorithms with Prompt Optimization",
+      "description": "Research is bifurcated between structural decoding improvements (planning/lookahead) and input-level optimization (prompting/Bayesian search), with no evidence of hybrid approaches.",
+      "rationale": "Paper [2] focuses on decoding-time planning (PG-TD), while [3] focuses on input-time prompt optimization (BODE-GEN). No evidence exists regarding the synergy or conflict between these two layers of control.",
+      "supportingPaperIds": [
+        "0731b1ff-ec8b-4421-b59e-be890b896dff",
+        "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb"
+      ],
+      "supportingPapers": [
+        {
+          "id": "0731b1ff-ec8b-4421-b59e-be890b896dff",
+          "title": "Planning with Large Language Models for Code Generation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 327
+        },
+        {
+          "id": "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+          "title": "An Exploratory Study of Bayesian Prompt Optimization for Test-Driven Code Generation with Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 4
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "97109067-b9f8-492d-a5f0-d41e98c717ca",
+        "0731b1ff-ec8b-4421-b59e-be890b896dff",
+        "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+        "c00413e2-45f1-4612-a57e-560660ada281",
+        "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+        "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+        "eb75f0f7-cb0a-4b2e-82c4-e64bb3958827",
+        "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+        "ce8bdc5c-e2aa-4591-a1a2-726c4c20d6cf",
+        "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8"
+      ],
+      "evidencePapers": [
+        {
+          "id": "97109067-b9f8-492d-a5f0-d41e98c717ca",
+          "title": "Usage of Large Language Model for Code Generation Tasks: A Review",
+          "publicationYear": 2025,
+          "journalName": "SN Computer Science",
+          "citationCount": 52
+        },
+        {
+          "id": "0731b1ff-ec8b-4421-b59e-be890b896dff",
+          "title": "Planning with Large Language Models for Code Generation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Learning Representations",
+          "citationCount": 327
+        },
+        {
+          "id": "c35e49f6-332c-48e6-8f0c-ad115bc9cfeb",
+          "title": "An Exploratory Study of Bayesian Prompt Optimization for Test-Driven Code Generation with Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "arXiv",
+          "citationCount": 4
+        },
+        {
+          "id": "c00413e2-45f1-4612-a57e-560660ada281",
+          "title": "Enhancing programming productivity through domain specific code generation with large language models",
+          "publicationYear": 2025,
+          "journalName": "International Journal of Research in all Subjects in Multi Languages",
+          "citationCount": 0
+        },
+        {
+          "id": "bd0fba5b-bc45-437e-a14b-ad8162aacb69",
+          "title": "L2CEval: Evaluating Language-to-Code Generation Capabilities of Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "Transactions of the Association for Computational Linguistics",
+          "citationCount": 79
+        },
+        {
+          "id": "8d5fdb32-4117-4310-9e8f-f7ce89cf8a01",
+          "title": "DemoCraft: Using In-Context Learning to Improve Code Generation in Large Language Models",
+          "publicationYear": 2024,
+          "journalName": "TechRxiv",
+          "citationCount": 0
+        },
+        {
+          "id": "eb75f0f7-cb0a-4b2e-82c4-e64bb3958827",
+          "title": "An Efficient Transformer-Based Model for Automated Code Generation: Leveraging Large Language Models for Software Engineering",
+          "publicationYear": 2020,
+          "journalName": "International Journal of Emerging Research in Engineering and Technology",
+          "citationCount": 2
+        },
+        {
+          "id": "3e2b374b-5ebb-4a3b-a58d-bb580f21bf8c",
+          "title": "On the Effectiveness of Large Language Models in Domain-Specific Code Generation",
+          "publicationYear": 2025,
+          "journalName": "ACM Transactions on Software Engineering and Methodology",
+          "citationCount": 180
+        },
+        {
+          "id": "ce8bdc5c-e2aa-4591-a1a2-726c4c20d6cf",
+          "title": "A Comparative Empirical Study of Prompting Strategies for Code Generation with Large Language Models",
+          "publicationYear": 2025,
+          "journalName": "Journal of Advanced Computing Systems",
+          "citationCount": 3
+        },
+        {
+          "id": "fa86108e-f8ba-44d7-8fb7-c4c8338dfcd8",
+          "title": "Code Generation with Large Language Models: Inductive Reasoning and Calibration",
+          "publicationYear": 2025,
+          "journalName": "eCommons (Cornell University)",
+          "citationCount": 0
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "busy_area",
+        "counterCount": 0,
+        "globalWellCovered": true,
+        "broadArea": {
+          "topicA": "planning",
+          "topicB": "prompt optimization",
+          "openAlexCount": 1922
+        }
+      },
+      "source": "standalone",
+      "analysisId": "b9290387-ab06-4de3-8dc2-27a7b800b866",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T04:55:40.761Z",
+      "probe": {
+        "topicA": "planning",
+        "topicB": "prompt optimization",
+        "yearFrom": 2023,
+        "yearTo": 2025
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 22,
+        "b": 4
+      },
+      "parentTrend": {
+        "topic": "planning",
+        "growthRatePct": 87.1,
+        "cagrPct": 87.1,
+        "slope": 5
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.102803738317757,
+        "ratio": 0,
+        "pValue": 0.9023040438144211,
+        "global": {
+          "expected": 605.1266580465161,
+          "ratio": 3.1761945609942965,
+          "pValue": 0.999999999996958
+        },
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": {
+        "source": "openalex",
+        "yearTo": 2025,
+        "yearFrom": 2023,
+        "fetchedAt": "2026-12-06T04:55:39.015Z",
+        "scopeSize": 36292483,
+        "parentCounts": {
+          "a": 1017775,
+          "b": 21578
+        },
+        "intersectionCount": 1922
+      },
+      "evidenceScopeSize": 856,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does combining Bayesian prompt optimization with planning-guided transformer decoding improve functional correctness compared to using either method in isolation?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "functional correctness",
+        "comparison": "isolated optimization methods",
+        "population": "large language models",
+        "intervention": "hybrid prompt and decoding optimization"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

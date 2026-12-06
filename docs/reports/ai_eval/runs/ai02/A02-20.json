@@ -1,0 +1,728 @@
+{
+  "analysis": {
+    "promptVersion": "gaps-v11-grounded-research-question",
+    "id": "9cee937a-ab6c-423a-bd29-4b6eeeebf2a1",
+    "topic": "low-resource machine translation",
+    "status": "ready",
+    "gapIds": [
+      "d77fa36e-312c-4ff3-8d7b-fb6f88a1513f",
+      "09343da3-c75b-4738-b709-16dfd777275f",
+      "47261568-987d-4de0-aa1e-6feaeff0bc92"
+    ],
+    "evidenceSnapshot": [
+      {
+        "id": "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+        "score": 0.7207375801980676,
+        "title": "Translation memories as baselines for low-resource machine translation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Rebecca Knowles",
+          "Patrick Littell"
+        ],
+        "journalName": "NPARC",
+        "abstractText": "Low-resource machine translation research often requires building baselines to benchmark estimates of progress in translation quality. Neural and statistical phrase-based systems are often used with out-of-the-box settings to build these initial baselines before analyzing more sophisticated approaches, implicitly comparing the first machine translation system to the absence of any translation assistance. We argue that this approach overlooks a basic resource: if you have parallel text, you have a translation memory. In this work, we show that using available text as a translation memory baseline against which to compare machine translation systems is simple, effective, and can shed light on additional translation challenges.",
+        "citationCount": 0,
+        "publicationYear": 2022
+      },
+      {
+        "id": "49f60fa6-4ca1-492c-a108-39d094f34f39",
+        "score": 0.7077752010815853,
+        "title": "SE-Enhancer: Low-Resource Machine Translation Based on Enhanced SimCSE and Layer Fusion",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Dongsheng Wang",
+          "Qile Bo",
+          "Fei Wang",
+          "Liming Wang",
+          "Kun Tang"
+        ],
+        "journalName": "IEEE Access",
+        "abstractText": "Low-resource machine translation holds significant practical importance for the translation of small languages. Currently, the primary challenge in low-resource machine translation is the scarcity of bilingual parallel corpora. To address this issue, this paper proposes a SE-Enhancer model based on enhanced SimCSE. We first introduced an embed-fusion module to integrate word embeddings and sentence embeddings, thereby enriching the feature representation of source sentences. Then, a layer fusion module based on feedforward neural networks and self-attention is integrated into the model to reduce information loss by integrating multi-layer features, enhancing the decoder’s translation capabilities and overall model performance. The experimental results demonstrate that SE-Enhancer achieves BLEU score improvements of 1.24, 1.37, and 1.11 over the Transformer baseline model on three common low-resource machine translation tasks from the IWSLT dataset. Length analysis further demonstrates that the model excels at capturing long-distance dependencies and exhibits strong generalization capabilities. In practical applications, this model can be utilized in low-resource fields such as legal, healthcare, and education translation.",
+        "citationCount": 2,
+        "publicationYear": 2025
+      },
+      {
+        "id": "7ce69dd0-0282-4f6f-a9f1-d9fb3ec17d91",
+        "score": 0.7033005457275581,
+        "title": "Efficient Architectures For Low-Resource Machine Translation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Edoardo Signoroni",
+          "Pavel Rychlý",
+          "Ruggero Signoroni"
+        ],
+        "abstractText": "Low-resource Neural Machine Translation is highly sensitive to hyperparameters and needs careful tuning to achieve the best results with small amounts of training data. We focus on exploring the impact of changes in the Transformer architecture on downstream translation quality, and propose a metric to score the computational efficiency of such changes. By experimenting on English-Akkadian, German-Lower Sorbian, English-Italian, and English-Manipuri, we confirm previous finding in low-resource machine translation optimization, and show that smaller and more parameter-efficient models can achieve the same translation quality of larger and unwieldy ones at a fraction of the computational cost. Optimized models have around 95% less parameters, while dropping only up to 14.8% ChrF.We compile a list of optimal ranges for each hyperparameter.1",
+        "citationCount": 2,
+        "publicationYear": 2025
+      },
+      {
+        "id": "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+        "score": 0.7207375801980676,
+        "title": "Translation Memories as Baselines for Low-Resource Machine Translation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Rebecca Knowles",
+          "Patrick Littell"
+        ],
+        "journalName": "Language Resources and Evaluation Conference (LREC)",
+        "abstractText": "Low-resource machine translation research often requires building baselines to benchmark estimates of progress in translation quality. Neural and statistical phrase-based systems are often used with out-of-the-box settings to build these initial baselines before analyzing more sophisticated approaches, implicitly comparing the first machine translation system to the absence of any translation assistance. We argue that this approach overlooks a basic resource: if you have parallel text, you have a translation memory. In this work, we show that using available text as a translation memory baseline against which to compare machine translation systems is simple, effective, and can shed light on additional translation challenges.",
+        "citationCount": 10,
+        "publicationYear": 2022
+      },
+      {
+        "id": "dc81c6eb-3a0f-4514-a90f-d16018cbd006",
+        "score": 0.6523275579737421,
+        "title": "Approaching Sign Language Gloss Translation as a Low-Resource Machine Translation Task.",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Xuan Zhang",
+          "Kevin Duh"
+        ],
+        "abstractText": "A cascaded Sign Language Translation system first maps sign videos to gloss annotations and then translates glosses into a spoken languages. This work focuses on the second-stage gloss translation component, which is challenging due to the scarcity of publicly available parallel data. We approach gloss translation as a low-resource machine translation task and investigate two popular methods for improving translation quality: hyperparameter search and backtranslation. We discuss the potentials and pitfalls of these methods based on experiments on the RWTH-PHOENIX-Weather 2014T dataset.",
+        "citationCount": 32,
+        "publicationYear": 2021
+      },
+      {
+        "id": "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+        "score": 0.6596727342198159,
+        "title": "Revisiting Back-Translation for Low-Resource Machine Translation Between Chinese and Vietnamese",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Hongzheng Li",
+          "Jiu Sha",
+          "Can Shi"
+        ],
+        "journalName": "IEEE Access",
+        "abstractText": "Back-translation (BT) has been widely used and become one of standard techniques for data augmentation in Neural Machine Translation (NMT), BT has proven to be beneficial for improving the performance of translation effectively, especially for low-resource scenarios. While most previous works related to BT mainly focus on European languages with high relatedness, few of them study less-related languages in other areas around the world. In this paper, we choose the language pair with less relatedness in Asia: Chinese and Vietnamese, to investigate the impacts of BT on extremely low-resource machine translation between them. We first discuss the similarities and differences between the two languages, then evaluate and compare the effects of different sizes of back-translated data on NMT and Statistical Machine Translation (SMT) models for Chinese-Vietnamese and Vietnamese-Chinese, with both character-based and word-based settings, and conduct further analysis on the translation outputs from several aspects. Some conclusions from previous works are partially confirmed and we also draw some new findings and conclusions, which are beneficial to understand BT further and deeper for translation between less-related low-resource languages.",
+        "citationCount": 26,
+        "publicationYear": 2020
+      },
+      {
+        "id": "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+        "score": 0.6557080619258652,
+        "title": "Improving Low-Resource Machine Translation Using Syntactic Dependencies",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "DeLin Deng",
+          "Liqing Wang"
+        ],
+        "journalName": "World Symposium on Artificial Intelligence (WSAI)",
+        "abstractText": "Transformer-based neural network machine translation has recently demonstrated remarkable performance across various tasks. However, for low-resource languages, achieving satisfactory results poses a significant challenge due to limited data availability. Existing approaches targeting low-resource machine translation often rely on augmenting training data with additional resources. To enhance the performance of low-resource machine translation models, we propose leveraging syntactic structures extracted from the source language training data. By incorporating these structures into the translation model training process and employing a pre-training strategy, we aim to facilitate more accurate translations by enabling the model to better understand syntactic nuances. Experimental results on Chinese-Thai translation demonstrate a notable improvement of 1.32 BLEU over the baseline model. Furthermore, by integrating the proposed method into Transformer optimization, we achieve an additional enhancement of 0.85 BLEU.",
+        "citationCount": 3,
+        "publicationYear": 2024
+      },
+      {
+        "id": "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+        "score": 0.6412778528862575,
+        "title": "Latent space knowledge representation enhancement for low resource machine translation",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Sihua Du",
+          "Xiaoming Liu",
+          "Guan Yang"
+        ],
+        "journalName": "International Conference on Intelligent Systems, Communications and Computer Networks (ISCCN)",
+        "abstractText": "Low-resource machine translation usually uses data augmentation or constrained hidden space representations to improve translation quality, which ignores the knowledge representation divergence between different languages in latent space. We propose a latent space knowledge representation enhancement to improve the translation effect by reducing the divergence of knowledge representation between the source language and target language. Firstly, this method splits knowledge and feature representation from text representation in each language. Then, it promotes the knowledge representation of mutual learning between the two languages to reduce divergence. Next, the optimized knowledge representation and feature representation are re-combined to obtain enhanced text representation. Finally, the enhanced text representation is translated and reconstructed to reduce the differences between knowledge representations further. Through extensive experiments on public low-resource datasets 'English-German' and 'English-Turkish,' The method can achieve better performance on the test set. The results show that the method can effectively improve the ability of low-resource machine translation by reducing the divergence in knowledge representation between languages.",
+        "citationCount": 1,
+        "publicationYear": 2023
+      },
+      {
+        "id": "5f4e4f19-ab43-4952-848a-89b8234c4177",
+        "score": 0.6389022666925862,
+        "title": "Improving Low-Resource Machine Translation Using Reinforcement Learning from Human Feedback",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Liqing Wang",
+          "Yiheng Xiao"
+        ],
+        "journalName": "Intelligent Automation & Soft Computing",
+        "abstractText": "Neural Machine Translation is one of the key research directions in Natural Language Processing. However, limited by the scale and quality of parallel corpus, the translation quality of low-resource Neural Machine Translation has always been unsatisfactory. When Reinforcement Learning from Human Feedback (RLHF) is applied to low-resource machine translation, commonly encountered issues of substandard preference data quality and the higher cost associated with manual feedback data. Therefore, a more cost-effective method for obtaining feedback data is proposed. At first, optimizing the quality of preference data through the prompt engineering of the Large Language Model (LLM), then combining human feedback to complete the evaluation. In this way, the reward model could acquire more semantic information and human preferences during the training phase, thereby enhancing feedback efficiency and the result’s quality. Experimental results demonstrate that compared with the traditional RLHF method, our method has been proven effective on multiple datasets and exhibits a notable improvement of 1.07 in BLUE. Meanwhile, it is also more favorably received in the assessments conducted by human evaluators and GPT-4o.",
+        "citationCount": 7,
+        "publicationYear": 2024
+      },
+      {
+        "id": "e44ae541-179a-4300-9558-540bc417d326",
+        "score": 0.6306052623397655,
+        "title": "Extremely low-resource machine translation for closely related languages",
+        "source": "retrieved",
+        "aiAnalysis": null,
+        "authorNames": [
+          "Maali Tars",
+          "Andre Tättar",
+          "Mark Fishel"
+        ],
+        "journalName": "arXiv",
+        "abstractText": "An effective method to improve extremely low-resource neural machine translation is multilingual training, which can be improved by leveraging monolingual data to create synthetic bilingual corpora using the back-translation method. This work focuses on closely related languages from the Uralic language family: from Estonian and Finnish geographical regions. We find that multilingual learning and synthetic corpora increase the translation quality in every language pair for which we have data. We show that transfer learning and fine-tuning are very effective for doing low-resource machine translation and achieve the best results. We collected new parallel data for Võro, North and South Saami and present first results of neural machine translation for these languages.",
+        "citationCount": 29,
+        "publicationYear": 2021
+      }
+    ],
+    "yearFrom": 2019,
+    "yearTo": 2025,
+    "selectedPaperIds": [],
+    "evidenceMode": "hybrid",
+    "createdAt": "2026-12-06T06:19:00.401Z",
+    "updatedAt": "2026-12-06T06:19:33.897Z"
+  },
+  "gaps": [
+    {
+      "id": "47261568-987d-4de0-aa1e-6feaeff0bc92",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "low-resource machine translation",
+      "normalizedTopic": "low-resource machine translation",
+      "title": "Cost-Effective RLHF for Extremely Low-Resource Scenarios",
+      "description": "While RLHF is proposed for low-resource translation, the reliance on human feedback remains a bottleneck that lacks empirical comparison with synthetic feedback methods.",
+      "rationale": "Paper [9] identifies the high cost of manual feedback as a primary barrier. However, it does not compare the efficacy of RLHF against the synthetic data augmentation methods (back-translation) heavily validated in [6, 10].",
+      "supportingPaperIds": [
+        "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+        "5f4e4f19-ab43-4952-848a-89b8234c4177",
+        "e44ae541-179a-4300-9558-540bc417d326"
+      ],
+      "supportingPapers": [
+        {
+          "id": "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+          "title": "Revisiting Back-Translation for Low-Resource Machine Translation Between Chinese and Vietnamese",
+          "publicationYear": 2020,
+          "journalName": "IEEE Access",
+          "citationCount": 26
+        },
+        {
+          "id": "5f4e4f19-ab43-4952-848a-89b8234c4177",
+          "title": "Improving Low-Resource Machine Translation Using Reinforcement Learning from Human Feedback",
+          "publicationYear": 2024,
+          "journalName": "Intelligent Automation & Soft Computing",
+          "citationCount": 7
+        },
+        {
+          "id": "e44ae541-179a-4300-9558-540bc417d326",
+          "title": "Extremely low-resource machine translation for closely related languages",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 29
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+        "49f60fa6-4ca1-492c-a108-39d094f34f39",
+        "7ce69dd0-0282-4f6f-a9f1-d9fb3ec17d91",
+        "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+        "dc81c6eb-3a0f-4514-a90f-d16018cbd006",
+        "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+        "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+        "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+        "5f4e4f19-ab43-4952-848a-89b8234c4177",
+        "e44ae541-179a-4300-9558-540bc417d326"
+      ],
+      "evidencePapers": [
+        {
+          "id": "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+          "title": "Translation memories as baselines for low-resource machine translation",
+          "publicationYear": 2022,
+          "journalName": "NPARC",
+          "citationCount": 0
+        },
+        {
+          "id": "49f60fa6-4ca1-492c-a108-39d094f34f39",
+          "title": "SE-Enhancer: Low-Resource Machine Translation Based on Enhanced SimCSE and Layer Fusion",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 2
+        },
+        {
+          "id": "7ce69dd0-0282-4f6f-a9f1-d9fb3ec17d91",
+          "title": "Efficient Architectures For Low-Resource Machine Translation",
+          "publicationYear": 2025,
+          "citationCount": 2
+        },
+        {
+          "id": "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+          "title": "Translation Memories as Baselines for Low-Resource Machine Translation",
+          "publicationYear": 2022,
+          "journalName": "Language Resources and Evaluation Conference (LREC)",
+          "citationCount": 10
+        },
+        {
+          "id": "dc81c6eb-3a0f-4514-a90f-d16018cbd006",
+          "title": "Approaching Sign Language Gloss Translation as a Low-Resource Machine Translation Task.",
+          "publicationYear": 2021,
+          "citationCount": 32
+        },
+        {
+          "id": "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+          "title": "Revisiting Back-Translation for Low-Resource Machine Translation Between Chinese and Vietnamese",
+          "publicationYear": 2020,
+          "journalName": "IEEE Access",
+          "citationCount": 26
+        },
+        {
+          "id": "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+          "title": "Improving Low-Resource Machine Translation Using Syntactic Dependencies",
+          "publicationYear": 2024,
+          "journalName": "World Symposium on Artificial Intelligence (WSAI)",
+          "citationCount": 3
+        },
+        {
+          "id": "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+          "title": "Latent space knowledge representation enhancement for low resource machine translation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Intelligent Systems, Communications and Computer Networks (ISCCN)",
+          "citationCount": 1
+        },
+        {
+          "id": "5f4e4f19-ab43-4952-848a-89b8234c4177",
+          "title": "Improving Low-Resource Machine Translation Using Reinforcement Learning from Human Feedback",
+          "publicationYear": 2024,
+          "journalName": "Intelligent Automation & Soft Computing",
+          "citationCount": 7
+        },
+        {
+          "id": "e44ae541-179a-4300-9558-540bc417d326",
+          "title": "Extremely low-resource machine translation for closely related languages",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 29
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "9cee937a-ab6c-423a-bd29-4b6eeeebf2a1",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:19:33.895Z",
+      "probe": {
+        "topicA": "back-translation",
+        "topicB": "reinforcement learning",
+        "yearFrom": 2020,
+        "yearTo": 2024
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 12,
+        "b": 44
+      },
+      "parentTrend": {
+        "topic": "reinforcement learning",
+        "growthRatePct": 35.7,
+        "cagrPct": 35.7,
+        "slope": 2.9
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.5217391304347826,
+        "ratio": 0,
+        "pValue": 0.5934874977560279,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1012,
+      "lowSample": false,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does Reinforcement Learning from Human Feedback yield higher translation quality than back-translation in extremely low-resource scenarios?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "translation quality",
+        "comparison": "back-translation",
+        "population": "extremely low-resource scenarios",
+        "intervention": "Reinforcement Learning from Human Feedback"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "09343da3-c75b-4738-b709-16dfd777275f",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "low-resource machine translation",
+      "normalizedTopic": "low-resource machine translation",
+      "title": "Cross-Lingual Knowledge Divergence in Syntactically Diverse Language Pairs",
+      "description": "Existing methods for latent space enhancement and syntactic dependency integration are largely evaluated on specific language families or related pairs, ignoring the impact of high syntactic divergence.",
+      "rationale": "Paper [7] uses syntactic dependencies and [8] uses latent space enhancement, but these are not tested against the 'less-related' language challenges identified in [6] or the Uralic family focus in [10]. The interaction between syntactic structure and latent knowledge representation remains unverified for highly divergent language pairs.",
+      "supportingPaperIds": [
+        "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+        "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+        "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+        "e44ae541-179a-4300-9558-540bc417d326"
+      ],
+      "supportingPapers": [
+        {
+          "id": "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+          "title": "Revisiting Back-Translation for Low-Resource Machine Translation Between Chinese and Vietnamese",
+          "publicationYear": 2020,
+          "journalName": "IEEE Access",
+          "citationCount": 26
+        },
+        {
+          "id": "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+          "title": "Improving Low-Resource Machine Translation Using Syntactic Dependencies",
+          "publicationYear": 2024,
+          "journalName": "World Symposium on Artificial Intelligence (WSAI)",
+          "citationCount": 3
+        },
+        {
+          "id": "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+          "title": "Latent space knowledge representation enhancement for low resource machine translation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Intelligent Systems, Communications and Computer Networks (ISCCN)",
+          "citationCount": 1
+        },
+        {
+          "id": "e44ae541-179a-4300-9558-540bc417d326",
+          "title": "Extremely low-resource machine translation for closely related languages",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 29
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+        "49f60fa6-4ca1-492c-a108-39d094f34f39",
+        "7ce69dd0-0282-4f6f-a9f1-d9fb3ec17d91",
+        "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+        "dc81c6eb-3a0f-4514-a90f-d16018cbd006",
+        "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+        "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+        "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+        "5f4e4f19-ab43-4952-848a-89b8234c4177",
+        "e44ae541-179a-4300-9558-540bc417d326"
+      ],
+      "evidencePapers": [
+        {
+          "id": "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+          "title": "Translation memories as baselines for low-resource machine translation",
+          "publicationYear": 2022,
+          "journalName": "NPARC",
+          "citationCount": 0
+        },
+        {
+          "id": "49f60fa6-4ca1-492c-a108-39d094f34f39",
+          "title": "SE-Enhancer: Low-Resource Machine Translation Based on Enhanced SimCSE and Layer Fusion",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 2
+        },
+        {
+          "id": "7ce69dd0-0282-4f6f-a9f1-d9fb3ec17d91",
+          "title": "Efficient Architectures For Low-Resource Machine Translation",
+          "publicationYear": 2025,
+          "citationCount": 2
+        },
+        {
+          "id": "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+          "title": "Translation Memories as Baselines for Low-Resource Machine Translation",
+          "publicationYear": 2022,
+          "journalName": "Language Resources and Evaluation Conference (LREC)",
+          "citationCount": 10
+        },
+        {
+          "id": "dc81c6eb-3a0f-4514-a90f-d16018cbd006",
+          "title": "Approaching Sign Language Gloss Translation as a Low-Resource Machine Translation Task.",
+          "publicationYear": 2021,
+          "citationCount": 32
+        },
+        {
+          "id": "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+          "title": "Revisiting Back-Translation for Low-Resource Machine Translation Between Chinese and Vietnamese",
+          "publicationYear": 2020,
+          "journalName": "IEEE Access",
+          "citationCount": 26
+        },
+        {
+          "id": "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+          "title": "Improving Low-Resource Machine Translation Using Syntactic Dependencies",
+          "publicationYear": 2024,
+          "journalName": "World Symposium on Artificial Intelligence (WSAI)",
+          "citationCount": 3
+        },
+        {
+          "id": "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+          "title": "Latent space knowledge representation enhancement for low resource machine translation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Intelligent Systems, Communications and Computer Networks (ISCCN)",
+          "citationCount": 1
+        },
+        {
+          "id": "5f4e4f19-ab43-4952-848a-89b8234c4177",
+          "title": "Improving Low-Resource Machine Translation Using Reinforcement Learning from Human Feedback",
+          "publicationYear": 2024,
+          "journalName": "Intelligent Automation & Soft Computing",
+          "citationCount": 7
+        },
+        {
+          "id": "e44ae541-179a-4300-9558-540bc417d326",
+          "title": "Extremely low-resource machine translation for closely related languages",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 29
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "9cee937a-ab6c-423a-bd29-4b6eeeebf2a1",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:19:33.890Z",
+      "probe": {
+        "topicA": "syntactic dependencies",
+        "topicB": "latent space",
+        "yearFrom": 2023,
+        "yearTo": 2024
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 2,
+        "b": 8
+      },
+      "parentTrend": {
+        "topic": "syntactic dependencies",
+        "growthRatePct": 0,
+        "cagrPct": 0,
+        "slope": 0
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.029411764705882353,
+        "ratio": 0,
+        "pValue": 0.9710165517924372,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 544,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does the integration of syntactic dependencies improve translation quality in non-related language pairs compared to standard latent space enhancement methods?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "translation quality",
+        "comparison": "standard latent space enhancement",
+        "population": "non-related language pairs",
+        "intervention": "syntactic dependency integration"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    },
+    {
+      "id": "d77fa36e-312c-4ff3-8d7b-fb6f88a1513f",
+      "version": 1,
+      "assessmentStatus": "PROPOSED",
+      "topic": "low-resource machine translation",
+      "normalizedTopic": "low-resource machine translation",
+      "title": "Integration of Translation Memories with Neural Architectures",
+      "description": "Current literature treats translation memories as baseline alternatives to neural systems rather than integrated components within modern neural architectures.",
+      "rationale": "Papers [1, 4] propose translation memories as baselines to avoid the 'absence of translation assistance' bias, while papers [2, 3, 7, 8] focus on internal neural model modifications. There is no evidence exploring the hybrid integration of memory-based retrieval mechanisms into the latent space or layer fusion modules of neural models.",
+      "supportingPaperIds": [
+        "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+        "49f60fa6-4ca1-492c-a108-39d094f34f39",
+        "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+        "90f398dc-3b75-4ea0-8a63-6053e8ab9505"
+      ],
+      "supportingPapers": [
+        {
+          "id": "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+          "title": "Translation memories as baselines for low-resource machine translation",
+          "publicationYear": 2022,
+          "journalName": "NPARC",
+          "citationCount": 0
+        },
+        {
+          "id": "49f60fa6-4ca1-492c-a108-39d094f34f39",
+          "title": "SE-Enhancer: Low-Resource Machine Translation Based on Enhanced SimCSE and Layer Fusion",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 2
+        },
+        {
+          "id": "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+          "title": "Translation Memories as Baselines for Low-Resource Machine Translation",
+          "publicationYear": 2022,
+          "journalName": "Language Resources and Evaluation Conference (LREC)",
+          "citationCount": 10
+        },
+        {
+          "id": "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+          "title": "Latent space knowledge representation enhancement for low resource machine translation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Intelligent Systems, Communications and Computer Networks (ISCCN)",
+          "citationCount": 1
+        }
+      ],
+      "counterPaperIds": [],
+      "counterPapers": [],
+      "possibleCounterPaperIds": [],
+      "possibleCounterPapers": [],
+      "evidencePaperIds": [
+        "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+        "49f60fa6-4ca1-492c-a108-39d094f34f39",
+        "7ce69dd0-0282-4f6f-a9f1-d9fb3ec17d91",
+        "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+        "dc81c6eb-3a0f-4514-a90f-d16018cbd006",
+        "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+        "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+        "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+        "5f4e4f19-ab43-4952-848a-89b8234c4177",
+        "e44ae541-179a-4300-9558-540bc417d326"
+      ],
+      "evidencePapers": [
+        {
+          "id": "49bbadb6-3a58-4835-9d94-6f42a842f08f",
+          "title": "Translation memories as baselines for low-resource machine translation",
+          "publicationYear": 2022,
+          "journalName": "NPARC",
+          "citationCount": 0
+        },
+        {
+          "id": "49f60fa6-4ca1-492c-a108-39d094f34f39",
+          "title": "SE-Enhancer: Low-Resource Machine Translation Based on Enhanced SimCSE and Layer Fusion",
+          "publicationYear": 2025,
+          "journalName": "IEEE Access",
+          "citationCount": 2
+        },
+        {
+          "id": "7ce69dd0-0282-4f6f-a9f1-d9fb3ec17d91",
+          "title": "Efficient Architectures For Low-Resource Machine Translation",
+          "publicationYear": 2025,
+          "citationCount": 2
+        },
+        {
+          "id": "d8dfed9b-90ee-4bca-bed4-b8fa7924c53b",
+          "title": "Translation Memories as Baselines for Low-Resource Machine Translation",
+          "publicationYear": 2022,
+          "journalName": "Language Resources and Evaluation Conference (LREC)",
+          "citationCount": 10
+        },
+        {
+          "id": "dc81c6eb-3a0f-4514-a90f-d16018cbd006",
+          "title": "Approaching Sign Language Gloss Translation as a Low-Resource Machine Translation Task.",
+          "publicationYear": 2021,
+          "citationCount": 32
+        },
+        {
+          "id": "21ddca59-6ecf-4057-9cd2-2afcd3cbb186",
+          "title": "Revisiting Back-Translation for Low-Resource Machine Translation Between Chinese and Vietnamese",
+          "publicationYear": 2020,
+          "journalName": "IEEE Access",
+          "citationCount": 26
+        },
+        {
+          "id": "9ef7584b-f38c-4121-887e-3a7a21155d6e",
+          "title": "Improving Low-Resource Machine Translation Using Syntactic Dependencies",
+          "publicationYear": 2024,
+          "journalName": "World Symposium on Artificial Intelligence (WSAI)",
+          "citationCount": 3
+        },
+        {
+          "id": "90f398dc-3b75-4ea0-8a63-6053e8ab9505",
+          "title": "Latent space knowledge representation enhancement for low resource machine translation",
+          "publicationYear": 2023,
+          "journalName": "International Conference on Intelligent Systems, Communications and Computer Networks (ISCCN)",
+          "citationCount": 1
+        },
+        {
+          "id": "5f4e4f19-ab43-4952-848a-89b8234c4177",
+          "title": "Improving Low-Resource Machine Translation Using Reinforcement Learning from Human Feedback",
+          "publicationYear": 2024,
+          "journalName": "Intelligent Automation & Soft Computing",
+          "citationCount": 7
+        },
+        {
+          "id": "e44ae541-179a-4300-9558-540bc417d326",
+          "title": "Extremely low-resource machine translation for closely related languages",
+          "publicationYear": 2021,
+          "journalName": "arXiv",
+          "citationCount": 29
+        }
+      ],
+      "confidence": 0,
+      "evidenceStatus": "weak",
+      "nextStep": {
+        "kind": "refine",
+        "counterCount": 0,
+        "globalWellCovered": false
+      },
+      "source": "standalone",
+      "analysisId": "9cee937a-ab6c-423a-bd29-4b6eeeebf2a1",
+      "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+      "status": "active",
+      "createdAt": "2026-12-06T06:19:33.877Z",
+      "probe": {
+        "topicA": "translation memory",
+        "topicB": "transformer",
+        "yearFrom": 2022,
+        "yearTo": 2025
+      },
+      "intersectionCount": 0,
+      "parentCounts": {
+        "a": 4,
+        "b": 109
+      },
+      "parentTrend": {
+        "topic": "transformer",
+        "growthRatePct": 8.9,
+        "cagrPct": 8.9,
+        "slope": 2.1
+      },
+      "evidenceConfidence": 0.25,
+      "underExplored": {
+        "expected": 0.421256038647343,
+        "ratio": 0,
+        "pValue": 0.6562220616887264,
+        "vetoedByGlobal": false
+      },
+      "globalEvidence": null,
+      "evidenceScopeSize": 1035,
+      "lowSample": true,
+      "gapType": "OTHER",
+      "suggestedResearchQuestion": "Does integrating a translation memory module into a Transformer architecture improve BLEU scores compared to a standalone neural model in low-resource settings?",
+      "validationStatus": "CANDIDATE",
+      "gapConfidence": "LOW",
+      "researchPriority": "MODERATE",
+      "origin": "AI_ASSISTED",
+      "closureStatus": "NOT_CHECKED",
+      "questionFacets": {
+        "outcome": "BLEU scores",
+        "comparison": "standalone neural model",
+        "population": "low-resource language pairs",
+        "intervention": "translation memory module integration"
+      },
+      "validationQuorum": 2,
+      "canManage": true
+    }
+  ]
+}

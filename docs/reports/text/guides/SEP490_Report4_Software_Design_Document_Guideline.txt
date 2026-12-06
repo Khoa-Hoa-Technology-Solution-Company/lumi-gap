@@ -1,0 +1,257 @@
+Capstone Project Report
+Report 4 – Software Design Document – Guideline
+– SEP490 –
+I. Giới thiệu
+Report 4 là Software Design theo 29110, trình bày theo các view của ISO/IEC/IEEE 42010: mỗi view phục vụ một nhóm người đọc. Thiết kế mô tả cho toàn hệ thống và cho các tương tác rủi ro nhất, không lặp class và sequence diagram cho từng feature. Phần sinh được từ mã nguồn (sinh từ mã nguồn hoặc công cụ) thì sinh tự động và ghi công cụ.
+Đi kèm tài liệu này: template SEP490_Report4_Software_Design_Document_v2.docx để điền, và sample SEP490_Report4_Software_Design_Document_Sample.docx viết theo ví dụ PRMS. Căn cứ: Software Design; Traceability Record; trình bày theo view của ISO/IEC/IEEE 42010.
+# | Section | Mục tiêu
+1.1 | System Architecture | Cho thấy hệ thống gồm những khối nào, mỗi khối làm gì, giao tiếp với nhau và với bên ngoài ra sao.
+1.2 | Deployment View | Cho biết thứ gì chạy ở đâu, để người khác triển khai lại được.
+1.3 | Architecture Decisions | Giải thích vì sao hệ thống được thiết kế như vậy, để hội đồng đánh giá lập luận chứ không chỉ kết quả.
+1.4 | Technology Stack | Cho biết hệ thống dùng công nghệ nào và mỗi công nghệ để làm gì.
+1.5 | Package / Module Structure | Cho lập trình viên mới biết code được tổ chức thế nào.
+2.1 | Conceptual Data Model | Mô tả nghiệp vụ quản lý những thực thể nào và chúng liên hệ ra sao, bằng ngôn ngữ nghiệp vụ, chưa phụ thuộc CSDL.
+2.2 | Logical Data Model | Cho thấy mô hình khái niệm được hiện thực thành cấu trúc dữ liệu nào, với ràng buộc bảo vệ tính đúng của dữ liệu.
+2.3 | Physical Schema | Chứng minh CSDL đang chạy khớp với thiết kế.
+3.1 | Core Class Design | Cho thấy code chia trách nhiệm ra sao và business rule nằm ở đâu.
+3.2 | Key Interactions | Cho thấy các thành phần phối hợp thế nào ở những chỗ dễ hỏng nhất, và điều gì xảy ra khi có lỗi giữa chừng.
+3.3 | Algorithm Design | Mô tả thuật toán một lần, đủ rõ để người khác cài đặt lại và để phần nghiên cứu dẫn chiếu.
+3.4 | Interface / API Contract | Mô tả giao diện giữa các khối một cách chính xác và luôn khớp code.
+3.5 | UI Design | Cho thấy giao diện nhất quán và xử lý đủ các trạng thái, không chỉ màn hình đẹp.
+3.6 | AI Component Design | Thiết kế phần AI như một thành phần có thể hỏng, được giám sát và có phương án dự phòng.
+4 | Design Traceability | Cho thấy các bản thiết kế nhất quán với nhau và với phần triển khai.
+II. Hướng dẫn từng mục
+1.1 System Architecture
+Mục tiêu. Cho thấy hệ thống gồm những khối nào, mỗi khối làm gì, giao tiếp với nhau và với bên ngoài ra sao.
+Viết gì. UML component diagram; bảng Khối · Trách nhiệm · Công nghệ · Giao tiếp với; kiểu kiến trúc và lý do (dẫn sang ADR).
+Cách viết. Mỗi khối là thứ chạy riêng (ứng dụng, dịch vụ, CSDL, hàng đợi), không phải thư mục code. Ghi giao thức và đồng bộ hay bất đồng bộ trên mũi tên. Tránh hình hạ tầng chằng chịt hoặc chỉ là bức tường logo.
+Vẽ gì. UML component diagram. Vai trò nhấn mạnh: kiến trúc sư; trách nhiệm từng khối và giao thức. Giới hạn: 1 hình, thêm 1 hình mức component cho khối lõi nếu cần. Câu hỏi: hệ thống gồm khối nào, vì sao chia như vậy?
+flowchart TB
+  U[Employee, Manager, Accountant] --> WEB["Web App<br/>React SPA"]
+  WEB -- HTTPS, JSON, sync --> API["API Service<br/>ASP.NET Core"]
+  API -- SQL --> DB[(PostgreSQL)]
+  API -- HTTP, sync, 2 s timeout --> SIM["Duplicate Detection Service<br/>Python"]
+  API -- enqueue job, async --> W["Job Worker<br/>reminders, reports"]
+  W -- SQL --> DB
+  W -- SMTP --> MAIL[Email Service]
+Tham khảo. 29110 (Software Design, kiến trúc); 42010.
+Dùng cho slide. V11 slide 09 System Architecture.
+1.2 Deployment View
+Mục tiêu. Cho biết thứ gì chạy ở đâu, để người khác triển khai lại được.
+Viết gì. Môi trường (dev, staging, production), máy hoặc dịch vụ cloud, container, cổng và giao thức mạng, thiết bị phần cứng nếu có.
+Cách viết. Khớp với cách triển khai thật và với hướng dẫn cài đặt ở Report 6.
+Vẽ gì. UML deployment diagram, ký pháp UML. Vai trò nhấn mạnh: người vận hành. Câu hỏi: thứ gì chạy ở đâu? Một hình.
+flowchart LR
+  B[User browser] -- HTTPS 443 --> N
+  subgraph VM[Company VM, Ubuntu 22.04]
+    subgraph DC[Docker Compose]
+      N[nginx] --> A[api]
+      A --> P[(postgres)]
+      A --> S[similarity]
+      W[worker] --> P
+    end
+  end
+  W -- SMTP 587 --> M[Email provider]
+Tham khảo. 42010; OMG UML 2.5 (deployment diagram).
+Dùng cho slide. V11 slide 09 System Architecture (phần Deployment).
+1.3 Architecture Decisions
+Mục tiêu. Giải thích vì sao hệ thống được thiết kế như vậy, để hội đồng đánh giá lập luận chứ không chỉ kết quả.
+Viết gì. 2–5 ADR. Mỗi ADR gồm: bối cảnh, quyết định, các phương án đã loại và lý do, hệ quả và đánh đổi, trạng thái.
+Cách viết. Chọn những quyết định khó đảo ngược hoặc có đánh đổi thật. Không viết ADR cho lựa chọn hiển nhiên.
+Ví dụ.
+ADR-02 Duplicate detection as a separate Python service. Context: the main API is.NET; the best similarity libraries are in Python. Decision: run detection as a separate HTTP service with a 2 s timeout. Rejected: calling Python from.NET in-process (fragile deployment); a hosted AI API (sends request data outside the company, violates C-02). Consequences: one more container to deploy; requests still submit if the service is down (AI-01). Status: accepted.
+Tham khảo. 42010 (lý do kiến trúc); ADR (Nygard).
+1.4 Technology Stack
+Mục tiêu. Cho biết hệ thống dùng công nghệ nào và mỗi công nghệ để làm gì.
+Viết gì. Bảng Nhóm (frontend, mobile, backend, AI, dữ liệu, DevOps, test) · Công nghệ và phiên bản · Dùng để làm gì · Lý do chọn (nếu quan trọng).
+Cách viết. Chỉ ghi thứ đã dùng thật và khớp với mã nguồn. Nhóm nào không dùng thì bỏ dòng đó.
+Tham khảo. 42010.
+Dùng cho slide. V11 slide 10 Technology Stack.
+1.5 Package / Module Structure (sinh từ mã nguồn hoặc công cụ)
+Mục tiêu. Cho lập trình viên mới biết code được tổ chức thế nào.
+Viết gì. Sơ đồ package hoặc cây thư mục sinh từ mã nguồn, mỗi codebase một hình, kèm bảng Package · Trách nhiệm. Ghi công cụ và ngày sinh.
+Cách viết. Không vẽ tay. Nếu cấu trúc khác với kiến trúc ở 1.1 (ví dụ service gọi thẳng repository của module khác), giải thích hoặc sửa code.
+Tham khảo. 29110 (Software Design, component).
+2.1 Conceptual Data Model
+Mục tiêu. Mô tả nghiệp vụ quản lý những thực thể nào và chúng liên hệ ra sao, bằng ngôn ngữ nghiệp vụ, chưa phụ thuộc CSDL. Mục này chuyển từ Report 3 cũ sang.
+Viết gì. ERD khái niệm; bảng Thực thể · Định nghĩa · Thuộc tính nghiệp vụ chính; các BR chi phối quan hệ.
+Cách viết. Không có kiểu dữ liệu, khóa vật lý hay bảng trung gian. Mỗi thực thể có định nghĩa một câu. Bản số (cardinality) phải đọc được thành câu nghiệp vụ ("one request contains one or more items").
+Vẽ gì. ERD (mức khái niệm). Vai trò nhấn mạnh: chuyên gia nghiệp vụ; tên thực thể và quan hệ theo ngôn ngữ nghiệp vụ. Câu hỏi: nghiệp vụ quản lý những gì? Một hình.
+erDiagram
+  DEPARTMENT ||--o{ EMPLOYEE : has
+  DEPARTMENT ||--o{ BUDGET : owns
+  EMPLOYEE ||--o{ PURCHASE_REQUEST : creates
+  PURCHASE_REQUEST ||--|{ REQUEST_ITEM : contains
+  PURCHASE_REQUEST ||--o{ APPROVAL_RECORD : receives
+  EMPLOYEE ||--o{ APPROVAL_RECORD : makes
+Tham khảo. 29110 (Software Design); Wiegers phần data requirements.
+Dùng cho slide. V11 slide 14 Database Conceptual.
+2.2 Logical Data Model
+Mục tiêu. Cho thấy mô hình khái niệm được hiện thực thành cấu trúc dữ liệu nào, với ràng buộc bảo vệ tính đúng của dữ liệu.
+Viết gì. ERD logic có thuộc tính, khóa chính, khóa ngoại, ràng buộc unique; bảng mô tả các bảng quan trọng; chỗ nào cố ý phi chuẩn hóa và vì sao; quy tắc sinh mã (ví dụ mã yêu cầu PR-2026-0001).
+Cách viết. Mỗi thực thể khái niệm phải tìm thấy ở đây; quan hệ nhiều-nhiều được tách thành bảng trung gian. BR kiểm tra được ở CSDL (ví dụ quantity > 0) ghi thành ràng buộc. Trên 25 bảng thì chia hình theo phân hệ.
+Vẽ gì. ERD (mức logic). Vai trò nhấn mạnh: người thiết kế dữ liệu; khóa và ràng buộc. Câu hỏi: mô hình khái niệm thành bảng nào?
+erDiagram
+  PURCHASE_REQUEST {
+    uuid id PK
+    string code UK
+    uuid requester_id FK
+    uuid department_id FK
+    string status
+    decimal total_amount
+    datetime submitted_at
+  }
+  REQUEST_ITEM {
+    uuid id PK
+    uuid request_id FK
+    string description
+    int quantity
+    decimal unit_price
+  }
+  PURCHASE_REQUEST ||--|{ REQUEST_ITEM : contains
+Tham khảo. 29110 (Software Design); giáo trình môn Cơ sở dữ liệu.
+Dùng cho slide. V11 slide 15 Database Logical/Physical.
+2.3 Physical Schema (sinh từ mã nguồn hoặc công cụ)
+Mục tiêu. Chứng minh CSDL đang chạy khớp với thiết kế.
+Viết gì. Schema sinh từ migration hoặc export (ví dụ pg_dump --schema-only, script migration của ORM, DBML); danh sách index quan trọng và lý do; link file trong repo. Ghi công cụ và ngày sinh.
+Cách viết. Không chụp màn hình từng bảng. Khác biệt giữa schema thật và ERD logic phải được giải thích hoặc sửa.
+Tham khảo. 29110 (Software Design).
+Dùng cho slide. V11 slide 15 (minh chứng migration hoặc schema).
+3.1 Core Class Design
+Mục tiêu. Cho thấy code chia trách nhiệm ra sao và business rule nằm ở đâu.
+Viết gì. UML class diagram cho miền nghiệp vụ lõi; bảng Class · Loại (Entity, Service, Controller, Repository, khác) · Trách nhiệm · BR được hiện thực.
+Cách viết. UML class diagram mô tả thiết kế code, không phải bản sao của ERD; không liệt kê getter và setter. Tên class, thuộc tính, phương thức khớp với mã nguồn. Chỉ vẽ phần lõi; phần còn lại cùng mẫu thì ghi một câu.
+Vẽ gì. UML class diagram, ký pháp UML. Vai trò nhấn mạnh: lập trình viên; phân biệt loại class và chiều phụ thuộc. Giới hạn: 1–2 hình. Câu hỏi: business rule nằm ở class nào?
+classDiagram
+  class RequestController {
+    +PostApprove(id)
+  }
+  class ApprovalService {
+    +Approve(requestId, approverId)
+  }
+  class IPurchaseRequestRepository {
+    <<interface>>
+    +GetById(id)
+    +Save(request)
+  }
+  class PurchaseRequest {
+    +Guid Id
+    +RequestStatus Status
+    +decimal Total
+    +Submit()
+    +Approve(approver)
+    +Reject(approver, reason)
+  }
+  class RequestItem {
+    +int Quantity
+    +decimal UnitPrice
+  }
+  RequestController --> ApprovalService
+  ApprovalService --> IPurchaseRequestRepository
+  ApprovalService ..> PurchaseRequest
+  PurchaseRequest "1" *-- "1..*" RequestItem
+  note for PurchaseRequest "Enforces BR-01, BR-02, BR-03, BR-04"
+Tham khảo. 29110 (Software Design, thiết kế chi tiết); OMG UML 2.5; giáo trình môn Software Architecture and Design.
+Dùng cho slide. V11 slide 13 Class Design.
+3.2 Key Interactions
+Mục tiêu. Cho thấy các thành phần phối hợp thế nào ở những chỗ dễ hỏng nhất, và điều gì xảy ra khi có lỗi giữa chừng.
+Viết gì. UML sequence diagram cho 3–5 tương tác rủi ro nhất; mỗi hình kèm 2–3 câu: vì sao chọn tương tác này, nhánh lỗi nào được xử lý.
+Cách viết. Chọn theo rủi ro: thanh toán, tích hợp bên ngoài, chuyển trạng thái quan trọng, xử lý bất đồng bộ, gọi AI. Lifeline khớp với class ở 3.1; tên message là tên hàm hoặc API thật. Bắt buộc có nhánh alt cho BR hoặc lỗi. Không vẽ sequence cho thao tác CRUD đơn giản.
+Vẽ gì. UML sequence diagram, ký pháp UML. Vai trò nhấn mạnh: các component phối hợp và người kiểm thử tích hợp. Giới hạn: 3–5 hình. Câu hỏi: khi có lỗi giữa chừng thì điều gì xảy ra?
+sequenceDiagram
+  actor M as Manager
+  participant UI as Web App
+  participant C as RequestController
+  participant S as ApprovalService
+  participant R as Repository
+  participant W as Job Worker
+  M->>UI: Click Approve
+  UI->>C: POST /requests/{id}/approve
+  C->>S: Approve(id, managerId)
+  S->>R: GetById(id)
+  R-->>S: request
+  alt manager created the request (BR-01)
+    S-->>C: Forbidden
+    C-->>UI: 403, MSG-07
+  else total is 50M or more (BR-02)
+    S->>R: Save(status = PendingBudgetCheck)
+    S->>W: Enqueue notify accountant
+    C-->>UI: 200, PendingBudgetCheck
+  else otherwise
+    S->>R: Save(status = Approved)
+    S->>W: Enqueue notify employee
+    C-->>UI: 200, Approved
+  end
+Tham khảo. 29110 (Software Design, quan hệ giữa component); OMG UML 2.5.
+Dùng cho slide. V11 slide 12 Sequence Diagram.
+3.3 Algorithm Design
+Điều kiện. Khi đề tài có logic lõi không phải CRUD: xếp lịch, gợi ý, ghép cặp, định giá, tối ưu, nhận dạng, pipeline AI.
+Mục tiêu. Mô tả thuật toán một lần, đủ rõ để người khác cài đặt lại và để phần nghiên cứu dẫn chiếu.
+Viết gì.
+Bài toán: đầu vào, đầu ra, ràng buộc.
+Lời giải: công thức nếu có và pseudocode của bước chính.
+Độ phức tạp hoặc chi phí tính toán, giới hạn quy mô dữ liệu.
+Vị trí trên sơ đồ kiến trúc và giao diện gọi.
+Hệ thống xử lý ra sao khi đầu vào xấu hoặc thuật toán thất bại.
+Cách viết. Pseudocode đánh số dòng, độc lập ngôn ngữ lập trình. Không dán code thật. Nếu chỉ gọi một API có sẵn, nói rõ nhóm tự làm phần nào (tiền xử lý, ngưỡng, kết hợp kết quả).
+Ví dụ.
+Algorithm 1: FindPossibleDuplicates
+Input:  new request r; open requests D from the last 30 days; threshold t
+Output: up to 5 pairs (request, score) with score >= t, highest first
+1  q <- normalize(text of r.items)          # lowercase, strip units and punctuation
+2  C <- requests in D from the same department as r
+3  for each d in C:
+4      s <- cosine(embed(q), cachedEmbedding(d))
+5      if s >= t: add (d, s) to result
+6  sort result by s descending
+7  return first 5 of result
+Cost: one embedding call per submission plus |C| cosine computations; |C| is under 300 for the largest department. Location: Duplicate Detection Service (Report 4 1.1). Failure: on timeout after 2 s the API submits without a warning (AI-01).
+Vẽ gì. Flowchart (thuật toán), khi pseudocode có nhiều nhánh. Vai trò nhấn mạnh: lập trình viên và người nghiên cứu; điểm rẽ và điểm có thể thất bại. Giới hạn: 1–2 hình.
+Tham khảo. 42010 (algorithm view).
+Dùng cho slide. Không có slide riêng trong V11; trình bày cùng slide 09 hoặc phụ lục.
+3.4 Interface / API Contract (sinh từ mã nguồn hoặc công cụ)
+Mục tiêu. Mô tả giao diện giữa các khối một cách chính xác và luôn khớp code.
+Viết gì. Link tới đặc tả sinh tự động (OpenAPI, GraphQL schema, protobuf). Trong report chỉ đưa bảng các endpoint quan trọng: Method · Path · Mục đích · FR liên quan · Quyền.
+Cách viết. Không chép toàn bộ request và response vào report.
+Tham khảo. 29110 (Software Design, giao diện).
+3.5 UI Design
+Mục tiêu. Cho thấy giao diện nhất quán và xử lý đủ các trạng thái, không chỉ màn hình đẹp.
+Viết gì. Design system rút gọn (màu, kiểu chữ, component dùng chung); cách xử lý trạng thái empty, loading, error, success; 2–4 màn hình đại diện cho workflow lõi; link Figma bản cuối; thay đổi thiết kế sau khi thử với người dùng.
+Cách viết. Màn hình đưa vào report phải có mã UI-xx khớp Report 3. Không dán 20 màn hình không có câu chuyện sử dụng.
+Ví dụ.
+UI-06 Approval queue – empty state: "No requests waiting for your approval" with a link to history. Error state: if loading fails, keep the last loaded list and show a retry banner. After testing with 3 managers, the Reject button moved away from Approve to avoid mis-clicks.
+Tham khảo. 29110 (Software Design).
+Dùng cho slide. V11 slide 11 UI/UX Design.
+3.6 AI Component Design
+Điều kiện. Khi sản phẩm có thành phần AI (Report 3 mục 4.6).
+Mục tiêu. Thiết kế phần AI như một thành phần có thể hỏng, được giám sát và có phương án dự phòng.
+Viết gì. Luồng dữ liệu vào và ra; mô hình hoặc dịch vụ dùng, phiên bản, nơi chạy; prompt hoặc tham số quan trọng (nếu dùng LLM); guardrail (lọc đầu vào, kiểm đầu ra); fallback khi lỗi hoặc chậm; ghi log để đánh giá lại.
+Cách viết. Không lặp lại thuật toán đã mô tả ở 3.3; tập trung vào vận hành và an toàn.
+Tham khảo. ISO/IEC 5338; ISO/IEC 25059.
+4. Design Traceability
+Mục tiêu. Cho thấy các bản thiết kế khớp nhau và được dùng thật; phát hiện thiết kế "có hình nhưng không dùng".
+Viết gì. Mở rộng ma trận từ Report 3 mục 9 với cột Class/Service và Entity: Feature → Screen → Class/Service → Entity.
+Cách viết. Không bắt mỗi feature một class, một bảng, một màn hình. Ô trống phải giải thích.
+Ví dụ.
+FR | UI | Class/Service | Entity
+FR-12 | UI-05 | ApprovalService, PurchaseRequest.Approve | PURCHASE_REQUEST, APPROVAL_RECORD
+Tham khảo. 29110 (Traceability Record).
+Dùng cho slide. V11 slide 16 Traceability.
+III. Trước khi nộp
+Rà lại report theo checklist dưới đây trước mỗi lần nộp. Trang SEP490 (phần Reports) có nút copy prompt chứa checklist này để rà soát bằng công cụ AI; kết quả của AI chỉ là gợi ý, người chịu trách nhiệm vẫn tự kiểm tra từng mục.
+Mục 1.1: mỗi khối trong component diagram là thứ chạy riêng, có trách nhiệm, công nghệ, giao thức và đồng bộ hay bất đồng bộ; người dùng và hệ thống ngoài khớp Context diagram.
+Mục 1.2: deployment diagram khớp cách triển khai thật và hướng dẫn cài đặt ở Report 6 mục 2.
+Mục 1.3: 2–5 ADR, mỗi ADR có bối cảnh, quyết định, phương án bị loại và lý do, hệ quả; khi có phần nghiên cứu, kết luận nghiên cứu được ghi vào ADR.
+Mục 1.4 và 1.5: công nghệ và phiên bản khớp mã nguồn; cấu trúc package sinh từ mã nguồn, ghi công cụ và ngày sinh.
+Mục 2.1: ERD khái niệm không có kiểu dữ liệu, khóa vật lý hay bảng trung gian; bản số đọc được thành câu nghiệp vụ.
+Mục 2.2 và 2.3: mỗi thực thể khái niệm có bảng; có PK, FK, UNIQUE và ràng buộc từ BR; khác biệt giữa schema thật và ERD logic được giải thích.
+Mục 3.1: class diagram cho miền nghiệp vụ lõi, tên khớp code, ghi BR được hiện thực ở class nào; không phải bản sao ERD.
+Mục 3.2: 3–5 sequence diagram cho tương tác rủi ro nhất; message là tên hàm hoặc API thật; có nhánh alt cho BR và lỗi.
+Mục 3.3 (khi có): có bài toán, pseudocode đánh số dòng, độ phức tạp và cách xử lý khi đầu vào xấu hoặc thuật toán thất bại; flowchart khớp pseudocode.
+Mục 3.4–3.6: bảng endpoint có FR và quyền, kèm link đặc tả sinh tự động; màn hình có mã UI-xx khớp Report 3 và có trạng thái empty, loading, error; phần AI có guardrail và fallback.
+Mục 4: ma trận mở rộng từ Report 3 mục 9 với cột Class/Service và Entity; ô trống được giải thích.
+Đã xóa toàn bộ hướng dẫn màu xanh và các dòng <<Sample>> của template.
+Record of Changes ghi lại thay đổi của lần nộp này.
+Mã định danh (PB, OBJ, WF, BR, UC, FR, NFR, UI, ADR, TC) khớp với các reports trước.
+Mỗi hình và bảng có số, chú thích; diagram dùng đúng ký pháp đã học và nguồn lưu trong repo.
+Việc dùng AI đã khai báo theo chính sách ở Report 2 mục 8.

@@ -1,0 +1,400 @@
+{
+ "total": {
+  "lines": {
+   "total": 85116,
+   "covered": 51414,
+   "skipped": 0,
+   "pct": 60.4
+  },
+  "statements": {
+   "total": 85116,
+   "covered": 51414,
+   "skipped": 0,
+   "pct": 60.4
+  },
+  "functions": {
+   "total": 4867,
+   "covered": 2740,
+   "skipped": 0,
+   "pct": 56.29
+  },
+  "branches": {
+   "total": 24102,
+   "covered": 18390,
+   "skipped": 0,
+   "pct": 76.3
+  },
+  "branchesTrue": {
+   "total": 0,
+   "covered": 0,
+   "skipped": 0,
+   "pct": "Unknown"
+  }
+ },
+ "modules": [
+  {
+   "module": "(other)",
+   "lines": 65.28,
+   "branches": 78.87,
+   "brTotal": 781,
+   "functions": 65.3
+  },
+  {
+   "module": "academic-profiles",
+   "lines": 47.66,
+   "branches": 69.24,
+   "brTotal": 1528,
+   "functions": 50.9
+  },
+  {
+   "module": "academic-safety",
+   "lines": 16.66,
+   "branches": 100,
+   "brTotal": 0,
+   "functions": 0
+  },
+  {
+   "module": "admin",
+   "lines": 23.87,
+   "branches": 73.68,
+   "brTotal": 133,
+   "functions": 30.43
+  },
+  {
+   "module": "admin-ops",
+   "lines": 38.62,
+   "branches": 51.02,
+   "brTotal": 49,
+   "functions": 36.36
+  },
+  {
+   "module": "agent",
+   "lines": 64.01,
+   "branches": 50.26,
+   "brTotal": 187,
+   "functions": 38.7
+  },
+  {
+   "module": "ai-jobs",
+   "lines": 44.89,
+   "branches": 100,
+   "brTotal": 0,
+   "functions": 0
+  },
+  {
+   "module": "analytics",
+   "lines": 55.88,
+   "branches": 100,
+   "brTotal": 0,
+   "functions": 0
+  },
+  {
+   "module": "api-keys",
+   "lines": 80.19,
+   "branches": 84.16,
+   "brTotal": 360,
+   "functions": 78.2
+  },
+  {
+   "module": "api-sync",
+   "lines": 68.11,
+   "branches": 79.66,
+   "brTotal": 413,
+   "functions": 51.23
+  },
+  {
+   "module": "audit",
+   "lines": 98.09,
+   "branches": 75.33,
+   "brTotal": 150,
+   "functions": 100
+  },
+  {
+   "module": "auth",
+   "lines": 66.3,
+   "branches": 69.91,
+   "brTotal": 688,
+   "functions": 60.44
+  },
+  {
+   "module": "authorization",
+   "lines": 92.18,
+   "branches": 81.48,
+   "brTotal": 81,
+   "functions": 90.9
+  },
+  {
+   "module": "bookmarks",
+   "lines": 45.14,
+   "branches": 80,
+   "brTotal": 25,
+   "functions": 42.85
+  },
+  {
+   "module": "communities",
+   "lines": 89.11,
+   "branches": 81.09,
+   "brTotal": 476,
+   "functions": 75.28
+  },
+  {
+   "module": "community-posts",
+   "lines": 62.28,
+   "branches": 69.13,
+   "brTotal": 162,
+   "functions": 60
+  },
+  {
+   "module": "conferences",
+   "lines": 80.4,
+   "branches": 77.24,
+   "brTotal": 312,
+   "functions": 54.54
+  },
+  {
+   "module": "credits",
+   "lines": 60.32,
+   "branches": 65,
+   "brTotal": 100,
+   "functions": 45.16
+  },
+  {
+   "module": "embeddings",
+   "lines": 69.45,
+   "branches": 78.04,
+   "brTotal": 123,
+   "functions": 83.72
+  },
+  {
+   "module": "evaluation",
+   "lines": 90.97,
+   "branches": 85.56,
+   "brTotal": 97,
+   "functions": 58.06
+  },
+  {
+   "module": "files",
+   "lines": 58.1,
+   "branches": 100,
+   "brTotal": 0,
+   "functions": 0
+  },
+  {
+   "module": "forum",
+   "lines": 90.83,
+   "branches": 78.27,
+   "brTotal": 2205,
+   "functions": 91.52
+  },
+  {
+   "module": "gap-closure",
+   "lines": 87.79,
+   "branches": 87.32,
+   "brTotal": 1057,
+   "functions": 86.33
+  },
+  {
+   "module": "gaps",
+   "lines": 78.14,
+   "branches": 82.8,
+   "brTotal": 1076,
+   "functions": 69.89
+  },
+  {
+   "module": "github",
+   "lines": 72.44,
+   "branches": 85.97,
+   "brTotal": 164,
+   "functions": 50
+  },
+  {
+   "module": "home",
+   "lines": 44.23,
+   "branches": 65.21,
+   "brTotal": 69,
+   "functions": 58.82
+  },
+  {
+   "module": "identity",
+   "lines": 83.72,
+   "branches": 90.69,
+   "brTotal": 129,
+   "functions": 77.27
+  },
+  {
+   "module": "knowledge",
+   "lines": 85.95,
+   "branches": 85.54,
+   "brTotal": 256,
+   "functions": 93.75
+  },
+  {
+   "module": "literature",
+   "lines": 32.29,
+   "branches": 100,
+   "brTotal": 5,
+   "functions": 6.25
+  },
+  {
+   "module": "llm",
+   "lines": 80.87,
+   "branches": 78.12,
+   "brTotal": 256,
+   "functions": 84.31
+  },
+  {
+   "module": "mcp",
+   "lines": 35.71,
+   "branches": 100,
+   "brTotal": 0,
+   "functions": 0
+  },
+  {
+   "module": "notifications",
+   "lines": 94.07,
+   "branches": 66.66,
+   "brTotal": 294,
+   "functions": 94.73
+  },
+  {
+   "module": "papers",
+   "lines": 53.55,
+   "branches": 74.62,
+   "brTotal": 536,
+   "functions": 62.22
+  },
+  {
+   "module": "personalization",
+   "lines": 93.85,
+   "branches": 88.08,
+   "brTotal": 470,
+   "functions": 87.5
+  },
+  {
+   "module": "pipeline",
+   "lines": 89.62,
+   "branches": 82.45,
+   "brTotal": 57,
+   "functions": 45.45
+  },
+  {
+   "module": "projects",
+   "lines": 42.52,
+   "branches": 68.66,
+   "brTotal": 4570,
+   "functions": 27.51
+  },
+  {
+   "module": "quality",
+   "lines": 92.99,
+   "branches": 86.81,
+   "brTotal": 675,
+   "functions": 82.67
+  },
+  {
+   "module": "recruitment",
+   "lines": 39.04,
+   "branches": 100,
+   "brTotal": 0,
+   "functions": 0
+  },
+  {
+   "module": "reports",
+   "lines": 33.8,
+   "branches": 78.94,
+   "brTotal": 57,
+   "functions": 22
+  },
+  {
+   "module": "retrieval",
+   "lines": 100,
+   "branches": 69.35,
+   "brTotal": 62,
+   "functions": 100
+  },
+  {
+   "module": "reviews",
+   "lines": 68.91,
+   "branches": 66.28,
+   "brTotal": 1207,
+   "functions": 75.89
+  },
+  {
+   "module": "scoring",
+   "lines": 97.05,
+   "branches": 94.73,
+   "brTotal": 38,
+   "functions": 100
+  },
+  {
+   "module": "search",
+   "lines": 74.48,
+   "branches": 86.43,
+   "brTotal": 199,
+   "functions": 78.26
+  },
+  {
+   "module": "submissions",
+   "lines": 53.92,
+   "branches": 67.71,
+   "brTotal": 573,
+   "functions": 63.21
+  },
+  {
+   "module": "tags",
+   "lines": 71.15,
+   "branches": 87.23,
+   "brTotal": 235,
+   "functions": 52.32
+  },
+  {
+   "module": "taxonomy",
+   "lines": 81.92,
+   "branches": 91.22,
+   "brTotal": 342,
+   "functions": 75.67
+  },
+  {
+   "module": "topic-backfill",
+   "lines": 99.08,
+   "branches": 96.06,
+   "brTotal": 178,
+   "functions": 96.66
+  },
+  {
+   "module": "topic-watch",
+   "lines": 90,
+   "branches": 93.57,
+   "brTotal": 109,
+   "functions": 71.87
+  },
+  {
+   "module": "trends",
+   "lines": 76.73,
+   "branches": 86.33,
+   "brTotal": 1149,
+   "functions": 75.87
+  },
+  {
+   "module": "user-ai",
+   "lines": 87.66,
+   "branches": 82.67,
+   "brTotal": 433,
+   "functions": 93.65
+  },
+  {
+   "module": "verification",
+   "lines": 68.22,
+   "branches": 78.57,
+   "brTotal": 56,
+   "functions": 40
+  },
+  {
+   "module": "workspaces",
+   "lines": 67.98,
+   "branches": 75.15,
+   "brTotal": 1980,
+   "functions": 60.49
+  }
+ ]
+}

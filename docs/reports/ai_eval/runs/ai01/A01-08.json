@@ -1,0 +1,794 @@
+{
+  "id": "bbdd872d-e97e-4bdb-a0f8-c38180f9c6e2",
+  "legacyMongoId": null,
+  "userId": "54e53381-ddaf-4175-98eb-ba8337c01162",
+  "projectId": null,
+  "title": "explainable artificial intelligence in healthcare",
+  "topic": "explainable artificial intelligence in healthcare",
+  "query": "Which explainable AI techniques are used in clinical decision support, and how are the explanations evaluated?",
+  "status": "ready",
+  "artifactType": "GENERAL_REPORT",
+  "artifactStatus": "DRAFT",
+  "isAiGenerated": true,
+  "markdown": "# Overview\nExplainable Artificial Intelligence (XAI) in healthcare addresses the \"black-box\" nature of advanced AI models, which often lack the transparency required for clinical integration [1, 3, 5, 7]. As AI systems are increasingly deployed for high-stakes tasks like diagnosis, treatment planning, and patient monitoring, the need for interpretability has become critical to ensure trust, accountability, and adherence to ethical standards among medical professionals [1, 5, 7].\n\n# Key trends\nResearch in this domain is currently focused on bridging the gap between high-performance AI outcomes and the interpretability needs of clinicians [5]. Current trends include:\n* **Systematic Analysis:** Researchers are conducting extensive reviews to categorize XAI techniques and evaluate their effectiveness in clinical settings [3, 6, 8].\n* **Trust and Transparency:** A primary driver for XAI adoption is the necessity to gain the trust of healthcare providers by clarifying the underlying logic of AI-driven decisions [1, 7].\n* **Architectural Innovation:** While some models focus on post-hoc explainability, others, such as hybrid architectures like TransUNet, combine global context modeling (Transformers) with high-resolution spatial detail (U-Net) to improve both performance and interpretability in medical image segmentation [2].\n\n# Notable papers\n* **Sadeghi et al. (2024) [1]:** Provides a comprehensive systematic review of XAI strategies and methodologies, emphasizing the high-impact consequences of erroneous predictions in healthcare.\n* **Chen et al. (2021) [2]:** Demonstrates a technical approach to improving medical image segmentation by merging Transformer and U-Net architectures, addressing the limitations of traditional convolution-based models.\n* **Jung et al. (2023) [8]:** Focuses specifically on the essential properties of XAI and the evaluation of explanation effectiveness, noting that despite performance gains, integration into real-time patient care remains limited.\n\n# Evidence limitations\nThe provided evidence consists primarily of systematic reviews and abstracts [1, 3, 5, 6, 7, 8]. While these sources identify the *need* for XAI and the *types* of models being developed, there is a lack of detailed, comparative empirical data within the provided text regarding specific, standardized metrics used to evaluate \"explanation effectiveness\" in clinical environments. Furthermore, while technical papers like [2] provide architectural details, the corpus lacks granular documentation on the specific user-interface implementations of these explanations for clinicians.",
+  "researchGapSnapshots": [
+    {
+      "probe": {
+        "topicA": "XAI evaluation metrics",
+        "topicB": "clinical decision support"
+      },
+      "title": "Standardized Evaluation Metrics for Clinical XAI",
+      "rationale": "While reviews acknowledge the importance of evaluation, the evidence does not detail standardized benchmarks or clinical validation protocols for measuring how well an explanation improves a physician's decision-making accuracy.",
+      "confidence": 0,
+      "description": "There is a lack of consensus on quantitative metrics to evaluate the effectiveness of XAI explanations specifically for clinical decision support.",
+      "supportingPaperIds": [
+        "7a181491-a653-4aa3-b6cc-ae9315c1bf5f"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "real-time clinical integration",
+        "topicB": "XAI deployment"
+      },
+      "title": "Real-time Integration Challenges",
+      "rationale": "Evidence indicates that XAI techniques have not yet been successfully integrated into real-time patient care, but the specific technical or workflow-based barriers to this integration are not explicitly detailed in the provided literature.",
+      "confidence": 0,
+      "description": "The gap between laboratory-developed XAI models and their deployment in real-time patient care workflows remains under-researched.",
+      "supportingPaperIds": [
+        "7a181491-a653-4aa3-b6cc-ae9315c1bf5f"
+      ]
+    }
+  ],
+  "evidenceSnapshot": [
+    {
+      "id": "112c679f-558b-409c-bb9d-3e65a307c5dc",
+      "score": 0.9472568882670935,
+      "title": "A review of Explainable Artificial Intelligence in healthcare",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Zahra Sadeghi",
+        "Roohallah Alizadehsani",
+        "Mehmet Akif Çifçi",
+        "Samina Kausar",
+        "Rizwan Rehman",
+        "Priyakshi Mahanta",
+        "Pranjal Kumar Bora",
+        "Ammar K. Almasri",
+        "Rami S. Alkhawaldeh",
+        "Sadiq Hussain",
+        "Bilal Alataş",
+        "Afshin Shoeibi",
+        "Hossein Moosaei",
+        "Milan Hladík",
+        "Saeid Nahavandi",
+        "Pãnos M. Pardalos"
+      ],
+      "journalName": "Computers & Electrical Engineering",
+      "abstractText": "Explainable Artificial Intelligence (XAI) encompasses the strategies and methodologies used in constructing AI systems that enable end-users to comprehend and interpret the outputs and predictions made by AI models. The increasing deployment of opaque AI applications in high-stakes fields, particularly healthcare, has amplified the need for clarity and explainability. This stems from the potential high-impact consequences of erroneous AI predictions in such critical sectors. The effective integration of AI models in healthcare hinges on the capacity of these models to be both explainable and interpretable. Gaining the trust of healthcare professionals necessitates AI applications to be transparent about their decision-making processes and underlying logic. Our paper conducts a systematic review of the various facets and challenges of XAI within the healthcare realm. It aims to dissect a range of XAI methodologies and their applications in healthcare, categorizing them into six distinct groups: feature-oriented methods, global methods, concept models, surrogate models, local pixel-based methods, and human-centric approaches. Specifically, this study focuses on the significance of XAI in addressing healthcare-related challenges, underscoring its vital role in safety-critical scenarios. Our objective is to provide an exhaustive exploration of XAI's applications in healthcare, alongside an analysis of relevant experimental outcomes, thereby fostering a holistic understanding of XAI's role and potential in this critical domain.",
+      "citationCount": 939,
+      "publicationYear": 2024
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "score": 0.8557605067155958,
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Multi-organ segmentation datasets; Cardiac segmentation datasets; Synapse multi-organ segmentation dataset; Automated cardiac diagnosis challenge (ACDC); Synapse CT dataset; ACDC MR dataset",
+        "methods": "Hybrid CNN-Transformer encoder; Cascaded upsampler (CUP); Multi-head self-attention (MSA); Patch embedding; Skip-connections; Hybrid encoder (ResNet-50 and Vision Transformer); Cascaded Upsampling (CUP) decoder; Skip-connections; Data augmentation (random rotation and flipping); SGD optimizer; Slice-by-slice inference for 3D volumes; TransUNet; Transformer-based encoder; U-Net-like skip-connections; Hybrid architectural design",
+        "summary": "TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail retention of CNN-based U-Net architectures. It utilizes a hybrid CNN-Trans...; TransUNet is a medical image segmentation framework that combines the global context modeling capabilities of Transformers with the high-resolution spatial detail preservation of CNN-based U-Net architectures. By utilizing a hybrid encod...; TransUNet is a hybrid medical image segmentation architecture that combines the global context-encoding capabilities of Transformers with the precise localization and low-level detail preservation of U-Net-like skip-connections. It is ev...",
+        "findings": [
+          "TransUNet achieves superior performance compared to competing methods on multi-organ and cardiac segmentation tasks.",
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Hybrid CNN-Transformer encoders perform better than pure Transformer encoders for segmentation.",
+          "Intensive incorporation of low-level features leads to better segmentation accuracy.",
+          "TransUNet outperforms prior state-of-the-art models like V-Net, DARR, U-Net, and AttnUNet on the Synapse dataset.",
+          "The CUP decoder provides a better decoding strategy than direct upsampling, improving average DSC by 6.36%.",
+          "The hybrid encoder design (R50-ViT) improves average DSC by 3.43% compared to pure ViT encoders.",
+          "Adding more skip-connections generally leads to better segmentation performance, particularly for smaller organs.",
+          "Increasing input resolution from 224x224 to 512x512 improves average DSC by 6.88%.",
+          "Smaller patch sizes (longer sequence lengths) generally yield higher segmentation performance.",
+          "TransUNet achieves superior performance compared to pure CNN-based methods and other Transformer-based baselines.",
+          "TransUNet predicts fewer false positives and preserves finer boundary and shape information compared to R50-ViT-CUP.",
+          "Transformer-based models have stronger power to encode global contexts and distinguish semantics compared to pure CNN-based methods.",
+          "TransUNet demonstrates consistent generalization improvements across different imaging modalities (CT and MR)."
+        ],
+        "keyTerms": [
+          "transunet",
+          "transformers",
+          "u-net",
+          "medical image segmentation",
+          "self-attention",
+          "hybrid architecture",
+          "cascaded upsampler",
+          "vision transformer",
+          "hybrid encoder",
+          "cascaded upsampling",
+          "skip-connections",
+          "global context"
+        ],
+        "warnings": [],
+        "futureWork": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5",
+        "extractedAt": "2026-12-05T10:01:04.383Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Pure Transformer architectures result in low-resolution features that lack detailed localization information.",
+          "Naive usage of Transformers (direct upsampling) cannot produce satisfactory segmentation results.",
+          "High computational cost associated with high-resolution inputs (e.g., 512x512).",
+          "GPU memory constraints when applying Transformers in skip-connections."
+        ],
+        "contributions": [
+          "Proposed TransUNet, the first Transformer-based medical image segmentation framework.",
+          "Introduced a hybrid CNN-Transformer architecture to leverage both global context and high-resolution spatial information.",
+          "Developed a cascaded upsampler (CUP) to enable precise localization via skip-connections.",
+          "Introduction of TransUNet, a hybrid architecture for medical image segmentation.",
+          "Development of a Cascaded Upsampling (CUP) decoder to recover spatial resolution.",
+          "Demonstration that combining Transformers with CNNs enables learning both high-level semantic features and low-level details.",
+          "Proposed TransUNet as the first study to investigate the usage of Transformers for general medical image segmentation.",
+          "Introduced a hybrid architecture that integrates U-Net-like skip-connections into the Transformer design to enable precise localization.",
+          "Demonstrated that TransUNet effectively leverages both high-level global contextual information and low-level details."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Jieneng Chen",
+        "Yongyi Lu",
+        "Qihang Yu",
+        "Xiangde Luo",
+        "Ehsan Adeli",
+        "Yan Wang",
+        "Le Lü",
+        "Alan Yuille",
+        "Yuyin Zhou"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treatment planning. On various medical image segmentation tasks, the u-shaped architecture, also known as U-Net, has become the de-facto standard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limitations in explicitly modeling long-range dependency. Transformers, designed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can result in limited localization abilities due to insufficient low-level details. In this paper, we propose TransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a convolution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical image segmentation tasks, with the combination of U-Net to enhance finer details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on different medical applications including multi-organ segmentation and cardiac segmentation. Code and models are available at https://github.com/Beckschen/TransUNet.",
+      "citationCount": 10819,
+      "publicationYear": 2021,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "d4f21788-3554-4819-8dd1-6da1b430f252",
+            "text": "Title Suppressed Due to Excessive Length 13 age Analysis and Multimodal Learning for Clinical Decision Support, pp. 3–11. Springer (2018)",
+            "relations": [],
+            "pageNumber": 13
+          },
+          {
+            "id": "4415498b-dbdb-440b-8e95-c48288581eb6",
+            "text": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation Jieneng Chen1, Yongyi Lu1, Qihang Yu1, Xiangde Luo 2, Ehsan Adeli3, Yan Wang4, Le Lu 5, Alan L. Yuille 1, and Yuyin Zhou 3 1Johns Hopkins University 2University of Electronic Science and Technology of China 3Stanford University 4 East China Normal University 5PAII Inc. Abstract. Medical image segmentation is an essential prerequisite for developing healthcare systems, especially for disease diagnosis and treat- ment planning. On various medical image segmentation tasks, the u- shaped architecture, also known as U-Net, has become the de-facto stan- dard and achieved tremendous success. However, due to the intrinsic locality of convolution operations, U-Net generally demonstrates limi- tations in explicitly modeling long-range dependency. Transformers, de- signed for sequence-to-sequence prediction, have emerged as alternative architectures with innate global self-attention mechanisms, but can re- sult in limited localization abilities due to insuﬃcient low-level details. In this paper, we propose T ransUNet, which merits both Transformers and U-Net, as a strong alternative for medical image segmentation. On one hand, the Transformer encodes tokenized image patches from a con- volution neural network (CNN) feature map as the input sequence for extracting global contexts. On the other hand, the decoder upsamples the encoded features which are then combined with the high-resolution CNN feature maps to enable precise localization. We argue that Transformers can serve as strong encoders for medical im- age segmentation tasks, with the combination of U-Net to enhance ﬁner details by recovering localized spatial information. TransUNet achieves superior performances to various competing methods on diﬀerent medical applications including multi-organ segmentation and cardiac segmenta- tion. Code and models are available athttps://github.com/Beckschen/ TransUNet. 1 Introduction Convolutional neural networks (CNNs), especially fully convolutional networks (FCNs) [8], have become dominant in medical image segmentation. Among dif- ferent variants, U-Net [12], which consists of a symmetric encoder-decoder net- work with skip-connections to enhance detail retention, has become the de-facto choice. Based on this line of approach, tremendous success has been achieved in a wide range of medical",
+            "relations": [],
+            "pageNumber": 1
+          },
+          {
+            "id": "7dddf713-1a1e-4f0d-972a-06f123b373fc",
+            "text": "omputer vision and pattern recognition. pp. 248–255. Ieee (2009) 3. Devlin, J., Chang, M.W., Lee, K., Toutanova, K.: Bert: Pre-training of deep bidirec- tional transformers for language understanding. arXiv preprint arXiv:1810.04805 (2018) 4. Dosovitskiy, A., Beyer, L., Kolesnikov, A., Weissenborn, D., Zhai, X., Unterthiner, T., Dehghani, M., Minderer, M., Heigold, G., Gelly, S., et al.: An image is worth 16x16 words: Transformers for image recognition at scale. In: ICLR (2021)",
+            "relations": [],
+            "pageNumber": 11
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "fbe9f8dc2a83c5afb9cac1487dc623771698941a23bb67f538362b18c3583ea5"
+      }
+    },
+    {
+      "id": "739ef113-8323-48e7-a9b4-901588a94a5a",
+      "score": 0.9459903602611874,
+      "title": "Explainable Artificial Intelligence in Healthcare Applications: A Systematic Review",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Beatriz Costa",
+        "Pétia Georgieva"
+      ],
+      "journalName": "International Scientific Conference on Computer Science (COMSCI)",
+      "abstractText": "Current artificial intelligence (AI) advances and progress in medicine created a new challenge for medical AI. The” black-box” nature of AI methods has created a discussion on the use of explainability techniques to build trust and provide transparency in the AI decision-making process. A study of current state-of-the-art approaches in Explainable Artificial Intelligence (XAI) was conducted using Preferred Reporting Items on Systematic Reviews and Meta-analysis (PRISMA) research technology. In this systematic review, we provide an overview of current XAI techniques based on different taxonomies. Finally, we discuss the applications and challenges that come with the application of explainability methods in the healthcare industry.",
+      "citationCount": 8,
+      "publicationYear": 2023
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "score": 0.8177317219420233,
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "source": "retrieved",
+      "aiAnalysis": {
+        "dataset": "Wikipedia (December 2018 dump); Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); MS-MARCO; Jeopardy question generation; FEVER; MSMARCO; SearchQA; FEVER; Natural Questions (NQ); TriviaQA (TQA); WebQuestions (WQ); CuratedTrec (CT); Wikipedia; Wikipedia; Wikipedia; MS MARCO; Jeopardy; Natural Questions; TriviaQA; WebQuestions; CuratedTrec; Jeopardy Question Generation; MS-MARCO; FEVER",
+        "methods": "Retrieval-Augmented Generation (RAG); RAG-Sequence; RAG-Token; Dense Passage Retriever (DPR); BART-large; Maximum Inner Product Search (MIPS); End-to-end fine-tuning; Thorough Decoding; Fast Decoding; Retrieval-Augmented Generation (RAG); BART; DPR (Dense Passage Retrieval); BM25; Pairwise comparative human evaluation; Q-BLEU-1 metric; Hybrid generation models with parametric and non-parametric memory; Learned retrieval module; Dense vector index of raw text; End-to-end training of retrieval and generation components; RAG-Token model; RAG-Sequence model; Maximum Inner Product Search (MIPS); FAISS; Thorough Decoding; Fast Decoding; Greedy decoding; Mixed precision training; BART-large baseline; Retrieval-Augmented Generation (RAG); DPR (Dense Passage Retrieval); BART-large; Null document mechanism; Regex-based preprocessing for CuratedTrec",
+        "summary": "Retrieval-Augmented Generation (RAG) is a framework that combines pre-trained parametric seq2seq models (BART) with a non-parametric dense vector index of Wikipedia (retrieved via DPR) to improve performance on knowledge-intensive NLP ta...; The paper introduces Retrieval-Augmented Generation (RAG), a model architecture that combines parametric memory (a pre-trained seq2seq model) with non-parametric memory (a dense vector index of Wikipedia) to perform knowledge-intensive N...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid architecture that combines parametric memory (a pre-trained generative language model) with non-parametric memory (a dense vector index of raw text, such as Wikipedia)....; The paper introduces Retrieval-Augmented Generation (RAG) models, which combine a pre-trained parametric memory (a sequence-to-sequence model) with a non-parametric memory (a dense vector index of Wikipedia) to improve performance on kno...; The paper introduces Retrieval-Augmented Generation (RAG), a hybrid model combining parametric (BART) and non-parametric (DPR-based retrieval) components for knowledge-intensive NLP tasks. By retrieving relevant documents from a large co...",
+        "findings": [
+          "RAG models set the state of the art on three open-domain QA tasks (Natural Questions, WebQuestions, and CuratedTrec).",
+          "RAG models outperform parametric seq2seq models and task-specific retrieve-and-extract architectures.",
+          "For language generation tasks, RAG models generate more specific, diverse, and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+          "Unconstrained generation outperforms previous extractive approaches on knowledge-intensive tasks.",
+          "Updating the document encoder during training is not necessary for strong performance; keeping it fixed is sufficient.",
+          "RAG models achieve results within 4.3% of state-of-the-art pipeline models on FEVER fact verification.",
+          "RAG sets a new state of the art on all four open-domain QA tasks tested.",
+          "RAG models hallucinate less and generate factually correct text more often than BART.",
+          "RAG can generate correct answers even when the correct answer is not in any retrieved document.",
+          "RAG's world knowledge can be updated at test time by replacing its non-parametric memory index.",
+          "Learned retrieval improves results for all tasks compared to frozen retrieval.",
+          "RAG-Sequence generations are more diverse than RAG-Token's, and both are more diverse than BART.",
+          "RAG models obtain state-of-the-art results on open-domain QA.",
+          "Human evaluators prefer RAG’s generation over purely parametric BART, finding it more factual and specific.",
+          "The retrieval index can be hot-swapped to update the model without requiring retraining.",
+          "The learned retrieval component is effective for grounding generation.",
+          "RAG models effectively utilize retrieved documents to improve performance on knowledge-intensive tasks.",
+          "Greedy decoding was sufficient for open-domain QA as beam search did not improve results.",
+          "Thorough Decoding is preferred for short-answer tasks like QA, while Fast Decoding is used for generation tasks.",
+          "Document index compression using FAISS can reduce CPU memory requirements from ~100 GB to 36 GB.",
+          "RAG models can be trained using mixed precision arithmetic on 8 NVIDIA V100 GPUs.",
+          "RAG-Sequence achieves 44.5 EM on Natural Questions, outperforming T5-large (28.9 EM).",
+          "Hybrid parametric/non-parametric models require fewer trainable parameters than purely parametric models for strong open-domain QA performance.",
+          "Null document mechanisms did not improve performance for RAG.",
+          "Retrieval collapse can occur in tasks like story generation where the retriever learns to ignore input and retrieve the same documents regardless of the query."
+        ],
+        "keyTerms": [
+          "retrieval-augmented generation",
+          "parametric memory",
+          "non-parametric memory",
+          "seq2seq",
+          "dense passage retriever",
+          "bart",
+          "knowledge-intensive nlp tasks",
+          "open-domain question answering",
+          "fact verification",
+          "dense passage retrieval",
+          "index hot-swapping",
+          "dense retrieval",
+          "dense vector index",
+          "faiss",
+          "open-domain qa",
+          "retrieval collapse"
+        ],
+        "warnings": [],
+        "futureWork": [
+          "Investigate joint pre-training of the two components from scratch.",
+          "Explore RAG techniques in retrieve-and-edit settings.",
+          "Further research on the interaction between parametric and non-parametric memories.",
+          "Addressing the evidence extraction sub-task of FEVER."
+        ],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26",
+        "extractedAt": "2026-12-05T10:01:04.350Z",
+        "extractedBy": "llm",
+        "limitations": [
+          "Updating the document index is costly if the document encoder is updated during training.",
+          "Thorough decoding for RAG-Sequence can be computationally expensive for long output sequences due to the number of forward passes required.",
+          "Some MSMARCO questions cannot be answered using Wikipedia alone.",
+          "Performance on MSMARCO is lower without access to gold passages for certain questions.",
+          "BM25 performs better than dense retrieval on FEVER, likely due to the entity-centric nature of the claims.",
+          "External knowledge sources like Wikipedia are not entirely factual and may contain bias.",
+          "Potential for misuse in generating abuse, faked or misleading content, or spam/phishing.",
+          "Two human annotators were excluded from the evaluation due to poor performance on gold standard examples.",
+          "Directly tackling the evidence extraction sub-task of FEVER is not straightforward due to different Wikipedia dump versions.",
+          "Retrieval collapse in certain tasks where the generator learns to ignore retrieved documents."
+        ],
+        "contributions": [
+          "Introduced RAG, a general-purpose fine-tuning recipe for combining parametric and non-parametric memory.",
+          "Proposed two RAG formulations: RAG-Sequence and RAG-Token.",
+          "Demonstrated that non-parametric memory can be replaced to update model knowledge as the world changes.",
+          "Open-sourced the implementation as part of the HuggingFace Transformers Library.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP tasks.",
+          "Demonstration that RAG achieves state-of-the-art performance without specialized pre-training like salient span masking.",
+          "Evidence that RAG models can effectively combine parametric and non-parametric memories.",
+          "Demonstration of index hot-swapping to update model knowledge without retraining.",
+          "Introduction of a unified retrieval-augmented architecture for various NLP tasks.",
+          "Demonstration of improved factual grounding and interpretability compared to purely parametric models.",
+          "Provision of a human-readable and human-writable memory via raw text indexing.",
+          "Introduction of RAG-Token and RAG-Sequence architectures.",
+          "Implementation of RAG models using Fairseq and subsequent porting to HuggingFace Transformers.",
+          "Development of a human evaluation framework for assessing the factuality of generated text.",
+          "Optimization of document indexing and retrieval using FAISS for large-scale knowledge sources like Wikipedia.",
+          "Introduction of the RAG architecture for knowledge-intensive NLP.",
+          "Demonstration that hybrid models are more parameter-efficient than large-scale parametric models for open-domain QA.",
+          "Provision of scripts and demos for RAG implementation."
+        ],
+        "researchQuestions": [],
+        "analysisPromptVersion": "full-text-rag-v1-questions-v3"
+      },
+      "authorNames": [
+        "Patrick Lewis",
+        "Ethan Perez",
+        "Aleksandra Piktus",
+        "Fabio Petroni",
+        "Vladimir Karpukhin",
+        "Naman Goyal",
+        "Heinrich Küttler",
+        "Mike Lewis",
+        "Wen-tau Yih",
+        "Tim Rocktäschel",
+        "Sebastian Riedel",
+        "Douwe Kiela"
+      ],
+      "journalName": "arXiv",
+      "abstractText": "Large pre-trained language models have been shown to store factual knowledge in their parameters, and achieve state-of-the-art results when fine-tuned on downstream NLP tasks. However, their ability to access and precisely manipulate knowledge is still limited, and hence on knowledge-intensive tasks, their performance lags behind task-specific architectures. Additionally, providing provenance for their decisions and updating their world knowledge remain open research problems. Pre-trained models with a differentiable access mechanism to explicit non-parametric memory can overcome this issue, but have so far been only investigated for extractive downstream tasks. We explore a general-purpose fine-tuning recipe for retrieval-augmented generation (RAG) -- models which combine pre-trained parametric and non-parametric memory for language generation. We introduce RAG models where the parametric memory is a pre-trained seq2seq model and the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever. We compare two RAG formulations, one which conditions on the same retrieved passages across the whole generated sequence, the other can use different passages per token. We fine-tune and evaluate our models on a wide range of knowledge-intensive NLP tasks and set the state-of-the-art on three open domain QA tasks, outperforming parametric seq2seq models and task-specific retrieve-and-extract architectures. For language generation tasks, we find that RAG models generate more specific, diverse and factual language than a state-of-the-art parametric-only seq2seq baseline.",
+      "citationCount": 10218,
+      "publicationYear": 2020,
+      "knowledgeEvidence": {
+        "passages": [
+          {
+            "id": "9fa8b4d4-c7b4-461b-90c5-fd8a2781ecd6",
+            "text": "Appendices for Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks A Implementation Details For Open-domain QA we report test numbers using 15 retrieved documents for RAG-Token models. For RAG-Sequence models, we report test results using 50 retrieved documents, and we use the Thorough Decoding approach since answers are generally short. We use greedy decoding for QA as we did not ﬁnd beam search improved results. For Open-MSMarco and Jeopardy question generation, we report test numbers using ten retrieved documents for both RAG-Token and RAG-Sequence, and we also train a BART-large model as a baseline. We use a beam size of four, and use the Fast Decoding approach for RAG-Sequence models, as Thorough Decoding did not improve performance. B Human Evaluation Figure 4: Annotation interface for human evaluation of factuality. A pop-out for detailed instructions and a worked example appear when clicking \"view tool guide\". Figure 4 shows the user interface for human evaluation. To avoid any biases for screen position, which model corresponded to sentence A and sentence B was randomly selected for each example. Annotators were encouraged to research the topic using the internet, and were given detailed instruc- tions and worked examples in a full instructions tab. We included some gold sentences in order to assess the accuracy of the annotators. Two annotators did not perform well on these examples and their annotations were removed from the results. C Training setup Details We train all RAG models and BART baselines using Fairseq [45].2 We train with mixed precision ﬂoating point arithmetic [40], distributing training across 8, 32GB NVIDIA V100 GPUs, though training and inference can be run on one GPU. We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia. After submission, We have ported our code to HuggingFace Transformers [66]3, which achieves equivalent performance to the previous version but is a cleaner and easier to use implementation. This version is also open-sourced. We also compress the document index using FAISS’s compression tools, reducing the CPU memory requirement to 36GB. Scripts to run experiments with RAG can be found athttps://github.com/huggingface/transformers/ blob/master/examples/rag/README.md and an",
+            "relations": [
+              "REPORTS_FINDING → Decoding strategy performance; source quote: We use greedy decoding for QA as we did not ﬁnd beam search improved results.",
+              "REPORTS_FINDING → Index compression; source quote: We also compress the document index using FAISS’s compression tools, reducing the CPU memory requirement to 36GB.",
+              "USES_METHOD → FAISS; source quote: We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia.",
+              "USES_DATASET → Wikipedia; source quote: We ﬁnd that doing Maximum Inner Product Search with FAISS is sufﬁciently fast on CPU, so we store document index vectors on CPU, requiring∼ 100 GB of CPU memory for all of Wikipedia."
+            ],
+            "pageNumber": 17
+          },
+          {
+            "id": "758cd998-93ed-42a5-b278-52ba6c66984d",
+            "text": "[56] James Thorne, Andreas Vlachos, Christos Christodoulopoulos, and Arpit Mittal. FEVER: a large-scale dataset for fact extraction and VERiﬁcation. In Proceedings of the 2018 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long Papers), pages 809–819, New Orleans, Louisiana, June 2018. Association for Computational Linguistics. doi: 10.18653/v1/N18-1074. URL https://www.aclweb.org/anthology/N18-1074. [57] James H. Thorne and Andreas Vlachos. Avoiding catastrophic forgetting in mitigating model biases in sentence-pair classiﬁcation with elastic weight consolidation. ArXiv, abs/2004.14366, 2020. URL https://arxiv.org/abs/2004.14366. [58] Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N Gomez, Ł ukasz Kaiser, and Illia Polosukhin. Attention is all you need. In I. Guyon, U. V . Luxburg, S. Bengio, H. Wallach, R. Fergus, S. Vishwanathan, and R. Garnett, editors,Advances in Neural Information Processing Systems 30, pages 5998–6008. Curran Associates, Inc., 2017. URL http://papers.nips.cc/paper/7181-attention-is-all-you-need.pdf . [59] Ashwin Vijayakumar, Michael Cogswell, Ramprasaath Selvaraju, Qing Sun, Stefan Lee, David Crandall, and Dhruv Batra. Diverse beam search for improved description of complex scenes. AAAI Conference on Artiﬁcial Intelligence, 2018. URL https://www.aaai.org/ocs/index. php/AAAI/AAAI18/paper/view/17329. [60] Alex Wang, Amanpreet Singh, Julian Michael, Felix Hill, Omer Levy, and Samuel Bowman. GLUE: A multi-task benchmark and analysis platform for natural language understanding. In Proceedings of the 2018 EMNLP Workshop BlackboxNLP: Analyzing and Interpreting Neural Networks for NLP, pages 353–355, Brussels, Belgium, November 2018. Association for Computational Linguistics. doi: 10.18653/v1/W18-5446. URL https://www.aclweb.org/ anthology/W18-5446. [61] Alex Wang, Yada Pruksachatkun, Nikita Nangia, Amanpreet Singh, Julian Michael, Felix Hill, Omer Levy, and Samuel Bowman. SuperGLUE: A Stickier Benchmark for General- Purpose Language Understanding Systems. In H. Wallach, H. Larochelle, A. Beygelzimer, F. d\\textquotesingle Alché-Buc, E. Fox, and R. Garnett, editors,Advances in Neural Information Processing Systems 32, pages 3261–3275. Curran Associates, Inc., 2019. URL https:// arxiv.org/abs/1905.00537. [62] Shuohang Wang, Mo Yu,",
+            "relations": [],
+            "pageNumber": 15
+          },
+          {
+            "id": "7c385fd5-1e17-40c7-bbeb-9680bbd39c07",
+            "text": "approaches 2016 co-located with the 30th Annual Conference on Neural Information Processing Systems (NIPS 2016), Barcelona, Spain, December 9, 2016, volume 1773 of CEUR Workshop Proceedings. CEUR-WS.org, 2016. URL http://ceur-ws.org/Vol-1773/CoCoNIPS_ 2016_paper9.pdf. [44] Rodrigo Nogueira and Kyunghyun Cho. Passage re-ranking with BERT. arXiv preprint arXiv:1901.04085, 2019. URL https://arxiv.org/abs/1901.04085. [45] Myle Ott, Sergey Edunov, Alexei Baevski, Angela Fan, Sam Gross, Nathan Ng, David Grangier, and Michael Auli. fairseq: A fast, extensible toolkit for sequence modeling. In Proceedings of the 2019 Conference of the North American Chapter of the Association for Computational Linguistics (Demonstrations), pages 48–53, Minneapolis, Minnesota, June 2019. Association for Computational Linguistics. doi: 10.18653/v1/N19-4009. URL https://www.aclweb. org/anthology/N19-4009. [46] Ethan Perez, Siddharth Karamcheti, Rob Fergus, Jason Weston, Douwe Kiela, and Kyunghyun Cho. Finding generalizable evidence by learning to convince q&a models. In Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP) , pages 2402–2411, Hong Kong, China, November 2019. Association for Computational Linguistics. doi: 10.18653/v1/D19-1244. URL https://www.aclweb.org/anthology/D19-1244. [47] Fabio Petroni, Tim Rocktäschel, Sebastian Riedel, Patrick Lewis, Anton Bakhtin, Yuxiang Wu, and Alexander Miller. Language models as knowledge bases? In Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP), pages 2463–2473, Hong Kong, China, November 2019. Association for Computational Linguistics. doi: 10.18653/v1/ D19-1250. URL https://www.aclweb.org/anthology/D19-1250. [48] Fabio Petroni, Patrick Lewis, Aleksandra Piktus, Tim Rocktäschel, Yuxiang Wu, Alexander H. Miller, and Sebastian Riedel. How context affects language models’ factual predictions. In Automated Knowledge Base Construction, 2020. URL https://openreview.net/forum? id=025X0zPfn. [49] Alec Radford, Karthik Narasimhan, Tim Salimans, and Ilya Sutskever. Im- proving Language Understanding by Generative Pre-Training, 2018. URL https://s3-us-west-2.amazonaws.com/openai-assets/research-covers/",
+            "relations": [],
+            "pageNumber": 14
+          }
+        ],
+        "warnings": [],
+        "sourceKind": "open_access_pdf",
+        "contentHash": "7f7ec9355c47e4e2517547fc94984614be3071c22a26deff6ab533578e810c26"
+      }
+    },
+    {
+      "id": "0c456214-21b7-4b59-994c-cda90cf7c38d",
+      "score": 0.9442910751255513,
+      "title": "Explainable Artificial Intelligence in Healthcare: Techniques, Applications and Challenges",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Narayanan Booshanan",
+        "L N Manchenko M"
+      ],
+      "journalName": "International Conference on Responsible, Generative and Explainable AI (ResGenXAI)",
+      "abstractText": "Artificial Intelligence (AI) will transform the healthcare sector through technical revamping of patients monitoring, medication development, and diagnosis. The development of AI is however stunted by the fact that the models lack transparency in its decision making commonly referred to as the black box. An example of such an antagonism has seen the development of the Explainable Artificial Intelligence (XAI), which are designed to fill in the gap between interpretability and the distinguished outcomes of XAI especially to the medical practitioners. The paper justifies why there is a necessity to apply XAI to healthcare with references to the application of XAI to advance trust, accountability and adherence to ethical and legal principles. We discussed some of the largest-sized XAI methods, Viz., Grad-CAM, SHAP, LIME, and Decision Trees, how they are functioning in oncology, radiology, pathology and emergency care. We also discuss how such things are implemented as the criteria of evaluation, accuracy/interpretability trade-offs, and privacy data. As per case articles and cross-reading, we provide collaborative solutions where we bring together the designers of AI and clinicians to make sure that there is ethical and clinically viable integration of XAI.",
+      "citationCount": 1,
+      "publicationYear": 2025
+    },
+    {
+      "id": "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+      "score": 0.9426372622789085,
+      "title": "A Review on Explainable Artificial Intelligence for Healthcare: Why, How, and When?",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Subrato Bharati",
+        "Md. Rubaiyat Hossain Mondal",
+        "Prajoy Podder"
+      ],
+      "journalName": "IEEE Transactions on Artificial Intelligence",
+      "abstractText": "Artificial intelligence (AI) models are increasingly finding applications in the field of medicine. Concerns have been raised about the explainability of the decisions that are made by these AI models. In this article, we give a systematic analysis of explainable artificial intelligence (XAI), with a primary focus on models that are currently being used in the field of healthcare. The literature search is conducted following the preferred reporting items for systematic reviews and meta-analyses standards for relevant work published from 1 January 2012 to 2 February 2022. The review analyzes the prevailing trends in XAI and lays out the major directions in which research is headed. We investigate the why, how, and when of the uses of these XAI models and their implications. We present a comprehensive examination of XAI methodologies as well as an explanation of how a trustworthy AI can be derived from describing AI models for healthcare fields. The discussion of this work will contribute to the formalization of the XAI field.",
+      "citationCount": 323,
+      "publicationYear": 2023
+    },
+    {
+      "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+      "score": 0.9407361185112313,
+      "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Jaishankar Inukonda",
+        "Vidya Rajasekhara Reddy Tetala",
+        "Jayanna Hallur"
+      ],
+      "journalName": "International Journal For Multidisciplinary Research",
+      "abstractText": "Artificial Intelligence has now taken a full-fledged role in healthcare and has started driving innovations not only in diagnostics and treatment planning but also in patient monitoring and operational efficiency. This will enable complex medical data analysis, extracting patterns and insights that no human is capable of. However, most of these models are per se opaque-that is, the so-called \"black-box\" problem-there are still great challenges in areas such as transparency, trust, and ethical applications in a clinical setting. This lack of interpretability can stand in the way of acceptance or integration for AI technologies when issues of understanding and accountability are relevant. Explainable AI solves these problems by making real artificial intelligence decisions understand the decisions made to humans. XAI techniques offer well-understandable and interpretable explanations of the models with minimum degradations in performance. This review article explains in detail the critical role of XAI in healthcare, underpinning how this field can bring more transparency into AI applications. We explain some of the current methods of XAI: model-agnostic techniques like LIME and SHAP, interpretable models relating to decision trees and linear models, and visualization techniques like saliency maps and mechanisms of attention.",
+      "citationCount": 25,
+      "publicationYear": 2024
+    },
+    {
+      "id": "7a181491-a653-4aa3-b6cc-ae9315c1bf5f",
+      "score": 0.9403948723681698,
+      "title": "Essential properties and explanation effectiveness of explainable artificial intelligence in healthcare: A systematic review",
+      "source": "retrieved",
+      "aiAnalysis": null,
+      "authorNames": [
+        "Jinsun Jung",
+        "Hyungbok Lee",
+        "Hyunggu Jung",
+        "Hyeoneui Kim"
+      ],
+      "journalName": "Heliyon",
+      "abstractText": "Background: Significant advancements in the field of information technology have influenced the creation of trustworthy explainable artificial intelligence (XAI) in healthcare. Despite improved performance of XAI, XAI techniques have not yet been integrated into real-time patient care. Objective: The aim of this systematic review is to understand the trends and gaps in research on XAI through an assessment of the essential properties of XAI and an evaluation of explanation effectiveness in the healthcare field. Methods: A search of PubMed and Embase databases for relevant peer-reviewed articles on development of an XAI model using clinical data and evaluating explanation effectiveness published between January 1, 2011, and April 30, 2022, was conducted. All retrieved papers were screened independently by the two authors. Relevant papers were also reviewed for identification of the essential properties of XAI (e.g., stakeholders and objectives of XAI, quality of personalized explanations) and the measures of explanation effectiveness (e.g., mental model, user satisfaction, trust assessment, task performance, and correctability). Results: Six out of 882 articles met the criteria for eligibility. Artificial Intelligence (AI) users were the most frequently described stakeholders. XAI served various purposes, including evaluation, justification, improvement, and learning from AI. Evaluation of the quality of personalized explanations was based on fidelity, explanatory power, interpretability, and plausibility. User satisfaction was the most frequently used measure of explanation effectiveness, followed by trust assessment, correctability, and task performance. The methods of assessing these measures also varied. Conclusion: XAI research should address the lack of a comprehensive and agreed-upon framework for explaining XAI and standardized approaches for evaluating the effectiveness of the explanation that XAI provides to diverse AI stakeholders.",
+      "citationCount": 151,
+      "publicationYear": 2023
+    }
+  ],
+  "modelVersion": "gemini-3.1-flash-lite",
+  "promptVersion": "report-v8-trend-verdict",
+  "cacheKey": "llm:report:report-v8-trend-verdict:46d87f60b77b6b1b72c60924f81116d9",
+  "groundingChecks": {
+    "version": 1,
+    "citationCoverage": {
+      "pct": 100,
+      "cited": 9,
+      "paragraphs": 9
+    },
+    "unsupportedPercents": [],
+    "trendMetricsProvided": false
+  },
+  "yearFrom": 2019,
+  "yearTo": 2025,
+  "scopeFilters": {},
+  "language": "en",
+  "deepAnalysis": false,
+  "fast": false,
+  "errorMessage": null,
+  "completedAt": "2026-12-06T04:53:27.872Z",
+  "creditTransactionId": "2e837365-cb2c-4386-9501-6c389b3e4cde",
+  "creditCost": 50,
+  "creditAction": "standard_report",
+  "creditRefundedAt": null,
+  "createdAt": "2026-12-06T04:53:22.668Z",
+  "updatedAt": "2026-12-06T04:53:27.873Z",
+  "groundingPaperIds": [
+    "112c679f-558b-409c-bb9d-3e65a307c5dc",
+    "84627b9a-5369-47aa-8205-c96e7f55bab0",
+    "739ef113-8323-48e7-a9b4-901588a94a5a",
+    "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+    "0c456214-21b7-4b59-994c-cda90cf7c38d",
+    "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+    "b8784bbd-62b6-48e6-b32e-43843999c33a",
+    "7a181491-a653-4aa3-b6cc-ae9315c1bf5f"
+  ],
+  "selectedPaperIds": [],
+  "researchGaps": [
+    {
+      "probe": {
+        "topicA": "XAI evaluation metrics",
+        "topicB": "clinical decision support"
+      },
+      "title": "Standardized Evaluation Metrics for Clinical XAI",
+      "rationale": "While reviews acknowledge the importance of evaluation, the evidence does not detail standardized benchmarks or clinical validation protocols for measuring how well an explanation improves a physician's decision-making accuracy.",
+      "confidence": 0,
+      "description": "There is a lack of consensus on quantitative metrics to evaluate the effectiveness of XAI explanations specifically for clinical decision support.",
+      "supportingPaperIds": [
+        "7a181491-a653-4aa3-b6cc-ae9315c1bf5f"
+      ]
+    },
+    {
+      "probe": {
+        "topicA": "real-time clinical integration",
+        "topicB": "XAI deployment"
+      },
+      "title": "Real-time Integration Challenges",
+      "rationale": "Evidence indicates that XAI techniques have not yet been successfully integrated into real-time patient care, but the specific technical or workflow-based barriers to this integration are not explicitly detailed in the provided literature.",
+      "confidence": 0,
+      "description": "The gap between laboratory-developed XAI models and their deployment in real-time patient care workflows remains under-researched.",
+      "supportingPaperIds": [
+        "7a181491-a653-4aa3-b6cc-ae9315c1bf5f"
+      ]
+    }
+  ],
+  "groundingPapers": [
+    {
+      "id": "112c679f-558b-409c-bb9d-3e65a307c5dc",
+      "title": "A review of Explainable Artificial Intelligence in healthcare",
+      "publicationYear": 2024,
+      "authors": [
+        {
+          "displayName": "Zahra Sadeghi",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Roohallah Alizadehsani",
+          "position": 1,
+          "isCorresponding": true
+        },
+        {
+          "displayName": "Mehmet Akif Çifçi",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Samina Kausar",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Rizwan Rehman",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Priyakshi Mahanta",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Pranjal Kumar Bora",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ammar K. Almasri",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Rami S. Alkhawaldeh",
+          "position": 8,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Sadiq Hussain",
+          "position": 9,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Bilal Alataş",
+          "position": 10,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Afshin Shoeibi",
+          "position": 11,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Hossein Moosaei",
+          "position": 12,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Milan Hladík",
+          "position": 13,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Saeid Nahavandi",
+          "position": 14,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Pãnos M. Pardalos",
+          "position": 15,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1016/j.compeleceng.2024.109370"
+    },
+    {
+      "id": "84627b9a-5369-47aa-8205-c96e7f55bab0",
+      "title": "TransUNet: Transformers Make Strong Encoders for Medical Image Segmentation",
+      "publicationYear": 2021,
+      "authors": [
+        {
+          "displayName": "Jieneng Chen",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yongyi Lu",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Qihang Yu",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Xiangde Luo",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ehsan Adeli",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yan Wang",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Le Lü",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Alan Yuille",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Yuyin Zhou",
+          "position": 8,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2102.04306"
+    },
+    {
+      "id": "739ef113-8323-48e7-a9b4-901588a94a5a",
+      "title": "Explainable Artificial Intelligence in Healthcare Applications: A Systematic Review",
+      "publicationYear": 2023,
+      "authors": [
+        {
+          "displayName": "Beatriz Costa",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Pétia Georgieva",
+          "position": 1,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/comsci59259.2023.10315829"
+    },
+    {
+      "id": "29672b4b-3187-4d59-b77e-23a3ebcb6276",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "publicationYear": 2020,
+      "authors": [
+        {
+          "displayName": "Patrick Lewis",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Ethan Perez",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Aleksandra Piktus",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Fabio Petroni",
+          "position": 3,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Vladimir Karpukhin",
+          "position": 4,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Naman Goyal",
+          "position": 5,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Heinrich Küttler",
+          "position": 6,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Mike Lewis",
+          "position": 7,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Wen-tau Yih",
+          "position": 8,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Tim Rocktäschel",
+          "position": 9,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Sebastian Riedel",
+          "position": 10,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Douwe Kiela",
+          "position": 11,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.48550/arxiv.2005.11401"
+    },
+    {
+      "id": "0c456214-21b7-4b59-994c-cda90cf7c38d",
+      "title": "Explainable Artificial Intelligence in Healthcare: Techniques, Applications and Challenges",
+      "publicationYear": 2025,
+      "authors": [
+        {
+          "displayName": "Narayanan Booshanan",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "L N Manchenko M",
+          "position": 1,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/resgenxai64788.2025.11344020"
+    },
+    {
+      "id": "a1ee98b9-8d7f-44d1-853e-e52474b0799a",
+      "title": "A Review on Explainable Artificial Intelligence for Healthcare: Why, How, and When?",
+      "publicationYear": 2023,
+      "authors": [
+        {
+          "displayName": "Subrato Bharati",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Md. Rubaiyat Hossain Mondal",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Prajoy Podder",
+          "position": 2,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.1109/tai.2023.3266418"
+    },
+    {
+      "id": "b8784bbd-62b6-48e6-b32e-43843999c33a",
+      "title": "Explainable Artificial Intelligence (XAI) in Healthcare: Enhancing Transparency and Trust",
+      "publicationYear": 2024,
+      "authors": [
+        {
+          "displayName": "Jaishankar Inukonda",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Vidya Rajasekhara Reddy Tetala",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Jayanna Hallur",
+          "position": 2,
+          "isCorresponding": false
+        }
+      ],
+      "doi": "10.36948/ijfmr.2024.v06i06.30010"
+    },
+    {
+      "id": "7a181491-a653-4aa3-b6cc-ae9315c1bf5f",
+      "title": "Essential properties and explanation effectiveness of explainable artificial intelligence in healthcare: A systematic review",
+      "publicationYear": 2023,
+      "authors": [
+        {
+          "displayName": "Jinsun Jung",
+          "position": 0,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Hyungbok Lee",
+          "position": 1,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Hyunggu Jung",
+          "position": 2,
+          "isCorresponding": false
+        },
+        {
+          "displayName": "Hyeoneui Kim",
+          "position": 3,
+          "isCorresponding": true
+        }
+      ],
+      "doi": "10.1016/j.heliyon.2023.e16110"
+    }
+  ]
+}
