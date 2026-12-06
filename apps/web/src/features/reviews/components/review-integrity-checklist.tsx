@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   scientificIntegrityChecks,
   type AcademicReviewInput,
@@ -13,8 +13,10 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Info,
   Lightbulb,
   Lock,
+  Minus,
   Plus,
   ShieldCheck,
 } from "lucide-react";
@@ -27,8 +29,7 @@ import {
 } from "@/features/reviews/system-rubric-i18n";
 
 type Checks = NonNullable<AcademicReviewInput["integrityChecks"]>;
-type CheckStatus = NonNullable<Checks[string]>["status"];
-const needsIntegrityNote = (status?: CheckStatus) => status === "CONCERN" || status === "INSUFFICIENT_EVIDENCE";
+type CheckStatus = "CHECKED" | "CONCERN" | "NOT_APPLICABLE";
 
 const CONCERN_MIN_CHARS = 10;
 
@@ -44,14 +45,13 @@ export function ReviewIntegrityChecklist({
   disabled,
   variant = "workspace",
   evidence,
+  isNarrowPanel = false,
   focusedCheckKey = null,
   showMissingHighlight = false,
   commentOnly = false,
   previousIntegrity,
   onCreateRevisionFromConcern,
   onNavigateToRevisions,
-  renderFeedbackItems,
-  hasLinkedExplanation,
 }: {
   value: Checks;
   onChange: (value: Checks) => void;
@@ -69,8 +69,6 @@ export function ReviewIntegrityChecklist({
     locator?: string;
   }) => { added: boolean; duplicate?: boolean };
   onNavigateToRevisions?: () => void;
-  renderFeedbackItems?: (checkKey: ScientificIntegrityCheckKey) => React.ReactNode;
-  hasLinkedExplanation?: (checkKey: ScientificIntegrityCheckKey) => boolean;
 }) {
   const { t, language } = useI18n();
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
@@ -105,9 +103,9 @@ export function ReviewIntegrityChecklist({
       } else if (entry.status === "NOT_APPLICABLE") {
         na += 1;
         valid += 1;
-      } else if (needsIntegrityNote(entry.status)) {
+      } else if (entry.status === "CONCERN") {
         concern += 1;
-        if ((entry.note?.trim().length ?? 0) >= CONCERN_MIN_CHARS || hasLinkedExplanation?.(check.key)) {
+        if ((entry.note?.trim().length ?? 0) >= CONCERN_MIN_CHARS) {
           valid += 1;
         } else {
           missingNotes += 1;
@@ -124,7 +122,7 @@ export function ReviewIntegrityChecklist({
       na,
       missingNotes,
     };
-  }, [value, hasLinkedExplanation]);
+  }, [value]);
 
   // Auto-open and focus a specific check when navigated to from Bottom Bar / Summary / Submit Dialog
   useEffect(() => {
@@ -150,16 +148,16 @@ export function ReviewIntegrityChecklist({
     const currentEntry = value[checkKey];
     // Preserve any typed concern note locally before switching away so it never leaks into non-CONCERN payloads,
     // while remaining recoverable if the reviewer toggles back to CONCERN.
-    if (needsIntegrityNote(currentEntry?.status) && currentEntry?.note?.trim()) {
+    if (currentEntry?.status === "CONCERN" && currentEntry.note?.trim()) {
       noteDraftsRef.current[checkKey] = currentEntry.note;
     }
 
-    if (needsIntegrityNote(nextStatus)) {
+    if (nextStatus === "CONCERN") {
       const restoredNote = currentEntry?.note ?? noteDraftsRef.current[checkKey] ?? "";
       onChange({
         ...value,
         [checkKey]: {
-          status: nextStatus,
+          status: "CONCERN",
           ...(restoredNote ? { note: restoredNote } : {}),
         },
       });
@@ -187,14 +185,14 @@ export function ReviewIntegrityChecklist({
     onChange({
       ...value,
       [checkKey]: {
-        status: value[checkKey]?.status === "INSUFFICIENT_EVIDENCE" ? "INSUFFICIENT_EVIDENCE" : "CONCERN",
+        status: "CONCERN",
         note,
       },
     });
   };
 
   const toggleRowDetails = (checkKey: string) => {
-    setExpandedKeys(current => ({ [checkKey]: !current[checkKey] }));
+    setExpandedKeys(current => ({ ...current, [checkKey]: !current[checkKey] }));
   };
 
   const openConcernComposer = (checkKey: string, note: string) => {
@@ -277,11 +275,13 @@ export function ReviewIntegrityChecklist({
 
   const renderRowDetail = (check: (typeof scientificIntegrityChecks)[number]) => {
     const entry = value[check.key];
-    const isConcern = needsIntegrityNote(entry?.status);
+    const isConcern = entry?.status === "CONCERN";
     const noteText = entry?.note ?? "";
     const trimmedLen = noteText.trim().length;
-    const needsMoreChars = isConcern && trimmedLen < CONCERN_MIN_CHARS && !hasLinkedExplanation?.(check.key);
-    const guidance = localizeIntegrityGuidance(check.key, language);
+    const needsMoreChars = isConcern && trimmedLen < CONCERN_MIN_CHARS;
+    const noteOnly = check.key === "conflicts";
+    const showNoteHint = !noteOnly || (needsMoreChars && (showMissingHighlight || noteText.length > 0));
+    const guidance = noteOnly ? undefined : localizeIntegrityGuidance(check.key, language);
     const preview = evidence?.[check.key];
     const isComposerOpen = composerKey === check.key;
 
@@ -301,17 +301,17 @@ export function ReviewIntegrityChecklist({
         ) : null}
 
         {/* Scoped Supporting Evidence Preview (only if provided by backend) */}
-        {renderEvidenceBlock(preview)}
+        {!noteOnly && renderEvidenceBlock(preview)}
 
         {/* Historical Integrity Context from prior round (read-only reference; never auto-clears CONCERN) */}
-        {previousIntegrity?.checks?.[check.key]?.status ? (() => {
+        {!noteOnly && previousIntegrity?.checks?.[check.key]?.status ? (() => {
           const prevEntry = previousIntegrity.checks![check.key]!;
           const prevStatusText =
             prevEntry.status === "CHECKED"
               ? t("reviewWorkspace.integrity.checked")
               : prevEntry.status === "CONCERN"
                 ? t("reviewWorkspace.integrity.concern")
-                : prevEntry.status === "INSUFFICIENT_EVIDENCE" ? t("reviewWorkspace.integrity.insufficient") : t("reviewWorkspace.integrity.notApplicable");
+                : t("reviewWorkspace.integrity.notApplicable");
           return (
             <div
               className="rounded-md border border-border/75 bg-muted/20 px-2.5 py-2 text-xs space-y-1"
@@ -334,7 +334,7 @@ export function ReviewIntegrityChecklist({
                   {prevStatusText}
                 </span>
               </div>
-              {needsIntegrityNote(prevEntry.status) && prevEntry.note ? (
+              {prevEntry.status === "CONCERN" && prevEntry.note ? (
                 <p className="whitespace-pre-wrap leading-5 text-muted-foreground">{prevEntry.note}</p>
               ) : null}
             </div>
@@ -343,7 +343,7 @@ export function ReviewIntegrityChecklist({
 
         {/* Progressive Concern Editor — ONLY rendered when status === CONCERN */}
         {isConcern ? (
-          <div className="rw-integrity-concern-box">
+          <div className={noteOnly ? undefined : "rw-integrity-concern-box"}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={`integrity-note-${check.key}`}
@@ -351,17 +351,19 @@ export function ReviewIntegrityChecklist({
               >
                 {t("reviewWorkspace.integrity.noteLabel")}
               </label>
-              <span
-                className={
-                  needsMoreChars
-                    ? "text-[11px] font-medium text-amber-700 dark:text-amber-300"
-                    : "text-[11px] text-muted-foreground"
-                }
-              >
-                {needsMoreChars
-                  ? t("reviewWorkspace.integrity.noteMinHint", { current: trimmedLen })
-                  : t("reviewWorkspace.integrity.noteReadyHint")}
-              </span>
+              {showNoteHint && (
+                <span
+                  className={
+                    needsMoreChars
+                      ? "text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                      : "text-[11px] text-muted-foreground"
+                  }
+                >
+                  {needsMoreChars
+                    ? t("reviewWorkspace.integrity.noteMinHint", { current: trimmedLen })
+                    : t("reviewWorkspace.integrity.noteReadyHint")}
+                </span>
+              )}
             </div>
             <textarea
               id={`integrity-note-${check.key}`}
@@ -377,7 +379,7 @@ export function ReviewIntegrityChecklist({
             />
 
             {/* Optional explicit Concern -> Revision Request workflow */}
-            {renderFeedbackItems ? renderFeedbackItems(check.key) : !disabled && entry?.status === "CONCERN" && onCreateRevisionFromConcern ? (
+            {!noteOnly && !disabled && onCreateRevisionFromConcern ? (
               <div className="mt-2 space-y-2">
                 {!isComposerOpen ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -537,7 +539,7 @@ export function ReviewIntegrityChecklist({
                   ? t("reviewWorkspace.integrity.concern")
                   : status === "NOT_APPLICABLE"
                     ? t("reviewWorkspace.integrity.notApplicable")
-                    : status === "INSUFFICIENT_EVIDENCE" ? t("reviewWorkspace.integrity.insufficient") : t("reviewWorkspace.integrity.unchecked");
+                    : t("reviewWorkspace.integrity.unchecked");
             const tone =
               status === "CHECKED"
                 ? "checked"
@@ -554,7 +556,7 @@ export function ReviewIntegrityChecklist({
                     {statusLabel}
                   </span>
                 </div>
-                {needsIntegrityNote(status) && entry?.note ? (
+                {status === "CONCERN" && entry?.note ? (
                   <p className="text-muted-foreground leading-relaxed">{entry.note}</p>
                 ) : null}
               </li>
@@ -645,37 +647,265 @@ export function ReviewIntegrityChecklist({
         ) : null}
       </header>
 
-      <ul className="divide-y divide-border/70">
-        {scientificIntegrityChecks.map(check => {
-          const entry = value[check.key];
-          const title = localizeIntegrityTitle(check.title, language);
-          const expanded = Boolean(expandedKeys[check.key]);
-          const missing = !entry?.status || (needsIntegrityNote(entry.status) && (entry.note?.trim().length ?? 0) < CONCERN_MIN_CHARS && !hasLinkedExplanation?.(check.key));
-          return (
-            <li key={check.key} id={"integrity-row-" + check.key} className="px-3 py-2"
-              data-missing={showMissingHighlight && missing ? "true" : undefined}>
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="rw-integrity-title-btn min-w-0 flex-1 text-left"
-                  aria-expanded={expanded} aria-controls={expanded ? "integrity-detail-" + check.key : undefined}
-                  onClick={() => toggleRowDetails(check.key)}>
-                  <span>{title}</span>
-                  {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-                </button>
-                <select value={entry?.status ?? ""} disabled={disabled} aria-label={title}
-                  className="max-w-full rounded-md border bg-background px-2 py-1.5 text-xs"
-                  onChange={event => setCheckStatus(check.key, check.allowNotApplicable, event.target.value as CheckStatus)}>
-                  <option value="" disabled>{t("reviewWorkspace.integrity.unchecked")}</option>
-                  <option value="CHECKED">{t("reviewWorkspace.integrity.checked")}</option>
-                  <option value="CONCERN">{t("reviewWorkspace.integrity.concern")}</option>
-                  <option value="INSUFFICIENT_EVIDENCE">{t("reviewWorkspace.integrity.insufficient")}</option>
-                  {check.allowNotApplicable && <option value="NOT_APPLICABLE">{t("reviewWorkspace.integrity.notApplicable")}</option>}
-                </select>
+      {/* Compact Integrity Matrix (Desktop / Comfortable width) OR Segmented Compact List (Narrow panel) */}
+      {!isNarrowPanel ? (
+        <div className="rw-matrix-wrap">
+          <table className="rw-integrity-table" aria-label={t("reviewWorkspace.integrityTitle")}>
+            <thead>
+              <tr>
+                <th scope="col" className="rw-matrix-th-criterion">
+                  {t("reviewWorkspace.integrity.colCheck")}
+                </th>
+                <th scope="col" className="rw-integrity-th-status">
+                  {t("reviewWorkspace.integrity.checked")}
+                </th>
+                <th scope="col" className="rw-integrity-th-status">
+                  {t("reviewWorkspace.integrity.concern")}
+                </th>
+                <th scope="col" className="rw-integrity-th-status">
+                  {t("reviewWorkspace.integrity.notApplicable")}
+                </th>
+                <th scope="col" className="rw-integrity-th-info">
+                  <span className="sr-only">{t("reviewWorkspace.integrity.infoButton")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {scientificIntegrityChecks.map(check => {
+                const entry = value[check.key];
+                const status = entry?.status;
+                const title = localizeIntegrityTitle(check.title, language);
+                const isConcern = status === "CONCERN";
+                const missingNote = isConcern && (entry?.note?.trim().length ?? 0) < CONCERN_MIN_CHARS;
+                const isMissing = showMissingHighlight && (!status || missingNote);
+                const hasDetails = check.key !== "conflicts";
+                const isExpanded = isConcern || (hasDetails && Boolean(expandedKeys[check.key]));
+
+                return (
+                  <Fragment key={check.key}>
+                    <tr
+                      id={`integrity-row-${check.key}`}
+                      className="rw-integrity-row"
+                      data-status={status ?? "UNCHECKED"}
+                      data-missing={isMissing ? "true" : undefined}
+                      data-expanded={isExpanded ? "true" : undefined}
+                    >
+                      <td className="rw-integrity-td-title">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {hasDetails ? (
+                            <button
+                              type="button"
+                              className="rw-integrity-title-btn"
+                              aria-expanded={isExpanded}
+                              aria-controls={`integrity-detail-${check.key}`}
+                              onClick={() => toggleRowDetails(check.key)}
+                            >
+                              <span className="truncate">{title}</span>
+                            </button>
+                          ) : (
+                            <span className="rw-integrity-title">{title}</span>
+                          )}
+                          {previousIntegrity?.checks?.[check.key]?.status === "CONCERN" ? (
+                            <span
+                              className="rw-prior-ref-pill rw-prior-ref-concern shrink-0"
+                              title={t("reviewWorkspace.priorRound.integrityRefTitle", {
+                                round: previousIntegrity.roundNumber,
+                              })}
+                            >
+                              {t("reviewWorkspace.priorRound.priorConcernBadge")}
+                            </span>
+                          ) : null}
+                          {missingNote ? (
+                            <span className="rw-matrix-warn-pill shrink-0">
+                              {t("reviewWorkspace.integrity.statMissingNotes", { count: 1 })}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+
+                      <td className="rw-integrity-td-btn">
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed={status === "CHECKED"}
+                          aria-label={`${title}: ${t("reviewWorkspace.integrity.checked")}`}
+                          title={t("reviewWorkspace.integrity.checked")}
+                          className="rw-integrity-choice-btn"
+                          data-choice="checked"
+                          onClick={() => setCheckStatus(check.key, check.allowNotApplicable, "CHECKED")}
+                        >
+                          <Check size={14} aria-hidden="true" />
+                          <span className="sr-only">{t("reviewWorkspace.integrity.checked")}</span>
+                        </button>
+                      </td>
+
+                      <td className="rw-integrity-td-btn">
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed={status === "CONCERN"}
+                          aria-label={`${title}: ${t("reviewWorkspace.integrity.concern")}`}
+                          title={t("reviewWorkspace.integrity.concern")}
+                          className="rw-integrity-choice-btn"
+                          data-choice="concern"
+                          onClick={() => setCheckStatus(check.key, check.allowNotApplicable, "CONCERN")}
+                        >
+                          <AlertTriangle size={14} aria-hidden="true" />
+                          <span className="sr-only">{t("reviewWorkspace.integrity.concern")}</span>
+                        </button>
+                      </td>
+
+                      <td className="rw-integrity-td-btn">
+                        {check.allowNotApplicable ? (
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            aria-pressed={status === "NOT_APPLICABLE"}
+                            aria-label={`${title}: ${t("reviewWorkspace.integrity.notApplicable")}`}
+                            title={t("reviewWorkspace.integrity.notApplicable")}
+                            className="rw-integrity-choice-btn"
+                            data-choice="na"
+                            onClick={() => setCheckStatus(check.key, check.allowNotApplicable, "NOT_APPLICABLE")}
+                          >
+                            <Minus size={13} aria-hidden="true" />
+                            <span className="sr-only">{t("reviewWorkspace.integrity.notApplicable")}</span>
+                          </button>
+                        ) : (
+                          <span
+                            className="text-xs text-muted-foreground/45 select-none"
+                            aria-hidden="true"
+                          >
+                            —
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="rw-integrity-td-info">
+                        {hasDetails && (
+                          <button
+                            type="button"
+                            className="rw-integrity-info-btn"
+                            aria-expanded={isExpanded}
+                            aria-controls={`integrity-detail-${check.key}`}
+                            aria-label={`${title} — ${t("reviewWorkspace.integrity.infoButton")}`}
+                            title={t("reviewWorkspace.integrity.infoButton")}
+                            onClick={() => toggleRowDetails(check.key)}
+                          >
+                            {isExpanded ? (
+                              <ChevronUp size={14} aria-hidden="true" />
+                            ) : (
+                              <Info size={14} aria-hidden="true" />
+                            )}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+
+                    {isExpanded ? (
+                      <tr className="rw-matrix-detail-row">
+                        <td colSpan={5} className="p-0">
+                          {renderRowDetail(check)}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        /* Narrow-panel & mobile segmented list fallback (zero horizontal overflow) */
+        <div className="divide-y divide-border/70">
+          {scientificIntegrityChecks.map(check => {
+            const entry = value[check.key];
+            const status = entry?.status;
+            const title = localizeIntegrityTitle(check.title, language);
+            const isConcern = status === "CONCERN";
+            const missingNote = isConcern && (entry?.note?.trim().length ?? 0) < CONCERN_MIN_CHARS;
+            const isMissing = showMissingHighlight && (!status || missingNote);
+            const hasDetails = check.key !== "conflicts";
+            const isExpanded = isConcern || (hasDetails && Boolean(expandedKeys[check.key]));
+
+            return (
+              <div
+                key={check.key}
+                id={`integrity-row-${check.key}`}
+                className="p-3 space-y-2"
+                data-missing={isMissing ? "true" : undefined}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  {hasDetails ? (
+                    <>
+                      <button
+                        type="button"
+                        className="rw-integrity-title-btn"
+                        aria-expanded={isExpanded}
+                        aria-controls={`integrity-detail-${check.key}`}
+                        onClick={() => toggleRowDetails(check.key)}
+                      >
+                        <span>{title}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="rw-integrity-info-btn shrink-0"
+                        aria-expanded={isExpanded}
+                        aria-controls={`integrity-detail-${check.key}`}
+                        aria-label={`${title} — ${t("reviewWorkspace.integrity.infoButton")}`}
+                        onClick={() => toggleRowDetails(check.key)}
+                      >
+                        {isExpanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="rw-integrity-title">{title}</span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={title}>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={status === "CHECKED"}
+                    className="rw-integrity-seg-btn"
+                    data-choice="checked"
+                    onClick={() => setCheckStatus(check.key, check.allowNotApplicable, "CHECKED")}
+                  >
+                    <Check size={12} aria-hidden="true" />
+                    <span>{t("reviewWorkspace.integrity.checked")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={status === "CONCERN"}
+                    className="rw-integrity-seg-btn"
+                    data-choice="concern"
+                    onClick={() => setCheckStatus(check.key, check.allowNotApplicable, "CONCERN")}
+                  >
+                    <AlertTriangle size={12} aria-hidden="true" />
+                    <span>{t("reviewWorkspace.integrity.concern")}</span>
+                  </button>
+                  {check.allowNotApplicable ? (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={status === "NOT_APPLICABLE"}
+                      className="rw-integrity-seg-btn"
+                      data-choice="na"
+                      onClick={() => setCheckStatus(check.key, check.allowNotApplicable, "NOT_APPLICABLE")}
+                    >
+                      <Minus size={12} aria-hidden="true" />
+                      <span>{t("reviewWorkspace.integrity.notApplicableShort")}</span>
+                    </button>
+                  ) : null}
+                </div>
+
+                {isExpanded ? renderRowDetail(check) : null}
               </div>
-              {expanded && renderRowDetail(check)}
-            </li>
-          );
-        })}
-      </ul>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

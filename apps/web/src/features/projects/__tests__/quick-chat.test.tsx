@@ -83,6 +83,10 @@ vi.mock("@/features/gaps", () => ({
   useGaps: () => ({ data: { data: [] }, isLoading: false }),
 }));
 
+vi.mock("../components/project-submissions-panel", () => ({
+  ProjectSubmissionsPanel: () => <p>Project submissions</p>,
+}));
+
 let root: Root;
 let container: HTMLDivElement;
 let client: QueryClient;
@@ -211,10 +215,13 @@ describe("Contextual Quick Chat", () => {
     expect(badge?.textContent).toBe("1");
   });
 
-  it("toggles the docked Quick Chat panel open and closed", async () => {
-    await render(<ProjectDetailPage />);
+  it("toggles the Quick Chat layout while keeping project submissions visible", async () => {
+    await render(<ProjectDetailPage />, "/projects/proj-1?tab=submissions");
 
     const trigger = container.querySelector<HTMLButtonElement>(".quick-chat-trigger-btn")!;
+    const layout = container.querySelector(".project-workspace-layout")!;
+    expect(container.querySelector("#project-panel-submissions")?.textContent).toContain("Project submissions");
+    expect(layout.classList.contains("has-quick-chat")).toBe(false);
     expect(container.querySelector(".project-quick-chat-dock")).toBeNull();
 
     // Click to open
@@ -222,6 +229,7 @@ describe("Contextual Quick Chat", () => {
       trigger.click();
     });
     expect(useQuickChatStore.getState().isOpen).toBe(true);
+    expect(layout.classList.contains("has-quick-chat")).toBe(true);
     expect(container.querySelector(".project-quick-chat-dock")).not.toBeNull();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
@@ -230,6 +238,7 @@ describe("Contextual Quick Chat", () => {
       trigger.click();
     });
     expect(useQuickChatStore.getState().isOpen).toBe(false);
+    expect(layout.classList.contains("has-quick-chat")).toBe(false);
     expect(container.querySelector(".project-quick-chat-dock")).toBeNull();
   });
 

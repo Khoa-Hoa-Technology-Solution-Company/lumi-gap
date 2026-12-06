@@ -8,7 +8,7 @@ import { authApi } from "@/features/auth";
 import { useI18n } from "@/i18n";
 
 export function ForgotPasswordPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [email, setEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -29,7 +29,7 @@ export function ForgotPasswordPage() {
     setRequestFailed(false);
     let cooldownSeconds = 60;
     try {
-      await authApi.forgotPassword(email.trim());
+      await authApi.forgotPassword(email.trim(), language === "vi" ? "vi" : "en");
       setRequestMessage(t("If an active account exists for that address, check your inbox and spam folder. Only the newest reset link will work."));
     } catch (error) {
       setRequestFailed(true);

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContributionSummary, IProject, WorkspaceOverview } from "@trend/shared-types";
 import { WorkspaceOverviewPanel } from "../components/workspace-overview";
+import { sourceUpdatesVi } from "@/i18n/locales/source-updates";
 import { workspaceCoordinationVi } from "@/i18n/locales/workspace-coordination";
 
 const mocks = vi.hoisted(() => ({
@@ -36,7 +37,7 @@ vi.mock("@/i18n", () => ({
   useI18n: () => ({
     language: "vi",
     t: (key: string, values?: Record<string, unknown>) => {
-      const base = ({ ...workspaceCoordinationVi, Report: "Báo cáo", Review: "Xem lại", "Try again": "Thử lại" } as Record<string, string>)[key] ?? key;
+      const base = ({ ...sourceUpdatesVi, ...workspaceCoordinationVi, Report: "Báo cáo", Review: "Xem lại", "Try again": "Thử lại" } as Record<string, string>)[key] ?? key;
       return values ? base.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values[name] ?? "")) : base;
     },
   }),
@@ -152,6 +153,15 @@ async function renderPanel(project: IProject = baseProject) {
 }
 
 describe("WorkspaceOverviewPanel — Targeted 7 Refinements", () => {
+  it("shows the project's creation date and time under its title", async () => {
+    await renderPanel();
+
+    const createdTime = container.querySelector('time[datetime="2026-10-01T00:00:00.000Z"]');
+    expect(createdTime?.parentElement?.textContent).toContain("Thời điểm tạo");
+    expect(createdTime?.textContent).toMatch(/2026/);
+    expect(createdTime?.textContent).toMatch(/\d{2}:\d{2}/);
+  });
+
   it("Case 1 & 2: highlights only the active stage without marking prior stages completed, and allows switching back", async () => {
     await renderPanel();
 

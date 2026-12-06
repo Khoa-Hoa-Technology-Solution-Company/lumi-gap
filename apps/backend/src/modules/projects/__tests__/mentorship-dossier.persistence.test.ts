@@ -332,6 +332,7 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
     const briefDossierInput = {
       presentation: "BRIEF" as const,
       researchSummary: "We evaluate citation faithfulness in Vietnamese RAG pipelines.",
+      teamOverviewNote: "The team has experience in NLP and divided evaluation and data preparation between its members.",
       sharingConfirmed: true as const,
       shareRepresentativeProfile: true,
       shareRepresentativeLinks: true,
@@ -348,6 +349,7 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
       dossier: briefDossierInput,
     });
     expect(preview.presentation).toBe("BRIEF");
+    expect(preview.team.teamOverviewNote).toBe(briefDossierInput.teamOverviewNote);
     expect(preview.team.representative?.fullName).toContain("STUDENT");
     expect(preview.team.representative?.profileUrl).toContain("/academics/");
     expect(preview.team.sharedMembersCount).toBe(1);
@@ -368,6 +370,7 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
     });
     const mentorRead = await service.requestDetail(project, createdBrief.id, mentor);
     expect(mentorRead.dossier?.presentation).toBe("BRIEF");
+    expect(mentorRead.dossier?.team.teamOverviewNote).toBe(briefDossierInput.teamOverviewNote);
     expect(mentorRead.dossier?.team.representative?.fullName).toContain("STUDENT");
     expect(mentorRead.dossier?.team.sharedMembersCount).toBe(1);
     expect(mentorRead.dossier?.team.privacyRedactedCount).toBe(1);
@@ -381,6 +384,7 @@ describe.skipIf(!enabled).sequential("Research Mentorship Invitation Dossier (Po
     expect(afterRevoke.dossier?.project.title).toContain("Multilingual RAG Study");
     expect(afterRevoke.dossier?.team.sharedMembersCount).toBe(0);
     expect(afterRevoke.dossier?.team.sharedMembers).toEqual([]);
+    expect(afterRevoke.dossier?.team.teamOverviewNote).toBe(briefDossierInput.teamOverviewNote);
     expect(afterRevoke.dossier?.team.privacyRedactedCount).toBe(2);
   });
   it("intersects historical snapshots with current field privacy, account status and contextual withdrawal without backfilling", async () => {

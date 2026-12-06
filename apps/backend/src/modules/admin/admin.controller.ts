@@ -3,11 +3,18 @@ import { adminService } from "./admin.service.js";
 import {
   ListAiOperationsQuerySchema,
   ListAuditLogsQuerySchema,
+  ListUserAuditLogsQuerySchema,
+  ListUserSessionsQuerySchema,
   ListUsersQuerySchema,
 } from "./dto/admin.schema.js";
 import type {
   AdminReasonInput,
+  AdminRecoveryInput,
+  AdminRequestEmailChangeInput,
+  AdminResendInvitationInput,
+  ConfirmAdminInvitationInput,
   CreateUserInput,
+  InviteAdminInput,
   UpdateAdminApiProviderInput,
   UpdateAdminInstitutionInput,
   UpdateRoleInput,
@@ -23,7 +30,7 @@ export const adminController = {
   },
 
   async updateRole(req: Request<{ id: string }, unknown, UpdateRoleInput>, res: Response) {
-    const user = await adminService.updateRole(req.user!.sub, req.params.id, req.body.role, req.body.reason);
+    const user = await adminService.updateRole(req.user!.sub, req.params.id, req.body.role, req.body);
     res.json({ success: true, data: user });
   },
 
@@ -37,6 +44,18 @@ export const adminController = {
     res.json({ success: true, data });
   },
 
+  async listUserSessions(req: Request<{ id: string }>, res: Response) {
+    const q = ListUserSessionsQuerySchema.parse(req.query);
+    const result = await adminService.listUserSessions(req.params.id, q);
+    res.json({ success: true, data: result.data, summary: result.summary, meta: result.meta });
+  },
+
+  async listUserAuditLogs(req: Request<{ id: string }>, res: Response) {
+    const q = ListUserAuditLogsQuerySchema.parse(req.query);
+    const result = await adminService.listUserAuditLogs(req.params.id, q);
+    res.json({ success: true, data: result.data, meta: result.meta });
+  },
+
   async summary(_req: Request, res: Response) {
     const data = await adminService.summary();
     res.json({ success: true, data });
@@ -47,8 +66,48 @@ export const adminController = {
     res.status(201).json({ success: true, data });
   },
 
+  async inviteAdmin(req: Request<unknown, unknown, InviteAdminInput>, res: Response) {
+    const data = await adminService.inviteAdmin(req.user!.sub, req.body);
+    res.status(201).json({ success: true, data });
+  },
+
+  async resendInvitation(req: Request<{ id: string }, unknown, AdminResendInvitationInput>, res: Response) {
+    const data = await adminService.resendInvitation(req.user!.sub, req.params.id, req.body);
+    res.json({ success: true, data });
+  },
+
+  async revokeInvitation(req: Request<{ id: string }, unknown, AdminReasonInput>, res: Response) {
+    const data = await adminService.revokeInvitation(req.user!.sub, req.params.id, req.body.reason);
+    res.json({ success: true, data });
+  },
+
+  async confirmAdminInvitation(req: Request<{ id: string }, unknown, ConfirmAdminInvitationInput>, res: Response) {
+    const data = await adminService.confirmAdminInvitation(req.user!.sub, req.params.id, req.body);
+    res.json({ success: true, data });
+  },
+
   async updateUser(req: Request<{ id: string }, unknown, UpdateUserInput>, res: Response) {
     const data = await adminService.updateUser(req.user!.sub, req.params.id, req.body);
+    res.json({ success: true, data });
+  },
+
+  async requestEmailChange(req: Request<{ id: string }, unknown, AdminRequestEmailChangeInput>, res: Response) {
+    const data = await adminService.requestEmailChange(req.user!.sub, req.params.id, req.body);
+    res.json({ success: true, data });
+  },
+
+  async sendPasswordReset(req: Request<{ id: string }, unknown, AdminRecoveryInput>, res: Response) {
+    const data = await adminService.sendPasswordReset(req.user!.sub, req.params.id, req.body);
+    res.json({ success: true, data });
+  },
+
+  async sendEmailVerification(req: Request<{ id: string }, unknown, AdminRecoveryInput>, res: Response) {
+    const data = await adminService.sendEmailVerification(req.user!.sub, req.params.id, req.body);
+    res.json({ success: true, data });
+  },
+
+  async revokeSession(req: Request<{ id: string; sessionId: string }, unknown, AdminReasonInput>, res: Response) {
+    const data = await adminService.revokeSession(req.user!.sub, req.params.id, req.params.sessionId, req.body.reason);
     res.json({ success: true, data });
   },
 

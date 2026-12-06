@@ -11,14 +11,17 @@
 .research-guidance-compose { margin-block: 18px; padding-block: 16px; border-block: 1px solid hsl(var(--border)); }
 .research-guidance-compose fieldset { display: grid; gap: 14px; border: 0; padding: 0; min-width: 0; }
 .research-guidance-compose label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
-.research-guidance input:not([type=checkbox]), .research-guidance select, .research-guidance textarea { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid hsl(var(--input)); border-radius: 6px; font: inherit; background: hsl(var(--background)); color: hsl(var(--foreground)); }
-.research-guidance textarea { resize: vertical; }
-.research-guidance :is(input, select, textarea):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+:is(.research-guidance, .research-guidance-compose) :is(input:not([type=checkbox]), select, textarea) { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid hsl(var(--input)); border-radius: 6px; font: inherit; background: hsl(var(--background)); color: hsl(var(--foreground)); }
+:is(.research-guidance, .research-guidance-compose) textarea { resize: vertical; }
+:is(.research-guidance, .research-guidance-compose) :is(input, select, textarea):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 .research-check-in-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 22px; margin-block: 12px; }
+.research-check-in-fields.research-check-in-stacked { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .research-check-in-fields dt { font-size: 12px; font-weight: 600; color: hsl(var(--muted-foreground)); margin-bottom: 5px; }
 .research-check-in-fields dd, .research-guidance-body, .research-guidance-response { font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
-.research-guidance-compose .research-guidance-check { display: flex; align-items: center; gap: 8px; }
+.research-guidance-compose .research-guidance-check { display: flex; align-items: center; justify-content: flex-start; gap: 8px; cursor: pointer; }
+.research-guidance-compose input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: hsl(var(--primary)); }
 .research-guidance-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.research-guidance-topics, .research-guidance-replies { list-style: none; padding: 0; margin: 0; }
 .research-guidance-topics > li { border-bottom: 1px solid hsl(var(--border)); }
 .research-guidance-topics > li > button { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; width: 100%; text-align: left; padding-block: 16px; }
 .research-guidance-topics strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -58,13 +61,6 @@
   border-top: 1px solid hsl(var(--border));
   border-bottom: 0;
   padding-bottom: 4px;
-}
-.research-guidance-inline-proposal {
-  margin-top: 16px;
-  padding: 16px;
-  border-radius: 12px;
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--muted) / 0.25);
 }
 .research-guidance-mobile-tabs {
   display: none;

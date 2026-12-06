@@ -1,20 +1,16 @@
 # GitHub App connection for manuscripts
 
-The primary flow is **Manuscripts → GitHub → Kết nối GitHub → approve on GitHub →
-return to the same manuscript → select an authorized repository/branch → inspect
-and explicitly pull/push**. The dialog reopens after a successful callback. Manual
-PAT access remains under **Nâng cao**. Existing snapshots, file-level conflict
-choices and non-force branch updates remain in use.
+## Current workflow
 
-This connection authorizes manuscript transfers. It does not sign in to LumiGap,
-grant project membership, or share a project owner's credentials with teammates.
-Every member connects their own GitHub account. The selected repo/branch binding
-is manuscript data; credentials are private to each LumiGap user.
-
-The Client ID/Secret belong to the LumiGap deployment and are configured once by
-its operator. Ordinary users do not create an app, enter these secrets or generate
-a PAT: they use **Kết nối GitHub**, approve access on GitHub and return to the
-manuscript. The optional PAT field stays collapsed under Advanced.
+- In the project manuscript list, **Import manuscript → Import from GitHub** opens an import preview. Select the repository, branch, main LaTeX file and title. A one-time import creates a manuscript. Linking for future synchronization requires a separate selection and the project owner's connected GitHub account.
+- In the editor, open **Integrations → GitHub** for an unlinked manuscript, or use the GitHub toolbar icon for a linked manuscript. The owner connects once with the GitHub App and can link other manuscripts with that same account. Each manuscript keeps its own repository and branch. GitHub account grants can include personal or organization repositories.
+- The owner selects a repository and branch. Linking checks access and the current commit. An empty repository can be initialized with a README after confirmation. **Receive changes** and **Send changes** each open a preview of file changes. Resolve every conflict and choose a new main LaTeX file if the existing one was removed.
+- The preview reads the saved revision without creating a snapshot. Confirmation rechecks local source, binding revision and remote HEAD. A write saves or reuses a recovery snapshot. Receive applies the merge in LumiGap. Send can save the merge in LumiGap before sending a fast-forward update to GitHub.
+- Only a writable project's owner can manage the binding and sync, subject to the project's export policy. Push requires write access under that owner's GitHub connection. Team members can write together without a GitHub account and can view the permitted binding and history. Mentors retain their existing shared-resource access.
+- GitHub branches are exclusive across manuscripts because sync covers all supported files in the branch. Owners of legacy overlapping bindings see a warning and can choose another branch or unlink. GitHub account disconnect clears the user's credential. Unlink removes the manuscript's repository pointer. Either operation preserves the source files. Ownership transfer preserves the binding and the new owner uses their own connection.
+- If the local merge succeeds and GitHub rejects the push, the merged LumiGap files and recovery snapshot are available. The baseline advances after the remote action and its verification. If GitHub receives the commit and baseline storage fails, compare the two sides again to repair the baseline when they match. A failed ref response is checked by rereading the target ref.
+- Receive can refresh an out-of-date baseline even if only local changes remain. The confirmation preserves those files and records all supported paths from the verified remote tree. An old sync receipt is rejected once the local revision advances. Git ignores empty folders, which remain in the LumiGap workspace.
+- GitHub App Client ID and secret belong to the deployment operator. The current import, link and sync dialogs use the connected account. Legacy imports and source bundles without verifiable GitHub metadata record unknown writing origin.
 
 ## Register and configure once per deployment
 
@@ -99,6 +95,8 @@ responses under `/api/v1/integrations/github`:
 | POST `/repository` | Validated source Git-object operations with saved token |
 | DELETE `/` | Disconnect current user's saved credential |
 
+Project manuscript endpoints handle binding, unlinking, sync history and source application. `GET /:id/sync-preview` returns the current saved source version, main file and bundle to an owner who can export source. The bound branch update uses the manuscript ID, local source version, binding revision and expected remote HEAD.
+
 ## Verification
 
 Automated checks cover encryption/tampering, callback state/session/replay,
@@ -109,12 +107,17 @@ StrictMode handling and the existing PAT transport. Provider responses in these
 checks are synthetic; persistence checks use disposable PostgreSQL and random
 short-lived Redis keys. Live authorization requires the app registration above.
 
+The current dialog, permission and writing workflow screenshots are in the [December manuscript audit](audits/2026-12-03-manuscript-collaboration/README.md).
+The [regression audit](audits/2026-12-03-manuscript-regression/README.md) exercises the HTTP proxy, ref failure and baseline repair through the fixture-backed browser flow.
+
 References: [GitHub App user authorization](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app),
 [refresh rotation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens),
 [repository API](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user).
 
 
-## Manuscript GitHub tab (2026-10-30)
+## Historical implementation notes (2026-10-30 to 2026-10-31)
+
+These entries document earlier interfaces and verification. Use **Current workflow** above for current permissions and steps.
 
 ### Team model
 
@@ -122,7 +125,7 @@ References: [GitHub App user authorization](https://docs.github.com/en/apps/crea
 - A GitHub connection belongs to a LumiGap user. Connecting or disconnecting it does not grant or revoke GitHub access for other members.
 - One person coordinating synchronization is sufficient. Team members who only write in LumiGap need no GitHub connection. The project owner manages synchronization with their own GitHub account; there is no project-wide shared credential or mandatory connection count.
 - Synchronizing requires project ownership, manuscript write permission and the project's existing source export policy. Pushing additionally requires the caller's own GitHub Contents write permission. GitHub read-only access can receive changes.
-- Under the current policy, any eligible editor can select or change the shared target. The UI requires explicit confirmation before applying a plan targeting a different repository or branch. This is a coordination recommendation, not a new exclusive coordinator role.
+- Earlier designs considered letting eligible editors change the shared target. Current binding and sync actions require ownership.
 
 ### Interface and workflow
 

@@ -107,6 +107,8 @@ function activityTitleForType(type: string): string {
     TASK_COMPLETED: "Hoàn thành nhiệm vụ nghiên cứu",
     PAPER_SCREENED: "Sàng lọc tài liệu nghiên cứu",
     EVIDENCE_EXTRACTED: "Trích xuất minh chứng nghiên cứu",
+    EVIDENCE_REVIEWED: "Kiểm chứng minh chứng nghiên cứu",
+    EVIDENCE_REVISED: "Chỉnh sửa minh chứng nghiên cứu",
     GAP_CREATED: "Đề xuất khoảng trống nghiên cứu",
     GAP_UPDATED: "Cập nhật phân tích khoảng trống",
     PLAN_UPDATED: "Cập nhật thiết kế nghiên cứu",
@@ -120,8 +122,8 @@ function activityTitleForType(type: string): string {
 
 function categoryFromActivityType(type: string): ContributionCategoryKey {
   if (type.includes("GAP") || type.includes("PLAN") || type.includes("DECISION")) return "CONCEPTUALIZATION_METHODOLOGY";
-  if (type.includes("MANUSCRIPT") || type.includes("SUBMISSION") || type.includes("MENTOR") || type.includes("REVIEW")) return "WRITING_REVISION";
   if (type.includes("PAPER") || type.includes("EVIDENCE")) return "LITERATURE_DATA";
+  if (type.includes("MANUSCRIPT") || type.includes("SUBMISSION") || type.includes("MENTOR") || type.includes("REVIEW")) return "WRITING_REVISION";
   return "EXECUTION_VALIDATION";
 }
 
@@ -339,7 +341,7 @@ export const contributionProtectionService = {
         ? await Promise.all([
             tx.reviewerAssignment.findMany({
               where: { id: { in: [...new Set(myHumanReviews.map(r => r.assignmentId))] } },
-              select: { id: true, reviewRequestId: true, status: true },
+              select: { id: true, reviewRequestId: true, status: true, mentorAccessId: true, anonymousCode: true },
             }),
             tx.submissionRevision.findMany({
               where: { id: { in: [...new Set(myHumanReviews.map(r => r.revisionId))] } },
@@ -1197,7 +1199,8 @@ export const contributionProtectionService = {
         const assignment = rawReview ? reviewAssignmentMap.get(rawReview.assignmentId) : undefined;
         const revision = rawReview ? reviewRevisionMap.get(rawReview.revisionId) : undefined;
         const revisionNumber = revision?.revisionNumber ?? null;
-        const canOpenReview = !projectDeleted && !accountRestricted;
+        const isMentorshipCoupledReview = Boolean(assignment?.mentorAccessId || assignment?.anonymousCode?.startsWith("mentor-"));
+        const canOpenReview = !projectDeleted && !accountRestricted && (!isMentorshipCoupledReview || isActiveMentor);
         const exactReviewHref = canOpenReview
           ? assignment?.reviewRequestId
             ? `/mentor-workspace?view=review-request&requestId=${encodeURIComponent(assignment.reviewRequestId)}&round=${rev.roundNumber}`
@@ -1365,7 +1368,7 @@ export const contributionProtectionService = {
               : null,
           version: attr.version,
           evidenceCount: 1,
-          accessibleEvidenceCount: canViewWorkspace ? 1 : 0,
+          accessibleEvidenceCount: !projectDeleted && !accountRestricted ? 1 : 0,
           evidenceSources: [
             {
               kind: "MANUSCRIPT_SNAPSHOT",
@@ -1373,11 +1376,15 @@ export const contributionProtectionService = {
               label: attr.snapshotLabel,
               versionLabel: `v${attr.version}`,
               recordedAt: attr.updatedAt,
-              accessible: canViewWorkspace,
+              accessible: !projectDeleted && !accountRestricted,
               relationship: "PRIMARY_SOURCE",
-              destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : "METADATA_ONLY",
-              ...(canViewWorkspace
-                ? { href: `/projects/${encodeURIComponent(project.id)}?tab=manuscripts` }
+              destinationKind: canViewWorkspace ? "SHARED_RESOURCE" : !projectDeleted && !accountRestricted ? "EXACT_REVIEW" : "METADATA_ONLY",
+              ...(!projectDeleted && !accountRestricted
+                ? {
+                    href: canViewWorkspace
+                      ? `/projects/${encodeURIComponent(project.id)}?tab=manuscripts`
+                      : `/projects/${encodeURIComponent(project.id)}/manuscripts/${encodeURIComponent(attr.manuscriptId)}/attribution/${encodeURIComponent(attr.snapshotId)}`,
+                  }
                 : {}),
             },
           ],
@@ -1658,7 +1665,8 @@ export const contributionProtectionService = {
           item.reconciliationState === "ACKNOWLEDGED" ||
           item.reconciliationState === "HISTORICAL" ||
           item.projectDeleted ||
-          ["LEFT", "REMOVED", "HISTORICAL"].includes(item.membershipStatus)
+          ["LEFT", "REMOVED", "HISTORICAL"].includes(item.membershipStatus) ||
+          (item.membershipStatus === "ADVISOR" && !item.canViewWorkspace)
         )
       ) {
         return false;

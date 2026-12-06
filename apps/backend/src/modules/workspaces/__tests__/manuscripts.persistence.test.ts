@@ -285,7 +285,7 @@ describe.skipIf(!isolated).sequential("manuscripts in disposable PostgreSQL", ()
   });
   it("atomically resolves citation keys from canonical literature while keeping manual content", async () => {
     const d = await draft(), paper = await db.paper.create({ data: { primaryProvider: "user", title: "Canonical methods", publicationYear: 2024, doi: `10.1234/${crypto.randomUUID()}` } });
-    await db.projectPaper.create({ data: { projectId: d.project, paperId: paper.id, addedById: owner } });
+    await db.projectPaper.create({ data: { projectId: d.project, paperId: paper.id, addedById: owner, screeningStatus: "INCLUDED" } });
     const base = citationKey(paper, []), bib = d.detail.files.find(f => f.path === "references.bib")!;
     await update(d, owner, text => text.insert(text.length, `@article{${base}, title={Manual metadata}}\n`), bib.id);
     const results = await Promise.all([owner, member].map(actor => writing.insertCitation(d.project, actor, d.id, paper.id)));

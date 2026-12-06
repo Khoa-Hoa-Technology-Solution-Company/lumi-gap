@@ -20,7 +20,7 @@ export function AnalysisSetDiscovery({ projectId, setId, readOnly, onAnalysisCha
   const current = status.data?.analysisSetId === setId ? status.data : overview.data?.latestAnalysis?.analysisSetId === setId ? overview.data.latestAnalysis : null;
   const running = current?.status === "queued" || current?.status === "analyzing";
   useEffect(() => onAnalysisChange(current), [current, onAnalysisChange]);
-  useEffect(() => { if (current?.status === "ready" || current?.status === "failed") { void client.invalidateQueries({ queryKey: ["gaps"] }); void client.invalidateQueries({ queryKey: ["credits"] }); } }, [client, current?.id, current?.status]);
+  useEffect(() => { if (current?.status === "ready" || current?.status === "failed") { void client.invalidateQueries({ queryKey: ["gaps"] }); void client.invalidateQueries({ queryKey: ["project-research"] }); void client.invalidateQueries({ queryKey: ["credits"] }); } }, [client, current?.id, current?.status]);
   if (set.isLoading) return <WorkspaceLoading />;
   if (set.isError || !set.data) return <ScreeningError error={set.error} retry={() => void set.refetch()} />;
   const snapshot = set.data;

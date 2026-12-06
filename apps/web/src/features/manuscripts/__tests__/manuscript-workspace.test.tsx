@@ -230,7 +230,7 @@ it("mounts suggested edits when opened through the side-panel selector", async (
 
 it("keeps tracked typing out of shared source and blocks hidden citation edits", async () => {
   data.userId = "writer";
-  data.references = [{ id: "paper", title: "Project source", authors: ["Demo"], year: 2026, doi: null, citationKey: "demo", bibtex: "" }];
+  data.references = [{ id: "paper", title: "Project source", authors: ["Demo"], year: 2026, doi: null, citationKey: "demo", bibtex: "", screeningStatus: "INCLUDED", eligible: true, citationPolicy: "APPROVED" }];
   const host = await render(workspace());
   const shared = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
   const original = shared.state.doc.toString();
@@ -257,7 +257,7 @@ it("exits a saved tracked scope when navigating to a comment in the same file", 
 
 async function citationWorkspace() {
   data.userId = "writer";
-  data.references = [{ id: "paper", title: "Project source", authors: ["Demo"], year: 2026, doi: null, citationKey: "demo", bibtex: "" }];
+  data.references = [{ id: "paper", title: "Project source", authors: ["Demo"], year: 2026, doi: null, citationKey: "demo", bibtex: "", screeningStatus: "INCLUDED", eligible: true, citationPolicy: "APPROVED" }];
   const host = await render(workspace());
   await act(async () => button(host, "Research context").click());
   const editor = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
@@ -510,18 +510,17 @@ it("posts a selection against its original file after switching the active edito
   expect(data.comment).toHaveBeenCalledWith("project", "draft", expect.objectContaining({ fileId: "main", quote: "Main", body: "Check this source quote", start: expect.any(Object), end: expect.any(Object) }));
 });
 
-it("opens a dedicated GitHub panel after OAuth and allows returning to PDF", async () => {
+it("opens the GitHub dialog after OAuth without replacing PDF preview with a permanent GitHub panel", async () => {
   data.userId = "writer";
   const host = await render(workspace(), true);
-  const github = host.querySelector<HTMLButtonElement>("#writing-github-tab")!;
-  expect(github.getAttribute("aria-selected")).toBe("true");
-  expect(button(host, "Toggle information panel").textContent).toContain("GitHub");
-  expect(host.querySelector("#writing-github-tabpanel")?.hasAttribute("hidden")).toBe(false);
-  expect(host.querySelector('[role="dialog"]')).toBeNull();
-  expect(host.querySelector("#writing-github-tabpanel .writing-github-steps")).not.toBeNull();
-  await act(async () => host.querySelector<HTMLButtonElement>("#writing-preview-tab")!.click());
-  expect(github.getAttribute("aria-selected")).toBe("false");
+  expect(host.querySelector("#writing-github-tab")).toBeNull();
+  expect(host.querySelector("#writing-github-tabpanel")).toBeNull();
   expect(host.querySelector("#writing-preview-tabpanel")).not.toBeNull();
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog).not.toBeNull();
+  expect(dialog?.textContent).toContain("Connect manuscript to GitHub");
+  expect(host.querySelector('button[aria-label="GitHub"]')).toBeNull();
+  expect(button(host, "Integrations")).not.toBeNull();
 });
 
 it("deduplicates multiple presence sessions for the same user into a single avatar in the toolbar", async () => {

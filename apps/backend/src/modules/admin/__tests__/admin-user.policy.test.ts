@@ -1,27 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { assertCanCreateUser, assertCanManageUser, legacyRole } from "../admin-user.policy.js";
+import {
+  assertCanCreateUser,
+  assertCanInviteAdmin,
+  assertCanManageUser,
+  legacyRole,
+} from "../admin-user.policy.js";
 
-const owner = { id: "owner", systemRole: "ADMIN" };
-const admin = { id: "admin", systemRole: "ADMIN" };
-const researcher = { id: "researcher", systemRole: "USER" };
+const owner = { id: "owner", systemRole: "ADMIN", isActive: true, accountStatus: "ACTIVE" };
+const admin = { id: "admin", systemRole: "ADMIN", isActive: true, accountStatus: "ACTIVE" };
+const suspendedAdmin = { id: "suspended-admin", systemRole: "ADMIN", isActive: false, accountStatus: "SUSPENDED" };
+const researcher = { id: "researcher", systemRole: "USER", isActive: true, accountStatus: "ACTIVE" };
 
 describe("admin user hierarchy", () => {
-  it("allows admins to create regular users only", () => {
+  it("allows active admins to create regular users and invite admins via dedicated flow", () => {
     expect(() => assertCanCreateUser(admin, "USER")).not.toThrow();
     expect(() => assertCanCreateUser(admin, "ADMIN")).toThrow();
-    expect(() => assertCanCreateUser(owner, "ADMIN")).toThrow();
+    expect(() => assertCanInviteAdmin(admin)).not.toThrow();
+    expect(() => assertCanInviteAdmin(researcher)).toThrow();
+    expect(() => assertCanInviteAdmin(suspendedAdmin)).toThrow();
   });
 
-  it("allows admins to manage other accounts", () => {
+  it("allows active admins to manage other accounts across all lifecycle actions", () => {
     expect(() => assertCanManageUser(owner, admin, "UPDATE_ROLE")).not.toThrow();
     expect(() => assertCanManageUser(owner, researcher, "UPDATE_PROFILE")).not.toThrow();
-  });
-
-  it("allows admin management actions for other accounts", () => {
     expect(() => assertCanManageUser(admin, researcher, "UPDATE_STATUS")).not.toThrow();
     expect(() => assertCanManageUser(admin, researcher, "REVOKE_SESSIONS")).not.toThrow();
-    expect(() => assertCanManageUser(admin, researcher, "UPDATE_ROLE")).not.toThrow();
-    expect(() => assertCanManageUser(admin, owner, "UPDATE_STATUS")).not.toThrow();
+    expect(() => assertCanManageUser(admin, researcher, "ACCOUNT_RECOVERY")).not.toThrow();
+    expect(() => assertCanManageUser(admin, researcher, "REQUEST_EMAIL_CHANGE")).not.toThrow();
+    expect(() => assertCanManageUser(admin, researcher, "MANAGE_INVITATION")).not.toThrow();
+  });
+
+  it("blocks non-admin or deactivated actors from managing accounts", () => {
+    expect(() => assertCanManageUser(researcher, admin, "UPDATE_PROFILE")).toThrow();
+    expect(() => assertCanManageUser(suspendedAdmin, researcher, "UPDATE_ROLE")).toThrow();
   });
 
   it("blocks self role and account-status changes", () => {

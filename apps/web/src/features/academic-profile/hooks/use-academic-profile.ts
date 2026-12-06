@@ -6,8 +6,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { isLecturerWorkspaceEligible } from "@/features/auth/utils/lecturer-eligibility";
 import { academicProfileApi } from "../api/academic-profile.api";
 
-export function useAcademicProfile(enabled = true) {
-  return useQuery({ queryKey: ["academic-profile", "me"], queryFn: academicProfileApi.mine, enabled });
+export function useAcademicProfile(enabled = true, options?: { refetchOnWindowFocus?: boolean | "always" }) {
+  return useQuery({ queryKey: ["academic-profile", "me"], queryFn: academicProfileApi.mine, enabled, ...options });
 }
 
 export function useUpdateAcademicProfile() {
@@ -319,14 +319,34 @@ function refreshCoverProfile(queryClient: ReturnType<typeof useQueryClient>, pro
   queryClient.invalidateQueries({ queryKey: ["academic-profile", "handle"] });
 }
 
+function refreshAvatarProfile(queryClient: ReturnType<typeof useQueryClient>, profile: Awaited<ReturnType<typeof academicProfileApi.mine>>) {
+  refreshCoverProfile(queryClient, profile);
+  useAuthStore.setState((state) => (state.user ? { user: { ...state.user, avatarUrl: profile.avatarUrl } } : state));
+  queryClient.setQueryData(["current-user"], (previous: { user?: { avatarUrl?: string } } | undefined) =>
+    previous?.user ? { ...previous, user: { ...previous.user, avatarUrl: profile.avatarUrl } } : previous,
+  );
+  queryClient.invalidateQueries({ queryKey: ["current-user"] });
+  queryClient.invalidateQueries({ queryKey: ["academic-profiles", "lecturers"] });
+  queryClient.invalidateQueries({ queryKey: ["forum"] });
+  queryClient.invalidateQueries({ queryKey: ["communities"] });
+  queryClient.invalidateQueries({ queryKey: ["projects"] });
+  queryClient.invalidateQueries({ queryKey: ["project"] });
+  queryClient.invalidateQueries({ queryKey: ["project-team-chat"] });
+  queryClient.invalidateQueries({ queryKey: ["project-chat"] });
+  queryClient.invalidateQueries({ queryKey: ["academic-support"] });
+  queryClient.invalidateQueries({ queryKey: ["mentor-workspace"] });
+  queryClient.invalidateQueries({ queryKey: ["mentor-access"] });
+  queryClient.invalidateQueries({ queryKey: ["mentor-discovery"] });
+}
+
 export function useUploadAcademicAvatar() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (file: File) => academicProfileApi.uploadAvatar(file), onSuccess: (profile) => refreshCoverProfile(queryClient, profile) });
+  return useMutation({ mutationFn: (file: File) => academicProfileApi.uploadAvatar(file), onSuccess: (profile) => refreshAvatarProfile(queryClient, profile) });
 }
 
 export function useRemoveAcademicAvatar() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: academicProfileApi.removeAvatar, onSuccess: (profile) => refreshCoverProfile(queryClient, profile) });
+  return useMutation({ mutationFn: academicProfileApi.removeAvatar, onSuccess: (profile) => refreshAvatarProfile(queryClient, profile) });
 }
 
 export function useUploadAcademicCover() {
@@ -345,37 +365,85 @@ export function useRemoveAcademicCover() {
   });
 }
 
+const ACADEMIC_MEDIA_CACHE_MAX = 150;
+const academicMediaUrlCache = new Map<string, string>();
+const academicMediaInFlight = new Map<string, Promise<string | null>>();
+
+function getCachedAcademicMedia(cacheKey: string): string | null {
+  const cached = academicMediaUrlCache.get(cacheKey);
+  if (!cached) return null;
+  academicMediaUrlCache.delete(cacheKey);
+  academicMediaUrlCache.set(cacheKey, cached);
+  return cached;
+}
+
+function setCachedAcademicMedia(cacheKey: string, objectUrl: string) {
+  academicMediaUrlCache.set(cacheKey, objectUrl);
+  while (academicMediaUrlCache.size > ACADEMIC_MEDIA_CACHE_MAX) {
+    const oldestKey = academicMediaUrlCache.keys().next().value;
+    if (!oldestKey) break;
+    const oldestUrl = academicMediaUrlCache.get(oldestKey);
+    academicMediaUrlCache.delete(oldestKey);
+    if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+  }
+}
+
+function fetchAcademicMediaUrl(cacheKey: string, mediaUrl: string): Promise<string | null> {
+  const cached = getCachedAcademicMedia(cacheKey);
+  if (cached) return Promise.resolve(cached);
+  const existing = academicMediaInFlight.get(cacheKey);
+  if (existing) return existing;
+  const promise = academicProfileApi
+    .media(mediaUrl)
+    .then((blob) => {
+      const createdUrl = URL.createObjectURL(blob);
+      setCachedAcademicMedia(cacheKey, createdUrl);
+      return createdUrl;
+    })
+    .catch(() => null)
+    .finally(() => {
+      academicMediaInFlight.delete(cacheKey);
+    });
+  academicMediaInFlight.set(cacheKey, promise);
+  return promise;
+}
+
 function useAcademicMedia(mediaUrl?: string) {
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const viewerScope = useAuthStore((state) => state.user?.id ?? "anon");
+  const cacheKey = mediaUrl ? `${viewerScope}:${mediaUrl}` : null;
+  const [objectUrl, setObjectUrl] = useState<string | null>(() => (cacheKey ? getCachedAcademicMedia(cacheKey) : null));
 
   useEffect(() => {
     let active = true;
-    let createdUrl: string | null = null;
+    if (!mediaUrl || !cacheKey) {
+      setObjectUrl(null);
+      return undefined;
+    }
+    const cached = getCachedAcademicMedia(cacheKey);
+    if (cached) {
+      setObjectUrl(cached);
+      return undefined;
+    }
     setObjectUrl(null);
-    if (!mediaUrl) return undefined;
 
-    academicProfileApi.media(mediaUrl).then((blob) => {
-      createdUrl = URL.createObjectURL(blob);
-      if (active) setObjectUrl(createdUrl);
-      else URL.revokeObjectURL(createdUrl);
-    }).catch(() => {
-      if (active) setObjectUrl(null);
+    void fetchAcademicMediaUrl(cacheKey, mediaUrl).then((resolved) => {
+      if (active) setObjectUrl(resolved);
     });
 
     return () => {
       active = false;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [mediaUrl]);
+  }, [cacheKey, mediaUrl]);
 
   return objectUrl;
 }
 
 export function useAcademicCover(coverUrl?: string) { return useAcademicMedia(coverUrl); }
-export function useAcademicAvatar(avatarUrl?: string) {
-  const isManaged = avatarUrl?.startsWith("/academic-profiles/");
-  const managed = useAcademicMedia(isManaged ? avatarUrl : undefined);
-  return isManaged ? managed : avatarUrl ?? null;
+export function useAcademicAvatar(avatarUrl?: string | null) {
+  const normalized = avatarUrl?.trim() || undefined;
+  const isManaged = Boolean(normalized?.startsWith("/academic-profiles/"));
+  const managed = useAcademicMedia(isManaged ? normalized : undefined);
+  return isManaged ? managed : normalized ?? null;
 }
 
 export function useLecturers(filters: Parameters<typeof academicProfileApi.lecturers>[0] = {}) {

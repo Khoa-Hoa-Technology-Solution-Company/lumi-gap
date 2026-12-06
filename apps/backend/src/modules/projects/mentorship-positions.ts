@@ -9,7 +9,19 @@ export const mentorshipPolicy = {
   maxPendingPerRole: null,
   expiryDays: 7,
   maxShortlistCandidates: 4,
+  withdrawalCooldownMinutes: 5,
 } as const;
+
+export function mentorshipCooldownWindows(now: Date, declineHours: number) {
+  const declineMs = declineHours * 3_600_000;
+  const withdrawMs = Math.min(mentorshipPolicy.withdrawalCooldownMinutes * 60_000, declineMs);
+  return {
+    declineMs,
+    withdrawMs,
+    declineSince: new Date(now.getTime() - declineMs),
+    withdrawSince: new Date(now.getTime() - withdrawMs),
+  };
+}
 
 export async function mentorPositions(projectId: string, db: Prisma.TransactionClient = getPrisma()): Promise<MentorPositions> {
   const now = new Date();

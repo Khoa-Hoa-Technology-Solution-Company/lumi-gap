@@ -1,6 +1,6 @@
 import { api } from "@/services/api-client";
 import type { ProjectGapDiscoveryOverview } from "@trend/shared-types";
-import type { EvidenceWorkflowInput, ResearchSynthesisWorkspace } from "@trend/shared-types";
+import type { EvidenceWorkflowInput, PrivatePdfUploadResult, ResearchSynthesisWorkspace } from "@trend/shared-types";
 import type { CreateLimitation, FeasibilityTargetKind, FeasibilityView, LiteratureMatrix, LiteratureMatrixQuery, MatrixCriterion, ProjectLimitation, ProjectLimitationList, PromoteLimitation, SaveFeasibility, SaveMatrixCriterion, SetLimitationStatus, UpdateLimitation, UpdateMatrixCriterion } from "@trend/shared-types";
 import type { EvidenceContent, ExtractionSuggestion, GapAssessment, GapResearchView, ProjectEvidencePage, ProjectResearchLibrary, SaveProjectEvidence, ScreeningPhase, ProjectSynthesis, SaveSynthesis, ProjectResearchQuestion, ProjectPaperAnalysis, SynthesisRevision } from "@trend/shared-types";
 const path = (id: string, suffix: string) => `/projects/${encodeURIComponent(id)}/research/${suffix}`;
@@ -26,7 +26,25 @@ export const researchApi = {
   vote: (id: string, paperId: string, data: unknown) => write(id, `screening/${paperId}/vote`, data, "put"),
   resolve: (id: string, paperId: string, data: unknown) => write(id, `screening/${paperId}/resolve`, data),
   screeningHistory: (id: string, paperId: string) => get<Array<{ id: string; version: number; createdAt: string; snapshot: Record<string, unknown> }>>(id, `screening/${paperId}/history`),
-  upload: async (id: string, paperId: string, file: File) => { const form = new FormData(); form.append("pdf", file); return write(id, `papers/${paperId}/pdf`, form); },
+  upload: async (id: string, paperId: string, file: File, onProgress?: (percent: number) => void): Promise<PrivatePdfUploadResult> => {
+    const form = new FormData();
+    form.append("pdf", file);
+    const res = await api.request<{ data: PrivatePdfUploadResult }>({
+      url: path(id, `papers/${encodeURIComponent(paperId)}/pdf`),
+      method: "post",
+      data: form,
+      ...(onProgress
+        ? {
+            onUploadProgress: event => {
+              if (event.total && event.total > 0) {
+                onProgress(Math.min(99, Math.round((event.loaded * 100) / event.total)));
+              }
+            },
+          }
+        : {}),
+    });
+    return res.data.data;
+  },
   download: async (id: string, fileId: string) => (await api.get<Blob>(path(id, `files/${fileId}`), { responseType: "blob" })).data,
   evidence: (id: string, params: Record<string, string | number | undefined>) => get<ProjectEvidencePage>(id, "evidence", params),
   evidenceWorkspace: (id: string, params: Record<string, string | number | undefined>) => get<ResearchSynthesisWorkspace>(id, "evidence/workspace", params),

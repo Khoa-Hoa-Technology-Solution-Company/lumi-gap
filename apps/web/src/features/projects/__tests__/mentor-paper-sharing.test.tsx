@@ -110,8 +110,8 @@ it("aggregates multi-type resources distinctly, routes manuscripts to the read-o
     latestRevisionId:"rev-2",
     sharedVersionCount:2,
     reviewRequests:[
+     {requestId:"req-1",assignmentId:"assign-1",revisionId:"rev-1",revisionNumber:1,status:"COMPLETED",createdAt:"2026-11-25T10:00:00Z"},
      {requestId:"req-2",assignmentId:"assign-2",revisionId:"rev-2",revisionNumber:2,status:"RESUBMITTED",createdAt:"2026-11-24T10:00:00Z"},
-     {requestId:"req-1",assignmentId:"assign-1",revisionId:"rev-1",revisionNumber:1,status:"COMPLETED",createdAt:"2026-11-18T10:00:00Z"},
     ],
     resource:{id:"rev-2",kind:"SUBMISSION",resourceId:"sub-1",sectionKey:"",title:"LumiGap Core Manuscript",hasPdf:true,createdAt:"2026-11-24T10:00:00Z",revokedAt:null},
    },
@@ -137,7 +137,7 @@ it("aggregates multi-type resources distinctly, routes manuscripts to the read-o
  // Distinct type labels and permission badges without inline accordion walls
  expect(host.textContent).toContain("Bản thảo nghiên cứu");
  expect(host.textContent).toContain("mentorResources.type.PAPER");
- expect(host.textContent).toContain("Được giao phản biện");
+ expect(host.textContent).toContain("Chỉ xem");
  expect(host.textContent).toContain("Xem và góp ý");
  expect(host.querySelector("details")).toBeNull();
 
@@ -151,7 +151,7 @@ it("aggregates multi-type resources distinctly, routes manuscripts to the read-o
  expect(manuscriptLink.getAttribute("href")).not.toContain("/projects/");
 
  // Category pill click triggers server category query
- const paperTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Bài báo tham khảo"))!;
+ const paperTab = [...host.querySelectorAll<HTMLButtonElement>('.mentor-res-categories button')].find(b => b.textContent?.includes("Bài báo tham khảo"))!;
  await act(async()=>paperTab.click());await flush();
  expect(mocks.inbox).toHaveBeenLastCalledWith(1,{q:"",category:"REFERENCE_PAPER"});
 
@@ -161,11 +161,14 @@ it("aggregates multi-type resources distinctly, routes manuscripts to the read-o
  expect(mocks.inbox).toHaveBeenLastCalledWith(1,{q:"",category:"REFERENCE_PAPER",sort:"title"});
 
  // Multi-request disambiguation dialog lists both review requests cleanly
- const pickerBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("yêu cầu phản biện"))!;
+ const pickerBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("mentorWorkspace.allReviewLinks"))!;
  await act(async()=>pickerBtn.click());await flush();
- expect(document.body.textContent).toContain("Chọn yêu cầu phản biện");
+ expect(document.body.textContent).toContain("mentorWorkspace.selectReviewRequest");
  expect(document.body.textContent).toContain("v2");
  expect(document.body.textContent).toContain("v1");
+ const picker = document.querySelector('[role="dialog"]')!;
+ expect(picker.querySelector('a[href*="requestId=req-1"][href*="revisionId=rev-1"]')).not.toBeNull();
+ expect(picker.querySelector('a[href*="requestId=req-2"][href*="revisionId=rev-2"]')).not.toBeNull();
 });
 
 it("opens a focused read-only reader dialog for shared reference papers and gaps",async()=>{

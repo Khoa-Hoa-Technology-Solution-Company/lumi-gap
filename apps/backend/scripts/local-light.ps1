@@ -6,6 +6,7 @@ param(
     [string[]]$Workers = @('notifications'),
     [switch]$AiReview,
     [switch]$Compiler,
+    [switch]$NoCompiler,
     [switch]$WatchSharedTypes,
     [switch]$StopInfra
 )
@@ -16,6 +17,7 @@ $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 $backend = Join-Path $repo 'apps/backend'
 $cache = Join-Path $repo '.cache/local-light'
 $stateFile = Join-Path $cache 'processes.json'
+$compilerPreferenceFile = Join-Path $cache 'compiler-enabled.txt'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 $node = (Get-Command node -ErrorAction Stop).Source
 $docker = (Get-Command docker -ErrorAction Stop).Source
@@ -147,6 +149,11 @@ try {
         return
     }
 
+    if ($Compiler -and $NoCompiler) { throw 'Choose either -Compiler or -NoCompiler.' }
+    $compilerEnabled = $Compiler -or (-not $NoCompiler -and (Test-Path -LiteralPath $compilerPreferenceFile) -and
+        (Get-Content -LiteralPath $compilerPreferenceFile -Raw).Trim() -eq 'true')
+    if ($Workers -contains 'manuscript-compile' -and -not $compilerEnabled) { throw 'Use -Compiler to enable the isolated compiler and its worker.' }
+
     foreach ($required in @('.env', 'node_modules/tsx/dist/cli.mjs', 'node_modules/vite/bin/vite.js', 'node_modules/typescript/bin/tsc', 'apps/backend/src/generated/prisma/client.ts')) {
         if (-not (Test-Path -LiteralPath (Join-Path $repo $required))) { throw "Required file missing: $required. See docs/LOCAL_LIGHT_WINDOWS.md." }
     }
@@ -157,17 +164,19 @@ try {
     if ($alive.Count -gt 0) {
         $serviceNames = @($alive | ForEach-Object { $_.Name })
         $complete = $alive.Count -eq $rawState.Count -and 'backend' -in $serviceNames -and 'web' -in $serviceNames
-        if (-not $complete -or -not (Test-HttpReady 'http://127.0.0.1:4000/ready') -or -not (Test-HttpReady 'http://127.0.0.1:8080/')) {
-            Write-Host 'Local startup is incomplete or not ready. Restarting the tracked processes...'
+        $compilerWorkerRunning = 'worker-manuscript-compile' -in $serviceNames
+        $compilerHealthy = -not $compilerEnabled -or ((Test-HttpReady 'http://127.0.0.1:8020/health') -and (Test-HttpReady 'http://127.0.0.1:8025/health'))
+        if (-not $complete -or $compilerEnabled -ne $compilerWorkerRunning -or -not $compilerHealthy -or
+            -not (Test-HttpReady 'http://127.0.0.1:4000/ready') -or -not (Test-HttpReady 'http://127.0.0.1:8080/')) {
+            Write-Host 'Applying the local service configuration and restarting the tracked processes...'
             Stop-TrackedProcesses
         } else {
+            ([string]$compilerEnabled).ToLowerInvariant() | Set-Content -LiteralPath $compilerPreferenceFile -Encoding UTF8
             Write-Host 'Local mode is already running. Stop it first to change options.'
             Show-Status
             return
         }
     }
-    if ($Workers -contains 'manuscript-compile' -and -not $Compiler) { throw 'Use -Compiler to enable the isolated compiler and its worker.' }
-
     try { Invoke-Docker @('version', '--format', '{{.Server.Version}}') 8 | Out-Null }
     catch {
         $desktop = Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe'
@@ -183,7 +192,7 @@ try {
 
     $services = @('postgres', 'redis')
     if ($AiReview) { $services += 'ai-reviewer' }
-    if ($Compiler) { $services += @('manuscript-compiler', 'manuscript-compiler-2025', 'manuscript-compiler-local-relay') }
+    if ($compilerEnabled) { $services += @('manuscript-compiler', 'manuscript-compiler-2025', 'manuscript-compiler-local-relay') }
     $running = Invoke-Docker @('ps', '--filter', 'label=com.docker.compose.project=lumi-gap', '--format', '{{json .}}')
     foreach ($line in $running) {
         $container = $line | ConvertFrom-Json
@@ -193,9 +202,9 @@ try {
         if ($service -notin $services) { Invoke-Docker @('stop', '--time', '15', $container.ID) | Out-Null }
     }
     $files = $composeFiles
-    if ($Compiler) { $files += @('-f', (Join-Path $repo 'apps/backend/compiler/compose.yml'), '-f', (Join-Path $PSScriptRoot 'local-light.compose.yml')) }
+    if ($compilerEnabled) { $files += @('-f', (Join-Path $repo 'apps/backend/compiler/compose.yml'), '-f', (Join-Path $PSScriptRoot 'local-light.compose.yml')) }
     Invoke-Docker (@('compose') + $files + @('up', '-d', '--no-deps', '--no-build', '--pull', 'never') + $services) | Out-Null
-    if ($Compiler) {
+    if ($compilerEnabled) {
         Wait-Http 'http://127.0.0.1:8020/health'
         Wait-Http 'http://127.0.0.1:8025/health'
     }
@@ -217,7 +226,7 @@ try {
         $env:JWT_PRIVATE_KEY_PATH = Join-Path $localKeys 'jwt-private.pem'
         $env:JWT_PUBLIC_KEY_PATH = Join-Path $localKeys 'jwt-public.pem'
     }
-    if ($Compiler) {
+    if ($compilerEnabled) {
         $env:MANUSCRIPT_COMPILER_URL = 'http://127.0.0.1:8020'
         $env:MANUSCRIPT_COMPILER_2025_URL = 'http://127.0.0.1:8025'
         $Workers += 'manuscript-compile'
@@ -236,6 +245,7 @@ try {
             $entryPoint = if ($worker -eq 'notifications') { 'notification' } else { $worker }
             Start-Node "worker-$worker" $backend @('--import', 'tsx', "src/workers/$entryPoint.worker.ts")
         }
+        ([string]$compilerEnabled).ToLowerInvariant() | Set-Content -LiteralPath $compilerPreferenceFile -Encoding UTF8
         Show-Status
         Write-Host 'Source updates now reload directly; Docker image rebuilds are unnecessary.'
     } catch { Stop-TrackedProcesses; throw }

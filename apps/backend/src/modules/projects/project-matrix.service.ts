@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { AppError } from "../../common/exceptions/app-error.js";
 import type { createCriterionSchema, matrixQuerySchema, reorderCriteriaSchema, updateCriterionSchema } from "./dto/project-literature.schema.js";
 import { evidenceEligibility } from "./evidence-eligibility.js";
-import { evidenceScope, evidenceSourceChanged, evidenceStatus, extractionQuestions } from "./evidence-presentation.js";
+import { evidenceCaptureKind, evidenceScope, evidenceSourceChanged, evidenceStatus, extractionQuestions } from "./evidence-presentation.js";
 import { MATRIX_ROW_CAP, sanitizeCriteriaValues, storedCriteriaValues } from "./literature.rules.js";
 import { expectWorkspaceVersion, withWorkspace, workspaceEvent, workspaceRevision, type WorkspaceContext, type WorkspaceDb } from "./workspace-access.js";
 
@@ -142,6 +142,7 @@ export const projectMatrixService = {
           evidenceId: item.id, evidenceVersion: item.version, paperId: paper.id, paperTitle: paper.title, doi: paper.doi, publicationYear: paper.publicationYear || null,
           methodology: item.methodology, population: item.population, claim: item.claim, results: item.results, limitations: item.limitations,
           themes, criteriaValues, reviewState: item.reviewState as LiteratureMatrixRow["reviewState"], verificationStatus, sourceScope: evidenceScope(snapshot),
+          evidenceKind: evidenceCaptureKind(snapshot),
           origin: item.origin as LiteratureMatrixRow["origin"], limitationIds: sources.filter((source) => source.evidenceItemId === item.id).map((source) => source.limitationId),
         });
       }

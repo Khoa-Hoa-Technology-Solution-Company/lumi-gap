@@ -75,6 +75,8 @@
 .rw-save-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-inline-size: 7.5rem;
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
@@ -572,6 +574,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scroll-padding-top: 8px;
   display: flex;
@@ -1092,19 +1095,6 @@
   border-color: hsl(var(--primary) / 0.45);
   background: hsl(var(--primary) / 0.1);
   color: hsl(var(--primary));
-}
-
-.rw-matrix-preview-bar {
-  padding: 7px 12px;
-  border-top: 1px solid hsl(var(--border));
-  background: hsl(var(--muted) / 0.35);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  color: hsl(var(--muted-foreground));
-}
-
-.rw-matrix-preview-bar strong {
-  color: hsl(var(--foreground));
 }
 
 /* Expandable Criterion Detail Panel */
@@ -1971,6 +1961,7 @@
   vertical-align: middle;
 }
 
+.rw-integrity-title,
 .rw-integrity-title-btn {
   display: inline-flex;
   align-items: center;
@@ -1982,8 +1973,11 @@
   background: transparent;
   border: none;
   padding: 0;
-  cursor: pointer;
   text-align: left;
+}
+
+.rw-integrity-title-btn {
+  cursor: pointer;
 }
 
 .rw-integrity-title-btn:hover {

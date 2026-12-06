@@ -74,7 +74,6 @@ function makeCandidate(overrides: Partial<RecommendationCandidateProfile> = {}):
     verifiedLecturer: true,
     profileVisible: true,
     acceptingNew: true,
-    allowCollaborationRequests: true,
     activeProjectCount: 1,
     maxActiveProjects: 4,
     expertiseAreas: [],
@@ -174,7 +173,7 @@ describe("Research Needs Analysis (deterministic & early-stage support)", () => 
     expect(ctx.missingContextHints.length).toBeGreaterThan(0);
 
     const needs = analyzeResearchNeedsDeterministic(ctx, { locale: "vi" });
-    expect(needs.some(n => n.id === "need-early-stage-methodology")).toBe(true);
+    expect(needs.some(n => n.id === "need-early-stage-methodology")).toBe(false);
   });
 
   it("reads authorized ResearchPlan context without requiring all fields", () => {
@@ -935,7 +934,7 @@ describe("inline mentor evidence interpretation", () => {
 
 describe("original source attribution and task specificity", () => {
   const questionNeed: ResearchSupportNeed = { ...SAMPLE_NEEDS[0]!, id: "question-se", title: "Formulating research questions in Software Engineering", category: "RESEARCH_STAGE", relatedTerms: ["Research Question Formulation", "Software Engineering"], taxonomyNodeIds: [], supportType: undefined };
-  const project = { ...SAMPLE_PROJECT_INPUT, needs: [questionNeed] };
+  const project = { ...SAMPLE_PROJECT_INPUT, wantedSupportTypes: [], needs: [questionNeed] };
   const score = () => evaluateCandidateRecommendation(project, makeCandidate({ expertiseAreas: ["Software Engineering"] }));
   const raw = () => ({ kind: "NEED_EVIDENCE_ASSESSMENT", needNotes: [{ needId: questionNeed.id, note: "The declared field is broad context for discussing the team's research question, not evidence of methodological expertise.", supportRequest: "Ask for feedback on a draft question and the evidence needed to answer it.", uncertainty: "Support for question formulation needs confirmation.", evidenceIds: ["ev-profile-question-se"] }], evidenceNotes: [], summary: "The shared field provides context for discussing the research question; the actual support scope is unconfirmed.", discussionQuestions: ["Which part of the draft question could you discuss within your declared field?", "What deliverable would clarify whether this task is within your scope?"], provisionalScope: "A possible discussion about the draft question, subject to confirmation of scope." });
 
@@ -1008,4 +1007,17 @@ describe("original source attribution and task specificity", () => {
     expect(validateMentorAiExplanation(response, result)).toBeNull();
   });
 
+});
+
+it("uses selected areas without another confirmation and keeps inferred duplicates from inflating ranking", () => {
+  const base: ProjectRecommendationInput = { ...SAMPLE_PROJECT_INPUT, wantedSupportTypes: ["RESEARCH_METHODOLOGY"], needs: [] };
+  const candidate = makeCandidate({ supportTypes: ["RESEARCH_METHODOLOGY"] });
+  const baseline = evaluateCandidateRecommendation(base, candidate);
+  expect(baseline.recommendation.needs.map(need => need.needId)).toEqual(["declared-research_methodology"]);
+  const inferred: ResearchSupportNeed = {
+    ...SAMPLE_NEEDS[1]!, id: "support-research_methodology", status: "SUGGESTED", source: "CONTEXT_SUGGESTED",
+  };
+  const withDuplicate = evaluateCandidateRecommendation({ ...base, needs: [inferred] }, candidate);
+  expect(withDuplicate.dimensionScores).toEqual(baseline.dimensionScores);
+  expect(withDuplicate.recommendation.needs).toEqual(baseline.recommendation.needs);
 });

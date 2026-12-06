@@ -107,7 +107,7 @@ describe("SubmissionListPage refinement (LIST-01..10)", () => {
         status: "revision_requested",
         currentRevisionNumber: 2,
         latestFileName: "paper-v2.pdf",
-        updatedAt: "2026-11-22T10:00:00Z",
+        updatedAt: "2026-11-22T10:35:00Z",
         reviewSummary: {
           state: "REVISION_REQUESTED",
           hasReviewRequest: true,
@@ -175,6 +175,16 @@ describe("SubmissionListPage refinement (LIST-01..10)", () => {
     expect(articles[0]!.textContent).toContain("paper-v2.pdf");
     expect(articles[0]!.textContent).toContain("Có 2 yêu cầu chỉnh sửa từ TS. Phạm Bảo Ngọc");
     expect(articles[0]!.textContent).toContain("Xem góp ý");
+    const time = articles[0]!.querySelector("time")!;
+    expect(time.dateTime).toBe("2026-11-22T10:35:00Z");
+    expect(time.textContent).toBe(new Date(time.dateTime).toLocaleString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }));
 
     // Duplicate title "LumiGap" distinguished via real filename & accurate "Chưa gửi" status
     expect(container.textContent).toContain("draft-outline.pdf");
@@ -221,7 +231,7 @@ describe("SubmissionListPage refinement (LIST-01..10)", () => {
 });
 
 describe("Feedback tabs, revision drafts, integrity display, and multi-mentor consistency", () => {
-  it("organizes feedback into 3 tabs, separates mandatory vs suggestions, syncs response drafts, and displays read-only integrity (FEED-01..08, REV-01..10)", async () => {
+  it("shows feedback and integrity while keeping response editing in the new version flow", async () => {
     const history: SubmissionHistory = {
       canManage: true,
       openForReview: false,
@@ -348,18 +358,20 @@ describe("Feedback tabs, revision drafts, integrity display, and multi-mentor co
     expect(container.textContent).toContain("Chưa chuẩn bị phản hồi");
     expect(container.textContent).not.toContain("OPEN"); // No raw enum
 
-    // Draft a response inline -> persists in shared draft store & updates progress cleanly
-    const openDraftBtn = Array.from(container.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Soạn phản hồi cho yêu cầu này"),
+    expect(container.querySelector("textarea")).toBeNull();
+    expect(container.textContent).not.toContain("Soạn phản hồi cho yêu cầu này");
+    const prepareButton = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Chuẩn bị bản mới"),
     )!;
-    await act(async () => openDraftBtn.click());
-    const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => prepareButton.click());
+    expect(onOpenPrepare).toHaveBeenCalledWith(ctx.activeThread?.reviewerId);
+
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-        textarea,
+      writeRevisionDraft(
+        { userId: "student-qa", projectId: "proj-1", submissionId: "sub-1", requestId: "req-1" },
+        "item-major",
         "Nhóm đã bổ sung giải trình phương pháp ở mục 3.2.",
       );
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(container.textContent).toContain("Đã chuẩn bị phản hồi cho tất cả yêu cầu bắt buộc.");
     expect(
@@ -384,9 +396,8 @@ describe("Feedback tabs, revision drafts, integrity display, and multi-mentor co
       el.textContent?.includes("Cần chỉnh sửa"),
     ) as HTMLButtonElement;
     await act(async () => revisionsTab.click());
-    expect(container.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe(
-      "Nhóm đã bổ sung giải trình phương pháp ở mục 3.2.",
-    );
+    expect(container.querySelector("textarea")).toBeNull();
+    expect(container.textContent).toContain("Đã chuẩn bị phản hồi cho tất cả yêu cầu bắt buộc.");
 
     // Drafts for another mentor request remain strictly isolated (REV-09)
     writeRevisionDraft(

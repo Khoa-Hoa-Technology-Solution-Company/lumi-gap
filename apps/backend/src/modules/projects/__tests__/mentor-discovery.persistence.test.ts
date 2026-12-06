@@ -197,13 +197,13 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
     const acceptingRes = await service.mentors(project.id, owner.id, { q: tag, availability: "accepting", pageSize: 30 });
     const allRes = await service.mentors(project.id, owner.id, { q: tag, availability: "all", pageSize: 30 });
 
-    expect(acceptingRes.items.map(i => i._id)).toEqual([eligible.id]);
-    expect(acceptingRes.meta.total).toBe(1);
-    expect(allRes.items.map(i => i._id)).toEqual([eligible.id]);
-    expect(allRes.meta.total).toBe(1);
+    expect(new Set(acceptingRes.items.map(i => i._id))).toEqual(new Set([eligible.id, collabOff.id]));
+    expect(acceptingRes.meta.total).toBe(2);
+    expect(new Set(allRes.items.map(i => i._id))).toEqual(new Set([eligible.id, collabOff.id]));
+    expect(allRes.meta.total).toBe(2);
 
     // Every excluded user is absent in both modes
-    for (const excluded of [member, unverifiedRole, unverifiedPos, inactive, suspended, mentoringOff, collabOff, privateProf, hiddenSearch, restricted]) {
+    for (const excluded of [member, unverifiedRole, unverifiedPos, inactive, suspended, mentoringOff, privateProf, hiddenSearch, restricted]) {
       expect(allRes.items.some(i => i._id === excluded.id)).toBe(false);
     }
 
@@ -213,8 +213,29 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
       data: { roleVerificationStatus: "REJECTED", positionStatus: "INVALIDATED" },
     });
     const afterRevoke = await service.mentors(project.id, owner.id, { q: tag, availability: "all", pageSize: 30 });
-    expect(afterRevoke.items).toEqual([]);
-    expect(afterRevoke.meta.total).toBe(0);
+    expect(afterRevoke.items.map(i => i._id)).toEqual([collabOff.id]);
+    expect(afterRevoke.meta.total).toBe(1);
+  });
+
+  it("finds and invites a lecturer who mentors two teams without a capacity limit and has collaboration turned off", async () => {
+    const owner = await createUserWithProfile({ lecturer: false });
+    const mentor = await createUserWithProfile({ allowCollaborationRequests: false });
+    await createActiveMentorshipOnOtherProject(mentor.id, owner.id);
+    await createActiveMentorshipOnOtherProject(mentor.id, owner.id);
+    const project = await createProjectFixture({
+      data: { ownerId: owner.id, title: "Study design evaluation", researchField: "Computer Science", visibility: "PRIVATE", status: "ACTIVE" },
+    });
+
+    const results = await service.mentors(project.id, owner.id, { availability: "accepting", q: mentor.fullName });
+    expect(results.items.find(item => item._id === mentor.id)).toMatchObject({
+      activeProjectCount: 2,
+      maxActiveProjects: null,
+      recommendation: { eligibility: { canInvite: true } },
+    });
+    const evidence = await service.mentorEvidence(project.id, owner.id, mentor.id);
+    expect(evidence.recommendation.eligibility.canInvite).toBe(true);
+    const request = await service.request(project.id, owner.id, inviteInput(mentor.id));
+    expect((await service.accept(project.id, request.id, mentor.id)).status).toBe("ACCEPTED");
   });
 
   it("synchronizes capacity, pending/active status, live invite re-checks, shortlist and lifecycle preservation", async () => {
@@ -477,7 +498,8 @@ describe.skipIf(!enabled).sequential("mentor discovery eligibility, ranking, pag
     const p = await createProjectFixture({ data: { ownerId: owner.id, title: tag, status: "ACTIVE", visibility: "PRIVATE", mentorshipDiscovery: "SEEKING_MENTOR", mentorshipSummary: "We study reproducible evaluation of literature synthesis.", mentorshipProfile: { prospectiveAccess: policy } } });
     await db.projectMember.createMany({ data: [member,hidden,inactive,former].map(u => ({ projectId: p.id, userId: u.id, status: u.id === former.id ? "LEFT" : "ACTIVE", mentorshipProfileShared: u.id !== member.id })) });
     const before = await service.opportunityDossier(p.id, mentor.id);
-    expect(before.team).toMatchObject({ teamMemberCount: 3, consentedMembers: [], unsharedMemberCount: 3 });
+    expect(before.team).toMatchObject({ teamMemberCount: 3, unsharedMemberCount: 1 });
+    expect(before.team.consentedMembers.map(m => m.userId)).toEqual(expect.arrayContaining([owner.id, member.id]));
     await expect(service.updateMyProfileConsent(p.id, owner.id, { shared: true, userId: member.id })).rejects.toBeDefined();
     await service.updateMyProfileConsent(p.id, owner.id, { shared: true });
     await service.updateMyProfileConsent(p.id, member.id, { shared: true, roleNote: "Data analysis" });

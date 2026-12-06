@@ -321,6 +321,16 @@
   white-space: nowrap;
 }
 
+.mentor-messages-nav { position: relative; }
+.app-single-sidebar[data-collapsed="true"] .mentor-messages-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 16px;
+  padding: 0 3px;
+  font-size: 0.625rem;
+}
+
 .sidebar-nav-badge[data-highlight="true"] {
   background: #fef3c7;
   color: #b45309;
@@ -511,9 +521,9 @@
   color: #ffffff;
 }
 
-/* Collapsed layout adjustments */
+/* Collapsed layout adjustments: Project Sidebar hides cleanly instead of forming a second 60px icon rail beside the Global Rail. */
 .project-browser.sidebar-collapsed {
-  grid-template-columns: 68px minmax(0, 1fr) !important;
+  grid-template-columns: 0px minmax(0, 1fr) !important;
 }
 
 .mentor-global-layout.sidebar-collapsed {

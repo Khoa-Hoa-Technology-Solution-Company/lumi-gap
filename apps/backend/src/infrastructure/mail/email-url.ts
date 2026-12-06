@@ -115,6 +115,10 @@ export const emailUrls = {
     return buildRoute(origin, "/verify-email", { token });
   },
 
+  activateAccount(token: string, origin = getCanonicalWebOrigin()): string {
+    return buildRoute(origin, "/activate-account", { token });
+  },
+
   resetPassword(token: string, origin = getCanonicalWebOrigin()): string {
     return buildRoute(origin, "/reset-password", { token });
   },

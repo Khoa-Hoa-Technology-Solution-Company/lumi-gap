@@ -1,17 +1,20 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, CheckCircle2, KeyRound, Loader2, X } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { authApi } from "@/features/auth";
 import { PasswordInput } from "@/features/auth/components/password-input";
 import { checkPasswordPolicy } from "@/features/auth/utils/password-policy";
 import { useI18n } from "@/i18n";
+import { useAuthStore } from "@/stores/auth-store";
 
 export function ResetPasswordPage() {
   const { t } = useI18n();
   const [params] = useSearchParams();
-  const token = params.get("token");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [token, setToken] = useState<string>(() => params.get("token")?.trim() || "");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState("");
@@ -19,6 +22,29 @@ export function ResetPasswordPage() {
   const [completed, setCompleted] = useState(false);
   const policy = useMemo(() => checkPasswordPolicy(password), [password]);
   const passwordsMatch = password.length > 0 && password === confirmation;
+
+  useEffect(() => {
+    const meta = document.createElement("meta");
+    meta.name = "referrer";
+    meta.content = "no-referrer";
+    document.head.appendChild(meta);
+    return () => {
+      meta.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const queryToken = params.get("token")?.trim();
+    if (!queryToken) return;
+    setToken(queryToken);
+    const nextParams = new URLSearchParams(params);
+    nextParams.delete("token");
+    const nextSearch = nextParams.toString();
+    navigate(
+      { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : "" },
+      { replace: true },
+    );
+  }, [location.pathname, navigate, params]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -29,6 +55,8 @@ export function ResetPasswordPage() {
     setIsSubmitting(true);
     try {
       await authApi.resetPassword(token, password);
+      setToken("");
+      useAuthStore.getState().clear();
       setCompleted(true);
     } catch (error) {
       const status = (error as { response?: { status?: number } }).response?.status;

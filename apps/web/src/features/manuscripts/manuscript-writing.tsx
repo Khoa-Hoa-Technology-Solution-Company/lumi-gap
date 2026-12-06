@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
-import type { CreditRole, ManuscriptWritingReport } from "@trend/shared-types";
+import type { CreditRole, ManuscriptContributionDraftInput, ManuscriptWritingAllocation, ManuscriptWritingReport } from "@trend/shared-types";
 import { manuscriptsApi } from "./manuscripts.api";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -20,6 +20,7 @@ import {
   type ContributionEditorInitialScope,
 } from "@/features/projects/components/work-contributions";
 import { CreditRolePicker } from "@/features/projects/components/credit-role-picker";
+import { writingMemberColor } from "./writing-source-color";
 import {
   ManuscriptContributionsAckTab,
   ManuscriptContributionsContentTab,
@@ -27,20 +28,75 @@ import {
   type OutlineHeading,
 } from "./manuscript-contributions-tabs";
 
-export function WritingReportResult({ report }: { report: ManuscriptWritingReport }) {
-  const { t, language } = useI18n(), result = report.result;
-  if (!result) return null;
+function WritingAllocation({ scope, names, compact = false }: { scope: ManuscriptWritingAllocation; names: Map<string, string>; compact?: boolean }) {
+  const { t, language } = useI18n();
+  const percent = (points: number) => (points / 10000).toLocaleString(language, { style: "percent", maximumFractionDigits: 2 });
   const words = (units: number) => (units / 1000).toLocaleString(language, { maximumFractionDigits: 3 });
-  // Sort alphabetically by name — never rank writers like a word-count leaderboard.
-  const sortedMembers = [...result.members].sort((a, b) => a.name.localeCompare(b.name));
+  const totalUnits = scope.totalWords * 1000;
+  const unknownBasisPoints = scope.unknownBasisPoints ?? (totalUnits ? Math.round((scope.unknownWordUnits / totalUnits) * 10000) : 0);
+  const coverage = scope.sourceCoverageBasisPoints ?? (totalUnits ? 10000 - unknownBasisPoints : 0);
+  const rows = (scope.members ?? []).map(member => ({
+    id: member.userId, name: names.get(member.userId) ?? t("Researcher"), units: member.retainedWordUnits,
+    points: member.overallBasisPoints, color: writingMemberColor(member.userId),
+  })).sort((a, b) => a.name.localeCompare(b.name, language));
+  if (scope.externalWordUnits) rows.push({ id: "external", name: t("Verified GitHub source"), units: scope.externalWordUnits, points: scope.externalBasisPoints ?? 0, color: "var(--writing-external-segment)" });
+  if (scope.unknownWordUnits) rows.push({ id: "unknown", name: t("Unattributed words"), units: scope.unknownWordUnits, points: unknownBasisPoints, color: "var(--writing-unknown-segment)" });
+  return <>
+    {!compact && <dl className="writing-report-metrics">
+      <div><dt>{t("Retained text")}</dt><dd>{words(totalUnits)} {t("word equivalents")}</dd></div>
+      <div><dt>{t("Source identified")}</dt><dd>{percent(coverage)}</dd></div>
+    </dl>}
+    {scope.members ? <div className="writing-report-bar" aria-hidden="true">{rows.map(row => <span key={row.id} style={{ flexGrow: row.units, background: row.color }} />)}</div> : null}
+    {compact ? null : !totalUnits ? <p className="writing-small">{t("This version has no eligible prose.")}</p> : (
+      <ul className="writing-report-allocation">
+        {rows.map(row => <li key={row.id}><span><i aria-hidden="true" style={{ background: row.color }} />{row.name}</span><span>{words(row.units)}</span><span>{percent(row.points)}</span></li>)}
+      </ul>
+    )}
+  </>;
+}
+
+export function WritingReportResult({ report, onNavigateSource, onScopeChange }: { report: ManuscriptWritingReport; onNavigateSource?: (file: string, line?: number) => void; onScopeChange?: (scope: ManuscriptContributionDraftInput["scope"]) => void }) {
+  const { t, language } = useI18n(), result = report.result;
+  const [mode, setMode] = useState<"all" | "files">("all");
+  const [fileId, setFileId] = useState<string>();
+  const [sectionIndex, setSectionIndex] = useState<number>();
+  if (!result) return null;
+  const files = result.files.filter(file => file.totalWords);
+  const file = files.find(entry => entry.id === fileId);
+  const section = sectionIndex === undefined ? undefined : file?.sections?.[sectionIndex];
+  const names = new Map(result.members.map(member => [member.userId, member.name]));
   return <div className="writing-contribution-result">
-    <p className="writing-small">{report.snapshotLabel} · v{report.sourceVersion}{report.calculatedAt ? ` · ${new Date(report.calculatedAt).toLocaleString(language)}` : ""}</p>
+    <div><h4 className="font-semibold">{t("Writing contribution report")}</h4>
+      <p className="writing-small">v{report.sourceVersion} · {result.totalWords.toLocaleString(language)} {t("word equivalents")}</p>
+    </div>
     {report.isStale && <p role="status" className="writing-notice">{t("The manuscript changed. This report still describes the saved version.")}</p>}
-    <p><strong>{result.totalWords.toLocaleString(language)} {t("prose words")}</strong> · {(result.coverageBasisPoints / 100).toFixed(2)}% {t("with recorded attribution")}</p>
-    <progress max={10000} value={result.coverageBasisPoints} aria-label={t("Writing attribution coverage")} />
-    <p className="writing-small">{t("Unattributed words")}: {words(result.unknownWordUnits)}</p>
-    {sortedMembers.length ? <ul className="writing-contributor-list">{sortedMembers.map(member => <li key={member.userId}><div><strong>{member.name}</strong><span>{words(member.retainedWordUnits)} {t("word equivalents")}</span></div><div><span>{(member.overallBasisPoints / 100).toFixed(2)}% {t("of all prose")}</span><progress max={10000} value={member.overallBasisPoints} aria-label={`${member.name}: ${(member.overallBasisPoints / 100).toFixed(2)}%`} /></div></li>)}</ul> : <p>{t("No attributable writing yet. New edits will be tracked from now on; old text is not assigned to its uploader.")}</p>}
-    <details><summary>{t("How writing attribution works")}</summary><p>{t("Only retained prose is counted. Mixed words are divided by character ownership. Deleted text, comments, bibliography and common LaTeX commands do not add writing credit.")}</p><p>{t("Recorded insertion does not prove intellectual authorship: pasted or AI text may be included. Research, analysis and review must be evaluated separately.")}</p><p>{t("Writing suggestions are normalized over attributed words only. Unknown text stays visible and every participant must confirm before contribution scoring.")}</p></details>
+    <div className="writing-report-options" role="group" aria-label={t("Writing report view")}>
+      <Button type="button" size="sm" variant={mode === "all" ? "secondary" : "ghost"} aria-pressed={mode === "all"} onClick={() => { setMode("all"); setFileId(undefined); setSectionIndex(undefined); onScopeChange?.(undefined); }}>{t("Whole manuscript")}</Button>
+      <Button type="button" size="sm" variant={mode === "files" ? "secondary" : "ghost"} aria-pressed={mode === "files"} onClick={() => setMode("files")}>{t("By file")}</Button>
+    </div>
+    {mode === "all" ? <WritingAllocation scope={{ ...result, sourceCoverageBasisPoints: result.sourceCoverageBasisPoints ?? result.coverageBasisPoints }} names={names} /> : file ? <>
+      <Button className="justify-self-start" size="sm" variant="ghost" onClick={() => { setFileId(undefined); setSectionIndex(undefined); onScopeChange?.(undefined); }}>{t("Back to files")}</Button>
+      <p className="break-all font-medium">{file.path}</p>
+      {onNavigateSource && <Button size="sm" variant="outline" className="justify-self-start" onClick={() => onNavigateSource(file.id, section?.line)}>{t("Open saved source file")}</Button>}
+      {file.sections?.length ? <label className="mc-select-label">
+        <span>{t("Writing section")}</span>
+        <select value={sectionIndex ?? ""} onChange={event => { const next = event.target.value === "" ? undefined : Number(event.target.value); setSectionIndex(next); onScopeChange?.({ fileId: file.id, sectionIndex: next }); }}>
+          <option value="">{t("Entire file")}</option>
+          {file.sections.map((entry, index) => <option key={index} value={index}>{entry.level === 2 ? "↳ " : ""}{entry.title ?? t("Before the first section")}</option>)}
+        </select>
+      </label> : null}
+      <WritingAllocation scope={section ?? file} names={names} />
+      {!file.members && <p className="writing-small">{t("Per-member file detail is unavailable for this older report.")}</p>}
+    </> : files.length ? <ul className="writing-report-files">
+      {files.map(entry => <li key={entry.id}>
+        <button type="button" onClick={() => { setFileId(entry.id); setSectionIndex(undefined); onScopeChange?.(entry.members ? { fileId: entry.id } : undefined); }}>
+          <span className="break-all">{entry.path}</span><span>{entry.totalWords.toLocaleString(language)} {t("word equivalents")}</span>
+        </button>
+        <WritingAllocation scope={entry} names={names} compact />
+      </li>)}
+    </ul> : <p className="writing-small">{t("This version has no eligible prose.")}</p>}
+    <p className="writing-small">{t("These figures describe the text retained in this version. They do not measure overall research contribution.")}</p>
+    <details><summary>{t("View source details")}</summary><p>{t("Only retained prose is counted. Mixed words are divided by character ownership. Deleted text, comments, bibliography and common LaTeX commands do not add writing credit.")}</p><p>{t("Recorded insertion does not prove intellectual authorship: pasted or AI text may be included. Research, analysis and review must be evaluated separately.")}</p></details>
   </div>;
 }
 
@@ -62,12 +118,14 @@ export function TechnicalWritingEvidence({
   onDraftCreated?: () => void;
 }) {
   const { t } = useI18n(), client = useQueryClient();
+  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
   const [reviewingRoles, setReviewingRoles] = useState(false);
   const [selectedRoles, setSelectedRoles] = useState<Record<string, CreditRole[]>>({});
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [scope, setScope] = useState<ManuscriptContributionDraftInput["scope"]>();
   const userId = useAuthStore(state => state.user?.id);
   const key = ["manuscript-writing", userId, projectId, manuscriptId];
 
@@ -87,6 +145,7 @@ export function TechnicalWritingEvidence({
     mutationFn: async () => manuscriptsApi.requestWritingReport(projectId, manuscriptId, await prepare()),
     onSuccess: async report => {
       setSelectedId(report.id);
+      setScope(undefined);
       setCreated(false);
       setReviewingRoles(false);
       setPage(1);
@@ -102,16 +161,20 @@ export function TechnicalWritingEvidence({
     },
   });
   const draft = useMutation({
-    mutationFn: (payload?: { participants?: Array<{ userId: string; roles: CreditRole[] }>; confirmDuplicate?: boolean }) =>
+    mutationFn: (payload?: ManuscriptContributionDraftInput) =>
       manuscriptsApi.writingContribution(projectId, manuscriptId, id!, payload),
     onMutate: () => {
       setSelectedId(id!);
     },
-    onSuccess: () => {
+    onSuccess: record => {
       setCreated(true);
       setReviewingRoles(false);
       void client.invalidateQueries({ queryKey: ["manuscript-contributions"] });
       onDraftCreated?.();
+      if (record?.id) {
+        const params = new URLSearchParams({ tab: "contributions", contributionTab: "declarations", contributionId: record.id, editContribution: "1" });
+        navigate(`/projects/${encodeURIComponent(projectId)}?${params}`);
+      }
     },
   });
 
@@ -121,6 +184,7 @@ export function TechnicalWritingEvidence({
   function selectReport(next: string | null, nextPage = page) {
     if (busy) return;
     setSelectedId(next);
+    setScope(undefined);
     setPage(nextPage);
     setCreated(false);
     setReviewingRoles(false);
@@ -131,10 +195,16 @@ export function TechnicalWritingEvidence({
     retry.reset();
   }
 
+  const result = detail.data?.result;
+  const scopedFile = scope ? result?.files.find(file => file.id === scope.fileId) : undefined;
+  const scopedAllocation = scope ? (scope.sectionIndex === undefined ? scopedFile : scopedFile?.sections?.[scope.sectionIndex]) : result;
+  const scopedMembers = (scopedAllocation?.members ?? []).flatMap(member => {
+    const full = result?.members.find(item => item.userId === member.userId);
+    return full ? [full] : [];
+  });
   function startRoleReview() {
-    const members = detail.data?.result?.members ?? [];
     const initial: Record<string, CreditRole[]> = {};
-    for (const member of members) {
+    for (const member of scopedMembers) {
       // Never auto-assign WRITING_ORIGINAL_DRAFT — users must explicitly choose roles.
       initial[member.userId] = [];
     }
@@ -146,14 +216,14 @@ export function TechnicalWritingEvidence({
   }
 
   function submitDraft() {
-    const members = detail.data?.result?.members ?? [];
-    const participantIds = [...new Set([...members.map(m => m.userId), ...(userId ? [userId] : [])])];
+    const participantIds = [...new Set([...scopedMembers.filter(member => selectedRoles[member.userId]?.length).map(m => m.userId), ...(userId ? [userId] : [])])];
     const participants = participantIds.map(uid => ({
       userId: uid,
       roles: selectedRoles[uid] ?? [],
     }));
     draft.mutate({
       participants,
+      ...(scope ? { scope } : {}),
       ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
     });
   }
@@ -162,14 +232,6 @@ export function TechnicalWritingEvidence({
     <div className="mc-technical-content">
       <div className="mc-technical-header">
         <h3>{t("Technical evidence — Text provenance")}</h3>
-        <p className="mc-disclaimer-box">
-          <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>
-            {t(
-              "Retained text statistics record account text insertions only. They do not prove intellectual authorship, replace CRediT roles, or measure scientific quality or total research effort.",
-            )}
-          </span>
-        </p>
       </div>
 
       {canWrite ? (
@@ -254,15 +316,22 @@ export function TechnicalWritingEvidence({
       {detail.data?.status === "COMPLETED" ? (
         <>
           <WritingReportResult
+            key={detail.data.id}
             report={{
               ...detail.data,
               isStale:
                 detail.data.isStale ||
                 (currentVersion !== undefined && currentVersion !== detail.data.sourceVersion),
             }}
+            onNavigateSource={(fileId, line) => {
+              if (!detail.data) return;
+              const params = new URLSearchParams({ snapshot: detail.data.snapshotId, file: fileId, ...(line ? { line: String(line) } : {}) });
+              navigate(`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(manuscriptId)}?${params}`);
+            }}
+            onScopeChange={next => { setScope(next); setReviewingRoles(false); }}
           />
 
-          {canWrite && Boolean(detail.data.result?.attributedWordUnits) ? (
+          {canWrite && scopedMembers.length ? (
             <div className="mc-draft-creator">
               {!reviewingRoles ? (
                 <Button
@@ -295,7 +364,7 @@ export function TechnicalWritingEvidence({
                       </div>
                     </div>
                   ) : null}
-                  {detail.data.result?.members.map(member => (
+                  {scopedMembers.map(member => (
                     <div key={member.userId} className="mc-role-review-person">
                       <strong>{member.name}</strong>
                       <CreditRolePicker

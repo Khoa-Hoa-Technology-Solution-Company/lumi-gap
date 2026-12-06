@@ -16,6 +16,15 @@ model MentorAccess {
   @@index([projectId, mentorUserId])
   @@map("mentor_access")
 }
+model MentorChatRead {
+  accessId String @map("access_id") @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  messageId String @map("message_id") @db.Uuid
+  messageCreatedAt DateTime @map("message_created_at") @db.Timestamptz(6)
+  @@id([accessId, userId])
+  @@map("mentor_chat_reads")
+}
 model MentorResourceShare {
   message String? @db.VarChar(2000)
   sourceFileId String? @map("source_file_id") @db.Uuid
@@ -40,11 +49,13 @@ model MentorFeedback {
   projectId String @map("project_id") @db.Uuid
   accessId String @map("access_id") @db.Uuid
   shareId String? @map("share_id") @db.Uuid
+  assignmentShareId String? @map("assignment_share_id") @db.Uuid
   replyToId String? @map("reply_to_id") @db.Uuid
   authorId String @map("author_id") @db.Uuid
   kind String @db.VarChar(16)
   body String
   creditRoles String[] @default([]) @map("credit_roles")
+  /// ASSIGNED and WITHDRAWN identify direct work without recording team acceptance.
   status String @default("PENDING") @db.VarChar(16)
   version Int @default(1)
   handledById String? @map("handled_by_id") @db.Uuid

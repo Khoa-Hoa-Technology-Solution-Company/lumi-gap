@@ -68,6 +68,8 @@ it("keeps completed mentor obligations in history with a scoped return link", as
 it("keeps communication out of access management and links the exact mentor", async () => {
   await mount(<MentorAccessWorkspace projectId="p" />);
   expect(host.querySelector(".mentor-collab-composer")).toBeNull();
+  expect(host.textContent).not.toContain("mentorGuidance.assignmentPermissions");
+  expect(host.textContent).not.toContain("mentorGuidance.saveAssignmentPermission");
   expect(api.feedback).not.toHaveBeenCalled();
   expect(host.querySelector('a[href*="channel=mentors"]')?.getAttribute("href")).toBe("/projects/p?tab=chat&channel=mentors&mentorAccess=access-an&mentorPage=1");
 });
@@ -173,8 +175,12 @@ it("renders both sides chronologically in chat bubbles and replies using the exi
   api.feedback.mockResolvedValue({ items: [second, first], total: 2, page: 1, hasNext: false });
   await mount(<MentorAccessWorkspace projectId="p" mode="conversation" />);
   expect([...host.querySelectorAll("[data-message-id]")].map(node => node.getAttribute("data-message-id"))).toEqual(["mentor-message", "team-message"]);
-  expect(host.querySelector('[data-own="true"]')?.textContent).toContain("Owner (Bạn)");
-  expect(host.querySelector('[data-own="false"]')?.textContent).toContain("An · Cố vấn");
+  const outgoing = host.querySelector('.project-chat-message[data-own="true"]');
+  expect(outgoing).not.toBeNull();
+  expect(outgoing?.querySelector('[data-slot="author"], .project-chat-avatar')).toBeNull();
+  const incoming = host.querySelector('.project-chat-message[data-own="false"]');
+  expect(incoming?.querySelector('[data-slot="author"]')?.textContent).toBe("An");
+  expect(incoming?.querySelector(".project-chat-role-badge")?.textContent).toBe("Cố vấn");
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Trả lời An"]')!.click());
   await fill("ok");
   await act(async () => button("Gửi").click()); await tick();
@@ -209,7 +215,9 @@ it("shows the same relationship message thread through the member and mentor cha
   api.feedback.mockResolvedValue({ items: [item], total: 1, page: 1, hasNext: false });
   await mount(<ProjectDiscussionPanel projectId="p" paperCount={3} />); await tick();
   expect(host.querySelector('.project-conversation [data-message-id="shared-message"]')?.textContent).toContain(item.body);
-  expect(host.querySelector('[data-own="true"]')?.textContent).toContain("Owner (Bạn)");
+  const outgoing = host.querySelector('.project-chat-message[data-own="true"]');
+  expect(outgoing).not.toBeNull();
+  expect(outgoing?.querySelector('[data-slot="author"], .project-chat-avatar')).toBeNull();
   await act(async () => root.unmount()); client.clear(); root = createRoot(host);
   data.viewerId = "an"; data.canManage = false;
   await mount(<ProjectDiscussionPanel projectId="p" paperCount={0} mentorView />); await tick();

@@ -37,7 +37,8 @@ describe.skipIf(!enabled).sequential("lecturer expertise onboarding and mentor d
   });
   it("matches project needs against declared technologies and specializations with separate filters", async () => {
     const owner = await user(), lecturer = await candidate(), p = await createProjectFixture({ data: { ownerId: owner, title: "Image analysis project", status: "ACTIVE", mentorshipResearchAreas: ["Medical Image Analysis"], mentorshipExpertise: ["PyTorch"] } });
-    const result = await mentors.mentors(p.id, owner, { specialization: "Artificial Intelligence", technology: "PyTorch", interest: "Medical Image Analysis" });
+    const { email } = await db.user.findUniqueOrThrow({ where: { id: lecturer }, select: { email: true } });
+    const result = await mentors.mentors(p.id, owner, { q: email, specialization: "Artificial Intelligence", technology: "PyTorch", interest: "Medical Image Analysis" });
     const found = result.items.find(item => item._id === lecturer); expect(found).toMatchObject({ verifiedLecturer: true, skills: ["PyTorch", "Computer Vision"], researchSpecializations: ["Artificial Intelligence"], matchedTerms: ["Medical Image Analysis", "PyTorch"] });
     expect((await mentors.mentors(p.id, owner, { technology: "Unrelated technology" })).items).toEqual([]);
     const evidence = await mentors.mentorEvidence(p.id, owner, lecturer); expect(evidence.topics).toContainEqual({ term: "PyTorch", source: "PROFILE_DECLARATION" }); expect(JSON.stringify(evidence)).not.toMatch(/suitabilityScore|similarityScore/);

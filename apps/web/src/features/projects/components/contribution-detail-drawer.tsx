@@ -780,6 +780,15 @@ export function ContributionDetailDrawer({
                             {isVi ? "Xem phản biện" : "Open review"}
                           </Link>
                         </Button>
+                      ) : record.recordKind === "MANUSCRIPT_ATTRIBUTION" && record.manuscriptContext?.manuscriptId && record.manuscriptContext?.snapshotId && !record.projectDeleted ? (
+                        <Button asChild size="sm">
+                          <Link
+                            to={`/projects/${encodeURIComponent(record.projectId)}/manuscripts/${encodeURIComponent(record.manuscriptContext.manuscriptId)}/attribution/${encodeURIComponent(record.manuscriptContext.snapshotId)}`}
+                          >
+                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                            {isVi ? "Xem & xác nhận quyền tác giả" : "Review authorship"}
+                          </Link>
+                        </Button>
                       ) : record.canViewWorkspace ? (
                         <Button asChild size="sm">
                           <Link to={workspaceHref}>

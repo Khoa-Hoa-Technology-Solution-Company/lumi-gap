@@ -30,7 +30,7 @@ function StructuredDraft({ content }: { content: ResearchPlanContent }) {
 }
 let root: Root, container: HTMLDivElement, client: QueryClient;
 async function render(node: ReactNode, path = "/projects/p?tab=plan") {
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}<ConfirmationDialog /></MemoryRouter></QueryClientProvider>));
+  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter key={path} initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{node}<ConfirmationDialog /></MemoryRouter></QueryClientProvider>));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
 }
 async function click(text: string) { const button = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === text); expect(button, text).toBeDefined(); await act(async () => button!.click()); await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); }); }
@@ -269,14 +269,18 @@ it("renders discussion content as text and denies mentor editing or team decisio
   expect(container.textContent).toContain('<img src=x onerror="alert(1)">'); expect(container.querySelector("img")).toBeNull();
   expect(container.textContent).not.toContain("Edit discussion"); expect(container.textContent).not.toContain("Record a decision from this discussion");
 });
-it("opens team chat by default and keeps threads and decisions as tools inside it", async () => {
+it("opens team chat by default without header or thread/decision toolbar clutter while preserving deep links", async () => {
   await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat");
-  expect(container.querySelector("h2")?.textContent).toBe("Research Conversations");
+  expect(container.querySelector(".coord-heading")).toBeNull();
+  expect(container.querySelector(".coord-chat-tools")).toBeNull();
   expect(container.textContent).toContain("Chat interface");
   expect(container.querySelector(".coord-subnav")).toBeNull();
   expect(mocks.discussions).not.toHaveBeenCalled(); expect(mocks.decisions).not.toHaveBeenCalled();
-  await click("Threads"); expect(container.textContent).toContain("Make room for a research conversation");
-  await click("Decision log"); expect(container.textContent).toContain("Keep the reason behind each decision");
+
+  await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat&discussionView=threads");
+  expect(container.textContent).toContain("Make room for a research conversation");
+  await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat&discussionView=decisions");
+  expect(container.textContent).toContain("Keep the reason behind each decision");
   await click("Back to chat"); expect(container.textContent).toContain("Chat interface");
 });
 it("keeps a decision draft when returning to chat is canceled", async () => {
@@ -286,7 +290,8 @@ it("keeps a decision draft when returning to chat is canceled", async () => {
   expect([...container.querySelectorAll("textarea")].some(input => input.value === "Use the broader evidence base")).toBe(true);
   await click("Back to chat"); await click("Leave without saving");
   expect(container.textContent).toContain("Chat interface");
-  await click("Decision log"); expect(container.querySelector("textarea")).toBeNull();
+  await render(<WorkspaceDiscussionsPanel projectId="p" readOnly={false} legacyChat={<p>Chat interface</p>} />, "/projects/p?tab=chat&discussionView=decisions");
+  expect(container.querySelector("textarea")).toBeNull();
 });
 it("keeps the original discussion version after a collaborator refreshes the source", async () => {
   const thread = { id: "thread", title: "Method choice", body: "Original scope", category: "GENERAL", status: "OPEN", conclusion: "", author: { id: "owner", name: "Owner" }, link: null, mentorRelationshipId: null, version: 1, replyCount: 0, createdAt: "2026-10-14T10:00:00Z", updatedAt: "2026-10-14T10:00:00Z" };

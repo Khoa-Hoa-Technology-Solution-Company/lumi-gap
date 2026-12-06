@@ -18,7 +18,12 @@ export const projectOverviewService = {
         tx.researchGap.count({ where: { projectId: project.id } }),
         tx.projectTask.count({ where: { projectId: project.id, deletedAt: null, status: { not: "DONE" }, dueAt: { lt: now } } }),
         tx.projectTask.count({ where: { projectId: project.id, deletedAt: null, status: "BLOCKED" } }),
-        tx.projectDiscussion.count({ where: { projectId: project.id, category: "MENTOR_QUESTION", status: "OPEN", mentorRelationshipId: { not: null } } }),
+        tx.$queryRaw<Array<{ n: bigint }>>`
+          SELECT count(*) AS n
+          FROM project_discussions d
+          JOIN mentor_relationships r ON r.id = d.mentor_relationship_id AND r.status = 'ACTIVE'
+          WHERE d.project_id = ${project.id}::uuid AND d.category = 'MENTOR_QUESTION' AND d.status = 'OPEN'
+        `.then(rows => Number(rows[0]?.n ?? 0)),
         tx.reviewRequest.count({ where: { projectId: project.id, status: "REVISION_REQUESTED" } }),
         tx.projectTask.findMany({ where: { projectId: project.id, deletedAt: null, assigneeId: context.actorId, status: { not: "DONE" } }, orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }], take: 5 }),
         tx.report.findMany({ where: { projectId: project.id }, select: { id: true, topic: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 3 }),
@@ -55,18 +60,25 @@ export const projectOverviewService = {
 
       ]);
       const mentorIds = mentorRows.map(row => row.mentorUserId);
-      const [mentorUsers, mentorProfiles, mentorMailboxes] = await Promise.all([
-        tx.user.findMany({ where: { id: { in: mentorIds } }, select: { id: true, isActive: true, accountStatus: true, emailVerifiedAt: true } }),
-        tx.academicProfile.findMany({ where: { userId: { in: mentorIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } }),
-        mailboxPolicyForUsers(mentorIds, tx),
-      ]);
-      const mentors = mentorRows.filter(row => mentorMailboxes.get(row.mentorUserId)?.primaryTrusted && isVerifiedLecturer(mentorUsers.find(user => user.id === row.mentorUserId) ?? null, mentorProfiles.find(profile => profile.userId === row.mentorUserId) ?? null));
-      const people = await workspacePeople(tx, [
+      const peopleIds = [
         ...members.map(row => row.userId),
-        ...mentors.map(row => row.mentorUserId),
+        ...mentorIds,
         ...myTasks.map(row => row.createdById),
         ...events.flatMap(row => row.actorId ? [row.actorId] : []),
+      ];
+      const [mentorUsers, mentorProfiles, mentorMailboxes, people] = await Promise.all([
+        mentorIds.length
+          ? tx.user.findMany({ where: { id: { in: mentorIds } }, select: { id: true, isActive: true, accountStatus: true, emailVerifiedAt: true } })
+          : Promise.resolve([]),
+        mentorIds.length
+          ? tx.academicProfile.findMany({ where: { userId: { in: mentorIds } }, select: { userId: true, academicRole: true, roleVerificationStatus: true, positionStatus: true, academicRestrictionCaseId: true } })
+          : Promise.resolve([]),
+        mentorIds.length ? mailboxPolicyForUsers(mentorIds, tx) : Promise.resolve(new Map()),
+        workspacePeople(tx, peopleIds),
       ]);
+      const mentors = mentorIds.length
+        ? mentorRows.filter(row => mentorMailboxes.get(row.mentorUserId)?.primaryTrusted && isVerifiedLecturer(mentorUsers.find(user => user.id === row.mentorUserId) ?? null, mentorProfiles.find(profile => profile.userId === row.mentorUserId) ?? null))
+        : [];
       const mutable = project.status !== "ARCHIVED";
       return {
         project: { id: project.id, title: project.title, status: project.status as WorkspaceOverview["project"]["status"], researchStage: project.researchStage as ResearchStage | null, version: project.version },

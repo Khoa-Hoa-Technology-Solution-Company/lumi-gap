@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const withWorkspace = vi.hoisted(() => vi.fn());
 const workspacePeople = vi.hoisted(() => vi.fn());
 const workContributionsSave = vi.hoisted(() => vi.fn());
+const workContributionsDetail = vi.hoisted(() => vi.fn());
 const presentWorkContribution = vi.hoisted(() => vi.fn());
 const readManuscriptAttribution = vi.hoisted(() => vi.fn());
 
@@ -15,7 +16,7 @@ vi.mock("../../projects/workspace-access.js", () => ({
 }));
 
 vi.mock("../../projects/work-contributions.service.js", () => ({
-  workContributionsService: { save: workContributionsSave },
+  workContributionsService: { save: workContributionsSave, detail: workContributionsDetail },
   presentWorkContribution,
 }));
 
@@ -87,6 +88,9 @@ describe("manuscriptWritingService.contributionDraft (Phase 1 integrity fixes)",
           manifest: { title: "Paper A", files: [] },
         }),
         findMany: vi.fn().mockResolvedValue([{ id: SNAPSHOT_ID }]),
+      },
+      projectMember: {
+        findMany: vi.fn().mockResolvedValue([{ userId: ALICE_ID }, { userId: BOB_ID }]),
       },
       projectContributionProposal: {
         findFirst: vi.fn().mockResolvedValue(overrides?.sameReportDraft ?? null),
@@ -162,11 +166,12 @@ describe("manuscriptWritingService.contributionDraft (Phase 1 integrity fixes)",
 
   it("preserves idempotency when called repeatedly with the same reportId", async () => {
     setupWritingTx({ sameReportDraft: { id: "same-draft" } });
-    workContributionsSave.mockResolvedValue({ id: "same-draft" });
+    workContributionsDetail.mockResolvedValue({ id: "same-draft" });
 
     const res = await manuscriptWritingService.contributionDraft(PROJECT_ID, ALICE_ID, MANUSCRIPT_ID, REPORT_ID);
     expect(res).toEqual({ id: "same-draft" });
-    expect(workContributionsSave).toHaveBeenCalledOnce();
+    expect(workContributionsDetail).toHaveBeenCalledWith(PROJECT_ID, ALICE_ID, "same-draft");
+    expect(workContributionsSave).not.toHaveBeenCalled();
   });
 });
 

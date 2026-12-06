@@ -93,6 +93,22 @@ describe("retained manuscript writing attribution", () => {
     const result = base.result(); base.spans.reverse();
     expect(base.result()).toEqual(result); expect(result.members.map(m => m.suggestedBasisPoints)).toEqual([5000, 5000]);
   });
+  it("allocates section and subsection text exactly once and falls back for ambiguous headings", () => {
+    const f = fixture("\\begin{document}\nStarting text.\n");
+    f.edit(alice, text => text.insert(text.length, "\\section{Methods}\nThe model runs.\n"));
+    f.edit(bob, text => text.insert(text.length, "\\subsection{Evaluation}\nCheck the outputs.\n\\end{document}"));
+    const result = f.result("main.tex"), file = result.files[0]!;
+    const sections = file.sections!;
+    expect(sections.map(section => [section.title, section.line])).toEqual([[null, 1], ["Methods", 3], ["Evaluation", 5]]);
+    expect(sections.reduce((sum, section) => sum + section.totalWords, 0)).toBe(file.totalWords);
+    expect(sections.reduce((sum, section) => sum + section.unknownWordUnits, 0)).toBe(result.unknownWordUnits);
+    expect(file.members?.map(member => member.retainedWordUnits)).toEqual(result.members.map(member => member.retainedWordUnits));
+    for (const member of result.members) expect(sections.reduce((sum, section) => sum + (section.members?.find(item => item.userId === member.userId)?.retainedWordUnits ?? 0), 0)).toBe(member.retainedWordUnits);
+    const ambiguous = fixture("\\section{\\textit{Methods}}\nExample text.");
+    expect(ambiguous.result("ambiguous.tex").files[0]?.sections).toBeUndefined();
+    const deferredHeading = fixture("\\begin{document}\n\\newcommand{\\example}{\\section{Deferred}}\n\\section{Actual}\nActual text.\n\\end{document}");
+    expect(deferredHeading.result("macro.tex").files[0]?.sections).toBeUndefined();
+  });
   it("only follows literal included files once and excludes unused drafts", () => {
     const manifest = { mainFileId: "main", files: [{ id: "main", kind: "TEXT", path: "main.tex", text: "\\input{sections/method} \\include{sections/method} % \\input{unused}" }, { id: "method", kind: "TEXT", path: "sections/method.tex", text: "\\input{main}" }, { id: "unused", kind: "TEXT", path: "unused.tex", text: "Unused content" }] } as ManuscriptManifest;
     expect(includedWritingFiles(manifest).map(f => f.id)).toEqual(["main", "method"]);

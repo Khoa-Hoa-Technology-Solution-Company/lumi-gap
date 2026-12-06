@@ -519,6 +519,21 @@ export interface ManuscriptAttributionDecisionView {
   createdAt: string;
 }
 
+export type ManuscriptAuthorReconciliationStatus =
+  | "MATCHED"
+  | "MISMATCH"
+  | "DOUBLE_BLIND_CONFIRMED"
+  | "MANUAL_REVIEW_REQUIRED";
+
+export interface ManuscriptAuthorReconciliation {
+  status: ManuscriptAuthorReconciliationStatus;
+  doubleBlind: boolean;
+  extractedAuthors: string[];
+  missingDeclaredAuthors: string[];
+  unlistedManuscriptAuthors: string[];
+  summary: string;
+}
+
 export interface ManuscriptAttributionCheckView {
   viewerId?: string;
   checkId: string | null;
@@ -551,6 +566,7 @@ export interface ManuscriptAttributionCheckView {
   publicationPolicy?: ManuscriptPublicationPolicy;
   pendingAcknowledgementIds?: string[];
   sealed?: boolean;
+  authorReconciliation?: ManuscriptAuthorReconciliation;
 }
 
 export interface ManuscriptPublicationPolicy {
@@ -558,6 +574,7 @@ export interface ManuscriptPublicationPolicy {
   version: string;
   guidanceUrl?: string;
   requireAcknowledgementPermission: boolean;
+  doubleBlind?: boolean;
 }
 
 export interface CreditContributionStatement {
@@ -650,10 +667,91 @@ export interface ResearchIntegrityEventView {
   createdAt: string;
 }
 
+export type IntegrityViolationSubtype =
+  | "POST_PUBLICATION_OMISSION"
+  | "UNAPPROVED_AUTHORSHIP"
+  | "UNCREDITED_MENTOR_CONTRIBUTION"
+  | "UNAUTHORIZED_PUBLICATION"
+  | "FALSE_ATTRIBUTION"
+  | "DATA_MISUSE"
+  | "CONTRIBUTION_DISPUTE";
+
+export interface IntegrityExternalPublication {
+  title?: string;
+  doi?: string;
+  url?: string;
+  venue?: string;
+  publishedAt?: string;
+  listedAuthors?: string;
+  pdfUrl?: string;
+}
+
+export interface IntegrityEvidenceHold {
+  active: boolean;
+  placedAt: string;
+  placedById: string;
+  reason: string;
+  releasedAt?: string | null;
+  releasedById?: string | null;
+  releaseReason?: string | null;
+}
+
+export type IntegrityConclusionType =
+  | "NO_VIOLATION"
+  | "REMEDIATION_REQUIRED"
+  | "WARNING"
+  | "TEMP_RESTRICTION"
+  | "SUSPEND_ACCOUNT"
+  | "DISABLE_ACCOUNT"
+  | "INSTITUTIONAL_REFERRAL";
+
+export interface IntegritySanctionRecord {
+  id: string;
+  userId: string;
+  userName?: string;
+  decisionType: IntegrityConclusionType;
+  reason: string;
+  appliedAt: string;
+  appliedById: string;
+  expiresAt?: string | null;
+  accountStatusBefore?: string | null;
+  accountStatusAfter?: string | null;
+  active: boolean;
+  overturnedAt?: string | null;
+  overturnedById?: string | null;
+  overturnNote?: string | null;
+}
+
+export interface IntegrityAppealRecord {
+  id: string;
+  appellantId: string;
+  appellantName?: string;
+  reason: string;
+  newEvidence?: string;
+  submittedAt: string;
+  status: "PENDING" | "UPHELD" | "OVERTURNED" | "MODIFIED";
+  decidedById?: string | null;
+  decidedAt?: string | null;
+  decisionNote?: string | null;
+  accountRestored?: boolean;
+}
+
+export interface IntegrityResponseRequestRecord {
+  id: string;
+  requestedById: string;
+  targetUserIds: string[];
+  note: string;
+  deadlineAt?: string | null;
+  requestedAt: string;
+}
+
 export interface ResearchIntegrityCaseView {
   id: string;
   projectId: string;
+  projectTitle?: string;
+  projectDeleted?: boolean;
   kind: IntegrityCaseKind;
+  violationSubtype?: IntegrityViolationSubtype | null;
   status: IntegrityCaseStatus;
   reporter: WorkspacePerson;
   respondent: WorkspacePerson | null;
@@ -662,6 +760,12 @@ export interface ResearchIntegrityCaseView {
   title: string;
   description: string;
   evidenceRefs: Array<{ kind: string; id: string; label?: string }>;
+  externalPublication?: IntegrityExternalPublication | null;
+  evidenceHold?: IntegrityEvidenceHold | null;
+  conclusion?: IntegrityConclusionType | null;
+  sanctions?: IntegritySanctionRecord[];
+  appeals?: IntegrityAppealRecord[];
+  responseRequests?: IntegrityResponseRequestRecord[];
   preservedSnapshot: Record<string, unknown> | null;
   containmentActions: IntegrityContainmentAction[];
   escalatedAt: string | null;
@@ -673,6 +777,7 @@ export interface ResearchIntegrityCaseView {
   viewerCanContain: boolean;
   viewerCanEscalate: boolean;
   viewerCanResolve: boolean;
+  viewerCanAppeal?: boolean;
   ownerAdjudicationBlocked: boolean;
   createdAt: string;
   updatedAt: string;
@@ -680,12 +785,209 @@ export interface ResearchIntegrityCaseView {
 
 export interface CreateIntegrityCaseInput {
   kind: IntegrityCaseKind;
+  violationSubtype?: IntegrityViolationSubtype;
   targetKind: IntegrityTargetKind;
   targetId?: string | null;
   respondentUserId?: string | null;
   title: string;
   description: string;
   evidenceRefs?: Array<{ kind: string; id: string; label?: string }>;
+  externalPublication?: IntegrityExternalPublication;
+}
+
+export interface AdminIntegrityCaseDossier {
+  caseView: ResearchIntegrityCaseView;
+  project: {
+    id: string;
+    title: string;
+    status: string;
+    deletedAt: string | null;
+    ownerId: string;
+    ownerName: string;
+  };
+  participants: Array<{
+    userId: string;
+    name: string;
+    email?: string;
+    accountStatus: string;
+    projectRole: string;
+    membershipStatus: string;
+  }>;
+  evidenceSummary: {
+    workContributions: number;
+    mentorFeedbackCount: number;
+    mentorAgreementCount: number;
+    attributionCheckCount: number;
+    evidenceEventCount: number;
+  };
+  purgeHoldBlocked: boolean;
+  purgeHoldReasons: string[];
+}
+
+// ==========================================
+// End-to-End Research Lifecycle Types
+// ==========================================
+
+export type ResearchOutputKind =
+  | "DATASET"
+  | "SOURCE_CODE"
+  | "EXPERIMENT_RESULT"
+  | "NOTEBOOK"
+  | "FIGURE_TABLE"
+  | "RESEARCH_REPORT"
+  | "MANUSCRIPT_ARTIFACT"
+  | "OTHER";
+
+export type ResearchOutputStorageKind = "EXTERNAL_LINK" | "PROJECT_FILE" | "GITHUB_REPO" | "INTERNAL_REF";
+
+export type ResearchOutputProvenance = "TEAM_CREATED" | "EXTERNAL_SOURCE" | "DERIVED_PROCESSED";
+
+export type ResearchOutputAccessLevel = "PROJECT_PRIVATE" | "RESTRICTED_METADATA_ONLY" | "EXTERNAL_PUBLIC";
+
+export interface ResearchOutputLinkedRefs {
+  taskIds?: string[];
+  researchQuestionIds?: string[];
+  manuscriptIds?: string[];
+  snapshotIds?: string[];
+  contributionIds?: string[];
+  parentOutputVersions?: Array<{ outputId: string; versionLabel: string }>;
+}
+
+export interface ResearchOutputVersionItem {
+  versionNumber: number;
+  versionLabel: string;
+  storageKind: ResearchOutputStorageKind;
+  externalUrl?: string | null;
+  doi?: string | null;
+  isImmutableRef?: boolean;
+  githubRepo?: {
+    owner: string;
+    repo: string;
+    branch?: string;
+    commitSha?: string;
+    releaseTag?: string;
+    role: "IMPLEMENTATION" | "MANUSCRIPT";
+  } | null;
+  file?: {
+    fileName: string;
+    contentType: string;
+    sizeBytes: number;
+    checksumSha256: string;
+    storageKey: string;
+  } | null;
+  changeNote?: string | null;
+  addedBy: WorkspacePerson;
+  createdAt: string;
+}
+
+export interface ResearchOutputItem {
+  id: string;
+  projectId: string;
+  title: string;
+  kind: ResearchOutputKind;
+  description?: string | null;
+  provenance: ResearchOutputProvenance;
+  accessLevel: ResearchOutputAccessLevel;
+  license?: string | null;
+  archived: boolean;
+  addedBy: WorkspacePerson;
+  contributorIds: string[];
+  linkedRefs: ResearchOutputLinkedRefs;
+  currentVersion: ResearchOutputVersionItem;
+  versions: ResearchOutputVersionItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PublicationAttemptStatus =
+  | "NOT_SUBMITTED"
+  | "SUBMITTED"
+  | "UNDER_REVIEW"
+  | "REVISION_REQUESTED"
+  | "RESUBMITTED"
+  | "ACCEPTED"
+  | "REJECTED"
+  | "WITHDRAWN"
+  | "PUBLISHED";
+
+export interface PublicationAuthorshipComparison {
+  status: "MATCHED" | "MISMATCH" | "NO_ATTRIBUTED_SNAPSHOT" | "NO_PUBLISHED_AUTHORS";
+  declaredAuthors: string[];
+  publishedAuthors: string[];
+  missingDeclaredAuthors: string[];
+  unlistedPublishedAuthors: string[];
+  summary: string;
+}
+
+export interface PublicationAttemptItem {
+  id: string;
+  projectId: string;
+  manuscriptId?: string | null;
+  snapshotId?: string | null;
+  venueName: string;
+  venueType?: "CONFERENCE" | "JOURNAL" | "PREPRINT" | "WORKSHOP" | "OTHER";
+  submittedAt: string;
+  status: PublicationAttemptStatus;
+  externalSubmissionId?: string | null;
+  externalUrl?: string | null;
+  correspondingAuthorId?: string | null;
+  revisionDeadline?: string | null;
+  publisherFeedback?: string | null;
+  doi?: string | null;
+  publishedTitle?: string | null;
+  publishedAt?: string | null;
+  publishedAuthors?: string[];
+  verificationState: "SELF_DECLARED" | "EXTERNAL_METADATA" | "VERIFIED";
+  metadataSource?: "USER" | "CROSSREF" | "OPENALEX" | null;
+  authorshipComparison?: PublicationAuthorshipComparison | null;
+  recordedBy: WorkspacePerson;
+  updatedAt: string;
+}
+
+export type ResearchCompletionOutcome =
+  | "COMPLETED_PUBLISHED"
+  | "COMPLETED_UNDER_REVIEW"
+  | "COMPLETED_UNPUBLISHED"
+  | "COMPLETED_INTERNAL_OUTPUT"
+  | "PAUSED"
+  | "ENDED_INCOMPLETE";
+
+export interface ResearchCompletionReadiness {
+  projectId: string;
+  projectTitle: string;
+  projectStatus: string;
+  outputCount: number;
+  manuscriptCount: number;
+  finalizedSnapshotCount: number;
+  verifiedAttributionCount: number;
+  contributionCount: number;
+  pendingContributionCount: number;
+  activeMentorshipCount: number;
+  completedMentorshipCount: number;
+  publicationAttemptCount: number;
+  publishedCount: number;
+  openIntegrityCaseCount: number;
+  purgeHoldBlocked: boolean;
+  latestCompletionRecord: ResearchCompletionRecordView | null;
+  notices: string[];
+}
+
+export interface ResearchCompletionRecordView {
+  id: string;
+  projectId: string;
+  outcome: ResearchCompletionOutcome;
+  summary: string;
+  recordedBy: WorkspacePerson;
+  recordedAt: string;
+  projectStatusAfter: string;
+  outputCount: number;
+  finalizedSnapshotCount: number;
+  openIntegrityCaseCountAtRecord: number;
+  pendingContributionCountAtRecord: number;
+  publicationStatusSummary: string;
+  reopenedAt?: string | null;
+  reopenedBy?: WorkspacePerson | null;
+  reopenReason?: string | null;
 }
 
 
@@ -735,6 +1037,10 @@ export interface CitationIntegrityItem {
   verifiedByName?: string | null;
   verifiedAt?: string | null;
   verificationNote?: string | null;
+  screeningStatus?: string | null;
+  citationPolicy?: "APPROVED" | "BACKGROUND_REFERENCE" | "EXCLUDED_EXCEPTION_REQUIRED" | "NEEDS_SCREENING" | null;
+  citationRole?: "STUDY_SOURCE" | "BACKGROUND_REFERENCE" | "EXCLUDED_REFERENCE_CONFIRMED" | "NEEDS_SCREENING_REVIEW" | null;
+  screeningWarning?: string | null;
 }
 
 export type AiPurpose =

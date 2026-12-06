@@ -57,6 +57,7 @@ export interface InboxExplicitShareRow {
 export interface InboxReviewGrantRow {
   assignmentId: string;
   requestId: string | null;
+  requestRevisionId?: string;
   projectId: string;
   accessId: string;
   submissionId: string;
@@ -76,6 +77,7 @@ export interface InboxAggregationInput {
   submissionMeta: Map<string, { id: string; projectId: string; title: string; submissionType: string | null }>;
   peopleNames: Map<string, string>;
   reviewGrants: InboxReviewGrantRow[];
+  pendingReviewLinks?: Map<string, MentorResourceReviewLink[]>;
 }
 
 export function classifyResourceCategory(
@@ -112,13 +114,12 @@ function mergeVersions(
       byRev.set(entry.revisionId, { ...entry });
       continue;
     }
+    const grant = !prev.reviewRequestId && entry.reviewRequestId ? entry : prev;
     byRev.set(entry.revisionId, {
-      ...prev,
+      ...grant,
       originalFileName: prev.originalFileName ?? entry.originalFileName ?? null,
       contentType: prev.contentType ?? entry.contentType ?? null,
-      reviewRequestId: prev.reviewRequestId ?? entry.reviewRequestId ?? null,
-      reviewId: prev.reviewId ?? entry.reviewId ?? null,
-      reviewStatus: prev.reviewStatus ?? entry.reviewStatus ?? null,
+
     });
   }
   return [...byRev.values()].sort(
@@ -191,7 +192,7 @@ export function aggregateAndDeduplicateResources(input: InboxAggregationInput): 
       latestRevisionId: null,
       sharedVersionCount: 0,
       versions: [],
-      reviewRequests: [],
+      reviewRequests: input.pendingReviewLinks?.get(key) ?? [],
       sharedAt: sharedAtIso,
       resource: {
         id: share.id,
@@ -243,12 +244,13 @@ export function aggregateAndDeduplicateResources(input: InboxAggregationInput): 
     const latestRev = sortedRevs[0]!;
     const sharedAtIso = grant.createdAt.toISOString();
     const category = classifyResourceCategory("SUBMISSION", grant.submissionType);
-    const reviewLink: MentorResourceReviewLink[] = grant.requestId
+    const requestedVersion = grant.requestRevisionId ? sortedRevs.find(version => version.revisionId === grant.requestRevisionId) : latestRev;
+    const reviewLink: MentorResourceReviewLink[] = grant.requestId && requestedVersion
       ? [{
           requestId: grant.requestId,
           assignmentId: grant.assignmentId,
-          revisionId: latestRev.revisionId,
-          revisionNumber: latestRev.revisionNumber,
+          revisionId: requestedVersion.revisionId,
+          revisionNumber: requestedVersion.revisionNumber,
           status: grant.requestStatus,
           createdAt: sharedAtIso,
         }]
@@ -563,7 +565,11 @@ export async function loadMentorSharedResourcesInbox(
       hasPdf: Boolean(share.sourceFileId),
       createdAt: share.createdAt,
       revokedAt: share.revokedAt,
-      canComment: !isReadOnlyProject && helpers.canCommentMentorShare(policy, share),
+      canComment: !isReadOnlyProject && (
+        helpers.canCommentMentorShare(policy, share) ||
+        share.kind === "GAP" && policy.permissions.includes("GAPS_COMMENT") ||
+        share.kind === "MANUSCRIPT" && policy.permissions.includes("MANUSCRIPTS_COMMENT")
+      ),
     });
   }
 
@@ -595,6 +601,15 @@ export async function loadMentorSharedResourcesInbox(
   ]);
 
   const requestById = new Map(reviewRequests.map(r => [r.id, r]));
+  const explicitSubmissions = new Set(explicitShares.filter(share => share.kind === "SUBMISSION")
+    .map(share => canonicalResourceKey("SUBMISSION", share.projectId, share.resourceId)));
+  const pendingAssignments = visibleAssignments.flatMap(assignment => {
+    const request = assignment.reviewRequestId ? requestById.get(assignment.reviewRequestId) : undefined;
+    if (assignment.status !== "assigned" || request?.status !== "REQUESTED" ||
+      request.submissionId !== assignment.submissionId || request.artifactRevisionId !== assignment.artifactRevisionId) return [];
+    const key = canonicalResourceKey("SUBMISSION", request.projectId, request.submissionId);
+    return explicitSubmissions.has(key) ? [{ assignment, request, key }] : [];
+  });
   const readableAssignments = visibleAssignments.filter(assignment => {
     if (assignment.reviewRequestId) {
       const req = requestById.get(assignment.reviewRequestId);
@@ -628,6 +643,7 @@ export async function loadMentorSharedResourcesInbox(
       userIds.add(req.requesterId);
     }
   }
+  for (const { request } of pendingAssignments) authorizedRevisionIds.add(request.artifactRevisionId);
   for (const review of submittedReviews) {
     if (readableAssignments.some(a => a.id === review.assignmentId && a.submissionId === review.submissionId)) {
       authorizedRevisionIds.add(review.revisionId);
@@ -656,6 +672,16 @@ export async function loadMentorSharedResourcesInbox(
   const submissionMetaMap = new Map(submissions.map(s => [s.id, s]));
   const revisionById = new Map(revisions.map(r => [r.id, r]));
   const peopleNames = new Map(people.map(u => [u.id, u.fullName]));
+  const pendingReviewLinks = new Map<string, MentorResourceReviewLink[]>();
+  for (const { assignment, request, key } of pendingAssignments) {
+    const revision = revisionById.get(request.artifactRevisionId);
+    if (!revision || revision.submissionId !== request.submissionId) continue;
+    const link = {
+      requestId: request.id, assignmentId: assignment.id, revisionId: revision.id,
+      revisionNumber: revision.revisionNumber, status: request.status, createdAt: request.createdAt.toISOString(),
+    };
+    pendingReviewLinks.set(key, mergeReviewLinks(pendingReviewLinks.get(key) ?? [], [link]));
+  }
 
   const reviewGrants: InboxReviewGrantRow[] = [];
   for (const assignment of readableAssignments) {
@@ -685,6 +711,7 @@ export async function loadMentorSharedResourcesInbox(
         contentType: rev.contentType,
         createdAt: rev.createdAt.toISOString(),
         reviewRequestId: req?.id ?? null,
+        assignmentId: assignment.id,
         reviewId: extra.reviewId,
         reviewStatus: req?.status ?? null,
       });
@@ -694,6 +721,7 @@ export async function loadMentorSharedResourcesInbox(
     reviewGrants.push({
       assignmentId: assignment.id,
       requestId: req?.id ?? null,
+      requestRevisionId: req?.artifactRevisionId,
       projectId: sub.projectId,
       accessId: policy.id,
       submissionId: sub.id,
@@ -714,6 +742,7 @@ export async function loadMentorSharedResourcesInbox(
     submissionMeta: submissionMetaMap,
     peopleNames,
     reviewGrants,
+    pendingReviewLinks,
   });
 
   return filterSortAndPaginateResources(aggregated, page, query);

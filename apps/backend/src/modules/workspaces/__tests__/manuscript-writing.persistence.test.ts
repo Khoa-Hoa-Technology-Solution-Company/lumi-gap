@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import * as Y from "yjs";
 import { getPrisma } from "../../../infrastructure/database/prisma.js";
@@ -10,6 +10,11 @@ import { sourceDocument } from "../manuscript-source.js";
 import { workContributionsService as work } from "../../projects/work-contributions.service.js";
 import { contributionEvaluationService as evaluation } from "../../projects/contribution-evaluation.service.js";
 import { allocationService } from "../../projects/allocation.service.js";
+import { manuscriptSync } from "../manuscript-sync.js";
+import { manuscriptRepository } from "../manuscript-repository.js";
+import { projectService } from "../../projects/project.service.js";
+import { sealGithubToken } from "../../github/github.crypto.js";
+import { githubBrowserFixture } from "./github-browser-fixture.js";
 
 const enabled = process.env.MANUSCRIPT_WRITING_INTEGRATION === "1" || process.env.STUDENT_AFFILIATION_INTEGRATION === "1";
 if (enabled && !new URL(process.env.DATABASE_URL!).pathname.endsWith("_test")) throw new Error("Writing tests require an isolated _test database");
@@ -99,17 +104,110 @@ describe.skipIf(!enabled).sequential("retained writing in isolated PostgreSQL", 
     await db.projectMember.update({ where: { projectId_userId: { projectId: f.project, userId: member } }, data: { status: "REMOVED" } });
     await expect(reports.get(f.project, member, f.id, report.id)).rejects.toMatchObject({ statusCode: 404 });
   });
+  it("serves the saved file ranges only to members with the current source sequence", async () => {
+    const f = await fixture(); await ownerText(f);
+    const saved = await writing.fileContent(f.project, owner, f.id, f.file);
+    const preview = await writing.githubSyncPreview(f.project, owner, f.id);
+    expect(preview).toMatchObject({ mainFile: "main.tex" });
+    expect(await db.manuscriptSnapshot.count({ where: { workspaceId: f.id } })).toBe(0);
+    await expect(writing.githubSyncPreview(f.project, member, f.id)).rejects.toMatchObject({ statusCode: 403 });
+    const inline = await reports.fileAttribution(f.project, member, f.id, f.file, saved.sequence);
+    expect(inline.ranges).toEqual(expect.arrayContaining([expect.objectContaining({ origin: { kind: "MEMBER", userId: owner, name: "Writing Owner" } })]));
+    await expect(reports.fileAttribution(f.project, outsider, f.id, f.file, saved.sequence)).rejects.toMatchObject({ statusCode: 404 });
+    await edit(f, member, text => text.insert(text.toString().indexOf("gamma"), "delta "));
+    await expect(reports.fileAttribution(f.project, owner, f.id, f.file, saved.sequence)).rejects.toMatchObject({ statusCode: 409 });
+  });
+  it("blocks overlapping branch bindings and keeps a legacy overlap visible to its owner", async () => {
+    const first = await fixture(), second = await fixture();
+    const repository = `team/paper-${randomUUID()}`, head = "a".repeat(40);
+    const options = (name: string, branch: string) => ({ repository: name, branch, head, baseline: [], expectedRevision: 0, expectedVersion: 1, isPrivate: true });
+    await manuscriptSync.bind(first.project, owner, first.id, options(repository, "main"));
+    await expect(manuscriptSync.bind(second.project, owner, second.id, options(repository.toUpperCase(), "main"))).rejects.toMatchObject({ statusCode: 409, details: { reason: "GITHUB_BINDING_OVERLAP" } });
+    await manuscriptSync.bind(second.project, owner, second.id, options(repository, "review"));
+    await db.manuscriptRemoteBinding.update({ where: { workspaceId: second.id }, data: { branch: "main" } });
+    expect(await manuscriptSync.binding(first.project, owner, first.id)).toMatchObject({ scopeConflict: true, branch: "main" });
+    expect((await manuscriptSync.binding(first.project, member, first.id))?.scopeConflict).toBeUndefined();
+  });
+  it("imports verified GitHub writing as external and retains the binding across ownership transfer", async () => {
+    const f = await fixture(), repository = `test-org/import-${randomUUID()}`;
+    const token = `synthetic-${randomUUID()}`, provider = githubBrowserFixture(repository, token);
+    const content = "\\documentclass{article}\n\\begin{document}\nImported research text.\n\\end{document}";
+    provider.externalChange("main.tex", content);
+    await db.githubConnection.upsert({ where: { userId: owner }, create: { userId: owner, login: "audit-owner", encryptedAccessToken: sealGithubToken(token, owner) }, update: { encryptedAccessToken: sealGithubToken(token, owner), expiresAt: null } });
+    const source = { repository, branch: "main", head: provider.head };
+    vi.stubGlobal("fetch", provider.fetcher);
+    try {
+      const bytes = Buffer.from(JSON.stringify({ files: [{ path: "main.tex", content: Buffer.from(content).toString("base64") }] }));
+      const imported = await manuscriptRepository.import(f.project, owner, { ...source, title: "Fixture GitHub import", mainFile: "main.tex", clientKey: randomUUID() }, bytes);
+      const beforeLink = await calculate({ project: f.project, id: imported.id, file: imported.mainFileId! });
+      expect(beforeLink.result).toMatchObject({ totalWords: 3, attributedWordUnits: 0, externalWordUnits: 3000, members: [] });
+      expect(await manuscriptSync.binding(f.project, owner, imported.id)).toBeNull();
+      const input = { ...source, baseline: [], expectedRevision: 0, expectedVersion: imported.version, direction: "LINK" as const };
+      const binding = await manuscriptSync.bind(f.project, owner, imported.id, input, true);
+      await projectService.transferOwnership(f.project, member, owner);
+      expect(await manuscriptSync.binding(f.project, member, imported.id)).toMatchObject({ repository, head: provider.head, revision: binding.revision });
+      expect((await writing.detail(f.project, member, imported.id)).mainFileId).toBe(imported.mainFileId);
+      await expect(manuscriptSync.bind(f.project, owner, imported.id, { ...input, expectedRevision: binding.revision }, true)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(manuscriptSync.bind(f.project, member, imported.id, { ...input, expectedRevision: binding.revision }, true)).rejects.toMatchObject({ statusCode: 403, message: "Connect GitHub before synchronizing" });
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("keeps the file ID and writing attribution for an unambiguous synchronized rename", async () => {
+    const f = await fixture(); await ownerText(f);
+    const before = await calculate(f);
+    const { files } = await writing.detail(f.project, owner, f.id);
+    const state = await writing.fileContent(f.project, owner, f.id, f.file);
+    const doc = sourceDocument(Buffer.from(state.state!, "base64"));
+    const content = Buffer.from(doc.getText("source").toString()).toString("base64");
+    doc.destroy();
+    const bundle = Buffer.from(JSON.stringify({ files: [{ path: "paper.tex", content }] }));
+    await manuscriptSync.apply(f.project, owner, f.id, { mainFile: "paper.tex", expectedVersion: before.sourceVersion, clientKey: randomUUID() }, bundle);
+    const after = await calculate(f);
+    expect(files.find(file => file.id === f.file)?.path).toBe("main.tex");
+    expect(after.result?.files[0]).toMatchObject({ id: f.file, path: "paper.tex", totalWords: 3, unknownWordUnits: 0 });
+    expect(after.result?.members).toEqual(before.result?.members);
+  });
+  it("preserves a local empty folder when the GitHub file bundle has no entry for it", async () => {
+    const f = await fixture(); await ownerText(f);
+    const folder = await writing.createFile(f.project, owner, f.id, { path: "interviews", kind: "FOLDER", content: "", clientKey: randomUUID() });
+    const checkpoint = await calculate(f);
+    const content = Buffer.from("\\documentclass{article}\n\\begin{document}\nalpha beta gamma delta\n\\end{document}").toString("base64");
+    const bytes = Buffer.from(JSON.stringify({ files: [{ path: "main.tex", content }] }));
+    await manuscriptSync.apply(f.project, owner, f.id, { mainFile: "main.tex", expectedVersion: checkpoint.sourceVersion, clientKey: randomUUID() }, bytes);
+    expect((await writing.detail(f.project, owner, f.id)).files).toEqual(expect.arrayContaining([expect.objectContaining({ id: folder.id, kind: "FOLDER" })]));
+  });
+  it("serializes two different sync requests against the same source revision", async () => {
+    const f = await fixture(); await ownerText(f);
+    const checkpoint = await calculate(f);
+    const results = await Promise.allSettled(["one", "two"].map(word => {
+      const bytes = Buffer.from(JSON.stringify({ files: [{ path: "main.tex", content: Buffer.from(`\\begin{document}\nalpha beta gamma ${word}\n\\end{document}`).toString("base64") }] }));
+      return manuscriptSync.apply(f.project, owner, f.id, { mainFile: "main.tex", expectedVersion: checkpoint.sourceVersion, clientKey: randomUUID() }, bytes);
+    }));
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find(result => result.status === "rejected")?.reason).toMatchObject({ statusCode: 409 });
+    expect((await writing.detail(f.project, owner, f.id)).version).toBe(checkpoint.sourceVersion + 1);
+  });
   it("creates only a draft, attaches immutable writing evidence to a confirmed evaluation, and blocks duplicate manuscript scoring", async () => {
     const f = await fixture(); await ownerText(f);
     await edit(f, member, text => text.insert(text.toString().indexOf("\\end{document}"), "delta epsilon "));
     const report = await calculate(f);
-    const contribution = await reports.contributionDraft(f.project, owner, f.id, report.id);
+    const contribution = await reports.contributionDraft(f.project, owner, f.id, report.id, { scope: { fileId: f.file } });
     expect(contribution.status).toBe("DRAFT"); expect(contribution.evidenceRefs).toEqual([{ kind: "MANUSCRIPT", id: f.id }, { kind: "MANUSCRIPT_SNAPSHOT", id: report.snapshotId }]);
+    expect(contribution.writingEvidence).toMatchObject({ reportId: report.id, snapshotId: report.snapshotId, fileId: f.file, inputHash: report.inputHash });
+    expect(contribution.participants.every(person => person.roles.length === 0)).toBe(true);
+    await expect(work.detail(f.project, member, contribution.id)).rejects.toMatchObject({ statusCode: 404 });
     expect((await reports.contributionDraft(f.project, owner, f.id, report.id)).id).toBe(contribution.id);
+    await expect(reports.contributionDraft(f.project, member, f.id, report.id)).rejects.toMatchObject({ statusCode: 409 });
     expect(await db.contributionOutcomeEvaluation.count({ where: { projectId: f.project } })).toBe(0);
-    await work.submit(f.project, owner, contribution.id, 1);
-    await work.review(f.project, member, contribution.id, { expectedVersion: 1, decision: "ACKNOWLEDGE", note: "Confirmed recorded writing in this version" });
-    await work.review(f.project, peer, contribution.id, { expectedVersion: 1, decision: "ACCEPT", note: "Reviewed retained manuscript writing evidence" });
+    await expect(work.submit(f.project, owner, contribution.id, contribution.version)).rejects.toMatchObject({ statusCode: 400 });
+    const edited = await work.save(f.project, owner, {
+      title: contribution.title, description: contribution.description, workDate: contribution.workDate,
+      category: contribution.category, source: contribution.source, evidence: contribution.evidence, evidenceRefs: contribution.evidenceRefs,
+      participants: contribution.participants.map(person => ({ userId: person.userId, roles: person.userId === owner ? ["WRITING_ORIGINAL_DRAFT"] : ["WRITING_REVIEW_EDITING"] })),
+      expectedVersion: contribution.version, correctionReason: "Confirmed the roles for this writing evidence.",
+    }, contribution.id);
+    await work.submit(f.project, owner, contribution.id, edited.version);
+    await work.review(f.project, member, contribution.id, { expectedVersion: edited.version, decision: "ACKNOWLEDGE", note: "Confirmed recorded writing in this version" });
+    await work.review(f.project, peer, contribution.id, { expectedVersion: edited.version, decision: "ACCEPT", note: "Reviewed retained manuscript writing evidence" });
     const rule = await evaluation.createRule(f.project, owner, { title: "Writing scope weights", rationale: "Team confirms the scope and participation separately", defaultWeight: 1, maxWeight: 100, clientKey: randomUUID() });
     const input = { ruleId: rule.id, clientKey: randomUUID(), outcomeKey: "WRITING-01", expectedVersion: 0, contributionIds: [contribution.id], weight: 10, rationale: "Confirmed writing scope using retained prose as a starting suggestion", retrospectiveWeight: true, participation: report.result!.members.map(m => ({ userId: m.userId, basisPoints: m.suggestedBasisPoints! })), writingReportId: report.id };
     const proposed = await evaluation.propose(f.project, owner, input);

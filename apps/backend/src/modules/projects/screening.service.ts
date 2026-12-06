@@ -1,8 +1,7 @@
 import { publishedScreeningRounds } from "./screening-effective.js";
 import { getDiscussionTiming } from "./screening-context.js";
 import { evidenceEligibility } from "./evidence-eligibility.js";
-import { loadManuscriptGovernanceMap } from "../workspaces/manuscript-governance.js";
-import { citationKey, sourceText } from "../workspaces/manuscript-source.js";
+import { batchProjectManuscriptUsage } from "../workspaces/manuscript-citation-usage.js";
 import { proposeUnresolvedClosure, respondUnresolvedClosure, updateConsensusEvaluation, maintainProjectConsensus, consensusPending, usesTwoReviewerConsensus } from "./screening-consensus.js";
 import { invalidateDependentStages } from "./screening-reopen.js";
 import { evaluatePaperFullTextStatus, screeningFullTextAvailable } from "./screening-fulltext.js";
@@ -637,53 +636,16 @@ export const screeningService = {
       if (sortedPage) links.sort((a, b) => sortedPage.indexOf(a.paperId) - sortedPage.indexOf(b.paperId));
       const reviewedProposals = await reviewedProposalPapers(c, links.map(l => l.paperId));
       const pagePaperIds = links.map(l => l.paperId);
-      const [pageEligibility, pageEvidenceRows, projectDrafts] = await Promise.all([
+      const [pageEligibility, pageEvidenceRows, manuscriptUsage] = await Promise.all([
         pagePaperIds.length && typeof c.tx.projectEvidenceItem?.findMany === "function" ? evidenceEligibility(c.tx, c.project.id, pagePaperIds) : Promise.resolve(new Map()),
         pagePaperIds.length && typeof c.tx.projectEvidenceItem?.findMany === "function"
           ? c.tx.projectEvidenceItem.findMany({ where: { projectId: c.project.id, paperId: { in: pagePaperIds } }, select: { id: true, paperId: true, reviewState: true, origin: true } })
           : Promise.resolve([]),
-        c.role && pagePaperIds.length && typeof c.tx.draftWorkspace?.findMany === "function"
-          ? c.tx.draftWorkspace.findMany({ where: { projectId: c.project.id, writingMode: "LATEX", deletedAt: null }, select: { id: true, name: true, createdById: true, archivedAt: true, deletedAt: true }, take: 50 })
-          : Promise.resolve([]),
+        batchProjectManuscriptUsage(
+          c,
+          papers.map(p => ({ id: p.id, publicationYear: p.publicationYear, authors: authors.filter(a => a.paperId === p.id).map(a => a.displayName) })),
+        ),
       ]);
-      const citedByPaper = new Map<string, Array<{ id: string; title: string; citationKey: string }>>();
-      if (c.role && projectDrafts.length && typeof c.tx.manuscriptFile?.findMany === "function") {
-        const govMap = await loadManuscriptGovernanceMap(c.tx, c.project, c.actorId, c.role, projectDrafts);
-        const readableDrafts = projectDrafts.filter(d => c.role === "OWNER" || d.createdById === c.actorId || govMap.get(d.id)?.governance.ownershipScope === "COLLABORATIVE");
-        if (readableDrafts.length) {
-          const manuscriptFiles = await c.tx.manuscriptFile.findMany({
-            where: { workspaceId: { in: readableDrafts.map(d => d.id) }, deletedAt: null, kind: "TEXT" },
-            select: { workspaceId: true, path: true, crdtState: true },
-          });
-          const filesByDraft = new Map<string, Array<{ path: string; text: string }>>();
-          for (const mf of manuscriptFiles) {
-            if (!mf.crdtState || (!mf.path.endsWith(".bib") && !mf.path.endsWith(".tex"))) continue;
-            const list = filesByDraft.get(mf.workspaceId) ?? [];
-            list.push({ path: mf.path, text: sourceText(mf.crdtState) });
-            filesByDraft.set(mf.workspaceId, list);
-          }
-          for (const p of papers) {
-            const pAuthors = authors.filter(a => a.paperId === p.id).map(a => a.displayName);
-            const defaultKey = citationKey({ id: p.id, publicationYear: p.publicationYear ?? 0 }, pAuthors);
-            const marker = `% lumigap-paper:${p.id}`;
-            const matchesForPaper: Array<{ id: string; title: string; citationKey: string }> = [];
-            for (const draft of readableDrafts) {
-              const draftFiles = filesByDraft.get(draft.id) ?? [];
-              const bibText = draftFiles.filter(f => f.path.endsWith(".bib")).map(f => f.text).join("\n");
-              const texText = draftFiles.filter(f => f.path.endsWith(".tex")).map(f => f.text).join("\n");
-              const markerIdx = bibText.indexOf(marker);
-              const retainedKey = markerIdx >= 0 ? bibText.slice(markerIdx + marker.length).match(/^\s*@[A-Za-z]+\s*\{\s*([A-Za-z0-9_:.-]+)\s*,/)?.[1] : undefined;
-              const resolvedKey = retainedKey ?? defaultKey;
-              const keyEscaped = resolvedKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-              const citedInTex = new RegExp(`\\\\[A-Za-z]*cite[A-Za-z]*\\*?\\s*(?:\\[[^\\]]*\\]\\s*){0,2}\\{[^}]*\\b${keyEscaped}\\b[^}]*\\}`).test(texText);
-              if (markerIdx >= 0 || citedInTex) {
-                matchesForPaper.push({ id: draft.id, title: draft.name, citationKey: resolvedKey });
-              }
-            }
-            if (matchesForPaper.length) citedByPaper.set(p.id, matchesForPaper);
-          }
-        }
-      }
       const items = await Promise.all(links.map(async l => {
         const paper = papers.find(p => p.id === l.paperId)!, round = pageRounds.find(r => r.paperId === l.paperId);
         const roundDto = round ? await roundView(c, round) : null;
@@ -694,7 +656,8 @@ export const screeningService = {
         const aiPending = pEv.some(e => e.origin === "AI_SUGGESTED" && e.reviewState === "PENDING");
         const evidenceStatus: "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS" | "COMPLETED" =
           pEv.length === 0 ? "NOT_STARTED" : verifiedCount > 0 ? "COMPLETED" : aiPending ? "AI_SUGGESTED" : "IN_PROGRESS";
-        const citedList = citedByPaper.get(l.paperId) ?? [];
+        const usage = manuscriptUsage.get(l.paperId);
+        const citedList = usage?.citedInManuscripts ?? [];
         const projectFileCount = files.filter(f => f.paperId === l.paperId).length;
         const ftState = evaluatePaperFullTextStatus({
           pdfPath: paper.pdfPath,
@@ -725,7 +688,8 @@ export const screeningService = {
             verifiedCount,
             eligible: isEligible,
           },
-          manuscriptCitationCount: citedList.length,
+          manuscriptCitationCount: usage?.manuscriptCitationCount ?? 0,
+          bibliographyManuscriptCount: usage?.bibliographyManuscriptCount ?? 0,
           citedInManuscripts: citedList,
         };
       }));
@@ -1700,7 +1664,7 @@ export const screeningService = {
         const submittedRoundIds = Array.from(new Set(myReviewAssignments.map(a => a.roundId)));
         const submittedRounds = await c.tx.screeningRound.findMany({
           where: { id: { in: submittedRoundIds }, projectId: c.project.id },
-          select: { id: true, paperId: true, phase: true, status: true, active: true, settings: true, number: true, consensusStartedAt: true }
+          select: { id: true, paperId: true, phase: true, status: true, active: true, legacyNeedsAudit: true, settings: true, number: true, consensusStartedAt: true }
         });
 
         const submittedPaperIds = Array.from(new Set(submittedRounds.map(r => r.paperId)));
@@ -1824,7 +1788,7 @@ export const screeningService = {
             decidedAt: fd?.createdAt?.toISOString() ?? null,
             resolverName: fd?.resolverId ? resolverNameMap.get(fd.resolverId) ?? null : null,
             roundNumber: r.number,
-            acceptedForAnalysis: r.active && r.status === "INCLUDED" && !(r.phase !== "FULL_TEXT" && automaticFullTextStage(roundSettings(r.settings))),
+            acceptedForAnalysis: r.active && r.status === "INCLUDED" && !r.legacyNeedsAudit && !(r.phase !== "FULL_TEXT" && automaticFullTextStage(roundSettings(r.settings))),
             caseStatus: ac?.status ?? null,
             groupReason: fd?.reason ?? null,
             groupSourceMaterial: fd?.sourceMaterial ?? null,

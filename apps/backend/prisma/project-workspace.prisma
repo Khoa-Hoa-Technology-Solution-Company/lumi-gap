@@ -78,6 +78,7 @@ model ProjectTask {
   @@index([projectId, assigneeId, updatedAt])
   @@index([projectId, deletedAt, status, sortOrder, id])
   @@index([projectId, parentTaskId, deletedAt])
+  @@index([projectId, targetKind, targetId])
   @@map("project_tasks")
 }
 

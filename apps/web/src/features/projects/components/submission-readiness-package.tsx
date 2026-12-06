@@ -659,71 +659,126 @@ export function SubmissionReadinessPackage({
           </div>
 
           <div className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] overflow-hidden shadow-glass">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-muted/40 border-b text-muted-foreground font-semibold">
-                <tr>
-                  <th className="py-3 px-4">Khóa trích dẫn (BibTeX Key)</th>
-                  <th className="py-3 px-4">Nhan đề bài báo</th>
-                  <th className="py-3 px-4">DOI / Nguồn</th>
-                  <th className="py-3 px-4">Trạng thái</th>
-                  <th className="py-3 px-4 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {overview.citations.items.length === 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="bg-muted/40 border-b text-muted-foreground font-semibold">
                   <tr>
-                    <td colSpan={5} className="py-6 text-center text-muted-foreground italic">
-                      Chưa tìm thấy tệp tài liệu tham khảo (.bib) trong bản thảo LaTeX.
-                    </td>
+                    <th className="py-3 px-4 whitespace-nowrap w-[24%]">Khóa trích dẫn (BibTeX Key)</th>
+                    <th className="py-3 px-4 whitespace-nowrap w-[32%]">Nhan đề &amp; ghi chú đối soát</th>
+                    <th className="py-3 px-4 whitespace-nowrap w-[18%]">DOI / Nguồn</th>
+                    <th className="py-3 px-4 whitespace-nowrap w-[14%]">Trạng thái</th>
+                    <th className="py-3 px-4 whitespace-nowrap text-right w-[12%]">Thao tác</th>
                   </tr>
-                ) : (
-                  overview.citations.items.map(citation => {
-                    const citKey = citation.citationKey ?? citation.key;
-                    const citTitle = citation.title ?? citation.bibEntry?.title ?? "Chưa rõ nhan đề";
-                    const citDoi = citation.doi ?? citation.bibEntry?.doi ?? "Không có DOI";
-                    const citStatus = citation.status ?? (citation.issueKind === "NONE" ? "VALID" : ["MISSING_FROM_BIB", "DUPLICATE_KEY", "METADATA_MISMATCH"].includes(citation.issueKind) ? "BROKEN" : "PENDING");
-                    return (
-                    <tr key={citKey}>
-                      <td className="py-3 px-4 font-mono font-semibold text-primary">{citKey}</td>
-                      <td className="py-3 px-4 max-w-xs truncate text-foreground">{citTitle}</td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-muted-foreground">{citDoi}</td>
-                      <td className="py-3 px-4">
-                        {citStatus === "VALID" ? (
-                          <Badge className="bg-emerald-500/15 text-emerald-800 border-emerald-300 text-[10px]">
-                            Đã đối chiếu trong phạm vi đã ghi
-                          </Badge>
-                        ) : citStatus === "BROKEN" ? (
-                          <Badge className="bg-rose-500/15 text-rose-800 border-rose-300 text-[10px]">
-                            Lỗi trích dẫn
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-amber-700 border-amber-300 text-[10px]">
-                            Chờ kiểm chứng
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {!readOnly && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 text-xs px-2"
-                            onClick={() => verifyCitationMutation.mutate({
-                              citationKey: citKey,
-                              action: citStatus === "VALID" ? "UNVERIFY" : "VERIFY",
-                            })}
-                            disabled={verifyCitationMutation.isPending}
-                          >
-                            {citStatus === "VALID" ? "Hủy xác thực" : "Xác nhận nguồn"}
-                          </Button>
-                        )}
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {overview.citations.items.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                        Chưa tìm thấy trích dẫn nào trong bản thảo LaTeX.
                       </td>
                     </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    overview.citations.items.map(citation => {
+                      const citKey = citation.citationKey ?? citation.key;
+                      const citTitle = citation.title ?? citation.bibEntry?.title ?? "Chưa rõ nhan đề";
+                      const citDoi = citation.doi ?? citation.bibEntry?.doi ?? null;
+                      const citStatus = citation.status ?? (citation.issueKind === "NONE" ? "VALID" : ["MISSING_FROM_BIB", "DUPLICATE_KEY", "METADATA_MISMATCH"].includes(citation.issueKind) ? "BROKEN" : "PENDING");
+                      const isRowPending = verifyCitationMutation.isPending && verifyCitationMutation.variables?.citationKey === citKey;
+                      const isMissingOrDuplicate = citation.issueKind === "MISSING_FROM_BIB" || citation.issueKind === "DUPLICATE_KEY";
+                      return (
+                        <tr key={citKey} className="hover:bg-muted/25 transition-colors">
+                          <td className="py-3 px-4 align-top">
+                            <div className="font-mono font-semibold text-primary max-w-[220px] truncate" title={citKey}>
+                              {citKey}
+                            </div>
+                            {citation.filePath && (
+                              <div className="mt-0.5 text-[11px] text-muted-foreground font-mono truncate max-w-[220px]" title={`${citation.filePath}:${citation.line}`}>
+                                {citation.filePath}:{citation.line}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 align-top">
+                            <div className="font-medium text-foreground max-w-[300px] truncate" title={citTitle}>
+                              {citTitle}
+                            </div>
+                            {citation.issueMessage && (
+                              <p className="mt-0.5 text-[11px] text-muted-foreground max-w-[300px] truncate" title={citation.issueMessage}>
+                                {citation.issueMessage}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 align-top">
+                            {citDoi ? (
+                              <span className="inline-block font-mono text-[11px] text-muted-foreground max-w-[170px] truncate" title={citDoi}>
+                                {citDoi}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground/75 whitespace-nowrap">
+                                Không có DOI
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 align-top whitespace-nowrap">
+                            {citStatus === "VALID" ? (
+                              <Badge
+                                title={citation.issueMessage}
+                                className="whitespace-nowrap bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300 dark:border-emerald-500/40 text-[11px] font-medium px-2.5 py-0.5"
+                              >
+                                Đã xác nhận
+                              </Badge>
+                            ) : citStatus === "BROKEN" ? (
+                              <Badge
+                                title={citation.issueMessage}
+                                className="whitespace-nowrap bg-rose-500/15 text-rose-700 border-rose-500/30 dark:text-rose-300 dark:border-rose-500/40 text-[11px] font-medium px-2.5 py-0.5"
+                              >
+                                {citation.issueKind === "MISSING_FROM_BIB" ? "Thiếu trong .bib" : "Lỗi trích dẫn"}
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                title={citation.issueMessage}
+                                className="whitespace-nowrap bg-amber-500/10 text-amber-700 border-amber-500/35 dark:text-amber-300 dark:border-amber-500/40 text-[11px] font-medium px-2.5 py-0.5"
+                              >
+                                Chờ kiểm chứng
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 align-top text-right whitespace-nowrap">
+                            {!readOnly && (
+                              isMissingOrDuplicate ? (
+                                <span
+                                  className="inline-block text-[11px] text-muted-foreground"
+                                  title={citation.issueMessage}
+                                >
+                                  Cần bổ sung .bib
+                                </span>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant={citStatus === "VALID" ? "ghost" : "outline"}
+                                  className="h-7 text-xs px-2.5 whitespace-nowrap"
+                                  onClick={() => verifyCitationMutation.mutate({
+                                    citationKey: citKey,
+                                    action: citStatus === "VALID" ? "UNVERIFY" : "VERIFY",
+                                  })}
+                                  disabled={verifyCitationMutation.isPending}
+                                >
+                                  {isRowPending
+                                    ? "Đang lưu…"
+                                    : citStatus === "VALID"
+                                      ? "Hủy xác thực"
+                                      : "Xác nhận nguồn"}
+                                </Button>
+                              )
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
       )}

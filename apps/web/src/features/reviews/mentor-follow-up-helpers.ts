@@ -227,8 +227,7 @@ export function computeRevisionProgress(
  * Mirrors backend resolveRevisionItem eligibility in review-request.service.ts:
  * - Assigned reviewer with accepted assignment
  * - Request is RESUBMITTED or IN_REVIEW
- * - Non-DRAFT response exists for current assigned revision
- * - Item status is ADDRESSED, ACCEPTED, or REOPENED
+ * - Both the item and its response for the current revision are awaiting review
  */
 export function isRevisionItemVerifiable(input: {
   canReview: boolean;
@@ -240,7 +239,7 @@ export function isRevisionItemVerifiable(input: {
     input.canReview &&
     ["RESUBMITTED", "IN_REVIEW"].includes(input.requestStatus) &&
     input.hasCurrentResponse &&
-    ["ADDRESSED", "ACCEPTED", "REOPENED"].includes(input.itemStatus)
+    input.itemStatus === "ADDRESSED"
   );
 }
 

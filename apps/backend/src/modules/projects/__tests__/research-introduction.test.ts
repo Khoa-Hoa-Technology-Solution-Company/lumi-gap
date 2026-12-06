@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { hasMeaningfulResearchText, isPlaceholderOrInstructionText, researchContextText } from "@trend/shared-types";
+import { hasMeaningfulResearchText, isMentorDiscoveryBrief, isMentorDiscoveryPlaceholder, isPlaceholderOrInstructionText, researchContextText } from "@trend/shared-types";
 describe("research introductions", () => {
+  it.each(["12", "For Test 2", "demo-42", "abcabcabcabc", "test demo test demo"])("detects an incidental title or filler: %s", text => {
+    expect(isMentorDiscoveryPlaceholder(text)).toBe(true);
+    expect(isMentorDiscoveryBrief(text)).toBe(false);
+  });
+  it("accepts a beginner introduction with no topic or defined needs", () => {
+    expect(isMentorDiscoveryBrief("Nhóm em chưa có đề tài và mong được chỉ cách bắt đầu.")).toBe(true);
+  });
+
   it.each(["Study clinical AI.", "Nhờ thầy góp ý phương pháp.", "NLP cho y tế", "癌症治疗研究", "Compare two methods of evaluating medical images."])("accepts concise meaningful content: %s", text => {
     expect(hasMeaningfulResearchText(text)).toBe(true);
     expect(isPlaceholderOrInstructionText(text)).toBe(false);

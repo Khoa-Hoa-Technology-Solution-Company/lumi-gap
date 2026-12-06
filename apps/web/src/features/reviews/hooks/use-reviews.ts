@@ -63,7 +63,16 @@ export function usePreviousReviewFeedback(assignmentId: string, enabled: boolean
 export function useSaveReview(assignmentId: string) {
   const client = useQueryClient();
   const actor = useAuthStore(state => state.user?.id);
-  return useMutation({ mutationFn: (input: AcademicReviewInput) => reviewsApi.save(assignmentId, input), onSuccess: (data) => { client.setQueryData(["reviews", assignmentId, actor], (current: unknown) => ({ ...(current as object), ...data })); return Promise.all([client.invalidateQueries({ queryKey: ["mentor-workspace"] }), client.invalidateQueries({ queryKey: ["review-requests"] }), client.invalidateQueries({ queryKey: ["review-center"] })]); } });
+  return useMutation({
+    mutationFn: (input: AcademicReviewInput) => reviewsApi.save(assignmentId, input),
+    onSuccess: (data) => {
+      client.setQueryData(["reviews", assignmentId, actor], (current: unknown) => ({ ...(current as object), ...data }));
+      // Refresh queue data when the user returns to it, rather than during each draft save.
+      for (const key of ["mentor-workspace", "review-requests", "review-center"]) {
+        void client.invalidateQueries({ queryKey: [key], refetchType: "none" });
+      }
+    },
+  });
 }
 export function useSubmitReview(assignmentId: string) {
   const client = useQueryClient();

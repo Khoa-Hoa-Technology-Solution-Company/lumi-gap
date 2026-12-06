@@ -2,23 +2,37 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   user: vi.fn(), project: vi.fn(), member: vi.fn(), connection: vi.fn(),
-  githubJson: vi.fn(), record: vi.fn(), exportPolicy: vi.fn(),
+  githubJson: vi.fn(), record: vi.fn(), exportPolicy: vi.fn(), binding: vi.fn(),
+  scopedManuscript: vi.fn(), scopedBinding: vi.fn(), branchOverlap: vi.fn(),
 }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => ({
   user: { findUnique: mocks.user }, project: { findUnique: mocks.project },
   projectMember: { findFirst: mocks.member }, githubConnection: { findUnique: mocks.connection },
+  manuscriptRemoteBinding: { findFirst: mocks.binding },
 }) }));
 vi.mock("../../../infrastructure/redis.js", () => ({ redis: {} }));
 vi.mock("../../../infrastructure/logger.js", () => ({ logger: { warn: vi.fn() } }));
 vi.mock("../github.crypto.js", () => ({ openGithubToken: () => "synthetic-token", sealGithubToken: vi.fn() }));
 vi.mock("../github.http.js", async original => ({ ...await original<typeof import("../github.http.js")>(), githubJson: mocks.githubJson }));
 vi.mock("../../audit/research-ledger.service.js", () => ({ researchLedgerService: { record: mocks.record }, assertCanExportProjectSource: mocks.exportPolicy }));
+vi.mock("../../projects/workspace-access.js", () => ({
+  withWorkspace: async (_project: string, _user: string, _options: unknown, run: (context: unknown) => Promise<unknown>) => run({
+    role: "OWNER",
+    project: { id: "799b39a4-25ce-47e7-90ad-9c303d6c65d8" },
+    tx: {
+      draftWorkspace: { findFirst: mocks.scopedManuscript },
+      manuscriptRemoteBinding: { findUnique: mocks.scopedBinding },
+      $queryRaw: mocks.branchOverlap,
+    },
+  }),
+}));
 import { githubService } from "../github.service.js";
 import { GithubHttpError } from "../github.http.js";
 
 const userId = "54292743-7f2d-4053-ac65-c1d75b393887";
 const projectId = "799b39a4-25ce-47e7-90ad-9c303d6c65d8";
 const legacyId = "6ab33f1537802fe30d38753b";
+const manuscriptId = "30a2d6ce-f573-474f-9db4-a31a9531e2f7";
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.user.mockResolvedValue({ id: userId, isActive: true, accountStatus: "ACTIVE" });
@@ -40,6 +54,50 @@ it("records exports using the canonical project ID even when the caller uses a l
   await githubService.request(userId, { projectId: legacyId, repository: "team/paper", path: "/git/refs/heads/main", method: "PATCH", body: { sha: "a".repeat(40), force: false } });
   expect(mocks.exportPolicy).toHaveBeenCalledOnce();
   expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ projectId, actorId: userId, eventType: "MANUSCRIPT_SOURCE_EXPORTED" }));
+});
+
+const syncHead = "1".repeat(40), proposedHead = "2".repeat(40);
+const scopedUpdate = {
+  repository: "team/paper", projectId: legacyId, path: "/git/refs/heads/main", method: "PATCH" as const,
+  body: { sha: proposedHead, force: false as const },
+  syncScope: { manuscriptId, sourceVersion: 7, bindingRevision: 3, expectedHead: syncHead },
+};
+it.each(["remote HEAD changed", "commit parent changed", "local source changed", "branch overlaps"])("blocks scoped push if %s", async reason => {
+  mocks.scopedManuscript.mockResolvedValue({ id: manuscriptId, version: reason === "local source changed" ? 8 : 7 });
+  mocks.scopedBinding.mockResolvedValue({ repository: "team/paper", branch: "main", revision: 3 });
+  mocks.branchOverlap.mockResolvedValue([{ conflict: reason === "branch overlaps" }]);
+  mocks.githubJson.mockResolvedValueOnce({ object: { sha: reason === "remote HEAD changed" ? proposedHead : syncHead } })
+    .mockResolvedValueOnce({ parents: [{ sha: reason === "commit parent changed" ? proposedHead : syncHead }] });
+  await expect(githubService.request(userId, scopedUpdate)).rejects.toMatchObject({ statusCode: 409 });
+  expect(mocks.githubJson.mock.calls.every(([, request]) => request.method === "GET")).toBe(true);
+  expect(mocks.record).not.toHaveBeenCalled();
+});
+
+it("advances the reviewed branch with force false and records the manuscript identity", async () => {
+  mocks.scopedManuscript.mockResolvedValue({ id: manuscriptId, version: 7 });
+  mocks.scopedBinding.mockResolvedValue({ repository: "team/paper", branch: "main", revision: 3 });
+  mocks.branchOverlap.mockResolvedValue([{ conflict: false }]);
+  mocks.githubJson.mockResolvedValueOnce({ object: { sha: syncHead } })
+    .mockResolvedValueOnce({ parents: [{ sha: syncHead }] }).mockResolvedValueOnce({ object: { sha: proposedHead } });
+  await expect(githubService.request(userId, scopedUpdate)).resolves.toEqual({ object: { sha: proposedHead } });
+  const [, refUpdate] = mocks.githubJson.mock.calls[2]!;
+  expect(JSON.parse(refUpdate.body)).toEqual({ sha: proposedHead, force: false });
+  expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ resourceKind: "MANUSCRIPT", resourceId: manuscriptId, currentVersionRef: proposedHead }));
+});
+
+it.each([[422, "REJECTED"], [503, "UNCONFIRMED"]] as const)("records ref failure %s as %s without claiming an export", async (code, status) => {
+  mocks.scopedManuscript.mockResolvedValue({ id: manuscriptId, version: 7 });
+  mocks.scopedBinding.mockResolvedValue({ repository: "team/paper", branch: "main", revision: 3 });
+  mocks.branchOverlap.mockResolvedValue([{ conflict: false }]);
+  mocks.githubJson.mockResolvedValueOnce({ object: { sha: syncHead } })
+    .mockResolvedValueOnce({ parents: [{ sha: syncHead }] })
+    .mockRejectedValueOnce(new GithubHttpError(code, false));
+  await expect(githubService.request(userId, scopedUpdate)).rejects.toMatchObject({ statusCode: code === 422 ? 409 : 503 });
+  expect(mocks.record).toHaveBeenCalledOnce();
+  expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({
+    eventType: "MANUSCRIPT_REMOTE_PUSH_FAILED", resourceId: manuscriptId,
+    metadata: expect.objectContaining({ status, direction: "PUSH" }),
+  }));
 });
 
 it("checks the resolved project's export policy before creating a repository", async () => {

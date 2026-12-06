@@ -73,6 +73,17 @@ function makeReviewGrant(overrides: Partial<InboxReviewGrantRow>): InboxReviewGr
 }
 
 describe("mentor-shared-resources aggregation, canonical deduplication & filtering", () => {
+  it("keeps the assigned request revision distinct from a higher historical revision", () => {
+    const requestRevision = { revisionId: randomUUID(), revisionNumber: 1, createdAt: "2026-11-01T00:00:00Z" };
+    const historicalRevision = { revisionId: randomUUID(), revisionNumber: 2, createdAt: "2026-11-02T00:00:00Z" };
+    const grant = makeReviewGrant({ requestRevisionId: requestRevision.revisionId, revisions: [requestRevision, historicalRevision] });
+    const [item] = aggregateAndDeduplicateResources({
+      projects, peopleNames, explicitShares: [], paperMetadata: new Map(), submissionMeta: new Map(), reviewGrants: [grant],
+    });
+    expect(item?.latestRevisionId).toBe(historicalRevision.revisionId);
+    expect(item?.reviewRequests?.[0]).toMatchObject({ requestId: grant.requestId, revisionId: requestRevision.revisionId, revisionNumber: 1 });
+  });
+
   it("classifies categories accurately and excludes tasks, milestones, contributions, overview and screening packets", () => {
     expect(classifyResourceCategory("PAPER")).toBe("REFERENCE_PAPER");
     expect(classifyResourceCategory("GAP")).toBe("RESEARCH_GAP");

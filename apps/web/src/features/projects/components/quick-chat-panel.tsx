@@ -4,15 +4,16 @@ import { useI18n } from "@/i18n";
 import { useQuickChatStore } from "../stores/quick-chat-store";
 import { useProjectTeamChatUnread } from "../hooks/use-project-team-chat-unread";
 import { ProjectTeamChatPanel } from "./project-team-chat-panel";
+import "../project-chat.css";
 import "../quick-chat.css";
 
 export function QuickChatTrigger({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const isOpen = useQuickChatStore((s) => s.isOpen && s.activeProjectId === projectId);
   const toggleChat = useQuickChatStore((s) => s.toggleChat);
   const { unreadCount, hasUnread } = useProjectTeamChatUnread(projectId);
 
-  const label = t("Trò chuyện nhóm");
+  const label = language !== "en" ? "Trò chuyện nhóm" : t("Team Chat");
   const unreadLabel = hasUnread
     ? t("{{count}} tin nhắn chưa đọc", { count: unreadCount > 99 ? "99+" : unreadCount })
     : undefined;
@@ -21,6 +22,7 @@ export function QuickChatTrigger({ projectId }: { projectId: string }) {
     <button
       type="button"
       className="quick-chat-trigger-btn"
+      data-no-i18n
       aria-expanded={isOpen}
       aria-label={unreadLabel ? `${label} (${unreadLabel})` : label}
       title={unreadLabel ? `${label} · ${unreadLabel}` : label}
@@ -45,7 +47,7 @@ export function QuickChatPanel({
   ownerId?: string;
 }) {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const closeChat = useQuickChatStore((s) => s.closeChat);
   const pendingReference = useQuickChatStore((s) => s.pendingReference);
   const clearPendingReference = useQuickChatStore((s) => s.clearPendingReference);
@@ -58,7 +60,8 @@ export function QuickChatPanel({
     <aside
       className="project-quick-chat-dock"
       role="complementary"
-      aria-label={t("Trò chuyện nhóm")}
+      data-no-i18n
+      aria-label={language !== "en" ? "Trò chuyện nhóm" : t("Team Chat")}
     >
       <ProjectTeamChatPanel
         projectId={projectId}

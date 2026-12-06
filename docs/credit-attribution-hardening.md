@@ -135,9 +135,13 @@ origin references, including across snapshots in the same manuscript.
 In-app notifications link authors, acknowledged people and affected contributors to
 `/projects/:projectId/manuscripts/:id/attribution/:snapshotId`. This reuses the existing
 attribution dialog in a scoped read/respond page, so former members and mentors do
-not need general project access. Notification payloads contain identifiers only,
-not manuscript text, private explanations or contact details. No new email sender
-was added; these notifications use the existing in-app/push outbox.
+not need general project access. Personal Contribution History (`contribution-protection.service.ts`)
+exposes this exact scoped attribution link for departed contributors, and the snapshot PDF endpoint
+(`attribution-document`) allows both proposed authors and linked acknowledged contributors to inspect
+the exact compiled PDF without granting LaTeX source, ZIP, or workspace access. Attribution responses
+notify the active project owner in addition to the declaration creator so departure never drops alerts.
+Notification payloads contain identifiers only, not manuscript text, private explanations or contact
+details. No new email sender was added; these notifications use the existing in-app/push outbox.
 
 Proposed authors can retrieve the compiled PDF of exactly that snapshot for review.
 This grant is disclosed when proposing authors and is independent of project/mentor

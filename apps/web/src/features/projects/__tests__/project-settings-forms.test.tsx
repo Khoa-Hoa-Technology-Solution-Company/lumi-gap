@@ -122,6 +122,16 @@ it("keeps the saved summary when privacy switches back to private", async () => 
   await submit('form[aria-labelledby="project-privacy-heading"]');
   expect(mocks.update).toHaveBeenCalledWith({ visibility: "PRIVATE", expectedVersion: 3 });
 });
+it("auto-fills public description from General short description and previews README.md when switching to Public", async () => {
+  await render({ ...project, description: "LumiGap short overview", publicSummary: undefined, publicReadme: "# LumiGap\n\nFull README content" }, "/projects/project?tab=members&team=settings&section=privacy");
+  await act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click());
+  expect(container.querySelector<HTMLTextAreaElement>("#project-public-summary")?.value).toBe("LumiGap short overview");
+  expect(container.textContent).toContain("README.md");
+  await submit('form[aria-labelledby="project-privacy-heading"]');
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Confirm publication")!;
+  await act(async () => confirm.click());
+  expect(mocks.update).toHaveBeenCalledWith({ visibility: "PUBLIC", publicSummary: "LumiGap short overview", expectedVersion: 3 });
+});
 it("supports keyboard selection, custom areas, the three-item limit and Escape", async () => {
   await render(); const combo = container.querySelector<HTMLInputElement>('[role=combobox]')!;
   await act(async () => combo.focus());

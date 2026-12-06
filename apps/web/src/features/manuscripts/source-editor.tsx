@@ -1,4 +1,5 @@
-import type { ManuscriptSuggestion } from "@trend/shared-types";
+import type { ManuscriptSuggestion, ManuscriptWritingAttribution } from "@trend/shared-types";
+import { setWritingAttribution, writingAttributionExtension, writingRangeLabel } from "./writing-source-decoration";
 import { sourceProposals, proposalDecorations, setSourceProposals } from "./source-proposals";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useLatest } from "@/hooks/use-latest";
@@ -31,10 +32,10 @@ const manuscriptHighlightStyle = HighlightStyle.define([
   { tag: tags.invalid, color: "var(--cm-invalid)", textDecoration: "underline wavy" },
 ]);
 const editorTheme = EditorView.theme({ "&": { height: "100%", fontSize: "14px", backgroundColor: "hsl(var(--background))", color: "hsl(var(--foreground))" }, ".cm-scroller": { overflow: "auto", fontFamily: '"Cascadia Code", "Consolas", monospace', lineHeight: "1.8" }, ".cm-content": { padding: "18px 0" }, ".cm-gutters": { backgroundColor: "hsl(var(--muted) / .25)", color: "hsl(var(--muted-foreground))", border: "none", paddingRight: "8px" }, ".cm-activeLine": { backgroundColor: "hsl(var(--primary) / .045)" }, ".cm-cursor": { borderLeftColor: "hsl(var(--foreground))" }, "&.cm-focused": { outline: "2px solid hsl(var(--primary) / .25)", outlineOffset: "-2px" }, ".cm-panels": { backgroundColor: "hsl(var(--muted))", color: "hsl(var(--foreground))" } });
-export type SourceSelection = { line: number; column: number; length: number };
-const selectionOf = (state: EditorState): SourceSelection => { const range = state.selection.main, line = state.doc.lineAt(range.head); return { line: line.number, column: range.head - line.from + 1, length: range.to - range.from }; };
-export function SourceEditor({ provider, filename, citationKeys, filePaths = [], proposals = [], reviewDisabled = false, onReview, onView, onSelection }: { provider?: ManuscriptProvider; filename: string; citationKeys: string[]; filePaths?: string[]; proposals?: ManuscriptSuggestion[]; reviewDisabled?: boolean; onReview?: (row: ManuscriptSuggestion, status: "ACCEPTED" | "REJECTED") => void; onView: (view: EditorView | null) => void; onSelection?: (selection: SourceSelection) => void }) {
-  const { t } = useI18n();
+export type SourceSelection = { line: number; column: number; length: number; position?: number };
+const selectionOf = (state: EditorState): SourceSelection => { const range = state.selection.main, line = state.doc.lineAt(range.head); return { line: line.number, column: range.head - line.from + 1, length: range.to - range.from, position: range.head }; };
+export function SourceEditor({ provider, filename, citationKeys, filePaths = [], proposals = [], reviewDisabled = false, onReview, onView, onSelection, writingAttribution }: { provider?: ManuscriptProvider; filename: string; citationKeys: string[]; filePaths?: string[]; proposals?: ManuscriptSuggestion[]; reviewDisabled?: boolean; onReview?: (row: ManuscriptSuggestion, status: "ACCEPTED" | "REJECTED") => void; onView: (view: EditorView | null) => void; onSelection?: (selection: SourceSelection) => void; writingAttribution?: ManuscriptWritingAttribution }) {
+  const { t, language } = useI18n();
   const tRef = useLatest(t);
   const host = useRef<HTMLDivElement>(null), view = useRef<EditorView | null>(null), editability = useRef(new Compartment());
   const keys = useRef(citationKeys); keys.current = citationKeys;
@@ -50,10 +51,21 @@ export function SourceEditor({ provider, filename, citationKeys, filePaths = [],
     const complete = (context: CompletionContext) => completeLatex(context, keys.current, paths.current);
     const latexFile = sourceLanguage(filename) === "LaTeX";
     const instance = new EditorView({ parent: host.current, state: EditorState.create({ doc: provider.text.toString(), extensions: [sourceProposals, searchPhrases(tRef.current), lineNumbers(), highlightActiveLineGutter(), drawSelection(), dropCursor(), rectangularSelection(), highlightActiveLine(), indentOnInput(), bracketMatching(), highlightSelectionMatches(), syntaxHighlighting(manuscriptHighlightStyle, { fallback: true }), ...(latexFile ? [StreamLanguage.define(stex), autocompletion({ override: [complete] })] : []), keymap.of([...manuscriptUndoKeymap, ...defaultKeymap, indentWithTab, ...searchKeymap, ...completionKeymap]), yCollab(provider.text, provider.awareness, { undoManager: provider.undoManager }), editability.current.of([EditorView.editable.of(provider.getSnapshot().canWrite), EditorState.readOnly.of(!provider.getSnapshot().canWrite)]), EditorView.contentAttributes.of({ "aria-label": `${tRef.current("Source file")}: ${filename}`, "data-no-i18n": "true", spellcheck: "false" }), EditorView.lineWrapping, editorTheme] }) });
+    instance.dispatch({ effects: StateEffect.appendConfig.of(writingAttributionExtension) });
     instance.dispatch({ effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => { if (update.selectionSet || update.docChanged) selectionRef.current?.(selectionOf(update.state)); })) });
     view.current = instance; onViewRef.current(instance); selectionRef.current?.(selectionOf(instance.state));
     return () => { onViewRef.current(null); view.current = null; instance.destroy(); };
   }, [provider, filename, tRef]);
+  useEffect(() => {
+    const instance = view.current;
+    if (!provider || !instance) return;
+    const saved = provider.getSnapshot();
+    const valid = writingAttribution && saved.ready && !saved.pending && writingAttribution.sequence === saved.sequence
+      && writingAttribution.fileId === provider.fileId && writingAttribution.sourceLength === instance.state.doc.length;
+    instance.dispatch({ effects: setWritingAttribution.of(valid ? writingAttribution.ranges.map(range => ({
+      ...range, label: writingRangeLabel(range, writingAttribution.fileVersion, tRef.current, language),
+    })) : []) });
+  }, [provider, filename, writingAttribution, tRef, language]);
   useEffect(() => { view.current?.dispatch({ effects: editability.current.reconfigure([EditorView.editable.of(state.canWrite), EditorState.readOnly.of(!state.canWrite)]) }); }, [state.canWrite]);
   useEffect(() => {
     const instance = view.current;

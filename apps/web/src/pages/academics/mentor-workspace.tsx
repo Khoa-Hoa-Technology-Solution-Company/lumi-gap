@@ -25,6 +25,7 @@ import { LanguageSwitcher, useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { useAcademicProfile } from "@/features/academic-profile/hooks/use-academic-profile";
 import { useMentorWorkspace } from "@/features/projects/hooks/use-mentor-workspace";
+import { useMentorChatInbox } from "@/features/projects/hooks/use-mentor-chat-inbox";
 import { MentorWorkQueue } from "@/features/projects/components/mentor-work-queue";
 import { MentorOverview } from "@/features/projects/components/mentor-overview";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +56,7 @@ const EmbeddedAcademicSupport = lazy(() => import("./academic-support").then(m =
 const EmbeddedProjects = lazy(() => import("@/pages/projects/projects-list").then(m => ({ default: m.ProjectsListPage })));
 const EmbeddedNotifications = lazy(() => import("@/pages/notifications").then(m => ({ default: m.NotificationsPage })));
 const EmbeddedMentorProject = lazy(() => import("./mentor-project").then(m => ({ default: m.MentorProjectPage })));
+const EmbeddedReviewReader = lazy(() => import("@/pages/reviews/review-workspace").then(m => ({ default: m.ReviewAssignmentReaderPage })));
 const EmbeddedReviewCenter = lazy(() => import("@/pages/reviews/review-dashboard").then(m => ({ default: m.ReviewDashboardPage })));
 const EmbeddedReviewTemplates = lazy(() => import("@/pages/reviews/review-templates").then(m => ({ default: m.ReviewTemplatesPage })));
 const EmbeddedTemplateBuilder = lazy(() => import("@/pages/reviews/review-template-builder").then(m => ({ default: m.ReviewTemplateBuilderPage })));
@@ -62,6 +64,7 @@ const EmbeddedReviewWorkspace = lazy(() => import("@/pages/reviews/review-worksp
 const EmbeddedReviewRequest = lazy(() => import("@/pages/reviews/review-request-detail").then(m => ({ default: m.ReviewRequestDetailPage })));
 const EmbeddedReviewEntry = lazy(() => import("@/pages/reviews/mentor-review-entry").then(m => ({ default: m.MentorReviewEntryPage })));
 const EmbeddedPersonalContributions = lazy(() => import("@/features/projects/components/personal-contribution-profile").then(m => ({ default: m.PersonalContributionProfile })));
+const EmbeddedMentorChatInbox = lazy(() => import("@/features/projects/components/mentor-chat-inbox").then(m => ({ default: m.MentorChatInbox })));
 
 const PROJECT_FILTER_OPTIONS: readonly { value: MentorProjectFilter; labelKey: string }[] = [
   { value: "ALL", labelKey: "mentorWorkspace.filterAllProjects" },
@@ -422,7 +425,8 @@ export function MentorWorkspacePage() {
 
 function MentorWorkspaceContent() {
   const { t } = useI18n();
-  const [collapsed, toggleCollapse] = useSidebarCollapse();
+  const [workspaceCollapsed, toggleWorkspaceSidebar] = useSidebarCollapse();
+  const [inboxCollapsed, toggleInboxSidebar] = useSidebarCollapse("lumigap.mentorInbox.sidebar.collapsed", true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [reviewSidebarOpen, setReviewSidebarOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLButtonElement>(null);
@@ -437,6 +441,7 @@ function MentorWorkspaceContent() {
         "overview",
         "work",
         "projects",
+        "messages",
         "research-projects",
         "incoming",
         "outgoing",
@@ -456,6 +461,9 @@ function MentorWorkspaceContent() {
         "contributions",
       ] as const
     ).find(value => value === params.get("view")) ?? "overview";
+  const inboxView = view === "messages";
+  const collapsed = inboxView ? inboxCollapsed : workspaceCollapsed;
+  const toggleCollapse = inboxView ? toggleInboxSidebar : toggleWorkspaceSidebar;
   const dashboard = ["overview", "work", "projects"].includes(view);
   const breadcrumbKey =
     view === "project"
@@ -474,11 +482,9 @@ function MentorWorkspaceContent() {
             ? "Project invitations"
             : "mentorWorkspace.personalProjects",
       )
-      : ["reviews", "review", "review-request", "review-entry", "manuscript"].includes(view)
-        ? t("mentorWorkspace.reviewCenterTitle")
-        : ["templates", "template-builder"].includes(view)
-          ? t("mentorWorkspace.templatesTitle")
-          : view === "contributions"
+      : ["resources", "reviews", "review", "review-request", "review-entry", "manuscript", "templates", "template-builder"].includes(view)
+        ? t("mentorWorkspace.documentsAndReviews")
+        : view === "contributions"
             ? t("mentorWorkspace.myContributions")
             : t(`mentorWorkspace.${breadcrumbKey}`);
 
@@ -513,6 +519,8 @@ function MentorWorkspaceContent() {
     profile.data?.verificationStatuses?.position === "VERIFIED";
 
   const actorId = useAuthStore(s => s.user?.id);
+  const messageInbox = useMentorChatInbox(actorId, {}, verified);
+  const unreadMentorMessageCount = messageInbox.isSuccess ? messageInbox.data.totalUnread : 0;
   const stableSidebarRef = useRef<{
     actorId?: string;
     metrics?: MentorWorkspaceData["summary"];
@@ -590,20 +598,20 @@ function MentorWorkspaceContent() {
   }
   const metrics = data?.summary ?? stableSidebarRef.current.metrics;
   const sidebarRecentProjects = data?.projects ?? stableSidebarRef.current.projects;
-  const reviewFocusMode = view === "review" && !reviewSidebarOpen;
+  const assignmentReader = view === "review" && params.get("reader") === "1";
+  const reviewFocusMode = view === "review" && !assignmentReader && !reviewSidebarOpen;
 
-  const manuscriptFromResources = Boolean(
-    view === "manuscript" &&
-    safeReturnTo &&
-    new URLSearchParams(safeReturnTo.slice(safeReturnTo.indexOf("?") + 1)).get("view") === "resources",
-  );
+  const returnParams = new URLSearchParams(safeReturnTo?.split("?")[1]);
+  const fromResources = returnParams.get("view") === "resources" || returnParams.get("view") === "project" && returnParams.get("tab") === "papers";
+  const academicLabel = t("mentorWorkspace.documentsAndReviews");
+  const reviewList = returnParams.get("view") === "reviews" || returnParams.get("tab") === "submissions"
+    ? safeReturnTo : "/mentor-workspace?view=reviews";
+  const academicBack = { label: academicLabel, href: fromResources ? safeReturnTo : reviewList };
   const resolvedSidebarView =
     view === "research-projects"
       ? "projects"
       : view === "manuscript"
-        ? manuscriptFromResources
-          ? "resources"
-          : "reviews"
+        ? fromResources ? "resources" : "reviews"
         : view;
 
   return (
@@ -623,6 +631,7 @@ function MentorWorkspaceContent() {
           activeMentorView={resolvedSidebarView}
           onSelectMentorView={navigate}
           mentorMetrics={metrics}
+          unreadMentorMessageCount={unreadMentorMessageCount}
           recentProjects={sidebarRecentProjects}
         />
       </div>
@@ -650,14 +659,15 @@ function MentorWorkspaceContent() {
               activeMentorView={resolvedSidebarView}
               onSelectMentorView={navigate}
               mentorMetrics={metrics}
+              unreadMentorMessageCount={unreadMentorMessageCount}
               recentProjects={sidebarRecentProjects}
             />
           </div>
         </SheetContent>
       </Sheet>
 
-      <div ref={contentScrollRef} className={cn("mentor-shell-main", view === "review" && "mentor-shell-main-fixed")}>
-        <div className={cn("mentor-shell-toolbar", view === "review" && "mentor-shell-toolbar-review")}>
+      <div ref={contentScrollRef} className={cn("mentor-shell-main", inboxView && "mentor-shell-main-messages", view === "review" && !assignmentReader && "mentor-shell-main-fixed")}>
+        <div className={cn("mentor-shell-toolbar", view === "review" && !assignmentReader && "mentor-shell-toolbar-review")}>
           <div className="mentor-toolbar-location">
             <Button
               ref={mobileMenuRef}
@@ -672,7 +682,7 @@ function MentorWorkspaceContent() {
             >
               <Menu size={19} aria-hidden="true" />
             </Button>
-            {view === "review" ? (
+            {view === "review" && !assignmentReader ? (
               <>
                 <Button
                   type="button"
@@ -713,10 +723,10 @@ function MentorWorkspaceContent() {
               items={(() => {
                 const root = { label: t("mentorWorkspace.title"), href: "/mentor-workspace" };
                 if (view === "manuscript") {
-                  if (manuscriptFromResources && safeReturnTo) {
+                  if (fromResources && safeReturnTo) {
                     return [
                       root,
-                      { label: t("mentorWorkspace.resources"), href: safeReturnTo },
+                      academicBack,
                       { label: t("mentorLifecycle.readOnly"), active: true },
                     ];
                   }
@@ -726,7 +736,7 @@ function MentorWorkspaceContent() {
                   if (safeReturnTo) reqParams.set("returnTo", safeReturnTo);
                   return [
                     root,
-                    { label: t("mentorWorkspace.reviewCenterTitle"), href: "/mentor-workspace?view=reviews" },
+                    academicBack,
                     ...(reqId
                       ? [{ label: t("mentorWorkspace.breadcrumb.reviewDetail"), href: `/mentor-workspace?${reqParams}` }]
                       : []),
@@ -736,7 +746,7 @@ function MentorWorkspaceContent() {
                 if (["review", "review-request", "review-entry"].includes(view)) {
                   return [
                     root,
-                    { label: t("mentorWorkspace.reviewCenterTitle"), href: "/mentor-workspace?view=reviews" },
+                    academicBack,
                     {
                       label: t(
                         view === "review-request"
@@ -750,7 +760,8 @@ function MentorWorkspaceContent() {
                 if (view === "template-builder") {
                   return [
                     root,
-                    { label: t("mentorWorkspace.templatesTitle"), href: "/mentor-workspace?view=templates" },
+                    academicBack,
+                    { label: t("mentorWorkspace.templatesTitle"), href: safeReturnTo ? `/mentor-workspace?view=templates&returnTo=${encodeURIComponent(safeReturnTo)}` : "/mentor-workspace?view=templates" },
                     {
                       label: t(
                         params.get("templateId")
@@ -762,6 +773,13 @@ function MentorWorkspaceContent() {
                   ];
                 }
                 if (view === "project") {
+                  if (returnParams.get("view") === "messages") {
+                    return [
+                      root,
+                      { label: t("mentorWorkspace.messages"), href: safeReturnTo },
+                      { label: t("mentorWorkspace.breadcrumb.projectSpace"), active: true },
+                    ];
+                  }
                   const backProjectsHref =
                     safeReturnTo &&
                     new URLSearchParams(safeReturnTo.slice(safeReturnTo.indexOf("?") + 1)).get("view") === "projects"
@@ -773,6 +791,7 @@ function MentorWorkspaceContent() {
                     { label: t("mentorWorkspace.breadcrumb.projectSpace"), active: true },
                   ];
                 }
+                if (view === "templates") return [root, academicBack, { label: t("mentorWorkspace.templatesTitle"), active: true }];
                 return [root, { label: breadcrumbLabel, active: true }];
               })()}
             />
@@ -801,7 +820,7 @@ function MentorWorkspaceContent() {
           </div>
         </div>
 
-        <main className={cn("mentor-global-page mentor-shell-content", view === "review" && "mentor-shell-content-review")}>
+        <main className={cn("mentor-global-page mentor-shell-content", inboxView && "mentor-shell-content-messages", view === "review" && !assignmentReader && "mentor-shell-content-review")}>
           {!dashboard ? (
             <Suspense
               fallback={(
@@ -826,16 +845,36 @@ function MentorWorkspaceContent() {
                 </>
               )}
             >
-              {view === "research-projects" ? (
+              {inboxView && actorId ? (
+                <EmbeddedMentorChatInbox key={actorId} actorId={actorId} />
+              ) : view === "research-projects" ? (
                 <EmbeddedProjects
                   compact
                   invitationsOnly={params.get("directory") === "invitations"}
                   trashOnly={params.get("directory") === "trash"}
                 />
-              ) : view === "reviews" ? (
-                <div className="mentor-review-content">
-                  <EmbeddedReviewCenter />
-                </div>
+              ) : view === "resources" || view === "reviews" ? (
+                <section className="min-w-0 space-y-5" aria-labelledby="mentor-documents-title">
+                  <header className="mentor-page-header">
+                    <h1 id="mentor-documents-title">{academicLabel}</h1>
+                  </header>
+                  <nav className="flex flex-wrap gap-x-5 border-b" aria-label={academicLabel}>
+                    {([
+                      ["resources", "mentorWorkspace.resources"],
+                      ["reviews", "mentorWorkspace.reviewRequests"],
+                    ] as const).map(([target, label]) => (
+                      <Link
+                        key={target}
+                        to={`/mentor-workspace?view=${target}`}
+                        aria-current={view === target ? "page" : undefined}
+                        className={cn("border-b-2 py-2.5 text-sm font-medium", view === target ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}
+                      >
+                        {t(label)}
+                      </Link>
+                    ))}
+                  </nav>
+                  {view === "resources" ? <MentorSharedResourceInbox hideHeading /> : <EmbeddedReviewCenter />}
+                </section>
               ) : view === "templates" ? (
                 <div className="mentor-review-content">
                   <EmbeddedReviewTemplates />
@@ -846,7 +885,7 @@ function MentorWorkspaceContent() {
                 </div>
               ) : view === "review" ? (
                 <div className="mentor-review-content">
-                  <EmbeddedReviewWorkspace key={params.get("assignmentId")} />
+                  {assignmentReader ? <EmbeddedReviewReader key={params.get("assignmentId")} /> : <EmbeddedReviewWorkspace key={params.get("assignmentId")} />}
                 </div>
               ) : view === "review-request" ? (
                 <div className="mentor-review-content">
@@ -860,8 +899,6 @@ function MentorWorkspaceContent() {
                 <div className="mentor-review-content">
                   <EmbeddedReviewEntry key={params.get("submissionId")} />
                 </div>
-              ) : view === "resources" ? (
-                <MentorSharedResourceInbox />
               ) : view === "contributions" ? (
                 <div className="mentor-global-content">
                   <EmbeddedPersonalContributions scope="global" />

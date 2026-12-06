@@ -42,7 +42,7 @@ export async function captureWritingHistory(tx: Db, files: Array<{ id: string; c
     for (const update of updates) if (Array.isArray(update.writingSpans)) {
       size += Buffer.byteLength(JSON.stringify(update.writingSpans));
       if (size > 10_000_000) return null;
-      for (const span of update.writingSpans as WritingSpan[]) writingSpans[update.fileId]!.push({ ...span, ...(span.userId ? { recordedAt: update.createdAt.toISOString() } : {}) });
+      for (const span of update.writingSpans as WritingSpan[]) writingSpans[update.fileId]!.push({ ...span, ...(span.userId || span.source ? { recordedAt: update.createdAt.toISOString() } : {}) });
     }
     cursor = updates.at(-1)!.id;
   }

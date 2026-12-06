@@ -31,8 +31,8 @@ export function ResearchStagePipeline({
     <div className="mt-5 pt-4 border-t border-border/60" data-no-i18n>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="inline-flex items-center gap-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground inline-flex items-center gap-1.5">
-            <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
+            <Layers className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
             {t("Research stage")}
           </span>
           <Tooltip>
@@ -53,11 +53,11 @@ export function ResearchStagePipeline({
 
         {!hideCurrentBadge ? (
           stage ? (
-            <span className="text-xs font-semibold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+            <span className="text-xs font-medium text-foreground bg-muted px-2.5 py-0.5 rounded-md border border-border/70">
               {t("Current stage: {{stage}}", { stage: t(stageLabels[stage]) })}
             </span>
           ) : (
-            <span className="text-xs font-medium text-muted-foreground bg-muted/60 px-2.5 py-0.5 rounded-full">
+            <span className="text-xs font-medium text-muted-foreground bg-muted/60 px-2.5 py-0.5 rounded-md">
               {t("Not set")}
             </span>
           )
@@ -65,20 +65,20 @@ export function ResearchStagePipeline({
       </div>
 
       <ol
-        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2"
+        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-1.5"
         aria-label={t("Research stage")}
       >
         {orderedStages.map((key, index) => {
           const isActive = key === stage;
           const label = t(stageLabels[key]);
-          const baseClass = `group flex h-full items-start gap-2 rounded-xl border px-2.5 py-2.5 text-left text-xs transition-colors min-h-[46px] ${
+          const baseClass = `group flex h-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors min-h-[42px] ${
             isActive
-              ? "border-primary/60 bg-primary/10 text-primary font-semibold shadow-sm ring-1 ring-primary/20"
-              : "border-border/70 bg-muted/20 text-muted-foreground font-medium"
+              ? "border-primary/50 bg-primary/[0.07] text-foreground font-semibold"
+              : "border-border/80 bg-[hsl(var(--surface-2)/0.55)] text-muted-foreground font-medium"
           }`;
           const indicator = (
             <span
-              className={`mt-0.5 h-5 w-5 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 tabular-nums ${
+              className={`mt-0.5 h-5 w-5 rounded-md flex items-center justify-center text-[11px] font-semibold shrink-0 tabular-nums ${
                 isActive
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground"
@@ -156,18 +156,18 @@ export function LiteratureScreeningFunnel({
   ];
 
   return (
-    <div className="mb-5 rounded-xl border border-border/70 bg-muted/20 p-4" data-no-i18n>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="text-sm font-bold text-foreground">{t("Literature screening funnel")}</span>
-          <span className="text-xs font-semibold text-muted-foreground bg-background border border-border/70 rounded-full px-2.5 py-0.5 tabular-nums">
+    <div className="mb-4 rounded-lg border border-border bg-[hsl(var(--surface-2)/0.5)] p-3.5" data-no-i18n>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[13px] font-semibold text-foreground">{t("Literature screening funnel")}</span>
+          <span className="text-xs font-medium text-muted-foreground bg-background border border-border rounded-md px-2 py-0.5 tabular-nums">
             {t("Processed {{count}} of {{total}}", { count: processed, total: papers })} ({pct}%)
           </span>
         </div>
         {pendingScreening > 0 ? (
           <Link
             to={projectSectionHref(projectId, "papers", { view: "screening" })}
-            className="text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1"
+            className="text-xs font-medium text-foreground hover:text-primary hover:underline inline-flex items-center gap-1"
           >
             {t("Screen now")}
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -175,15 +175,15 @@ export function LiteratureScreeningFunnel({
         ) : null}
       </div>
 
-      <div className="h-9 w-full min-w-0">
+      <div className="h-7 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 0, bottom: 4, left: 0 }} barSize={16}>
+          <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 0, bottom: 4, left: 0 }} barSize={10}>
             <XAxis type="number" domain={[0, papers]} hide />
             <YAxis type="category" dataKey="name" hide />
             <RechartsTooltip
               cursor={{ fill: "transparent" }}
               contentStyle={{
-                borderRadius: "0.75rem",
+                borderRadius: "8px",
                 border: "1px solid hsl(var(--border))",
                 backgroundColor: "hsl(var(--popover))",
                 color: "hsl(var(--popover-foreground))",
@@ -194,28 +194,28 @@ export function LiteratureScreeningFunnel({
             <Bar
               dataKey={includedLabel}
               stackId="funnel"
-              fill="#10b981"
-              radius={pendingScreening === 0 && resolvedOther === 0 ? [8, 8, 8, 8] : [8, 0, 0, 8]}
+              fill="hsl(var(--success, 142 64% 38%))"
+              radius={pendingScreening === 0 && resolvedOther === 0 ? [5, 5, 5, 5] : [5, 0, 0, 5]}
             />
             <Bar
               dataKey={pendingLabel}
               stackId="funnel"
-              fill="#f59e0b"
+              fill="hsl(var(--warning, 38 90% 48%))"
               radius={
                 included === 0 && resolvedOther === 0
-                  ? [8, 8, 8, 8]
+                  ? [5, 5, 5, 5]
                   : included === 0
-                    ? [8, 0, 0, 8]
+                    ? [5, 0, 0, 5]
                     : resolvedOther === 0
-                      ? [0, 8, 8, 0]
+                      ? [0, 5, 5, 0]
                       : [0, 0, 0, 0]
               }
             />
             <Bar
               dataKey={otherLabel}
               stackId="funnel"
-              fill="#94a3b8"
-              radius={included === 0 && pendingScreening === 0 ? [8, 8, 8, 8] : [0, 8, 8, 0]}
+              fill="hsl(var(--muted-foreground) / 0.35)"
+              radius={included === 0 && pendingScreening === 0 ? [5, 5, 5, 5] : [0, 5, 5, 0]}
             />
           </BarChart>
         </ResponsiveContainer>

@@ -10,6 +10,7 @@ import { api } from '@/services/api-client';
 import { useAuthStore } from '@/stores/auth-store';
 
 import { avatars, getLevel, getLevelProgress, getNextLevelPoints } from '@/utils/level';
+import { AvatarImage } from '@/components/ui/user-avatar';
 import { formatNumber } from '@/utils';
 
 interface RankingUser {
@@ -73,8 +74,13 @@ function PodiumCard({ user, place }: PodiumCardProps) {
         <span className={cn('inline-flex h-7 min-w-[2.5rem] items-center justify-center rounded-pill px-3 font-mono text-sm font-medium', config.badge)}>#{place}</span>
       </div>
 
-      <div className={cn(config.avatarSize, isFirst && 'shrink-0')}>
-        <img src={avatars[user.level ?? 1]!} alt={`Level ${user.level}`} className="h-full w-full object-contain" />
+      <div className={cn(config.avatarSize, isFirst && 'shrink-0', 'flex items-center justify-center overflow-hidden rounded-full border border-border/70 bg-surface-2')}>
+        <AvatarImage
+          src={user.avatarUrl}
+          alt={user.name}
+          className="h-full w-full object-cover"
+          fallback={<img src={avatars[user.level ?? 1]!} alt={`Level ${user.level}`} className="h-full w-full object-contain p-1" />}
+        />
       </div>
 
       <div className="w-full min-w-0">
@@ -104,7 +110,14 @@ function TableRow({ user }: { user: RankingUser }) {
       <td className="px-6 py-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 shrink-0 relative">
-            <img src={avatars[user.level ?? 1]!} alt={`Lv ${user.level}`} className="w-full h-full object-contain" />
+            <div className="h-full w-full overflow-hidden rounded-full border border-border/70 bg-surface-2">
+              <AvatarImage
+                src={user.avatarUrl}
+                alt={user.name}
+                className="h-full w-full object-cover"
+                fallback={<img src={avatars[user.level ?? 1]!} alt={`Lv ${user.level}`} className="w-full h-full object-contain p-0.5" />}
+              />
+            </div>
             <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-foreground rounded-full flex items-center justify-center">
               <span className="font-mono text-[8px] text-background">{user.level}</span>
             </div>
@@ -401,8 +414,14 @@ export function RankingsPage() {
                 </div>
 
                 <div className="mb-4 flex items-center gap-4">
-                  <div className="size-16 shrink-0 rounded-xl bg-primary-soft p-2">
-                    <img src={avatars[myLevel]!} alt="My Level" className="h-full w-full object-contain" />
+                  <div className="size-16 shrink-0 overflow-hidden rounded-full border border-border/70 bg-primary-soft">
+                    <AvatarImage
+                      src={myRanking.user.avatarUrl}
+                      alt={myRanking.user.name}
+                      loading="eager"
+                      className="h-full w-full object-cover"
+                      fallback={<img src={avatars[myLevel]!} alt="My Level" className="h-full w-full object-contain p-2" />}
+                    />
                   </div>
                   <div>
                     <div className="font-mono text-4xl font-medium leading-none tracking-[-0.03em] text-foreground">#{myRanking.rank}</div>

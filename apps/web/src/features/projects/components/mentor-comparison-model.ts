@@ -47,7 +47,8 @@ export function comparisonAvailability(mentor: AvailableMentor): LecturerAvailab
   if (mentor.mentorshipStatus === "ACTIVE" || eligibility?.currentAvailability === "ACTIVE_MENTOR") return "ACTIVE_MENTOR";
   if (mentor.mentorshipStatus === "PENDING" || eligibility?.currentAvailability === "PENDING_REQUEST") return "PENDING_REQUEST";
   if (mentor.verifiedLecturer === false || eligibility?.currentAvailability === "UNVERIFIED") return "UNVERIFIED";
-  if (eligibility?.currentAvailability === "NOT_ACCEPTING" || eligibility?.currentAvailability === "COOLDOWN") return eligibility.currentAvailability;
+  if (mentor.inCooldown || eligibility?.currentAvailability === "COOLDOWN") return "COOLDOWN";
+  if (eligibility?.currentAvailability === "NOT_ACCEPTING") return eligibility.currentAvailability;
   const remaining = eligibility?.remainingSlots ?? mentor.remainingSlots;
   const maximum = eligibility?.maxActiveProjects ?? mentor.maxActiveProjects;
   const active = eligibility?.activeProjectCount ?? mentor.activeProjectCount;

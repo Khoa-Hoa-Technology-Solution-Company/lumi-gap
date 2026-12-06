@@ -40,7 +40,8 @@ export function WorkspaceTasksPanel({ projectId, readOnly }: { projectId: string
   </div>;
 }
 function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect, initialStatus, parentTaskId, initialLink }: { projectId: string; selected: string; readOnly: boolean; onClose: () => void; onSaved: (id: string) => void; onSelect: (id: string, status?: WorkspaceTaskStatus, parent?: string) => void; initialStatus: WorkspaceTaskStatus; parentTaskId: string | null; initialLink: WorkspaceLink | null }) {
-  const { t } = useI18n(); const [page, setPage] = useState(1); const [confirmDelete, setConfirmDelete] = useState(false); const [artifactPreview, setArtifactPreview] = useState<TaskArtifactPreview | null>(null); const [reportResultOpen, setReportResultOpen] = useState(false);
+  const { t, language } = useI18n(); const [page, setPage] = useState(1); const [confirmDelete, setConfirmDelete] = useState(false); const [artifactPreview, setArtifactPreview] = useState<TaskArtifactPreview | null>(null); const [reportResultOpen, setReportResultOpen] = useState(false);
+  const vi = language === "vi";
   const detail = useWorkspaceResource(projectId, "task", () => workspaceApi.task(projectId, selected, page), { selected, page }, selected !== "new");
   const remove = useWorkspaceCommand(projectId, () => workspaceApi.deleteTask(projectId, selected, detail.data!.task.version));
   if (selected !== "new" && detail.isLoading) return <WorkspaceLoading />;
@@ -67,24 +68,32 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 font-semibold text-primary">
             <GraduationCap className="h-4 w-4 shrink-0" />
-            <span>{t("mentorGuidance.mentorProposedBadge")}</span>
+            <span>{["ASSIGNED", "WITHDRAWN"].includes(task.mentorOrigin.proposalStatus) ? t("mentorGuidance.directAssignment") : t("mentorGuidance.mentorProposedBadge")}</span>
             <span className="text-muted-foreground font-normal">· {task.mentorOrigin.mentorName}</span>
           </div>
           <Link
-            to={`/projects/${projectId}?tab=chat&channel=mentors&guidance=1&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.feedbackId}`}
+            to={`/projects/${projectId}?tab=chat&channel=mentors&guidance=1&guidanceSection=proposals&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.feedbackId}`}
             className="font-semibold text-primary hover:underline"
           >
-            {t("mentorGuidance.thread")} →
+            {t(task.mentorOrigin.proposalStatus === "ASSIGNED" ? "mentorGuidance.discussAssignment" : "mentorGuidance.thread")} →
           </Link>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-          <span>{t("mentorGuidance.statusProposal")}: <strong className="text-foreground">{t(task.mentorOrigin.proposalStatus === "ACCEPTED" ? "mentorGuidance.accepted" : task.mentorOrigin.proposalStatus === "RESOLVED" ? "mentorGuidance.resolved" : task.mentorOrigin.proposalStatus === "REJECTED" ? "mentorGuidance.rejected" : "mentorGuidance.open")}</strong></span>
+          {!["ASSIGNED", "WITHDRAWN"].includes(task.mentorOrigin.proposalStatus) && <span>{t("mentorGuidance.statusProposal")}: <strong className="text-foreground">{t(task.mentorOrigin.proposalStatus === "ACCEPTED" ? "mentorGuidance.accepted" : task.mentorOrigin.proposalStatus === "RESOLVED" ? "mentorGuidance.resolved" : task.mentorOrigin.proposalStatus === "REJECTED" ? "mentorGuidance.rejected" : "mentorGuidance.open")}</strong></span>}
           <span>{t("mentorGuidance.statusTask")}: <strong className="text-foreground">{t(taskLabels[task.status])}</strong></span>
           {task.mentorOrigin.suggestedDueAt && <span>{t("mentorGuidance.proposalDueOptional")}: <strong className="text-foreground">{task.mentorOrigin.suggestedDueAt.slice(0, 10)}</strong></span>}
         </div>
+        {task.mentorOrigin.originalOutcome && task.mentorOrigin.originalOutcome !== task.description &&
+          <p className="whitespace-pre-wrap">{t("mentorGuidance.proposalOutcome")} · {task.mentorOrigin.originalOutcome}</p>}
+        {task.mentorOrigin.assignmentShare && <p>
+          {t("mentorGuidance.relatedArtifact")} · <Link className="text-primary underline underline-offset-2"
+            to={`/projects/${projectId}?tab=support&view=mentors&mentorAccess=${task.mentorOrigin.accessId}&mentorShare=${task.mentorOrigin.assignmentShare.id}`}>
+            {task.mentorOrigin.assignmentShare.title}
+          </Link>
+        </p>}
         {task.mentorOrigin.sourceReportId && (
           <p className="text-muted-foreground">
-            {t("mentorGuidance.fromReport")}:{" "}
+            {vi ? "Trao đổi hoặc báo cáo nguồn" : "Source discussion or report"} ·{" "}
             <Link
               to={`/projects/${projectId}?tab=chat&channel=mentors&guidance=1&mentorAccess=${task.mentorOrigin.accessId}&feedback=${task.mentorOrigin.sourceReportId}`}
               className="text-primary underline underline-offset-2"
@@ -97,14 +106,19 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
           <div className="rounded-lg border border-border/70 bg-background/80 p-2.5 space-y-0.5">
             <span className="font-semibold text-foreground block">{t("mentorGuidance.submittedResults")}</span>
             <p className="text-muted-foreground whitespace-pre-wrap">{task.mentorOrigin.latestResultSummary}</p>
+            {task.mentorOrigin.latestResultReview && <p className="text-muted-foreground">{task.mentorOrigin.latestResultReview === "CONFIRMED"
+              ? (vi ? "Đã xác nhận kết quả" : "Result confirmed") : task.mentorOrigin.latestResultReview === "NEEDS_SUPPLEMENT"
+                ? (vi ? "Cần bổ sung" : "Supplement requested") : (vi ? "Chờ giảng viên phản hồi" : "Awaiting mentor feedback")}</p>}
+            {task.mentorOrigin.latestResultNote && <p className="whitespace-pre-wrap">{task.mentorOrigin.latestResultNote}</p>}
           </div>
         )}
-        {!readOnly && task.mentorOrigin.mentorAccessEffective && task.mentorOrigin.proposalStatus !== "REJECTED" && (
+        {!readOnly && task.mentorOrigin.mentorAccessEffective && (["ACCEPTED", "RESOLVED"].includes(task.mentorOrigin.proposalStatus) ||
+          task.mentorOrigin.canReportResult && task.mentorOrigin.latestResultReview !== "PENDING") && task.mentorOrigin.latestResultReview !== "CONFIRMED" && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-[11px] text-muted-foreground">{t("mentorGuidance.resultStatusNotice")}</span>
             <Button type="button" size="sm" variant="outline" className="h-7 text-xs gap-1.5 border-primary/35 text-primary" onClick={() => setReportResultOpen(true)}>
               <Send className="h-3 w-3" />
-              {t("mentorGuidance.sendResultToMentor")}
+              {task.mentorOrigin.latestResultReview === "NEEDS_SUPPLEMENT" ? (vi ? "Gửi kết quả bổ sung" : "Submit an updated result") : t("mentorGuidance.sendResultToMentor")}
             </Button>
           </div>
         )}
@@ -170,7 +184,7 @@ function TaskEditor({ projectId, task, readOnly, onSaved, initialStatus, parentT
           {(form.checklist ?? []).map((item, index) => <div className="task-checklist-row" key={item.id}><input type="checkbox" aria-label={t("Complete checklist item {{number}}", { number: index + 1 })} checked={item.done} onChange={e => field("checklist", form.checklist!.map(row => row.id === item.id ? { ...row, done: e.target.checked } : row))} /><input aria-label={t("Checklist item {{number}}", { number: index + 1 })} value={item.text} required maxLength={500} onChange={e => field("checklist", form.checklist!.map(row => row.id === item.id ? { ...row, text: e.target.value } : row))} /><button type="button" aria-label={t("Remove checklist item {{number}}", { number: index + 1 })} onClick={() => field("checklist", form.checklist!.filter(row => row.id !== item.id))}><Trash2 size={14} /></button></div>)}
           <button type="button" className="task-expand" disabled={(form.checklist?.length ?? 0) >= 50} onClick={() => field("checklist", [...form.checklist ?? [], { id: crypto.randomUUID(), text: "", done: false }])}><Plus size={14} />{t("Add checklist item")}</button>
         </section>
-        {!readOnly && <WorkspaceArtifactPicker projectId={projectId} value={form.link} onChange={value => field("link", value)} />}
+        {!readOnly && task?.mentorOrigin?.proposalStatus !== "ASSIGNED" && <WorkspaceArtifactPicker projectId={projectId} value={form.link} onChange={value => field("link", value)} />}
       </div><aside className="task-properties"><h3>{t("Properties")}</h3><label>{t("Status")}<select value={form.status} onChange={e => field("status", e.target.value as SaveWorkspaceTask["status"])}>{Object.entries(taskLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><label>{t("Priority")}<select value={form.priority ?? "MEDIUM"} onChange={e => field("priority", e.target.value as SaveWorkspaceTask["priority"])}>{Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
         {!readOnly ? <WorkspacePeoplePicker projectId={projectId} value={form.assigneeId ? [form.assigneeId] : []} onChange={ids => field("assigneeId", ids[0] ?? null)} /> : <label>{t("Assignee")}<input value={task?.assignee?.name ?? t("Unassigned")} readOnly /></label>}
         <label>{t("Deadline, optional")}<input type="date" value={dateValue(form.dueAt)} onChange={e => field("dueAt", fromDate(e.target.value))} /><small>{t("Deadlines use the UTC calendar date.")}</small></label>

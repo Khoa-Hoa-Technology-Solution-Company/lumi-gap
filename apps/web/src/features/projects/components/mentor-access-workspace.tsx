@@ -4,20 +4,27 @@ import { MentorPaperSharing, MentorSharedPaper } from "./mentor-paper-sharing";
 import { automaticTaskStatuses } from "../my-work-model";
 import { caseStatusLabels } from "./screening-case-controls";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { AlertTriangle, FileText, Send, ShieldCheck, MessageSquare, MessagesSquare, CornerDownRight, Clock, Users, ExternalLink } from "lucide-react";
 import { useSubmissions } from "@/features/submissions";
 import { Badge } from "@/components/ui/badge";
-import { mentorDefaultPermissions, creditRoles, type MentorAccessWorkspace as WorkspaceData, type MentorAccessPolicy, type MentorPolicyInput, type MentorPermission, type MentorResourceKind, type MentorFeedback, type MentorAgreement } from "@trend/shared-types";
+import { AvatarImage } from "@/components/ui/user-avatar";
+import { mentorAllowsDirectAssignment, mentorDefaultPermissions, creditRoles, type MentorAccessWorkspace as WorkspaceData, type MentorAccessPolicy, type MentorPolicyInput, type MentorPermission, type MentorResourceKind, type MentorFeedback, type MentorAgreement } from "@trend/shared-types";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { mentorAccessApi } from "../api/mentor-access.api";
+import { useMentorOffboardingImpact } from "../hooks/use-projects";
 import { screeningApi } from "../api/screening.api";
 import { canLeaveWorkspace, useUnsavedWorkspace, WorkspaceLoading } from "./workspace-common";
 import { MentorMessageThread } from "./mentor-message-thread";
+import { ChatHeader } from "./project-chat-primitives";
+import { formatPermissionLabel } from "./research-team-dossier-sheet";
 import { mentorWorkspaceDestination, resolveManuscriptDestination } from "../utils/mentor-workspace-navigation";
 import "../mentor-access.css";
 
@@ -36,8 +43,11 @@ function useAccessCommand(projectId: string) {
 }
 function PageButtons({ page, hasNext, onPage }: { page: number; hasNext: boolean; onPage: (value: number) => void }) { if (page === 1 && !hasNext) return null; return <nav className="mentor-access-actions" aria-label="Phân trang"><Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Trang trước</Button><span>Trang {page}</span><Button type="button" variant="outline" size="sm" disabled={!hasNext} onClick={() => onPage(page + 1)}>Trang sau</Button></nav>; }
 export const defaultMentorPolicy = (): MentorPolicyInput => ({ preset: "ADVISOR", permissions: [...mentorDefaultPermissions], expiresAt: null, shares: [] });
-export function MentorPolicyFields(_props: { projectId: string; value: MentorPolicyInput; onChange: (value: MentorPolicyInput) => void; disabled?: boolean }) {
- return <p className="text-sm text-muted-foreground">Sau khi chấp nhận, cố vấn có thể xem tổng quan và trao đổi với nhóm. Bài báo và phiên bản bản thảo chỉ được mở khi nhóm chủ động chia sẻ hoặc gửi góp ý.</p>;
+export function MentorAssignmentNotice({ policy }: { policy: MentorPolicyInput }) {
+  const { t } = useI18n();
+  return mentorAllowsDirectAssignment(policy)
+    ? <p className="text-xs leading-5 text-muted-foreground">{t("mentorGuidance.directPermissionDetail")}</p>
+    : null;
 }
 
 type MentorWorkspaceMode = "manage" | "conversation" | "all" | "guidance" | "documents" | "reviews";
@@ -79,8 +89,27 @@ export function MentorAccessWorkspace({
   embedded?: boolean;
   hideMentorHeader?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [params, setParams] = useSearchParams();
+  const guidanceMode = mode === "guidance" || mode === "conversation";
+  const visibleGuidanceSections = ["progress", "proposals", "messages"] as const;
+  type VisibleGuidanceSection = (typeof visibleGuidanceSections)[number];
+  const sectionParam = params.get("guidanceSection");
+  const section: VisibleGuidanceSection = visibleGuidanceSections.find(value => value === sectionParam) ??
+    (params.has("feedback") ? "progress" : mode === "conversation" || params.get("guidance") === "0" ? "messages" : "progress");
+  const guidanceLabels: Record<VisibleGuidanceSection, string> = language === "vi"
+    ? { progress: "Tiến độ", proposals: "Công việc", messages: "Tin nhắn" }
+    : { progress: "Progress", proposals: "Tasks", messages: "Messages" };
+  const changeGuidanceSection = async (nextSection: VisibleGuidanceSection) => {
+    if (nextSection === section || !await canLeaveWorkspace()) return;
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      next.set("guidanceSection", nextSection);
+      next.set("guidance", nextSection === "messages" ? "0" : "1");
+      for (const key of ["feedback", "guidanceCompose", "guidanceKind", "guidanceResource"]) next.delete(key);
+      return next;
+    });
+  };
   const requestedPage = Number(params.get("mentorPage"));
   const actorId = useAuthStore(s => s.user?.id), [selected, setSelected] = useState(params.get("mentorAccess") ?? ""), [page, setPage] = useState(mode === "conversation" && Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000 ? requestedPage : 1);
   const [showInactive, setShowInactive] = useState(false);
@@ -90,10 +119,10 @@ export function MentorAccessWorkspace({
   const forbidden = denied(query.error);
 
   const rawPolicies = useMemo(() => query.data
-    ? (mode === "conversation"
-        ? query.data.policies.filter(p => p.invitationState === "ACCEPTED" || p.policy.relationshipId)
+    ? (guidanceMode
+        ? query.data.policies.filter(p => p.invitationState === "ACCEPTED" || p.policy.relationshipId).sort((a, b) => policyPriority(a) - policyPriority(b))
         : [...query.data.policies].sort((a, b) => policyPriority(a) - policyPriority(b)))
-    : [], [query.data, mode]);
+    : [], [query.data, guidanceMode]);
 
   // Preselect the focused mentor's policy once it is known. Depending on its id (not on the list) keeps a refetch
   // from pulling the selection back after the user picked another policy.
@@ -120,44 +149,43 @@ export function MentorAccessWorkspace({
       </header>
     )}
     {mode === "conversation" && (
-      <header className="mentor-chat-header">
-        <div className="mentor-chat-header-title">
+      <ChatHeader
+        className="mentor-chat-header"
+        leading={
           <span className="mentor-chat-header-icon" aria-hidden="true">
-            <MessagesSquare size={16} />
+            <MessagesSquare size={15} />
           </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2>{entry ? entry.mentorName : "Trao đổi với cố vấn"}</h2>
-              {entry && (
-                <Badge variant={entry.policy.effective ? "secondary" : "outline"} className="h-5 px-2 text-[11px] font-medium">
-                  {policyStatusText(entry)}
-                </Badge>
-              )}
-            </div>
-            {entry && (
-              <p className="mentor-chat-header-sub">
-                {[
-                  "Người hướng dẫn",
-                  entry.mentorInstitution,
-                  entry.shares.length > 0 ? `${entry.shares.length} tài liệu đã chia sẻ` : null,
-                ].filter(Boolean).join(" · ")}
-              </p>
+        }
+        title={<h2>{entry ? entry.mentorName : "Trao đổi với cố vấn"}</h2>}
+        badge={entry ? (
+          <Badge variant={entry.policy.effective ? "secondary" : "outline"} className="h-5 px-2 text-[11px] font-medium">
+            {policyStatusText(entry)}
+          </Badge>
+        ) : undefined}
+        description={entry ? (
+          <p className="mentor-chat-header-sub">
+            {[
+              "Người hướng dẫn",
+              entry.mentorInstitution,
+              entry.shares.length > 0 ? `${entry.shares.length} tài liệu đã chia sẻ` : null,
+            ].filter(Boolean).join(" · ")}
+          </p>
+        ) : undefined}
+        actions={
+          <div className="mentor-chat-header-controls">
+            {((!entry || policies.length > 1) && policies.length > 0) && (
+              <label className="mentor-chat-picker">
+                <span className="sr-only">Cuộc trò chuyện</span>
+                <select aria-label="Chọn cố vấn để trao đổi" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
+                  {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
+                  {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName}${p.policy.effective ? "" : " · Chỉ đọc"}`}</option>)}
+                </select>
+              </label>
             )}
+            {entry && <MentorChatParticipants entry={entry} basics={data.basics} />}
           </div>
-        </div>
-        <div className="mentor-chat-header-controls">
-          {((!entry || policies.length > 1) && policies.length > 0) && (
-            <label className="mentor-chat-picker">
-              <span className="sr-only">Cuộc trò chuyện</span>
-              <select aria-label="Chọn cố vấn để trao đổi" value={entry?.policy.id ?? ""} onChange={async e => { const next = e.target.value; if (await canLeaveWorkspace()) { setSelected(next); setParams(current => { const search = new URLSearchParams(current); search.set("mentorAccess", next); search.delete("feedback"); search.delete("mentorUser"); return search; }); } }}>
-                {!entry && <option value="" disabled>Chọn cố vấn trên trang này</option>}
-                {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName}${p.policy.effective ? "" : " · Chỉ đọc"}`}</option>)}
-              </select>
-            </label>
-          )}
-          {entry && <MentorChatParticipants entry={entry} basics={data.basics} />}
-        </div>
-      </header>
+        }
+      />
     )}
     <AccessError error={query.error} />
     {mentorView && ["all", "reviews"].includes(mode) && (
@@ -232,14 +260,16 @@ export function MentorAccessWorkspace({
           {policies.map(p => <option key={p.policy.id} value={p.policy.id}>{`${p.mentorName} · ${statusLabels[p.invitationState]} · ${policyStatusText(p)}`}</option>)}
         </select></label>
       ) : null}
-      {entry && ["guidance", "conversation"].includes(mode) && <div className="mb-4 flex gap-2" role="group" aria-label={t("mentorGuidance.conversationMode")}>
-        <Button type="button" size="sm" variant={mode === "guidance" && params.get("guidance") !== "0" || params.get("guidance") === "1" ? "secondary" : "ghost"} onClick={async () => { if (await canLeaveWorkspace()) { const next = new URLSearchParams(params); next.set("guidance", "1"); setParams(next); } }}>{t("mentorGuidance.title")}</Button>
-        <Button type="button" size="sm" variant={params.get("guidance") === "0" || mode === "conversation" && params.get("guidance") !== "1" ? "secondary" : "ghost"} onClick={async () => { if (await canLeaveWorkspace()) { const next = new URLSearchParams(params); next.set("guidance", "0"); next.delete("feedback"); setParams(next); } }}>{t("mentorGuidance.messages")}</Button>
+      {entry && guidanceMode && <div className="mentor-guidance-subnav" role="group" aria-label={t("mentorGuidance.projectGuidance")}>
+        {visibleGuidanceSections.map(value => <Button key={value} type="button" size="sm" variant={section === value ? "secondary" : "ghost"} aria-pressed={section === value} onClick={() => void changeGuidanceSection(value)}>{guidanceLabels[value]}</Button>)}
       </div>}
-      {entry && (mode === "guidance" && params.get("guidance") !== "0" || mode === "conversation" && params.get("guidance") === "1" ? <MentorResearchGuidance key={entry.policy.id} projectId={projectId} entry={entry} actorId={data.viewerId} readOnly={data.readOnly || !entry.policy.effective} /> : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : mode === "conversation" || mode === "guidance" ? <MentorConversationPanel key={entry.policy.id} projectId={projectId} entry={entry} readOnly={data.readOnly || !entry.policy.effective} actorId={data.viewerId} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />)}
+      {entry && (guidanceMode ? section === "messages"
+        ? <MentorMessageThread key={`${data.viewerId}:${entry.policy.id}`} projectId={data.projectId} accessId={entry.policy.id} actorId={data.viewerId}
+            mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={data.readOnly || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")} />
+        : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
+        : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} documentsOnly={mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />)}
     </>}
     {selected && !entry && <p role="status" className="px-4 py-3 text-sm text-muted-foreground">Cuộc trao đổi này không còn ở trang hiện tại hoặc bạn không còn quyền truy cập. Hãy chọn cố vấn hoặc chuyển trang.</p>}
-    {!mentorView && mode === "conversation" && <div className="border-t border-border/60 px-4 py-2"><Button asChild variant="link" className="h-auto p-0 text-xs"><Link to={`/projects/${encodeURIComponent(projectId)}?tab=support`}>Tìm cố vấn và quản lý lời mời</Link></Button></div>}
     {data.total > data.pageSize && <PageButtons page={page} hasNext={data.hasNext} onPage={next => { void (async () => { if (await canLeaveWorkspace()) { setSelected(""); setPage(next); } })(); }} />}
   </section>;
 }
@@ -247,7 +277,7 @@ export function MentorAccessWorkspace({
 type Entry = WorkspaceData["policies"][number];
 function MentorChatParticipants({ entry, basics }: { entry: Entry; basics: WorkspaceData["basics"] }) {
   const people = [...new Map([
-    { id: entry.mentorId, name: entry.mentorName, role: "Cố vấn" },
+    { id: entry.mentorId, name: entry.mentorName, role: "Cố vấn", avatarUrl: entry.mentorAvatarUrl ?? null, publicHandle: null as string | null, profileAccessible: true },
     ...(basics?.team.filter(person => person.id !== entry.mentorId).map(person => ({ ...person, role: person.role === "OWNER" ? "Chủ dự án" : "Thành viên" })) ?? []),
   ].map(person => [person.id, person])).values()];
   return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="sm" className="mentor-chat-participants-btn h-8 gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground">
@@ -255,26 +285,22 @@ function MentorChatParticipants({ entry, basics }: { entry: Entry; basics: Works
   </Button></DialogTrigger><DialogContent className="sm:max-w-md" closeLabel="Đóng danh sách người tham gia" data-no-i18n>
     <DialogTitle className="pr-8">Người tham gia{basics ? ` (${people.length})` : ""}</DialogTitle>
     <DialogDescription>Cuộc trò chuyện giữa cố vấn và các thành viên dự án.</DialogDescription>
-    <ul className="max-h-[55dvh] divide-y overflow-y-auto">{people.map(person => <li key={person.id}><Link to={`/academics/${encodeURIComponent(person.id)}`} target="_blank" rel="noopener noreferrer" aria-label={`Mở hồ sơ ${person.name} (tab mới)`} className="flex items-center gap-3 rounded-md px-2 py-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold" aria-hidden="true">{person.name.trim().charAt(0).toLocaleUpperCase("vi-VN")}</span>
-      <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{person.name}</p><p className="text-xs text-muted-foreground">{person.role}</p></div><ExternalLink size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-    </Link></li>)}</ul>
+    <ul className="max-h-[55dvh] divide-y overflow-y-auto">{people.map(person => {
+      const accessible = person.profileAccessible !== false;
+      const profileHref = person.publicHandle ? `/u/${encodeURIComponent(person.publicHandle)}` : `/academics/${encodeURIComponent(person.id)}`;
+      const avatar = <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold" aria-hidden="true"><AvatarImage src={person.avatarUrl} fallback={person.name.trim().charAt(0).toLocaleUpperCase("vi-VN")} /></span>;
+      const copy = <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{person.name}</p><p className="text-xs text-muted-foreground">{person.role}{!accessible ? " · Hồ sơ học thuật giới hạn" : ""}</p></div>;
+      return <li key={person.id}>{accessible ? <Link to={profileHref} target="_blank" rel="noopener noreferrer" aria-label={`Mở hồ sơ ${person.name} (tab mới)`} className="flex items-center gap-3 rounded-md px-2 py-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {avatar}{copy}<ExternalLink size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link> : <div className="flex items-center gap-3 px-2 py-3 opacity-85">{avatar}{copy}</div>}</li>;
+    })}</ul>
     {!basics && <p className="text-sm text-muted-foreground">Danh sách thành viên nhóm hiện chưa khả dụng.</p>}
   </DialogContent></Dialog>;
 }
-function MentorConversationPanel({ projectId, entry, readOnly, actorId }: { projectId: string; entry: Entry; readOnly: boolean; actorId: string }) {
-  const command = useAccessCommand(projectId);
-  return <MentorMessageThread projectId={projectId} entry={entry} readOnly={readOnly} actorId={actorId} pending={command.isPending} error={<AccessError error={command.error} />}
-    onSend={(body, replyToId) => {
-      const input = { shareId: null, replyToId, kind: "MESSAGE", body, creditRoles: [] };
-      return command.run(input, clientKey => mentorAccessApi.comment(projectId, entry.policy.id, { ...input, clientKey }));
-    }} />;
-}
-
-export function MentorSubmissionTasks({ projectId }: { projectId: string }) {
+export function MentorSubmissionTasks({ projectId, excludeSubmissionIds }: { projectId: string; excludeSubmissionIds?: string[] }) {
   const query = useSubmissions(projectId);
   const pendingSubmissions = query.data?.filter(s =>
-    ["waiting_feedback", "submitted", "WAITING_FEEDBACK"].includes(s.status)
+    !excludeSubmissionIds?.includes(s._id) && ["waiting_feedback", "submitted", "WAITING_FEEDBACK"].includes(s.status)
   ) ?? [];
 
   if (!pendingSubmissions.length) return null;
@@ -326,19 +352,38 @@ const reviewResourceStatusMeta: Record<string, { label: string; className: strin
   DECLINED: { label: "Đã từ chối", className: "border-border bg-muted/60 text-muted-foreground", dot: "bg-muted-foreground/50" },
   CANCELLED: { label: "Đã hủy", className: "border-border bg-muted/60 text-muted-foreground", dot: "bg-muted-foreground/50" },
 };
-function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page, embedded = false, hideMentorHeader = false }: { projectId: string; data: WorkspaceData; entry: Entry; actorId: string; showCollaboration: boolean; page: number; embedded?: boolean; hideMentorHeader?: boolean }) {
-  const [revoke, setRevoke] = useState<string | null>(null), [revokeConfirmed, setRevokeConfirmed] = useState(false), command = useAccessCommand(projectId);
-  const openRevoke = (target: string) => { setRevokeConfirmed(false); setRevoke(target); };
-  const closeRevoke = () => { if (!command.isPending) { setRevoke(null); setRevokeConfirmed(false); } };
+function AccessEntry({ projectId, data, entry, actorId, showCollaboration, documentsOnly = false, page, embedded = false, hideMentorHeader = false }: { projectId: string; data: WorkspaceData; entry: Entry; actorId: string; showCollaboration: boolean; documentsOnly?: boolean; page: number; embedded?: boolean; hideMentorHeader?: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { t, language } = useI18n();
+  const accessView = documentsOnly && params.get("access") === "1";
+  const focusedShare = params.get("mentorShare");
+  const changeDocumentView = async (access: boolean) => {
+    if (!await canLeaveWorkspace()) return;
+    setParams(current => { const next = new URLSearchParams(current); next.delete("mentorShare"); if (access) next.set("access", "1"); else next.delete("access"); return next; });
+  };
+  const [revoke, setRevoke] = useState<string | null>(null), [revokeReason, setRevokeReason] = useState(""), command = useAccessCommand(projectId);
+  const openRevoke = (target: string) => { setRevokeReason(""); setRevoke(target); };
+  const closeRevoke = () => { if (!command.isPending) { setRevoke(null); setRevokeReason(""); } };
+  const mentorImpact = useMentorOffboardingImpact(projectId, entry.policy.relationshipId, revoke === "access" && Boolean(entry.policy.relationshipId));
   const targetShare = revoke && revoke !== "access" ? entry.shares.find(s => s.id === revoke) : undefined;
-  const totalSharedCount = entry.shares.length + (entry.reviewResources?.length ?? 0);
+  const totalSharedCount = entry.shares.length + (documentsOnly ? 0 : entry.reviewResources?.length ?? 0);
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden divide-y divide-border/70 shadow-glass">
+      {documentsOnly && <div className="flex flex-wrap gap-1 border-b pb-2" role="group" aria-label={t("mentorGuidance.projectDocuments")}>
+        <Button type="button" size="sm" variant={!accessView ? "secondary" : "ghost"} aria-pressed={!accessView} onClick={() => void changeDocumentView(false)}>{language === "vi" ? "Tài liệu được chia sẻ" : "Shared documents"}</Button>
+        <Button type="button" size="sm" variant={accessView ? "secondary" : "ghost"} aria-pressed={accessView} onClick={() => void changeDocumentView(true)}>{language === "vi" ? "Quyền truy cập" : "Access permissions"}</Button>
+      </div>}
+      {accessView && <section className="space-y-3 rounded-lg border p-4">
+        <h3 className="font-semibold">{language === "vi" ? "Quyền được cấp cho giảng viên" : "Permissions granted to the mentor"}</h3>
+        <p className="text-sm text-muted-foreground">{entry.mentorName} · {policyStatusText(entry)}</p>
+        <ul className="flex flex-wrap gap-2">{entry.policy.permissions.map(permission => <li className="rounded-md bg-muted px-2 py-1 text-xs" key={permission}>{formatPermissionLabel(permission, language)}</li>)}</ul>
+      </section>}
+      {!accessView && <section className="rounded-xl border border-border/80 bg-[hsl(var(--content-bg))] overflow-hidden divide-y divide-border/70 shadow-glass">
         {!hideMentorHeader && <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
-              {entry.mentorAvatarUrl ? <img src={entry.mentorAvatarUrl} alt="" className="h-9 w-9 rounded-xl object-cover" /> : mentorInitials(entry.mentorName)}
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
+              <AvatarImage src={entry.mentorAvatarUrl} className="h-9 w-9 rounded-xl object-cover" fallback={mentorInitials(entry.mentorName)} />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -405,7 +450,8 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page,
             </p>
           )}
 
-          {entry.shares.map(resource => (
+          {focusedShare && !entry.shares.some(resource => resource.id === focusedShare) && <p role="status">Tài liệu này không còn khả dụng với quyền hiện tại.</p>}
+          {[...entry.shares].sort((a, b) => Number(b.id === focusedShare) - Number(a.id === focusedShare)).map(resource => (
             <article key={resource.id} className="rounded-lg border border-border/75 bg-muted/15 px-3.5 py-2.5 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="!m-0 text-[11.5px] text-muted-foreground">
@@ -419,14 +465,14 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page,
                 )}
               </div>
               {resource.kind === "PAPER" && resource.accessMode ? (
-                <MentorSharedPaper projectId={projectId} accessId={entry.policy.id} version={entry.policy.version} resource={resource} />
+                <MentorSharedPaper key={String(resource.id === focusedShare)} projectId={projectId} accessId={entry.policy.id} version={entry.policy.version} resource={resource} initiallyOpen={resource.id === focusedShare} />
               ) : (
-                <SharedResourceText projectId={projectId} accessId={entry.policy.id} version={entry.policy.version} resource={resource} />
+                <SharedResourceText key={String(resource.id === focusedShare)} projectId={projectId} accessId={entry.policy.id} version={entry.policy.version} resource={resource} initiallyOpen={resource.id === focusedShare} />
               )}
             </article>
           ))}
 
-          {entry.reviewResources?.map(resource => {
+          {!documentsOnly && entry.reviewResources?.map(resource => {
             const st = reviewResourceStatusMeta[resource.status] ?? {
               label: statusLabels[resource.status] ?? resource.status,
               className: "border-border bg-muted/60 text-muted-foreground",
@@ -493,7 +539,7 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page,
             );
           })}
         </div>
-      </section>
+      </section>}
 
       {revoke && (
         <Dialog open onOpenChange={v => { if (!v) closeRevoke(); }}>
@@ -505,12 +551,12 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page,
               <div className="min-w-0 space-y-1 pr-6">
                 <DialogTitle className="text-base leading-snug">
                   {revoke === "access"
-                    ? `Kết thúc hướng dẫn với ${entry.mentorName}?`
+                    ? "Kết thúc hướng dẫn?"
                     : `Ngừng chia sẻ tài liệu với ${entry.mentorName}?`}
                 </DialogTitle>
                 <DialogDescription className="text-xs leading-5">
                   {revoke === "access"
-                    ? "Hành động này sẽ thu hồi quyền truy cập cố vấn hiện tại của giảng viên đối với dự án."
+                    ? "Giảng viên sẽ không còn quyền truy cập tài nguyên thông qua quan hệ hướng dẫn này. Các góp ý và đóng góp đã thực hiện vẫn được giữ lại."
                     : targetShare
                       ? `Tài liệu: "${targetShare.title}".`
                       : "Hành động này sẽ thu hồi quyền xem đối với mục tài liệu đã chia sẻ này."}
@@ -518,69 +564,103 @@ function AccessEntry({ projectId, data, entry, actorId, showCollaboration, page,
               </div>
             </div>
 
-            <ul className="space-y-1.5 rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground list-disc pl-7">
-              {revoke === "access" ? (
-                <>
-                  <li>Giảng viên sẽ không còn quyền truy cập các tài liệu đã chia sẻ và kênh trao đổi của dự án.</li>
-                  <li>Lịch sử góp ý, các bản thảo đã đánh giá và ghi nhận đóng góp học thuật luôn được giữ nguyên.</li>
-                </>
-              ) : (
-                <>
-                  <li>Giảng viên sẽ không thể mở lại tài liệu này từ danh sách tài liệu đã chia sẻ.</li>
-                  <li>Các yêu cầu đánh giá bản thảo và lịch sử góp ý trước đó không bị ảnh hưởng.</li>
-                </>
-              )}
-            </ul>
+            {revoke === "access" ? (
+              <div className="rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground space-y-1.5" role="region" aria-label="Tóm tắt ảnh hưởng khi kết thúc hướng dẫn">
+                {entry.policy.relationshipId && mentorImpact.isLoading ? (
+                  <p>Đang kiểm tra các yêu cầu đánh giá và báo cáo đang chờ…</p>
+                ) : entry.policy.relationshipId && mentorImpact.isError ? (
+                  <p>Không thể tải số liệu ảnh hưởng lúc này. Bạn vẫn có thể kết thúc hướng dẫn an toàn.</p>
+                ) : entry.policy.relationshipId && mentorImpact.data ? (
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>Yêu cầu đánh giá đang chờ: {mentorImpact.data.pendingReviewRequests}</li>
+                    <li>Báo cáo tiến độ chưa phản hồi: {mentorImpact.data.unrespondedProgressReports}</li>
+                    <li>Quyền cố vấn sẽ được thu hồi: {mentorImpact.data.permissionsToRevoke.length} quyền</li>
+                  </ul>
+                ) : (
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>Thu hồi quyền truy cập tài nguyên chia sẻ và kênh trao đổi của quan hệ này.</li>
+                    <li>Các góp ý và đóng góp lịch sử vẫn được giữ nguyên.</li>
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <ul className="space-y-1.5 rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground list-disc pl-7">
+                <li>Giảng viên sẽ không thể mở lại tài liệu này từ danh sách tài liệu đã chia sẻ.</li>
+                <li>Các yêu cầu đánh giá bản thảo và lịch sử góp ý trước đó không bị ảnh hưởng.</li>
+              </ul>
+            )}
 
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background px-3 py-2.5 text-xs leading-5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                className="mt-0.5 accent-destructive"
-                checked={revokeConfirmed}
+            <div className="space-y-1.5">
+              <Label htmlFor="mentor-revoke-reason" className="text-xs font-medium">
+                {revoke === "access" ? "Lý do kết thúc hướng dẫn (tùy chọn)" : "Lý do ngừng chia sẻ (tùy chọn)"}
+              </Label>
+              <Input
+                id="mentor-revoke-reason"
+                value={revokeReason}
                 disabled={command.isPending}
-                onChange={e => setRevokeConfirmed(e.target.checked)}
+                maxLength={500}
+                placeholder={revoke === "access" ? "VD: Hoàn tất giai đoạn hướng dẫn hoặc đổi hướng đề tài" : "VD: Tài liệu đang được chỉnh sửa nội bộ"}
+                onChange={e => setRevokeReason(e.target.value)}
               />
-              <span className="text-foreground">
-                {revoke === "access"
-                  ? `Tôi hiểu tác động trên và xác nhận kết thúc hướng dẫn với ${entry.mentorName}.`
-                  : "Tôi xác nhận ngừng chia sẻ tài liệu này với cố vấn."}
-              </span>
-            </label>
+            </div>
 
             <AccessError error={command.error} />
 
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" size="sm" disabled={command.isPending} onClick={closeRevoke}>
-                Giữ nguyên
+                Hủy
               </Button>
               <Button
                 variant="destructive"
                 size="sm"
-                disabled={command.isPending || !revokeConfirmed}
+                disabled={command.isPending}
                 onClick={async () => {
                   const payload = {
                     expectedVersion: entry.policy.version,
                     confirmed: true,
-                    reason: revoke === "access" ? "Nhóm kết thúc hướng dẫn" : "Nhóm ngừng chia sẻ tài liệu",
+                    reason: revokeReason.trim() || (revoke === "access" ? "Nhóm kết thúc hướng dẫn" : "Nhóm ngừng chia sẻ tài liệu"),
                   };
-                  if (await command.run({ revoke }, () => revoke === "access" ? mentorAccessApi.revoke(projectId, entry.policy.id, payload) : mentorAccessApi.unshare(projectId, entry.policy.id, revoke, payload))) {
+                  let cancelledReviewCount = 0;
+                  const ok = await command.run({ revoke }, async () => {
+                    if (revoke === "access") {
+                      const res = (await mentorAccessApi.revoke(projectId, entry.policy.id, payload)) as { offboardingSummary?: { cancelledReviewRequestCount?: number } };
+                      cancelledReviewCount = res?.offboardingSummary?.cancelledReviewRequestCount ?? 0;
+                      return res;
+                    }
+                    return mentorAccessApi.unshare(projectId, entry.policy.id, revoke, payload);
+                  });
+                  if (ok) {
+                    if (revoke === "access") {
+                      if (cancelledReviewCount > 0) {
+                        toast.success(`Đã kết thúc hướng dẫn. Có ${cancelledReviewCount} yêu cầu đánh giá cần xem xét lại.`, {
+                          action: {
+                            label: "Xem yêu cầu đánh giá",
+                            onClick: () => navigate(`/projects/${encodeURIComponent(projectId)}?tab=reports`),
+                          },
+                        });
+                      } else {
+                        toast.success("Đã kết thúc hướng dẫn. Các góp ý và đóng góp trước đây vẫn được giữ lại.");
+                      }
+                    } else {
+                      toast.success("Đã ngừng chia sẻ tài liệu với cố vấn.");
+                    }
                     setRevoke(null);
-                    setRevokeConfirmed(false);
+                    setRevokeReason("");
                   }
                 }}
               >
-                {revoke === "access" ? "Xác nhận kết thúc" : "Xác nhận ngừng chia sẻ"}
+                {revoke === "access" ? "Kết thúc hướng dẫn" : "Ngừng chia sẻ"}
               </Button>
             </div>
           </DialogContent>
         </Dialog>
       )}
-      {showCollaboration ? <MentorCollaboration projectId={projectId} entry={entry} readOnly={data.readOnly || !entry.policy.effective} canManage={data.canManage} actorId={actorId} /> : null}
+      {showCollaboration ? <MentorCollaboration projectId={projectId} entry={entry} readOnly={data.readOnly || !entry.policy.effective} canManage={data.canManage} actorId={actorId} documentsOnly={documentsOnly} initialShareId={focusedShare ?? undefined} key={focusedShare ?? ""} /> : null}
     </div>
   );
 }
-function SharedResourceText({ projectId, accessId, version, resource }: { projectId: string; accessId: string; version: number; resource: Entry["shares"][number] }) {
-  const [open, setOpen] = useState(false), actorId = useAuthStore(s => s.user?.id);
+function SharedResourceText({ projectId, accessId, version, resource, initiallyOpen = false }: { projectId: string; accessId: string; version: number; resource: Entry["shares"][number]; initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen), actorId = useAuthStore(s => s.user?.id);
   const packetRoundId = resource.kind === "PAPER" && /^screening:[0-9a-f-]{36}$/.test(resource.sectionKey) ? resource.sectionKey.slice(10) : null;
   const query = useQuery({ queryKey: ["mentor-access", actorId, projectId, accessId, version, "resource", resource.id], queryFn: () => mentorAccessApi.resource(projectId, accessId, resource.id), enabled: open, retry: false, refetchInterval: open ? 5000 : false });
   return <details open={open} onToggle={e => setOpen(e.currentTarget.open)}><summary>{kindLabels[resource.kind]} · {resource.title}{resource.sectionKey ? ` · ${packetRoundId ? "Gói phân xử" : sectionLabels[resource.sectionKey] ?? resource.sectionKey}` : ""}</summary>
@@ -601,19 +681,19 @@ const feedbackLabels: Record<FeedbackKind, string> = { MESSAGE: "Trao đổi", C
 function CreditRolePicker({ label, value, onChange, disabled }: { label: string; value: string[]; onChange: (value: string[]) => void; disabled: boolean }) {
   return <fieldset className="mentor-credit-picker" disabled={disabled}><legend>{label}</legend><div>{creditRoles.map(role => <label key={role}><input type="checkbox" checked={value.includes(role)} onChange={event => onChange(event.target.checked ? [...value, role] : value.filter(item => item !== role))} /><span>{roleLabels[role]}</span></label>)}</div></fieldset>;
 }
-function MentorCollaboration({ projectId, entry, readOnly, canManage, actorId, showHeading = true, conversationOnly = false }: { projectId: string; entry: Entry; readOnly: boolean; canManage: boolean; actorId: string; showHeading?: boolean; conversationOnly?: boolean }) {
+function MentorCollaboration({ projectId, entry, readOnly, canManage, actorId, showHeading = true, conversationOnly = false, documentsOnly = false, initialShareId }: { initialShareId?: string; projectId: string; entry: Entry; readOnly: boolean; canManage: boolean; actorId: string; showHeading?: boolean; conversationOnly?: boolean; documentsOnly?: boolean }) {
   const [page, setPage] = useState(1), [historyPage, setHistoryPage] = useState(1), [agreementPage, setAgreementPage] = useState(1);
-  const [shareId, setShareId] = useState(""), [kind, setKind] = useState<FeedbackKind>("MESSAGE"), [body, setBody] = useState("");
+  const [shareId, setShareId] = useState(initialShareId ?? ""), [kind, setKind] = useState<FeedbackKind>("MESSAGE"), [body, setBody] = useState("");
   const [roles, setRoles] = useState<string[]>([]), [agreementRoles, setAgreementRoles] = useState<string[]>(["SUPERVISION"]), [acknowledgement, setAcknowledgement] = useState(""), [replyToId, setReplyToId] = useState<string | null>(null);
   const command = useAccessCommand(projectId); useUnsavedWorkspace(Boolean(body || acknowledgement) || command.isPending);
   // A policy change uses fresh queries and cannot continue displaying previously permitted feedback.
   const queryKey = ["mentor-access", actorId, projectId, entry.policy.id, entry.policy.version];
-  const feedback = useQuery({ queryKey: [...queryKey, "feedback", page], queryFn: () => mentorAccessApi.feedback(projectId, entry.policy.id, page), refetchInterval: 5000, retry: false });
+  const feedback = useQuery({ queryKey: [...queryKey, "feedback", page, documentsOnly], queryFn: () => mentorAccessApi.feedback(projectId, entry.policy.id, page, undefined, documentsOnly ? { resourcesOnly: "true" } : undefined), refetchInterval: 5000, retry: false });
   const history = useQuery({ queryKey: [...queryKey, "history", historyPage], queryFn: () => mentorAccessApi.history(projectId, entry.policy.id, historyPage), retry: false, enabled: !conversationOnly });
   const agreements = useQuery({ queryKey: [...queryKey, "agreements", agreementPage], queryFn: () => mentorAccessApi.agreements(projectId, entry.policy.id, agreementPage), refetchInterval: 5000, retry: false, enabled: !conversationOnly });
   const team = actorId !== entry.mentorId, party = canManage || !team;
   const resources = entry.shares.filter(s => !s.revokedAt && !s.accessMode && feedbackActions(s.kind, entry.policy.permissions, team).length);
-  const chat = team || entry.policy.permissions.includes("MENTOR_CHAT");
+  const chat = !documentsOnly && (team || entry.policy.permissions.includes("MENTOR_CHAT"));
   const canWrite = !readOnly && (chat || resources.length > 0);
   const target = shareId || (chat ? "" : resources[0]?.id ?? "");
   const share = resources.find(s => s.id === target);
@@ -629,18 +709,18 @@ function MentorCollaboration({ projectId, entry, readOnly, canManage, actorId, s
               <MessageSquare className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-foreground">Trao đổi và phản hồi riêng với cố vấn</h3>
+              <h3 className="text-base sm:text-lg font-bold text-foreground">{documentsOnly ? "Góp ý tài liệu & thỏa thuận ghi nhận" : "Trao đổi và phản hồi riêng với cố vấn"}</h3>
               <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
                 Mỗi cố vấn có kênh trao đổi độc lập với nhóm. Cố vấn chỉ thấy nội dung và tài liệu nhóm chủ động chia sẻ.
               </p>
             </div>
           </div>
-          <Button asChild variant="outline" size="sm" className="h-8.5 text-xs font-semibold gap-1.5 shrink-0 self-start sm:self-center border-primary/30 text-primary hover:bg-primary/5">
+          {!documentsOnly && <Button asChild variant="outline" size="sm" className="h-8.5 text-xs font-semibold gap-1.5 shrink-0 self-start sm:self-center border-primary/30 text-primary hover:bg-primary/5">
             <Link to={`/projects/${projectId}?tab=chat&channel=mentors`}>
               <MessagesSquare className="h-3.5 w-3.5" />
               <span>Mở trong Kênh Chat "Với Mentor"</span>
             </Link>
-          </Button>
+          </Button>}
         </div>
       )}
 
@@ -958,5 +1038,5 @@ function eventLabel(type: string) { return ({ ACCESS_PROPOSED: "Đề xuất quy
 
 function MentorProjectReviewHistory({ projectId, entry }: { projectId: string; entry: Entry }) {
   const { t } = useI18n();
-  return <section className="space-y-4" aria-label={t("mentorGuidance.projectReviews")}><h2 className="text-lg font-semibold">{t("mentorGuidance.projectReviews")}</h2><p className="text-sm text-muted-foreground">{t("mentorGuidance.formalReviewDescription")}</p>{entry.reviewResources?.length ? <ul className="divide-y divide-border">{entry.reviewResources.map(resource => <li key={resource.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><strong className="text-sm">{resource.title}</strong><p className="text-xs text-muted-foreground">v{resource.revisionNumber} · {t(`reviewCenter.status.${resource.status}`)}</p></div><Button asChild size="sm" variant="outline"><Link to={mentorWorkspaceDestination(`/reviews/mentor-entry/${encodeURIComponent(resource.submissionId)}?revisionId=${encodeURIComponent(resource.revisionId)}`)}>{t("mentorGuidance.openReview")}</Link></Button></li>)}</ul> : <p className="text-sm text-muted-foreground">{t("mentorGuidance.noReview")}</p>}<Button asChild variant="link" className="h-auto p-0"><Link to={`/mentor-workspace?view=work&workProjectId=${encodeURIComponent(projectId)}&workKind=REVIEW&workStatus=ALL`}>{t("mentorGuidance.reviewHistory")}</Link></Button></section>;
+  return <section className="space-y-4" aria-label={t("mentorGuidance.projectReviews")}><h2 className="text-lg font-semibold">{t("mentorGuidance.projectReviews")}</h2><p className="text-sm text-muted-foreground">{t("mentorGuidance.formalReviewDescription")}</p>{entry.reviewResources?.length ? <ul className="divide-y divide-border">{entry.reviewResources.map(resource => <li key={resource.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><strong className="text-sm">{resource.title}</strong><p className="text-xs text-muted-foreground">v{resource.revisionNumber} · {t(`reviewCenter.status.${resource.status}`)}</p></div><Button asChild size="sm" variant="outline"><Link to={mentorWorkspaceDestination(`/review-requests/${encodeURIComponent(resource.id)}`)}>{t("mentorGuidance.openReview")}</Link></Button></li>)}</ul> : <p className="text-sm text-muted-foreground">{t("mentorGuidance.noReview")}</p>}<Button asChild variant="link" className="h-auto p-0"><Link to={`/mentor-workspace?view=work&workProjectId=${encodeURIComponent(projectId)}&workKind=REVIEW&workStatus=ALL`}>{t("mentorGuidance.reviewHistory")}</Link></Button></section>;
 }

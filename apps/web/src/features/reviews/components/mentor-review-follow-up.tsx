@@ -296,14 +296,14 @@ export function MentorReviewFollowUp({
   }
 
   async function handleVerifyItem(itemId: string, nextStatus: "ACCEPTED" | "REOPENED") {
-    if (pendingVerifyId) return;
+    const decisionKey = `${detail.id}:${detail.artifact.revisionId}:${itemId}`;
+    if (pendingVerifyId || verifySuccess[decisionKey]) return;
     setPendingVerifyId(itemId);
     setVerifyErrors(prev => {
       const next = { ...prev };
       delete next[itemId];
       return next;
     });
-    setVerifySuccess(prev => ({ ...prev, [itemId]: false }));
     try {
       await verification.mutateAsync({
         requestId: detail.id,
@@ -311,7 +311,7 @@ export function MentorReviewFollowUp({
         status: nextStatus,
         expectedRevisionId: detail.artifact.revisionId,
       });
-      setVerifySuccess(prev => ({ ...prev, [itemId]: true }));
+      setVerifySuccess(prev => ({ ...prev, [decisionKey]: true }));
     } catch (err) {
       const serverMsg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
       setVerifyErrors(prev => ({ ...prev, [itemId]: serverMsg || t("mentorLifecycle.revVerifyError") }));
@@ -1506,11 +1506,12 @@ export function MentorReviewFollowUp({
                   ? submitted.find(review => review.revisionId === displayResponse.submissionRevisionId)
                   : undefined;
 
-                const canVerify = isRevisionItemVerifiable({
+                const itemSaved = verifySuccess[`${detail.id}:${detail.artifact.revisionId}:${item.id}`];
+                const canVerify = !itemSaved && isRevisionItemVerifiable({
                   canReview,
                   requestStatus: detail.status,
                   itemStatus: item.status,
-                  hasCurrentResponse: Boolean(currentResponse),
+                  hasCurrentResponse: currentResponse?.status === "ADDRESSED",
                 });
 
                 const lifecycleState =
@@ -1524,7 +1525,6 @@ export function MentorReviewFollowUp({
 
                 const isBusy = pendingVerifyId === item.id;
                 const itemError = verifyErrors[item.id];
-                const itemSaved = verifySuccess[item.id];
 
                 return (
                   <article key={item.id} className="rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] p-5 space-y-3 shadow-glass">
@@ -1643,12 +1643,12 @@ export function MentorReviewFollowUp({
                         {itemError ? (
                           <p role="alert" className="text-xs font-medium text-destructive">{itemError}</p>
                         ) : null}
-                        {itemSaved && !itemError ? (
-                          <p role="status" className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                            {t("mentorLifecycle.revVerifySuccess")}
-                          </p>
-                        ) : null}
                       </div>
+                    ) : null}
+                    {itemSaved && !itemError ? (
+                      <p role="status" className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        {t("mentorLifecycle.revVerifySuccess")}
+                      </p>
                     ) : null}
                   </article>
                 );

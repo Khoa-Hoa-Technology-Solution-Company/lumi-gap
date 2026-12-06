@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, ExternalLink, FileCode2, FileText, Search } from "lucide-react";
-import type { ManuscriptReference } from "@trend/shared-types";
+import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, ExternalLink, FileCode2, FileText, Search, ShieldAlert } from "lucide-react";
+import type { InsertManuscriptCitationInput, ManuscriptCitationPolicy, ManuscriptReference } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -68,7 +68,11 @@ export function detectBibliographySetup(texSources: string[], bibFilePaths: stri
 export function extractCitedKeysFromTex(texSources: string[]): Set<string> {
   const keys = new Set<string>();
   for (const text of texSources) {
-    for (const match of text.matchAll(/\\(?:[A-Za-z]*cite[A-Za-z]*|nocite)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/g)) {
+    const uncommented = text
+      .split(/\r?\n/)
+      .map(line => line.replace(/(?<!\\)%.*$/, ""))
+      .join("\n");
+    for (const match of uncommented.matchAll(/\\(?:[A-Za-z]*cite[A-Za-z]*|nocite)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/g)) {
       for (const raw of match[1]!.split(",")) {
         const key = raw.trim();
         if (key && key !== "*") keys.add(key);
@@ -88,22 +92,73 @@ export function extractKeysFromBib(bibContent?: string): Set<string> {
   return keys;
 }
 
-function screeningLabel(status: string | undefined, isVi: boolean) {
-  if (status === "INCLUDED") return isVi ? "Đã chọn" : "Selected";
-  if (status === "EXCLUDED") return isVi ? "Đã loại" : "Excluded";
-  if (status === "BACKGROUND") return isVi ? "Tài liệu nền" : "Background";
-  if (status === "NEEDS_RESOLUTION" || status === "CONSENSUS_REQUIRED" || status === "CONSENSUS_IN_PROGRESS" || status === "ADJUDICATING") return isVi ? "Cần thống nhất" : "Needs consensus";
-  return isVi ? "Chưa quyết định" : "Undecided";
+export function resolveReferenceCitationPolicy(ref: ManuscriptReference): ManuscriptCitationPolicy {
+  if (ref.citationPolicy) return ref.citationPolicy;
+  if (ref.screeningStatus === "BACKGROUND") return "BACKGROUND_REFERENCE";
+  if (ref.screeningStatus === "EXCLUDED") return "EXCLUDED_EXCEPTION_REQUIRED";
+  if (ref.awaitingFullText || ref.legacyNeedsAudit) return "NEEDS_SCREENING";
+  if (ref.eligible === true) return "APPROVED";
+  if (ref.eligible === false) return "NEEDS_SCREENING";
+  if (ref.screeningStatus === "INCLUDED") return "APPROVED";
+  return "NEEDS_SCREENING";
+}
+
+function screeningStatusBadge(ref: ManuscriptReference, policy: ManuscriptCitationPolicy, isVi: boolean): { label: string; tone: string } {
+  if (policy === "APPROVED") {
+    return {
+      label: isVi ? "Đã duyệt · Đủ ĐK minh chứng" : "Approved · Evidence-eligible",
+      tone: "included",
+    };
+  }
+  if (policy === "BACKGROUND_REFERENCE") {
+    return {
+      label: isVi ? "Tài liệu nền (tham khảo)" : "Background reference",
+      tone: "background",
+    };
+  }
+  if (policy === "EXCLUDED_EXCEPTION_REQUIRED") {
+    return {
+      label: isVi ? "Đã loại · Không dùng làm minh chứng" : "Excluded · Not study evidence",
+      tone: "excluded",
+    };
+  }
+  if (ref.awaitingFullText) {
+    return {
+      label: isVi ? "Chờ sàng lọc toàn văn" : "Awaiting full-text screening",
+      tone: "pending",
+    };
+  }
+  if (ref.legacyNeedsAudit) {
+    return {
+      label: isVi ? "Dữ liệu cũ · Cần kiểm tra" : "Legacy record · Needs audit",
+      tone: "pending",
+    };
+  }
+  if (
+    ref.screeningStatus === "NEEDS_RESOLUTION" ||
+    ref.screeningStatus === "CONSENSUS_REQUIRED" ||
+    ref.screeningStatus === "CONSENSUS_IN_PROGRESS" ||
+    ref.screeningStatus === "ADJUDICATING"
+  ) {
+    return {
+      label: isVi ? "Đang bất đồng · Cần thống nhất" : "Conflict · Needs consensus",
+      tone: "conflict",
+    };
+  }
+  return {
+    label: isVi ? "Chưa duyệt" : "Not approved",
+    tone: "undecided",
+  };
 }
 
 function evidenceLabel(ref: ManuscriptReference, isVi: boolean) {
   const status = ref.evidenceStatus ?? "NOT_STARTED";
   const count = ref.extractionCount ?? 0;
   const verified = ref.verifiedCount ?? 0;
-  if (status === "COMPLETED") return isVi ? `Bằng chứng: Đã đối chiếu (${verified}/${count})` : `Evidence: Verified (${verified}/${count})`;
-  if (status === "AI_SUGGESTED") return isVi ? `Bằng chứng: AI gợi ý · Cần kiểm chứng (${count})` : `Evidence: AI suggested · Needs verification (${count})`;
-  if (status === "IN_PROGRESS") return isVi ? `Bằng chứng: Đang phân tích (${count})` : `Evidence: In progress (${count})`;
-  return isVi ? "Bằng chứng: Chưa phân tích" : "Evidence: Not analyzed";
+  if (status === "COMPLETED") return isVi ? `Minh chứng: Đã kiểm chứng (${verified}/${count})` : `Evidence: Verified (${verified}/${count})`;
+  if (status === "AI_SUGGESTED") return isVi ? `Minh chứng: AI gợi ý · Cần kiểm chứng (${count})` : `Evidence: AI suggested · Needs verification (${count})`;
+  if (status === "IN_PROGRESS") return isVi ? `Minh chứng: Đang phân tích (${count})` : `Evidence: In progress (${count})`;
+  return isVi ? "Minh chứng: Chưa phân tích" : "Evidence: Not analyzed";
 }
 
 export function ManuscriptCitationPicker({
@@ -131,20 +186,29 @@ export function ManuscriptCitationPicker({
   bibSetup: BibliographySetupInfo;
   canInsert: boolean;
   busy: boolean;
-  onInsert: (paperId: string, command: string) => Promise<boolean | void>;
+  onInsert: (paperId: string, command: string, options?: Omit<InsertManuscriptCitationInput, "paperId">) => Promise<boolean | string | void>;
 }) {
   const { t, language } = useI18n();
   const isVi = language !== "en";
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<"ALL" | "SELECTED" | "CITED">("ALL");
+  const [tab, setTab] = useState<"SELECTED" | "CITED">("SELECTED");
   const [command, setCommand] = useState<string>("\\cite");
+  const [insertError, setInsertError] = useState<string | null>(null);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setInsertError(null);
+    }
+    onOpenChange(nextOpen);
+  };
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return references.filter(ref => {
+      const policy = resolveReferenceCitationPolicy(ref);
       const inBib = Boolean(ref.inBib || bibKeys.has(ref.citationKey));
-      const inTex = citedKeys.has(ref.citationKey);
-      if (tab === "SELECTED" && ref.screeningStatus !== "INCLUDED") return false;
+      const inTex = Boolean(ref.citedInTex || citedKeys.has(ref.citationKey));
+      if (tab === "SELECTED" && policy !== "APPROVED") return false;
       if (tab === "CITED" && !inBib && !inTex) return false;
       if (!needle) return true;
       const haystack = `${ref.title} ${ref.authors.join(" ")} ${ref.doi ?? ""} ${ref.year ?? ""} ${ref.journalName ?? ""} ${ref.citationKey}`.toLowerCase();
@@ -152,8 +216,15 @@ export function ManuscriptCitationPicker({
     });
   }, [references, query, tab, bibKeys, citedKeys]);
 
-  const selectedCount = references.filter(r => r.screeningStatus === "INCLUDED").length;
-  const citedCount = references.filter(r => r.inBib || bibKeys.has(r.citationKey) || citedKeys.has(r.citationKey)).length;
+  const approvedCount = useMemo(
+    () => references.filter(r => resolveReferenceCitationPolicy(r) === "APPROVED").length,
+    [references],
+  );
+  const citedCount = useMemo(
+    () => references.filter(r => r.inBib || bibKeys.has(r.citationKey) || r.citedInTex || citedKeys.has(r.citationKey)).length,
+    [references, bibKeys, citedKeys],
+  );
+
   const setupWarning = bibSetup.warning
     ? isVi
       ? bibSetup.warning
@@ -162,16 +233,32 @@ export function ManuscriptCitationPicker({
         : "The LaTeX file does not declare \\bibliography{references} or \\printbibliography yet. LumiGap still inserts \\cite{...} and updates references.bib safely without altering your preamble."
     : null;
 
+  const submitInsert = async (paperId: string, options?: Omit<InsertManuscriptCitationInput, "paperId">) => {
+    setInsertError(null);
+    const result = await onInsert(paperId, command, options);
+    if (result === true || result === undefined) {
+      onOpenChange(false);
+    } else if (typeof result === "string" && result.trim().length > 0) {
+      setInsertError(result);
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent closeLabel={isVi ? "Đóng" : "Close"} className="writing-citation-picker-dialog" data-no-i18n>
         <div className="writing-citation-picker-header">
           <DialogTitle>{isVi ? "Trích dẫn tài liệu" : "Cite literature"}</DialogTitle>
           <DialogDescription>
             {isVi ? (
-              <>Chọn tài liệu từ Thư viện đề tài để chèn lệnh trích dẫn LaTeX tại vị trí con trỏ và tự động đồng bộ mục BibTeX vào <code>{bibSetup.bibFiles[0] ?? "references.bib"}</code>.</>
+              <>
+                Chỉ cho phép trích dẫn các tài liệu <strong>Đã duyệt</strong> bởi nhóm theo kết quả sàng lọc có hiệu lực và đồng bộ BibTeX vào{" "}
+                <code>{bibSetup.bibFiles[0] ?? "references.bib"}</code>. Việc nhóm duyệt tài liệu không đồng nghĩa mọi nhận định trong bài đã được kiểm chứng độc lập.
+              </>
             ) : (
-              <>Choose a paper from the Project Library to insert a LaTeX citation at the cursor and sync its BibTeX entry into <code>{bibSetup.bibFiles[0] ?? "references.bib"}</code>.</>
+              <>
+                Only <strong>Approved</strong> team-screened papers can be cited, with BibTeX synced into{" "}
+                <code>{bibSetup.bibFiles[0] ?? "references.bib"}</code>. Group approval does not automatically verify every scientific claim inside a paper.
+              </>
             )}
           </DialogDescription>
         </div>
@@ -192,22 +279,12 @@ export function ManuscriptCitationPicker({
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab === "ALL"}
-                className={`writing-citation-tab ${tab === "ALL" ? "is-active" : ""}`}
-                onClick={() => setTab("ALL")}
-              >
-                <span>{isVi ? "Tất cả tài liệu" : "All papers"}</span>
-                <small>{references.length}</small>
-              </button>
-              <button
-                type="button"
-                role="tab"
                 aria-selected={tab === "SELECTED"}
                 className={`writing-citation-tab ${tab === "SELECTED" ? "is-active" : ""}`}
                 onClick={() => setTab("SELECTED")}
               >
-                <span>{isVi ? "Bài đã chọn" : "Selected"}</span>
-                <small>{selectedCount}</small>
+                <span>{isVi ? "Đã duyệt" : "Approved"}</span>
+                <small>{approvedCount}</small>
               </button>
               <button
                 type="button"
@@ -216,7 +293,7 @@ export function ManuscriptCitationPicker({
                 className={`writing-citation-tab ${tab === "CITED" ? "is-active" : ""}`}
                 onClick={() => setTab("CITED")}
               >
-                <span>{isVi ? "Đã trích dẫn trong bản thảo này" : "Cited in this manuscript"}</span>
+                <span>{isVi ? "Đã trích dẫn" : "Cited"}</span>
                 <small>{citedCount}</small>
               </button>
             </div>
@@ -241,6 +318,13 @@ export function ManuscriptCitationPicker({
           </div>
         )}
 
+        {insertError && (
+          <div role="alert" className="writing-citation-policy-alert">
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <p>{insertError}</p>
+          </div>
+        )}
+
         <div className="writing-citation-picker-list" role="region" aria-label={isVi ? "Danh sách tài liệu" : "Paper list"}>
           {isLoading ? (
             <p className="writing-small">{t("Loading references…")}</p>
@@ -250,30 +334,52 @@ export function ManuscriptCitationPicker({
               <p>
                 {references.length === 0
                   ? (isVi ? "Thư viện đề tài chưa có bài báo nào. Hãy thêm tài liệu trong Thư viện trước khi trích dẫn." : "No papers in the Project Library yet. Add references in the Library before citing.")
-                  : (isVi ? "Không tìm thấy bài báo khớp với bộ lọc hiện tại." : "No papers match the current filter.")}
+                  : tab === "SELECTED" && approvedCount === 0 && !query.trim()
+                    ? (isVi
+                      ? "Chưa có tài liệu nào hoàn tất quy trình sàng lọc để được nhóm duyệt. Hãy đánh giá và duyệt tài liệu trong Thư viện trước khi trích dẫn."
+                      : "No papers have completed team screening approval yet. Review and approve papers in the Library before citing.")
+                    : (isVi ? "Không tìm thấy bài báo khớp với bộ lọc hiện tại." : "No papers match the current filter.")}
               </p>
-              <Button asChild variant="outline" size="sm">
-                <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library`}>
-                  {isVi ? "Mở Thư viện đề tài" : "Open Project Library"}
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library`} onClick={() => handleOpenChange(false)}>
+                    {isVi ? "Đi tới đánh giá tài liệu" : "Go to paper screening"}
+                  </Link>
+                </Button>
+              </div>
             </div>
           ) : (
             filtered.map(ref => {
+              const policy = resolveReferenceCitationPolicy(ref);
+              const badge = screeningStatusBadge(ref, policy, isVi);
               const inBib = Boolean(ref.inBib || bibKeys.has(ref.citationKey));
-              const inTex = citedKeys.has(ref.citationKey);
+              const inTex = Boolean(ref.citedInTex || citedKeys.has(ref.citationKey));
+              const isCited = inBib || inTex;
               const isResolved = compiledSuccess && inBib && inTex;
+              const screeningChangedWhileCited = isCited && (policy !== "APPROVED" || ref.rescreening);
+              const screeningLink = `/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(ref.id)}`;
+
               return (
-                <article key={ref.id} className="writing-citation-card" data-paper-id={ref.id}>
+                <article
+                  key={ref.id}
+                  className={`writing-citation-card ${policy === "NEEDS_SCREENING" ? "is-blocked" : ""}`}
+                  data-paper-id={ref.id}
+                  data-citation-policy={policy}
+                >
                   <div className="writing-citation-card-main">
                     <div className="writing-citation-card-top">
                       <code className="writing-citation-key">{command}&#123;{ref.citationKey}&#125;</code>
-                      <span className={`writing-citation-badge is-screening-${(ref.screeningStatus ?? "NOT_REVIEWED").toLowerCase()}`}>
-                        {screeningLabel(ref.screeningStatus, isVi)}
+                      <span className={`writing-citation-badge is-screening-${badge.tone}`}>
+                        {badge.label}
                       </span>
                       <span className={`writing-citation-badge is-evidence-${(ref.evidenceStatus ?? "NOT_STARTED").toLowerCase()}`}>
                         {evidenceLabel(ref, isVi)}
                       </span>
+                      {ref.rescreening && (
+                        <span className="writing-citation-badge is-screening-pending">
+                          {isVi ? "Đang sàng lọc lại" : "Re-screening"}
+                        </span>
+                      )}
                       {inBib && (
                         <span className="writing-citation-badge is-in-bib">
                           <FileCode2 className="h-3 w-3" aria-hidden="true" />
@@ -301,6 +407,34 @@ export function ManuscriptCitationPicker({
                       {ref.doi ? ` · DOI: ${ref.doi}` : ""}
                     </p>
 
+                    {policy === "NEEDS_SCREENING" && (
+                      <p className="writing-citation-policy-note" role="status">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          {ref.eligibilityReason
+                            ? ref.eligibilityReason
+                            : isVi
+                              ? "Tài liệu chưa hoàn tất quy trình sàng lọc nên chưa thể chèn qua luồng trích dẫn thông thường."
+                              : "This paper has not completed screening and cannot be inserted via the standard citation flow."}
+                        </span>
+                      </p>
+                    )}
+
+                    {screeningChangedWhileCited && (
+                      <p className="writing-citation-warning" role="status">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          {policy === "EXCLUDED_EXCEPTION_REQUIRED"
+                            ? isVi
+                              ? "Tài liệu đã có trong bản thảo nhưng hiện ở trạng thái Đã loại. Bản thảo và mục .bib vẫn được giữ nguyên; hãy rà soát đúng vai trò tham khảo (không dùng làm minh chứng nghiên cứu)."
+                              : "This cited paper is currently excluded. Existing manuscript text and .bib entry are preserved; review its contextual role and do not treat it as study evidence."
+                            : isVi
+                              ? "Trạng thái sàng lọc của tài liệu đã trích dẫn đang mở lại hoặc chưa hoàn tất. Bản thảo được giữ nguyên — hãy rà soát lại sau khi hoàn tất sàng lọc."
+                              : "Screening for this cited paper is incomplete or re-opened. Manuscript text is preserved — review after screening completes."}
+                        </span>
+                      </p>
+                    )}
+
                     {Boolean(ref.metadataWarnings?.length) && (
                       <p className="writing-citation-warning" role="status">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -311,36 +445,45 @@ export function ManuscriptCitationPicker({
                         </span>
                       </p>
                     )}
+
                   </div>
 
                   <div className="writing-citation-card-actions">
-                    <Button
-                      size="sm"
-                      disabled={!canInsert || busy}
-                      onClick={async () => {
-                        const ok = await onInsert(ref.id, command);
-                        if (ok !== false) onOpenChange(false);
-                      }}
-                    >
-                      <BookMarked className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                      {isVi ? "Chèn trích dẫn" : "Insert citation"}
-                    </Button>
+                    {policy === "APPROVED" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!canInsert || busy}
+                        onClick={() => void submitInsert(ref.id, { citationPurpose: "APPROVED" })}
+                      >
+                        <BookMarked className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                        {isVi ? "Chèn trích dẫn" : "Insert citation"}
+                      </Button>
+                    ) : (
+                      <Button asChild size="sm" variant="outline">
+                        <Link to={screeningLink} onClick={() => handleOpenChange(false)}>
+                          <ExternalLink className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                          {isVi ? "Đi tới đánh giá tài liệu" : "Go to screening"}
+                        </Link>
+                      </Button>
+                    )}
+
                     <div className="writing-citation-links">
                       <Link
-                        to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library&source=${encodeURIComponent(ref.id)}`}
+                        to={screeningLink}
                         className="writing-citation-link"
-                        onClick={() => onOpenChange(false)}
+                        onClick={() => handleOpenChange(false)}
                       >
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
                         <span>{isVi ? "Bài báo" : "Paper"}</span>
                       </Link>
                       <Link
-                        to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=evidence&extract=${encodeURIComponent(ref.id)}`}
+                        to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=evidence&paper=${encodeURIComponent(ref.id)}`}
                         className="writing-citation-link"
-                        onClick={() => onOpenChange(false)}
+                        onClick={() => handleOpenChange(false)}
                       >
                         <FileText className="h-3 w-3" aria-hidden="true" />
-                        <span>{isVi ? "Bằng chứng" : "Evidence"}</span>
+                        <span>{isVi ? "Minh chứng" : "Evidence"}</span>
                       </Link>
                     </div>
                   </div>

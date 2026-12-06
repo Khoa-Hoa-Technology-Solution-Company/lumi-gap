@@ -1,5 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildPdfObjectKey, createPdfStorageService, parseCloudinaryUri } from "./pdf-storage.service.js";
+import { buildPdfObjectKey, createDefaultPdfStorageService, createPdfStorageService, parseCloudinaryUri } from "./pdf-storage.service.js";
+
+vi.mock("../config/env.js", () => ({
+  env: {
+    STORAGE_PROVIDER: "r2",
+    R2_ENDPOINT: "https://r2.example.invalid",
+    R2_ACCESS_KEY_ID: "fixture-access-key",
+    R2_SECRET_ACCESS_KEY: "fixture-secret-key",
+    R2_BUCKET: "papers-bucket",
+    R2_SIGNED_URL_TTL_SECONDS: 60,
+    CLOUDINARY_CLOUD_NAME: "demo-cloud",
+    CLOUDINARY_API_KEY: "fixture-cloudinary-key",
+    CLOUDINARY_API_SECRET: "fixture-cloudinary-secret",
+  },
+}));
 
 const pdfBuffer = Buffer.from("%PDF-1.4\nmock pdf bytes");
 
@@ -70,5 +84,23 @@ describe("pdf storage service", () => {
     expect(parseCloudinaryUri(result.uri)).toEqual({ cloudName: "demo-cloud", key: result.key });
     expect(upload).toHaveBeenCalledWith({ key: result.key, body: pdfBuffer });
     await expect(storage.getSignedDownloadUrl(result.uri)).resolves.toBe("https://res.cloudinary.com/demo-cloud/authenticated-url");
+  });
+
+  it("signs older Cloudinary PDFs and current R2 PDFs after switching uploads to R2", async () => {
+    const storage = createDefaultPdfStorageService();
+
+    const legacyUrl = new URL((await storage.getSignedDownloadUrl("cloudinary://demo-cloud/papers/old.pdf"))!);
+    expect(legacyUrl.pathname).toBe("/v1_1/demo-cloud/raw/download");
+    expect(legacyUrl.searchParams.get("public_id")).toBe("papers/old.pdf");
+    expect(legacyUrl.searchParams.get("type")).toBe("authenticated");
+    expect(legacyUrl.searchParams.has("signature")).toBe(true);
+
+    const currentUrl = new URL((await storage.getSignedDownloadUrl("r2://papers-bucket/papers/new.pdf"))!);
+    expect(currentUrl.hostname).toBe("papers-bucket.r2.example.invalid");
+    expect(currentUrl.pathname).toBe("/papers/new.pdf");
+    expect(currentUrl.searchParams.has("X-Amz-Signature")).toBe(true);
+
+    await expect(storage.getSignedDownloadUrl("cloudinary://other-cloud/papers/old.pdf")).resolves.toBeNull();
+    await expect(storage.getSignedDownloadUrl("cloudinary://demo-cloud/")).resolves.toBeNull();
   });
 });

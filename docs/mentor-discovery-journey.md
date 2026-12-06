@@ -1,5 +1,63 @@
 # Lecturer expertise and mentor discovery journey
 
+## Quy chuẩn kết nối hướng dẫn
+
+| Dữ liệu | Nguồn chính | Cách sử dụng |
+| --- | --- | --- |
+| Nhu cầu nhóm khai báo | `mentorshipSupportTypes`, `mentorshipNeeds`, lựa chọn chưa xác định và đồng hành | Hồ sơ tìm cố vấn, gợi ý giảng viên và nội dung mặc định của lời mời. |
+| Nhu cầu chi tiết nội bộ | `mentorshipProfile.researchSupportNeeds` và `selectedChallenges` | Phân tích và đối chiếu chuyên môn. Lưu quyết định chỉnh sửa, xác nhận và bỏ qua. |
+| Nhu cầu chia sẻ | Mục chi tiết có trạng thái `CONFIRMED` và `sharedWithMentors` | Máy chủ chỉ trả về ID, tiêu đề, nội dung, loại hỗ trợ và mã phiên bản phạm vi. |
+| Phạm vi đã thống nhất | Snapshot lời mời hoặc đề nghị, phản hồi của giảng viên và lượt chấp nhận hợp lệ | Quan hệ hướng dẫn, lịch sử và đối chiếu phần đã có cố vấn đảm nhận. |
+
+| Màn hình | Thông tin và hành động |
+| --- | --- |
+| Tìm giảng viên | Hồ sơ tóm tắt, bản xem trước, chỉnh sửa, danh sách giảng viên, shortlist và đối chiếu minh chứng. Mở phân tích bổ sung theo yêu cầu. |
+| Thiết lập | Ý tưởng, nhu cầu khai báo, bản xem lại. Lưu nháp, lưu để mời trực tiếp hoặc mở khám phá. |
+| Khám phá nhóm | Chỉ nhóm đã mở khám phá, trong phạm vi giảng viên đủ điều kiện. Hồ sơ ngắn lấy từ cùng dữ liệu đã duyệt. |
+| Gửi lời mời | Lời giới thiệu đã duyệt và nhu cầu khai báo điền sẵn. Lời nhắn, phạm vi gửi, hồ sơ học thuật và tệp đính kèm xem lại theo từng lời mời. |
+| Đề nghị hướng dẫn | Giảng viên xem hồ sơ cùng phiên bản và chính sách dự kiến, phản hồi theo từng phạm vi rồi gửi cho trưởng nhóm. |
+| Đang hướng dẫn | Hiển thị các mục có thể hỗ trợ, cần trao đổi thêm, ngoài phạm vi và chưa thống nhất. Công việc nghiên cứu có vòng đời riêng. |
+
+Khi nhóm mời trước, giảng viên chỉ xác nhận mục có trong snapshot lời mời. Khi giảng viên đề nghị trước, câu trả lời được lưu cùng phiên bản hồ sơ và chính sách dự kiến. Trưởng nhóm chấp nhận lượt đề nghị cụ thể để kích hoạt quan hệ. Mã phiên bản đề nghị và quyền truy cập, `previewToken`, `expectedDiscoveryVersion` và `expectedPolicyHash` được kiểm tra ở máy chủ. Tài nguyên nội bộ cần quan hệ và quyền truy cập có hiệu lực.
+
+Mục chi tiết dùng `ResearchSupportNeed.id` để đối chiếu nội bộ. Mã phạm vi cụ thể được tạo từ ID, phiên bản và nội dung đã duyệt. Chỉnh sửa nội dung, rút chia sẻ hoặc chuyển sang phiên bản khác sẽ loại cam kết cũ khỏi đối chiếu nhu cầu hiện tại. Snapshot đã gửi giữ nội dung gốc. Cột `mentorship_requests.accepted_scope` ghi nhận câu trả lời một lần khi giảng viên chấp nhận lời mời. Điều khoản đề nghị tiếp tục lưu ở `terms_snapshot`. Phản hồi ở mức nhóm hỗ trợ chỉ tính cho chính nhóm hỗ trợ. Lời mời cũ dùng mã phạm vi chung và được đọc theo định dạng lịch sử.
+
+Gợi ý chưa xác nhận có trọng số thấp hơn nhu cầu khai báo. Các mục cùng nhóm hỗ trợ khai báo được gộp khi tính trọng số. Gợi ý tự động cũ được loại khỏi đối chiếu khi bối cảnh phân tích đổi. Thành viên hoạt động có thể xem bối cảnh nội bộ theo quyền nhóm. Chỉ trưởng nhóm sửa hồ sơ, phê duyệt nhu cầu chia sẻ và gửi quyết định chính thức. Quyền riêng tư hồ sơ học thuật được kiểm tra lại khi đọc hồ sơ và snapshot.
+
+## Guided Mentor Discovery
+
+Trưởng nhóm mở **Hướng dẫn nghiên cứu → Thiết lập tìm cố vấn**. Màn hình cũ đặt danh mục chuyên môn, phương pháp và biểu mẫu mở rộng trước phần giới thiệu. Luồng hiện tại bắt đầu bằng ba bước ngắn.
+
+1. **Ý tưởng.** Tên dự án là tiêu đề mặc định. Nhóm có thể chọn một tiêu đề giới thiệu riêng nếu tên dự án còn tạm. Chỉ giai đoạn đã xác định được hiển thị trên hồ sơ. Nhóm viết giới thiệu ngắn, dùng câu gợi ý hoặc bỏ qua để tìm cố vấn. Lĩnh vực dự án chỉ được thêm vào phần chia sẻ khi nhóm chọn. Mô tả nội bộ được giữ riêng.
+2. **Nhu cầu.** Nhóm chọn loại hỗ trợ, đề nghị cố vấn định hướng thêm hoặc để trống. Ô nội dung bổ sung là nơi ghi khó khăn hiện tại hoặc phần muốn giảng viên góp ý. Nhóm có thể chủ động dùng lại các ghi chú cũ và xem lại trước khi lưu.
+3. **Xem lại.** Bản xem lại dùng cùng cách trình bày với hồ sơ giảng viên. Có thể sửa trực tiếp từ từng phần. Hồ sơ học thuật lấy từ phần chia sẻ đã được thành viên đồng ý. **Lưu nháp** giữ hồ sơ ẩn. **Lưu và mở tìm cố vấn** cho phép giảng viên đã xác minh tìm thấy hồ sơ và gửi đề nghị hướng dẫn. Nhóm có thể **Ẩn hồ sơ** từ màn hình hồ sơ đã lưu. Quyền vào dự án có hiệu lực sau khi nhóm chấp nhận đề nghị.
+
+Nhóm có thể chọn **Dùng lĩnh vực dự án** ở bước Ý tưởng. Màn hình Xem lại hiển thị lĩnh vực đã chọn và phân loại đã lưu trước đó. Chuyên môn, hướng nghiên cứu, kỹ năng và phương pháp có thể lọc ngay tại danh sách giảng viên. Từ khóa dùng ô tìm kiếm. Bộ lọc chỉ thay đổi kết quả tìm kiếm.
+
+Danh mục học thuật nằm trong thông tin dự án. API gợi ý OpenAlex hiện có vẫn giới hạn nội dung gửi đến nhà cung cấp và kiểm tra quyền đồng ý khi được gọi.
+
+Trang **Khám phá nhóm** hiển thị lời giới thiệu, giai đoạn, nhu cầu, quy mô nhóm và lĩnh vực quan tâm. Chi tiết hồ sơ chỉ hiển thị những hồ sơ học thuật đã được phép chia sẻ. Dữ liệu mở rộng cũ vẫn lưu trong cơ sở dữ liệu. Tệp giới thiệu được chia sẻ khi nhóm đính kèm vào lời mời. Trưởng nhóm có thể chọn lại tệp đã lưu. Gửi đề nghị vẫn kiểm tra `expectedDiscoveryVersion`, `expectedPolicyHash` và bước chấp nhận của nhóm. Hồ sơ học thuật công khai được đính kèm mặc định cho các thành viên đủ điều kiện. Chế độ riêng tư và các lượt rút chia sẻ trước đây vẫn được áp dụng.
+
+Tìm kiếm hoặc lưu nháp có thể thực hiện với hồ sơ trống. Bật khám phá cần lời giới thiệu có ý nghĩa dài từ 10 ký tự. Lời mời chính thức giữ yêu cầu tối thiểu 30 ký tự và 5 từ đối với phần giới thiệu được duyệt. Dữ liệu mới dùng JSON hồ sơ hiện có và các thuộc tính DTO tùy chọn.
+
+Tham khảo hướng dẫn về biểu mẫu ngắn, cách sinh viên tìm cố vấn và phạm vi phân loại chủ đề. [GOV.UK Form structure](https://www.gov.uk/service-manual/design/form-structure), [Question pages](https://design-system.service.gov.uk/patterns/question-pages/), [Duke Undergraduate Research](https://undergraduateresearch.duke.edu/getting-started-research), [UW–Madison Finding a Research Mentor](https://wiscience.wisc.edu/resources/undergrad-resources/finding-a-mentor/), [OpenAlex Tag Aboutness](https://help.openalex.org/api/tag-aboutness/).
+
+### Các tệp triển khai
+
+| Phạm vi | Tệp |
+| --- | --- |
+| Hướng dẫn nhóm, gợi ý và hồ sơ giảng viên xem | `mentor-discovery-settings.tsx`, `mentor-discovery-profile.tsx`, `mentor-discovery-labels.ts`, `mentor-topic-suggestions.tsx`, `research-team-dossier-sheet.tsx`, `mentor-discovery.css`, `academic-support.tsx`, `mentor-journey.ts` trong locale |
+| Chọn và xem lại danh mục | `research-classification-fields.tsx`, `utils/research-classification.ts` |
+| Lưu, tìm kiếm, phân loại và phân quyền | `project-mentorship.service.ts`, `project.routes.ts`, `mentorship-discovery.service.ts`, `mentorship-two-way.ts`, `mentorship-topic-suggestions.service.ts`, `research-needs-analysis.service.ts` |
+| DTO và kiểm tra nội dung dùng chung | `packages/shared-types/src/project.ts`, `research-introduction.ts`, `research-classification.ts` |
+| Kiểm thử | `project-mentor-discovery.spec.ts`, `mentor-discovery-settings.test.tsx`, `mentor-journey.test.tsx`, `mentorship-topic-suggestions.test.ts`, `supervisor-discovery.persistence.test.ts`, `mentor-journey.persistence.test.ts`, `mentorship-workflow.persistence.test.ts`, `lecturer-expertise.persistence.test.ts` |
+
+Các route hiện có dùng thuộc tính bổ sung. OpenAlex kiểm tra `expectedVersion` của nội dung được duyệt. Tùy chọn hướng dẫn lưu trong JSON hồ sơ hiện có. Migration bổ sung cột `accepted_scope` và ràng buộc tính bất biến.
+
+Playwright kiểm tra luồng sinh viên và giảng viên trên ứng dụng Vite tại `localhost:8080` với tài khoản và API fixture. Các suite PostgreSQL cô lập kiểm tra riêng quy trình gửi lời mời, policy dự kiến, phiên bản cũ, quyền trước và sau chấp nhận, và việc thu hồi hồ sơ cá nhân. Giá trị trả về của OpenAlex và AI trong các bài kiểm thử là dữ liệu mô phỏng.
+
+## Historical implementation audit
+
 Implementation audit and delivery, 11 November 2026.
 
 ## Audit before changes
@@ -113,7 +171,14 @@ Existing transitions are unchanged:
 `PENDING → ACCEPTED / DECLINED / CANCELED_BY_PROJECT / EXPIRED`.
 
 Acceptance creates exactly one `ACTIVE` relationship and links the agreed access
-policy; ending it changes the relationship to `ENDED`. Position states and candidate
+policy; ending it changes the relationship to `ENDED` via the canonical transactional
+helper `terminateMentorRelationshipTx` (shared by both `POST /projects/:id/mentorships/:relationshipId/end`
+and `POST /projects/:id/mentor-access/:accessId/revoke`). Termination idempotently revokes `MentorAccess`,
+active `MentorResourceShare`/`PlanShare` rows, pending `MENTOR_GUIDANCE` review requests/assignments,
+unresolved `PROPOSED` agreements, active screening finalizer slots, and `INVITED` recruitment shortlist
+entries while preserving all completed reviews, historical feedback, declared support needs, and academic
+credit. Both project and lecturer capacities release immediately without auto-enabling discovery or
+auto-inviting replacements; renewing mentorship requires a fresh invitation/agreement cycle. Position states and candidate
 states remain separate. Maximum two active mentors, one pending invitation per role,
 six-day expiry, existing cooldown and request limits remain. Turning off availability
 blocks new invitations/recommendations but, under the existing policy, does not cancel

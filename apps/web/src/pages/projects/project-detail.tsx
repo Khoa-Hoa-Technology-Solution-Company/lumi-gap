@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Archive, Loader2, ShieldCheck } from "lucide-react";
+import { Archive, Loader2, PanelLeftOpen } from "lucide-react";
 import type { GapAnalysisResult, ResearchGapItem } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,8 +20,33 @@ import { useAuthStore } from "@/stores/auth-store";
 import { ProjectNextSteps } from "@/features/projects/components/project-next-steps";
 import type { ManuscriptCreationDraft } from "@/features/manuscripts/manuscripts-panel";
 import { useI18n } from "@/i18n";
+import { cn } from "@/utils/cn";
 import { projectAccessDenied, useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
 import { MentorProjectWorkspace } from "@/features/projects/components/mentor-project-workspace";
+import { PublicProjectView } from "@/features/projects/components/public-project-view";
+import { useProjectWorkspaceShell } from "./projects-workspace";
+
+type ContentLayoutVariant = "fluid" | "wide" | "contained";
+
+const FLUID_PROJECT_TABS: ReadonlySet<ProjectTab> = new Set([
+  "tasks",
+  "papers",
+  "chat",
+]);
+
+const WIDE_PROJECT_TABS: ReadonlySet<ProjectTab> = new Set([
+  "overview",
+  "gaps",
+  "support",
+  "manuscripts",
+  "submissions",
+]);
+
+function resolveContentLayout(tab: ProjectTab): ContentLayoutVariant {
+  if (FLUID_PROJECT_TABS.has(tab)) return "fluid";
+  if (WIDE_PROJECT_TABS.has(tab)) return "wide";
+  return "contained";
+}
 
 // Code-split heavy project tab workspaces so opening one tab does not pull in every other tab.
 const AnalysisSetDiscovery = lazy(() => import("@/features/projects/components/analysis-set-discovery").then(m => ({ default: m.AnalysisSetDiscovery })));
@@ -41,6 +66,7 @@ const ProjectTeamSettings = lazy(() => import("@/features/projects/components/pr
 const ProjectContributionsWorkspace = lazy(() => import("@/features/projects/components/project-contributions-workspace").then(m => ({ default: m.ProjectContributionsWorkspace })));
 const ManuscriptsPanel = lazy(() => import("@/features/manuscripts/manuscripts-panel").then(m => ({ default: m.ManuscriptsPanel })));
 const ProjectSubmissionsPanel = lazy(() => import("@/features/projects/components/project-submissions-panel").then(m => ({ default: m.ProjectSubmissionsPanel })));
+const ProjectOutcomesWorkspace = lazy(() => import("@/features/projects/components/project-outcomes-workspace").then(m => ({ default: m.ProjectOutcomesWorkspace })));
 
 function ProjectTabFallback() {
   return (
@@ -81,6 +107,9 @@ export function ProjectDetailPage() {
   const [manuscriptDraft, setManuscriptDraft] = useState<ManuscriptCreationDraft>();
   const isQuickChatOpen = useQuickChatStore((s) => s.isOpen && s.activeProjectId === project?._id);
   const canAccessChat = Boolean(project && !project.isPublicSummary && project.accessRole);
+  const showQuickChatDock = canAccessChat && isQuickChatOpen && activeTab !== "chat";
+  const workspaceShell = useProjectWorkspaceShell();
+  const contentLayout: ContentLayoutVariant = resolveContentLayout(activeTab);
 
   if (isLoading) {
     return (
@@ -100,9 +129,21 @@ export function ProjectDetailPage() {
       <div className="project-workspace">
         <div className="project-page-width">
           <Link to="/projects" className="project-breadcrumb hover:text-primary">{t("Back to projects")}</Link>
-          <div className="border-y py-12 text-center text-muted-foreground" role="status">
+          <div className="border-y py-12 text-center text-muted-foreground space-y-3" role="status">
             <p>{isError && !unavailable ? t("The project could not be loaded. Refresh and try again.") : t("Project not found or you do not have access.")}</p>
-            {isError && !unavailable ? <Button variant="outline" className="mt-4" disabled={isFetching} onClick={() => void refetch()}>{t("Try again")}</Button> : null}
+            {unavailable ? (
+              <p className="text-xs max-w-md mx-auto">
+                {t("If you previously participated in this project, your recorded contributions and authorship items remain accessible in your personal contribution history.")}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {isError && !unavailable ? <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{t("Try again")}</Button> : null}
+              {unavailable ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/academics/contributions">{t("View personal contribution history")}</Link>
+                </Button>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>
@@ -110,36 +151,58 @@ export function ProjectDetailPage() {
   }
 
   return (
-    <div className="project-workspace">
-      <div className="project-page-width project-detail-page">
-        <div className="mb-2.5 flex items-start justify-between gap-3 [&>:first-child]:min-w-0">
-          <WorkspaceBreadcrumb
-            items={(() => {
-              const activeSectionLabel = t(projectSections.find(s => s.key === activeTab)?.label ?? "Overview");
-              const selectedSubmission = searchParams.get("submission");
-              const base = [
-                { label: t("Research workspace") || "Không gian nghiên cứu", href: "/projects" },
-                { label: project.title, href: `/projects/${project._id}?tab=overview` },
-              ];
-              if (activeTab === "submissions" && selectedSubmission && selectedSubmission !== "new") {
+    <div className="project-workspace" data-active-tab={activeTab}>
+      <div
+        className="project-page-width project-detail-page"
+        data-content-layout={contentLayout}
+        data-active-tab={activeTab}
+      >
+        <div className="project-detail-topbar">
+          <div className="project-detail-topbar-left">
+            {workspaceShell?.projectSidebarCollapsed ? (
+              <button
+                type="button"
+                className="project-sidebar-reopen-btn"
+                onClick={() => workspaceShell.toggleProjectSidebar(false)}
+                aria-label={t("Show project sidebar")}
+                title={t("Show project sidebar")}
+              >
+                <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t("Show project sidebar")}</span>
+              </button>
+            ) : null}
+            <WorkspaceBreadcrumb
+              items={(() => {
+                const activeSectionLabel = t(projectSections.find(s => s.key === activeTab)?.label ?? "Overview");
+                const selectedSubmission = searchParams.get("submission");
+                const base = [
+                  { label: project.title, href: `/projects/${project._id}?tab=overview` },
+                ];
+                if (activeTab === "submissions" && selectedSubmission && selectedSubmission !== "new") {
+                  return [
+                    ...base,
+                    { label: activeSectionLabel, href: `/projects/${project._id}?tab=submissions` },
+                    { label: "Chi tiết bản thảo", active: true },
+                  ];
+                }
                 return [
                   ...base,
-                  { label: activeSectionLabel, href: `/projects/${project._id}?tab=submissions` },
-                  { label: "Chi tiết bản thảo", active: true },
+                  { label: activeSectionLabel, active: true },
                 ];
-              }
-              return [
-                ...base,
-                { label: activeSectionLabel, active: true },
-              ];
-            })()}
-            className="mb-0"
-          />
+              })()}
+              className="mb-0"
+            />
+          </div>
           {canAccessChat && activeTab !== "chat" && (
             <QuickChatTrigger projectId={project._id} />
           )}
         </div>
 
+        <div
+          className="project-content-frame"
+          data-content-layout={contentLayout}
+          data-active-tab={activeTab}
+        >
         {project.status === "ARCHIVED" ? (
           <p role="status" className="flex items-center gap-2 rounded-lg border bg-[hsl(var(--content-bg))] px-4 py-3 text-sm text-muted-foreground mb-4">
             <Archive className="h-4 w-4 shrink-0" />
@@ -148,12 +211,7 @@ export function ProjectDetailPage() {
         ) : null}
 
         {project.isPublicSummary ? (
-          <div className="rounded-lg border bg-[hsl(var(--content-bg))] p-8 text-center">
-            <ShieldCheck className="mx-auto h-8 w-8 text-primary" />
-            <h2 className="mt-3 text-lg font-semibold">{project.title}</h2>
-            <p className="mt-1 text-sm font-medium text-muted-foreground">{t("Public project summary")}</p>
-            <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{t("Papers, member details, reports, candidate gaps, contributions and chat are available only to current project members.")}</p>
-          </div>
+          <PublicProjectView project={project} />
         ) : (
           <>
             {activeTab === "overview" && (
@@ -167,104 +225,112 @@ export function ProjectDetailPage() {
                 onNavigate={(tab, settings) => setActiveTab(tab, settings)}
               />
             )}
-            <div className="project-workspace-layout">
+            <div className={cn("project-workspace-layout", showQuickChatDock && "has-quick-chat")}>
               <div className="project-workspace-shell">
                 <ProjectSectionContent activeTab={activeTab}>
                   <Suspense fallback={<ProjectTabFallback />}>
-                  {activeTab === "overview" && <section id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview"><WorkspaceOverviewPanel project={project} /></section>}
-                  {activeTab === "manuscripts" && <section id="project-panel-manuscripts" role="tabpanel" aria-labelledby="project-tab-manuscripts"><ManuscriptsPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} draft={manuscriptDraft} onDraftConsumed={() => setManuscriptDraft(undefined)} /></section>}
-                  {activeTab === "plan" && <section id="project-panel-plan" role="tabpanel" aria-labelledby="project-tab-plan"><WorkspacePlanPanel projectId={project._id} /></section>}
-                  {activeTab === "tasks" && <section id="project-panel-tasks" role="tabpanel" aria-labelledby="project-tab-tasks"><WorkspaceTasksPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} /></section>}
-                  {activeTab === "submissions" && <section id="project-panel-submissions" role="tabpanel" aria-labelledby="project-tab-submissions">
-                    <ProjectSubmissionsPanel projectId={project._id} projectTitle={project.title} readOnly={project.status === "ARCHIVED" || !project.accessRole} />
-                  </section>}
-                  {activeTab === "papers" && (
-                    <section id="project-panel-papers" role="tabpanel" aria-labelledby="project-tab-papers">
-                      <ResearchLiterature onAddPaper={() => { setPaperPickerSource("search"); setPaperPickerOpen(true); }} projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole}>
-                      <ProjectLiteratureWorkspace
+                    {activeTab === "overview" && <section id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview"><WorkspaceOverviewPanel project={project} /></section>}
+                    {activeTab === "manuscripts" && <section id="project-panel-manuscripts" role="tabpanel" aria-labelledby="project-tab-manuscripts"><ManuscriptsPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} canManageGithub={project.accessRole === "OWNER"} draft={manuscriptDraft} onDraftConsumed={() => setManuscriptDraft(undefined)} /></section>}
+                    {activeTab === "plan" && <section id="project-panel-plan" role="tabpanel" aria-labelledby="project-tab-plan"><WorkspacePlanPanel projectId={project._id} /></section>}
+                    {activeTab === "tasks" && <section id="project-panel-tasks" role="tabpanel" aria-labelledby="project-tab-tasks"><WorkspaceTasksPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} /></section>}
+                    {activeTab === "submissions" && <section id="project-panel-submissions" role="tabpanel" aria-labelledby="project-tab-submissions">
+                      <ProjectSubmissionsPanel projectId={project._id} projectTitle={project.title} readOnly={project.status === "ARCHIVED" || !project.accessRole} />
+                    </section>}
+                    {activeTab === "outcomes" && <section id="project-panel-outcomes" role="tabpanel" aria-labelledby="project-tab-outcomes">
+                      <ProjectOutcomesWorkspace
                         projectId={project._id}
-                        papers={project.papers}
-                        screeningMode={project.screeningMode}
-                        readOnly={project.status === "ARCHIVED" || !project.accessRole}
-                        onRequestAddPaper={(source = "search") => { setPaperPickerSource(source); setPaperPickerOpen(true); }}
-                        onViewEvidence={() => { setAutoOpenGap(false); setActiveTab("gaps"); }}
-                      />
-                      </ResearchLiterature>
-                    </section>
-                  )}
-                  {activeTab === "members" && (
-                    <section id="project-panel-members" role="tabpanel" aria-labelledby="project-tab-members">
-                      <ProjectTeamSettings key={project._id} project={project} />
-                    </section>
-                  )}
-                  {activeTab === "support" && <div role="tabpanel" id="project-panel-support" aria-labelledby="project-tab-support"><MentorProjectPanel projectId={id!} /></div>}
-                  {activeTab === "contributions" && (
-                    <section id="project-panel-contributions" role="tabpanel" aria-labelledby="project-tab-contributions">
-                      <ProjectContributionsWorkspace
-                        projectId={project._id}
-                        currentUserId={currentUser?.id ?? ""}
+                        canEdit={project.status !== "ARCHIVED" && Boolean(project.accessRole)}
                         isOwner={project.accessRole === "OWNER"}
-                        readOnly={project.status === "ARCHIVED"}
                       />
-                    </section>
-                  )}
-                  {activeTab === "gaps" && (
-                    <section id="project-panel-gaps" role="tabpanel" aria-labelledby="project-tab-gaps">
-                      <ProjectResearchWorkspace projectId={project._id} readOnly={project.status === "ARCHIVED"}>
-                      <GapsTab
-                        projectId={project._id}
-                        defaultTopic={project.title}
-                        openOnInit={autoOpenGap}
-                        onOpenChange={setAutoOpenGap}
-                        onDraftProposal={project.status === "ARCHIVED" || !project.accessRole ? undefined : async (gap) => {
-                          if (!(await canLeaveWorkspace())) return;
-                          setManuscriptDraft({
-                            title: `${t("Research proposal")}: ${gap.title}`.slice(0, 160),
-                            description: (gap.suggestedResearchQuestion || gap.description || "").slice(0, 2000),
-                            documentType: "RESEARCH_PROPOSAL",
-                            template: "PROPOSAL",
-                            researchLink: { kind: "GAP", id: gap.id },
-                          });
-                          const params = new URLSearchParams(searchParams);
-                          params.set("tab", "manuscripts");
-                          params.delete("submission");
-                          params.delete("team");
-                          setSearchParams(params, { replace: true });
-                        }}
-                      />
-                      </ProjectResearchWorkspace>
-                    </section>
-                  )}
-                  {activeTab === "chat" && (
-                    <section id="project-panel-chat" role="tabpanel" aria-labelledby="project-tab-chat">
-                      <WorkspaceDiscussionsPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} owner={project.accessRole === "OWNER"} legacyChat={<ProjectDiscussionPanel
-                        projectId={project._id}
-                        paperCount={project.papers?.length || 0}
-                        ownerId={project.ownerId}
-                        onAddPapers={() => { if (project.status !== "ARCHIVED") { setPaperPickerSource("search"); setPaperPickerOpen(true); } }}
-                      />} />
-                    </section>
-                  )}
+                    </section>}
+                    {activeTab === "papers" && (
+                      <section id="project-panel-papers" role="tabpanel" aria-labelledby="project-tab-papers">
+                        <ResearchLiterature onAddPaper={() => { setPaperPickerSource("search"); setPaperPickerOpen(true); }} projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole}>
+                          <ProjectLiteratureWorkspace
+                            projectId={project._id}
+                            papers={project.papers}
+                            screeningMode={project.screeningMode}
+                            readOnly={project.status === "ARCHIVED" || !project.accessRole}
+                            onRequestAddPaper={(source = "search") => { setPaperPickerSource(source); setPaperPickerOpen(true); }}
+                            onViewEvidence={() => { setAutoOpenGap(false); setSearchParams({ tab: "papers", view: "evidence" }); }}
+                          />
+                        </ResearchLiterature>
+                      </section>
+                    )}
+                    {activeTab === "members" && (
+                      <section id="project-panel-members" role="tabpanel" aria-labelledby="project-tab-members">
+                        <ProjectTeamSettings key={project._id} project={project} />
+                      </section>
+                    )}
+                    {activeTab === "support" && <div role="tabpanel" id="project-panel-support" aria-labelledby="project-tab-support"><MentorProjectPanel projectId={id!} /></div>}
+                    {activeTab === "contributions" && (
+                      <section id="project-panel-contributions" role="tabpanel" aria-labelledby="project-tab-contributions">
+                        <ProjectContributionsWorkspace
+                          projectId={project._id}
+                          currentUserId={currentUser?.id ?? ""}
+                          isOwner={project.accessRole === "OWNER"}
+                          readOnly={project.status === "ARCHIVED"}
+                        />
+                      </section>
+                    )}
+                    {activeTab === "gaps" && (
+                      <section id="project-panel-gaps" role="tabpanel" aria-labelledby="project-tab-gaps">
+                        <ProjectResearchWorkspace projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole}>
+                          <GapsTab
+                            projectId={project._id}
+                            defaultTopic={project.title}
+                            openOnInit={autoOpenGap}
+                            onOpenChange={setAutoOpenGap}
+                            onDraftProposal={project.status === "ARCHIVED" || !project.accessRole ? undefined : async (gap) => {
+                              if (!(await canLeaveWorkspace())) return;
+                              setManuscriptDraft({
+                                title: `${t("Research proposal")}: ${gap.title}`.slice(0, 160),
+                                description: (gap.suggestedResearchQuestion || gap.description || "").slice(0, 2000),
+                                documentType: "RESEARCH_PROPOSAL",
+                                template: "PROPOSAL",
+                                researchLink: { kind: "GAP", id: gap.id },
+                              });
+                              const params = new URLSearchParams(searchParams);
+                              params.set("tab", "manuscripts");
+                              params.delete("submission");
+                              params.delete("team");
+                              setSearchParams(params, { replace: true });
+                            }}
+                          />
+                        </ProjectResearchWorkspace>
+                      </section>
+                    )}
+                    {activeTab === "chat" && (
+                      <section id="project-panel-chat" role="tabpanel" aria-labelledby="project-tab-chat">
+                        <WorkspaceDiscussionsPanel projectId={project._id} readOnly={project.status === "ARCHIVED" || !project.accessRole} owner={project.accessRole === "OWNER"} legacyChat={<ProjectDiscussionPanel
+                          projectId={project._id}
+                          paperCount={project.papers?.length || 0}
+                          ownerId={project.ownerId}
+                          onAddPapers={() => { if (project.status !== "ARCHIVED") { setPaperPickerSource("search"); setPaperPickerOpen(true); } }}
+                        />} />
+                      </section>
+                    )}
                   </Suspense>
                 </ProjectSectionContent>
               </div>
-              {canAccessChat && isQuickChatOpen && activeTab !== "chat" && (
+              {showQuickChatDock && (
                 <QuickChatPanel projectId={project._id} ownerId={project.ownerId} />
               )}
             </div>
-        {paperPickerOpen ? (
-          <Suspense fallback={null}>
-            <ProjectPaperPickerDialog
-              initialSource={paperPickerSource}
-              readOnly={project.status === "ARCHIVED" || !project.accessRole}
-              projectId={project._id}
-              papers={project.papers ?? []}
-              open={paperPickerOpen}
-              onOpenChange={setPaperPickerOpen}
-            />
-          </Suspense>
-        ) : null}
-      </>)}
+            {paperPickerOpen ? (
+              <Suspense fallback={null}>
+                <ProjectPaperPickerDialog
+                  initialSource={paperPickerSource}
+                  readOnly={project.status === "ARCHIVED" || !project.accessRole}
+                  projectId={project._id}
+                  papers={project.papers ?? []}
+                  open={paperPickerOpen}
+                  onOpenChange={setPaperPickerOpen}
+                />
+              </Suspense>
+            ) : null}
+          </>)}
+        </div>
       </div>
     </div>
   );
@@ -313,7 +379,7 @@ function GapsTab({
 
   return (
     <div className="space-y-4 mt-2">
-      <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-primary" aria-label="Liên kết nghiên cứu" data-no-i18n>
+      <nav className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border pb-2.5 text-xs font-medium text-muted-foreground [&_a]:transition-colors [&_a:hover]:text-foreground" aria-label="Liên kết nghiên cứu" data-no-i18n>
         <Link to="/research-gaps">Khám phá cơ hội nghiên cứu</Link><Link to={`/projects/${projectId}?tab=papers`}>Tài liệu dự án</Link><Link to={`/projects/${projectId}?tab=gaps&research=questions`}>Câu hỏi nghiên cứu</Link><Link to={`/projects/${projectId}?tab=support`}>Nhu cầu cố vấn</Link><Link to={`/projects/${projectId}?tab=manuscripts`}>Bản thảo</Link>
       </nav>
       {importsLoading ? <p role="status">Đang tải ý tưởng đã nhập…</p> : importsError ? <div role="alert"><p>Chưa tải được ý tưởng đã nhập.</p><Button variant="outline" onClick={() => void reloadImports()}>Thử lại</Button></div> : !!importedGaps?.data.length && <ProjectGapResults projectId={projectId} gaps={importedGaps.data} onOpen={setSelectedGap} heading={{ title: "Ý tưởng từ khám phá nghiên cứu", description: "Các ứng viên đã nhập, cần rà soát nguồn và bằng chứng trong dự án trước khi ghi nhận nhóm ủng hộ." }} />}

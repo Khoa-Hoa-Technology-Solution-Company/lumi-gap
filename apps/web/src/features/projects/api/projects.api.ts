@@ -86,8 +86,43 @@ export const projectsApi = {
   async addMember(id: string, data: AddProjectMemberRequest): Promise<void> {
     await api.post(API_ROUTES.projects.addMember(id), data);
   },
-  async removeMember(id: string, memberId: string, reason?: string): Promise<IProject> {
+  async removeMember(id: string, memberId: string, reason?: string): Promise<IProject & { offboardingSummary?: { alreadyEnded?: boolean; unassignedTaskCount?: number; revokedScreeningCount?: number } }> {
     const res = await api.delete(API_ROUTES.projects.removeMember(id, memberId), { data: reason ? { reason } : undefined });
+    return res.data.data;
+  },
+  async memberOffboardingImpact(id: string, memberId: string): Promise<{
+    unfinishedTasks: number;
+    activeScreeningAssignments: number;
+    pendingContributionAcknowledgements: number;
+    manuscriptAttributions: number;
+    openDisputes: number;
+  }> {
+    const res = await api.get(`/projects/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}/impact`);
+    return res.data.data;
+  },
+  async leaveImpact(id: string): Promise<{
+    unfinishedTasks: number;
+    activeScreeningAssignments: number;
+    pendingContributionAcknowledgements: number;
+    manuscriptAttributions: number;
+    openDisputes: number;
+  }> {
+    const res = await api.get(`/projects/${encodeURIComponent(id)}/leave/impact`);
+    return res.data.data;
+  },
+  async memberHistory(id: string): Promise<{
+    items: Array<{
+      userId: string;
+      fullName: string;
+      email?: string;
+      avatarUrl: string | null;
+      status: "REMOVED" | "LEFT";
+      joinedAt: string;
+      endedAt: string;
+      periods: Array<{ joinedAt: string; leftAt: string | null }>;
+    }>;
+  }> {
+    const res = await api.get(`/projects/${encodeURIComponent(id)}/members/history`);
     return res.data.data;
   },
   async inviteMember(id: string, data: InviteProjectMemberRequest): Promise<void> {
@@ -123,8 +158,9 @@ export const projectsApi = {
     const res = await api.post(API_ROUTES.projects.archive(id));
     return res.data.data;
   },
-  async leave(id: string): Promise<void> {
-    await api.post(API_ROUTES.projects.leave(id));
+  async leave(id: string, reason?: string): Promise<{ left: boolean; offboardingSummary?: { alreadyEnded?: boolean; unassignedTaskCount?: number; revokedScreeningCount?: number } }> {
+    const res = await api.post(API_ROUTES.projects.leave(id), reason ? { reason } : {});
+    return res.data.data;
   },
   async transferOwnership(id: string, userId: string): Promise<IProject> {
     const res = await api.post(API_ROUTES.projects.transferOwnership(id), { userId });
@@ -150,7 +186,20 @@ export const projectsApi = {
     const res = await api.post(API_ROUTES.projects.mentorships.decline(id, relationshipId), data);
     return res.data.data;
   },
-  async endMentorship(id: string, relationshipId: string, data: RespondMentorRelationshipRequest = {}): Promise<MentorRelationship> {
+  async mentorshipEndImpact(id: string, relationshipId: string): Promise<{
+    relationshipId: string;
+    mentorUserId: string;
+    pendingReviewRequests: number;
+    unrespondedProgressReports: number;
+    pendingTaskProposals: number;
+    openAssignedTasks: number;
+    activeSharesCount: number;
+    permissionsToRevoke: string[];
+  }> {
+    const res = await api.get(`/projects/${encodeURIComponent(id)}/mentorships/${encodeURIComponent(relationshipId)}/impact`);
+    return res.data.data;
+  },
+  async endMentorship(id: string, relationshipId: string, data: RespondMentorRelationshipRequest = {}): Promise<MentorRelationship & { offboardingSummary?: { alreadyEnded?: boolean; cancelledReviewRequestCount?: number; unassignedTaskCount?: number; revokedShareCount?: number; withdrawnAgreementCount?: number } }> {
     const res = await api.post(API_ROUTES.projects.mentorships.end(id, relationshipId), data);
     return res.data.data;
   },

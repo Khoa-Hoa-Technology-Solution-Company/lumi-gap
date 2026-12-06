@@ -1,6 +1,14 @@
 // packages/shared-types/src/admin.ts
 import type { ISODateString } from "./common.js";
-import type { AccountStatus, AcademicProfileType, PrimaryPosition, SystemRole } from "./user.js";
+import type {
+  AccountInvitationDeliveryStatus,
+  AccountInvitationStatus,
+  AccountStatus,
+  AcademicProfileType,
+  EmailVerificationDeliveryStatus,
+  PrimaryPosition,
+  SystemRole,
+} from "./user.js";
 
 export type AdminAcademicRole = "STUDENT" | "LECTURER" | "RESEARCHER";
 
@@ -10,6 +18,47 @@ export type AdminVerificationStatusFilter =
   | "NEEDS_MORE_INFORMATION"
   | "VERIFIED"
   | "REJECTED";
+
+export type AdminUserActivationState =
+  | "ACTIVATED"
+  | "INVITED_PENDING"
+  | "AWAITING_ADMIN_CONFIRMATION"
+  | "INVITATION_EXPIRED"
+  | "INVITATION_REVOKED"
+  | "NOT_INVITED";
+
+export type AdminInvitationFilter =
+  | "PENDING"
+  | "AWAITING_ADMIN_CONFIRMATION"
+  | "EXPIRED"
+  | "REVOKED"
+  | "FAILED";
+
+export interface AdminAccountInvitationInfo {
+  id: string;
+  email: string;
+  intendedRole: SystemRole;
+  status: AccountInvitationStatus;
+  deliveryStatus: AccountInvitationDeliveryStatus;
+  reason?: string;
+  invitedBy?: { id: string; fullName: string; email: string };
+  lastSentAt?: ISODateString;
+  lastDeliveryError?: string;
+  expiresAt?: ISODateString;
+  consumedAt?: ISODateString;
+  revokedAt?: ISODateString;
+  revokeReason?: string;
+  confirmedAt?: ISODateString;
+  confirmedBy?: { id: string; fullName: string; email: string };
+  createdAt: ISODateString;
+}
+
+export interface AdminPendingEmailChange {
+  pendingEmail: string;
+  deliveryStatus: EmailVerificationDeliveryStatus | "PENDING";
+  requestedAt: ISODateString;
+  expiresAt: ISODateString;
+}
 
 export interface AdminUserItem {
   id: string;
@@ -29,6 +78,11 @@ export interface AdminUserItem {
   emailVerifiedAt?: ISODateString;
   lastLoginAt?: ISODateString;
   statusReason?: string;
+  activationState?: AdminUserActivationState;
+  invitationStatus?: AccountInvitationStatus;
+  invitationIntendedRole?: SystemRole;
+  invitationDeliveryStatus?: AccountInvitationDeliveryStatus;
+  hasPendingEmailChange?: boolean;
   createdAt: ISODateString;
   updatedAt: ISODateString;
 }
@@ -41,6 +95,7 @@ export interface ListUsersQuery {
   institution?: string;
   accountStatus?: AccountStatus;
   emailVerified?: boolean;
+  invitationStatus?: AdminInvitationFilter;
   isActive?: boolean;
   sortBy?: "createdAt" | "lastLoginAt" | "fullName" | "email";
   sortOrder?: "asc" | "desc";
@@ -56,6 +111,8 @@ export interface ListUsersResponse {
 export interface UpdateUserRoleRequest {
   role: SystemRole;
   reason: string;
+  confirmPassword?: string;
+  confirmEmail?: string;
 }
 
 export interface UpdateUserStatusRequest {
@@ -66,16 +123,52 @@ export interface UpdateUserStatusRequest {
 export interface CreateAdminUserRequest {
   email: string;
   fullName: string;
-  password: string;
   role?: "USER";
   institution?: string;
-  accountStatus?: AccountStatus;
+  sendInvite?: boolean;
+  locale?: "vi" | "en";
+}
+
+export interface CreateAdminUserResponse {
+  user: AdminUserItem;
+  invitation?: AdminAccountInvitationInfo | null;
+}
+
+export interface InviteAdminUserRequest {
+  email: string;
+  fullName: string;
+  reason: string;
+  institution?: string;
+  locale?: "vi" | "en";
+}
+
+export interface ConfirmAdminInvitationRequest {
+  reason: string;
+  confirmPassword?: string;
+  confirmEmail?: string;
 }
 
 export interface UpdateAdminUserRequest {
-  email?: string;
   fullName?: string;
   institution?: string | null;
+}
+
+export interface AdminRequestEmailChangeRequest {
+  newEmail: string;
+  reason: string;
+  locale?: "vi" | "en";
+}
+
+export interface AdminRequestEmailChangeResponse {
+  pendingEmail: string;
+  delivery: EmailVerificationDeliveryStatus;
+  expiresAt: ISODateString;
+}
+
+export interface AdminRecoveryDeliveryResponse {
+  delivery: EmailVerificationDeliveryStatus;
+  expiresInMinutes?: number;
+  expiresInHours?: number;
 }
 
 export interface AdminUserSummary {
@@ -84,17 +177,64 @@ export interface AdminUserSummary {
   suspended: number;
   disabled: number;
   unverifiedEmail: number;
+  pendingInvitations?: number;
+  pendingAdminConfirmations?: number;
   byRole: Record<SystemRole, number>;
   byAcademicRole: Record<AdminAcademicRole | "UNSPECIFIED", number>;
 }
 
+export type AdminLogicalSessionStatus =
+  | "ACTIVE"
+  | "LOGGED_OUT"
+  | "EXPIRED"
+  | "REVOKED_BY_ADMIN"
+  | "TERMINATED_SECURITY";
+
 export interface AdminUserSession {
   id: string;
+  status: AdminLogicalSessionStatus;
+  device?: string;
+  browser?: string;
+  os?: string;
   userAgent?: string;
   ipAddress?: string;
+  startedAt: ISODateString;
   lastUsedAt?: ISODateString;
   expiresAt: ISODateString;
+  endedAt?: ISODateString;
+  revocationReason?: string;
+  rotationCount: number;
   createdAt: ISODateString;
+}
+
+export interface AdminUserSessionSummary {
+  activeSessionCount: number;
+  totalSessionCount: number;
+  lastLoginAt?: ISODateString;
+  latestSessionStartedAt?: ISODateString;
+  latestSessionDevice?: string;
+}
+
+export interface AdminUserSessionsResponse {
+  summary: AdminUserSessionSummary;
+  data: AdminUserSession[];
+  meta: { total: number; page: number; pageSize: number; totalPages: number };
+}
+
+export interface AdminRevokeSessionsResponse {
+  revoked: number;
+  revokedSessions: number;
+  revokedTokens: number;
+}
+
+export interface AdminRevokeSingleSessionResponse {
+  sessionId: string;
+  revokedTokens: number;
+}
+
+export interface AdminUserAuditLogsResponse {
+  data: AdminAuditLogItem[];
+  meta: { total: number; page: number; pageSize: number; totalPages: number };
 }
 
 export interface AdminUserResearchActivitySummary {
@@ -107,6 +247,15 @@ export interface AdminUserResearchActivitySummary {
 }
 
 export interface AdminUserDetail extends AdminUserItem {
+  activationState: AdminUserActivationState;
+  invitation?: AdminAccountInvitationInfo | null;
+  pendingEmailChange?: AdminPendingEmailChange | null;
+  emails: Array<{
+    email: string;
+    isPrimary: boolean;
+    purpose: string;
+    verifiedAt?: ISODateString;
+  }>;
   academicProfile?: {
     academicRole?: AdminAcademicRole;
     primaryPosition?: PrimaryPosition;
@@ -133,6 +282,7 @@ export interface AdminUserDetail extends AdminUserItem {
   credits: number;
   penaltyPoints: number;
   capabilities: string[];
+  sessionSummary: AdminUserSessionSummary;
   activeSessions: AdminUserSession[];
   researchActivity?: AdminUserResearchActivitySummary;
   recentActivity: AdminAuditLogItem[];

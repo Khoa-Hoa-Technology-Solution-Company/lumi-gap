@@ -495,6 +495,47 @@ it("supports version switching between v1 and v2 without auto-jumping back and u
   expect(mocks.revisionBlob).toHaveBeenLastCalledWith("sub-1", "rev-2", expect.any(AbortSignal));
   expect(container.textContent).toContain("LumiGap-v2.pdf");
   expect(container.textContent).toContain("So sánh phiên bản");
+  const revisionTimes = [...container.querySelectorAll<HTMLTimeElement>('section[aria-labelledby="submission-versions-heading"] time')];
+  expect(revisionTimes.map(time => time.dateTime)).toEqual(["2026-11-18T06:00:00.000Z", "2026-11-14T06:57:52.343Z"]);
+  expect(revisionTimes.every(time => /\d{2}:\d{2}/.test(time.textContent ?? ""))).toBe(true);
+
+  const createObjectURL = vi.fn()
+    .mockReturnValueOnce("blob:comparison-v1")
+    .mockReturnValueOnce("blob:comparison-v2");
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", class extends URL {
+    static override createObjectURL = createObjectURL;
+    static override revokeObjectURL = revokeObjectURL;
+  });
+
+  const compare = [...container.querySelectorAll("button")].find(button => button.textContent?.trim() === "So sánh")!;
+  const requestsBeforeCompare = mocks.revisionBlob.mock.calls.length;
+  await act(async () => compare.click());
+  const dialog = document.body.querySelector('[role="dialog"]')!;
+  const before = dialog.querySelector<HTMLSelectElement>('select[aria-label="Phiên bản trước"]')!;
+  const after = dialog.querySelector<HTMLSelectElement>('select[aria-label="Phiên bản sau"]')!;
+  const frames = [...dialog.querySelectorAll("iframe")];
+  const revisionRequests = mocks.revisionBlob.mock.calls.slice(requestsBeforeCompare);
+  expect(dialog.querySelector("details")).toBeNull();
+  expect(dialog.textContent).not.toContain("Mở hai PDF");
+  expect(revisionRequests.map(([, revisionId]) => revisionId)).toEqual(["rev-1", "rev-2"]);
+  expect(frames.map(frame => frame.title)).toEqual(["Nội dung PDF v1", "Nội dung PDF v2"]);
+  expect([before.value, after.value]).toEqual(["rev-1", "rev-2"]);
+
+  const toggle = dialog.querySelector<HTMLButtonElement>('button[aria-label="Mở rộng"]')!;
+  await act(async () => toggle.click());
+  expect(dialog.getAttribute("data-expanded")).toBe("true");
+  expect(toggle.getAttribute("aria-label")).toBe("Thu gọn");
+  expect(dialog.querySelectorAll("iframe")[0]).toBe(frames[0]);
+  expect(dialog.querySelectorAll("iframe")[1]).toBe(frames[1]);
+  expect(mocks.revisionBlob).toHaveBeenCalledTimes(requestsBeforeCompare + 2);
+  expect([before.value, after.value]).toEqual(["rev-1", "rev-2"]);
+  await act(async () => toggle.click());
+  expect(dialog.getAttribute("data-expanded")).toBe("false");
+  await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!.click());
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:comparison-v1");
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:comparison-v2");
+  expect(revisionRequests.every(([, , signal]) => (signal as AbortSignal).aborted)).toBe(true);
 
   // Click v1 in version history -> loads v1 PDF & v1 feedback, stays on v1
   const v1Button = Array.from(container.querySelectorAll("button")).find((btn) => btn.textContent?.includes("v1") && !btn.textContent?.includes("v2"))!;
@@ -594,7 +635,7 @@ it("keeps feedback isolated per mentor when two mentors review the same version"
   expect(container.querySelector('[data-testid="review-summary-text"]')?.textContent).toContain("PGS. Trần Minh");
 });
 
-it("keeps AI pre-review clearly separate from Mentor Review and links formal contributions only when present", async () => {
+it("hides AI pre-review in the project while preserving mentor status and contributions", async () => {
   mocks.preReviews.mockReturnValue({
     data: [
       {
@@ -630,9 +671,9 @@ it("keeps AI pre-review clearly separate from Mentor Review and links formal con
 
   await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
 
-  const aiPanel = container.querySelector('[data-testid="ai-prereview-panel"]');
-  expect(aiPanel).not.toBeNull();
-  expect(aiPanel?.textContent).toContain("Đây là phân tích tự động của AI, không phải kết luận của giảng viên hướng dẫn");
+  expect(mocks.preReviews).toHaveBeenLastCalledWith("sub-1", false);
+  expect(container.querySelector('[data-testid="ai-prereview-panel"]')).toBeNull();
+  expect(container.textContent).not.toContain("AI detected missing citation formatting.");
   // Mentor status remains unchanged (IN_PROGRESS)
   expect(container.textContent).toContain("Giảng viên đang đánh giá");
   // Contribution link appears when formal contributions exist
@@ -645,7 +686,7 @@ it("selects AI feedback for the current revision when another revision appears f
     { ...preReview, id: "other-ai", sourceRevisionId: "rev-other", summary: "Feedback for another revision" },
     { ...preReview, id: "current-ai", sourceRevisionId: "rev-1", summary: "Feedback for the current revision" },
   ], refetch: vi.fn() });
-  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" />);
   const aiPanel = container.querySelector('[data-testid="ai-prereview-panel"]');
   expect(aiPanel?.textContent).toContain("Feedback for the current revision");
   expect(aiPanel?.textContent).not.toContain("Feedback for another revision");
@@ -653,11 +694,18 @@ it("selects AI feedback for the current revision when another revision appears f
 
 it("does not display another revision's AI feedback as the current revision's analysis", async () => {
   mocks.preReviews.mockReturnValue({ data: [{ id: "old-ai", status: "COMPLETED", sourceRevisionId: "rev-old", summary: "Stale feedback" }], refetch: vi.fn() });
-  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" />);
   const panel = container.querySelector<HTMLDetailsElement>('[data-testid="ai-prereview-panel"]');
   expect(panel).not.toBeNull();
   expect(panel?.textContent).toContain("chưa có đánh giá sơ bộ bằng AI");
   expect(container.textContent).not.toContain("Stale feedback");
+});
+
+it("does not offer an overflow menu when AI pre-review would be its only project action", async () => {
+  mocks.history.mockReturnValue({ data: makeHistory({ canManage: false }), refetch: vi.fn() });
+  await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
+  expect(container.querySelector('button[aria-label="Tùy chọn bổ sung"]')).toBeNull();
+  expect(mocks.preReviews).toHaveBeenLastCalledWith("sub-1", false);
 });
 
 it("maps all review statuses and primary action plans accurately without fabricating publication acceptance", () => {
@@ -693,12 +741,13 @@ it("maps all review statuses and primary action plans accurately without fabrica
   expect(ctx.versionStatus.state).toBe("UNSENT");
 });
 
-it("shows excerpt scope and never turns strong excerpt feedback into full internal approval", async () => {
+it("shows compact excerpt scope and never turns strong excerpt feedback into full internal approval", async () => {
   const history = makeHistory(); history.versions[0]!.reviewScope = { mode: "EXCERPT", pages: [2, 4], sourceVersion: 3 };
   mocks.history.mockReturnValue({ data: history, refetch: vi.fn() });
   await renderPage(<SubmissionDetailPage submissionId="sub-1" projectId="proj-1" />);
-  expect(container.textContent).toContain("Trang gốc theo thứ tự trong PDF này: 2, 4");
-  expect(container.textContent).toContain("không xác nhận toàn bộ bản thảo");
+  expect(container.textContent).toContain("Bản trích");
+  expect(container.textContent).toContain("Trang gốc: 2, 4");
+  expect(container.textContent).not.toContain("không xác nhận toàn bộ bản thảo");
   const review = { overallAssessment: "STRONG" } as import("@trend/shared-types").SubmittedVersionReview;
   expect(normalizeReviewStatus({ requestStatus: "COMPLETED", latestReview: review, documentScope: { mode: "EXCERPT" } })).toMatchObject({ isInternalApproval: false, label: "Đã hoàn tất góp ý" });
   expect(normalizeReviewStatus({ requestStatus: "COMPLETED", latestReview: review, documentScope: { mode: "FULL" } })).toMatchObject({ isInternalApproval: true });

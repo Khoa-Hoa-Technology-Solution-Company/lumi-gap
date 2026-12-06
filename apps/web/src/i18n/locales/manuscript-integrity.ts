@@ -85,6 +85,17 @@ const vi: Record<string, string> = {
   "orcidEvidence.CONNECTED_NOT_SHARED": "Đã kết nối (chưa chia sẻ)",
   "orcidEvidence.NOT_CONNECTED": "Chưa kết nối ORCID",
   "orcidEvidence.CHANGED_SINCE_SNAPSHOT": "Thay đổi sau snapshot",
+  "Adopted research evidence provenance": "Nguồn gốc minh chứng nghiên cứu đã dùng trong bản thảo",
+  "Tracks verified project evidence revisions explicitly adopted into this manuscript. Stale warnings highlight evidence that changed or lost verification after adoption; they do not accuse authors of misconduct.": "Ghi nhận các phiên bản minh chứng đã kiểm chứng được đưa vào bản thảo một cách có chủ đích. Cảnh báo cũ chỉ ra minh chứng đã thay đổi hoặc mất kiểm chứng sau khi sử dụng; không phải cáo buộc vi phạm liêm chính.",
+  "AI-assisted (accepted)": "AI hỗ trợ (đã chấp nhận)",
+  SCREENING_EXCLUDED_REFERENCE: "Nguồn tham khảo ngoại lệ (đã loại)",
+  SCREENING_EXCLUDED_REVIEW_NEEDED: "Cần rà soát trích dẫn bài đã loại",
+  SCREENING_NOT_APPROVED: "Cần rà soát trích dẫn chưa hoàn tất sàng lọc",
+  SCREENING_RESCREENING_ACTIVE: "Tài liệu trích dẫn đang sàng lọc lại",
+  "This reference is excluded from the project's formal study set and is recorded as a reference-only exception (not study evidence). Verify its contextual role in the manuscript.": "Tài liệu này đã bị loại khỏi tập nghiên cứu chính thức và được ghi nhận dưới dạng trích dẫn tham khảo ngoại lệ (không phải minh chứng nghiên cứu). Hãy kiểm tra đúng vai trò ngữ cảnh trong bản thảo.",
+  "This cited paper is currently excluded from the project's screening set (either excluded after citation or inserted manually). Review whether it is intended as a contextual or PRISMA exclusion reference; do not treat it as valid study evidence.": "Tài liệu được trích dẫn hiện đang ở trạng thái đã loại trong quy trình sàng lọc (có thể bị loại sau khi chèn hoặc được chèn thủ công). Hãy rà soát xem đây có phải nguồn tham khảo bối cảnh/giải thích lý do loại theo PRISMA 2020 hay không; không coi là minh chứng hợp lệ của tập nghiên cứu.",
+  "This cited paper has not completed required project screening (undecided, conflicted, awaiting full-text screening, or legacy review needed). Complete screening or review this citation; existing manuscript text is preserved.": "Tài liệu được trích dẫn chưa hoàn tất sàng lọc theo yêu cầu của dự án (chưa quyết định, đang bất đồng, chờ sàng lọc toàn văn hoặc cần rà soát dữ liệu cũ). Hãy hoàn tất sàng lọc hoặc rà soát lại trích dẫn này; nội dung bản thảo hiện tại được giữ nguyên.",
+  "This cited paper is currently undergoing re-screening. Review whether any screening change affects claims in this manuscript.": "Tài liệu được trích dẫn hiện đang được mở lại để sàng lọc lại. Hãy rà soát xem thay đổi kết quả sàng lọc có ảnh hưởng đến nhận định trong bản thảo hay không.",
 };
 // Domain enums are scoped so they cannot rename existing workflow labels elsewhere.
 export const manuscriptIntegrityVi = Object.fromEntries(Object.entries(vi).map(([key, value]) => [/^[A-Z][A-Z_]+$/.test(key) ? `integrity.${key}` : key, value]));
@@ -99,5 +110,6 @@ const englishEnums: Record<string, string> = {
   CITATIONS: "Citations", AI: "AI disclosure", AUTHORSHIP: "Authorship", RIGHTS: "Manuscript rights", MENTORSHIP: "Mentorship", CASES: "Integrity cases", SNAPSHOT: "Manuscript snapshot",
   CITATION_AUDIT: "Citation audit", AI_DECLARATION: "AI declaration", RIGHTS_DECLARATION: "Rights declaration", POLICY: "Submission policy", READINESS_REPORT: "Pre-submission report",
   UNDEFINED_CITATION: "Citation key without a reference", DUPLICATE_IDENTIFIER: "Duplicate reference identifier", INCOMPLETE_METADATA: "Incomplete reference metadata", DOI_FORMAT: "Check DOI format", DOI_METADATA_MISMATCH: "DOI metadata mismatch", AUTHOR_METADATA_MISMATCH: "Reference author mismatch", SOURCE_STATUS_UNAVAILABLE: "Review source status", SOURCE_RETRACTED: "Source retraction warning", SOURCE_CORRECTED: "Source correction notice", UNABLE_TO_VERIFY: "Source not verified", BIBLIOGRAPHY_UNAVAILABLE: "Bibliography file unavailable", INPUT_UNAVAILABLE: "Linked source file unavailable", DYNAMIC_TEX: "Review LaTeX macros", BIBTEX_MACRO: "Review bibliography macros", BIBLIOGRAPHY_SYNTAX: "Review bibliography syntax", ANALYSIS_LIMIT: "Analysis limit reached", MAIN_FILE_UNAVAILABLE: "Main file unavailable", RETRACTED: "Retraction warning", CORRECTED: "Correction notice", UNKNOWN: "Source status unknown",
+  SCREENING_EXCLUDED_REFERENCE: "Excluded paper (reference-only exception)", SCREENING_EXCLUDED_REVIEW_NEEDED: "Review cited excluded paper", SCREENING_NOT_APPROVED: "Review unscreened citation", SCREENING_RESCREENING_ACTIVE: "Cited paper undergoing re-screening",
 };
 export const manuscriptIntegrityEn = Object.fromEntries(Object.keys(vi).map(key => [/^[A-Z][A-Z_]+$/.test(key) ? `integrity.${key}` : key, englishEnums[key] ?? key]));

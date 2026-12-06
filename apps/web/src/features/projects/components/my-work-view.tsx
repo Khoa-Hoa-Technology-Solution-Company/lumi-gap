@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { ArrowRight, Search, FileText } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, BookOpen, CheckCircle2, FileText, History, Library, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { ScreeningEvaluationStatus, ScreeningClaimNextResult } from "@trend/shared-types";
 import { useResearchResource } from "../hooks/use-project-research";
@@ -12,12 +13,14 @@ import { Input } from "@/components/ui/input";
 import { evaluationStatusLabels, myWorkTasks, completedEvaluationGroups, workPaperFor, workPaperStatus, sectionForTask, completedReviewsLabel, type MyWorkTask } from "../my-work-model";
 import { EvaluationMetadata, EvaluationSummary, EvaluationPaperCard, ScreeningTaskCard, WorkPaperCard } from "./screening-paper-card";
 import { useScreeningClock } from "../hooks/use-screening-clock";
+import type { EvidenceIntentStatus } from "../utils/literature-navigation";
 
-export function MyWorkView({ projectId, readOnly, onOpenPaper, onSequenceChange, onSwitchView }: {
+export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenEvidence, onSequenceChange, onSwitchView }: {
   projectId: string; readOnly: boolean; canManage?: boolean;
   onOpenPaper: (paperId: string, context?: { roundId: string; section: string }) => void;
+  onOpenEvidence?: (paperId: string, status?: EvidenceIntentStatus) => void;
   onSequenceChange?: (sequence: Array<{ paperId: string; roundId?: string; section?: string }>) => void;
-  onSwitchView: (view: string) => void;
+  onSwitchView: (view: string, extraParams?: Record<string, string>) => void;
   onAddPaper?: () => void;
 }) {
   const summaryQuery = useResearchResource(projectId, ["screening-workspace-summary"], () => screeningApi.workspaceSummary(projectId), true, () => true, 30000);
@@ -92,7 +95,15 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onSequenceChange,
   const filteredEvaluations = evaluations.filter(([e]) => matches(e!.title) && (statusFilter === "ALL" || e!.groupStatus === statusFilter));
   const acceptedPapers = summary.acceptedPapers ?? [];
   const filteredAccepted = acceptedPapers.filter(p => matches(p.title));
-  const tabs = [{ value: "TODO", label: "Cần xử lý", count: tasks.length }, { value: "REVIEWED", label: completedReviewsLabel, count: evaluations.length }, { value: "ACCEPTED", label: "Bài được chấp nhận", count: acceptedPapers.length }] as const;
+  const acceptedSequence = filteredAccepted.map(p => ({ paperId: p.paperId, roundId: p.roundId, section: "reading" }));
+  const evaluatedSequence = filteredEvaluations.map(([e]) => ({ paperId: e!.paperId, roundId: e!.roundId, section: "history" }));
+
+  const tabs = [
+    { value: "TODO", label: "Cần xử lý", count: tasks.length },
+    { value: "REVIEWED", label: completedReviewsLabel, count: evaluations.length },
+    { value: "ACCEPTED", label: "Bài được chấp nhận", count: acceptedPapers.length },
+  ] as const;
+
   return <div className="space-y-5 min-w-0">
     <div role="tablist" aria-label="Việc của tôi" className="flex gap-3 overflow-x-auto border-b border-border sm:gap-5">
       {tabs.map(tab => <button key={tab.value} type="button" role="tab" id={`${id}-${tab.value}`} aria-controls={`${id}-panel`} aria-selected={activeTab === tab.value} tabIndex={activeTab === tab.value ? 0 : -1}
@@ -112,17 +123,41 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onSequenceChange,
         }`}>{tab.count}</span>
       </button>)}
     </div>
+
     <div className="screening-my-work-toolbar">
-      <p>{activeTab === "TODO" ? `${tasks.length} việc đang chờ bạn xử lý` : activeTab === "ACCEPTED" ? "Các bài được nhóm chấp nhận để phân tích." : "Chỉ gồm bài bạn đã gửi phiếu và nhóm đã có kết quả cuối cùng."}</p>
+      {activeTab === "ACCEPTED" ? (
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-foreground">Bài được chấp nhận</h3>
+            <span className="text-xs text-muted-foreground tabular-nums">({acceptedPapers.length} tài liệu của nhóm)</span>
+          </div>
+          <p>Các tài liệu đã được nhóm lựa chọn, có thể sử dụng để phân tích, tổng hợp nghiên cứu và tham khảo khi viết bài.</p>
+        </div>
+      ) : (
+        <p>{activeTab === "TODO" ? `${tasks.length} việc đang chờ bạn xử lý` : "Chỉ gồm bài bạn đã gửi phiếu và nhóm đã có kết quả cuối cùng."}</p>
+      )}
       <div className="screening-my-work-controls">
         {activeTab === "REVIEWED" && <select aria-label="Trạng thái kết quả nhóm" value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
           <option value="ALL">Tất cả kết quả</option>{Object.entries(evaluationStatusLabels).filter(([value]) => ["INCLUDED", "EXCLUDED", "BACKGROUND"].includes(value)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>}
-        <div className="screening-my-work-search"><Search size={15} aria-hidden="true"  />
+        <div className="screening-my-work-search"><Search size={15} aria-hidden="true" />
           <Input aria-label="Tìm bài báo" placeholder="Tìm theo tên bài báo…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="h-9 pl-9" />
         </div>
+        {activeTab === "ACCEPTED" && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 shrink-0 gap-1.5"
+            onClick={() => onSwitchView("library", { status: "INCLUDED" })}
+          >
+            <Library size={14} aria-hidden="true" />
+            Mở trong Thư viện
+          </Button>
+        )}
       </div>
     </div>
+
     {activeTab === "TODO" && (taskFilter !== "ALL" || todoCategories.filter(c => c.value !== "ALL" && c.count > 0).length > 1) && (
       <div className="screening-my-work-filters" role="group" aria-label="Lọc việc cần xử lý">
         {todoCategories.filter(c => c.value === "ALL" || c.count > 0 || c.value === taskFilter).map(cat => (
@@ -149,17 +184,135 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onSequenceChange,
       </section> : activeTab === "ACCEPTED" ? <section aria-label="Các bài được chấp nhận" className="space-y-3">
         {filteredAccepted.map(item => {
           const own = summary.myEvaluations?.find(e => e.roundId === item.roundId);
-          const paper = workPaperFor(summary, { ...item, status: "INCLUDED", acceptedForAnalysis: true });
-          const open = () => onOpenPaper(item.paperId, { roundId: item.roundId, section: "history" });
-          return <WorkPaperCard key={item.paperId} paper={paper} status={workPaperStatus(paper, own)} onOpen={open}
-            actions={<Button size="sm" variant="outline" onClick={open}>Xem bài báo<ArrowRight size={14} className="ml-2" /></Button>}>
+          const paper = workPaperFor(summary, {
+            ...item,
+            authors: item.authors,
+            status: "INCLUDED",
+            acceptedForAnalysis: true,
+          });
+          const ev = item.evidenceSummary;
+          const evStatus: EvidenceIntentStatus = ev?.status ?? "NOT_STARTED";
+          const evCount = ev?.extractionCount ?? 0;
+          const evVerified = ev?.verifiedCount ?? 0;
+
+          const primaryCtaLabel =
+            evStatus === "COMPLETED"
+              ? "Xem minh chứng"
+              : evStatus === "AI_SUGGESTED" || evStatus === "IN_PROGRESS"
+              ? readOnly ? "Xem minh chứng" : "Tiếp tục phân tích"
+              : readOnly ? "Xem minh chứng" : "Phân tích bằng chứng";
+
+          const openReading = () => {
+            onSequenceChange?.(acceptedSequence);
+            onOpenPaper(item.paperId, { roundId: item.roundId, section: "reading" });
+          };
+          const openHistory = () => {
+            onSequenceChange?.(acceptedSequence);
+            onOpenPaper(item.paperId, { roundId: item.roundId, section: "history" });
+          };
+
+          const citedBody = (item.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
+          const bibOnly = (item.citedInManuscripts ?? []).filter(m => m.citedInTex === false && m.inBib);
+          const citedBodyCount = item.manuscriptCitationCount ?? citedBody.length;
+          const bibOnlyCount = item.bibliographyManuscriptCount ?? bibOnly.length;
+          const usage = item.usageSummary;
+
+          return <WorkPaperCard
+            key={item.paperId}
+            paper={paper}
+            status={workPaperStatus(paper, own)}
+            onOpen={openReading}
+            actions={
+              <>
+                <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={openHistory}>
+                  <History size={13} aria-hidden="true" className="mr-1" />
+                  Lịch sử đánh giá
+                </Button>
+                <Button size="sm" variant="outline" onClick={openReading}>
+                  <BookOpen size={13} aria-hidden="true" className="mr-1.5" />
+                  Xem bài báo
+                </Button>
+                {onOpenEvidence && (
+                  <Button
+                    size="sm"
+                    variant={evStatus === "COMPLETED" ? "outline" : "default"}
+                    onClick={() => onOpenEvidence(item.paperId, evStatus)}
+                  >
+                    {primaryCtaLabel}
+                    <ArrowRight size={13} aria-hidden="true" className="ml-1.5" />
+                  </Button>
+                )}
+              </>
+            }
+          >
             {own ? <EvaluationSummary item={own} paper={paper} /> : item.resolverName && <p className="text-xs text-muted-foreground">Người phân xử: {item.resolverName}</p>}
-            <p className="text-xs text-muted-foreground">Nhóm chấp nhận bài ngày {new Date(item.acceptedAt).toLocaleDateString("vi-VN")}</p>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+              <span>Nhóm chấp nhận ngày {new Date(item.acceptedAt).toLocaleDateString("vi-VN")}</span>
+
+              {ev && (
+                <span
+                  className={`inline-flex items-center gap-1 font-medium ${
+                    evStatus === "COMPLETED"
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : evStatus === "AI_SUGGESTED"
+                      ? "text-amber-700 dark:text-amber-400"
+                      : evStatus === "IN_PROGRESS"
+                      ? "text-primary"
+                      : "text-muted-foreground"
+                  }`}
+                  data-evidence-status={evStatus}
+                >
+                  {evStatus === "COMPLETED" && <CheckCircle2 size={12} aria-hidden="true" />}
+                  {evStatus === "COMPLETED"
+                    ? `Minh chứng: ${evVerified}/${evCount} đã kiểm chứng`
+                    : evStatus === "AI_SUGGESTED"
+                    ? `Minh chứng: ${evCount} gợi ý AI · Cần kiểm chứng`
+                    : evStatus === "IN_PROGRESS"
+                    ? `Minh chứng: ${evCount} bản nháp / chờ kiểm chứng`
+                    : "Minh chứng: Chưa trích xuất"}
+                </span>
+              )}
+
+              {usage && (usage.gapCount > 0 || usage.synthesisCount > 0 || usage.analysisSetCount > 0) && (
+                <span className="text-muted-foreground">
+                  {[
+                    usage.gapCount > 0 ? `${usage.gapCount} Research Gap` : null,
+                    usage.synthesisCount > 0 ? `${usage.synthesisCount} tổng hợp` : null,
+                    usage.analysisSetCount > 0 ? `${usage.analysisSetCount} bộ phân tích` : null,
+                  ].filter(Boolean).join(" · ")}
+                </span>
+              )}
+
+              {citedBodyCount > 0 && citedBody[0] && (
+                <Link
+                  to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(citedBody[0].id)}`}
+                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                  title={citedBody.map(m => `${m.title} (\\cite{${m.citationKey}})`).join(", ")}
+                >
+                  Đã trích dẫn trong {citedBodyCount === 1 ? `bản thảo “${citedBody[0].title}”` : `${citedBodyCount} bản thảo`}
+                </Link>
+              )}
+
+              {citedBodyCount === 0 && bibOnlyCount > 0 && bibOnly[0] && (
+                <Link
+                  to={`/projects/${encodeURIComponent(projectId)}/manuscripts/${encodeURIComponent(bibOnly[0].id)}`}
+                  className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
+                  title="Tài liệu đã có trong tệp .bib nhưng chưa có lệnh trích dẫn trong nội dung .tex"
+                >
+                  Trong .bib ({bibOnly[0].title}) · Chưa trích dẫn trong nội dung
+                </Link>
+              )}
+            </div>
           </WorkPaperCard>;
         })}
-        {!filteredAccepted.length && <div className="py-10 text-center"><FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" /><h3 className="text-sm font-semibold">{q ? "Không tìm thấy bài phù hợp" : "Chưa có bài được chấp nhận"}</h3><p className="mt-1 text-sm text-muted-foreground">{q ? "Thử tìm bằng từ khóa khác." : "Bài sẽ xuất hiện khi hai reviewer cùng chọn Phù hợp hoặc có kết luận phân xử chấp nhận."}</p></div>}
+        {!filteredAccepted.length && <div className="py-10 text-center">
+          <FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" />
+          <h3 className="text-sm font-semibold">{q ? "Không tìm thấy bài phù hợp" : "Chưa có bài được chấp nhận"}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{q ? "Thử tìm bằng từ khóa khác." : "Bài sẽ xuất hiện sau khi nhóm hoàn tất sàng lọc và chấp nhận tài liệu theo quy trình hiện hành."}</p>
+        </div>}
       </section> : <section aria-label="Các bài đã đánh giá" className="space-y-3">
-        {filteredEvaluations.map(([item, ...history]) => <EvaluationPaperCard key={item!.paperId} summary={summary} item={item!} onOpen={() => onOpenPaper(item!.paperId, { roundId: item!.roundId, section: "history" })}>
+        {filteredEvaluations.map(([item, ...history]) => <EvaluationPaperCard key={item!.paperId} summary={summary} item={item!} onOpen={() => { onSequenceChange?.(evaluatedSequence); onOpenPaper(item!.paperId, { roundId: item!.roundId, section: "history" }); }}>
           {history.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">Các vòng đã đánh giá trước ({history.length})</summary><div className="space-y-3 pt-3">{history.map(e => <div key={e.roundId} className="space-y-2"><EvaluationMetadata item={e} /><EvaluationSummary item={e} paper={workPaperFor(summary, e)} /><Button size="sm" variant="link" onClick={() => onOpenPaper(e.paperId, { roundId: e.roundId, section: "history" })}>Xem vòng này</Button></div>)}</div></details>}
         </EvaluationPaperCard>)}
         {filteredEvaluations.length === 0 && <div className="py-10 text-center"><FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" /><h3 className="text-sm font-semibold">{evaluations.length ? "Không tìm thấy bài phù hợp" : "Chưa có bài đã đánh giá xong"}</h3><p className="mt-1 text-sm text-muted-foreground">{evaluations.length ? "Thử thay đổi bộ lọc hoặc từ khóa." : "Bài chỉ xuất hiện khi bạn đã gửi phiếu và nhóm có kết quả cuối cùng. Phiếu trước đó vẫn được giữ trong lịch sử bài báo."}</p></div>}

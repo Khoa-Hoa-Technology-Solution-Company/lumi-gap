@@ -35,10 +35,31 @@ it.each([0, 2, 30, 100])("loads %s messages with bounded pages and distinct send
   else expect(host.textContent).toContain("Chưa có trao đổi");
   expect(api.sendMessage).not.toHaveBeenCalled();
 });
+
+it.each([
+  { viewer: "SENDER", actor: "507f1f77bcf86cd799439011", ownText: "Trao đổi tiếng Việt 1", otherAuthor: "Giảng viên" },
+  { viewer: "RECIPIENT", actor: "0a6bf997-f562-44dc-92bc-112233445566", ownText: "Trao đổi tiếng Việt 0", otherAuthor: "Đại diện nhóm" },
+] as const)("identifies and labels the current viewer's messages for $viewer", async ({ viewer, actor, ownText, otherAuthor }) => {
+  auth.user = { id: actor };
+  messages = [
+    { ...message(0), authorId: "0a6bf997-f562-44dc-92bc-112233445566" },
+    { ...message(1), authorId: "507f1f77bcf86cd799439011" },
+  ];
+  await mount({ ...item, viewer });
+
+  const own = host.querySelector('.miv-message[data-own="true"]');
+  expect(own?.querySelector(".miv-message-author")?.textContent).toBe("Bạn");
+  expect(own?.querySelector(".miv-message-bubble")?.textContent).toBe(ownText);
+  const other = host.querySelector('.miv-message[data-own="false"]');
+  expect(other?.querySelector(".miv-message-author")?.textContent).toBe(otherAuthor);
+  expect(other?.querySelector(".miv-message-avatar")).not.toBeNull();
+});
+
 it("sends one-character messages once, clears on success and preserves Vietnamese newlines", async () => {
   await mount(); await fill("Ừ");
   await act(async () => { const input = host.querySelector("textarea")!; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }); await tick();
   expect(api.sendMessage).toHaveBeenCalledTimes(1); expect(api.sendMessage.mock.calls[0]![2].body).toBe("Ừ"); expect(host.querySelector("textarea")!.value).toBe("");
+  expect(host.querySelector('.miv-message[data-own="true"] .miv-message-bubble')?.textContent).toBe("Ừ");
   await fill("Thảo luận\nphương pháp nghiên cứu"); await send(); expect(messages.at(-1)?.body).toBe("Thảo luận\nphương pháp nghiên cứu");
 });
 it("does not submit Shift+Enter or IME composition events", async () => {

@@ -149,8 +149,8 @@ async function main() {
   );
 
   worker.on("completed", (job) => logger.info({ jobId: job.id }, "AI job completed"));
-  worker.on("failed", (job, error) => {
-    logger.error({ jobId: job?.id, error }, "AI job failed");
+  worker.on("failed", (job, err) => {
+    logger.error({ jobId: job?.id, jobName: job?.name, err }, "AI job failed");
     if (job?.name === MANUSCRIPT_WRITING_JOB && job.attemptsMade >= (job.opts.attempts ?? 1)) {
       void getPrisma().manuscriptWritingReport.updateMany({ where: { id: job.data.runId as string, status: "QUEUED" }, data: { status: "FAILED" } }).catch(failure => logger.error({ failure }, "Could not mark writing report failure"));
     }

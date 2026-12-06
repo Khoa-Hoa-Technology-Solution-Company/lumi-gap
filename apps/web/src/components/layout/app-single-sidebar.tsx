@@ -2,7 +2,6 @@ import { useCallback, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Bell,
-  BookMarked,
   BookOpenCheck,
   ChevronsLeft,
   ChevronsRight,
@@ -11,6 +10,7 @@ import {
   Inbox,
   LayoutDashboard,
   ListTodo,
+  MessagesSquare,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -27,13 +27,14 @@ import logoImage from "@/assets/logo.png";
 import { mentorWorkspaceDestination } from "@/features/projects/utils/mentor-workspace-navigation";
 import "./app-single-sidebar.css";
 
-export function useSidebarCollapse() {
+export function useSidebarCollapse(storageKey = "lumigap.sidebar.collapsed", defaultCollapsed = false) {
   const [collapsed, setCollapsedState] = useState(() => {
-    if (typeof window === "undefined") return false;
+    if (typeof window === "undefined") return defaultCollapsed;
     try {
-      return localStorage.getItem("lumigap.sidebar.collapsed") === "true";
+      const preference = localStorage.getItem(storageKey);
+      return preference === null ? defaultCollapsed : preference === "true";
     } catch {
-      return false;
+      return defaultCollapsed;
     }
   });
 
@@ -41,13 +42,13 @@ export function useSidebarCollapse() {
     setCollapsedState(prev => {
       const next = typeof value === "boolean" ? value : !prev;
       try {
-        localStorage.setItem("lumigap.sidebar.collapsed", String(next));
+        localStorage.setItem(storageKey, String(next));
       } catch {
         // ignore
       }
       return next;
     });
-  }, []);
+  }, [storageKey]);
 
   return [collapsed, toggle] as const;
 }
@@ -62,6 +63,7 @@ export interface AppSingleSidebarProps {
     | "overview"
     | "work"
     | "projects"
+    | "messages"
     | "incoming"
     | "outgoing"
     | "active"
@@ -92,6 +94,7 @@ export interface AppSingleSidebarProps {
     pendingCount: number;
   }>;
   unreadNotificationCount?: number;
+  unreadMentorMessageCount?: number;
   // Research-specific
   currentProjectId?: string;
   researchProjects?: Array<{
@@ -112,6 +115,7 @@ export function AppSingleSidebar({
   mentorMetrics,
   recentProjects,
   unreadNotificationCount = 0,
+  unreadMentorMessageCount = 0,
   currentProjectId,
   researchProjects,
   children,
@@ -135,7 +139,7 @@ export function AppSingleSidebar({
 
   const isAcademicReviewActive = [
     "templates", "template-builder",
-    "reviews",
+    "resources", "reviews",
     "review",
     "review-request",
     "review-entry",
@@ -201,6 +205,27 @@ export function AppSingleSidebar({
 
             {wrapTooltip(
               <Link
+                to="/mentor-workspace?view=messages"
+                className="sidebar-nav-item mentor-messages-nav"
+                data-active={activeMentorView === "messages" ? "true" : undefined}
+                aria-current={activeMentorView === "messages" ? "page" : undefined}
+                aria-label={unreadMentorMessageCount > 0
+                  ? `${t("mentorWorkspace.messages")} (${unreadMentorMessageCount} ${t("mentorInbox.unread")})`
+                  : t("mentorWorkspace.messages")}
+              >
+                <MessagesSquare size={17} aria-hidden="true" className="sidebar-nav-icon" />
+                {!collapsed && <span className="truncate">{t("mentorWorkspace.messages")}</span>}
+                {unreadMentorMessageCount > 0 && <small aria-hidden="true" className="sidebar-nav-badge mentor-messages-badge" data-highlight="true">
+                  {unreadMentorMessageCount > 99 ? "99+" : unreadMentorMessageCount}
+                </small>}
+              </Link>,
+              t("mentorWorkspace.messages"),
+              unreadMentorMessageCount,
+              "messages",
+            )}
+
+            {wrapTooltip(
+              <Link
                 to="/mentor-workspace?view=incoming"
                 className="sidebar-nav-item"
                 data-active={["incoming", "outgoing", "active", "history"].includes(activeMentorView) ? "true" : undefined}
@@ -243,34 +268,18 @@ export function AppSingleSidebar({
 
             {wrapTooltip(
               <Link
-                to="/mentor-workspace?view=reviews"
+                to="/mentor-workspace?view=resources"
                 className="sidebar-nav-item"
                 data-active={isAcademicReviewActive ? "true" : undefined}
                 aria-current={isAcademicReviewActive ? "page" : undefined}
-                aria-label={t("mentorWorkspace.reviewCenterTitle")}
+                aria-label={t("mentorWorkspace.documentsAndReviews")}
               >
                 <BookOpenCheck size={17} aria-hidden="true" className="sidebar-nav-icon" />
-                {!collapsed && <span className="truncate">{t("mentorWorkspace.reviewCenterTitle")}</span>}
+                {!collapsed && <span className="truncate">{t("mentorWorkspace.documentsAndReviews")}</span>}
               </Link>,
-              t("mentorWorkspace.reviewCenterTitle"),
+              t("mentorWorkspace.documentsAndReviews"),
               undefined,
               "reviews",
-            )}
-
-            {wrapTooltip(
-              <Link
-                to="/mentor-workspace?view=resources"
-                className="sidebar-nav-item"
-                data-active={activeMentorView === "resources" ? "true" : undefined}
-                aria-current={activeMentorView === "resources" ? "page" : undefined}
-                aria-label={t("mentorWorkspace.resources")}
-              >
-                <BookMarked size={17} aria-hidden="true" className="sidebar-nav-icon" />
-                {!collapsed && <span className="truncate">{t("mentorWorkspace.resources")}</span>}
-              </Link>,
-              t("mentorWorkspace.resources"),
-              undefined,
-              "resources",
             )}
 
             {wrapTooltip(

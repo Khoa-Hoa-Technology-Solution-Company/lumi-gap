@@ -6,9 +6,10 @@ export function canConfirmSharedMentorScope(input: {
   mentorUserId: string;
   action: string;
   sharedSupportAreas: string[];
+  sharedNeedScopeIds?: string[];
   confirmations: Array<{ needId: string }>;
 }) {
-  const allowed = new Set(input.sharedSupportAreas.map(area => `support-${area.toLowerCase()}`));
+  const allowed = new Set([...input.sharedSupportAreas.map(area => `support-${area.toLowerCase()}`), ...(input.sharedNeedScopeIds ?? [])]);
   const ids = input.confirmations.map(item => item.needId);
   return input.actorId === input.mentorUserId && input.action === "ACCEPTED" &&
     new Set(ids).size === ids.length && ids.every(id => allowed.has(id));

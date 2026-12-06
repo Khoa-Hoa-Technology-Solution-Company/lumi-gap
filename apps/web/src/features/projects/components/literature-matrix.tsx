@@ -3,7 +3,7 @@ import { confirmAction } from "@/services/confirmation";
 import { useI18n } from "@/i18n";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Download, Plus, Search } from "lucide-react";
-import { MAX_MATRIX_CRITERIA, type LiteratureMatrixQuery, type MatrixCriterion } from "@trend/shared-types";
+import { MAX_MATRIX_CRITERIA, type EvidenceCaptureKind, type LiteratureMatrixQuery, type MatrixCriterion } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { researchApi } from "../api/project-research.api";
@@ -13,6 +13,17 @@ import { VerificationBadge } from "./research-evidence-detail";
 import { WorkspaceError, WorkspaceLoading } from "./workspace-common";
 import "../research-evidence.css";
 import "../research-literature.css";
+
+const CAPTURE_KIND_LABELS: Record<EvidenceCaptureKind, string> = {
+  FINDING: "Phát hiện",
+  METHOD: "Phương pháp",
+  DATASET: "Dữ liệu",
+  LIMITATION: "Hạn chế",
+  CONCEPT: "Khái niệm",
+  FUTURE_WORK: "Hướng tương lai",
+  CRITIQUE: "Phản biện",
+  OTHER: "Khác",
+};
 
 const BUILT_IN = Object.entries(MATRIX_BUILT_IN_LABELS) as Array<[keyof typeof MATRIX_BUILT_IN_LABELS, string]>;
 
@@ -50,10 +61,17 @@ export function LiteratureMatrixView({ projectId, readOnly }: { projectId: strin
         <table className="evidence-table matrix-table" style={{ minWidth: `${420 + (BUILT_IN.length + data.criteria.length) * 180}px` }}>
           <thead><tr><th scope="col">Bài báo</th>{BUILT_IN.map(([key, label]) => <th key={key} scope="col">{label}</th>)}{data.criteria.map((column) => <th key={column.id} scope="col" title={column.description || undefined} className="matrix-custom-column">{column.label}</th>)}<th scope="col">Kiểm chứng</th></tr></thead>
           <tbody>{data.rows.map((row) => <tr key={row.evidenceId}>
-            <th scope="row"><Link className="research-source-link" to={`/projects/${projectId}?tab=gaps&research=evidence&evidence=${row.evidenceId}`}>{row.paperTitle}</Link><p className="evidence-meta">{row.publicationYear ?? "Không rõ năm"}{row.limitationIds.length ? ` · thuộc ${row.limitationIds.length} hạn chế` : ""}</p></th>
-            {BUILT_IN.map(([key]) => <td key={key}><Cell value={row[key]} /></td>)}
+            <th scope="row"><Link className="research-source-link" to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=evidence&evidence=${encodeURIComponent(row.evidenceId)}&from=matrix`}>{row.paperTitle}</Link><p className="evidence-meta">{row.publicationYear ?? "Không rõ năm"}{row.limitationIds.length ? ` · thuộc ${row.limitationIds.length} hạn chế` : ""}</p></th>
+            {BUILT_IN.map(([key]) => (
+              <td key={key}>
+                {key === "claim" && row.evidenceKind && row.evidenceKind !== "FINDING" && (
+                  <span className="evidence-kind-tag">{CAPTURE_KIND_LABELS[row.evidenceKind]}</span>
+                )}
+                <Cell value={row[key]} />
+              </td>
+            ))}
             {data.criteria.map((column) => <td key={column.id}><Cell value={row.criteriaValues[column.id]} /></td>)}
-            <td><VerificationBadge status={row.verificationStatus} /><p className="evidence-meta">{row.origin === "AI_SUGGESTED" ? "AI gợi ý" : "Thành viên trích xuất"}{row.sourceScope === "ABSTRACT" ? " · chỉ tóm tắt" : ""}</p></td>
+            <td><VerificationBadge status={row.verificationStatus} /><p className="evidence-meta">{row.origin === "AI_SUGGESTED" ? "AI gợi ý" : "Thành viên trích xuất"}{row.sourceScope === "ABSTRACT" ? " · dựa trên tóm tắt" : row.sourceScope === "FULL_TEXT" ? " · dựa trên toàn văn" : ""}</p></td>
           </tr>)}</tbody>
         </table>
       </div>

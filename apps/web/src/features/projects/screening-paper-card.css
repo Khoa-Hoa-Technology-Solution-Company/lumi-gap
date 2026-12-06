@@ -145,7 +145,7 @@
 .screening-paper-card-deadline strong { display: inline-flex; align-items: center; gap: .25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .screening-paper-card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem .375rem; margin-left: auto; }
 .screening-paper-card-actions :is(button,a) { min-height: 2.25rem; font-size: .8125rem; }
-.screening-paper-card-actions :is(button,a):not(:first-child) { color: hsl(var(--muted-foreground)); }
+.screening-paper-card-actions :is(button,a):not(:first-child):not(.bg-primary):not(.border) { color: hsl(var(--muted-foreground)); }
 .screening-paper-card-evaluation { display: grid; gap: .5rem; }
 .screening-paper-card-evaluation dl { display: flex; flex-wrap: wrap; gap: .625rem 2rem; font-size: .875rem; }
 .screening-paper-card-evaluation dl > div { min-width: 0; }
@@ -159,12 +159,14 @@
   .screening-paper-card-top { align-items: flex-start; }
   .screening-paper-card-footer { align-items: stretch; flex-direction: column; }
   .screening-paper-card-actions { justify-content: flex-start; margin-left: 0; }
-  .screening-paper-card-actions > :first-child { justify-content: center; flex: 1 1 100%; }
-  .screening-paper-card-actions > :not(:first-child) { flex: 1; }
+  .screening-paper-card-actions > .bg-primary { order: -1; justify-content: center; flex: 1 1 100%; }
+  .screening-paper-card-actions:not(:has(> .bg-primary)) > :first-child { justify-content: center; flex: 1 1 100%; }
+  .screening-paper-card-actions > :not(.bg-primary) { flex: 1; }
 }
 
 .screening-my-work-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
-.screening-my-work-toolbar > p { font-size: .875rem; color: hsl(var(--muted-foreground)); }
+.screening-my-work-toolbar > p,
+.screening-my-work-toolbar > div > p { font-size: .875rem; color: hsl(var(--muted-foreground)); }
 .screening-my-work-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
 .screening-my-work-search { position: relative; width: 15rem; max-width: 100%; }
 .screening-my-work-search > svg { position: absolute; top: .625rem; left: .75rem; color: hsl(var(--muted-foreground)); }

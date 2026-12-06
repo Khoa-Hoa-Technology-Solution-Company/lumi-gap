@@ -369,6 +369,7 @@ describe("Academic Profile Collaboration Tab Redesign", () => {
 
   it("renders public visitor view without switches, settings links, external groups, or internal review workflow badges", async () => {
     const p = makeProfile({
+      discoverability: { allowCollaborationRequests: false, showInResearcherSearch: true },
       portfolio: {
         projects: [],
         contributions: [],
@@ -402,6 +403,7 @@ describe("Academic Profile Collaboration Tab Redesign", () => {
     expect(container.textContent).not.toContain("Thiết lập hướng dẫn");
     expect(container.textContent).not.toContain("Thiết lập phản biện");
     expect(container.textContent).not.toContain("Đang trong quy trình xét duyệt");
+    expect(container.textContent).toContain("Tạm tắt lời mời hợp tác nghiên cứu");
     expect(container.textContent).toContain("Mời giảng viên hướng dẫn");
     expect(container.textContent).toContain("Dự án công khai AI");
 

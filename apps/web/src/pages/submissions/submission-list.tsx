@@ -551,10 +551,14 @@ export function SubmissionListPage({ projectId, readOnly = false }: { projectId?
             <div className="divide-y divide-border overflow-hidden rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] shadow-xs">
               {visibleRows.map(({ submission, meta, typeLabel }) => {
                 const detailPath = projectSubmissionPath(projectId ?? submission.projectId, submission._id);
-                const updatedText = new Date(submission.updatedAt).toLocaleDateString(locale, {
+                const updatedAt = new Date(submission.updatedAt);
+                const updatedText = Number.isNaN(updatedAt.getTime()) ? null : updatedAt.toLocaleString(locale, {
                   day: "2-digit",
                   month: "2-digit",
                   year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hourCycle: "h23",
                 });
                 const isUrgent = meta.filterBucket === "NEEDS_REVISION";
 
@@ -594,7 +598,13 @@ export function SubmissionListPage({ projectId, readOnly = false }: { projectId?
                           </Badge>
                         </div>
 
-                        {submission.reviewScope?.mode === "EXCERPT" && <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-300">{t("Selected-page excerpt")} · {t("Original PDF pages")}: {submission.reviewScope.pages?.join(", ")}</p>}
+                        {submission.reviewScope?.mode === "EXCERPT" && (submission.reviewScope.sections?.length || submission.reviewScope.pages?.length) ? (
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                            {submission.reviewScope.sections?.length
+                              ? `${t("Bản trích")}: ${submission.reviewScope.sections.map(s => s.title).join(" · ")}`
+                              : `${t("Bản trích")} · ${t("Original PDF pages")}: ${submission.reviewScope.pages?.join(", ")}`}
+                          </p>
+                        ) : null}
 
                         {/* Priority 3: Next action / reviewer context */}
                         <p className={`mt-1 text-xs leading-5 ${isUrgent ? "font-medium text-foreground" : "text-muted-foreground"}`}>
@@ -625,10 +635,14 @@ export function SubmissionListPage({ projectId, readOnly = false }: { projectId?
                               </span>
                             </>
                           )}
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">
-                            {t("Cập nhật")} {updatedText}
-                          </span>
+                          {updatedText && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="whitespace-nowrap tabular-nums">
+                                {t("Cập nhật")} <time dateTime={submission.updatedAt}>{updatedText}</time>
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -14,6 +14,7 @@ import {
 import type { User } from "@trend/shared-types";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
@@ -215,11 +216,13 @@ export function SettingsProfileSection({ user, isAdmin }: { user: User; isAdmin:
       <div className="flex flex-col gap-4 border-b border-border/75 py-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-4">
           <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/10 text-lg font-semibold text-primary">
-            {profile?.avatarUrl ? (
-              <img src={profile.avatarUrl} alt={fullName} className="h-full w-full object-cover" />
-            ) : (
-              <span>{initials}</span>
-            )}
+            <AvatarImage
+              src={profile?.avatarUrl ?? user.avatarUrl}
+              alt={fullName}
+              loading="eager"
+              className="h-full w-full object-cover"
+              fallback={<span>{initials}</span>}
+            />
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">

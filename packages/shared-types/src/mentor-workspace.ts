@@ -41,6 +41,8 @@ export interface MentorWorkItem {
   projectId: string; projectTitle: string; sender: string; status: MentorWorkStatus;
   priority: MentorWorkPriority; prioritySource?: MentorWorkPrioritySource;
   dueAt: string | null; updatedAt: string;
+  /** When this version was sent, or when the task or discussion was created. */
+  sentAt?: string;
   needsAction: boolean; overdue: boolean; blocked: boolean; blockedReason?: string | null;
   version: number | null;
   href: string; action: "VIEW" | "REVIEW" | "RESPOND";

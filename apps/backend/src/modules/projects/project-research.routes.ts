@@ -3,7 +3,7 @@ import { databaseIdSchema } from "../../common/validation/database-id.js";
 import { z } from "zod";
 import { validate } from "../../common/middleware/validate.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
-import { uploadSinglePdf } from "../../common/middleware/upload.js";
+import { uploadPrivateProjectPdf } from "../../common/middleware/upload.js";
 import { workspaceParams } from "./dto/project-workspace.schema.js";
 import * as s from "./dto/project-research.schema.js";
 import { projectResearchController as c } from "./project-research.controller.js";
@@ -30,7 +30,7 @@ projectResearchRouter.post("/papers/:itemId/analysis", synthesisAi, gapParams, c
 projectResearchRouter.get("/papers/:itemId/suggestions", item, c.suggestions);
 projectResearchRouter.post("/papers", writes, params, validate(s.importPaperSchema), c.import);
 projectResearchRouter.patch("/papers/:itemId", writes, item, validate(s.organizePaperSchema), c.organize);
-projectResearchRouter.post("/papers/:itemId/pdf", uploads, item, uploadSinglePdf, c.upload);
+projectResearchRouter.post("/papers/:itemId/pdf", uploads, item, uploadPrivateProjectPdf, c.upload);
 projectResearchRouter.get("/files/:itemId", item, c.file);
 projectResearchRouter.patch("/screening", writes, params, validate(s.screeningPolicySchema), c.policy);
 projectResearchRouter.post("/screening/:itemId/assign", writes, item, validate(s.assignScreeningSchema), c.assign);

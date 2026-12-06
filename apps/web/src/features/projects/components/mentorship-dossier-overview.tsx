@@ -1,7 +1,10 @@
+import { MentoringScopeSummary } from "./mentoring-scope";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import type { MentorshipRequest } from "@trend/shared-types";
+import { MentorInvitationProjectDetails } from "./mentor-invitation-brief";
 import {
   availabilitySummary,
   collectRequestedSupportAreas,
@@ -84,7 +87,8 @@ export function MentorshipDossierOverview({
   const displayedSummary =
     isLongSummary && !summaryExpanded ? `${rawSummary.slice(0, 320).trimEnd()}…` : rawSummary;
 
-  const projectStage = stageLabel(t, item.project?.stage ?? item.dossier?.project?.stage);
+  const projectDetails = item.dossier?.project.details;
+  const projectStage = projectDetails?.researchStage ? undefined : stageLabel(t, item.project?.stage ?? item.dossier?.project?.stage);
   const researchTopics = Array.from(
     new Set(
       [
@@ -186,8 +190,8 @@ export function MentorshipDossierOverview({
         <section className="miv-section miv-section-first" aria-label={primaryPersonRoleCaption}>
           <div className="miv-person-row">
             <div className="miv-person-main">
-              <span className="miv-avatar" aria-hidden="true">
-                {personInitials(primaryPerson.fullName)}
+              <span className="miv-avatar overflow-hidden" aria-hidden="true">
+                <AvatarImage src={primaryPerson.avatarUrl} fallback={personInitials(primaryPerson.fullName)} />
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -227,7 +231,10 @@ export function MentorshipDossierOverview({
         </h3>
 
         {isAccepted ? (
-          needConfirmations.length > 0 ? (
+          agreement?.sharedNeeds?.length || agreement?.sharedSupportAreas?.length ? (
+                  <MentoringScopeSummary answers={needConfirmations} sharedNeeds={agreement.sharedNeeds}
+                    sharedSupportAreas={agreement.sharedSupportAreas} agreedSupportAreas={agreement.agreedSupportAreas} />
+                ) : needConfirmations.length > 0 ? (
             <div className="space-y-2.5">
               <ul className="miv-scope-list">
                 {needConfirmations.map(itemConf => {
@@ -349,6 +356,9 @@ export function MentorshipDossierOverview({
         ) : (
           <p className="miv-muted-prose">{t("dossier.noSharedSummary")}</p>
         )}
+        {projectDetails && <div className="mt-3">
+          <MentorInvitationProjectDetails details={projectDetails} summary={item.dossier?.project.abstract ?? rawSummary} />
+        </div>}
       </section>
 
       {/* 4. Access summary (single unified section — never duplicated) */}

@@ -39,7 +39,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.95, 0.85, 0.2, 0.35, 0.05, 0.05],
     profile: {
-      lecturerId: "A", publicId: "A", fullName: "Lecturer A (NLP/IR)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 1, maxActiveProjects: 4,
+      lecturerId: "A", publicId: "A", fullName: "Lecturer A (NLP/IR)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 1, maxActiveProjects: 4,
       expertiseAreas: ["Natural Language Processing", "Large Language Models", "Information Retrieval"],
       researchSpecializations: ["Semantic Search"], skills: ["Python", "PyTorch"], researchMethods: ["Experimental Design"], researchKeywords: ["LLM Evaluation", "RAG"], researchInterests: ["NLP"],
       supportTypes: ["SOFTWARE_TECHNICAL_GUIDANCE", "EXPERIMENT_DESIGN"], preferredTopics: ["NLP"], preferredTopicIds: [],
@@ -49,7 +49,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.15, 0.2, 0.96, 0.1, 0.35, 0.15],
     profile: {
-      lecturerId: "B", publicId: "B", fullName: "Lecturer B (Methodology)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 1, maxActiveProjects: 4,
+      lecturerId: "B", publicId: "B", fullName: "Lecturer B (Methodology)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 1, maxActiveProjects: 4,
       expertiseAreas: ["Research Methodology", "Literature Review", "Academic Writing"],
       researchSpecializations: ["Systematic Review"], skills: ["Systematic Review"], researchMethods: ["Systematic Review", "Research Methods"], researchKeywords: ["Research Gap", "Literature Review"], researchInterests: ["Research Methodology"],
       supportTypes: ["RESEARCH_DIRECTION", "LITERATURE_REVIEW", "RESEARCH_GAP_VALIDATION", "RESEARCH_METHODOLOGY", "ACADEMIC_WRITING"], preferredTopics: ["Literature Review"], preferredTopicIds: [],
@@ -59,7 +59,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.25, 0.25, 0.2, 0.96, 0.05, 0.05],
     profile: {
-      lecturerId: "C", publicId: "C", fullName: "Lecturer C (Software Eng)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 1, maxActiveProjects: 4,
+      lecturerId: "C", publicId: "C", fullName: "Lecturer C (Software Eng)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 1, maxActiveProjects: 4,
       expertiseAreas: ["Software Engineering", "Cybersecurity", "System Architecture"],
       researchSpecializations: ["Vulnerability Detection"], skills: ["Python", "SQL"], researchMethods: ["Experimental Design", "Case Study"], researchKeywords: ["Secure Coding", "System Reliability"], researchInterests: ["Software Engineering"],
       supportTypes: ["SOFTWARE_TECHNICAL_GUIDANCE", "EXPERIMENT_DESIGN"], preferredTopics: ["Software Engineering"], preferredTopicIds: [],
@@ -69,7 +69,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.1, 0.05, 0.55, 0.05, 0.95, 0.1],
     profile: {
-      lecturerId: "D", publicId: "D", fullName: "Lecturer D (Education/Qual)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 0, maxActiveProjects: 4,
+      lecturerId: "D", publicId: "D", fullName: "Lecturer D (Education/Qual)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 0, maxActiveProjects: 4,
       expertiseAreas: ["Education", "Educational Technology", "Human-Computer Interaction"],
       researchSpecializations: ["Qualitative Research"], skills: ["Qualitative Analysis"], researchMethods: ["Qualitative Research", "Survey Design", "User Study"], researchKeywords: ["Education", "Qualitative Research"], researchInterests: ["Educational Technology"],
       supportTypes: ["RESEARCH_METHODOLOGY", "EXPERIMENT_DESIGN", "ACADEMIC_WRITING"], preferredTopics: ["Education"], preferredTopicIds: [],
@@ -79,7 +79,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.75, 0.7, 0.45, 0.55, 0.1, 0.05],
     profile: {
-      lecturerId: "E", publicId: "E", fullName: "Lecturer E (No Pubs Declared)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 0, maxActiveProjects: 5,
+      lecturerId: "E", publicId: "E", fullName: "Lecturer E (No Pubs Declared)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 0, maxActiveProjects: 5,
       expertiseAreas: ["Natural Language Processing", "Information Retrieval", "Software Engineering"],
       researchSpecializations: ["LLM Applications"], skills: ["Python", "PyTorch"], researchMethods: ["Experimental Design"], researchKeywords: ["Large Language Models", "Research Gap"], researchInterests: ["NLP"],
       supportTypes: ["RESEARCH_DIRECTION", "SOFTWARE_TECHNICAL_GUIDANCE", "RESEARCH_GAP_VALIDATION"], preferredTopics: ["NLP"], preferredTopicIds: [],
@@ -89,7 +89,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.02, 0.02, 0.1, 0.02, 0.05, 0.95],
     profile: {
-      lecturerId: "F", publicId: "F", fullName: "Lecturer F (High Pubs Bio/Health)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 1, maxActiveProjects: 4,
+      lecturerId: "F", publicId: "F", fullName: "Lecturer F (High Pubs Bio/Health)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 1, maxActiveProjects: 4,
       expertiseAreas: ["AI in Healthcare", "Medical Education", "Clinical Evaluation"],
       researchSpecializations: ["Biomedical Informatics"], skills: ["R", "Statistical Analysis"], researchMethods: ["Systematic Review"], researchKeywords: ["Healthcare", "Medical"], researchInterests: ["Medical Education"],
       supportTypes: ["DATA_ANALYSIS", "LITERATURE_REVIEW"], preferredTopics: ["AI in Healthcare"], preferredTopicIds: [],
@@ -103,7 +103,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.95, 0.9, 0.4, 0.4, 0.05, 0.05],
     profile: {
-      lecturerId: "G", publicId: "G", fullName: "Lecturer G (Capacity Full)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 2, maxActiveProjects: 2,
+      lecturerId: "G", publicId: "G", fullName: "Lecturer G (Capacity Full)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 2, maxActiveProjects: 2,
       expertiseAreas: ["Natural Language Processing", "Large Language Models", "Information Retrieval"],
       researchSpecializations: [], skills: ["Python"], researchMethods: ["Experimental Design"], researchKeywords: ["LLM"], researchInterests: ["NLP"],
       supportTypes: ["SOFTWARE_TECHNICAL_GUIDANCE"], preferredTopics: [], preferredTopicIds: [], publications: [],
@@ -112,7 +112,7 @@ const CANDIDATES: EvalCandidate[] = [
   {
     profileVec: [0.05, 0.05, 0.05, 0.05, 0.05, 0.05],
     profile: {
-      lecturerId: "I", publicId: "I", fullName: "Lecturer I (Sparse Profile)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, allowCollaborationRequests: true, activeProjectCount: 0, maxActiveProjects: null,
+      lecturerId: "I", publicId: "I", fullName: "Lecturer I (Sparse Profile)", verifiedLecturer: true, profileVisible: true, acceptingNew: true, activeProjectCount: 0, maxActiveProjects: null,
       expertiseAreas: [], researchSpecializations: [], skills: [], researchMethods: [], researchKeywords: [], researchInterests: [],
       supportTypes: [], preferredTopics: [], preferredTopicIds: [], publications: [],
     },

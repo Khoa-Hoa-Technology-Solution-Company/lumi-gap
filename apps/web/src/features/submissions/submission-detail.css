@@ -46,6 +46,81 @@
   max-width: 100%;
 }
 
+@media (min-width: 1280px) {
+  /* Let the project shell provide the remaining height below the submission header. */
+  .project-browser-panel:has(#project-panel-submissions .submission-detail-grid[data-layout="split"]) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 16px;
+  }
+
+  .project-browser-panel:has(#project-panel-submissions .submission-detail-grid[data-layout="split"])
+    :is(.project-workspace, .project-detail-page, .project-content-frame, .project-workspace-layout,
+        .project-workspace-shell, .project-workspace-content, #project-panel-submissions,
+        .project-submission-flow, .submission-detail-shell) {
+    display: flex;
+    flex: 1 0 0%;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  #project-panel-submissions .submission-detail-shell:has(.submission-detail-grid[data-layout="split"]) > :not(.submission-detail-grid) {
+    flex-shrink: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] {
+    flex: 1 0 0%;
+    /* Allow the project panel to scroll if unusually tall headers leave too little room. */
+    min-height: 20rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-feedback {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-feedback:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: -2px;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-document {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] :is(.submission-viewer-card, .submission-viewer-body) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-viewer-body {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-viewer-card > :not(.submission-viewer-body) {
+    flex-shrink: 0;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-detail-document > details {
+    flex-shrink: 0;
+    max-height: 40%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  #project-panel-submissions .submission-detail-grid[data-layout="split"] .submission-pdf-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}
+
 @media (max-width: 1023px) {
   .submission-pdf-stage {
     height: clamp(460px, 68dvh, 720px);

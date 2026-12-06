@@ -1,4 +1,4 @@
-import { clarificationPageSchema } from "./mentorship-two-way.js";
+import { clarificationPageSchema, needScopeConfirmationSchema } from "./mentorship-two-way.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { databaseIdSchema } from "../../common/validation/database-id.js";
@@ -60,20 +60,14 @@ export const academicSearchSchema = z.object({
 }).strict();
 export const mentorshipOfferSchema = requestBody.omit({ mentorUserId: true, access: true, candidateId: true, expectedPlanVersion: true, dossier: true, applicationId: true, expectedApplicationVersion: true }).refine(hasContent, "Add a message or an attachment to your invitation");
 
-export const needScopeConfirmationSchema = z.object({
-  // A shared custom title can have 80 characters, plus the support- prefix and Unicode lowercase expansion.
-  needId: z.string().trim().min(1).max(200),
-  needTitle: z.string().trim().min(1).max(160),
-  response: z.enum(["CAN_SUPPORT", "NEEDS_DISCUSSION", "OUTSIDE_SCOPE"]),
-  note: z.string().trim().max(300).optional(),
-}).strict();
+export { needScopeConfirmationSchema };
 
 export const respondMentorshipSchema = z.object({
   note: z.string().trim().max(1000).optional(),
   expectedAccessVersion: z.number().int().positive().optional(),
   expectedPreviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   expectedProposalVersion: z.number().int().positive().optional(),
-  needConfirmations: z.array(needScopeConfirmationSchema).max(16).optional(),
+  needConfirmations: z.array(needScopeConfirmationSchema).max(25).optional(),
 }).strict();
 
 export const explainMentorSchema = z.object({
@@ -233,6 +227,16 @@ export const projectMentorshipController = {
       req.params.relationshipId as string,
       req.user!.sub,
       req.body.note,
+    );
+    res.json({ success: true, data });
+  },
+
+  async endImpact(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const data = await projectMentorshipService.endImpact(
+      req.params.id as string,
+      req.params.relationshipId as string,
+      req.user!.sub,
     );
     res.json({ success: true, data });
   },

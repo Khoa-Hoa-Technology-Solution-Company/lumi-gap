@@ -20,10 +20,10 @@ export const researchTasksVi: Record<string, string> = {
   "Add task to {{status}}": "Thêm công việc vào {{status}}",
   "Move task: {{title}}": "Di chuyển công việc: {{title}}",
   "Status for {{title}}": "Trạng thái của {{title}}",
-  "Start with the next small step": "Bắt đầu từ một bước nhỏ",
-  "Ready when the team is": "Sẵn sàng cùng nhóm",
-  "A clear path ahead": "Chưa có trở ngại",
-  "Progress starts here": "Ghi nhận từng bước tiến",
+  "Start with the next small step": "Chưa có công việc",
+  "Ready when the team is": "Chưa có công việc đang thực hiện",
+  "A clear path ahead": "Không có trở ngại",
+  "Progress starts here": "Chưa có công việc hoàn thành",
   "Work that needs help appears here.": "Các việc cần hỗ trợ sẽ xuất hiện ở đây.",
   "Move a task here as research progresses.": "Chuyển công việc vào đây theo tiến độ nghiên cứu.",
   "Drag the handle to move work. You can also use each card’s status menu.": "Kéo biểu tượng trên thẻ để di chuyển, hoặc dùng menu trạng thái của thẻ.",
@@ -86,5 +86,6 @@ export const researchTasksVi: Record<string, string> = {
   "Task order changed": "Đã thay đổi thứ tự",
   "Milestone changed": "Đã thay đổi cột mốc",
   "Parent task changed": "Đã thay đổi công việc cha",
+  "Show project sidebar": "Hiện thanh dự án",
 } as const;
 export const researchTasksEn = Object.fromEntries(Object.keys(researchTasksVi).map(key => [key, key]));

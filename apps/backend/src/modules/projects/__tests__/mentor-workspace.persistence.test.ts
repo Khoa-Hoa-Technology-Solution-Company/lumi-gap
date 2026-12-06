@@ -96,6 +96,7 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
     const first = await read(f.actor, { pageSize: 1 });
     expect(first.summary.projects).toBe(2); expect(first.summary.needsResponse).toBe(2); expect(first.summary.overdue).toBe(1);
     expect(first.items.map(i => i.sourceId)).toEqual([late.id]); expect(first.meta.total).toBe(2);
+    expect(first.items[0]?.sentAt).toBe(late.createdAt.toISOString());
     const second = await read(f.actor, { pageSize: 1, page: 2 }); expect(second.items.map(i => i.sourceId)).toEqual([normal.id]);
     expect(JSON.stringify(first)).not.toContain("PRIVATE OTHER PERSON TASK");
   });
@@ -136,6 +137,7 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
     expect(result.projects[0]?.pendingCount).toBe((await read(f.actor, { projectId: f.p.id })).meta.total);
     await db.reviewRequest.update({ where: { id: r.request.id }, data: { status: "IN_REVIEW" } });
     result = await read(f.actor); expect(result.items[0]?.href).toBe(`/reviews/${r.assignment.id}`);
+    expect(result.items[0]?.sentAt).toBe(r.request.createdAt.toISOString());
     await db.reviewRequest.update({ where: { id: r.request.id }, data: { status: "REVISION_REQUESTED" } });
     expect((await read(f.actor)).items).toEqual([]); expect((await read(f.actor, { status: "WAITING" })).items).toHaveLength(1);
     const waitingDirectory = await read(f.actor, { projectFilter: "NO_PENDING" });
@@ -151,7 +153,14 @@ describe.skipIf(!enabled).sequential("mentor workspace PostgreSQL projection and
     // Do not label an assignment with a different, not-yet-assigned version.
     expect((await read(f.actor)).items.filter(i => i.kind === "MANUSCRIPT_REVIEW")).toEqual([]);
     await db.reviewerAssignment.update({ where: { id: r.assignment.id }, data: { artifactRevisionId: newer.id } });
-    expect((await read(f.actor)).items.find(i => i.kind === "MANUSCRIPT_REVIEW")?.version).toBe(2);
+    const sentAt = new Date(newer.createdAt.getTime() + 60_000);
+    await db.notification.create({ data: {
+      userId: f.actor, title: "Revision submitted", message: "The revised manuscript is ready for review",
+      type: "REVISION_RESUBMITTED", eventKey: `REVISION_RESUBMITTED:${r.request.id}:${newer.id}`, createdAt: sentAt,
+    } });
+    expect((await read(f.actor)).items.find(i => i.kind === "MANUSCRIPT_REVIEW")).toMatchObject({
+      version: 2, sentAt: sentAt.toISOString(),
+    });
   });
   it("requires effective submission permission and exact unrevoked artifact sharing", async () => {
     const f = await fixture(), r = await review(f, false);

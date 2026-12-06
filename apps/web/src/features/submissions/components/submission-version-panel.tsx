@@ -1,10 +1,10 @@
 import { useI18n } from "@/i18n";
 import { useMemo, useState } from "react";
 import type { ResearchVersion, SubmissionHistory, SubmittedVersionReview } from "@trend/shared-types";
-import { ChevronDown, GitCompare, History } from "lucide-react";
+import { ChevronDown, GitCompare, History, Maximize2, Minimize2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ContentComparison } from "./content-comparison";
 import { compareCriterionScore, compareReviewScores, latestReviewsByReviewerAndRubric } from "../score-comparison";
 import { resolveVersionReviewContext } from "../submission-review-status";
@@ -55,6 +55,8 @@ export function SubmissionVersionPanel({
   const [internalCompareOpen, setInternalCompareOpen] = useState(false);
   const compareOpen = controlledCompareOpen ?? internalCompareOpen;
   const setCompareOpen = onCompareOpenChange ?? setInternalCompareOpen;
+  const [compareExpanded, setCompareExpanded] = useState(false);
+  const expandLabel = t(compareExpanded ? "Thu gọn" : "Mở rộng");
   const [compareTab, setCompareTab] = useState<"content" | "feedback">("content");
   const [beforeId, setBeforeId] = useState("");
   const [afterId, setAfterId] = useState("");
@@ -141,7 +143,7 @@ export function SubmissionVersionPanel({
                     : "hover:bg-muted/40"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className={`text-xs font-semibold ${isSelected ? "text-primary" : "text-foreground"}`}>
                       v{version.revisionNumber}
@@ -154,13 +156,15 @@ export function SubmissionVersionPanel({
                       <span className="truncate">{t(ctx.versionStatus.label)}</span>
                     </span>
                   </div>
-                  <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                    {new Date(version.createdAt).toLocaleDateString(locale, {
+                  <time dateTime={version.createdAt} className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
+                    {new Date(version.createdAt).toLocaleString(locale, {
                       day: "2-digit",
                       month: "2-digit",
                       year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
                     })}
-                  </span>
+                  </time>
                 </div>
 
                 <p className="truncate text-[11.5px] text-muted-foreground">
@@ -175,14 +179,47 @@ export function SubmissionVersionPanel({
 
       {/* Version Comparison Dialog (only mounted when >= 2 versions exist) */}
       {canCompare && (
-        <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
-          <DialogContent className="max-h-[88vh] max-w-4xl overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{t("So sánh phiên bản")}</DialogTitle>
-              <DialogDescription> {t("Chọn hai phiên bản để đối chiếu riêng biệt phần nội dung bản thảo hoặc góp ý giữa các vòng.")} </DialogDescription>
+        <Dialog
+          open={compareOpen}
+          onOpenChange={(open) => {
+            if (!open) setCompareExpanded(false);
+            setCompareOpen(open);
+          }}
+        >
+          <DialogContent
+            showClose={false}
+            data-expanded={compareExpanded}
+            className={`flex flex-col gap-3 overflow-hidden ${compareExpanded
+              ? "h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none sm:h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)]"
+              : "max-h-[88dvh] max-w-4xl"}`}
+          >
+            <DialogHeader className="shrink-0 flex-row items-start justify-between gap-3 space-y-0 text-left">
+              <div className="min-w-0 space-y-1.5">
+                <DialogTitle>{t("So sánh phiên bản")}</DialogTitle>
+                <DialogDescription>{t("Chọn hai phiên bản để đối chiếu riêng biệt phần nội dung bản thảo hoặc góp ý giữa các vòng.")}</DialogDescription>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-10 gap-1.5 px-2.5 sm:h-9"
+                  aria-label={expandLabel}
+                  title={expandLabel}
+                  onClick={() => setCompareExpanded(value => !value)}
+                >
+                  {compareExpanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+                  <span className="hidden sm:inline">{expandLabel}</span>
+                </Button>
+                <DialogClose asChild>
+                  <Button type="button" variant="ghost" size="icon" data-no-i18n aria-label={language === "vi" ? "Đóng" : t("Close")}>
+                    <X aria-hidden="true" />
+                  </Button>
+                </DialogClose>
+              </div>
             </DialogHeader>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid shrink-0 gap-3 sm:grid-cols-2">
               <label className="text-xs font-medium text-muted-foreground"> {t("Phiên bản trước")} <select
                   aria-label={t("Phiên bản trước")}
                   value={beforeVersion?.id ?? ""}
@@ -212,7 +249,7 @@ export function SubmissionVersionPanel({
             </div>
 
             {/* Distinct Comparison Mode Tabs */}
-            <div className="mt-2 flex gap-1 border-b border-border" role="group" aria-label={t("Loại đối chiếu")}>
+            <div className="flex shrink-0 gap-1 border-b border-border" role="group" aria-label={t("Loại đối chiếu")}>
               <button
                 type="button"
                 aria-pressed={compareTab === "content"}
@@ -235,10 +272,10 @@ export function SubmissionVersionPanel({
               > {t("So sánh góp ý & rubric")} </button>
             </div>
 
-            <div className="pt-2">
+            <div className={compareExpanded ? "min-h-0 min-w-0 flex-1 overflow-auto [container-type:size]" : "min-h-0 min-w-0 overflow-auto"}>
               {compareTab === "content" ? (
                 hasComparableContent && beforeVersion && afterVersion ? (
-                  <ContentComparison key={`${submissionId}:${beforeVersion.id}:${afterVersion.id}`} id={submissionId} before={beforeVersion} after={afterVersion} />
+                  <ContentComparison key={`${submissionId}:${beforeVersion.id}:${afterVersion.id}`} id={submissionId} before={beforeVersion} after={afterVersion} expanded={compareExpanded} />
                 ) : (
                   <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"> {t("Hai phiên bản được chọn chưa có dữ liệu nội dung phù hợp để đối chiếu trực tiếp.")} </p>
                 )

@@ -25,19 +25,25 @@ export function MentorAssessmentOverview({ mentor, detail, isVi, onAlignment }: 
   ];
   const missing = conditions.filter(([, value]) => value == null);
   return <div className="mentor-first-overview">
-    <p className="mentor-first-note">{isVi ? "Thông tin chuyên môn và phạm vi dưới đây do giảng viên khai báo, trừ những nguồn được ghi rõ." : "Expertise and scope below are lecturer declarations unless a different source is identified."}</p>
-    {assessmentProfileSections(mentor).map(section => <section key={section.id} data-profile-section={section.id}>
-      <h3>{section.title[isVi ? 0 : 1]}</h3>
-      {section.terms.length ? <ul className="mentor-first-terms">{section.terms.map(term => <li key={term.text} data-original-fields={JSON.stringify(term.origins)} data-profile-term={term.text}>
-        <span className={term.relevance ? "mentor-first-relevant-term" : undefined}>{term.text}</span>
-        <span className="sr-only">{`: ${term.origins.map(origin => origin === "researchKeywords" ? (isVi ? "Từ khóa trên hồ sơ" : "Profile keywords") : comparisonOriginLabel(origin, isVi)).join(", ")}`}</span>
-      </li>)}</ul> : <p className="mentor-first-empty">{unknown}</p>}
-    </section>)}
-    <section><h3>{isVi ? "Phạm vi nhận hướng dẫn" : "Declared mentoring scope"}</h3>
-      <p>{support.length ? support.join(" · ") : unknown}</p>
-      <p className="mentor-first-note">{isVi ? "Phạm vi tự khai, chưa phải cam kết với dự án này." : "Declared scope, not a commitment to this project."}</p>
+    <p className="mentor-first-banner-note">{isVi ? "Thông tin chuyên môn và phạm vi dưới đây do giảng viên khai báo, trừ những nguồn được ghi rõ." : "Expertise and scope below are lecturer declarations unless a different source is identified."}</p>
+    <div className="mentor-first-card-grid">
+      {assessmentProfileSections(mentor).map(section => <section key={section.id} data-profile-section={section.id} className="mentor-first-card">
+        <h3>{section.title[isVi ? 0 : 1]}</h3>
+        {section.terms.length ? <ul className="mentor-first-terms">{section.terms.map(term => <li key={term.text} data-original-fields={JSON.stringify(term.origins)} data-profile-term={term.text} className={term.relevance ? "is-relevant" : undefined}>
+          <span className={term.relevance ? "mentor-first-relevant-term" : undefined}>{term.text}</span>
+          <span className="sr-only">{`: ${term.origins.map(origin => origin === "researchKeywords" ? (isVi ? "Từ khóa trên hồ sơ" : "Profile keywords") : comparisonOriginLabel(origin, isVi)).join(", ")}`}</span>
+        </li>)}</ul> : <p className="mentor-first-empty">{unknown}</p>}
+      </section>)}
+      <section className="mentor-first-card"><h3>{isVi ? "Phạm vi nhận hướng dẫn" : "Declared mentoring scope"}</h3>
+        {support.length ? <ul className="mentor-first-terms">{support.map(item => <li key={item}><span>{item}</span></li>)}</ul> : <p className="mentor-first-empty">{unknown}</p>}
+        <p className="mentor-first-note">{isVi ? "Phạm vi tự khai, chưa phải cam kết với dự án này." : "Declared scope, not a commitment to this project."}</p>
+      </section>
+    </div>
+    <section className="mentor-first-card"><h3>{isVi ? "Điều kiện đồng hành" : "Working conditions"}</h3>
+      <dl className="mentor-first-conditions">{conditions.filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {missing.length > 0 && <p className="mentor-first-note">{isVi ? "Chưa có thông tin: " : "Not shared: "}{missing.map(([label]) => label).join(" · ")}</p>}
     </section>
-    <section aria-labelledby="mentor-first-publications-heading"><h3 id="mentor-first-publications-heading">{isVi ? "Công trình nghiên cứu tiêu biểu" : "Selected research publications"}</h3>
+    <section className="mentor-first-card" aria-labelledby="mentor-first-publications-heading"><h3 id="mentor-first-publications-heading">{isVi ? "Công trình nghiên cứu tiêu biểu" : "Selected research publications"}</h3>
       {publications.length ? <ol className="mentor-first-publications">{publications.map((pub, index) => <li key={`${pub.paperId ?? pub.title}:${index}`} data-publication-id={pub.paperId} data-attribution={pub.attribution} data-scope={pub.evidenceScope ?? "METADATA"}>
         <h4>{comparisonSafeHref(pub.href) ? <a href={comparisonSafeHref(pub.href)} target="_blank" rel="noopener noreferrer">{pub.title}<ExternalLink size={13} aria-hidden="true" /></a> : pub.title}</h4>
         <p className="mentor-first-note">{[pub.year, pub.venue, formatPublicationProvider(pub.source, isVi), formatPublicationScope(pub.evidenceScope ?? "METADATA", isVi), formatPublicationAttribution(pub.attribution, isVi)].filter(Boolean).join(" · ")}</p>
@@ -45,15 +51,14 @@ export function MentorAssessmentOverview({ mentor, detail, isVi, onAlignment }: 
         {pub.evidenceExcerpt && ["ABSTRACT", "FULLTEXT_EXCERPT"].includes(pub.evidenceScope ?? "") && <blockquote>{pub.evidenceExcerpt}</blockquote>}
       </li>)}</ol> : <p className="mentor-first-empty">{isVi ? "Chưa có công trình liên kết. Thông tin công bố chưa đầy đủ không phản ánh năng lực hướng dẫn." : "No linked publications. Incomplete publication records do not indicate mentoring ability."}</p>}
     </section>
-    <section><h3>{isVi ? "Kinh nghiệm nghiên cứu và hướng dẫn" : "Research and mentoring experience"}</h3>
+    <section className="mentor-first-card"><h3>{isVi ? "Kinh nghiệm nghiên cứu và hướng dẫn" : "Research and mentoring experience"}</h3>
       {activity.length ? <ul className="mentor-first-activity">{activity.map(group => <AssessmentEvidenceItem key={group.items[0]!.id} group={group} isVi={isVi} expanded />)}</ul> : <p className="mentor-first-empty">{isVi ? "Chưa có thông tin kinh nghiệm được chia sẻ trong dữ liệu hiện có." : "No experience information is shared in the available records."}</p>}
     </section>
-    <section><h3>{isVi ? "Điều kiện đồng hành" : "Working conditions"}</h3>
-      <dl className="mentor-first-conditions">{conditions.filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      {missing.length > 0 && <p className="mentor-first-note">{isVi ? "Chưa có thông tin: " : "Not shared: "}{missing.map(([label]) => label).join(" · ")}</p>}
-    </section>
-    <section className="mentor-first-project-bridge"><h3>{isVi ? "Liên quan đến đề tài của nhóm" : "Connection to your project"}</h3>
-      <p>{buildMentorAssessment(mentor, detail, isVi).headline}</p>
+    <section className="mentor-first-card mentor-first-project-bridge">
+      <div className="mentor-first-bridge-copy">
+        <h3>{isVi ? "Liên quan đến đề tài của nhóm" : "Connection to your project"}</h3>
+        <p>{buildMentorAssessment(mentor, detail, isVi).headline}</p>
+      </div>
       <Button variant="outline" onClick={onAlignment}>{isVi ? "Đối chiếu với đề tài" : "Compare with project needs"}<ArrowRight size={15} aria-hidden="true" /></Button>
     </section>
   </div>;

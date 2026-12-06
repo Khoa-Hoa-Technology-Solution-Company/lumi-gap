@@ -1,4 +1,4 @@
-import type { EvidenceReviewState, EvidenceSourceScope, EvidenceVerificationStatus } from "./project-research.js";
+import type { EvidenceCaptureKind, EvidenceReviewState, EvidenceSourceScope, EvidenceVerificationStatus } from "./project-research.js";
 
 /* ------------------------------------------------------------------ */
 /* Literature matrix                                                   */
@@ -23,6 +23,7 @@ export interface LiteratureMatrixRow {
   methodology: string; population: string; claim: string; results: string; limitations: string;
   themes: string[]; criteriaValues: Record<string, string>;
   reviewState: EvidenceReviewState; verificationStatus: EvidenceVerificationStatus; sourceScope: EvidenceSourceScope;
+  evidenceKind?: EvidenceCaptureKind;
   origin: "HUMAN" | "AI_SUGGESTED";
   /** Limitations (by id) this extraction is already a source of. */
   limitationIds: string[];

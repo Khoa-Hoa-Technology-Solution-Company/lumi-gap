@@ -86,6 +86,8 @@ model RefreshToken {
   @@index([familyId])
   @@index([tokenHash])
   @@index([expiresAt])
+  @@index([userId, familyId, createdAt])
+  @@index([userId, revokedAt, expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -355,6 +357,35 @@ model PasswordResetToken {
 
   @@index([userId, expiresAt])
   @@map("password_reset_tokens")
+}
+
+// Tracks admin-initiated user & admin invitations, activation tokens, delivery truth, and 2-step admin promotion confirmation.
+model AccountInvitation {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  email             String    @db.VarChar(320)
+  intendedRole      String    @default("USER") @map("intended_role") @db.VarChar(24)
+  status            String    @default("PENDING") @db.VarChar(32)
+  deliveryStatus    String    @default("NOT_SENT") @map("delivery_status") @db.VarChar(24)
+  tokenHash         String?   @unique @map("token_hash")
+  reason            String?   @db.VarChar(500)
+  invitedById       String    @map("invited_by_id") @db.Uuid
+  lastSentAt        DateTime? @map("last_sent_at") @db.Timestamptz(6)
+  lastDeliveryError String?   @map("last_delivery_error") @db.VarChar(400)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(6)
+  consumedAt        DateTime? @map("consumed_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById       String?   @map("revoked_by_id") @db.Uuid
+  revokeReason      String?   @map("revoke_reason") @db.VarChar(500)
+  confirmedAt       DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  confirmedById     String?   @map("confirmed_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@index([status, intendedRole])
+  @@index([email])
+  @@map("account_invitations")
 }
 
 model AcademicProfileHandle {

@@ -31,6 +31,7 @@ export const writingContributionDraftSchema = z.object({
     roles: z.array(z.enum(creditRoles)).max(14).refine(values => new Set(values).size === values.length, "Duplicate CRediT role"),
   }).strict()).min(1).max(50).optional(),
   confirmDuplicate: z.boolean().optional(),
+  scope: z.object({ fileId: z.string().uuid(), sectionIndex: z.number().int().nonnegative().max(200).optional() }).strict().optional(),
 }).strict();
 export const manuscriptContributionsQuerySchema = z.object({
   memberId: z.string().uuid().optional(),

@@ -60,16 +60,18 @@ it("defaults to eligible sources and provides a useful empty state without chang
 it("loads AI suggestions only on request and saves them as unverified drafts with their attribution", async () => {
   mocks.suggestions!.mockResolvedValue([{ paperId: "paper", corpusPaperId: "cp", content }]);
   await render(); await click("Thêm trích xuất"); await fill("Bài báo", "paper"); expect(mocks.suggestions).not.toHaveBeenCalled(); expect(mocks.paperAnalysis).not.toHaveBeenCalled();
-  await click("Xem gợi ý AI có sẵn"); await click("Dùng làm bản nháp"); expect(container.textContent).toContain("Nguồn gốc AI vẫn được giữ"); await click("Lưu bản nháp");
+  await click("Gợi ý AI"); await click("Dùng làm bản nháp"); expect(container.textContent).toContain("Nguồn gốc AI vẫn được giữ"); await click("Lưu bản nháp");
   expect(mocks.createEvidence).toHaveBeenCalledWith("p", expect.objectContaining({ origin: "AI_SUGGESTED", corpusPaperId: "cp", draft: true, claim: content.claim })); expect(mocks.reviewEvidence).not.toHaveBeenCalled();
 });
 it("retains failed extraction content and themes so a user can correct and retry", async () => {
-  mocks.createEvidence!.mockRejectedValue(new Error("Conflict")); await render(); await click("Thêm trích xuất"); await fill("Bài báo", "paper"); await fill("Phát hiện chính", "My retained interpretation"); await fill("Chủ đề", "transfer, replication,"); await click("Lưu để kiểm chứng");
+  mocks.createEvidence!.mockRejectedValue(new Error("Conflict")); await render(); await click("Thêm trích xuất"); await fill("Bài báo", "paper"); await fill("Nội dung trích xuất", "My retained interpretation");
+  const disclosure = container.querySelector<HTMLButtonElement>(".evidence-disclosure-toggle")!; await act(async () => disclosure.click()); await settle();
+  await fill("Chủ đề", "transfer, replication,"); await click("Lưu để kiểm chứng");
   expect(container.querySelector<HTMLTextAreaElement>('.research-editor textarea[required]')?.value).toBe("My retained interpretation"); expect(container.querySelector('[role="alert"]')).not.toBeNull(); expect(mocks.createEvidence).toHaveBeenCalledWith("p", expect.objectContaining({ themes: ["transfer", "replication"], draft: false }));
 });
 it("protects written extraction content when declining a source change", async () => {
   mocks.evidenceWorkspace!.mockResolvedValue({ ...page, items: [paper, { ...paper, paperId: "other", title: "Another study" }], questions, themes: [] });
-  await render(); await click("Thêm trích xuất"); await fill("Bài báo", "paper"); await fill("Phát hiện chính", "Keep my interpretation"); mocks.confirm!.mockResolvedValue(false); await fill("Bài báo", "other");
+  await render(); await click("Thêm trích xuất"); await fill("Bài báo", "paper"); await fill("Nội dung trích xuất", "Keep my interpretation"); mocks.confirm!.mockResolvedValue(false); await click("Đổi bài báo"); await fill("Bài báo", "other");
   expect(mocks.confirm).toHaveBeenCalledOnce(); expect(container.querySelector<HTMLTextAreaElement>('.research-editor textarea[required]')?.value).toBe("Keep my interpretation"); await click("Lưu bản nháp"); expect(mocks.createEvidence).toHaveBeenCalledWith("p", expect.objectContaining({ paperId: "paper" }));
 });
 it("disables saving when no source is selected and explains how to find an eligible paper", async () => {
@@ -79,7 +81,7 @@ it("disables saving when no source is selected and explains how to find an eligi
 it("checks source eligibility for direct extraction links before allowing a save", async () => {
   mocks.evidenceWorkspace!.mockImplementation(async (_id, params) => ({ ...page, items: params.paperId ? [{ ...paper, eligible: false }] : [paper], questions, themes: [] }));
   await render(<ResearchEvidence projectId="p" readOnly={false} />, "/projects/p?tab=papers&view=evidence&extract=paper");
-  await fill("Phát hiện chính", "A manually entered interpretation");
+  await fill("Nội dung trích xuất", "A manually entered interpretation");
   expect(container.textContent).toContain("Bài đang chọn chưa đủ điều kiện phân tích");
   expect([...container.querySelectorAll("button")].find(button => button.textContent === "Lưu bản nháp")?.disabled).toBe(true);
   expect(mocks.createEvidence).not.toHaveBeenCalled(); expect(mocks.suggestions).not.toHaveBeenCalled();
@@ -103,7 +105,7 @@ it.each(["filter", "page", "search"])("protects a drafted review when changing %
 });
 it("keeps read-only details safe, labels abstract-only scope, and loads full history only when requested", async () => {
   await render(<EvidenceDetail projectId="p" item={{ ...item, claim: "<script>untrusted()</script>" }} readOnly onEdit={() => undefined} />);
-  expect(container.querySelector("script")).toBeNull(); expect(container.textContent).toContain("<script>untrusted()</script>"); expect(container.textContent).toContain("Chỉ dựa trên tóm tắt"); expect(container.textContent).not.toContain("Đối chiếu trích xuất"); expect(mocks.evidenceHistory).not.toHaveBeenCalled();
+  expect(container.querySelector("script")).toBeNull(); expect(container.textContent).toContain("<script>untrusted()</script>"); expect(container.textContent).toContain("Dựa trên tóm tắt"); expect(container.textContent).not.toContain("Đối chiếu trích xuất"); expect(mocks.evidenceHistory).not.toHaveBeenCalled();
   const details = [...container.querySelectorAll("details")].find(node => node.querySelector("summary")?.textContent === "Lịch sử và phiên bản")!;
   await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); }); await settle(); expect(mocks.evidenceHistory).toHaveBeenCalledWith("p", "e1");
 });

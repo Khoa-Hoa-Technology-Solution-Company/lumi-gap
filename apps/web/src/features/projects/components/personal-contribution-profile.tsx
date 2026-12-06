@@ -6,6 +6,7 @@ import {
   type GlobalPersonalContributionProjectSummary,
   type IntegrityCaseKind,
   type IntegrityTargetKind,
+  type IntegrityViolationSubtype,
   type PersonalContributionExportScope,
   type PersonalContributionHistoryExport,
   type PersonalContributionRecord,
@@ -156,9 +157,14 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
 
   // Review Request (Integrity Case) form state
   const [caseKind, setCaseKind] = useState<IntegrityCaseKind>("CONTRIBUTION_DISPUTE");
+  const [caseSubtype, setCaseSubtype] = useState<IntegrityViolationSubtype>("CONTRIBUTION_DISPUTE");
   const [caseTitle, setCaseTitle] = useState("");
   const [caseDescription, setCaseDescription] = useState("");
   const [caseDesiredOutcome, setCaseDesiredOutcome] = useState("");
+  const [externalDoi, setExternalDoi] = useState("");
+  const [externalUrl, setExternalUrl] = useState("");
+  const [externalVenue, setExternalVenue] = useState("");
+  const [externalAuthors, setExternalAuthors] = useState("");
 
   const projectQuery = useQuery({
     queryKey: ["my-contribution-history", projectId],
@@ -329,8 +335,12 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
       const fullDescription = caseDesiredOutcome.trim()
         ? `${caseDescription.trim()}\n\n${isVi ? "Kết quả mong muốn:" : "Requested outcome:"} ${caseDesiredOutcome.trim()}`
         : caseDescription.trim();
+      const hasExternalPub = Boolean(
+        externalDoi.trim() || externalUrl.trim() || externalVenue.trim() || externalAuthors.trim(),
+      );
       return contributionsApi.createIntegrityCase(reviewRequestRecord.projectId, {
         kind: caseKind,
+        violationSubtype: caseSubtype,
         targetKind,
         targetId: reviewRequestRecord.sourceRecordId,
         title: caseTitle.trim(),
@@ -340,6 +350,16 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
           id: e.id,
           label: e.label,
         })),
+        ...(hasExternalPub
+          ? {
+              externalPublication: {
+                ...(externalDoi.trim() ? { doi: externalDoi.trim() } : {}),
+                ...(externalUrl.trim() ? { url: externalUrl.trim() } : {}),
+                ...(externalVenue.trim() ? { venue: externalVenue.trim() } : {}),
+                ...(externalAuthors.trim() ? { listedAuthors: externalAuthors.trim() } : {}),
+              },
+            }
+          : {}),
       });
     },
     onSuccess: async () => {
@@ -352,6 +372,10 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
       setCaseTitle("");
       setCaseDescription("");
       setCaseDesiredOutcome("");
+      setExternalDoi("");
+      setExternalUrl("");
+      setExternalVenue("");
+      setExternalAuthors("");
       await invalidateAll();
     },
     onError: (err: Error) => {
@@ -1158,19 +1182,72 @@ export function PersonalContributionProfile({ scope, projectId, embedded = false
               <select
                 id="pcp-case-kind"
                 className="pcp-select w-full"
-                value={caseKind}
-                onChange={e => setCaseKind(e.target.value as IntegrityCaseKind)}
+                value={caseSubtype}
+                onChange={e => {
+                  const next = e.target.value as IntegrityViolationSubtype;
+                  setCaseSubtype(next);
+                  setCaseKind(
+                    next === "CONTRIBUTION_DISPUTE" ? "CONTRIBUTION_DISPUTE" : "ATTRIBUTION_DISPUTE",
+                  );
+                }}
               >
                 <option value="CONTRIBUTION_DISPUTE">
                   {isVi ? "Thiếu hoặc sai thông tin đóng góp" : "Missing or inaccurate contribution"}
                 </option>
-                <option value="ATTRIBUTION_DISPUTE">
+                <option value="POST_PUBLICATION_OMISSION">
                   {isVi
-                    ? "Rà soát quyền tác giả / ghi nhận bản thảo"
-                    : "Authorship or manuscript attribution review"}
+                    ? "Bỏ sót tác giả / chiếm đoạt công lao khi công bố bên ngoài"
+                    : "Omitted author / post-publication credit violation"}
+                </option>
+                <option value="UNCREDITED_MENTOR_CONTRIBUTION">
+                  {isVi
+                    ? "Đóng góp hướng dẫn không được ghi nhận"
+                    : "Uncredited mentor / advisor contribution"}
+                </option>
+                <option value="UNAPPROVED_AUTHORSHIP">
+                  {isVi
+                    ? "Thay đổi danh sách tác giả chưa được đồng thuận"
+                    : "Unapproved authorship change"}
+                </option>
+                <option value="UNAUTHORIZED_PUBLICATION">
+                  {isVi
+                    ? "Công bố kết quả nghiên cứu chưa được đồng thuận"
+                    : "Unauthorized external publication"}
                 </option>
               </select>
             </div>
+
+            {caseKind === "ATTRIBUTION_DISPUTE" ? (
+              <details className="rounded-lg border border-border/70 bg-muted/20 p-3 text-xs space-y-2">
+                <summary className="cursor-pointer font-medium text-foreground">
+                  {isVi
+                    ? "Thông tin bài báo đã công bố bên ngoài (nếu có: DOI, link, tạp chí)"
+                    : "External publication details (optional: DOI, URL, venue)"}
+                </summary>
+                <div className="grid gap-2 pt-2 sm:grid-cols-2">
+                  <Input
+                    placeholder="DOI (e.g. 10.1145/...)"
+                    value={externalDoi}
+                    onChange={e => setExternalDoi(e.target.value)}
+                  />
+                  <Input
+                    placeholder={isVi ? "Tên tạp chí / hội nghị" : "Journal / conference venue"}
+                    value={externalVenue}
+                    onChange={e => setExternalVenue(e.target.value)}
+                  />
+                  <Input
+                    placeholder={isVi ? "Đường dẫn bài báo / PDF" : "Publication or PDF URL"}
+                    value={externalUrl}
+                    onChange={e => setExternalUrl(e.target.value)}
+                  />
+                  <Input
+                    placeholder={isVi ? "Danh sách tác giả ghi trên bài" : "Listed authors on paper"}
+                    value={externalAuthors}
+                    onChange={e => setExternalAuthors(e.target.value)}
+                  />
+                </div>
+              </details>
+            ) : null}
 
             <div className="space-y-1.5">
               <Label htmlFor="pcp-case-title">{isVi ? "Tiêu đề ngắn gọn" : "Summary title"}</Label>

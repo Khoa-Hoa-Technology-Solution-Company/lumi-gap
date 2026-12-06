@@ -246,6 +246,7 @@ describe("Academic Profile collaboration consistency, independence & privacy", (
   });
 
   it("keeps research collaboration, mentoring, and peer review independent", async () => {
+    mocks.state.profile.supportAvailability.maxActiveProjects = 3;
     await academicProfileService.updateMine(USER_ID, {
       discoverability: { allowCollaborationRequests: false },
     });
@@ -253,6 +254,10 @@ describe("Academic Profile collaboration consistency, independence & privacy", (
     expect(mocks.state.profile.allowCollaborationRequests).toBe(false);
     expect(mocks.state.profile.supportAvailability.enabled).toBe(true);
     expect(mocks.state.profile.reviewAvailability.enabled).toBe(true);
+    const publicProfile = await academicProfileService.getPublic(USER_ID, VISITOR_ID);
+    expect(publicProfile.discoverability.allowCollaborationRequests).toBe(false);
+    expect(publicProfile.supportAvailability.enabled).toBe(true);
+    expect(publicProfile.portfolio?.mentoringActivity?.acceptingNew).toBe(true);
   });
 
   it("blocks unverified lecturers from enabling mentoring or peer review via direct API calls", async () => {

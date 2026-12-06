@@ -159,6 +159,17 @@ export const ResetPasswordSchema = z.object({
 }).strict();
 export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
 
+export const InspectAccountInvitationSchema = z.object({
+  token: z.string().min(32).max(256),
+}).strict();
+export type InspectAccountInvitationInput = z.infer<typeof InspectAccountInvitationSchema>;
+
+export const ActivateAccountSchema = z.object({
+  token: z.string().min(32).max(256),
+  password: RegisterSchema.shape.password,
+}).strict();
+export type ActivateAccountInput = z.infer<typeof ActivateAccountSchema>;
+
 export const RankingsQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(50).default(20),

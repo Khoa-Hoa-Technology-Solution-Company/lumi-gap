@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { useCommunityPublicMembers, type CommunityView } from "@/features/forum";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
@@ -23,7 +24,7 @@ export function CommunityMembersTab({ community }: { community: CommunityView })
   <ul className="divide-y overflow-hidden rounded-xl border bg-[hsl(var(--content-bg))] shadow-glass">
     {rows.map((member) => <li key={member.id} className="flex items-center gap-3 p-4">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold">
-        {member.avatarUrl ? <img src={member.avatarUrl} alt="" className="h-full w-full object-cover" /> : initials(member.fullName)}
+        <AvatarImage src={member.avatarUrl} fallback={initials(member.fullName)} />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{member.fullName}</p>

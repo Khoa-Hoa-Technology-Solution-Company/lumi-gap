@@ -2,7 +2,7 @@
   display: grid;
   gap: 0.85rem;
   min-width: 0;
-  max-width: 1280px;
+  max-width: none;
   width: 100%;
 }
 .library-heading { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
@@ -2604,24 +2604,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.85rem;
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid hsl(var(--border) / 0.7);
+  border-bottom: 1px solid var(--pw-border, hsl(var(--border)));
   min-width: 0;
 }
 
 .papers-primary-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 2px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  background: hsl(var(--muted) / 0.55);
-  padding: 0.25rem;
-  border-radius: 9999px;
-  border: 1px solid hsl(var(--border) / 0.7);
+  background: var(--pw-sidebar, hsl(var(--muted)));
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--pw-border, hsl(var(--border)));
   scroll-snap-type: x proximity;
 }
 
@@ -2633,31 +2633,33 @@
 .papers-nav-tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.48rem 0.9rem;
-  border-radius: 9999px;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 6px;
   scroll-snap-align: start;
-  font-size: 0.85rem;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
-  color: hsl(var(--muted-foreground));
+  color: var(--pw-muted, hsl(var(--muted-foreground)));
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: color 160ms ease-out, background-color 240ms var(--ease-spring), box-shadow 240ms var(--ease-spring), scale 160ms var(--ease-spring);
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
 }
 
 .papers-nav-tab:hover {
-  color: hsl(var(--foreground));
-  background: hsl(var(--background) / 0.65);
+  color: var(--pw-text, hsl(var(--foreground)));
+  background: var(--pw-hover, hsl(var(--muted)));
 }
 
 .papers-nav-tab.active {
-  color: hsl(var(--foreground));
-  background: hsl(var(--background));
+  color: var(--pw-text, hsl(var(--foreground)));
+  background: var(--pw-content, hsl(var(--card)));
+  border-color: var(--pw-border, hsl(var(--border)));
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
 }
 
 .papers-subnav-bar {
@@ -3792,7 +3794,10 @@
 }
 
 .library-empty {
-  min-height: 260px;
+  min-height: 240px;
+  max-width: 520px;
+  margin-inline: auto;
+  text-align: center;
 }
 
 .library-paper-doi-chip {

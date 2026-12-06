@@ -8,9 +8,11 @@ import { redis } from "../../infrastructure/redis.js";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { openGithubToken, sealGithubToken } from "./github.crypto.js";
 import { GithubHttpError, githubJson } from "./github.http.js";
-import { githubCreateRepoSchema, githubInitializeRepoSchema, githubRequestSchema, githubReturnPath, type GithubRequest } from "./github.schema.js";
+import { githubCreateRepoSchema, githubInitializeRepoSchema, githubRequestSchema, githubReturnPath, githubSha, type GithubRequest } from "./github.schema.js";
 import { logger } from "../../infrastructure/logger.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
+import { withWorkspace } from "../projects/workspace-access.js";
+import { assertExclusiveGithubManuscriptScope } from "./github-manuscript-scope.js";
 
 const tokenSchema = z.object({ access_token: z.string().min(1).max(2048), token_type: z.literal("bearer"), expires_in: z.number().int().positive().max(31_536_000).optional(), refresh_token: z.string().min(1).max(2048).optional(), refresh_token_expires_in: z.number().int().positive().max(31_536_000).optional() });
 const stateSchema = z.object({ userId: z.string().uuid(), sessionId: z.string(), verifier: z.string(), revision: z.number().int(), returnTo: z.string() });
@@ -92,26 +94,12 @@ async function provider(userId: string, path: string, method = "GET", body?: unk
   }
 }
 
-const repoPrivacyCache = new Map<string, { isPrivate: boolean; expiresAt: number }>();
-
 async function checkRepoPrivacy(userId: string, repository: string): Promise<boolean> {
-  const cacheKey = `${userId}:${repository}`;
-  const now = Date.now();
-  const cached = repoPrivacyCache.get(cacheKey);
-  if (cached && cached.expiresAt > now) {
-    return cached.isPrivate;
-  }
   const repo = await provider(userId, `/repos/${repository}`);
   const parsed = z.object({ private: z.boolean() }).safeParse(repo);
   if (!parsed.success) {
     throw AppError.serviceUnavailable("Unable to verify repository privacy status");
   }
-  if (repoPrivacyCache.size > 500) {
-    for (const [k, v] of repoPrivacyCache.entries()) {
-      if (v.expiresAt <= now) repoPrivacyCache.delete(k);
-    }
-  }
-  repoPrivacyCache.set(cacheKey, { isPrivate: parsed.data.private, expiresAt: now + 60_000 });
   return parsed.data.private;
 }
 
@@ -229,6 +217,8 @@ export const githubService = {
     const validated = githubRequestSchema.parse(request), userId = await actor(input);
     let canonicalProjectId: string | undefined;
     const isMutation = validated.method === "POST" || validated.method === "PATCH";
+    const scope = validated.syncScope;
+    const requestProvider = () => provider(userId, `/repos/${validated.repository}${validated.path}`, validated.method, validated.body);
     if (isMutation && !validated.projectId) {
       throw AppError.badRequest("Project identifier is required for source export or modification operations");
     }
@@ -246,7 +236,7 @@ export const githubService = {
       if (isMutation) {
         if (project.ownerId !== userId) throw AppError.forbidden("Only the project owner can modify GitHub repositories");
         assertCanExportProjectSource(project, userId);
-        if (project.visibility === "PRIVATE") {
+        if (project.visibility === "PRIVATE" && !scope) {
           const isPrivate = await checkRepoPrivacy(userId, validated.repository);
           if (!isPrivate) {
             throw AppError.forbidden("Cannot export private project manuscript to a public repository");
@@ -254,7 +244,58 @@ export const githubService = {
         }
       }
     }
-    const result = await provider(userId, `/repos/${validated.repository}${validated.path}`, validated.method, validated.body);
+    let result: unknown;
+    if (validated.method === "PATCH" && canonicalProjectId) {
+      const branch = decodeURIComponent(validated.path.slice("/git/refs/heads/".length));
+      if (!scope) {
+        const binding = await getPrisma().manuscriptRemoteBinding.findFirst({ where: { repository: { equals: validated.repository, mode: "insensitive" }, branch }, select: { workspaceId: true } });
+        if (binding) throw AppError.conflict("Review this manuscript's synchronization plan before updating its GitHub branch");
+        result = await requestProvider();
+      } else {
+        const base = `/repos/${validated.repository}`;
+        const ref = z.object({ object: z.object({ sha: githubSha }) }).safeParse(await provider(userId, `${base}/git/ref/heads/${encodeURIComponent(branch)}`));
+        if (!ref.success || ref.data.object.sha !== scope.expectedHead) throw AppError.conflict("GitHub branch changed. Inspect synchronization again.");
+        const proposed = (validated.body as { sha: string }).sha;
+        const commit = z.object({ parents: z.array(z.object({ sha: githubSha })).length(1) }).safeParse(await provider(userId, `${base}/git/commits/${proposed}`));
+        if (!commit.success || commit.data.parents[0]?.sha !== scope.expectedHead) throw AppError.conflict("GitHub commit does not start from the reviewed branch head");
+        let refWriteStarted = false;
+        result = await withWorkspace(canonicalProjectId, userId, { write: true, timeoutMs: 40000 }, async context => {
+          if (context.role !== "OWNER") throw AppError.forbidden("Only the project owner can synchronize a manuscript");
+          assertCanExportProjectSource(context.project, userId);
+          const [manuscript, binding] = await Promise.all([
+            context.tx.draftWorkspace.findFirst({ where: { id: scope.manuscriptId, projectId: context.project.id, writingMode: "LATEX", deletedAt: null, archivedAt: null } }),
+            context.tx.manuscriptRemoteBinding.findUnique({ where: { workspaceId: scope.manuscriptId } }),
+          ]);
+          if (!manuscript || manuscript.version !== scope.sourceVersion || !binding || binding.revision !== scope.bindingRevision ||
+              binding.repository.toLowerCase() !== validated.repository.toLowerCase() || binding.branch !== branch) {
+            throw AppError.conflict("Source or GitHub binding changed. Inspect synchronization again.");
+          }
+          await assertExclusiveGithubManuscriptScope(context.tx, manuscript.id, binding.repository, branch);
+          if (context.project.visibility === "PRIVATE" && !await checkRepoPrivacy(userId, validated.repository)) {
+            throw AppError.forbidden("Cannot export private project manuscript to a public repository");
+          }
+          // Serialize the ref update with local source and binding edits. GitHub still
+          // enforces fast-forward independently and its write cannot be rolled back here.
+          refWriteStarted = true;
+          return requestProvider();
+        }).catch(async (error: unknown) => {
+          if (refWriteStarted) {
+            const status = error instanceof AppError && error.statusCode < 500 ? "REJECTED" : "UNCONFIRMED";
+            await researchLedgerService.record({
+              projectId: canonicalProjectId, actorId: userId, eventType: "MANUSCRIPT_REMOTE_PUSH_FAILED",
+              resourceKind: "MANUSCRIPT", resourceId: scope.manuscriptId, visibility: "PROJECT_TEAM",
+              retentionClass: "SECURITY_AUDIT",
+              metadata: { repository: validated.repository, branch, direction: "PUSH", status, sourceVersion: scope.sourceVersion },
+            }).catch((err: unknown) => {
+              logger.warn({ err, repository: validated.repository }, "Failed to record GitHub ref update status");
+            });
+          }
+          throw error;
+        });
+      }
+    } else {
+      result = await requestProvider();
+    }
     if (canonicalProjectId && ((validated.method === "POST" && validated.path === "/git/refs") || (validated.method === "PATCH" && validated.path.startsWith("/git/refs/heads/")))) {
       const targetRef = (validated.body as Record<string, unknown> | undefined)?.ref;
       const refName = typeof targetRef === "string" ? targetRef : validated.path;
@@ -264,12 +305,14 @@ export const githubService = {
         projectId: canonicalProjectId,
         actorId: userId,
         eventType: "MANUSCRIPT_SOURCE_EXPORTED",
-        resourceKind: "GITHUB_REPOSITORY",
-        resourceId: validated.repository,
+        resourceKind: validated.syncScope ? "MANUSCRIPT" : "GITHUB_REPOSITORY",
+        resourceId: validated.syncScope?.manuscriptId ?? validated.repository,
         visibility: "PROJECT_TEAM",
         retentionClass: "SECURITY_AUDIT",
+        currentVersionRef: shaStr,
         metadata: {
           repository: validated.repository,
+          ...(validated.syncScope ? { direction: "PUSH", sourceVersion: validated.syncScope.sourceVersion } : {}),
           path: validated.path,
           method: validated.method,
           targetRef: refName,

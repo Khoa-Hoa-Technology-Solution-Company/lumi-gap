@@ -104,8 +104,30 @@ export interface ScreeningWorkspaceSummary {
   workPapers?: ScreeningWorkPaper[];
   acceptedPapers?: Array<{
     paperId: string; roundId: string; title: string;
+    authors?: string[];
     publicationYear: number | null; journalName: string | null; phase: ScreeningPhase;
     acceptedAt: string; isAdjudicated: boolean; resolverName: string | null;
+    evidenceSummary?: {
+      status: "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS" | "COMPLETED";
+      extractionCount: number;
+      verifiedCount: number;
+      eligible: boolean;
+    };
+    manuscriptCitationCount?: number;
+    bibliographyManuscriptCount?: number;
+    citedInManuscripts?: Array<{
+      id: string;
+      title: string;
+      citationKey: string;
+      inBib?: boolean;
+      citedInTex?: boolean;
+      nociteOnly?: boolean;
+    }>;
+    usageSummary?: {
+      gapCount: number;
+      analysisSetCount: number;
+      synthesisCount: number;
+    };
   }>;
   myEvaluations?: ScreeningPersonalEvaluation[];
   pendingDiscussions?: Array<{ paperId: string; roundId: string; title: string; status: ScreeningState; classification?: ScreeningClassification | null; phase?: ScreeningPhase }>;
@@ -397,7 +419,15 @@ export interface ScreeningPaperRow {
     eligible: boolean;
   };
   manuscriptCitationCount?: number;
-  citedInManuscripts?: Array<{ id: string; title: string; citationKey: string }>;
+  bibliographyManuscriptCount?: number;
+  citedInManuscripts?: Array<{
+    id: string;
+    title: string;
+    citationKey: string;
+    inBib?: boolean;
+    citedInTex?: boolean;
+    nociteOnly?: boolean;
+  }>;
 }
 export interface ScreeningClaimResult { paperId: string; roundId: string; assignmentId: string; dueAt: string | null }
 export type ScreeningClaimNextResult = ScreeningClaimResult | { paperId: null; roundId: null; dueAt: null };

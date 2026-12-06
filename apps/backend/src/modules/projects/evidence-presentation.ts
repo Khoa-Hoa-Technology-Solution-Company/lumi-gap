@@ -1,4 +1,4 @@
-import type { EvidenceSourceScope, EvidenceVerificationStatus, PlanQuestion } from "@trend/shared-types";
+import type { EvidenceCaptureKind, EvidenceSourceScope, EvidenceVerificationStatus, PlanQuestion } from "@trend/shared-types";
 import { sourceFingerprint } from "../knowledge/knowledge.text.js";
 
 export function evidenceSourceChanged(snapshot: Record<string, unknown>, paper: Parameters<typeof sourceFingerprint>[0] | undefined, document?: { status: string; contentHash: string | null; sourceHash: string }) {
@@ -15,8 +15,28 @@ export function evidenceSourceChanged(snapshot: Record<string, unknown>, paper: 
 export function evidenceScope(snapshot: Record<string, unknown>): EvidenceSourceScope {
   const kind = String(snapshot.sourceKind ?? snapshot.documentSourceKind ?? "").toUpperCase();
   if (kind === "ABSTRACT") return "ABSTRACT";
-  if (kind.includes("PDF") || typeof snapshot.pageNumber === "number") return "FULL_TEXT";
+  if (kind.includes("PDF") || kind === "FULL_TEXT" || typeof snapshot.pageNumber === "number") return "FULL_TEXT";
   return snapshot.declaredSourceScope === "ABSTRACT" || snapshot.declaredSourceScope === "FULL_TEXT" ? snapshot.declaredSourceScope : "UNSPECIFIED";
+}
+export function evidenceScopeOrigin(snapshot: Record<string, unknown>): "SYSTEM" | "DECLARED" | undefined {
+  const kind = String(snapshot.sourceKind ?? snapshot.documentSourceKind ?? "").toUpperCase();
+  if (kind === "ABSTRACT" || kind.includes("PDF") || kind === "FULL_TEXT" || typeof snapshot.pageNumber === "number") return "SYSTEM";
+  if (snapshot.declaredSourceScope === "ABSTRACT" || snapshot.declaredSourceScope === "FULL_TEXT") return "DECLARED";
+  return undefined;
+}
+const CAPTURE_KINDS = new Set<EvidenceCaptureKind>([
+  "FINDING",
+  "METHOD",
+  "DATASET",
+  "LIMITATION",
+  "CONCEPT",
+  "FUTURE_WORK",
+  "CRITIQUE",
+  "OTHER",
+]);
+export function evidenceCaptureKind(snapshot: Record<string, unknown>): EvidenceCaptureKind | undefined {
+  const raw = typeof snapshot.evidenceKind === "string" ? snapshot.evidenceKind : "";
+  return CAPTURE_KINDS.has(raw as EvidenceCaptureKind) ? (raw as EvidenceCaptureKind) : undefined;
 }
 export function evidenceStatus(row: { reviewState: string; reviewRationale: string; sourceSnapshot: unknown }, needsReview: boolean): EvidenceVerificationStatus {
   if (needsReview || row.reviewState === "REJECTED" || row.reviewState === "PENDING" && Boolean(row.reviewRationale)) return "REVISIT";

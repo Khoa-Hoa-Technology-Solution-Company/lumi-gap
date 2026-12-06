@@ -1,7 +1,7 @@
 import { invalidateSourceAssessments } from "./gap-revision.js";
-import type { EvidenceContent, EvidenceWorkflowInput, ExtractionSuggestion, PaperAiAnalysis, PlanQuestion, ProjectEvidence, SaveProjectEvidence } from "@trend/shared-types";
+import type { EvidenceCaptureKind, EvidenceContent, EvidenceSourceScope, EvidenceWorkflowInput, ExtractionSuggestion, PaperAiAnalysis, PlanQuestion, ProjectEvidence, SaveProjectEvidence } from "@trend/shared-types";
 import { evidenceEligibility } from "./evidence-eligibility.js";
-import { evidenceScope, evidenceStatus, extractionQuestions, evidenceSourceChanged } from "./evidence-presentation.js";
+import { evidenceCaptureKind, evidenceScope, evidenceScopeOrigin, evidenceStatus, extractionQuestions, evidenceSourceChanged } from "./evidence-presentation.js";
 import { createHash } from "node:crypto";
 import { RAG_INDEX_VERSION, sourceFingerprint } from "../knowledge/knowledge.text.js";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -34,7 +34,28 @@ async function workflowMetadata(context: WorkspaceContext, input: EvidenceWorkfl
     const questions = (Array.isArray(plan?.questions) ? plan.questions : []) as unknown as PlanQuestion[];
     if (input.questionIds.some(id => !questions.some(question => question.id === id))) throw AppError.badRequest("Choose a research question from this project");
   }
-  return { ...(input.questionIds ? { questionIds: input.questionIds } : {}), ...(input.draft !== undefined ? { draft: input.draft } : {}), ...(input.sourceScope ? { declaredSourceScope: input.sourceScope } : {}) };
+  return {
+    ...(input.questionIds ? { questionIds: input.questionIds } : {}),
+    ...(input.draft !== undefined ? { draft: input.draft } : {}),
+    ...(input.sourceScope ? { declaredSourceScope: input.sourceScope } : {}),
+    ...(input.evidenceKind ? { evidenceKind: input.evidenceKind } : {}),
+  };
+}
+
+/**
+ * Projects a Quick Capture entry into its corresponding structured column when that column is empty,
+ * so Literature Matrix, Project Limitations, and Synthesis interpret typed captures accurately
+ * without forcing duplicate manual entry or altering legacy records.
+ */
+export function projectTypedEvidenceContent<T extends EvidenceContent>(content: T, evidenceKind?: EvidenceCaptureKind): T {
+  const claim = content.claim.trim();
+  if (!claim || !evidenceKind) return content;
+  const next = { ...content };
+  if (evidenceKind === "METHOD" && !next.methodology.trim()) next.methodology = claim;
+  if (evidenceKind === "DATASET" && !next.population.trim()) next.population = claim;
+  if (evidenceKind === "LIMITATION" && !next.limitations.trim()) next.limitations = claim;
+  if (evidenceKind === "CONCEPT" && !next.context.trim()) next.context = claim;
+  return next;
 }
 export async function reviewEvidenceInContext(context: WorkspaceContext, id: string, input: { expectedVersion: number; state: "ACCEPTED" | "REJECTED"; rationale: string }) {
   const row = await evidenceItem(context, id); expectWorkspaceVersion(row.version, input.expectedVersion);
@@ -60,10 +81,88 @@ export const projectEvidenceService = {
       const paper = await context.tx.paper.findUniqueOrThrow({ where: { id: paperId } });
       const document = await context.tx.paperDocument.findUnique({ where: { paperId } });
       const analysis = paper.aiAnalysis as unknown as PaperAiAnalysis | null;
-      if (analysis && Array.isArray(analysis.findings) && document?.status === "ready" && document.indexVersion === RAG_INDEX_VERSION && document.sourceHash === sourceFingerprint(paper)) {
+      if (analysis && document?.status === "ready" && document.indexVersion === RAG_INDEX_VERSION && document.sourceHash === sourceFingerprint(paper)) {
         const analysisHash = createHash("sha256").update(JSON.stringify(paper.aiAnalysis)).digest("hex");
-        for (const claim of analysis.findings.slice(0, 8)) if (typeof claim === "string") suggestions.push({ paperId, analysisHash, provenance: "PAPER_ANALYSIS_UNREVIEWED",
-          content: { claim: claim.slice(0, 5000), quotation: "", locator: "", context: "", methodology: analysis.methods ?? "", population: analysis.dataset ?? "", results: claim.slice(0, 5000), limitations: (analysis.limitations ?? []).join("\n"), themes: (analysis.keyTerms ?? []).slice(0, 12) } });
+        const docScope: EvidenceSourceScope = document.sourceKind.toUpperCase() === "ABSTRACT" ? "ABSTRACT" : "FULL_TEXT";
+        const relations = typeof context.tx.knowledgeRelation?.findMany === "function"
+          ? await context.tx.knowledgeRelation.findMany({
+              where: { chunk: { document: { paperId } } },
+              include: { chunk: { select: { id: true, pageNumber: true } } },
+              take: 100,
+            })
+          : [];
+        const matchAnchor = (relationKind: string, textNeedle: string) => {
+          const candidates = relations.filter(rel => rel.kind === relationKind && rel.quote.trim().length > 0);
+          if (!candidates.length) return undefined;
+          const tokens = new Set((textNeedle.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).slice(0, 16));
+          let best = candidates[0];
+          let bestScore = -1;
+          for (const candidate of candidates) {
+            const qLower = candidate.quote.toLowerCase();
+            let score = 0;
+            for (const token of tokens) if (qLower.includes(token)) score += 1;
+            if (score > bestScore) { bestScore = score; best = candidate; }
+          }
+          if (!best || (tokens.size > 0 && bestScore === 0 && candidates.length > 1)) return undefined;
+          return {
+            quotation: best.quote,
+            locator: best.chunk.pageNumber ? `PDF p. ${best.chunk.pageNumber}` : docScope === "ABSTRACT" ? "Abstract" : "",
+            sourceChunkId: best.chunk.id,
+          };
+        };
+        const baseThemes = (analysis.keyTerms ?? []).slice(0, 8);
+        const pushItem = (
+          evidenceKind: EvidenceCaptureKind,
+          claimText: string,
+          relationKind: string,
+          extra: Partial<EvidenceContent> = {},
+        ) => {
+          const clean = claimText.trim().slice(0, 5000);
+          if (clean.length < 3) return;
+          const anchor = matchAnchor(relationKind, clean);
+          suggestions.push({
+            paperId,
+            analysisHash,
+            provenance: "PAPER_ANALYSIS_UNREVIEWED",
+            evidenceKind,
+            sourceScope: docScope,
+            ...(anchor?.sourceChunkId ? { sourceChunkId: anchor.sourceChunkId } : {}),
+            content: {
+              claim: clean,
+              quotation: anchor?.quotation ?? "",
+              locator: anchor?.locator ?? "",
+              context: "",
+              methodology: "",
+              population: "",
+              results: "",
+              limitations: "",
+              themes: baseThemes,
+              ...extra,
+            },
+          });
+        };
+
+        if (typeof analysis.methods === "string" && analysis.methods.trim()) {
+          pushItem("METHOD", analysis.methods, "USES_METHOD", { methodology: analysis.methods.trim().slice(0, 5000) });
+        }
+        if (typeof analysis.dataset === "string" && analysis.dataset.trim()) {
+          pushItem("DATASET", analysis.dataset, "USES_DATASET", { population: analysis.dataset.trim().slice(0, 5000) });
+        }
+        if (Array.isArray(analysis.findings)) {
+          for (const finding of analysis.findings.slice(0, 6)) {
+            if (typeof finding === "string") pushItem("FINDING", finding, "REPORTS_FINDING");
+          }
+        }
+        if (Array.isArray(analysis.limitations)) {
+          for (const lim of analysis.limitations.slice(0, 4)) {
+            if (typeof lim === "string") pushItem("LIMITATION", lim, "HAS_LIMITATION", { limitations: lim.trim().slice(0, 5000) });
+          }
+        }
+        if (Array.isArray(analysis.futureWork)) {
+          for (const fw of analysis.futureWork.slice(0, 2)) {
+            if (typeof fw === "string") pushItem("FUTURE_WORK", fw, "PROPOSES_FUTURE_WORK");
+          }
+        }
       }
       return suggestions;
     });
@@ -92,7 +191,7 @@ export const projectEvidenceService = {
       const people = await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap(row => [row.extractedById, ...(row.reviewedById ? [row.reviewedById] : [])]))] } }, select: { id: true, fullName: true } });
       return { items: rows.map(row => {
         const snapshot = row.sourceSnapshot as Record<string, unknown>, needsReview = !eligibility.get(row.paperId)?.eligible || evidenceSourceChanged(snapshot, papers.find(paper => paper.id === row.paperId), documents.find(document => document.paperId === row.paperId));
-        return { ...row, sourceNeedsReview: needsReview, sourceScope: evidenceScope(snapshot), verificationStatus: evidenceStatus(row, needsReview), extractedByName: people.find(person => person.id === row.extractedById)?.fullName ?? "Researcher", reviewedByName: people.find(person => person.id === row.reviewedById)?.fullName ?? null,
+        return { ...row, sourceNeedsReview: needsReview, sourceScope: evidenceScope(snapshot), sourceScopeOrigin: evidenceScopeOrigin(snapshot), evidenceKind: evidenceCaptureKind(snapshot), verificationStatus: evidenceStatus(row, needsReview), extractedByName: people.find(person => person.id === row.extractedById)?.fullName ?? "Researcher", reviewedByName: people.find(person => person.id === row.reviewedById)?.fullName ?? null,
           relatedGaps: gaps.filter(gap => gapLinks.some(link => link.evidenceItemId === row.id && link.gapId === gap.id)), relatedQuestions: extractionQuestions(snapshot, questions, new Set(revisions.filter(revision => revision.entityId === row.id).map(revision => revision.id))), sourceTitle: papers.find(paper => paper.id === row.paperId)?.title ?? "" } as unknown as ProjectEvidence;
       }), total, page: query.page, pageSize: query.pageSize, hasNext: query.page * query.pageSize < total };
     });
@@ -126,7 +225,8 @@ export const projectEvidenceService = {
         if (!corpusPaper || corpus?.projectId !== project.id || corpusPaper.paperId !== input.paperId || input.origin !== "AI_SUGGESTED") throw AppError.badRequest("Choose an extraction suggestion from this project source");
         Object.assign(source, { corpusPaperId: corpusPaper.id, originalSuggestion: corpusPaper.evidence });
       }
-      const { clientKey, paperId, origin, sourceChunkId: _chunk, corpusPaperId: _corpus, analysisHash: _analysis, questionIds: _questions, draft: _draft, sourceScope: _scope, ...content } = input;
+      const { clientKey, paperId, origin, sourceChunkId: _chunk, corpusPaperId: _corpus, analysisHash: _analysis, questionIds: _questions, draft: _draft, sourceScope: _scope, evidenceKind, ...rawContent } = input;
+      const content = projectTypedEvidenceContent(rawContent, evidenceKind);
       const row = await tx.projectEvidenceItem.create({ data: { ...content, criteriaValues: await matrixCriteriaValues(context, content.criteriaValues), projectId: project.id, paperId, origin, clientKey, extractedById: context.actorId, sourceSnapshot: jsonSnapshot(source) } });
       await workspaceRevision(context, "EXTRACTION", row, input);
       await workspaceEvent(context, "EVIDENCE_EXTRACTED", "EXTRACTION", row.id);
@@ -136,7 +236,8 @@ export const projectEvidenceService = {
   async update(projectId: string, actorId: string, id: string, input: EvidenceContent & EvidenceWorkflowInput & { expectedVersion: number }) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const row = await evidenceItem(context, id); expectWorkspaceVersion(row.version, input.expectedVersion);
-      const { expectedVersion: _version, questionIds: _questions, draft: _draft, sourceScope: _scope, ...content } = input;
+      const { expectedVersion: _version, questionIds: _questions, draft: _draft, sourceScope: _scope, evidenceKind, ...rawContent } = input;
+      const content = projectTypedEvidenceContent(rawContent, evidenceKind);
       // The original source snapshot and origin are immutable even when the interpretation is corrected.
       const source: Record<string, unknown> = { ...row.sourceSnapshot as Record<string, unknown>, ...await workflowMetadata(context, input) };
       await invalidateSourceAssessments(context.tx, context.project.id, context.actorId, { evidenceItemId: id });

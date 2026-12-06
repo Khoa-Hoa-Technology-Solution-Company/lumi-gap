@@ -35,7 +35,7 @@ interface EnrichedPaperItem {
   journalName: string | null;
   authors: string[];
   abstractText: string | null;
-  screeningStatus: string;
+  paperUpdatedAt?: string;
   tags: string[];
   collectionName: string | null;
   themes: string[];
@@ -98,17 +98,17 @@ export function LiteratureTopicClustersView({
   const workspaceQuery = useResearchResource(
     projectId,
     ["evidence-workspace-clusters"],
-    () => researchApi.evidenceWorkspace(projectId, { page: 1, pageSize: 50 })
-  );
-  const libraryQuery = useResearchResource(
-    projectId,
-    ["library-clusters"],
-    () => researchApi.library(projectId, { page: 1, pageSize: 50 })
-  );
-  const evidenceQuery = useResearchResource(
-    projectId,
-    ["evidence-clusters"],
-    () => researchApi.evidence(projectId, { page: 1, pageSize: 50 })
+    async () => {
+      const params = { page: 1, pageSize: 50, eligibility: "ELIGIBLE", view: "CLUSTERS" };
+      const first = await researchApi.evidenceWorkspace(projectId, params);
+      const items = new Map(first.items.map(paper => [paper.paperId, paper]));
+      let page = first;
+      while (page.hasNext) {
+        page = await researchApi.evidenceWorkspace(projectId, { ...params, page: page.page + 1 });
+        for (const paper of page.items) items.set(paper.paperId, paper);
+      }
+      return { items: [...items.values()], questions: first.questions };
+    }
   );
   const questionsQuery = useResearchResource(
     projectId,
@@ -117,111 +117,35 @@ export function LiteratureTopicClustersView({
   );
   const command = useResearchCommand(projectId);
 
-  const isLoading =
-    workspaceQuery.isLoading && libraryQuery.isLoading && evidenceQuery.isLoading;
-
-  const papers: EnrichedPaperItem[] = useMemo(() => {
-    const libItems = libraryQuery.data?.items ?? [];
-    const wsItems = workspaceQuery.data?.items ?? [];
-    const evItems = evidenceQuery.data?.items ?? [];
-
-    const map = new Map<string, EnrichedPaperItem>();
-
-    for (const lib of libItems) {
-      map.set(lib.paperId, {
-        paperId: lib.paperId,
-        title: lib.title,
-        doi: lib.doi,
-        publicationYear: lib.publicationYear,
-        journalName: lib.journalName,
-        authors: lib.authors ?? [],
-        abstractText: lib.abstractText,
-        screeningStatus: lib.screeningStatus,
-        tags: lib.tags ?? [],
-        collectionName: lib.collectionName,
-        themes: lib.collectionName ? [lib.collectionName] : [],
-        methodologies: [],
-        populations: [],
-        claims: [],
-        results: [],
-        limitations: [],
-        questions: [],
-        verifiedCount: 0,
-        extractionCount: 0,
-        hasFullTextEvidence: (lib.files?.length ?? 0) > 0,
-      });
-    }
-
-    for (const ws of wsItems) {
-      const existing = map.get(ws.paperId) ?? {
-        paperId: ws.paperId,
-        title: ws.title,
-        doi: ws.doi,
-        publicationYear: ws.publicationYear,
-        journalName: null,
-        authors: [],
-        abstractText: null,
-        screeningStatus: ws.screeningStatus,
-        tags: [],
-        collectionName: null,
-        themes: [],
-        methodologies: [],
-        populations: [],
-        claims: [],
-        results: [],
-        limitations: [],
-        questions: [],
-        verifiedCount: 0,
-        extractionCount: 0,
-        hasFullTextEvidence: false,
+  const papers: EnrichedPaperItem[] = useMemo(() =>
+    (workspaceQuery.data?.items ?? []).filter(paper => paper.eligible).map(paper => {
+      const details = paper.clusterDetails;
+      const evidence = details?.evidence ?? [];
+      const values = (key: "methodology" | "population" | "claim" | "results" | "limitations") =>
+        [...new Set(evidence.map(item => item[key]).filter(Boolean))];
+      return {
+        paperId: paper.paperId,
+        title: paper.title,
+        doi: paper.doi,
+        publicationYear: paper.publicationYear,
+        journalName: paper.journalName ?? null,
+        authors: paper.authors ?? [],
+        abstractText: paper.abstractText ?? null,
+        paperUpdatedAt: paper.paperUpdatedAt,
+        tags: details?.tags ?? [],
+        collectionName: details?.collectionName ?? null,
+        themes: [...new Set([...paper.themes, ...(details?.collectionName ? [details.collectionName] : [])])],
+        methodologies: values("methodology"),
+        populations: values("population"),
+        claims: values("claim"),
+        results: values("results"),
+        limitations: values("limitations"),
+        questions: paper.questions,
+        verifiedCount: paper.verifiedCount,
+        extractionCount: paper.extractionCount,
+        hasFullTextEvidence: Boolean(details?.hasProjectFile || evidence.some(item => item.sourceScope === "FULL_TEXT")),
       };
-      const mergedThemes = Array.from(new Set([...existing.themes, ...(ws.themes ?? [])]));
-      const mergedQuestions = [...existing.questions];
-      for (const q of ws.questions ?? []) {
-        if (!mergedQuestions.some((mq) => mq.id === q.id)) mergedQuestions.push(q);
-      }
-      map.set(ws.paperId, {
-        ...existing,
-        themes: mergedThemes,
-        questions: mergedQuestions,
-        verifiedCount: Math.max(existing.verifiedCount, ws.verifiedCount ?? 0),
-        extractionCount: Math.max(existing.extractionCount, ws.extractionCount ?? 0),
-      });
-    }
-
-    for (const ev of evItems) {
-      const target = map.get(ev.paperId);
-      if (!target) continue;
-      if (ev.methodology && !target.methodologies.includes(ev.methodology)) {
-        target.methodologies.push(ev.methodology);
-      }
-      if (ev.population && !target.populations.includes(ev.population)) {
-        target.populations.push(ev.population);
-      }
-      if (ev.claim && !target.claims.includes(ev.claim)) {
-        target.claims.push(ev.claim);
-      }
-      if (ev.results && !target.results.includes(ev.results)) {
-        target.results.push(ev.results);
-      }
-      if (ev.limitations && !target.limitations.includes(ev.limitations)) {
-        target.limitations.push(ev.limitations);
-      }
-      for (const th of ev.themes ?? []) {
-        if (th && !target.themes.includes(th)) target.themes.push(th);
-      }
-      for (const rq of ev.relatedQuestions ?? []) {
-        if (!target.questions.some((q) => q.id === rq.id)) {
-          target.questions.push(rq);
-        }
-      }
-      if (ev.sourceScope === "FULL_TEXT") {
-        target.hasFullTextEvidence = true;
-      }
-    }
-
-    return Array.from(map.values());
-  }, [libraryQuery.data, workspaceQuery.data, evidenceQuery.data]);
+    }), [workspaceQuery.data]);
 
   const allTopics = useMemo(() => {
     const set = new Set<string>();
@@ -367,14 +291,14 @@ export function LiteratureTopicClustersView({
   }, [comparedPapers]);
 
   const toggleComparePaper = (paperId: string) => {
-    setSelectedPaperIds((prev) => {
-      if (prev.includes(paperId)) return prev.filter((id) => id !== paperId);
-      if (prev.length >= 5) {
-        toast.info("You can compare up to 5 papers side-by-side at once.");
-        return prev;
-      }
-      return [...prev, paperId];
-    });
+    const current = comparedPapers.map(paper => paper.paperId);
+    if (current.includes(paperId)) {
+      setSelectedPaperIds(current.filter(id => id !== paperId));
+    } else if (current.length >= 5) {
+      toast.info("You can compare up to 5 papers side-by-side at once.");
+    } else {
+      setSelectedPaperIds([...current, paperId]);
+    }
   };
 
   const copyCitation = async (paper: EnrichedPaperItem) => {
@@ -390,23 +314,24 @@ export function LiteratureTopicClustersView({
     }
   };
 
-  const savePaperOrganization = async (paperId: string) => {
+  const savePaperOrganization = async (paper: EnrichedPaperItem) => {
+    if (!paper.paperUpdatedAt) return;
     const tags = tagDraft
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
     await command.mutate(() =>
-      researchApi.organize(projectId, paperId, {
+      researchApi.organize(projectId, paper.paperId, {
+        expectedUpdatedAt: paper.paperUpdatedAt,
         tags,
         collectionName: collectionDraft.trim() || null,
       })
     );
     setEditingTagsPaperId(null);
-    void libraryQuery.refetch();
   };
 
-  if (isLoading) return <WorkspaceLoading />;
-  if (workspaceQuery.isError && libraryQuery.isError) {
+  if (workspaceQuery.isLoading) return <WorkspaceLoading />;
+  if (workspaceQuery.isError) {
     return <WorkspaceError error={workspaceQuery.error} retry={() => void workspaceQuery.refetch()} />;
   }
 
@@ -434,8 +359,8 @@ export function LiteratureTopicClustersView({
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
               <FolderKanban className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
               {hasActiveFilters
-                ? `${filteredPapers.length}/${papers.length} bài báo`
-                : `${papers.length} bài báo`}
+                ? `${filteredPapers.length}/${papers.length} tài liệu đã chấp nhận`
+                : `${papers.length} tài liệu đã chấp nhận`}
               {" · "}
               {clusters.length} cụm
             </span>
@@ -797,10 +722,14 @@ export function LiteratureTopicClustersView({
                           asChild
                         >
                           <Link
-                            to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=evidence&extract=${encodeURIComponent(p.paperId)}`}
+                            to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
+                              readOnly || p.extractionCount > 0
+                                ? { tab: "papers", view: "evidence", paper: p.paperId, from: "clusters" }
+                                : { tab: "papers", view: "evidence", extract: p.paperId, paper: p.paperId, from: "clusters" },
+                            )}`}
                           >
                             <FileText className="mr-1 h-3 w-3" />
-                            Extract Evidence
+                            {readOnly || p.extractionCount > 0 ? "View Evidence" : "Extract Evidence"}
                           </Link>
                         </Button>
                       </div>
@@ -814,10 +743,7 @@ export function LiteratureTopicClustersView({
       )}
 
       {/* Contextual Empty Evidence Guidance */}
-      {papers.length > 0 &&
-        !workspaceQuery.isError &&
-        !evidenceQuery.isError &&
-        papers.every((item) => item.verifiedCount === 0) && (
+      {papers.length > 0 && papers.every(item => item.verifiedCount === 0) && (
           <div
             role="status"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs"
@@ -835,25 +761,26 @@ export function LiteratureTopicClustersView({
         )}
 
       {/* Topic Clusters Grid */}
-      {papers.length === 0 && !workspaceQuery.isError && !libraryQuery.isError ? (
+      {papers.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-3 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
           <h3 className="text-base font-bold text-foreground">
-            Chưa có tài liệu để phân tích. Hãy thêm bài báo vào thư viện.
+            Chưa có tài liệu được chấp nhận
           </h3>
+          <p className="text-sm text-muted-foreground">Hoàn tất sàng lọc để đưa tài liệu vào phân tích.</p>
           <Button size="sm" variant="outline" asChild>
-            <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=library`}>
+            <Link to={`/projects/${encodeURIComponent(projectId)}?tab=papers&view=queue`}>
               <BookOpen className="mr-1.5 h-3.5 w-3.5" />
-              Mở Thư viện
+              Mở hàng đợi đánh giá
             </Link>
           </Button>
         </div>
       ) : clusters.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/80 bg-[hsl(var(--content-bg))] p-10 text-center space-y-2 shadow-glass">
           <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
-          <h3 className="text-base font-bold text-foreground">No matching papers in this view</h3>
+          <h3 className="text-base font-bold text-foreground">Không có tài liệu phù hợp</h3>
           <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            Add papers to your project library or clear active topic/methodology filters to view topic clusters.
+            Thử đổi từ khóa hoặc xóa bộ lọc để xem các tài liệu đã được chấp nhận.
           </p>
         </div>
       ) : (
@@ -1003,7 +930,7 @@ export function LiteratureTopicClustersView({
                             size="sm"
                             className="h-7 text-xs"
                             disabled={command.isPending}
-                            onClick={() => void savePaperOrganization(paper.paperId)}
+                            onClick={() => void savePaperOrganization(paper)}
                           >
                             Save Topic & Tags
                           </Button>
@@ -1082,9 +1009,13 @@ export function LiteratureTopicClustersView({
 
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
                             <Link
-                              to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=evidence&extract=${encodeURIComponent(paper.paperId)}`}
+                              to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
+                                readOnly || paper.extractionCount > 0
+                                  ? { tab: "papers", view: "evidence", paper: paper.paperId, from: "clusters" }
+                                  : { tab: "papers", view: "evidence", extract: paper.paperId, paper: paper.paperId, from: "clusters" },
+                              )}`}
                             >
-                              Extract
+                              {readOnly || paper.extractionCount > 0 ? "Evidence" : "Extract"}
                               <ArrowUpRight className="ml-0.5 h-3 w-3" />
                             </Link>
                           </Button>

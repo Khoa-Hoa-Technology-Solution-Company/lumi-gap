@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   MENTOR_SUPPORT_AREAS,
   hasMeaningfulResearchText,
   type MentorProjectPreview,
+  type NeedScopeConfirmation,
+  type NeedScopeConfirmationResponse,
   type ResearchSupportType,
   type ResearchTeamDossier,
 } from "@trend/shared-types";
@@ -28,6 +30,8 @@ import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 import { academicSupportApi } from "../api/academic-support.api";
 import { mentorshipError } from "./mentoring-preferences";
+import { discoveryProfileFromDossier, MentorDiscoveryProfile } from "./mentor-discovery-profile";
+import { MentoringScopeSelect } from "./mentoring-scope";
 import { formatPermissionLabel, formatSupportLabel } from "./research-team-dossier-sheet";
 import { canLeaveWorkspace, useUnsavedWorkspace } from "./workspace-common";
 
@@ -60,18 +64,29 @@ export function LecturerProposalDialog({
     retry: false,
     staleTime: 0,
   });
-  const dossier = dossierQuery.data;
+  const dossier = dossierQuery.isError ? undefined : dossierQuery.data;
 
   const availableRoles = dossier?.needs.availableRoles ?? [];
-  const [supportAreas, setSupportAreas] = useState<ResearchSupportType[]>(() =>
-    dossier?.needs.supportTypes?.length ? [...dossier.needs.supportTypes.slice(0, 3)] : [],
-  );
+  const [offeredAreas, setOfferedAreas] = useState<ResearchSupportType[]>([]);
+  const [scopeResponses, setScopeResponses] = useState<Record<string, NeedScopeConfirmationResponse | undefined>>({});
+  const teamAreas = dossier?.needs.supportTypes ?? [];
+  const sharedNeeds = dossier?.needs.researchSupportNeeds ?? [];
+  const supportAreas = [...offeredAreas.filter(area => !teamAreas.includes(area)),
+    ...teamAreas.filter(area => scopeResponses[`support-${area.toLowerCase()}`] === "CAN_SUPPORT")];
+  const scopeTopics = [
+    ...teamAreas.map(area => ({ id: `support-${area.toLowerCase()}`, title: formatSupportLabel(area, language, t), description: undefined, broad: true })),
+    ...sharedNeeds.map(need => ({ id: need.scopeId, title: need.title, description: need.description, broad: false })),
+  ];
+  const needConfirmations = scopeTopics.flatMap<NeedScopeConfirmation>(topic => {
+    const response = scopeResponses[topic.id];
+    return response && (!topic.broad || response !== "CAN_SUPPORT") ? [{ needId: topic.id, needTitle: topic.title, response }] : [];
+  });
   const [frequency, setFrequency] = useState("FLEXIBLE");
   const [duration, setDuration] = useState("FLEXIBLE");
   const [mode, setMode] = useState("FLEXIBLE");
   const [availabilityNote, setAvailabilityNote] = useState("");
   const [message, setMessage] = useState("");
-  const [consentConfirmed, setConsentConfirmed] = useState(false);
+  const [reviewedPolicy, setReviewedPolicy] = useState<string>();
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const lock = useRef(false);
 
@@ -80,17 +95,15 @@ export function LecturerProposalDialog({
   const trimmedMessage = message.trim();
   const messageValid = trimmedMessage.length >= 20 && hasMeaningfulResearchText(trimmedMessage);
   const prospectivePolicy = dossier?.collaborationTerms.prospectiveAccess ?? null;
+  const reviewKey = dossier && prospectivePolicy ? `${dossier.discoveryVersion}:${prospectivePolicy.policyHash}` : undefined;
+  const consentConfirmed = Boolean(reviewKey && reviewKey === reviewedPolicy);
   const canFormalPropose = Boolean(dossier?.viewerState?.canPropose && prospectivePolicy?.policyHash);
 
   useUnsavedWorkspace(Boolean(trimmedMessage || availabilityNote.trim()));
 
-  const orderedSupportOptions = useMemo(() => {
-    const teamNeeds = new Set(dossier?.needs.supportTypes ?? []);
-    return [...MENTOR_SUPPORT_AREAS].sort((a, b) => Number(teamNeeds.has(b.id)) - Number(teamNeeds.has(a.id)));
-  }, [dossier?.needs.supportTypes]);
+  const extraSupportOptions = MENTOR_SUPPORT_AREAS.filter(area => !teamAreas.includes(area.id));
 
-  const toggleSupport = (area: ResearchSupportType) => {
-    setSupportAreas(prev => (prev.includes(area) ? prev.filter(item => item !== area) : [...prev, area]));
+  const resetRetry = () => {
     if (submitMutation.isError) {
       setIdempotencyKey(crypto.randomUUID());
       submitMutation.reset();
@@ -108,6 +121,7 @@ export function LecturerProposalDialog({
       return academicSupportApi.propose(project.id, {
 
         supportAreas,
+        ...(needConfirmations.length ? { needConfirmations } : {}),
         availability: {
           frequency,
           duration,
@@ -139,7 +153,7 @@ export function LecturerProposalDialog({
   const canSubmit = Boolean(
     canFormalPropose &&
       hasCapacity &&
-      supportAreas.length > 0 &&
+      (supportAreas.length > 0 || needConfirmations.length > 0) &&
       messageValid &&
       consentConfirmed &&
       !submitMutation.isPending &&
@@ -203,45 +217,14 @@ export function LecturerProposalDialog({
               </div>
             ) : dossier ? (
               <>
-                {/* Section A — Research Context */}
-                <section className="rounded-xl border border-border/80 bg-muted/25 p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          {isVi ? "Nhóm nghiên cứu" : "Research team"}
-                        </p>
-                        <Badge variant="outline" className="text-[10.5px]">
-                          {isVi ? `${dossier.team.teamMemberCount} thành viên` : `${dossier.team.teamMemberCount} members`}
-                        </Badge>
-                        {availableRoles.length > 0 ? (
-                          <Badge variant="secondary" className="text-[10.5px]">
-                            {isVi ? "Còn chỗ hướng dẫn" : "Mentorship available"}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <h3 className="text-sm font-semibold text-foreground">{dossier.overview.title}</h3>
-                    </div>
-                    {onOpenDossier ? (
-                      <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={onOpenDossier}>
-                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{isVi ? "Xem hồ sơ nhóm" : "View Team Profile"}</span>
-                      </Button>
-                    ) : null}
-                  </div>
-                  {dossier.overview.summary ? (
-                    <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">{dossier.overview.summary}</p>
-                  ) : null}
-                  {dossier.needs.supportTypes.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">{isVi ? "Nhóm cần:" : "Needs:"}</span>
-                      {dossier.needs.supportTypes.slice(0, 4).map(area => (
-                        <span key={area} className="rounded bg-background border border-border/70 px-1.5 py-0.5 text-[10.5px] text-foreground/85">
-                          {formatSupportLabel(area, language, t)}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
+                <section className="space-y-2 border-b border-border/70 pb-3">
+                  <MentorDiscoveryProfile profile={discoveryProfileFromDossier(dossier)} compact />
+                  {onOpenDossier && (
+                    <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={onOpenDossier}>
+                      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isVi ? "Xem hồ sơ nhóm" : "View Team Profile"}</span>
+                    </Button>
+                  )}
                 </section>
 
                 {/* Section B — Lecturer Profile (Auto-synced) */}
@@ -315,33 +298,20 @@ export function LecturerProposalDialog({
                           {isVi ? "Có thể chọn một phần nhu cầu của nhóm" : "Partial selection supported"}
                         </span>
                       </div>
-                      <div className="grid gap-1.5 sm:grid-cols-2">
-                        {orderedSupportOptions.map(area => {
-                          const checked = supportAreas.includes(area.id);
-                          const requestedByTeam = dossier.needs.supportTypes.includes(area.id);
-                          return (
-                            <label
-                              key={area.id}
-                              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition-colors ${
-                                checked ? "border-primary/50 bg-primary/[0.06] text-foreground" : "border-border/80 bg-background text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleSupport(area.id)}
-                                className="rounded border-input"
-                              />
-                              <span className="flex-1 truncate">{formatSupportLabel(area.id, language, t)}</span>
-                              {requestedByTeam ? (
-                                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary shrink-0">
-                                  {isVi ? "Nhóm cần" : "Requested"}
-                                </span>
-                              ) : null}
-                            </label>
-                          );
-                        })}
-                      </div>
+                      {scopeTopics.length > 0 && <div className="divide-y divide-border/70">
+                        {scopeTopics.map(topic => <MentoringScopeSelect key={topic.id} {...topic} value={scopeResponses[topic.id]}
+                          onChange={response => { setScopeResponses(current => ({ ...current, [topic.id]: response })); resetRetry(); }} />)}
+                      </div>}
+                      {extraSupportOptions.length > 0 && <details open={!scopeTopics.length}>
+                        <summary className="cursor-pointer py-2 text-xs font-medium">{isVi ? "Đề xuất phạm vi khác" : "Offer other support areas"}</summary>
+                        <div className="grid gap-2 sm:grid-cols-2">{extraSupportOptions.map(area => <label key={area.id} className="flex items-center gap-2 text-xs">
+                          <input type="checkbox" checked={offeredAreas.includes(area.id)} onChange={event => {
+                            setOfferedAreas(current => event.target.checked ? [...current, area.id] : current.filter(value => value !== area.id));
+                            resetRetry();
+                          }} />
+                          {formatSupportLabel(area.id, language, t)}
+                        </label>)}</div>
+                      </details>}
                     </div>
 
                     {/* Section E — Availability */}
@@ -472,7 +442,7 @@ export function LecturerProposalDialog({
                         type="checkbox"
                         className="mt-0.5"
                         checked={consentConfirmed}
-                        onChange={e => setConsentConfirmed(e.target.checked)}
+                        onChange={e => setReviewedPolicy(e.target.checked ? reviewKey : undefined)}
                       />
                       <span className="text-foreground">
                         {isVi

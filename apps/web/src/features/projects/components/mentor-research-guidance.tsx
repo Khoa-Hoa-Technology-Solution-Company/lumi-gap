@@ -1,20 +1,27 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MentorAccessPage, MentorAccessWorkspace, MentorFeedback, MentorGuidanceIntent, MentorCheckIn, MentorResourceKind, MentorPermission } from "@trend/shared-types";
-import { Calendar, CheckCircle2, ClipboardList, FileText, GraduationCap, Plus, Send } from "lucide-react";
+import { guidanceTaskStates, mentorAllowsDirectAssignment, mentorGuidanceSection, type GuidanceTaskState, type AssignMentorTaskInput, type MentorTaskAssignee, type MentorAccessPage, type MentorAccessWorkspace, type MentorFeedback, type MentorFeedbackResultEntry, type MentorGuidanceSection, type MentorResourceKind, type MentorPermission, type ReviewMentorTaskResultInput } from "@trend/shared-types";
+import { Calendar, CheckCircle2, ClipboardList, FileText, GraduationCap, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { mentorAccessApi } from "../api/mentor-access.api";
 import { useUnsavedWorkspace, WorkspaceError, WorkspaceDate } from "./workspace-common";
-import { ProgressMetricsTable, ResearchProgressUpdateDialog } from "./research-progress-update-dialog";
+import {
+  formatShortPeriodRange,
+  ProgressMetricsSummary,
+  ResearchProgressUpdateDialog,
+} from "./research-progress-update-dialog";
 import { AcceptMentorProposalDialog } from "./accept-mentor-proposal-dialog";
 import { ReportTaskResultDialog } from "./report-task-result-dialog";
+import { MentorGuidanceComposeDialog } from "./mentor-guidance-compose-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { canLeaveWorkspace } from "./workspace-common";
 import "../mentor-research-guidance.css";
 import { useAddPaperToProject } from "../hooks/use-projects";
 
 type Entry = MentorAccessWorkspace["policies"][number];
-const emptyCheckIn: MentorCheckIn = { completed: "", difficulties: "", questions: "", nextSteps: "", agreedFrequency: "" };
+
 const viewPermission: Record<MentorResourceKind, MentorPermission> = { OVERVIEW: "OVERVIEW_VIEW", PAPER: "PAPERS_VIEW", GAP: "GAPS_VIEW", TASK: "TASKS_VIEW", MILESTONE: "TASKS_VIEW", MANUSCRIPT: "MANUSCRIPTS_VIEW", SUBMISSION: "SUBMISSIONS_VIEW", CONTRIBUTION: "CONTRIBUTIONS_VIEW" };
 
 const taskStatusLabel = (status: string, language: string) => {
@@ -24,91 +31,125 @@ const taskStatusLabel = (status: string, language: string) => {
   return ({ TODO: "To do", IN_PROGRESS: "In progress", BLOCKED: "Blocked", DONE: "Done" } as Record<string, string>)[status] ?? status;
 };
 
-export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = false }: { projectId: string; entry: Entry; actorId: string; readOnly?: boolean }) {
+export function MentorResearchGuidance({ projectId, entry, actorId, section = "progress", readOnly = false, assignableMembers, teamMembers }: { teamMembers?: MentorTaskAssignee[]; assignableMembers?: MentorTaskAssignee[]; projectId: string; entry: Entry; actorId: string; section?: Exclude<MentorGuidanceSection, "messages" | "discussion">; readOnly?: boolean }) {
   const { t, language } = useI18n(), cache = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [page, setPage] = useState(1), [replyPage, setReplyPage] = useState(1), [composing, setComposing] = useState(params.get("guidanceCompose") === "1");
+  const [taskState, setTaskState] = useState<GuidanceTaskState | "">("");
+  const [assigneeFilter, setAssigneeFilter] = useState("");
+  const taskFilters = section === "proposals" ? { ...(taskState ? { taskState } : {}), ...(assigneeFilter ? { assigneeId: assigneeFilter } : {}) } : {};
+  const [page, setPage] = useState(1), [replyPage, setReplyPage] = useState(1);
+  const [compose, setCompose] = useState<{ source?: MentorFeedback } | null>(null);
   const [progressDialogOpen, setProgressDialogOpen] = useState(false);
   const [acceptTarget, setAcceptTarget] = useState<MentorFeedback | null>(null);
   const [reportTarget, setReportTarget] = useState<{ feedbackId: string; taskId: string; taskTitle: string } | null>(null);
+  const [decision, setDecision] = useState<{ kind: "decline" | "withdraw" } | { kind: "withdrawAssignment"; version: number } | { kind: "review"; result: MentorFeedbackResultEntry; outcome: ReviewMentorTaskResultInput["outcome"] } | null>(null);
+  const [decisionNote, setDecisionNote] = useState("");
   const [mobilePanel, setMobilePanel] = useState<"read" | "respond">("read");
   const team = actorId !== entry.mentorId;
-  const [type, setType] = useState<MentorGuidanceIntent["type"]>(team ? "QUESTION" : "SUGGESTION");
-  const [title, setTitle] = useState(""), [body, setBody] = useState(""), [shareId, setShareId] = useState(() => entry.shares.find(share => !share.revokedAt && share.kind === params.get("guidanceKind") && share.resourceId === params.get("guidanceResource"))?.id ?? "");
-  const [paperLink, setPaperLink] = useState("");
-  // Optional mentor standalone task proposal due date
-  const [standaloneDueDate, setStandaloneDueDate] = useState("");
-  const [asTaskProposal, setAsTaskProposal] = useState(!team);
-  // Inline 3-field mentor task proposal form inside a progress report
-  const [inlineProposalTitle, setInlineProposalTitle] = useState("");
-  const [inlineProposalOutcome, setInlineProposalOutcome] = useState("");
-  const [inlineProposalDue, setInlineProposalDue] = useState("");
+  const vi = language === "vi";
   const addPaper = useAddPaperToProject(projectId);
-  const [checkIn, setCheckIn] = useState<MentorCheckIn>({ ...emptyCheckIn }), [responseRequested, setResponseRequested] = useState(true);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const receipt = useRef({ signature: "", key: crypto.randomUUID() }), busy = useRef(false);
   const canWrite = !readOnly && entry.policy.effective && entry.policy.permissions.includes("MENTOR_CHAT");
+  const canAssign = !team && !readOnly && entry.policy.effective && mentorAllowsDirectAssignment(entry.policy);
   const focus = params.get("feedback") ?? "";
   const reply = replyDrafts[focus] ?? "";
   const setReply = (value: string) => setReplyDrafts(drafts => ({ ...drafts, [focus]: value }));
   const base = ["mentor-access", actorId, projectId, entry.policy.id, entry.policy.version, "guidance"];
-  const topics = useQuery({ queryKey: [...base, "topics", page], queryFn: () => mentorAccessApi.feedback(projectId, entry.policy.id, page, undefined, { guidanceOnly: "true" }), retry: false, refetchInterval: 10000 });
+  const topics = useQuery({ queryKey: [...base, "topics", section, page, taskFilters], queryFn: () => mentorAccessApi.feedback(projectId, entry.policy.id, page, undefined, { section, ...taskFilters }), enabled: !focus, retry: false, refetchInterval: 10000 });
   const thread = useQuery({ queryKey: [...base, "thread", focus, replyPage], queryFn: () => mentorAccessApi.feedback(projectId, entry.policy.id, replyPage, undefined, { threadId: focus }), enabled: Boolean(focus), retry: false, refetchInterval: 10000 });
-  const denied = Boolean(topics.error || focus && thread.error);
+  const denied = Boolean(focus ? thread.error : topics.error);
   const firstPage = cache.getQueryData<MentorAccessPage<MentorFeedback>>([...base, "thread", focus, 1]);
   const root = denied ? undefined : thread.data?.items.find(item => item.id === focus) ?? firstPage?.items.find(item => item.id === focus) ?? topics.data?.items.find(item => item.id === focus);
   const rootShare = root?.shareId ? entry.shares.find(share => share.id === root.shareId) : undefined;
   const sourceUnavailable = Boolean(root?.shareId && (!rootShare || rootShare.revokedAt));
   const sourceReadOnly = rootShare?.kind === "PAPER" && (rootShare.accessMode ? rootShare.accessMode !== "COMMENT" : !entry.policy.permissions.includes("PAPERS_COMMENT"));
-  const replies = denied ? [] : [...(thread.data?.items.filter(item => item.id !== focus) ?? [])].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
-  useUnsavedWorkspace(Boolean(title || body || paperLink || inlineProposalTitle || inlineProposalOutcome || Object.values(replyDrafts).some(Boolean) || Object.values(checkIn).some(Boolean)));
-  const command = useMutation({ mutationFn: async (input: { action: "create" | "reply" | "resolve"; payload: Record<string, unknown> }) => {
+  const replies = denied ? [] : [...(thread.data?.items.filter(item => item.id !== focus && !item.resultReport) ?? [])].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
+  const rawSection = root ? mentorGuidanceSection(root.guidance) : section;
+  const activeSection: "progress" | "proposals" = rawSection === "proposals" ? "proposals" : "progress";
+  const sectionTitle = {
+    progress: vi ? "Báo cáo tiến độ" : "Progress reports",
+    proposals: t("mentorGuidance.guidedWork"),
+  }[activeSection];
+  const sectionDescription = {
+    progress: vi ? "Cập nhật kết quả, khó khăn và kế hoạch theo kỳ." : "Share outcomes, blockers, and next steps by period.",
+    proposals: t("mentorGuidance.guidedWorkHint"),
+  }[activeSection];
+  useEffect(() => { setPage(1); }, [section]);
+  useEffect(() => { setReplyPage(1); setMobilePanel("read"); setDecision(null); }, [focus]);
+  useEffect(() => {
+    if (!root?.guidance || params.get("guidanceSection") === activeSection) return;
+    setParams(current => { const next = new URLSearchParams(current); next.set("guidanceSection", activeSection); return next; }, { replace: true });
+  }, [root?.guidance, activeSection, params, setParams]);
+  useUnsavedWorkspace(Object.values(replyDrafts).some(text => Boolean(text.trim())));
+  const command = useMutation({ mutationFn: async (input: { action: "create" | "reply" | "resolve" | "review" | "assign" | "withdrawAssignment"; payload: Record<string, unknown> }) => {
     const signature = JSON.stringify(input);
     if (receipt.current.signature !== signature) receipt.current = { signature, key: crypto.randomUUID() };
-    return input.action === "resolve" ? mentorAccessApi.handle(projectId, entry.policy.id, focus, input.payload) : mentorAccessApi.comment(projectId, entry.policy.id, { ...input.payload, clientKey: receipt.current.key });
+    if (input.action === "assign") return mentorAccessApi.assignTask(projectId, entry.policy.id, { ...input.payload, clientKey: receipt.current.key } as AssignMentorTaskInput);
+    if (input.action === "withdrawAssignment") return mentorAccessApi.withdrawTask(projectId, entry.policy.id, focus, input.payload as { expectedVersion: number; reason: string });
+    if (input.action === "resolve") return mentorAccessApi.handle(projectId, entry.policy.id, focus, input.payload);
+    if (input.action === "review") return mentorAccessApi.reviewTaskResult(projectId, entry.policy.id, focus, { ...input.payload, clientKey: receipt.current.key } as ReviewMentorTaskResultInput);
+    return mentorAccessApi.comment(projectId, entry.policy.id, { ...input.payload, clientKey: receipt.current.key });
   }, onSuccess: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ["mentor-access"] }), cache.invalidateQueries({ queryKey: ["mentor-workspace"] }), cache.invalidateQueries({ queryKey: ["project-workspace"] })]); } });
-  async function run(action: "create" | "reply" | "resolve", payload: Record<string, unknown>) {
+  async function run(action: "create" | "reply" | "resolve" | "review" | "assign" | "withdrawAssignment", payload: Record<string, unknown>) {
     if (busy.current || !canWrite || denied) return false;
     busy.current = true;
-    try { await command.mutateAsync({ action, payload }); return true; } catch { return false; } finally { busy.current = false; }
+    try {
+      const result: unknown = await command.mutateAsync({ action, payload });
+      receipt.current.signature = "";
+      return result || true;
+    } catch { return false; } finally { busy.current = false; }
   }
-  const open = (id: string) => { const next = new URLSearchParams(params); next.set("feedback", id); next.set("guidance", "1"); setReplyPage(1); setMobilePanel("read"); setParams(next); };
-  const closeThread = () => { const next = new URLSearchParams(params); next.delete("feedback"); setParams(next); setReplyPage(1); };
-  const fieldKeys = ["completed", "difficulties", "questions", "nextSteps"] as const;
-  const checkInBody = [title.trim(), ...fieldKeys.filter(key => checkIn[key].trim()).map(key => `${t(`mentorGuidance.${key}`)}: ${checkIn[key].trim()}`), ...(checkIn.agreedFrequency?.trim() ? [`${t("mentorGuidance.frequency")}: ${checkIn.agreedFrequency.trim()}`] : [])].join("\n\n");
-  const status = (item: MentorFeedback) => t(item.status === "REJECTED" ? "mentorGuidance.rejected" : item.status === "RESOLVED" ? "mentorGuidance.resolved" : item.status === "ACCEPTED" ? "mentorGuidance.accepted" : "mentorGuidance.open");
-  const isSplitLayout = Boolean(root && (root.guidance?.type === "CHECK_IN" || root.guidance?.taskProposal));
-  const fmtDate = (iso?: string | null) => iso ? new Date(iso).toLocaleDateString(language === "vi" ? "vi-VN" : "en-US") : "—";
-
-  const canReplyThread = canWrite && !sourceReadOnly && !sourceUnavailable && root && !["RESOLVED", "REJECTED"].includes(root.status);
-  const canProposeInlineTask = Boolean(!team && canReplyThread && root?.guidance?.type === "CHECK_IN");
-
-  const handleInlineProposalSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!root || inlineProposalTitle.trim().length < 3 || inlineProposalOutcome.trim().length < 3) return;
-    const dueIso = inlineProposalDue ? `${inlineProposalDue}T00:00:00.000Z` : null;
-    const guidancePayload: MentorGuidanceIntent = {
-      type: "SUGGESTION",
-      title: inlineProposalTitle.trim(),
-      responseRequested: true,
-      taskProposal: {
-        title: inlineProposalTitle.trim(),
-        expectedOutcome: inlineProposalOutcome.trim(),
-        suggestedDueAt: dueIso,
-        sourceFeedbackId: root.id,
-      },
-    };
-    const ok = await run("create", {
-      kind: "MESSAGE",
-      body: inlineProposalOutcome.trim(),
-      shareId: null,
-      guidance: guidancePayload,
-    });
-    if (ok) {
-      setInlineProposalTitle("");
-      setInlineProposalOutcome("");
-      setInlineProposalDue("");
+  const open = (id: string, nextSection?: Exclude<MentorGuidanceSection, "messages" | "discussion">) => {
+    const next = new URLSearchParams(params);
+    next.set("feedback", id); next.set("guidance", "1");
+    if (nextSection) next.set("guidanceSection", nextSection); else next.delete("guidanceSection");
+    next.delete("guidanceCompose");
+    setParams(next);
+  };
+  const closeThread = async () => {
+    if (!await canLeaveWorkspace()) return;
+    const next = new URLSearchParams(params); next.delete("feedback"); setParams(next);
+  };
+  const status = (item: MentorFeedback) => {
+    if (item.status === "ASSIGNED") return t("mentorGuidance.directAssignment");
+    if (item.status === "WITHDRAWN" || item.proposalWithdrawn) return vi ? "Đã thu hồi" : "Withdrawn";
+    if (item.guidance?.taskProposal) return item.status === "PENDING" ? (vi ? "Chờ tiếp nhận" : "Awaiting acceptance") : item.status === "REJECTED" ? (vi ? "Không tiếp nhận" : "Declined") : (vi ? "Đã tiếp nhận" : "Accepted");
+    if (item.guidance?.type === "CHECK_IN") {
+      if (item.status === "RESOLVED") return t("mentorGuidance.resolved");
+      if (item.awaitingResponse) return vi ? "Cần phản hồi" : "Needs response";
+      if ((item.replyCount ?? 0) > 0) return vi ? "Đã có phản hồi" : "Responded";
+      if (item.guidance.responseRequested === false) return vi ? "Cập nhật thông tin" : "Informational";
     }
+    return t(item.status === "REJECTED" ? "mentorGuidance.rejected" : item.status === "RESOLVED" ? "mentorGuidance.resolved" : item.status === "ACCEPTED" ? "mentorGuidance.accepted" : item.awaitingResponse ? "mentorGuidance.open" : "mentorGuidance.thread");
+  };
+  const progressSummarySnippet = (item: MentorFeedback): string => {
+    const checkIn = item.guidance?.checkIn;
+    if (!checkIn) return "";
+    const parts = [
+      checkIn.completed?.trim(),
+      checkIn.difficulties?.trim(),
+      checkIn.questions?.trim() && checkIn.questions.trim() !== checkIn.difficulties?.trim() ? checkIn.questions.trim() : "",
+      checkIn.nextSteps?.trim(),
+    ].filter(Boolean);
+    return parts[0] ?? "";
+  };
+  const isSplitLayout = Boolean(root);
+  const fmtDate = (iso?: string | null) => iso ? new Date(iso).toLocaleDateString(vi ? "vi-VN" : "en-US") : "—";
+  const canReplyThread = canWrite && !sourceReadOnly && !sourceUnavailable && root && !["RESOLVED", "REJECTED", "WITHDRAWN"].includes(root.status);
+  const canProposeFromThread = Boolean(!team && canWrite && root?.guidance && !root.guidance.taskProposal && !sourceUnavailable);
+  const shares = entry.shares.filter(share => !share.revokedAt && (share.kind !== "PAPER"
+    ? entry.policy.permissions.includes(viewPermission[share.kind])
+    : share.accessMode ? share.accessMode === "COMMENT" : entry.policy.permissions.includes("PAPERS_COMMENT")));
+  const selectDecision = (value: NonNullable<typeof decision>) => { command.reset(); setDecisionNote(""); setDecision(value); };
+  const shareLink = (id: string) => {
+    const next = new URLSearchParams(params);
+    next.set("tab", team ? "support" : "papers");
+    if (team) next.set("view", "mentors");
+    next.set("mentorAccess", entry.policy.id);
+    next.set("mentorShare", id);
+    for (const key of ["feedback", "guidance", "guidanceSection", "channel", "guidanceCompose"]) next.delete(key);
+    return `?${next}`;
   };
 
   const renderReplyComposer = () => {
@@ -121,22 +162,9 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
         </label>
         <div className="research-guidance-actions">
           <Button type="submit" size="sm" disabled={!reply.trim() || command.isPending}>{t("mentorGuidance.sendReply")}</Button>
-          {team && root.guidance?.type === "SUGGESTION" && root.status === "PENDING" && (
-            <>
-              <Button type="button" size="sm" variant="default" disabled={command.isPending} onClick={() => setAcceptTarget(root)}>
-                {t("mentorGuidance.acceptAndAssign")}
-              </Button>
-              <Button type="button" size="sm" variant="outline" disabled={reply.trim().length < 3 || command.isPending} onClick={async () => { if (await run("resolve", { expectedVersion: root.version, status: "ACCEPTED", response: reply.trim() })) setReply(""); }}>
-                {t("mentorGuidance.acceptSuggestion")}
-              </Button>
-              <Button type="button" size="sm" variant="ghost" disabled={reply.trim().length < 3 || command.isPending} onClick={async () => { if (await run("resolve", { expectedVersion: root.version, status: "REJECTED", response: reply.trim() })) setReply(""); }}>
-                {t("mentorGuidance.declineSuggestion")}
-              </Button>
-            </>
-          )}
-          {team && (
+          {team && !root.guidance?.taskProposal && (
             <Button type="button" size="sm" variant="outline" disabled={reply.trim().length < 3 || command.isPending} onClick={async () => { if (await run("resolve", { expectedVersion: root.version, status: "RESOLVED", response: reply.trim() })) setReply(""); }}>
-              {t(root.status === "ACCEPTED" ? "mentorGuidance.reportResult" : "mentorGuidance.resolve")}
+              {t("mentorGuidance.resolve")}
             </Button>
           )}
         </div>
@@ -144,7 +172,10 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
     );
   };
 
-  const renderLeftContext = (item: MentorFeedback) => (
+  const renderLeftContext = (item: MentorFeedback) => {
+    const latestResult = item.resultReports?.[0];
+    const shared = item.assignmentShare ?? (item.shareId ? entry.shares.find(share => share.id === item.shareId && !share.revokedAt) : undefined);
+    return (
     <div className="research-guidance-read-col">
       <div className="research-guidance-topic-heading">
         <h3>{item.guidance?.title ?? t("mentorGuidance.thread")}</h3>
@@ -153,63 +184,69 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
       <p className="research-guidance-meta">
         {item.authorName} · <WorkspaceDate value={item.createdAt} />
         {item.guidance?.checkIn?.period && (
-          <> · <span className="inline-flex items-center gap-1"><Calendar className="inline h-3 w-3" /> {fmtDate(item.guidance.checkIn.period.from)} – {fmtDate(item.guidance.checkIn.period.to)}</span></>
+          <> · <span className="inline-flex items-center gap-1"><Calendar className="inline h-3 w-3" /> {formatShortPeriodRange(item.guidance.checkIn.period.from, item.guidance.checkIn.period.to, language) || `${fmtDate(item.guidance.checkIn.period.from)} – ${fmtDate(item.guidance.checkIn.period.to)}`}</span></>
         )}
       </p>
 
       {item.guidance?.taskProposal?.sourceFeedbackId && (
         <p className="research-guidance-context">
-          {t("mentorGuidance.fromReport")}:{" "}
+          {vi ? "Trao đổi hoặc báo cáo nguồn" : "Source discussion or report"} ·{" "}
           <button type="button" className="text-primary underline underline-offset-2 font-medium" onClick={() => open(item.guidance!.taskProposal!.sourceFeedbackId!)}>
             {item.guidance.taskProposal.sourceReportTitle ?? t("mentorGuidance.progressReportLabel")}
           </button>
         </p>
       )}
 
-      {item.shareId && (
+      {(item.shareId || item.assignmentShare) && (
         <p className="research-guidance-context">
-          {t("mentorGuidance.relatedArtifact")}: {entry.shares.find(share => share.id === item.shareId)?.title ?? t("mentorGuidance.unavailableArtifact")}
+          {t("mentorGuidance.relatedArtifact")} · {shared ? <Link to={shareLink(shared.id)}>{shared.title}</Link> : t("mentorGuidance.unavailableArtifact")}
         </p>
       )}
 
-      {/* Immutable project metrics snapshot for progress updates */}
-      {item.guidance?.checkIn?.metrics && (
-        <div className="my-3.5">
-          <ProgressMetricsTable
-            inPeriod={item.guidance.checkIn.metrics.inPeriod}
-            cumulative={item.guidance.checkIn.metrics.cumulative}
-            t={t}
-          />
-          {item.guidance.checkIn.provenance && (
-            <p className="text-[11px] text-muted-foreground mt-1.5">
-              {t("mentorGuidance.metricsHint")} ({item.guidance.checkIn.provenance.senderName} → {item.guidance.checkIn.provenance.recipientMentorName})
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Check-in content or Task Proposal spec or regular body */}
-      {item.guidance?.checkIn ? (
-        <dl className="research-check-in-fields">
-          {fieldKeys.filter(key => item.guidance!.checkIn![key]).map(key => (
-            <div key={key}>
-              <dt>{t(`mentorGuidance.${key}`)}</dt>
-              <dd>{item.guidance!.checkIn![key]}</dd>
-            </div>
-          ))}
-          {item.guidance.checkIn.agreedFrequency && (
-            <div>
-              <dt>{t("mentorGuidance.frequency")}</dt>
-              <dd>{item.guidance.checkIn.agreedFrequency}</dd>
-            </div>
-          )}
-        </dl>
-      ) : item.guidance?.taskProposal ? (
+      {/* Check-in content (ordered: Outcomes -> Challenges & feedback needed -> Next steps) or Task Proposal spec or regular body */}
+      {item.guidance?.checkIn ? (() => {
+        const ci = item.guidance.checkIn;
+        const completedText = ci.completed?.trim() || "";
+        const diffText = ci.difficulties?.trim() || "";
+        const qText = ci.questions?.trim() || "";
+        const combinedChallenges = diffText && qText && diffText !== qText
+          ? `${diffText}\n\n${vi ? "Câu hỏi cho cố vấn:" : "Questions for mentor:"}\n${qText}`
+          : (diffText || qText);
+        const nextText = ci.nextSteps?.trim() || "";
+        return (
+          <dl className="research-check-in-fields research-check-in-stacked">
+            {completedText && (
+              <div>
+                <dt>{vi ? "Kết quả đạt được" : "Outcomes achieved"}</dt>
+                <dd>{completedText}</dd>
+              </div>
+            )}
+            {combinedChallenges && (
+              <div>
+                <dt>{vi ? "Khó khăn & nội dung cần góp ý" : "Challenges & feedback needed"}</dt>
+                <dd>{combinedChallenges}</dd>
+              </div>
+            )}
+            {nextText && (
+              <div>
+                <dt>{vi ? "Kế hoạch tiếp theo" : "Next steps"}</dt>
+                <dd>{nextText}</dd>
+              </div>
+            )}
+            {ci.agreedFrequency && (
+              <div>
+                <dt>{t("mentorGuidance.frequency")}</dt>
+                <dd>{ci.agreedFrequency}</dd>
+              </div>
+            )}
+          </dl>
+        );
+      })() : item.guidance?.taskProposal ? (
         <div className="my-3.5 rounded-xl border border-border/80 bg-muted/20 p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
               <GraduationCap className="h-4 w-4" />
-              {t("mentorGuidance.taskProposalLabel")}
+              {t(["ASSIGNED", "WITHDRAWN"].includes(item.status) ? "mentorGuidance.directAssignment" : "mentorGuidance.taskProposalLabel")}
             </span>
             {item.guidance.taskProposal.suggestedDueAt && (
               <span className="text-xs text-muted-foreground">
@@ -233,9 +270,28 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
           </span>
           <ul className="list-disc pl-5 space-y-0.5 text-foreground">
             {item.guidance.checkIn.evidenceRefs.map(ref => (
-              <li key={`${ref.kind}:${ref.id}`}>{ref.label}</li>
+              <li key={`${ref.kind}:${ref.id}`}>{ref.shareId && entry.shares.some(share => share.id === ref.shareId && !share.revokedAt) ? <Link to={shareLink(ref.shareId)}>{ref.label}</Link> : ref.label}</li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {/* Compact immutable project metrics snapshot (optional, placed after research content & evidence) */}
+      {item.guidance?.checkIn?.metrics && (
+        <div className="my-3.5">
+          <ProgressMetricsSummary
+            inPeriod={item.guidance.checkIn.metrics.inPeriod}
+            cumulative={item.guidance.checkIn.metrics.cumulative}
+            t={t}
+            language={language}
+            variant="snapshot"
+            computedAt={item.guidance.checkIn.metrics.computedAt}
+            provenanceNote={
+              item.guidance.checkIn.provenance
+                ? `(${item.guidance.checkIn.provenance.senderName} → ${item.guidance.checkIn.provenance.recipientMentorName})`
+                : undefined
+            }
+          />
         </div>
       )}
 
@@ -283,7 +339,12 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
                   {task.dueAt ? ` · ${task.dueAt.slice(0, 10)}` : ""}
                 </p>
               </div>
-              {team && canWrite && item.status !== "REJECTED" && (
+              {canAssign && item.status === "ASSIGNED" && task.status === "TODO" && task.version === 1 && !latestResult &&
+                <Button type="button" size="sm" variant="outline" onClick={() => selectDecision({ kind: "withdrawAssignment", version: task.version! })}>
+                  {t("mentorGuidance.withdrawAssignment")}
+                </Button>}
+              {team && canWrite && (["ACCEPTED", "RESOLVED"].includes(item.status) ||
+                item.status === "ASSIGNED" && item.canReportResult && (!latestResult || latestResult.review)) && latestResult?.review?.outcome !== "CONFIRMED" && (
                 <Button
                   type="button"
                   size="sm"
@@ -292,7 +353,7 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
                   onClick={() => setReportTarget({ feedbackId: item.id, taskId: task.id, taskTitle: task.title })}
                 >
                   <Send className="h-3 w-3" />
-                  {t("mentorGuidance.sendResultToMentor")}
+                  {latestResult?.review?.outcome === "NEEDS_SUPPLEMENT" ? (vi ? "Gửi kết quả bổ sung" : "Submit an updated result") : t("mentorGuidance.sendResultToMentor")}
                 </Button>
               )}
             </div>
@@ -313,26 +374,33 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
                 <strong className="text-foreground">{entryRes.authorName}</strong> · <WorkspaceDate value={entryRes.createdAt} /> · {t("mentorGuidance.statusTask")}: <strong>{taskStatusLabel(entryRes.report.taskStatus, language)}</strong>
               </p>
               <p className="text-foreground whitespace-pre-wrap">{entryRes.report.summary}</p>
-              {entryRes.report.evidenceTitle && (
-                <p className="text-muted-foreground">{t("mentorGuidance.relatedArtifact")}: <strong className="text-foreground">{entryRes.report.evidenceTitle}</strong></p>
-              )}
+              {entryRes.report.limitations && <p className="text-foreground whitespace-pre-wrap"><strong>{vi ? "Hạn chế" : "Limitations"} · </strong>{entryRes.report.limitations}</p>}
+              {entryRes.report.evidenceTitle && <p className="text-muted-foreground">{t("mentorGuidance.relatedArtifact")} · {entryRes.report.evidenceShareId && entry.shares.some(share => share.id === entryRes.report.evidenceShareId && !share.revokedAt)
+                ? <Link to={shareLink(entryRes.report.evidenceShareId)}>{entryRes.report.evidenceTitle}</Link> : entryRes.report.evidenceTitle}</p>}
+              {entryRes.review ? <div className="space-y-1 border-t border-border/60 pt-2">
+                <p><strong>{entryRes.review.outcome === "CONFIRMED" ? (vi ? "Đã xác nhận kết quả" : "Result confirmed") : (vi ? "Cần bổ sung" : "Supplement requested")}</strong> · {entryRes.review.authorName} · <WorkspaceDate value={entryRes.review.createdAt} /></p>
+                {entryRes.review.note && <p className="whitespace-pre-wrap">{entryRes.review.note}</p>}
+              </div> : latestResult?.id === entryRes.id && <div className="flex flex-wrap items-center gap-2">
+                <span>{vi ? "Chờ giảng viên phản hồi" : "Awaiting mentor feedback"}</span>
+                {!team && canWrite && Boolean(item.relatedTasks?.some(task => task.id === entryRes.report.taskId)) && <>
+                  <Button type="button" size="sm" variant="outline" onClick={() => selectDecision({ kind: "review", result: entryRes, outcome: "NEEDS_SUPPLEMENT" })}>{vi ? "Yêu cầu bổ sung" : "Request supplement"}</Button>
+                  <Button type="button" size="sm" onClick={() => selectDecision({ kind: "review", result: entryRes, outcome: "CONFIRMED" })}>{vi ? "Xác nhận kết quả" : "Confirm result"}</Button>
+                </>}
+              </div>}
             </div>
           ))}
         </div>
       )}
 
-      {team && canWrite && (item.guidance?.type === "SUGGESTION" || item.kind === "SUGGESTION") && !["RESOLVED", "REJECTED"].includes(item.status) && (
-        <div className="my-2 flex flex-wrap gap-2">
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/projects/${projectId}?tab=tasks&task=new&linkKind=MENTOR_FEEDBACK&linkId=${item.id}`}>
-              {t("mentorGuidance.createTask")}
-            </Link>
-          </Button>
-        </div>
-      )}
+      {item.guidance?.taskProposal && canWrite && item.status === "PENDING" && <div className="research-guidance-actions">
+        {team ? <>
+          <Button type="button" size="sm" onClick={() => setAcceptTarget(item)}>{t("mentorGuidance.acceptAndAssign")}</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => selectDecision({ kind: "decline" })}>{vi ? "Không tiếp nhận" : "Decline proposal"}</Button>
+        </> : <Button type="button" size="sm" variant="outline" onClick={() => selectDecision({ kind: "withdraw" })}>{vi ? "Thu hồi đề xuất" : "Withdraw proposal"}</Button>}
+      </div>}
 
       {/* Linked task proposals created by the mentor from this progress report */}
-      {item.guidance?.type === "CHECK_IN" && (item.linkedProposals ?? []).length > 0 && (
+      {(item.linkedProposals ?? []).length > 0 && (
         <div className="mt-5 pt-4 border-t border-border/80 space-y-2.5">
           <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground inline-flex items-center gap-1.5">
             <ClipboardList className="h-3.5 w-3.5" />
@@ -342,7 +410,7 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
             {item.linkedProposals!.map(prop => (
               <li key={prop.id} className="rounded-xl border border-border/80 bg-background p-3 space-y-1.5 text-xs">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <button type="button" className="font-semibold text-sm text-foreground hover:text-primary text-left" onClick={() => open(prop.id)}>
+                  <button type="button" className="font-semibold text-sm text-foreground hover:text-primary text-left" onClick={() => open(prop.id, "proposals")}>
                     {prop.guidance?.taskProposal?.title ?? prop.guidance?.title ?? prop.body.slice(0, 80)}
                   </button>
                   <span data-resolved={["RESOLVED", "REJECTED"].includes(prop.status)} className="font-medium">
@@ -374,7 +442,7 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
                         {t("mentorGuidance.acceptAndAssign")}
                       </Button>
                     )}
-                    <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => open(prop.id)}>
+                    <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => open(prop.id, "proposals")}>
                       {language === "vi" ? "Chi tiết" : "Open"}
                     </Button>
                   </div>
@@ -385,7 +453,8 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   const renderRightActions = () => (
     <div className="research-guidance-action-col">
@@ -412,201 +481,80 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
       )}
       {renderReplyComposer()}
 
-      {/* Mentor compact 3-field inline Task Proposal form inside a progress report */}
-      {canProposeInlineTask && (
-        <form className="research-guidance-inline-proposal" onSubmit={handleInlineProposalSubmit}>
-          <div className="space-y-1 mb-3">
-            <h4 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-              <Plus className="h-4 w-4 text-primary" />
-              {t("mentorGuidance.proposeTaskTitle")}
-            </h4>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {t("mentorGuidance.proposeTaskHint")}
-            </p>
-          </div>
-          <fieldset disabled={command.isPending} className="space-y-3 border-0 p-0">
-            <label className="block space-y-1 text-xs font-medium">
-              <span>{t("mentorGuidance.proposalTaskName")} *</span>
-              <input
-                type="text"
-                required
-                minLength={3}
-                maxLength={240}
-                value={inlineProposalTitle}
-                onChange={e => setInlineProposalTitle(e.target.value)}
-                placeholder={language === "vi" ? "Ví dụ: Bổ sung kiểm chứng nhóm đối chứng" : "e.g., Add baseline control verification"}
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-medium">
-              <span>{t("mentorGuidance.proposalOutcome")} *</span>
-              <textarea
-                required
-                minLength={3}
-                maxLength={4000}
-                rows={3}
-                value={inlineProposalOutcome}
-                onChange={e => setInlineProposalOutcome(e.target.value)}
-                placeholder={language === "vi" ? "Mô tả ngắn yêu cầu cụ thể và kết quả mong muốn..." : "Briefly state requirements and expected output..."}
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-medium">
-              <span>{t("mentorGuidance.proposalDueOptional")}</span>
-              <input
-                type="date"
-                value={inlineProposalDue}
-                onChange={e => setInlineProposalDue(e.target.value)}
-              />
-            </label>
-            <div className="research-guidance-actions">
-              <Button
-                type="submit"
-                size="sm"
-                variant="default"
-                disabled={command.isPending || inlineProposalTitle.trim().length < 3 || inlineProposalOutcome.trim().length < 3}
-              >
-                {t("mentorGuidance.sendProposal")}
-              </Button>
-            </div>
-          </fieldset>
-        </form>
-      )}
+      {canProposeFromThread && root && <Button type="button" size="sm" variant="outline" onClick={() => { command.reset(); setCompose({ source: root }); }}>
+        {t("mentorGuidance.assignTask")}
+      </Button>}
     </div>
   );
 
   return (
-    <section className="research-guidance" aria-label={t("mentorGuidance.title")} data-no-i18n>
+    <section className="research-guidance" aria-label={sectionTitle} data-no-i18n>
       <header className="research-guidance-heading">
-        <div>
-          <h2>{t("mentorGuidance.title")}</h2>
-          <p>{t("mentorGuidance.description")}</p>
-        </div>
-        {canWrite && !denied && !composing && (
-          <div className="flex flex-wrap items-center gap-2">
-            {team && (
-              <Button type="button" size="sm" variant="default" className="gap-1.5" onClick={() => setProgressDialogOpen(true)}>
-                <Send className="h-3.5 w-3.5" />
-                {t("mentorGuidance.progressCta")}
-              </Button>
-            )}
-            <Button type="button" size="sm" variant={team ? "outline" : "default"} onClick={() => setComposing(true)}>
-              {t(team ? "mentorGuidance.ask" : "mentorGuidance.suggest")}
-            </Button>
-          </div>
-        )}
+        <div><h2>{sectionTitle}</h2><p>{sectionDescription}</p></div>
+        {canWrite && !denied && !focus && (activeSection === "progress" && team
+          ? <Button type="button" size="sm" onClick={() => setProgressDialogOpen(true)}>{vi ? "Gửi cập nhật" : "Send update"}</Button>
+          : activeSection === "proposals" && !team
+            ? <Button type="button" size="sm" onClick={() => { command.reset(); setCompose({}); }}>{t("mentorGuidance.assignTask")}</Button> : null)}
       </header>
-      {command.isError && <WorkspaceError error={command.error} />}
+      {command.isError && !compose && !decision && <WorkspaceError error={command.error} />}
       {addPaper.isError && <WorkspaceError error={addPaper.error} />}
 
-      {composing && (
-        <form className="research-guidance-compose" onSubmit={async event => {
-          event.preventDefault();
-          const text = type === "CHECK_IN" ? checkInBody : body.trim();
-          if (title.trim().length < 3 || !text || type === "CHECK_IN" && !fieldKeys.some(key => checkIn[key].trim())) return;
-          const paperId = paperLink.trim().match(/(?:^|\/papers\/)([0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{24})\/?$/i)?.[1];
-          if (type === "SUGGESTION" && paperLink.trim() && !paperId) return;
-          const guidance: MentorGuidanceIntent = {
-            ...(type === "SUGGESTION" && paperId ? { recommendedPaperId: paperId } : {}),
-            ...(type === "SUGGESTION" && !team && asTaskProposal ? {
-              taskProposal: {
-                title: title.trim(),
-                expectedOutcome: text,
-                suggestedDueAt: standaloneDueDate ? `${standaloneDueDate}T00:00:00.000Z` : null,
-                sourceFeedbackId: null,
-              },
-            } : {}),
-            type,
-            title: title.trim(),
-            responseRequested: type === "QUESTION" || responseRequested,
-            ...(type === "CHECK_IN" ? { checkIn } : {}),
-          };
-          if (await run("create", { kind: "MESSAGE", body: text, shareId: shareId || null, guidance })) {
-            setTitle(""); setBody(""); setPaperLink(""); setStandaloneDueDate(""); setCheckIn({ ...emptyCheckIn }); setShareId(""); setComposing(false); setPage(1);
+      {compose && canWrite && !denied && <MentorGuidanceComposeDialog
+        key={`proposals:${compose.source?.id ?? ""}`}
+        draftKey={`lumigap:mentor-guidance:${actorId}:${projectId}:${entry.policy.id}:proposals:${compose.source?.id ?? ""}`}
+        source={compose.source ? { id: compose.source.id, title: compose.source.guidance?.title ?? sectionTitle } : undefined}
+        shares={shares}
+        initialShare={shares.find(share => share.kind === params.get("guidanceKind") && share.resourceId === params.get("guidanceResource"))?.id}
+        assignableMembers={canAssign ? assignableMembers ?? [] : undefined}
+        onAssign={async input => {
+          const assigned = await run("assign", { ...input });
+          if (assigned) {
+            setPage(1);
+            if (assigned && typeof assigned === "object" && "feedbackId" in assigned && typeof assigned.feedbackId === "string") open(assigned.feedbackId, "proposals");
           }
-        }}>
-          <fieldset disabled={command.isPending || !canWrite || denied}>
-            <label>
-              {t("mentorGuidance.kind")}
-              <select aria-label={t("mentorGuidance.kind")} value={type} onChange={event => setType(event.target.value as MentorGuidanceIntent["type"])}>
-                <option value="QUESTION">{t("mentorGuidance.question")}</option>
-                <option value="SUGGESTION">{t("mentorGuidance.suggestion")}</option>
-                <option value="CHECK_IN">{t("mentorGuidance.checkIn")}</option>
-              </select>
-            </label>
-            <label>
-              {!team && type === "SUGGESTION" && asTaskProposal ? t("mentorGuidance.proposalTaskName") : t("mentorGuidance.topic")}
-              <input required minLength={3} maxLength={160} value={title} onChange={event => setTitle(event.target.value)} />
-            </label>
-            {type === "CHECK_IN" ? (
-              <>
-                <div className="research-check-in-fields">
-                  {fieldKeys.map(key => (
-                    <label key={key}>
-                      {t(`mentorGuidance.${key}`)}
-                      <textarea maxLength={1000} rows={3} value={checkIn[key]} onChange={event => setCheckIn(value => ({ ...value, [key]: event.target.value }))} />
-                    </label>
-                  ))}
-                </div>
-                <label>
-                  {t("mentorGuidance.frequency")}
-                  <input maxLength={100} value={checkIn.agreedFrequency} onChange={event => setCheckIn(value => ({ ...value, agreedFrequency: event.target.value }))} />
-                </label>
-              </>
-            ) : (
-              <label>
-                {!team && type === "SUGGESTION" && asTaskProposal ? t("mentorGuidance.proposalOutcome") : t("mentorGuidance.details")}
-                <textarea required maxLength={5000} rows={4} value={body} onChange={event => setBody(event.target.value)} />
-              </label>
-            )}
-            {!team && type === "SUGGESTION" && (
-              <>
-                <label className="research-guidance-check">
-                  <input type="checkbox" checked={asTaskProposal} onChange={e => setAsTaskProposal(e.target.checked)} />
-                  <span>{t("mentorGuidance.proposeTaskTitle")}</span>
-                </label>
-                {asTaskProposal && (
-                  <label>
-                    {t("mentorGuidance.proposalDueOptional")}
-                    <input type="date" value={standaloneDueDate} onChange={e => setStandaloneDueDate(e.target.value)} />
-                  </label>
-                )}
-              </>
-            )}
-            <label>
-              {t("mentorGuidance.relatedArtifact")}
-              <select aria-label={t("mentorGuidance.relatedArtifact")} value={shareId} onChange={event => setShareId(event.target.value)}>
-                <option value="">{t("mentorGuidance.noArtifact")}</option>
-                {entry.shares.filter(share => !share.revokedAt && (share.kind !== "PAPER" ? entry.policy.permissions.includes(viewPermission[share.kind]) : (share.accessMode ? share.accessMode === "COMMENT" : entry.policy.permissions.includes("PAPERS_COMMENT")))).map(share => (
-                  <option key={share.id} value={share.id}>{share.title}</option>
-                ))}
-              </select>
-            </label>
-            {type === "SUGGESTION" && entry.policy.permissions.includes("PAPERS_SUGGEST") && (
-              <label>
-                {t("mentorGuidance.paperLink")}
-                <input value={paperLink} maxLength={200} pattern="(?:.*/papers/)?(?:[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|[0-9a-fA-F]{24})/?" onChange={event => setPaperLink(event.target.value)} placeholder="/papers/…" />
-              </label>
-            )}
-            {type !== "QUESTION" && (
-              <label className="research-guidance-check">
-                <input type="checkbox" checked={responseRequested} onChange={event => setResponseRequested(event.target.checked)} />
-                {t("mentorGuidance.requestResponse")}
-              </label>
-            )}
-            <div className="research-guidance-actions">
-              <Button type="submit" size="sm" disabled={command.isPending || title.trim().length < 3 || (type === "CHECK_IN" ? !fieldKeys.some(key => checkIn[key].trim()) : !body.trim())}>
-                {t(command.isPending ? "mentorGuidance.sending" : "mentorGuidance.send")}
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setComposing(false)}>{t("mentorGuidance.hideDraft")}</Button>
-            </div>
-          </fieldset>
-        </form>
-      )}
+          return Boolean(assigned);
+        }}
+        pending={command.isPending}
+        error={command.error}
+        onClose={() => { setCompose(null); command.reset(); if (params.has("guidanceCompose")) setParams(current => { const next = new URLSearchParams(current); next.delete("guidanceCompose"); return next; }, { replace: true }); }}
+        onSend={async input => { const saved = await run("create", input); if (saved) setPage(1); return Boolean(saved); }}
+      />}
 
-      {topics.error && <WorkspaceError error={topics.error} retry={() => void topics.refetch()} />}
+      {decision && root && canWrite && !denied && <Dialog open onOpenChange={openState => { if (!openState && !command.isPending) setDecision(null); }}>
+        <DialogContent className="max-w-md" data-no-i18n>
+          <DialogHeader>
+            <DialogTitle>{decision.kind === "decline" ? (vi ? "Không tiếp nhận đề xuất" : "Decline proposal") : decision.kind === "withdraw" ? (vi ? "Thu hồi đề xuất" : "Withdraw proposal") : decision.kind === "withdrawAssignment" ? t("mentorGuidance.withdrawAssignment") : decision.kind === "review" && decision.outcome === "CONFIRMED" ? (vi ? "Xác nhận kết quả" : "Confirm result") : (vi ? "Yêu cầu bổ sung" : "Request supplement")}</DialogTitle>
+            <DialogDescription>{root.guidance?.title ?? sectionTitle}</DialogDescription>
+          </DialogHeader>
+          <form className="research-guidance-compose !m-0 !border-0 !p-0" onSubmit={async event => {
+            event.preventDefault();
+            const note = decisionNote.trim();
+            if ((decision.kind === "withdrawAssignment" || decision.kind === "review" && decision.outcome === "NEEDS_SUPPLEMENT") && note.length < 3) return;
+            const saved = decision.kind === "review"
+              ? await run("review", { resultId: decision.result.id, outcome: decision.outcome, note })
+              : decision.kind === "withdrawAssignment" ? await run("withdrawAssignment", { expectedVersion: decision.version, reason: note })
+              : await run("resolve", { expectedVersion: root.version, status: decision.kind === "withdraw" ? "WITHDRAWN" : "REJECTED", response: note });
+            if (saved) setDecision(null);
+          }}>
+            <fieldset disabled={command.isPending}>
+              <label>{decision.kind === "withdrawAssignment" ? t("mentorGuidance.withdrawReason") : decision.kind === "review" && decision.outcome === "NEEDS_SUPPLEMENT" ? (vi ? "Nội dung cần bổ sung" : "What should the team add?") : (vi ? "Ghi chú (tùy chọn)" : "Note (optional)")}
+                <textarea rows={3} maxLength={2000} value={decisionNote} onChange={event => setDecisionNote(event.target.value)} />
+              </label>
+              {command.isError && <WorkspaceError error={command.error} />}
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => setDecision(null)}>{t("Cancel")}</Button>
+                <Button type="submit" disabled={(decision.kind === "withdrawAssignment" || decision.kind === "review" && decision.outcome === "NEEDS_SUPPLEMENT") && decisionNote.trim().length < 3}>{vi ? "Xác nhận" : "Confirm"}</Button>
+              </DialogFooter>
+            </fieldset>
+          </form>
+        </DialogContent>
+      </Dialog>}
+
+      {!focus && topics.error && <WorkspaceError error={topics.error} retry={() => void topics.refetch()} />}
 
       {focus ? (
         <section className="research-guidance-thread" aria-label={t("mentorGuidance.thread")}>
-          <Button type="button" variant="link" className="h-auto p-0" onClick={closeThread}>{t("mentorGuidance.back")}</Button>
+          <Button type="button" variant="link" className="h-auto p-0" onClick={() => void closeThread()}>{t("mentorGuidance.back")}</Button>
           {thread.error && <WorkspaceError error={thread.error} retry={() => void thread.refetch()} />}
           {!denied && root && (
             isSplitLayout ? (
@@ -631,33 +579,80 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
               </>
             )
           )}
-          {thread.isLoading && <p role="status">{t("mentorGuidance.loading")}</p>}
+          {thread.isLoading && <p role="status">{t("mentorGuidance.loading")}</p>}{!denied && !thread.isLoading && !root && <p role="status">{vi ? "Không tìm thấy nội dung." : "This item could not be found."}</p>}
         </section>
       ) : (
         <>
+          {section === "proposals" && <div className="mb-2 flex flex-wrap items-end gap-3 text-sm">
+            <label className="grid gap-1">{t("mentorGuidance.workStatus")}
+              <select className="rounded-md border bg-background px-2 py-1.5" value={taskState} onChange={event => { setTaskState(event.target.value as GuidanceTaskState | ""); setPage(1); }}>
+                <option value="">{t("mentorGuidance.allAssignments")}</option>
+                {guidanceTaskStates.map(state => <option key={state} value={state}>{t(`mentorGuidance.workState.${state}`)}</option>)}
+              </select>
+            </label>
+            {Boolean(teamMembers?.length) && <label className="grid gap-1">{t("mentorGuidance.assignee")}
+              <select className="max-w-full rounded-md border bg-background px-2 py-1.5" value={assigneeFilter} onChange={event => { setAssigneeFilter(event.target.value); setPage(1); }}>
+                <option value="">{t("mentorGuidance.allAssignees")}</option>
+                {teamMembers?.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+              </select>
+            </label>}
+          </div>}
           {topics.isLoading && <p role="status">{t("mentorGuidance.loading")}</p>}
-          {!denied && topics.data?.total === 0 && <p className="research-guidance-empty">{t("mentorGuidance.empty")}</p>}
-          <ol className="research-guidance-topics">
-            {!denied && topics.data?.items.map(item => (
-              <li key={item.id}>
-                <button type="button" onClick={() => open(item.id)}>
-                  <span>
-                    <strong>{item.guidance?.title ?? item.body.slice(0, 100)}</strong>
-                    <small>
-                      {item.guidance?.taskProposal
-                        ? t("mentorGuidance.taskProposalLabel")
-                        : t(`mentorGuidance.${item.guidance?.type === "CHECK_IN" ? "checkIn" : item.guidance?.type === "SUGGESTION" ? "suggestion" : "question"}`)}
-                      {" · "}{item.authorName}
-                      {item.guidance?.checkIn?.period ? ` · ${fmtDate(item.guidance.checkIn.period.from)}–${fmtDate(item.guidance.checkIn.period.to)}` : ""}
-                      {(item.relatedTasks?.length ?? 0) > 0 ? ` · ${item.relatedTasks!.length} ${t("mentorGuidance.statusTask").toLowerCase()}` : ""}
-                    </small>
-                  </span>
-                  <span data-resolved={["RESOLVED", "REJECTED"].includes(item.status)}>{status(item)}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {topics.data && (topics.data.hasNext || page > 1) && (
+          {!denied && topics.data?.total === 0 && (
+            <p className="research-guidance-empty">
+              {activeSection === "proposals"
+                ? t(taskState || assigneeFilter ? "mentorGuidance.noMatchingAssignments" : "mentorGuidance.noGuidedWork")
+                : (vi ? "Chưa có báo cáo tiến độ nào." : "No progress reports yet.")}
+            </p>
+          )}
+          {!denied && Boolean(topics.data?.items.length) && (
+            <ol className="research-guidance-topics">
+              {topics.data!.items.map(item => {
+                const periodLabel = item.guidance?.checkIn?.period
+                  ? (formatShortPeriodRange(item.guidance.checkIn.period.from, item.guidance.checkIn.period.to, language)
+                    || `${fmtDate(item.guidance.checkIn.period.from)}–${fmtDate(item.guidance.checkIn.period.to)}`)
+                  : "";
+                const snippet = activeSection === "progress" ? progressSummarySnippet(item) : "";
+                return (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => open(item.id, section)}>
+                      <span className="min-w-0 flex-1">
+                        <strong>{item.guidance?.title ?? item.body.slice(0, 100)}</strong>
+                        <small>
+                          {activeSection === "progress" ? (
+                            <>
+                              {periodLabel ? `${periodLabel} · ` : ""}
+                              {item.authorName} · <WorkspaceDate value={item.createdAt} />
+                            </>
+                          ) : (
+                            <>
+                              {item.guidance?.taskProposal
+                                ? t(["ASSIGNED", "WITHDRAWN"].includes(item.status) ? "mentorGuidance.directAssignment" : "mentorGuidance.taskProposalLabel")
+                                : t(`mentorGuidance.${item.guidance?.type === "CHECK_IN" ? "checkIn" : item.guidance?.type === "SUGGESTION" ? "suggestion" : "question"}`)}
+                              {" · "}{item.authorName}{" · "}<WorkspaceDate value={item.createdAt} />
+                              {periodLabel ? ` · ${periodLabel}` : ""}
+                            </>
+                          )}
+                        </small>
+                        {activeSection === "progress" && snippet && (
+                          <small className="line-clamp-2 text-foreground/80">{snippet}</small>
+                        )}
+                        {activeSection === "proposals" && <small>
+                            {item.relatedTasks?.[0]?.assigneeName ?? t("mentorGuidance.assignTeam")}
+                            {" · "}{item.relatedTasks?.[0] ? taskStatusLabel(item.relatedTasks[0].status, language) : status(item)}
+                            {(item.relatedTasks?.[0]?.dueAt ?? item.guidance?.taskProposal?.suggestedDueAt) && <>{" · "}{fmtDate(item.relatedTasks?.[0]?.dueAt ?? item.guidance?.taskProposal?.suggestedDueAt)}</>}
+                            {item.resultReports?.[0] && <>{" · "}{item.resultReports[0].review?.outcome === "CONFIRMED" ? t("mentorGuidance.resultConfirmed") : item.resultReports[0].review?.outcome === "NEEDS_SUPPLEMENT" ? t("mentorGuidance.supplementRequested") : t("mentorGuidance.resultPending")}</>}
+                        </small>}
+                        {item.replyCount !== undefined && item.replyCount > 0 && <small>{item.replyCount} {vi ? "phản hồi" : "replies"}</small>}
+                      </span>
+                      <span data-resolved={["RESOLVED", "REJECTED"].includes(item.status)}>{status(item)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {topics.data && topics.data.total > 0 && (topics.data.hasNext || page > 1) && (
             <div className="research-guidance-actions">
               <Button type="button" size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(value => value - 1)}>{t("mentorGuidance.previous")}</Button>
               <Button type="button" size="sm" variant="outline" disabled={!topics.data.hasNext} onClick={() => setPage(value => value + 1)}>{t("mentorGuidance.next")}</Button>
@@ -676,7 +671,7 @@ export function MentorResearchGuidance({ projectId, entry, actorId, readOnly = f
           defaultAccessId={entry.policy.id}
           onSent={sent => {
             const matched = sent.find(s => s.accessId === entry.policy.id);
-            if (matched) open(matched.feedbackId);
+            if (matched) open(matched.feedbackId, "progress");
           }}
         />
       )}

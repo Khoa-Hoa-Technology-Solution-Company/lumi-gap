@@ -121,10 +121,12 @@ it("renders structured inbox metadata, caps visible support needs to 4 with over
   const card = host.querySelector('[data-testid="mentor-incoming-invitation-card"]')!;
   expect(card.textContent).toContain("Vietnamese Clinical RAG Benchmark");
   expect(card.textContent).toContain("Artificial Intelligence");
-  expect(card.textContent).toContain("Active");
+  expect(card.textContent).not.toContain("Active");
   expect(card.textContent).toContain("Nguyen Minh Anh");
   expect(card.textContent).toContain("3 members");
-  expect(card.textContent).toContain("2 profiles shared");
+  expect(card.textContent).not.toContain("profiles shared");
+  expect(card.textContent).toContain("1 attachment");
+  expect(card.textContent).toContain("2 messages");
   expect(card.querySelector('[data-testid="inbox-card-summary"]')?.textContent).toContain("hallucination detection");
   expect(card.querySelectorAll(".mentor-inbox-need-tag")).toHaveLength(4);
   expect(card.textContent).toContain("+1 more");
@@ -132,6 +134,39 @@ it("renders structured inbox metadata, caps visible support needs to 4 with over
   const cta = [...card.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "View invitation")!;
   await act(async () => cta.click());
   expect(onOpen).toHaveBeenCalledWith(baseRequest);
+});
+
+it("renders conversation CTA with count badge and keeps latest clarification preview outside the action buttons", async () => {
+  const onOpen = vi.fn();
+  const onConversation = vi.fn();
+  const withLatest: MentorshipRequest = {
+    ...baseRequest,
+    latestClarificationMessage: {
+      id: "msg-1",
+      requestId: baseRequest.id,
+      authorId: "owner-1",
+      authorName: "Nguyen Minh Anh",
+      authorRole: "OWNER",
+      body: "We uploaded the updated methodology PDF.",
+      createdAt: "2026-12-02T09:30:00Z",
+    },
+  };
+
+  await act(async () => {
+    root.render(<ul><MentorIncomingInvitationCard item={withLatest} onOpen={onOpen} onConversation={onConversation} /></ul>);
+  });
+
+  const card = host.querySelector('[data-testid="mentor-incoming-invitation-card"]')!;
+  const latestStrip = card.querySelector('[data-testid="inbox-card-latest-message"]');
+  const actions = card.querySelector(".mentor-inbox-card-actions")!;
+  expect(latestStrip?.textContent).toContain("Nguyen Minh Anh");
+  expect(latestStrip?.textContent).toContain("We uploaded the updated methodology PDF.");
+  expect(actions.contains(latestStrip)).toBe(false);
+
+  const conversationBtn = [...actions.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Conversation"))!;
+  expect(conversationBtn.textContent).toContain("2");
+  await act(async () => conversationBtn.click());
+  expect(onConversation).toHaveBeenCalledWith(withLatest);
 });
 
 it("displays Not provided when the stored summary is a copied form instruction", async () => {

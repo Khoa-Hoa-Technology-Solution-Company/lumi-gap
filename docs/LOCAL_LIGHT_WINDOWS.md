@@ -26,7 +26,7 @@ Stop leaves database/Redis running. To stop those containers too, add
 `-StopInfra` to the stop command. Docker Desktop itself stays open. The launcher
 only stops its recorded Node process trees, checks process identity before
 stopping, and refuses to replace an unrelated process using ports 4000/8080.
-Run Stop before changing options or after an incomplete startup.
+Run Stop before changing worker or watcher options.
 
 Logs and process metadata are in `.cache/local-light/` (ignored by Git).
 Logs may contain private application data: do not commit or share them unredacted.
@@ -36,7 +36,7 @@ On this machine, desktop shortcuts **LumiGap - Bat local nhe** and
 
 ## Enable only the features you need
 
-Stop the local processes first, then start with an appropriate option:
+Start with an appropriate option:
 
 ```powershell
 # AI Reviewer container plus the native AI jobs worker
@@ -45,6 +45,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\backend\scripts\local
 # Isolated Docker TeX Live compilers plus native compilation worker
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\backend\scripts\local-light.ps1 -Compiler
 
+# Return to lightweight mode without TeX Live
+powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\backend\scripts\local-light.ps1 -NoCompiler
+
 # For report/gap/embedding work, select native workers individually
 .\apps\backend\scripts\local-light.ps1 -Workers notifications,report,gaps
 
@@ -52,7 +55,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\backend\scripts\local
 .\apps\backend\scripts\local-light.ps1 -WatchSharedTypes
 ```
 
-`-AiReview` and `-Compiler` can be combined, but use more RAM. The compiler
+`-Compiler` remembers the local PDF setting for subsequent starts. Use
+`-NoCompiler` to turn it off. Changing this setting restarts the tracked API
+and web processes. `-AiReview` and
+`-Compiler` can be combined, but use more RAM. The compiler
 continues running inside its existing security sandbox; Windows MiKTeX is not
 used to compile uploaded manuscripts. Its HTTP ports are bound to loopback only.
 The local Compose overlay uses a small HTTP relay on ports 8020/8025 because
@@ -76,10 +82,10 @@ Status reports HTTP readiness separately from process liveness.
 Avoid `pnpm dev`, `pnpm dev:local`, or full `docker compose up` while this mode
 is running: those commands can start the full stack or duplicate workers.
 
-If PDF preview says the server cannot compile, the default lightweight mode was
-started without `-Compiler`. Stop local mode, then start with `-Compiler` using
-the command above. On this machine, **LumiGap - Bat local va PDF** on the Desktop
-starts this configuration. **LumiGap - Bat local nhe** keeps the minimal mode.
+If PDF preview reports that TeX Live is unconfigured, start with `-Compiler`
+using the command above. On this machine, **LumiGap - Bat local va PDF** on the
+Desktop enables this configuration. **LumiGap - Bat local nhe** starts the
+local services using the last saved compiler preference.
 After switching modes, reload an already-open manuscript page so it retrieves
 the updated compiler availability. Saving source alone does not create a PDF;
 use the editor's compile action. No AI reviewer or ingestion worker is needed.

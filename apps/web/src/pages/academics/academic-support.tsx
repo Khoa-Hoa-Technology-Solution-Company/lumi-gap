@@ -4,13 +4,13 @@ import { MentorIncomingInvitationCard } from "@/features/projects/components/men
 import { MentorshipHistorySection } from "@/features/projects/components/mentorship-history-section";
 import { mentorshipViewer } from "@/features/projects/utils/mentorship-viewer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { academicProfileApi } from "@/features/academic-profile/api/academic-profile.api";
 import { SupervisorInvitationForm } from "@/features/projects/components/supervisor-invitation-form";
 import { mentorRoleLabelKeys } from "@trend/shared-types";
 import { MentorshipApplicantPool, MentorshipApplicationDialog, MyMentorshipApplications } from "@/features/projects/components/mentorship-applicants";
-import { ResearchTeamDossierSheet, formatSupportLabel } from "@/features/projects/components/research-team-dossier-sheet";
+import { ResearchTeamDossierSheet } from "@/features/projects/components/research-team-dossier-sheet";
 import { LecturerProposalDialog } from "@/features/projects/components/lecturer-proposal-dialog";
-import { MemberProfileConsentCard } from "@/features/projects/components/member-profile-consent-card";
 import { mentorshipApplicationsApi } from "@/features/projects/api/mentorship-applications.api";
 import type { MentorshipApplicationView, ResearchTeamDossier } from "@trend/shared-types";
 import { useEffect, useState, useMemo, useRef } from "react";
@@ -21,6 +21,9 @@ import { useI18n } from "@/i18n";
 import { useAcademicProfile } from "@/features/academic-profile/hooks/use-academic-profile";
 import { PositionVerificationPanel } from "@/features/academic-profile/components/position-verification-panel";
 import { MentorDiscoverySettings } from "@/features/projects/components/mentor-discovery-settings";
+import { resolveDiscoveryProfileStage } from "@trend/shared-types";
+import { MentoringScopeSummary } from "@/features/projects/components/mentoring-scope";
+import { DiscoveryProfilePrivacyHint, MentorDiscoveryProfile } from "@/features/projects/components/mentor-discovery-profile";
 import { academicSupportApi, type MentorshipItem, type MentorPreview, type AcademicSearch } from "@/features/projects/api/academic-support.api";
 import { MentoringPreferencesPanel, useMentoringPreferences, mentorshipError } from "@/features/projects/components/mentoring-preferences";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -35,7 +38,7 @@ import { MentorPreviewContent, MentorInvitationSender, MentorInvitationAccessNot
 import { InvitationDossierView } from "@/features/projects/components/invitation-dossier-view";
 import { InvitationDossierForm, SupportAreasChecklist, createInitialDossierState, toInvitationDossierInput, type DossierDraftState } from "@/features/projects/components/invitation-dossier-composer";
 import { MentorGuidance } from "@/features/projects/components/mentor-guidance";
-import { MentorAccessWorkspace, MentorPolicyFields, MentorPolicySummary, defaultMentorPolicy } from "@/features/projects/components/mentor-access-workspace";
+import { MentorAccessWorkspace, MentorAssignmentNotice, MentorPolicySummary, defaultMentorPolicy } from "@/features/projects/components/mentor-access-workspace";
 import { MentorRecruitmentPlan } from "@/features/projects/components/mentor-recruitment-plan";
 import { SuggestMentorDialog } from "@/features/projects/components/suggest-mentor-dialog";
 import { OwnerMentorSuggestionsInbox, MemberMentorSuggestionsList } from "@/features/projects/components/mentor-suggestions-panel";
@@ -303,9 +306,27 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
       })}
     </nav><div className="academic-support-links"><Link to="/reviews">{t("Academic Reviews")}<ArrowUpRight size={14} aria-hidden="true" /></Link><Link to="/projects">{t("Your projects")}<ArrowUpRight size={14} aria-hidden="true" /></Link></div></aside>}
       <div className="academic-support-content">
-        {invitationProjectId && requestId && <section className="space-y-3" aria-label={t("Research mentorship invitation")}>
-          <h2 className="text-base font-semibold">{t("Research mentorship invitation")}</h2>
-          {linkedInvitation.isLoading ? <p role="status">{t("Loading…")}</p> : linkedInvitation.isError ? <div role="alert" className="space-y-2"><p>{t(mentorshipError(linkedInvitation.error))}</p><Button variant="outline" size="sm" onClick={() => void linkedInvitation.refetch()}>{t("Try again")}</Button></div> : linkedInvitation.data && <MentorshipList items={[linkedInvitation.data]} onOpen={openProject} initialConversationRequestId={params.get("invitationTab") === "conversation" ? requestId : undefined} />}
+        {invitationProjectId && requestId && <section className="space-y-3 pb-2" aria-label={t("Research mentorship invitation")}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">{t("Research mentorship invitation")}</h2>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.delete("invitationProjectId");
+                next.delete("requestId");
+                next.delete("invitationTab");
+                setParams(next);
+              }}
+            >
+              <X size={13} aria-hidden="true" />
+              <span>{language === "vi" ? "Đóng" : "Dismiss"}</span>
+            </Button>
+          </div>
+          {linkedInvitation.isLoading ? <Skeleton className="h-28 w-full rounded-xl" /> : linkedInvitation.isError ? <div role="alert" className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-4"><p className="text-sm">{t(mentorshipError(linkedInvitation.error))}</p><Button variant="outline" size="sm" onClick={() => void linkedInvitation.refetch()}>{t("Try again")}</Button></div> : linkedInvitation.data && <MentorshipList items={[linkedInvitation.data]} onOpen={openProject} initialConversationRequestId={params.get("invitationTab") === "conversation" ? requestId : undefined} />}
         </section>}
         {view === "discover" ? <section className="space-y-4" aria-label={t("Find teams to mentor")}><div className="academic-section-heading flex flex-wrap items-start justify-between gap-3"><div><h2>{language === "vi" ? "Khám phá nhóm" : t("Find teams to mentor")}</h2><p>{language === "vi" ? "Các nhóm được ưu tiên hiển thị dựa trên lĩnh vực nghiên cứu, mối quan tâm và thông tin chuyên môn trong hồ sơ học thuật của bạn." : "Research teams are prioritized using the research fields, interests, and expertise in your Academic Profile."}</p></div>{embedded && lecturer && <Button asChild size="sm" variant="outline" className="gap-1.5"><Link to="/mentor-workspace?view=outgoing"><Send size={14} aria-hidden="true" /><span>{language === "vi" ? "Đề nghị đã gửi" : t(tabLabels.outgoing)}</span>{pendingOfferCount > 0 && <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 text-[11px] font-semibold tabular-nums text-primary">{pendingOfferCount}</span>}</Link></Button>}</div>
           {pref.data?.acceptingMentorships && !(pref.data.supportTypes?.length) ? (
@@ -336,7 +357,7 @@ export function AcademicSupportPage({ embedded = false }: { embedded?: boolean }
                 <Skeleton className="h-32 w-full rounded-xl" />
               </div>
             ) : mine.isError ? <div role="alert" className="space-y-2"><p>{t("Unable to load mentorship requests.")}</p><Button variant="outline" size="sm" onClick={() => void mine.refetch()}>{t("Try again")}</Button></div> : <>
-              {mine.data && !mine.data.requests.length && !mine.data.relationships.length && !linkedInvitation.data && !(lecturer && view === "outgoing") ? (
+              {mine.data && !mine.data.requests.length && !mine.data.relationships.length && !(lecturer && view === "outgoing") ? (
                 <div className="academic-empty-card">
                   <span className="academic-empty-icon" aria-hidden="true">
                     <Inbox size={22} />
@@ -477,7 +498,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
   const [savingAbstract, setSavingAbstract] = useState(false);
   const [dossierState, setDossierState] = useState<DossierDraftState>(() => createInitialDossierState());
   const seededSettings = useRef(false);
-  const [accessPolicy, setAccessPolicy] = useState(defaultMentorPolicy);
+  const [accessPolicy] = useState(defaultMentorPolicy);
   const settings = useQuery({ queryKey: ["academic-support", userId, "discovery-settings", project.id], queryFn: () => academicSupportApi.settings(project.id), enabled: invitation });
   useEffect(() => {
     if (!settings.data || seededSettings.current) return;
@@ -491,7 +512,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
   }, [settings.data]);
   const effectiveSummary = (abstractDraft !== null ? abstractDraft : settings.data?.summary ?? "").trim();
   const summaryEdited = Boolean(invitation && settings.data && abstractDraft !== null && abstractDraft.trim() !== settings.data.summary.trim());
-  useUnsavedWorkspace(invitation && (summaryEdited || JSON.stringify(accessPolicy) !== JSON.stringify(defaultMentorPolicy())));
+  useUnsavedWorkspace(invitation && summaryEdited);
   const dossierInput = useMemo(() => toInvitationDossierInput(dossierState), [dossierState]);
   const abstractTooShort = invitation && (effectiveSummary.length < 30 || effectiveSummary.split(/\s+/).filter(Boolean).length < 5);
   const persistAbstractIfEdited = async () => {
@@ -595,11 +616,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
       <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-2.5">
         <div className="flex items-start gap-3">
           <div className="mentor-composer-recipient-avatar shrink-0" aria-hidden="true">
-            {mentor.avatarUrl ? (
-              <img src={mentor.avatarUrl} alt="" className="h-full w-full object-cover" />
-            ) : (
-              mentor.fullName?.slice(0, 2).toUpperCase() || "?"
-            )}
+            <AvatarImage src={mentor.avatarUrl} fallback={mentor.fullName?.slice(0, 2).toUpperCase() || "?"} />
           </div>
           <div className="min-w-0 flex-1 space-y-0.5">
             {invitation && <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5"><GraduationCap size={14} aria-hidden="true" /><span>Giảng viên đã chọn</span></p>}
@@ -705,7 +722,7 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
           <InvitationDossierForm state={dossierState} onChange={updateDossier} settings={settings.data} disabled={send.isPending || closing} onEditProjectBrief={() => setEditingBrief(true)} hideSupportAreas />
           <div className="rounded-lg border bg-background p-3.5 space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Vai trò, quyền và nội dung chia sẻ sau khi chấp nhận</p>
-            <MentorPolicyFields projectId={project.id} value={accessPolicy} onChange={value => { setAccessPolicy(value); setConfirmedConsent(false); if (send.isError) { setKey(crypto.randomUUID()); send.reset(); } }} disabled={send.isPending || closing} />
+            <MentorAssignmentNotice policy={accessPolicy} />
           </div>
           <div className="space-y-2">
             <InvitationAttachments attachments={content.attachments} onRemove={send.isPending || closing || content.uploading ? undefined : id => change({ attachments: content.attachments.filter(a => a.id !== id) })} />
@@ -766,73 +783,19 @@ function ConsentComposerInner({ project, mentor, suggestion = false, onClose, pl
 }
 export function Opportunity({ preview, alreadyOffered = false, onViewDossier, onOffer }: { preview: MentorPreview; alreadyOffered?: boolean; onViewDossier: () => void; onOffer: () => void }) {
   const { t, language } = useI18n();
-  const [expanded, setExpanded] = useState(false);
   const isVi = language === "vi";
-  const stages = { PLANNING: "Planning", ACTIVE: "Active", ON_HOLD: "On hold", COMPLETED: "Completed", ARCHIVED: "Archived" };
   return (
     <article className="team-opportunity">
-      <div className="team-opportunity-top">
-        <div className="team-opportunity-areas">
-          {preview.researchAreas.map(term => <span key={term}>{t(term)}</span>)}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {preview.teamMemberCount !== undefined ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-              <Users size={11} aria-hidden="true" />
-              <span>{preview.teamMemberCount} {t("supervisor.members")}{preview.sharedProfileCount !== undefined ? ` · ${preview.sharedProfileCount}/${preview.teamMemberCount} ${isVi ? "hồ sơ chia sẻ" : "profiles shared"}` : ""}</span>
-            </span>
-          ) : null}
-          <span className="team-opportunity-stage">{t(stages[preview.stage])}</span><span className="text-xs font-medium text-primary">{preview.discovery === "SEEKING_MENTOR" ? (isVi ? "Đang tìm người hướng dẫn" : "Seeking a mentor") : (isVi ? "Đã đóng tìm kiếm" : "Discovery closed")}</span>
-        </div>
-      </div>
-
-      <h3>{preview.title}</h3>
-      <p className="team-opportunity-summary line-clamp-2">{preview.summary || t("No public description yet.")}</p>
-
-      {preview.supportTypes?.length ? (
-        <div className="flex flex-wrap gap-1.5">
-          {preview.supportTypes!.slice(0, 4).map(type => (
-            <span key={type} className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-              {formatSupportLabel(type, language, t)}
-            </span>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="team-opportunity-need">
-        <p>{isVi ? "Nội dung cần hỗ trợ" : t("Where you can help")}</p>
-        <p>{preview.mentoringNeeds || t("Discuss the team's mentoring needs before agreeing to guide them.")}</p>
-      </div>
-
-      <div id={`team-detail-${preview.id}`} hidden={!expanded} className="team-opportunity-details space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground">
-        {preview.expertise.length > 0 ? (
-          <p>
-            <strong className="font-medium text-foreground">{isVi ? "Chuyên môn nhóm đang tìm" : t("Expertise requested")}:</strong>{" "}
-            {preview.expertise.map(term => t(term)).join(" · ")}
-          </p>
-        ) : null}
-        {preview.availableRoles?.length ? (
-          <p>
-            <strong className="font-medium text-foreground">{t("Available mentoring roles")}:</strong>{" "}
-            {preview.availableRoles!.map(role => t(mentorRoleLabelKeys[role])).join(" · ")}
-          </p>
-        ) : null}
-        {(preview.expectedFrequency || preview.expectedDuration) ? (
-          <p>
-            <strong className="font-medium text-foreground">{isVi ? "Kỳ vọng trao đổi" : "Expected cadence"}:</strong>{" "}
-            {[preview.expectedFrequency, preview.expectedDuration].filter(Boolean).join(" · ")}
-          </p>
-        ) : null}
-      </div>
+      <MentorDiscoveryProfile profile={preview} compact />
+      {Boolean(preview.relatedTopics?.length) && <p className="pb-3 text-xs text-muted-foreground">
+        {isVi ? "Chủ đề trùng với hồ sơ của bạn" : "Topics matching your profile"} · {preview.relatedTopics?.join(" · ")}
+      </p>}
 
       <div className="team-opportunity-actions">
-        <button type="button" aria-expanded={expanded} aria-controls={`team-detail-${preview.id}`} onClick={() => setExpanded(v => !v)}>
-          <span>{t(expanded ? "Show less" : "View team details")}</span>
-        </button>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={onViewDossier}>
             <FileText size={14} aria-hidden="true" />
-            <span>{isVi ? "Xem hồ sơ dự án" : "View project dossier"}</span>
+            <span>{isVi ? "Xem hồ sơ nhóm và thành viên" : "View team and member profiles"}</span>
           </Button>
           {alreadyOffered ? (
             <Button size="sm" variant="secondary" disabled className="gap-1.5">
@@ -1007,11 +970,7 @@ export function MentorshipList({
         >
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <div className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-bold ${avatarStyle}`} aria-hidden="true">
-              {item.mentorUser.avatarUrl ? (
-                <img src={item.mentorUser.avatarUrl} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
-              ) : (
-                personInitials(item.mentorUser.fullName)
-              )}
+              <AvatarImage src={item.mentorUser.avatarUrl} fallback={personInitials(item.mentorUser.fullName)} />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -1047,7 +1006,10 @@ export function MentorshipList({
                   ? `${isVi ? "Đồng hành từ" : "Mentoring since"} ${dateStr}`
                   : `${t("supervisor.sentOn")} ${dateStr}`}
               </p>
-              {item.kind === "RELATIONSHIP" && Boolean(item.initialAgreement?.agreedSupportAreas.length) && <p className="text-xs leading-5 text-foreground/85">{isVi ? "Phạm vi đã thống nhất: " : "Agreed support: "}{item.initialAgreement!.agreedSupportAreas.map(area => formatSupportLabel(area, language, t)).join(" · ")}</p>}
+              {item.kind === "RELATIONSHIP" && item.initialAgreement && <MentoringScopeSummary
+                agreedSupportAreas={item.initialAgreement.agreedSupportAreas} sharedSupportAreas={item.initialAgreement.sharedSupportAreas}
+                sharedNeeds={item.initialAgreement.sharedNeeds} answers={item.initialAgreement.needConfirmations}
+              />}
               {item.kind === "REQUEST" && item.message ? (
                 <p className="line-clamp-2 pt-0.5 text-xs leading-5 text-foreground/85">{item.message}</p>
               ) : null}
@@ -1158,11 +1120,56 @@ export function MentorshipList({
         />
       );
     }
-    if (item.kind === "REQUEST" && item.dossier?.presentation === "BRIEF") return <li key={item.id} className="space-y-3 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold">{item.mentorUser._id === userId ? item.project?.title : item.mentorUser.fullName}</h3><p className="mt-1 text-xs text-muted-foreground">{item.mentorUser._id !== userId && `${item.project?.title} · `}{item.dossier.project.researchField}</p><p className="mt-1 text-xs text-muted-foreground">{item.requestedBy.fullName} · {new Date(item.createdAt).toLocaleDateString()}</p></div><Badge variant="secondary">{t(item.status)}</Badge></div>
-      <InvitationConversationShortcut item={item} onOpen={() => openConversation(item)} />
-      <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => { response.reset(); setPreview(item); }}>{t(mentorshipViewer(item, userId) === "SENDER" ? "supervisor.viewSent" : "supervisor.viewInvitation")}</Button>{item.actions.cancel && <Button size="sm" variant="ghost" onClick={() => choose(item, "cancel")}>{t("Cancel request")}</Button>}{item.actions.openProject && <Button size="sm" variant="outline" asChild><Link to={item.mentorUser._id === userId ? mentorWorkspaceDestination(`/academic-support/projects/${encodeURIComponent(item.projectId)}`) : `/projects/${encodeURIComponent(item.projectId)}?tab=support`}>{t("Open project")}</Link></Button>}</div>
-    </li>;
+    if (item.kind === "REQUEST" && item.dossier?.presentation === "BRIEF") {
+      const briefTone = mentorshipStatusTone(item);
+      const briefTitle = item.mentorUser._id === userId ? item.project?.title : item.mentorUser.fullName;
+      const briefSub = [
+        item.mentorUser._id !== userId ? item.project?.title : null,
+        item.dossier.project.researchField,
+      ].filter(Boolean).join(" · ");
+      return (
+        <li key={item.id} className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="break-words text-sm font-semibold text-foreground">{briefTitle}</h3>
+                <Badge variant="outline" className={`h-5 gap-1.5 px-2 text-[11px] font-medium ${statusPillStyle(briefTone)}`}>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${briefTone === "emerald" ? "bg-emerald-500" : briefTone === "amber" ? "bg-amber-500" : "bg-muted-foreground/60"}`}
+                    aria-hidden="true"
+                  />
+                  <span>{t(item.status)}</span>
+                </Badge>
+              </div>
+              {briefSub ? <p className="text-xs text-muted-foreground">{briefSub}</p> : null}
+              <p className="text-xs text-muted-foreground">
+                {item.requestedBy.fullName} · {new Date(item.createdAt).toLocaleDateString()}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {item.actions.openProject && (
+                <Button size="sm" asChild>
+                  <Link to={item.mentorUser._id === userId ? mentorWorkspaceDestination(`/academic-support/projects/${encodeURIComponent(item.projectId)}`) : `/projects/${encodeURIComponent(item.projectId)}?tab=support`}>
+                    {t("Open project")}
+                  </Link>
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => { response.reset(); setPreview(item); }}>
+                {t(mentorshipViewer(item, userId) === "SENDER" ? "supervisor.viewSent" : "supervisor.viewInvitation")}
+              </Button>
+              {item.actions.cancel && (
+                <Button size="sm" variant="ghost" onClick={() => choose(item, "cancel")}>
+                  {t("Cancel request")}
+                </Button>
+              )}
+            </div>
+            <InvitationConversationShortcut item={item} onOpen={() => openConversation(item)} />
+          </div>
+        </li>
+      );
+    }
 
     const tone = mentorshipStatusTone(item);
     const statusText = t(item.kind === "RELATIONSHIP" ? (item.status === "ACTIVE" ? "Mentorship active" : "Mentorship ended") : item.status);
@@ -1439,6 +1446,8 @@ function MentorSearch({
   const taxonomy = useQuery({ queryKey: ["onboarding-options"], queryFn: () => authApi.academicOnboardingOptions() });
   const userId = useAuthStore(s => s.user?.id);
   const settings = useQuery({ queryKey: ["academic-support", userId, "discovery-settings", project.id], queryFn: () => academicSupportApi.settings(project.id), enabled: canInvite });
+  const ownAcademicProfile = useAcademicProfile(Boolean(userId), { refetchOnWindowFocus: "always" });
+  const ownProfilePrivate = !ownAcademicProfile.isError && ownAcademicProfile.data?.profileVisibility === "PRIVATE";
   useEffect(() => {
     setComparedMentors([]);
     setCompareOpen(false);
@@ -1481,9 +1490,10 @@ function MentorSearch({
   const [knownFacets, setKnownFacets] = useState<{
     areas: string[];
     interests: string[];
+    specializations: string[];
     institutions: string[];
     positions: string[];
-  }>({ areas: [], interests: [], institutions: [], positions: [] });
+  }>({ areas: [], interests: [], specializations: [], institutions: [], positions: [] });
 
   useEffect(() => {
     const items = search.data?.items;
@@ -1499,17 +1509,19 @@ function MentorSearch({
       };
       const areas = merge(prev.areas, items.flatMap(m => m.expertiseAreas ?? []));
       const interests = merge(prev.interests, items.flatMap(m => m.researchInterests ?? []));
+      const specializations = merge(prev.specializations, items.flatMap(m => m.researchSpecializations ?? []));
       const institutions = merge(prev.institutions, items.map(m => m.institutionName));
       const positions = merge(prev.positions, items.map(m => m.positionTitle));
       if (
         areas.length === prev.areas.length &&
         interests.length === prev.interests.length &&
+        specializations.length === prev.specializations.length &&
         institutions.length === prev.institutions.length &&
         positions.length === prev.positions.length
       ) {
         return prev;
       }
-      return { areas, interests, institutions, positions };
+      return { areas, interests, specializations, institutions, positions };
     });
   }, [search.data?.items]);
 
@@ -1530,6 +1542,9 @@ function MentorSearch({
   const projectTopicSet = new Set(terms.map(item => item.trim().toLowerCase()).filter(Boolean));
   const projectAreas = areaOptions.filter(a => projectTopicSet.has(a.toLowerCase()));
   const otherAreas = areaOptions.filter(a => !projectTopicSet.has(a.toLowerCase()));
+  const sharedNodes = settings.data?.sharedResearchClassification?.nodes ?? project.researchClassification?.nodes ?? [];
+  const topicOptions = [...new Set([...sharedNodes.filter(node => node.level === "topic").map(node => node.name), ...knownFacets.interests])];
+  const specializationOptions = [...new Set([...sharedNodes.filter(node => node.level === "subfield").map(node => node.name), ...knownFacets.specializations])];
   const isSeeking = preferences.discovery === "SEEKING_MENTOR";
   const openSettingsPanel = () => {
     if (onOpenSettings) onOpenSettings();
@@ -1566,7 +1581,7 @@ function MentorSearch({
           onClearFilters={clear}
           projectAreas={projectAreas}
           otherAreas={otherAreas}
-          knownFacets={knownFacets}
+          knownFacets={{ ...knownFacets, interests: topicOptions, specializations: specializationOptions }}
         />
 
         <div className="mentor-results-heading" ref={resultsHeading}>
@@ -1614,8 +1629,8 @@ function MentorSearch({
         {search.data && !filtered && search.data.items.length > 0 && !search.data.items.some(m => m.recommendation?.tier === "RECOMMENDED") && (
           <div role="status" className="mentor-soft-notice">
             {isVi
-              ? "Chưa đủ thông tin để đề xuất ưu tiên giảng viên cụ thể. Hãy xác nhận nhu cầu hướng dẫn ở khung bên cạnh hoặc khám phá trực tiếp danh sách bên dưới."
-              : "Not enough overlapping evidence to highlight prioritized recommendations yet. Confirm your research needs or explore lecturers below."}
+              ? "Bạn có thể tìm trực tiếp trong danh sách bên dưới hoặc cập nhật mong muốn được hướng dẫn trong hồ sơ."
+              : "Browse the lecturers below or update the support needs in your mentor discovery profile."}
           </div>
         )}
 
@@ -1711,8 +1726,24 @@ function MentorSearch({
           canManage={canInvite}
           isSeeking={isSeeking}
           discoveryMode={preferences.discovery}
-          onOpenSettings={openSettingsPanel}
-          onOpenDossier={onOpenDossier}
+          profileSummary={<section className="space-y-3 border-b border-border pb-3" aria-label={isVi ? "Hồ sơ tìm cố vấn" : "Mentor discovery profile"}>
+            <div>
+              <h3 className="text-sm font-semibold">{isVi ? "Hồ sơ tìm cố vấn" : "Mentor discovery profile"}</h3>
+              <p className="text-xs text-muted-foreground">{isSeeking ? (isVi ? "Đang mở tìm cố vấn" : "Open to lecturer proposals") : (isVi ? "Chỉ mời trực tiếp" : "Direct invitations only")}</p>
+            </div>
+            <MentorDiscoveryProfile compact profile={{
+              ...preferences,
+              discoveryTitle: settings.data?.mentorshipProfile?.discoveryTitle ?? preferences.discoveryTitle,
+              guidedResearchStage: settings.data ? resolveDiscoveryProfileStage(settings.data.projectResearchStage, settings.data.mentorshipProfile?.guidedResearchStage) : preferences.guidedResearchStage,
+              researchClassification: settings.data?.sharedResearchClassification ?? undefined,
+              sharedNeeds: settings.data?.mentorshipProfile?.researchSupportNeeds?.filter(need => need.status === "CONFIRMED" && need.sharedWithMentors === true) ?? preferences.sharedNeeds,
+            }} />
+            <div className="flex flex-wrap gap-2">
+              {onOpenDossier && <Button type="button" variant="outline" size="sm" onClick={onOpenDossier}>{isVi ? "Xem hồ sơ" : "View profile"}</Button>}
+              {canInvite && <Button type="button" variant="ghost" size="sm" onClick={openSettingsPanel}>{isVi ? "Chỉnh sửa" : "Edit"}</Button>}
+            </div>
+            {ownProfilePrivate && <DiscoveryProfilePrivacyHint />}
+          </section>}
           onNeedsSaved={() => {
             setComparedMentors([]);
             setCompareOpen(false);
@@ -1845,7 +1876,7 @@ function MentorSearch({
     )}
     {existingRequestId && <MentorshipInvitationViewer projectId={project.id} requestId={existingRequestId} currentProjectId={project.id} onClose={() => setExistingRequestId(undefined)} />}
     {selected && (canInvite ? <SupervisorInvitationForm project={project} mentor={selected} initialMessage={inviteDraftMessage} onClose={() => { setSelected(undefined); setInviteDraftMessage(undefined); }} /> : <SuggestMentorDialog project={project} mentor={selected} onClose={() => { setSelected(undefined); setInviteDraftMessage(undefined); }} onSubmitted={name => onSuggestionSubmitted?.(name)} />)}
-    <Dialog open={editingPreferences} onOpenChange={async open => { if (open || await canLeaveWorkspace()) setEditingPreferences(open); }}><DialogContent className="mentor-preferences-dialog max-h-[88dvh] overflow-y-auto sm:max-w-2xl" data-no-i18n><DialogHeader className="pr-6 text-left"><DialogTitle>{t("Mentoring Settings")}</DialogTitle><DialogDescription>{t("Saved fields and expertise are used to rank lecturers. Describe the support you need in your invitation.")}</DialogDescription></DialogHeader>{editingPreferences && <MentorDiscoverySettings projectId={project.id} startEditing onDone={() => setEditingPreferences(false)} />}</DialogContent></Dialog>
+    <Dialog open={editingPreferences} onOpenChange={async open => { if (open || await canLeaveWorkspace()) setEditingPreferences(open); }}><DialogContent className="mentor-preferences-dialog max-h-[88dvh] overflow-y-auto sm:max-w-2xl" data-no-i18n><DialogHeader className="pr-6 text-left"><DialogTitle>{t("Mentoring Settings")}</DialogTitle><DialogDescription>{isVi ? "Tạo hồ sơ từ ý tưởng và những việc nhóm muốn được hỗ trợ." : "Build your profile from your idea and the support your team wants."}</DialogDescription></DialogHeader>{editingPreferences && <MentorDiscoverySettings projectId={project.id} onDone={() => setEditingPreferences(false)} />}</DialogContent></Dialog>
   </section>;
 }
 type SupportPanelTab = "find" | "requests" | "mentors";
@@ -1864,6 +1895,7 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
   const isVi = language === "vi";
   const [params, setParams] = useSearchParams();
   const initialView = params.get("view");
+  const sharedResourceRequested = params.has("mentorShare") && params.has("mentorAccess");
   const [tab, setTab] = useState<SupportPanelTab>(() => resolveSupportPanelTab(initialView));
   const [requestSubTab, setRequestSubTab] = useState<RequestSubTab>("incoming");
   const [historyFilter, setHistoryFilter] = useState<HistoryStatusFilter>("all");
@@ -2054,16 +2086,10 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               <Link to={`/projects/${encodeURIComponent(projectId)}/plan-review`}>{t("Open shared plan and questions")}</Link>
             </Button>
           )}
-          {data.accessRole === "TEAM" && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mentor-header-action-btn"
-              onClick={() => setSettingsOpen(true)}
-            >
+          {data.canManage && (
+            <Button type="button" variant="outline" size="sm" className="mentor-header-action-btn" onClick={() => setSettingsOpen(true)}>
               <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{data.canManage ? t("Mentoring Settings") : (isVi ? "Quyền chia sẻ hồ sơ" : "Profile sharing consent")}</span>
+              <span>{t("Mentoring Settings")}</span>
             </Button>
           )}
           {data.canManage && (
@@ -2149,7 +2175,6 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
     {initialMentorId && openInitialInvite && initialMentor.isError && <p role="alert">{t("supervisor.loadError")}</p>}
     {initialMentorId && openInitialInvite && data.canManage && initialMentor.data && (
       initialMentor.data.supportAvailability.enabled &&
-        initialMentor.data.discoverability.allowCollaborationRequests &&
         !initialMentor.data.portfolio?.mentoringActivity?.capacityReached &&
         !capacityFull ? (
         <SupervisorInvitationForm
@@ -2225,8 +2250,8 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
           onInviteShortlistCandidate={data.canManage ? candidate => setPlanned({ candidate, version: shortlistVersion }) : undefined}
           onOpenShortlist={data.canManage ? () => setShowPlan(true) : undefined}
           onSuggestionSubmitted={name => setRecentSuggestionNotice(name)}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenDossier={data.canManage ? () => setDossierOpen(true) : undefined}
+          onOpenSettings={data.canManage ? () => setSettingsOpen(true) : undefined}
+          onOpenDossier={data.accessRole === "TEAM" ? () => setDossierOpen(true) : undefined}
         />
       </div>
     )}
@@ -2315,9 +2340,9 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
               </p>
               {data.accessRole === "TEAM" && (
                 <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
+                  {data.canManage && <Button type="button" size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
                     {t("Mentoring Settings")}
-                  </Button>
+                  </Button>}
                   {canFind && (
                     <Button type="button" size="sm" variant="ghost" onClick={() => void changeTab("find")}>
                       {t("Discover Lecturers")}
@@ -2565,33 +2590,27 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
       )}
     </div>
 
-    {/* Unified Mentoring Settings, Team Dossier & Personal Consent Dialog */}
-    <Dialog open={settingsOpen} onOpenChange={async open => { if (open || await canLeaveWorkspace()) setSettingsOpen(open); }}>
+    <Dialog open={settingsOpen && data.canManage} onOpenChange={async open => {
+      if (open || await canLeaveWorkspace()) setSettingsOpen(open);
+    }}>
       <DialogContent className="mentor-preferences-dialog max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-no-i18n>
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>{t("Mentoring Settings")}</DialogTitle>
           <DialogDescription>
-            {data.canManage
-              ? (isVi
-                ? "Thiết lập nhu cầu hướng dẫn, chế độ hiển thị với giảng viên và quyền chia sẻ hồ sơ cá nhân của bạn."
-                : "Configure mentoring needs, team discovery visibility, and your personal profile sharing consent.")
-              : (isVi
-                ? "Quản lý quyền chia sẻ hồ sơ học thuật cá nhân của bạn khi nhóm tìm cố vấn."
-                : "Manage your personal Academic Profile sharing consent for mentor discovery.")}
+            {isVi ? "Tạo hồ sơ từ ý tưởng và những việc nhóm muốn được hỗ trợ." : "Build your profile from your idea and the support your team wants."}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
-          {data.canManage && (
-            <MentorDiscoverySettings projectId={projectId} startEditing onDone={() => setSettingsOpen(false)} />
-          )}
-          {data.accessRole === "TEAM" && !data.canManage && (
-            <MemberProfileConsentCard projectId={projectId} />
-          )}
-        </div>
+        {data.canManage && <MentorDiscoverySettings projectId={projectId} onDone={findMentors => {
+          setSettingsOpen(false);
+          if (findMentors && canFind) {
+            setTab("find");
+            setParams(current => { const next = new URLSearchParams(current); next.set("view", "find"); return next; }, { replace: true });
+          }
+        }} />}
       </DialogContent>
     </Dialog>
 
-    {dossierOpen && data.canManage && (
+    {dossierOpen && data.accessRole === "TEAM" && (
       <ResearchTeamDossierSheet
         projectId={projectId}
         mode="owner-preview"
@@ -2623,8 +2642,15 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
     )}
 
     {/* Focused Resource Sharing & Permissions Dialog */}
-    {data.canManage && (
-      <Dialog open={sharingDialogOpen} onOpenChange={setSharingDialogOpen}>
+    {(data.canManage || sharedResourceRequested && data.accessRole === "TEAM") && (
+      <Dialog open={sharingDialogOpen || sharedResourceRequested} onOpenChange={open => {
+        setSharingDialogOpen(open);
+        if (!open && sharedResourceRequested) setParams(current => {
+          const next = new URLSearchParams(current);
+          next.delete("mentorShare");
+          return next;
+        }, { replace: true });
+      }}>
         <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto" data-no-i18n>
           <DialogHeader>
             <DialogTitle>
@@ -2638,9 +2664,10 @@ export function MentorProjectPanel({ projectId }: { projectId: string }) {
                 : "Review papers and manuscript versions shared with this mentor. You can revoke access at any time."}
             </DialogDescription>
           </DialogHeader>
-          {sharingDialogOpen && (
+          {(sharingDialogOpen || sharedResourceRequested) && (
             <MentorAccessWorkspace
               projectId={projectId}
+              mode={sharedResourceRequested ? "documents" : "manage"}
               focusMentorId={focusedAccessMentorId}
               embedded
               hideMentorHeader={Boolean(focusedAccessMentorId)}

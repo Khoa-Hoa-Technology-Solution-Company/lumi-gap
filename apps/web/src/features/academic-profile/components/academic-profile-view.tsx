@@ -484,6 +484,7 @@ export function AcademicProfileView({
                   src={avatar}
                   alt={profile.displayName}
                   className="h-full w-full object-cover"
+                  referrerPolicy="no-referrer"
                   onError={() => setFailedAvatar(avatar)}
                 />
               ) : (
@@ -1702,7 +1703,7 @@ export function AcademicProfileView({
                         </div>
                       ) : null}
 
-                      {mentoringActive && openToCollaborate ? (
+                      {mentoringActive ? (
                         <div className="pl-11 pt-1">
                           <InviteMentorFromProfile
                             mentor={{

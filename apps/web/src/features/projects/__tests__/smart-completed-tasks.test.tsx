@@ -439,6 +439,50 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
     expect(breakdown).not.toBeNull();
     expect(breakdown?.textContent).toContain("3 project tasks");
     expect(breakdown?.textContent).toContain("25 my screening tasks");
+
+    // Toolbar total count must match the exact sum of the 4 columns (no 9 vs 28 contradiction)
+    expect(container.querySelector(".task-result-count")?.textContent).toBe("28 tasks");
+  });
+
+  it("keeps toolbar count and column counts consistent across active + completed tasks and source filters", async () => {
+    const todoTask = makeManualTask("m-todo", "Active Manual Task", "TODO");
+    const doneTask = makeManualTask("m-done", "Done Manual Task", "DONE");
+    const activeScreening = makeObligation("s-active", "TODO", null);
+    const doneScreeningPreview = Array.from({ length: 5 }, (_, i) =>
+      makeObligation(`s-done-${i + 1}`, "DONE", new Date(Date.now() - (i + 1) * 1000).toISOString())
+    );
+
+    mocks.workspaceSummary.mockResolvedValue({
+      ...baseSummary,
+      automaticTasks: [activeScreening, ...doneScreeningPreview],
+      automaticDoneTotal: 28,
+    });
+    mocks.taskBoard.mockResolvedValue({
+      boardVersion: 2,
+      columns: {
+        TODO: { ...empty, items: [todoTask], total: 1 },
+        IN_PROGRESS: empty,
+        BLOCKED: empty,
+        DONE: { ...empty, items: [doneTask], total: 1 },
+      },
+    });
+
+    await render();
+    // TODO: 1 manual + 1 active screening = 2; DONE: 1 manual + 28 screening = 29; total = 31
+    expect(container.querySelector('.task-column[data-status="TODO"] .task-column-count')?.textContent).toBe("2");
+    expect(container.querySelector('.task-column[data-status="DONE"] .task-column-count')?.textContent).toBe("29");
+    expect(container.querySelector(".task-result-count")?.textContent).toBe("31 tasks");
+
+    // Switching source filter to MANUAL must exclude screening counts from both DONE column and toolbar total
+    const sourceSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Nguồn công việc"]')!;
+    await act(async () => {
+      sourceSelect.value = "MANUAL";
+      sourceSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(container.querySelector('.task-column[data-status="TODO"] .task-column-count')?.textContent).toBe("1");
+    expect(container.querySelector('.task-column[data-status="DONE"] .task-column-count')?.textContent).toBe("1");
+    expect(container.querySelector(".task-result-count")?.textContent).toBe("2 tasks");
   });
 
   it("sorts deterministically by unique ID when completion timestamps are identical", async () => {

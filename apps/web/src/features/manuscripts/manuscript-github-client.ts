@@ -1,8 +1,11 @@
+import { isAxiosError } from "axios";
+
 export interface RepositoryFile { path: string; content: string }
 interface TreeEntry { path: string; mode: string; type: string; sha: string; size?: number }
 export interface RepositoryHead { sha: string; tree: string; entries: TreeEntry[]; private: boolean; writable: boolean }
 export interface RepositoryCommit { sha: string; message: string; author: string; date: string }
 export interface ConflictBranchResult { branch: string; commitUrl: string; compareUrl: string; repository: string; target: string }
+type GithubSyncScope = { manuscriptId: string; bindingRevision: number; sourceVersion: number; expectedHead: string };
 const supported = /\.(tex|bib|txt|sty|cls|bst|csv|tsv|dat|tikz|pgf|ist|bbx|cbx|lbx|def|cfg|fd|png|jpg|jpeg|webp|pdf|svg|eps)$/;
 const safePath = (path: string) => path.length <= 240 && path.split("/").every(part => /^[A-Za-z0-9][A-Za-z0-9._ ()-]*$/.test(part) && !part.endsWith(" ") && part.length <= 100) && path.split("/")[0]?.toLowerCase() !== "lumigap-build";
 export function validateRepository(repository: string, branch: string) {
@@ -22,11 +25,11 @@ export async function gitHash(content: string) {
 export class ManuscriptGithubClient {
   constructor(readonly repository: string, private token: string, private signal: AbortSignal, private connectedUser?: string, private projectId?: string) { validateRepository(repository, "main"); }
   get authenticated() { return Boolean(this.token || this.connectedUser); }
-  private async request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-    if (path !== "" && !/^\/git\/(?:ref\/heads\/|refs(?:\/heads\/)?|commits(?:\/)?|trees(?:\/)?|blobs(?:\/)?)[A-Za-z0-9%?=._/-]*$/.test(path) && !/^\/commits\?sha=[A-Za-z0-9%._-]+&per_page=5$/.test(path) && !/^\/compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1$/.test(path)) throw new Error("Invalid repository API path");
+  private async request<T>(path: string, method = "GET", body?: unknown, syncScope?: GithubSyncScope): Promise<T> {
+    if (path !== "" && path !== "/branches?per_page=100" && !/^\/git\/(?:ref\/heads\/|refs(?:\/heads\/)?|commits(?:\/)?|trees(?:\/)?|blobs(?:\/)?)[A-Za-z0-9%?=._/-]*$/.test(path) && !/^\/commits\?sha=[A-Za-z0-9%._-]+&per_page=5$/.test(path) && !/^\/compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1$/.test(path)) throw new Error("Invalid repository API path");
     if (this.connectedUser && !this.token) {
       const { api } = await import("@/services/api-client");
-      const response = await api.post<{ data: T }>("/integrations/github/repository", { repository: this.repository, path, method, ...(this.projectId ? { projectId: this.projectId } : {}), ...(body !== undefined ? { body } : {}) }, { expectedUserId: this.connectedUser, signal: this.signal });
+      const response = await api.post<{ data: T }>("/integrations/github/repository", { repository: this.repository, path, method, ...(this.projectId ? { projectId: this.projectId } : {}), ...(body !== undefined ? { body } : {}), ...(syncScope ? { syncScope } : {}) }, { expectedUserId: this.connectedUser, signal: this.signal });
       return response.data.data;
     }
     const response = await fetch(`https://api.github.com/repos/${this.repository}${path}`, { method, headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.any([this.signal, AbortSignal.timeout(30000)]), credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer" });
@@ -51,6 +54,19 @@ export class ManuscriptGithubClient {
     const tree = await this.request<{ sha: string; truncated: boolean; tree: TreeEntry[] }>(`/git/trees/${commit.tree.sha}?recursive=1`);
     if (tree.truncated || !Array.isArray(tree.tree) || tree.tree.length > 10000) throw new Error("Repository tree exceeds limit");
     return { sha, tree: commit.tree.sha, entries: tree.tree, private: permissions.private, writable: permissions.writable };
+  }
+  async branches(): Promise<string[]> {
+    const result = await this.request<Array<{ name?: unknown }>>("/branches?per_page=100");
+    if (!Array.isArray(result)) return [];
+    const names: string[] = [];
+    for (const item of result) {
+      if (typeof item?.name !== "string") continue;
+      try {
+        validateRepository(this.repository, item.name);
+        names.push(item.name);
+      } catch { /* Ignore unsupported branch names */ }
+    }
+    return names;
   }
   async recentCommits(branch: string): Promise<RepositoryCommit[]> {
     validateRepository(this.repository, branch);
@@ -111,7 +127,7 @@ export class ManuscriptGithubClient {
     }
     return result;
   }
-  async push(head: RepositoryHead, files: RepositoryFile[], target: string, message: string, progress: (done: number, total: number) => void, updateExisting = false, deletions: string[] = []) {
+  async push(head: RepositoryHead, files: RepositoryFile[], target: string, message: string, progress: (done: number, total: number) => void, updateExisting = false, deletions: string[] = [], syncScope?: Omit<GithubSyncScope, "expectedHead">) {
     validateRepository(this.repository, target);
     if (!this.authenticated || !head.writable || !message.trim() || (!files.length && !deletions.length) || files.length + deletions.length > 401) throw new Error("GitHub write access required");
     if (deletions.some(path => !safePath(path) || !supported.test(path) || files.some(file => file.path === path) || !head.entries.some(entry => entry.path === path && entry.type === "blob" && ["100644", "100755"].includes(entry.mode)))) throw new Error("Invalid remote deletion");
@@ -124,8 +140,18 @@ export class ManuscriptGithubClient {
     const tree = await this.request<{ sha: string }>("/git/trees", "POST", { base_tree: head.tree, tree: entries });
     const commit = await this.request<{ sha: string }>("/git/commits", "POST", { message: message.trim().slice(0, 500), tree: tree.sha, parents: [head.sha] });
     // Existing branches are advanced only when the server can fast-forward. Never force-push.
-    if (updateExisting) await this.request(`/git/refs/heads/${encodeURIComponent(target)}`, "PATCH", { sha: commit.sha, force: false });
-    else await this.request("/git/refs", "POST", { ref: `refs/heads/${target}`, sha: commit.sha });
+    if (updateExisting) {
+      try {
+        await this.request(`/git/refs/heads/${encodeURIComponent(target)}`, "PATCH", { sha: commit.sha, force: false }, syncScope ? { ...syncScope, expectedHead: head.sha } : undefined);
+      } catch (error) {
+        if (this.signal.aborted || (isAxiosError(error) && error.response && error.response.status < 500)) throw error;
+        // The update may have reached GitHub before the response was interrupted.
+        const ref = await this.request<{ object: { sha: string } }>(`/git/ref/heads/${encodeURIComponent(target)}`).catch(() => undefined);
+        if (ref?.object.sha !== commit.sha) throw error;
+      }
+    } else {
+      await this.request("/git/refs", "POST", { ref: `refs/heads/${target}`, sha: commit.sha });
+    }
     return `https://github.com/${this.repository}/commit/${commit.sha}`;
   }
   async createConflictBranch(base: RepositoryHead, files: RepositoryFile[], target: string): Promise<ConflictBranchResult> {

@@ -77,7 +77,7 @@ describe.skipIf(!enabled).sequential("mentor permissions audit through the compl
   });
   it("accepts once with safe defaults and unassigned academic responsibility, without exposing private project responses",async()=>{
     await consent.accept(project,invitation,mentor,"Agreed",await version());
-    expect((await db.mentorAccess.findUniqueOrThrow({where:{id:access}})).permissions).toEqual(["OVERVIEW_VIEW","MENTOR_CHAT"]);
+    expect((await db.mentorAccess.findUniqueOrThrow({where:{id:access}})).permissions).toEqual(["OVERVIEW_VIEW","MENTOR_CHAT","TASKS_ASSIGN"]);
     expect((await db.mentorRelationship.findFirstOrThrow({where:{sourceRequestId:invitation}})).mentorRole).toBe("UNASSIGNED");
     expect(await db.projectMember.count({where:{projectId:project,userId:mentor}})).toBe(0);
     const result=await check("ACCEPTED_UNSHARED",mentor,root()+"/mentor-access",[200],{private:true});expect(result.data().policies[0].shares).toEqual([]);

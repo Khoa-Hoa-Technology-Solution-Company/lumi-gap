@@ -19,12 +19,15 @@ import {
   UpdateUnverifiedEmailSchema,
   ForgotPasswordSchema,
   ResetPasswordSchema,
+  InspectAccountInvitationSchema,
+  ActivateAccountSchema,
   AddEmailSchema,
   GoogleLinkSchema,
 } from "./dto/auth.schema.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { parseDatabaseId, publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { RANKED_USERS_WHERE, RANKING_ORDER_BY, rankedAheadWhere } from "./ranking-order.js";
+import { resolveCanonicalAvatarMap, resolveCanonicalAvatarUrl } from "../academic-profiles/canonical-avatar.js";
 
 export const authRouter: Router = Router();
 
@@ -62,6 +65,8 @@ authRouter.patch("/email/unverified", requireAuth, recoveryLimiter, validate(Upd
 authRouter.post("/me/emails", requireVerifiedAuth, recoveryLimiter, validate(AddEmailSchema), authController.addEmail);
 authRouter.post("/password/forgot", recoveryLimiter, validate(ForgotPasswordSchema), authController.forgotPassword);
 authRouter.post("/password/reset", recoveryLimiter, validate(ResetPasswordSchema), authController.resetPassword);
+authRouter.post("/invitations/inspect", tokenLimiter, validate(InspectAccountInvitationSchema), authController.inspectAccountInvitation);
+authRouter.post("/invitations/activate", credentialLimiter, validate(ActivateAccountSchema), authController.activateAccount);
 authRouter.post("/oauth/exchange", validate(OAuthExchangeSchema), authController.exchangeOAuthCode);
 authRouter.get("/me", requireAuth, authController.me);
 authRouter.get("/status", requireAuth, authController.status);
@@ -94,6 +99,7 @@ authRouter.get("/search", requireVerifiedAuth, async (req: Request, res: Respons
     select: { id: true, legacyMongoId: true, email: true, fullName: true, avatarUrl: true },
     take: 10,
   });
+  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: (req as any).user?.sub?.toString(), authenticatedViewer: true });
     
   res.json({
     success: true,
@@ -101,7 +107,7 @@ authRouter.get("/search", requireVerifiedAuth, async (req: Request, res: Respons
       id: publicDatabaseId(u),
       email: u.email,
       fullName: u.fullName,
-      avatarUrl: u.avatarUrl
+      avatarUrl: avatarById.get(u.id) ?? null
     }))
   });
 });
@@ -110,7 +116,7 @@ authRouter.get("/search", requireVerifiedAuth, async (req: Request, res: Respons
  * GET /auth/rankings/top?page=1&limit=20 — Paginated public leaderboard by points.
  * Returns the standard { success, data, meta } envelope (§6).
  */
-authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (req: Request, res: Response) => {
+authRouter.get("/rankings/top", optionalAuth, validate(RankingsQuerySchema, "query"), async (req: Request, res: Response) => {
   const { page, limit } = req.query as unknown as RankingsQueryInput;
 
   const prisma = getPrisma();
@@ -129,6 +135,7 @@ authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (r
     skip,
     take: limit,
   });
+  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: req.user?.sub });
 
   const rankings = users.map((u, i) => ({
     rank: skip + i + 1,
@@ -138,7 +145,7 @@ authRouter.get("/rankings/top", validate(RankingsQuerySchema, "query"), async (r
     role: u.academicProfileType ?? (u.role === "student" || u.role === "researcher" || u.role === "lecturer" ? u.role : undefined),
     points: u.points ?? 0,
     credits: u.credits ?? 0,
-    avatarUrl: u.avatarUrl ?? null,
+    avatarUrl: avatarById.get(u.id) ?? null,
   }));
 
   res.json({
@@ -230,6 +237,11 @@ authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Re
     penaltyPoints: userDoc.penaltyPoints,
   };
 
+  const myProfile = await prisma.academicProfile.findUnique({
+    where: { userId: userDoc.id },
+    select: { avatarStorageKey: true, avatarUpdatedAt: true, profileVisibility: true },
+  });
+
   res.json({
     success: true,
     data: {
@@ -239,7 +251,7 @@ authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Re
         name: userDoc.fullName,
         university: userDoc.institution ?? "",
         role: userDoc.academicProfileType ?? (userDoc.role === "student" || userDoc.role === "researcher" || userDoc.role === "lecturer" ? userDoc.role : undefined),
-        avatarUrl: userDoc.avatarUrl ?? null,
+        avatarUrl: resolveCanonicalAvatarUrl(userDoc, myProfile, { isSelf: true }) ?? null,
       },
       stats,
     },
@@ -250,7 +262,7 @@ authRouter.get("/rankings/me", requireVerifiedAuth, async (req: Request, res: Re
  * GET /auth/rankings?limit=20 — Legacy simple endpoint (kept for backwards compat).
  * @deprecated Use /auth/rankings/top instead.
  */
-authRouter.get("/rankings", async (req: Request, res: Response) => {
+authRouter.get("/rankings", optionalAuth, async (req: Request, res: Response) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
   const users = await getPrisma().user.findMany({
     where: RANKED_USERS_WHERE,
@@ -261,6 +273,7 @@ authRouter.get("/rankings", async (req: Request, res: Response) => {
     orderBy: RANKING_ORDER_BY,
     take: limit,
   });
+  const avatarById = await resolveCanonicalAvatarMap(users, { viewerId: req.user?.sub });
 
   const data = users.map((u, i) => ({
     rank: i + 1,
@@ -270,7 +283,7 @@ authRouter.get("/rankings", async (req: Request, res: Response) => {
     role: u.academicProfileType ?? (u.role === "student" || u.role === "researcher" || u.role === "lecturer" ? u.role : undefined),
     points: u.points ?? 0,
     credits: u.credits ?? 0,
-    avatarUrl: u.avatarUrl ?? null,
+    avatarUrl: avatarById.get(u.id) ?? null,
   }));
 
   res.json({ success: true, data });

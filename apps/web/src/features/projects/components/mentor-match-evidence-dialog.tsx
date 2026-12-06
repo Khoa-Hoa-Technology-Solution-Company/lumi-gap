@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { AvailableMentor } from "@trend/shared-types";
 import { ArrowUpRight, BadgeCheck, Bookmark, BookmarkCheck, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AvatarImage } from "@/components/ui/user-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
@@ -53,7 +54,7 @@ function MentorAssessment({ projectId, mentor, canInvite = false, isShortlisted 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="mentor-first-dialog" data-no-i18n>
       <DialogHeader className="mentor-first-header">
-        <div className={`mentor-first-avatar ${getAvatarThemeClass(mentor._id)}`} aria-hidden="true">{mentor.avatarUrl ? <img src={mentor.avatarUrl} alt="" referrerPolicy="no-referrer" /> : getLecturerInitials(mentor.fullName)}</div>
+        <div className={`mentor-first-avatar ${getAvatarThemeClass(mentor._id)}`} aria-hidden="true"><AvatarImage src={mentor.avatarUrl} fallback={getLecturerInitials(mentor.fullName)} /></div>
         <div className="mentor-first-identity"><div className="mentor-first-name-row"><DialogTitle>{mentor.fullName}</DialogTitle>{verified && <span className="mentor-first-verified"><BadgeCheck size={15} aria-hidden="true" />{t("Verified Lecturer")}</span>}</div>
           <DialogDescription>{[mentor.positionTitle, mentor.institutionName].filter(Boolean).join(" · ") || (isVi ? "Chưa có thông tin vị trí và đơn vị" : "Position and institution not shared")}</DialogDescription>
           <div className="mentor-first-identity-meta">{!evidence.isLoading && !inaccessible && <span className="mentor-first-availability" data-state={availability}><span aria-hidden="true" />{comparisonAvailabilityLabel(availability, isVi)}</span>}{isDemoLecturer(profile) && <span>{isVi ? "Dữ liệu mẫu" : "Demo profile"}</span>}

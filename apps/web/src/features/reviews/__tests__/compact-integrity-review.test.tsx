@@ -172,14 +172,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function selectCheck(key: string, status: string) {
-  const select = host.querySelector<HTMLSelectElement>("#integrity-row-" + key + " select")!;
-  await act(async () => {
-    select.value = status;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-}
-
 describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI)", () => {
   it("shows dedicated Integrity tab only when policy requires it, defaults all 8 items unchecked, and restricts N/A to allowed items (INT-01, INT-06, UI-06, UI-07)", async () => {
     mocks.workspace = makeIntegrityWorkspace();
@@ -195,15 +187,15 @@ describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI
     expect(mocks.readerMountCount).toBe(1);
 
     // Default: all 8 items unchecked (INT-01) and zero textareas rendered by default (UI-07)
-    expect(host.querySelectorAll("#review-integrity select")).toHaveLength(8);
-    expect([...host.querySelectorAll<HTMLSelectElement>("#review-integrity select")].filter(row => Boolean(row.value))).toHaveLength(0);
+    expect(host.querySelectorAll(".rw-integrity-row")).toHaveLength(8);
+    expect(host.querySelectorAll('.rw-integrity-choice-btn[aria-pressed="true"]')).toHaveLength(0);
     expect(host.querySelectorAll("#review-integrity textarea")).toHaveLength(0);
 
     // N/A button exists ONLY on allowNotApplicable=true items (data, ai_disclosure, ethics, confidentiality = 4)
-    const naButtons = host.querySelectorAll('option[value="NOT_APPLICABLE"]');
+    const naButtons = host.querySelectorAll('.rw-integrity-choice-btn[data-choice="na"]');
     expect(naButtons).toHaveLength(4);
-    expect(host.querySelector('#integrity-row-authorship option[value="NOT_APPLICABLE"]')).toBeNull();
-    expect(host.querySelector('#integrity-row-ethics option[value="NOT_APPLICABLE"]')).not.toBeNull();
+    expect(host.querySelector('#integrity-row-authorship [data-choice="na"]')).toBeNull();
+    expect(host.querySelector('#integrity-row-ethics [data-choice="na"]')).not.toBeNull();
   });
 
   it("hides Integrity tab when review policy does not require scientific integrity", async () => {
@@ -229,18 +221,22 @@ describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI
     await act(async () => integrityTab().click());
 
     // Open authorship row info -> shows RESTRICTED evidence copy without marking N/A or CHECKED (SEC-01, SEC-02)
-    const authorshipInfoBtn = host.querySelector<HTMLButtonElement>("#integrity-row-authorship .rw-integrity-title-btn")!;
+    const authorshipInfoBtn = host.querySelector<HTMLButtonElement>("#integrity-row-authorship .rw-integrity-info-btn")!;
     await act(async () => authorshipInfoBtn.click());
     expect(host.querySelector("#integrity-detail-authorship")?.textContent).toContain(
       "reviewWorkspace.integrity.evidenceRestricted",
     );
 
     // Select CHECKED on authorship (INT-02)
-    await selectCheck("authorship", "CHECKED");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('#integrity-row-authorship [data-choice="checked"]')!.click(),
+    );
     expect(integrityTab().textContent).toContain("1/8");
 
     // Select CONCERN on ethics -> opens concern editor automatically (INT-03)
-    await selectCheck("ethics", "CONCERN");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('#integrity-row-ethics [data-choice="concern"]')!.click(),
+    );
     const noteBox = host.querySelector<HTMLTextAreaElement>("#integrity-note-ethics")!;
     expect(noteBox).not.toBeNull();
 
@@ -252,13 +248,8 @@ describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI
     await setTextarea(noteBox, "Chưa thấy mã chấp thuận hội đồng đạo đức cho khảo sát người tham gia.");
     expect(integrityTab().textContent).toContain("2/8");
 
-    // Scores are visible only on Criteria and remain unchanged by a concern.
-    expect(host.querySelector(".rw-score-summary-pill")).toBeNull();
-    const criteriaTab = host.querySelector<HTMLButtonElement>(".rw-subnav [role='tab']")!;
-    await act(async () => criteriaTab.click());
+    // Weighted score is completely unchanged by CONCERN (SCORE-01, SCORE-04)
     expect(host.querySelector(".rw-score-summary-pill")?.textContent).toBe(scoreBefore);
-    await act(async () => integrityTab().click());
-    await act(async () => host.querySelector<HTMLButtonElement>("#integrity-row-ethics .rw-integrity-title-btn")!.click());
 
     // Create actionable clarification revision from CONCERN -> adds to shared requiredRevisions WITHOUT faking criterionKey
     const addClarificationBtn = [...host.querySelectorAll<HTMLButtonElement>("#integrity-detail-ethics button")].find(b =>
@@ -269,13 +260,12 @@ describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI
       b.textContent?.includes("reviewWorkspace.matrix.confirmAddRevision"),
     )!;
     await act(async () => confirmBtn.click());
-    const revisionsTab = host.querySelectorAll<HTMLButtonElement>(".rw-subnav [role='tab']")[2]!;
-    await act(async () => revisionsTab.click());
-    expect(host.querySelector("#review-feedback-items")?.textContent).toContain("Chưa thấy mã chấp thuận");
-    await act(async () => integrityTab().click());
+    expect(host.querySelectorAll(".rw-subnav [role='tab']")).toHaveLength(3);
 
     // Switch ethics from CONCERN -> NOT_APPLICABLE and save draft -> stale concern note MUST NOT be sent in payload (INT-09)
-    await selectCheck("ethics", "NOT_APPLICABLE");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('#integrity-row-ethics [data-choice="na"]')!.click(),
+    );
     const saveBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("reviewWorkspace.saveDraft"))!;
     await act(async () => saveBtn.click());
     expect(mocks.save).toHaveBeenCalledTimes(1);
@@ -284,19 +274,50 @@ describe("Compact Research Integrity & Ethics Review (INT/SCORE/SUB/SEC/STATE/UI
     expect(savedPayload.requiredRevisions[0]).not.toHaveProperty("criterionKey");
 
     // Switch ethics back to CONCERN -> local draft note is restored cleanly!
-    await selectCheck("ethics", "CONCERN");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('#integrity-row-ethics [data-choice="concern"]')!.click(),
+    );
     expect(host.querySelector<HTMLTextAreaElement>("#integrity-note-ethics")!.value).toContain(
       "Chưa thấy mã chấp thuận hội đồng đạo đức",
     );
 
-    // Summary includes the linked feedback item. The integrity details stay in their own tab.
+    // Switch to Summary -> two-group separation + flagged concern visible + preserves state across tabs (STATE-01, STATE-02)
     const summaryTab = host.querySelectorAll<HTMLButtonElement>(".rw-subnav [role='tab']")[2]!;
     await act(async () => summaryTab.click());
-    expect(host.querySelector(".rw-summary-dual-grid")).toBeNull();
-    expect(host.querySelector(".rw-score-summary-pill")).toBeNull();
-    expect(host.querySelector("#review-integrity")).toBeNull();
-    expect(host.querySelector("#review-feedback-items")?.textContent).toContain("Chưa thấy mã chấp thuận hội đồng đạo đức");
+    expect(host.querySelectorAll("#review-revision-items [data-revision-item]")).toHaveLength(1);
+    expect(host.textContent).toContain("reviewWorkspace.summary.academicGroup");
+    expect(host.textContent).toContain("reviewWorkspace.summary.integrityGroup");
+    expect(host.textContent).toContain("Chưa thấy mã chấp thuận hội đồng đạo đức");
     expect(mocks.readerMountCount).toBe(1);
+  });
+
+  it("opens only a note for conflicts of interest and saves it with the concern", async () => {
+    mocks.workspace = makeIntegrityWorkspace();
+    await mountWorkspace();
+    await act(async () => host.querySelectorAll<HTMLButtonElement>(".rw-subnav [role='tab']")[1]!.click());
+
+    const row = host.querySelector("#integrity-row-conflicts")!;
+    expect(row.querySelector(".rw-integrity-info-btn, .rw-integrity-title-btn")).toBeNull();
+    expect(host.querySelector("#integrity-detail-conflicts")).toBeNull();
+
+    await act(async () => row.querySelector<HTMLButtonElement>('[data-choice="concern"]')!.click());
+    const detail = host.querySelector("#integrity-detail-conflicts")!;
+    const note = detail.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(detail.querySelectorAll("textarea")).toHaveLength(1);
+    expect(detail.querySelector(".rw-integrity-guidance, .rw-integrity-evidence, button")).toBeNull();
+    expect(detail.textContent?.trim()).toBe("reviewWorkspace.integrity.noteLabel");
+
+    const explanation = "Nhóm cần bổ sung khai báo về nguồn tài trợ.";
+    await setTextarea(note, explanation);
+    const save = [...host.querySelectorAll("button")].find(button => button.textContent?.includes("reviewWorkspace.saveDraft"))!;
+    await act(async () => save.click());
+    expect(mocks.save.mock.calls[0]![0].integrityChecks.conflicts).toEqual({
+      status: "CONCERN",
+      note: explanation,
+    });
+
+    await act(async () => row.querySelector<HTMLButtonElement>('[data-choice="checked"]')!.click());
+    expect(host.querySelector("#integrity-detail-conflicts")).toBeNull();
   });
 
   it("jumps directly from Bottom Action Bar missing items to exact Integrity check and enforces STRONG gate on CONCERN (SUB-03..08)", async () => {

@@ -21,6 +21,22 @@ export const uploadSinglePdf = (multer as any)({
   },
 }).single("pdf");
 
+export const uploadPrivateProjectPdf = (multer as any)({
+  storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+    files: 1, fields: 5, parts: 6, fieldSize: 64 * 1024,
+  },
+  fileFilter: (_req: any, file: any, cb: any) => {
+    const isPdfMime = file.mimetype === "application/pdf";
+    const isPdfExt = typeof file.originalname === "string" && file.originalname.toLowerCase().endsWith(".pdf");
+    if (!isPdfMime && !isPdfExt) {
+      return cb(new AppError(400, "PDF_INVALID_FORMAT", "Tệp được chọn không phải tài liệu PDF hợp lệ."));
+    }
+    cb(null, true);
+  },
+}).single("pdf");
+
 export const uploadPaperReviewPdf = (multer as any)({
   storage,
   limits: {

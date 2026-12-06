@@ -13,6 +13,7 @@ vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string) =>
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "owner" } }) }));
 let root: Root, host: HTMLDivElement, client: QueryClient;
 const empty = { nodeIds: [], keywordIds: [], skillIds: [] };
+const approved = { approvedTitle: "Research project", approvedSummary: "Our team wants to compare research methods." };
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); }
 async function render(node: ReactNode) { await act(async () => root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)); await settle(); }
 async function click(text: string) { const element = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes(text)); expect(element).toBeDefined(); await act(async () => element!.click()); await settle(); }
@@ -35,22 +36,22 @@ it("escapes taxonomy labels and displays technologies outside academic hierarchy
   expect(document.querySelector("img")).toBeNull(); expect(document.body.textContent).toContain("Technical skills and methods"); expect(document.body.textContent).toContain("PyTorch");
 });
 it("does not send project text without explicit consent and never requests on render", async () => {
-  await render(<MentorTopicSuggestions projectId="project" version={7} disabled={false} value={empty} onChange={mocks.changed} />);
+  await render(<MentorTopicSuggestions projectId="project" version={7} {...approved} disabled={false} value={empty} onChange={mocks.changed} />);
   expect(mocks.post).not.toHaveBeenCalled(); expect(document.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
   expect(document.body.textContent).toContain("OpenAlex");
 });
 it("adds selected suggestions without overwriting manual classifications", async () => {
   mocks.post.mockResolvedValue({ data: { data: { jobId: "job" } } });
   mocks.get.mockResolvedValue({ data: { data: { jobId: "job", status: "COMPLETED", result: { source: "OPENALEX", classification: { ...empty, nodeIds: ["new-topic"], nodes: [{ id: "new-topic", name: "Medical imaging" }], keywords: [] } } } } });
-  await render(<MentorTopicSuggestions projectId="project" version={7} disabled={false} value={{ ...empty, nodeIds: ["manual-topic"], skillIds: ["pytorch"] }} onChange={mocks.changed} />);
+  await render(<MentorTopicSuggestions projectId="project" version={7} {...approved} disabled={false} value={{ ...empty, nodeIds: ["manual-topic"], skillIds: ["pytorch"] }} onChange={mocks.changed} />);
   await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await click("Suggest Research Topics"); await settle();
   expect(mocks.post).toHaveBeenCalledWith("/projects/project/mentorship-topic-suggestions", { authorized: true, expectedVersion: 7 });
   expect(mocks.changed).not.toHaveBeenCalled(); await click("Medical imaging"); expect(mocks.changed).toHaveBeenCalledWith({ nodeIds: ["manual-topic", "new-topic"], skillIds: ["pytorch"], keywordIds: [] });
 });
 it("requires saving changed preview before an external classification request", async () => {
-  await render(<MentorTopicSuggestions projectId="project" version={7} disabled value={empty} onChange={mocks.changed} />);
-  await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await render(<MentorTopicSuggestions projectId="project" version={7} {...approved} disabled value={empty} onChange={mocks.changed} />);
+  expect(document.querySelector('input[type="checkbox"]')).toBeNull();
   expect(document.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true); expect(mocks.post).not.toHaveBeenCalled();
 });
 it("shows explainable relevance and missing information without a made-up percentage", async () => {

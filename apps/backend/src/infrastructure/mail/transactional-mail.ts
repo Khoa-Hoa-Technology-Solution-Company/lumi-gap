@@ -11,6 +11,8 @@ export type MailLocale = "vi" | "en";
 
 export type MailEventCategory =
   | "email_verification"
+  | "account_invitation"
+  | "admin_email_change"
   | "welcome"
   | "password_reset"
   | "institutional_email_otp"

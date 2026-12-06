@@ -53,10 +53,8 @@ export function AcceptMentorProposalDialog({
         expectedVersion: proposal.version,
         mode,
         ...(mode === "CREATE"
-          ? { title: title.trim(), description: description.trim(), priority }
+          ? { title: title.trim(), description: description.trim(), priority, assigneeId, dueAt: dueDate ? `${dueDate}T00:00:00.000Z` : null }
           : { existingTaskId }),
-        assigneeId,
-        dueAt: dueDate ? `${dueDate}T00:00:00.000Z` : null,
         response: response.trim(),
       };
       const sig = JSON.stringify(payload);
@@ -165,16 +163,17 @@ export function AcceptMentorProposalDialog({
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
               >
                 <option value="">{language === "vi" ? "-- Chọn công việc --" : "-- Select a task --"}</option>
-                {(existingTasksQuery.data?.items ?? []).map(item => (
+                {(existingTasksQuery.data?.items ?? []).filter(item => !item.link || item.link.kind === "MENTOR_FEEDBACK" && item.link.id === proposal.id).map(item => (
                   <option key={item.id} value={item.id}>
                     {item.title} ({item.status})
                   </option>
                 ))}
               </select>
+              <small className="block text-muted-foreground">{language === "vi" ? "Chọn công việc chưa có liên kết nghiên cứu. Người thực hiện và hạn hiện tại được giữ nguyên." : "Choose a task without an existing research link. Its assignee and deadline are retained."}</small>
             </label>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-border/60">
+          {mode === "CREATE" && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-border/60">
             <div>
               <WorkspacePeoplePicker
                 projectId={projectId}
@@ -197,7 +196,7 @@ export function AcceptMentorProposalDialog({
                 </small>
               )}
             </label>
-          </div>
+          </div>}
 
           <label className="block space-y-1 text-xs">
             <span className="font-semibold text-foreground">{t("mentorGuidance.acceptResponseLabel")} *</span>

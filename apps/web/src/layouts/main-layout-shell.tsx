@@ -12,6 +12,7 @@ import { SidebarBrand, SidebarLink, SidebarSection } from "@/components/layout/a
 import { LanguageSwitcher, useI18n } from "@/i18n";
 import { formatNumber } from "@/utils";
 import { avatars, getLevel } from "@/utils/level";
+import { AvatarImage } from "@/components/ui/user-avatar";
 
 /** Grouped app navigation used by the desktop sidebar and the mobile drawer. */
 export function AppNav({ isItemActive, onNavigate, withDescriptions = false }: { isItemActive: (to: string) => boolean; onNavigate?: () => void; withDescriptions?: boolean }) {
@@ -39,8 +40,8 @@ export function AppNav({ isItemActive, onNavigate, withDescriptions = false }: {
   );
 }
 
-/** Sidebar footer: level avatar and credit balance, linking to the wallet. */
-export function SidebarAccountCard({ points, credits, onNavigate }: { points?: number; credits?: number; onNavigate?: () => void }) {
+/** Sidebar footer: user avatar (falling back to level badge) and credit balance, linking to the wallet. */
+export function SidebarAccountCard({ points, credits, avatarUrl, onNavigate }: { points?: number; credits?: number; avatarUrl?: string | null; onNavigate?: () => void }) {
   const { t } = useI18n();
   const level = getLevel(points ?? 0);
   return (
@@ -50,7 +51,15 @@ export function SidebarAccountCard({ points, credits, onNavigate }: { points?: n
       title={t("Wallet & credit history")}
       className="lumi-sidebar-account mx-3 mb-3 flex items-center gap-2.5 overflow-hidden rounded-lg border border-border bg-card/80 p-2.5 hover:border-border-strong hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
-      <img src={avatars[level]} alt="" className="h-8 w-8 shrink-0 rounded-full border border-border bg-card object-contain p-0.5" />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-card">
+        <AvatarImage
+          src={avatarUrl}
+          alt=""
+          loading="eager"
+          className="h-full w-full rounded-full object-cover"
+          fallback={<img src={avatars[level]} alt="" className="h-full w-full object-contain p-0.5" />}
+        />
+      </span>
       <span className="lumi-sidebar-fade flex min-w-0 flex-1 flex-col whitespace-nowrap">
         <span className="truncate text-[13px] font-medium text-foreground">{t("Level")} {level}</span>
         <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
@@ -186,7 +195,7 @@ export function TopbarSearch({ hidden }: { hidden: boolean }) {
   if (hidden) return null;
   return (
     <form
-      className="hidden w-full max-w-[22rem] md:block"
+      className="hidden min-w-0 flex-1 max-w-[15rem] md:block min-[900px]:flex-initial min-[900px]:w-full min-[900px]:max-w-[22rem]"
       onSubmit={(event) => {
         event.preventDefault();
         const value = query.trim();

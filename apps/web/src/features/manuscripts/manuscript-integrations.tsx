@@ -10,9 +10,11 @@ import { fetchBibliography, inspectDropbox, downloadDropbox, uploadDropbox } fro
 import type { RepositoryFile } from "./manuscript-github-client";
 type Prepared = { files: RepositoryFile[]; sourceVersion: number; mainFile: string; snapshotId: string };
 const base64 = (text: string) => { const bytes = new TextEncoder().encode(text); let binary = ""; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(binary); };
-export function ManuscriptIntegrations({ project, manuscript, prepare, onChanged }: { project: string; manuscript: string; prepare: () => Promise<Prepared>; onChanged: () => void }) {
+export function ManuscriptIntegrations({ project, manuscript, prepare, onChanged, open: controlledOpen, onOpenChange, hideTrigger = false }: { project: string; manuscript: string; prepare: () => Promise<Prepared>; onChanged: () => void; open?: boolean; onOpenChange?: (open: boolean) => void; hideTrigger?: boolean }) {
   const { t } = useI18n(), navigate = useNavigate();
-  const [open, setOpen] = useState(false), [provider, setProvider] = useState<"ZOTERO" | "MENDELEY" | "DROPBOX">("ZOTERO"), [token, setToken] = useState("");
+  const [internalOpen, setInternalOpen] = useState(false), [provider, setProvider] = useState<"ZOTERO" | "MENDELEY" | "DROPBOX">("ZOTERO"), [token, setToken] = useState("");
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => { setInternalOpen(next); onOpenChange?.(next); };
   const [library, setLibrary] = useState(""), [group, setGroup] = useState(false), [path, setPath] = useState("references-zotero.bib"), [page, setPage] = useState(0);
   const [dropboxPath, setDropboxPath] = useState("/LumiGap/manuscript.zip"), [title, setTitle] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
   const [preview, setPreview] = useState<{ source: Prepared; text: string; path: string; next?: string; replacing: boolean }>(), [exportPlan, setExportPlan] = useState<{ snapshotId: string; revision: string | null }>();
@@ -30,7 +32,7 @@ export function ManuscriptIntegrations({ project, manuscript, prepare, onChanged
     setPreview({ source, path, text: result.content, next: result.next, replacing: source.files.some(file => file.path === path) }); key.current = crypto.randomUUID();
   });
   return <Dialog open={open} onOpenChange={next => { if (busy) return; setOpen(next); clear(); setError(""); if (!next) { abort.current?.abort(); setToken(""); } }}>
-    <DialogTrigger asChild><Button size="sm" variant="outline" className="writing-toolbar-trigger" aria-label={t("Integrations")} title={t("Integrations")}><Link2 className="h-4 w-4" /><span>{t("Integrations")}</span></Button></DialogTrigger>
+    {!hideTrigger ? <DialogTrigger asChild><Button size="sm" variant="outline" className="writing-toolbar-trigger" aria-label={t("Integrations")} title={t("Integrations")}><Link2 className="h-4 w-4" /><span>{t("Integrations")}</span></Button></DialogTrigger> : null}
     <DialogContent className="writing-integrations-dialog" closeLabel={t("Close")} showClose={!busy}>
       <DialogTitle>{t("Reference libraries and Dropbox")}</DialogTitle><DialogDescription>{t("Preview before importing. Provider credentials stay in this dialog and clear when closed.")}</DialogDescription>
       <div className="writing-create-form"><fieldset disabled={busy}>

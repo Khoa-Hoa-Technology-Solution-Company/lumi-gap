@@ -425,19 +425,19 @@ describe("Criterion Detail UI & Inline Revision Workflow (UI-01..UI-10, REV-01..
       b.textContent?.includes("reviewWorkspace.subTab.summary"),
     )!;
     await act(async () => summaryTab.click());
-    expect(host.textContent).toContain("Giới hạn rõ nhóm đối tượng và thời gian khảo sát ở Mục 1.2.");
+    expect(host.querySelector("#review-revision-items")?.textContent).toContain("Giới hạn rõ nhóm đối tượng và thời gian khảo sát ở Mục 1.2.");
     const jumpBtn = [...host.querySelectorAll("button")].find(b =>
       b.textContent?.includes("reviewWorkspace.summary.jumpToCriterion"),
     )!;
     await act(async () => jumpBtn.click());
     expect(host.querySelector("#rw-criterion-detail-research_problem")).not.toBeNull();
 
-    // Delete inline item -> updates counter to 0
+    // Delete inline item and verify the same item disappears from Summary.
     const deleteBtn = detail().querySelector<HTMLButtonElement>('button[aria-label="reviewWorkspace.revisionDelete"]')!;
     await act(async () => deleteBtn.click());
     expect(detail().querySelector(".rw-criterion-rev-item")).toBeNull();
     await act(async () => summaryTab.click());
-    expect(host.querySelector("#review-feedback-items")?.textContent).toContain("reviewWorkspace.feedbackFirst.emptyIssues");
+    expect(host.querySelector("#review-revision-items [data-revision-item]")).toBeNull();
   });
 
   it("treats SUGGESTION as optional (does not block STRONG approval) while keeping MAJOR/MINOR mandatory (REV-11..REV-14)", () => {

@@ -21,6 +21,7 @@ export type { MailLocale };
 export { resetMailTransporterForTests };
 
 export const PASSWORD_RESET_TOKEN_TTL_MINUTES = 30;
+export const ACCOUNT_INVITATION_TOKEN_TTL_HOURS = 72;
 
 export type AffiliationMailEvent =
   | "SUBMITTED"
@@ -243,6 +244,158 @@ export function buildPasswordResetContent(
     },
     closingParagraphs: [
       "If you didn't request a password reset, you can safely ignore this email. Your password will not be changed until you complete the reset process.",
+    ],
+  });
+}
+
+export function buildAccountInvitationContent(
+  name: string,
+  activateUrl: string,
+  options: {
+    locale?: MailLocale;
+    ttlHours?: number;
+    intendedRole?: "USER" | "ADMIN";
+    inviterName?: string;
+  } = {},
+): RenderedTransactionalEmail {
+  const locale: MailLocale = options.locale ?? "vi";
+  const ttlHours = options.ttlHours ?? ACCOUNT_INVITATION_TOKEN_TTL_HOURS;
+  const isAdminInvite = options.intendedRole === "ADMIN";
+  const safeName = normalizeDisplayName(name, locale);
+  const normalizedUrl = validateWebUrl(activateUrl, "Account activation URL");
+  const contextRows = options.inviterName
+    ? [{ label: locale === "vi" ? "Người mời" : "Invited by", value: options.inviterName }]
+    : undefined;
+
+  if (locale === "en") {
+    return renderTransactionalEmail({
+      locale: "en",
+      kind: "security",
+      subject: isAdminInvite
+        ? "You are invited as an administrator on LumiGap"
+        : "Activate your LumiGap account",
+      preheader: isAdminInvite
+        ? "Verify your email and set your password to begin administrator onboarding."
+        : "Verify your email address and set your own password to activate your LumiGap account.",
+      eyebrow: isAdminInvite ? "Administrator invitation" : "Account invitation",
+      heading: isAdminInvite ? "Administrator account invitation" : "Activate your LumiGap account",
+      greeting: `Hi ${safeName},`,
+      paragraphs: isAdminInvite
+        ? [
+            "An administrator has invited you to join LumiGap with planned administrator privileges. Use the button below to confirm your email address and choose your own password.",
+            "For security, administrator access is not activated automatically. After you complete account activation, an authorized administrator will review and confirm your role elevation.",
+          ]
+        : [
+            "An administrator has created a LumiGap research account for you. Click the button below to verify your email address and choose your own password.",
+          ],
+      contextRows,
+      cta: {
+        label: "Verify email & set password",
+        url: normalizedUrl,
+      },
+      notice: {
+        text: `This invitation link expires in ${ttlHours} hours and can only be used once. LumiGap never sends passwords by email.`,
+      },
+      closingParagraphs: [
+        "If you did not expect this invitation, you can safely ignore this email. No login credentials are active until you complete setup.",
+      ],
+    });
+  }
+
+  return renderTransactionalEmail({
+    locale: "vi",
+    kind: "security",
+    subject: isAdminInvite
+      ? "Lời mời tham gia quản trị hệ thống — LumiGap"
+      : "Kích hoạt tài khoản LumiGap của bạn",
+    preheader: isAdminInvite
+      ? "Xác minh email và thiết lập mật khẩu để bắt đầu quy trình cấp quyền quản trị viên."
+      : "Xác minh địa chỉ email và tự thiết lập mật khẩu để kích hoạt tài khoản LumiGap.",
+    eyebrow: isAdminInvite ? "Lời mời quản trị viên" : "Lời mời kích hoạt tài khoản",
+    heading: isAdminInvite ? "Lời mời tài khoản quản trị viên" : "Kích hoạt tài khoản LumiGap",
+    greeting: `Xin chào ${safeName},`,
+    paragraphs: isAdminInvite
+      ? [
+          "Quản trị viên hệ thống đã gửi lời mời tham gia LumiGap với định hướng cấp quyền quản trị. Vui lòng nhấn nút bên dưới để xác minh email và tự thiết lập mật khẩu đăng nhập.",
+          "Vì lý do bảo mật, quyền quản trị không tự động kích hoạt ngay. Sau khi bạn hoàn tất kích hoạt tài khoản, quản trị viên có thẩm quyền sẽ xác nhận nâng quyền và ghi nhận trong nhật ký kiểm toán.",
+        ]
+      : [
+          "Quản trị viên đã tạo tài khoản nghiên cứu LumiGap cho bạn. Vui lòng nhấn nút bên dưới để xác minh địa chỉ email và tự thiết lập mật khẩu đăng nhập.",
+        ],
+    contextRows,
+    cta: {
+      label: "Xác minh email & thiết lập mật khẩu",
+      url: normalizedUrl,
+    },
+    notice: {
+      text: `Liên kết kích hoạt có hiệu lực trong ${ttlHours} giờ và chỉ sử dụng một lần duy nhất. LumiGap không bao giờ gửi mật khẩu qua email.`,
+    },
+    closingParagraphs: [
+      "Nếu bạn không mong đợi lời mời này, bạn có thể an toàn bỏ qua email. Tài khoản sẽ chưa thể đăng nhập cho đến khi bạn tự hoàn tất thiết lập.",
+    ],
+  });
+}
+
+export function buildAdminEmailChangeContent(
+  name: string,
+  verifyUrl: string,
+  newEmail: string,
+  options: { locale?: MailLocale; ttlHours?: number } = {},
+): RenderedTransactionalEmail {
+  const locale: MailLocale = options.locale ?? "vi";
+  const ttlHours = options.ttlHours ?? EMAIL_VERIFICATION_TOKEN_TTL_HOURS;
+  const safeName = normalizeDisplayName(name, locale);
+  const normalizedUrl = validateWebUrl(verifyUrl, "Email change verification URL");
+
+  if (locale === "en") {
+    return renderTransactionalEmail({
+      locale: "en",
+      kind: "security",
+      subject: "Confirm your new primary email address — LumiGap",
+      preheader: "Confirm ownership of this email address to complete an administrator-requested email update.",
+      eyebrow: "Primary email update",
+      heading: "Confirm your new email address",
+      greeting: `Hi ${safeName},`,
+      paragraphs: [
+        "A LumiGap administrator requested to update your account's primary email address to this mailbox. Your email will not change until you confirm ownership below.",
+        "Once confirmed, active sessions will be signed out for security and you can sign in using this email address.",
+      ],
+      contextRows: [{ label: "New primary email", value: newEmail }],
+      cta: {
+        label: "Confirm new email address",
+        url: normalizedUrl,
+      },
+      notice: {
+        text: `This confirmation link expires in ${ttlHours} hours and can only be used once.`,
+      },
+      closingParagraphs: [
+        "If you did not expect this change, ignore this email and contact your LumiGap administrator. Your current primary email will remain unchanged.",
+      ],
+    });
+  }
+
+  return renderTransactionalEmail({
+    locale: "vi",
+    kind: "security",
+    subject: "Xác nhận thay đổi địa chỉ email chính — LumiGap",
+    preheader: "Xác nhận quyền sở hữu địa chỉ email mới để hoàn tất cập nhật email tài khoản LumiGap.",
+    eyebrow: "Cập nhật email chính",
+    heading: "Xác nhận địa chỉ email mới của bạn",
+    greeting: `Xin chào ${safeName},`,
+    paragraphs: [
+      "Quản trị viên LumiGap đã gửi yêu cầu cập nhật địa chỉ email chính cho tài khoản của bạn sang hộp thư này. Địa chỉ email hiện tại sẽ chưa thay đổi cho đến khi bạn xác nhận bên dưới.",
+      "Sau khi xác nhận, toàn bộ phiên đăng nhập cũ sẽ được đăng xuất để đảm bảo an toàn và bạn có thể đăng nhập bằng địa chỉ email mới.",
+    ],
+    contextRows: [{ label: "Email chính mới", value: newEmail }],
+    cta: {
+      label: "Xác nhận địa chỉ email mới",
+      url: normalizedUrl,
+    },
+    notice: {
+      text: `Liên kết xác nhận có hiệu lực trong ${ttlHours} giờ và chỉ sử dụng một lần duy nhất.`,
+    },
+    closingParagraphs: [
+      "Nếu bạn không yêu cầu thay đổi này, vui lòng bỏ qua email và liên hệ quản trị viên LumiGap. Email hiện tại của bạn sẽ không bị thay đổi.",
     ],
   });
 }
@@ -590,6 +743,57 @@ export const authMailService = {
     return sendTransactionalMail({
       to: email,
       event: "password_reset",
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
+      attachments: content.attachments,
+    });
+  },
+
+  sendAccountInvitation(
+    email: string,
+    name: string,
+    token: string,
+    options: {
+      locale?: MailLocale;
+      ttlHours?: number;
+      intendedRole?: "USER" | "ADMIN";
+      inviterName?: string;
+    } = {},
+  ) {
+    if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
+    const url = emailUrls.activateAccount(token);
+    const content = buildAccountInvitationContent(name, url, {
+      locale: normalizeLocale(options.locale, "vi"),
+      ttlHours: options.ttlHours ?? ACCOUNT_INVITATION_TOKEN_TTL_HOURS,
+      intendedRole: options.intendedRole ?? "USER",
+      inviterName: options.inviterName,
+    });
+    return sendTransactionalMail({
+      to: email,
+      event: "account_invitation",
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
+      attachments: content.attachments,
+    });
+  },
+
+  sendAdminEmailChange(
+    newEmail: string,
+    name: string,
+    token: string,
+    options: { locale?: MailLocale; ttlHours?: number } = {},
+  ) {
+    if (env.EMAIL_DELIVERY_MODE === "disabled") return Promise.resolve(false);
+    const url = emailUrls.verifyEmail(token);
+    const content = buildAdminEmailChangeContent(name, url, newEmail, {
+      locale: normalizeLocale(options.locale, "vi"),
+      ttlHours: options.ttlHours ?? EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
+    });
+    return sendTransactionalMail({
+      to: newEmail,
+      event: "admin_email_change",
       subject: content.subject,
       text: content.text,
       html: content.html,

@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
+import { mentorAccessApi } from "../api/mentor-access.api";
 import { projectTeamChatApi } from "../api/project-team-chat.api";
 import { workspaceApi } from "../api/workspace.api";
 
@@ -17,25 +18,39 @@ export function ChatShareMenu({ onChoose, disabled }: { onChoose: (kind: Project
   const { t } = useI18n(); const chosen = useRef<ProjectChatReference["kind"]>();
   return <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={disabled} aria-label={t("chat.share")}><Plus size={18} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start" onCloseAutoFocus={event => { if (chosen.current) { event.preventDefault(); const kind = chosen.current; chosen.current = undefined; requestAnimationFrame(() => onChoose(kind)); } }}>{Object.entries(chatReferenceLabels).map(([kind, label]) => { const Icon = icons[kind as ProjectChatReference["kind"]]; return <DropdownMenuItem key={kind} onSelect={() => { chosen.current = kind as ProjectChatReference["kind"]; }}><Icon size={16} />{t(label)}</DropdownMenuItem>; })}</DropdownMenuContent></DropdownMenu>;
 }
-export function ChatReferencePicker({ projectId, kind, onSelect, onClose }: { projectId: string; kind: ProjectChatReference["kind"]; onSelect: (ref: ProjectChatReference) => void; onClose: () => void }) {
+export function ChatReferencePicker({ projectId, mentorAccessId, kind, onSelect, onClose }: { projectId: string; mentorAccessId?: string; kind: ProjectChatReference["kind"]; onSelect: (ref: ProjectChatReference) => void; onClose: () => void }) {
   const { t } = useI18n(); const actor = useAuthStore(s => s.user?.id);
   const [search, setSearch] = useState(""); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
   useEffect(() => { const timer = window.setTimeout(() => { setQ(search.trim()); setPage(1); }, 250); return () => clearTimeout(timer); }, [search]);
-  const choices = useQuery({ queryKey: ["chat-references", projectId, actor, kind, q, page], queryFn: () => projectTeamChatApi.references(projectId, kind, q, page), retry: false });
+  const choices = useQuery({
+    queryKey: mentorAccessId ? ["mentor-chat-references", projectId, mentorAccessId, actor, kind, q, page] : ["chat-references", projectId, actor, kind, q, page],
+    queryFn: () => mentorAccessId ? mentorAccessApi.chatReferences(projectId, mentorAccessId, kind, q, page) : projectTeamChatApi.references(projectId, kind, q, page),
+    retry: false,
+  });
   return <section className="research-chat-picker" aria-label={t(chatReferenceLabels[kind])}><header><strong>{t(chatReferenceLabels[kind])}</strong><Button size="icon" variant="ghost" type="button" aria-label={t("Close")} onClick={onClose}><X size={16} /></Button></header>
     <input autoFocus type="search" value={search} maxLength={200} onChange={e => setSearch(e.target.value)} aria-label={t("chat.findReference")} placeholder={t("chat.findReference")} />
     <div className="research-chat-choices" aria-busy={choices.isFetching}>{choices.isError ? <p role="alert">{t("chat.referenceUnavailable")} <button type="button" onClick={() => void choices.refetch()}>{t("Try again")}</button></p> : choices.isLoading ? <p role="status">{t("Loading…")}</p> : !choices.data?.length ? <p>{t("chat.noReferences")}</p> : choices.data.map(item => <button type="button" key={item.id} onClick={() => onSelect({ kind: item.kind, id: item.id })}><strong>{item.title}</strong><span>{item.version !== undefined ? `v${item.version} · ` : ""}{item.subtitle || (item.status ? t(item.status) : "")}</span></button>)}</div>
     <nav aria-label={t("Pagination")}><Button type="button" size="sm" variant="ghost" disabled={page === 1 || choices.isFetching} onClick={() => setPage(p => p - 1)}>{t("Previous")}</Button><span>{page}</span><Button type="button" size="sm" variant="ghost" disabled={choices.isError || choices.isFetching || (choices.data?.length ?? 0) < 30} onClick={() => setPage(p => p + 1)}>{t("Next")}</Button></nav>
   </section>;
 }
-export function ChatReferenceCard({ projectId, reference }: { projectId: string; reference: ProjectChatReference }) {
+export function ChatReferenceCard({ projectId, mentorAccessId, reference }: { projectId: string; mentorAccessId?: string; reference: ProjectChatReference }) {
   const { t } = useI18n(); const actor = useAuthStore(s => s.user?.id);
-  const card = useQuery({ queryKey: ["chat-reference", projectId, actor, reference.kind, reference.id], queryFn: () => projectTeamChatApi.reference(projectId, reference), retry: false, staleTime: 0, refetchInterval: 30000 });
+  const card = useQuery({
+    queryKey: mentorAccessId ? ["mentor-chat-reference", projectId, mentorAccessId, actor, reference.kind, reference.id] : ["chat-reference", projectId, actor, reference.kind, reference.id],
+    queryFn: () => mentorAccessId ? mentorAccessApi.chatReference(projectId, mentorAccessId, reference) : projectTeamChatApi.reference(projectId, reference),
+    retry: false,
+    staleTime: 0,
+    refetchInterval: 30000,
+  });
   const Icon = icons[reference.kind];
   // An access error hides previously cached metadata as well as the destination.
   if (card.isError) return <span className="research-chat-reference" role="status"><Icon size={18} /><span>{t("chat.referenceUnavailable")}</span></span>;
   if (!card.data) return <span className="research-chat-reference" role="status">{t("Loading…")}</span>;
-  return <Link className="research-chat-reference" to={card.data.href}><Icon size={20} aria-hidden="true" /><span><small>{t(reference.kind === "PAPER" ? "Paper" : reference.kind === "TASK" ? "Task" : "Manuscript")}{card.data.version !== undefined && ` · v${card.data.version}`}</small><strong>{card.data.title}</strong><span>{card.data.subtitle}{card.data.status && ` · ${t(({ TODO: "To do", IN_PROGRESS: "In progress", BLOCKED: "Blocked", DONE: "Done", SNAPSHOT: "Saved version", ARCHIVED: "Archived", submitted: "Submitted", ready_for_review: "Ready for review", in_review: "In review", completed: "Completed" } as Record<string, string>)[card.data.status] ?? card.data.status)}`}</span><small>{t("chat.openReference")}</small></span></Link>;
+  const statusLabel = card.data.status ? t(({ TODO: "To do", IN_PROGRESS: "In progress", BLOCKED: "Blocked", DONE: "Done", SNAPSHOT: "Saved version", ARCHIVED: "Archived", submitted: "Submitted", ready_for_review: "Ready for review", in_review: "In review", completed: "Completed" } as Record<string, string>)[card.data.status] ?? card.data.status) : "";
+  const metaLine = [card.data.subtitle, statusLabel].filter(Boolean).join(" · ");
+  const inner = <><Icon size={20} aria-hidden="true" /><span><small>{t(reference.kind === "PAPER" ? "Paper" : reference.kind === "TASK" ? "Task" : "Manuscript")}{card.data.version !== undefined && ` · v${card.data.version}`}</small><strong>{card.data.title}</strong>{metaLine && <span>{metaLine}</span>}{card.data.href && <small>{t("chat.openReference")}</small>}</span></>;
+  if (!card.data.href) return <span className="research-chat-reference">{inner}</span>;
+  return <Link className="research-chat-reference" to={card.data.href}>{inner}</Link>;
 }
 export function ChatDecisionDialog({ projectId, message, onClose }: { projectId: string; message: ProjectTeamChatMessage; onClose: () => void }) {
   const { t } = useI18n(); const client = useQueryClient(); const actor = useAuthStore(s => s.user?.id); const [decision, setDecision] = useState(""); const [rationale, setRationale] = useState(""); const key = useRef(crypto.randomUUID());

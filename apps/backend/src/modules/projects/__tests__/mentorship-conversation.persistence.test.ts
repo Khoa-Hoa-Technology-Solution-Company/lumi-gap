@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/prisma.js";
 import { projectMentorshipService as service } from "../project-mentorship.service.js";
@@ -13,9 +13,10 @@ if (enabled && (!new URL(process.env.DATABASE_URL!).pathname.endsWith("_test") |
 
 describe.skipIf(!enabled).sequential("private invitation conversations on PostgreSQL", () => {
   const db = getPrisma(), users: string[] = [], projects: string[] = [];
+  const ownerPublicId = randomBytes(12).toString("hex");
   let owner: string, mentor: string, outsider: string;
   beforeAll(async () => {
-    for (let i = 0; i < 3; i++) users.push((await db.user.create({ data: { fullName: `Conversation participant ${i}`, email: `conversation-${randomUUID()}@example.test`, emailVerifiedAt: new Date(), onboardingCompletedAt: new Date() } })).id);
+    for (let i = 0; i < 3; i++) users.push((await db.user.create({ data: { fullName: `Conversation participant ${i}`, email: `conversation-${randomUUID()}@example.test`, emailVerifiedAt: new Date(), onboardingCompletedAt: new Date(), ...(i === 0 ? { legacyMongoId: ownerPublicId } : {}) } })).id);
     owner = users[0]!; mentor = users[1]!; outsider = users[2]!;
   });
   afterAll(async () => { await db.project.deleteMany({ where: { id: { in: projects } } }); await db.user.deleteMany({ where: { id: { in: users } } }); await disconnectPostgres(); });
@@ -26,13 +27,18 @@ describe.skipIf(!enabled).sequential("private invitation conversations on Postgr
   }
   it("sends one-character Vietnamese messages between principals, retries idempotently and never grants mentorship", async () => {
     const { project, request } = await fixture(), clientKey = randomUUID();
-    const first = await service.sendMessage(project.id, request.id, owner, { body: "  Ừ  ", clientKey });
-    const retried = await service.sendMessage(project.id, request.id, owner, { body: "Ừ", clientKey });
-    expect(retried.id).toBe(first.id);
+    const first = await service.sendMessage(project.id, request.id, ownerPublicId, { body: "  Ừ  ", clientKey });
+    const retried = await service.sendMessage(project.id, request.id, ownerPublicId, { body: "Ừ", clientKey });
+    expect(first).toMatchObject({ authorId: ownerPublicId, authorRole: "OWNER" });
+    expect(retried).toEqual(first);
+    expect((await invitationConversationPreviews(db, [request.id], mentor)).get(request.id)?.latest.authorId).toBe(ownerPublicId);
     await expect(service.sendMessage(project.id, request.id, owner, { body: "Changed", clientKey })).rejects.toMatchObject({ statusCode: 409 });
-    await service.sendMessage(project.id, request.id, mentor, { body: "Cần làm rõ\nphương pháp nghiên cứu.", clientKey: randomUUID() });
-    expect((await service.messagePage(project.id, request.id, owner)).items.map(message => message.body)).toEqual(["Ừ", "Cần làm rõ\nphương pháp nghiên cứu."]);
-    expect((await service.messagePage(project.id, request.id, mentor)).total).toBe(2);
+    const reply = await service.sendMessage(project.id, request.id, mentor, { body: "Cần làm rõ\nphương pháp nghiên cứu.", clientKey: randomUUID() });
+    expect(reply).toMatchObject({ authorId: mentor, authorRole: "LECTURER" });
+    const page = await service.messagePage(project.id, request.id, ownerPublicId);
+    expect(page.items).toMatchObject([first, reply]);
+    expect(await service.messagePage(project.id, request.id, mentor)).toEqual(page);
+    expect((await service.requestDetail(project.id, request.id, ownerPublicId)).clarificationMessages).toMatchObject([first, reply]);
     expect((await db.mentorshipRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe("PENDING");
     expect(await canAccessProjectAsMentor(project.id, mentor)).toBe(false);
     expect(await db.mentorRelationship.count({ where: { projectId: project.id } })).toBe(0);

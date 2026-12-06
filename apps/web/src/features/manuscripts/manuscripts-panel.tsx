@@ -9,7 +9,6 @@ import {
   Clock,
   FileCode2,
   FileInput,
-  GitBranch,
   Github,
   Lock,
   MessagesSquare,
@@ -106,7 +105,7 @@ function ContributorCluster({
   );
 }
 
-export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }: { projectId: string; readOnly: boolean; draft?: ManuscriptCreationDraft; onDraftConsumed?: () => void }) {
+export function ManuscriptsPanel({ projectId, readOnly, canManageGithub = false, draft, onDraftConsumed }: { projectId: string; readOnly: boolean; canManageGithub?: boolean; draft?: ManuscriptCreationDraft; onDraftConsumed?: () => void }) {
   const { t, language } = useI18n(), navigate = useNavigate(), client = useQueryClient();
   const userId = useAuthStore(s => s.user?.id);
   const query = useQuery({ queryKey: ["manuscripts", userId, projectId], queryFn: () => manuscriptsApi.list(projectId), refetchInterval: 15000 });
@@ -186,19 +185,6 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
       </div>
       {!readOnly ? (
         <div className="writing-actions">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="writing-header-secondary"
-            aria-label="GitHub"
-            title="GitHub"
-            onClick={() => setGithubOpen(true)}
-          >
-            <Github size={15} aria-hidden="true" />
-            <span>GitHub</span>
-          </Button>
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline" size="sm" className="writing-header-secondary">
@@ -208,17 +194,17 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56" data-no-i18n>
-              <DropdownMenuItem onSelect={() => setGithubOpen(true)}>
-                <Github size={15} aria-hidden="true" />
-                <span>{t("Import from GitHub")}</span>
+              <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+                <Upload size={15} aria-hidden="true" />
+                <span>{t("Import source ZIP")}</span>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setPdfImportOpen(true)}>
                 <FileInput size={15} aria-hidden="true" />
                 <span>{t("PDF to LaTeX")}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setImportOpen(true)}>
-                <Upload size={15} aria-hidden="true" />
-                <span>{t("Import source ZIP")}</span>
+              <DropdownMenuItem onSelect={() => setGithubOpen(true)}>
+                <Github size={15} aria-hidden="true" />
+                <span>{t("Import from GitHub")}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -230,7 +216,7 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
             </Button>
           </DialogTrigger>
 
-          <ManuscriptGithub project={projectId} open={githubOpen} onOpenChange={setGithubOpen} hideTrigger />
+          <ManuscriptGithub project={projectId} open={githubOpen} onOpenChange={setGithubOpen} canLink={canManageGithub && !readOnly} hideTrigger onImported={() => void client.invalidateQueries({ queryKey: ["manuscripts", userId, projectId] })} />
           <ImportManuscriptPdf project={projectId} open={pdfImportOpen} onOpenChange={setPdfImportOpen} hideTrigger onImported={handleImported} />
           <ImportManuscript project={projectId} open={importOpen} onOpenChange={setImportOpen} hideTrigger onImported={handleImported} />
         </div>
@@ -418,15 +404,6 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
                           </span>
                         </>
                       ) : null}
-                      {row.governance?.remoteBinding ? (
-                        <>
-                          <span className="writing-meta-sep" aria-hidden="true">·</span>
-                          <span className="writing-meta-inline writing-meta-repo" title={`GitHub: ${row.governance.remoteBinding.repository} (${row.governance.remoteBinding.branch})`}>
-                            <GitBranch size={12} aria-hidden="true" />
-                            <span>{row.governance.remoteBinding.repository}</span>
-                          </span>
-                        </>
-                      ) : null}
                       <span className="writing-meta-sep" aria-hidden="true">·</span>
                       <span className="writing-meta-inline">
                         <Clock size={12} aria-hidden="true" />
@@ -439,6 +416,18 @@ export function ManuscriptsPanel({ projectId, readOnly, draft, onDraftConsumed }
                         </>
                       ) : null}
                     </div>
+
+                    {row.governance?.remoteBinding ? (
+                      <div
+                        className="writing-doc-github-meta"
+                        title={`GitHub · ${row.governance.remoteBinding.repository} (${row.governance.remoteBinding.branch})`}
+                      >
+                        <Github size={12} aria-hidden="true" />
+                        <span>{row.governance.remoteBinding.repository}</span>
+                        <span className="writing-meta-sep" aria-hidden="true">·</span>
+                        <span>{t("Linked")}</span>
+                      </div>
+                    ) : null}
 
                     {row.latestFeedback ? (
                       <div className="writing-doc-feedback">

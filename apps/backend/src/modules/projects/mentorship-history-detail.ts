@@ -140,6 +140,8 @@ export function buildInitialAgreement(
     acceptedRole: request.mentorRole as MentorRole,
     agreedSupportAreas,
     ...(needConfirmations ? { needConfirmations } : {}),
+    ...(terms?.sharedNeeds?.length ? { sharedNeeds: terms.sharedNeeds } : {}),
+    ...(terms?.sharedSupportAreas?.length ? { sharedSupportAreas: terms.sharedSupportAreas } : {}),
     ...(terms?.availability ? { availability: terms.availability } : {}),
     ...(initialAccess ? { initialAccess } : {}),
     hasStructuredScopeConfirmation,

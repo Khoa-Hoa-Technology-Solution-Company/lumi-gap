@@ -1,11 +1,13 @@
 import { z } from "zod";
-import type { ManuscriptAiInput, ManuscriptAiResult, ManuscriptAiRun, ManuscriptReference, ManuscriptCompilation } from "@trend/shared-types";
+import type { ManuscriptAiAdoptedEvidence, ManuscriptAiInput, ManuscriptAiResult, ManuscriptAiRun, ManuscriptReference, ManuscriptCompilation } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { aiJobsQueue } from "../../infrastructure/queue.js";
 import { cachedGenerateJSON } from "../llm/llm.run.js";
 import { withProjectAi } from "../user-ai/user-ai.runtime.js";
-import { withWorkspace } from "../projects/workspace-access.js";
+import { withWorkspace, type WorkspaceContext } from "../projects/workspace-access.js";
+import { evidenceEligibility } from "../projects/evidence-eligibility.js";
+import { evidenceScope } from "../projects/evidence-presentation.js";
 import { discoveryEvidenceIsCurrent } from "../projects/project-evidence.service.js";
 import { markAiRunStarted, completeAiRun, failAiRun } from "../ai-jobs/ai-run.service.js";
 import { manuscriptService } from "./manuscript.service.js";
@@ -114,6 +116,43 @@ async function access(project: string, actor: string, id: string) {
     return { project: context.project.id, actor: context.actorId };
   });
 }
+
+async function validateSelectedEvidenceInScope(
+  scope: WorkspaceContext,
+  selected: NonNullable<ManuscriptAiInput["selectedEvidence"]>,
+) {
+  if (!selected.length) return [];
+  const uniqueIds = [...new Set(selected.map(s => s.evidenceId))];
+  const rows = await scope.tx.projectEvidenceItem.findMany({
+    where: { projectId: scope.project.id, id: { in: uniqueIds } },
+  });
+  if (rows.length !== uniqueIds.length) {
+    throw AppError.notFound("Selected evidence was not found in this project");
+  }
+  const byId = new Map(rows.map(r => [r.id, r]));
+  const eligMap = await evidenceEligibility(scope.tx, scope.project.id, [...new Set(rows.map(r => r.paperId))]);
+  const validated = [];
+  for (const req of selected) {
+    const row = byId.get(req.evidenceId);
+    if (!row) throw AppError.notFound("Selected evidence was not found in this project");
+    if (row.version !== req.expectedVersion) {
+      throw AppError.conflict("Selected evidence changed; refresh Research Sources and select it again");
+    }
+    if (row.reviewState !== "ACCEPTED") {
+      throw AppError.conflict("Only human-verified evidence can be attached as verified AI context");
+    }
+    const elig = eligMap.get(row.paperId);
+    if (!elig?.eligible) {
+      throw AppError.conflict(elig?.eligibilityReason || "Selected evidence belongs to a source that is no longer eligible");
+    }
+    if (!await discoveryEvidenceIsCurrent(scope, row)) {
+      throw AppError.conflict("The source underlying selected evidence has changed and needs re-verification");
+    }
+    validated.push(row);
+  }
+  return validated;
+}
+
 function present(row: { id: string; status: string; prompt: string | null; resultSummary: string | null; errorMessage: string | null }): ManuscriptAiRun {
   return { id: row.id, status: row.status as ManuscriptAiRun["status"], input: manuscriptAiSchema.parse(JSON.parse(row.prompt!)),
     result: row.resultSummary ? JSON.parse(row.resultSummary) as ManuscriptAiResult : null, error: row.errorMessage };
@@ -127,6 +166,13 @@ async function scoped(project: string, actor: string, id: string, runId: string)
 export const manuscriptAiService = {
   async create(project: string, actor: string, id: string, raw: ManuscriptAiInput): Promise<ManuscriptAiRun> {
     let input = manuscriptAiSchema.parse(raw); const scope = await access(project, actor, id);
+    if (input.selectedEvidence?.length) {
+      const deduped = [...new Map(input.selectedEvidence.map(item => [item.evidenceId, item])).values()];
+      input = { ...input, selectedEvidence: deduped };
+      await withWorkspace(project, actor, {}, async ws => {
+        await validateSelectedEvidenceInScope(ws, deduped);
+      });
+    }
     const file = await manuscriptService.fileContent(project, actor, id, input.fileId);
     const text = file.state ? sourceText(Buffer.from(file.state, "base64")) : "";
     if (file.kind !== "TEXT" || input.to > text.length || text.slice(input.from, input.to) !== input.original) throw AppError.conflict("Wait for source synchronization and select the text again");
@@ -135,7 +181,8 @@ export const manuscriptAiService = {
     if (input.regenerateOf) {
       const previous = await scoped(project, actor, id, input.regenerateOf);
       const previousInput = manuscriptAiSchema.parse(JSON.parse(previous.prompt!));
-      if (previous.status !== "completed" || (["fileId", "action", "from", "to", "original", "instruction", "language", "sourceSequence"] as const).some(key => input[key] !== previousInput[key])) throw AppError.conflict("Regenerate only a completed proposal for the unchanged source and operation");
+      const sameSelected = JSON.stringify(input.selectedEvidence ?? []) === JSON.stringify(previousInput.selectedEvidence ?? []);
+      if (previous.status !== "completed" || !sameSelected || input.sectionIntent !== previousInput.sectionIntent || (["fileId", "action", "from", "to", "original", "instruction", "language", "sourceSequence"] as const).some(key => input[key] !== previousInput[key])) throw AppError.conflict("Regenerate only a completed proposal for the unchanged source and operation");
     }
     if (!file.path.endsWith(".tex") && input.action !== "explain") throw AppError.badRequest("Choose a LaTeX file for writing assistance");
     const db = getPrisma();
@@ -200,37 +247,186 @@ export const manuscriptAiService = {
         }
       }
       const files = loaded.filter(f => contextFileIds.has(f.id)).map(({ path, text }) => ({ path, text }));
-      const links = await db.projectPaper.findMany({ where: { projectId: row.projectId, screeningStatus: "INCLUDED" }, select: { paperId: true }, take: 200 });
-      const papers = await db.paper.findMany({ where: { id: { in: links.map(l => l.paperId) }, dataStatus: "active" }, select: { id: true, abstractText: true } });
-      const verified = await withWorkspace(row.projectId, row.ownerId, {}, async scope => {
-        const records = await scope.tx.projectEvidenceItem.findMany({ where: { projectId: scope.project.id, paperId: { in: papers.map(p => p.id) }, reviewState: "ACCEPTED" }, take: 40 });
+      const selectedEvidenceInput = input.selectedEvidence ?? [];
+      const selectedEvidenceIds = new Set(selectedEvidenceInput.map(item => item.evidenceId));
+      const skipResearchContext = ["grammar", "translate", "repair"].includes(input.action) && selectedEvidenceIds.size === 0;
+
+      const { eligiblePaperMap, rankedVerified } = await withWorkspace(row.projectId, row.ownerId, {}, async scope => {
+        if (selectedEvidenceInput.length) {
+          await validateSelectedEvidenceInScope(scope, selectedEvidenceInput);
+        }
+        if (skipResearchContext) {
+          return {
+            eligiblePaperMap: new Map<string, { id: string; abstractText: string | null }>(),
+            rankedVerified: [] as Array<{
+              evidenceId: string; version: number; paperId: string; citationKey: string | null;
+              sourceScope: "ABSTRACT" | "FULL_TEXT" | "UNSPECIFIED";
+              claim: string; context: string; methodology: string; population: string; results: string;
+              limitations: string; quotation: string; locator: string; themes: string[];
+              criteria: Array<{ label: string; value: string }>; selectedByUser: boolean; score: number;
+            }>,
+          };
+        }
+        const links = await scope.tx.projectPaper.findMany({ where: { projectId: scope.project.id, screeningStatus: "INCLUDED" }, select: { paperId: true }, take: 200 });
+        const linkIds = links.map(l => l.paperId);
+        const eligMap = linkIds.length ? await evidenceEligibility(scope.tx, scope.project.id, linkIds) : new Map();
+        const eligibleIds = linkIds.filter(pid => eligMap.get(pid)?.eligible);
+        const projectGapIds = context.gaps.map(g => g.id);
+        const [activePapers, records, criteriaRows, gapLinks] = await Promise.all([
+          eligibleIds.length
+            ? scope.tx.paper.findMany({ where: { id: { in: eligibleIds }, dataStatus: "active" }, select: { id: true, abstractText: true } })
+            : Promise.resolve([]),
+          eligibleIds.length
+            ? scope.tx.projectEvidenceItem.findMany({
+                where: { projectId: scope.project.id, paperId: { in: eligibleIds }, reviewState: "ACCEPTED" },
+                orderBy: { updatedAt: "desc" },
+                take: 200,
+              })
+            : Promise.resolve([]),
+          typeof scope.tx.projectMatrixCriterion?.findMany === "function"
+            ? scope.tx.projectMatrixCriterion.findMany({ where: { projectId: scope.project.id, archivedAt: null }, select: { id: true, label: true } })
+            : Promise.resolve([]),
+          projectGapIds.length && typeof scope.tx.gapEvidenceRecord?.findMany === "function"
+            ? scope.tx.gapEvidenceRecord.findMany({ where: { gapId: { in: projectGapIds }, evidenceItemId: { not: null } }, select: { evidenceItemId: true, gapId: true }, take: 300 })
+            : Promise.resolve([]),
+        ]);
+        const activePaperSet = new Set(activePapers.map(p => p.id));
+        const criterionLabelById = new Map(criteriaRows.map(c => [c.id, c.label]));
+        const refByPaper = new Map(context.references.map(r => [r.id, r]));
+        const gapLinkedEvidence = new Set(gapLinks.map(g => g.evidenceItemId).filter((v): v is string => Boolean(v)));
+        const queryTokens = new Set((`${input.original} ${input.instruction}`.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).slice(0, 120));
+        const citedInDraftKeys = new Set(
+          [...target.fullSource.matchAll(/\\[A-Za-z]*cite[A-Za-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/gi)]
+            .flatMap(m => m[1]!.split(",").map(k => k.trim())),
+        );
+
         const current = [];
-        for (const evidence of records) if (await discoveryEvidenceIsCurrent(scope, evidence)) current.push({ paperId: evidence.paperId, claim: evidence.claim.slice(0, 2000), context: evidence.context.slice(0, 2000), quotation: evidence.quotation.slice(0, 2000), locator: evidence.locator.slice(0, 300), limitations: evidence.limitations.slice(0, 1000) });
-        return current;
+        for (const evidence of records) {
+          if (!activePaperSet.has(evidence.paperId)) continue;
+          if (!await discoveryEvidenceIsCurrent(scope, evidence)) continue;
+          const ref = refByPaper.get(evidence.paperId);
+          const selectedByUser = selectedEvidenceIds.has(evidence.id);
+          const snapshot = (evidence.sourceSnapshot ?? {}) as Record<string, unknown>;
+          const rawCriteria = (evidence.criteriaValues && typeof evidence.criteriaValues === "object" && !Array.isArray(evidence.criteriaValues))
+            ? evidence.criteriaValues as Record<string, unknown>
+            : {};
+          const criteria: Array<{ label: string; value: string }> = [];
+          for (const [cid, val] of Object.entries(rawCriteria)) {
+            const label = criterionLabelById.get(cid);
+            if (label && typeof val === "string" && val.trim()) {
+              criteria.push({ label, value: val.trim().slice(0, 400) });
+            }
+          }
+          const searchable = `${ref?.title ?? ""} ${evidence.claim} ${evidence.methodology} ${evidence.population} ${evidence.results} ${evidence.limitations} ${evidence.context} ${evidence.themes.join(" ")}`.toLowerCase();
+          const itemTokens = new Set(searchable.match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+          const overlap = [...queryTokens].filter(word => itemTokens.has(word)).length;
+          const hasQuestionLink = Array.isArray(snapshot.questionIds) && snapshot.questionIds.length > 0;
+          const isGapLinked = gapLinkedEvidence.has(evidence.id);
+          const citedInManuscript = Boolean(ref?.citationKey && (citedInDraftKeys.has(ref.citationKey) || input.original.includes(ref.citationKey)));
+          const score =
+            (selectedByUser ? 1000 : 0) +
+            overlap * 4 +
+            (citedInManuscript ? 20 : 0) +
+            (isGapLinked ? 12 : 0) +
+            (hasQuestionLink ? 8 : 0);
+
+          current.push({
+            evidenceId: evidence.id,
+            version: evidence.version,
+            paperId: evidence.paperId,
+            citationKey: ref?.citationKey ?? null,
+            sourceScope: evidenceScope(snapshot),
+            claim: evidence.claim.slice(0, 2000),
+            context: evidence.context.slice(0, 1500),
+            methodology: evidence.methodology.slice(0, 1200),
+            population: evidence.population.slice(0, 800),
+            results: evidence.results.slice(0, 1200),
+            limitations: evidence.limitations.slice(0, 1000),
+            quotation: evidence.quotation.slice(0, 2000),
+            locator: evidence.locator.slice(0, 300),
+            themes: evidence.themes.slice(0, 12),
+            criteria: criteria.slice(0, 8),
+            selectedByUser,
+            score,
+          });
+        }
+
+        current.sort((a, b) => b.score - a.score || a.evidenceId.localeCompare(b.evidenceId));
+        return {
+          eligiblePaperMap: new Map(activePapers.map(p => [p.id, p])),
+          rankedVerified: current.slice(0, 24),
+        };
       });
+
+      const selectedPaperIds = new Set(rankedVerified.filter(e => e.selectedByUser).map(e => e.paperId));
       const queryWords = new Set((`${input.original} ${input.instruction}`.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).slice(0, 120));
-      const rankedSources = context.references.filter(ref => papers.some(p => p.id === ref.id)).map(ref => {
-        const abstract = papers.find(p => p.id === ref.id)?.abstractText?.slice(0, 2500) ?? "";
-        const words = new Set(`${ref.title} ${abstract}`.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
-        return { ref, abstract, score: [...queryWords].filter(word => words.has(word)).length + (input.original.includes(ref.citationKey) ? 20 : 0) };
+      const rankedSources = context.references.filter(ref => eligiblePaperMap.has(ref.id)).map(ref => {
+        const abstract = eligiblePaperMap.get(ref.id)?.abstractText?.slice(0, 2500) ?? "";
+        const paperEvText = rankedVerified.filter(e => e.paperId === ref.id).map(e => `${e.claim} ${e.methodology} ${e.results}`).join(" ");
+        const words = new Set(`${ref.title} ${abstract} ${paperEvText}`.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+        return {
+          ref,
+          abstract,
+          score: (selectedPaperIds.has(ref.id) ? 1000 : 0) + [...queryWords].filter(word => words.has(word)).length + (input.original.includes(ref.citationKey) ? 20 : 0),
+        };
       }).sort((a, b) => b.score - a.score || a.ref.id.localeCompare(b.ref.id));
-      const sources: Source[] = rankedSources.slice(0, 30).map(({ ref, abstract }) => ({ ...ref, abstract, excerpts: verified.filter(e => e.paperId === ref.id).map(e => ({ quotation: e.quotation, locator: e.locator })), evidenceStatus: verified.some(e => e.paperId === ref.id) ? "REVIEWED_EVIDENCE" : "PROJECT_SOURCE" }));
-      proposalScope.supportedText += "\n" + sources.map(source => `${source.abstract}\n${source.excerpts?.map(excerpt => excerpt.quotation).join("\n") ?? ""}`).join("\n");
+      const sources: Source[] = rankedSources.slice(0, 30).map(({ ref, abstract }) => ({
+        ...ref,
+        abstract,
+        excerpts: rankedVerified.filter(e => e.paperId === ref.id).map(e => ({ quotation: e.quotation, locator: e.locator })),
+        evidenceStatus: rankedVerified.some(e => e.paperId === ref.id) ? "REVIEWED_EVIDENCE" : "PROJECT_SOURCE",
+      }));
+      proposalScope.supportedText += "\n" + sources.map(source => `${source.abstract}\n${source.excerpts?.map(excerpt => excerpt.quotation).join("\n") ?? ""}`).join("\n")
+        + "\n" + rankedVerified.map(e => [e.claim, e.methodology, e.population, e.results, e.limitations, ...e.criteria.map(c => c.value)].filter(Boolean).join("\n")).join("\n");
       const preservedKeys = [...input.original.matchAll(/\\[A-Za-z]*cite[A-Za-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/gi)].flatMap(match => match[1]!.split(",").map(key => key.trim()));
       const allowedKeys = [...new Set([...(input.action === "repair" ? [] : sources.map(r => r.citationKey)), ...loaded.flatMap(f => f.keys), ...preservedKeys])];
       const compilation = latest.latest ? { id: latest.latest.id, status: latest.latest.status, engine: latest.latest.engine, sourceVersion: latest.latest.sourceVersion, stale: latest.latest.sourceVersion !== detail.version, diagnostics: latest.latest.sourceVersion === detail.version ? latest.latest.diagnostics.slice(-12000) : "" } : null;
-      const payload = { action: input.action, operation: manuscriptAiOperations[input.action], instruction: input.instruction, targetLanguage: input.language, selection: input.original, before: target.fullSource.slice(Math.max(0, input.from - 4000), input.from), after: target.fullSource.slice(input.to, input.to + 4000), sourceSequence: target.sequence, sourceVersion: detail.version, targetFile: target.path, selectionFrom: input.from, selectionTo: input.to, mainFile: detail.files.find(f => f.id === detail.mainFileId)?.path, compilation, files, research: context.plan, sources, verifiedEvidence: verified, allowedCitationKeys: allowedKeys };
+      const verifiedPayload = rankedVerified.map(({ score: _score, ...rest }) => rest);
+      const payload = { action: input.action, sectionIntent: input.sectionIntent, operation: manuscriptAiOperations[input.action], instruction: input.instruction, targetLanguage: input.language, selection: input.original, before: target.fullSource.slice(Math.max(0, input.from - 4000), input.from), after: target.fullSource.slice(input.to, input.to + 4000), sourceSequence: target.sequence, sourceVersion: detail.version, targetFile: target.path, selectionFrom: input.from, selectionTo: input.to, mainFile: detail.files.find(f => f.id === detail.mainFileId)?.path, compilation, files, research: context.plan, sources, verifiedEvidence: verifiedPayload, allowedCitationKeys: allowedKeys };
       const result = await withProjectAi(row.projectId, row.ownerId, () => cachedGenerateJSON<Output>({
-        task: "chat", promptVersion: "manuscript-writing-v6", keyParts: { owner: row.ownerId, manuscript: row.workspaceId, ...(input.regenerateOf ? { regeneration: row.id } : {}) }, ttlSeconds: 3600,
-        prompt: JSON.stringify(payload), options: { temperature: 0.2, maxOutputTokens: 6000, system: manuscriptAiSystem(input.action) },
+        task: "chat", promptVersion: "manuscript-writing-v7", keyParts: { owner: row.ownerId, manuscript: row.workspaceId, ...(input.regenerateOf ? { regeneration: row.id } : {}) }, ttlSeconds: 3600,
+        prompt: JSON.stringify(payload), options: { temperature: 0.2, maxOutputTokens: 6000, system: manuscriptAiSystem(input.action, input.sectionIntent) },
         validate: raw => { outputSchema.parse(raw); validateManuscriptAiOutput(raw, sources, allowedKeys, input.action, input.original, proposalScope); return raw; },
       }));
       await ensureSourceCurrent();
       const validated = validateManuscriptAiOutput(result, sources, allowedKeys, input.action, input.original, proposalScope);
-      if (validated.citations.length) {
-        const ids = validated.citations.map(citation => citation.id);
-        const [included, active] = await Promise.all([db.projectPaper.count({ where: { projectId: row.projectId, paperId: { in: ids }, screeningStatus: "INCLUDED" } }), db.paper.count({ where: { id: { in: ids }, dataStatus: "active" } })]);
-        if (included !== ids.length || active !== ids.length) throw AppError.conflict("Project sources changed during AI generation");
+      if (validated.citations.length || selectedEvidenceInput.length) {
+        await withWorkspace(row.projectId, row.ownerId, {}, async scope => {
+          if (selectedEvidenceInput.length) {
+            await validateSelectedEvidenceInScope(scope, selectedEvidenceInput);
+          }
+          if (validated.citations.length) {
+            const ids = validated.citations.map(citation => citation.id);
+            const [eligMap, active] = await Promise.all([
+              evidenceEligibility(scope.tx, scope.project.id, ids),
+              scope.tx.paper.count({ where: { id: { in: ids }, dataStatus: "active" } }),
+            ]);
+            const allEligible = ids.every(cid => eligMap.get(cid)?.eligible);
+            if (!allEligible || active !== ids.length) throw AppError.conflict("Project sources changed during AI generation");
+          }
+        });
+      }
+      // Record ONLY evidence items actually grounded in this proposal (user-selected or matched to cited papers).
+      const citedPaperIds = new Set(validated.citations.map(c => c.id));
+      const usedEvidence: ManuscriptAiAdoptedEvidence[] = rankedVerified
+        .filter(e => e.selectedByUser || citedPaperIds.has(e.paperId))
+        .map(e => ({
+          evidenceId: e.evidenceId,
+          version: e.version,
+          paperId: e.paperId,
+          citationKey: e.citationKey,
+          sourceScope: e.sourceScope,
+          locator: e.locator || null,
+          claim: e.claim.slice(0, 400),
+        }));
+      if (usedEvidence.length) {
+        validated.usedEvidence = usedEvidence;
+        if (typeof db.aiRunEvidence?.createMany === "function") {
+          await db.aiRunEvidence.createMany({
+            data: usedEvidence.map((item, position) => ({ runId, evidenceId: item.evidenceId, position })),
+            skipDuplicates: true,
+          });
+        }
       }
       validated.scope = { fileId: input.fileId, path: target.path, sourceSequence: target.sequence, sourceVersion: detail.version };
       if (input.action === "repair" && !validated.needsContext) {

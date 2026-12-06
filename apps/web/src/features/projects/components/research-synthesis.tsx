@@ -168,7 +168,7 @@ function SynthesisComparisonAndLatex({ projectId, value }: { projectId: string; 
                       <td className="p-2 font-bold align-top">[{idx + 1}]</td>
                       <td className="p-2 align-top">
                         <Link
-                          to={`/projects/${projectId}?tab=papers&view=library&paper=${encodeURIComponent(source.paperId)}`}
+                          to={`/projects/${projectId}?tab=papers&view=library&source=${encodeURIComponent(source.paperId)}`}
                           className="font-semibold text-primary hover:underline"
                         >
                           {source.sourceTitle}

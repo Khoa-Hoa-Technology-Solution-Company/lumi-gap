@@ -141,7 +141,6 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
     "Việc của tôi",
     "Hàng đợi đánh giá",
     "Thư viện",
-    "Phân tích tài liệu",
   ]);
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Việc của tôi"]);
   expect(container.textContent).toContain("MY_WORK_VIEW");
@@ -164,25 +163,19 @@ it("renders exactly 4 primary tabs and preserves existing views", async () => {
   await clickTab(".papers-primary-tabs button", "Thư viện");
   expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Thư viện"]);
   expect(container.textContent).toContain("COLLABORATIVE_LIBRARY_VIEW");
-
-  // The analysis subviews preserve existing matrix and limitations links.
-  await clickTab(".papers-primary-tabs button", "Phân tích tài liệu");
-  expect(selectedTabLabels(".papers-primary-tabs")).toEqual(["Phân tích tài liệu"]);
-  expect(container.querySelector(".analysis-subnav-bar")).not.toBeNull();
-  expect(selectedTabLabels(".analysis-subnav-bar")).toEqual(["Chủ đề & So sánh"]);
-  expect(container.textContent).toContain("So sánh các công trình, tổng hợp bằng chứng và xác định hạn chế để phát triển hướng nghiên cứu.");
-  expect(container.querySelector('[data-testid="loc"]')?.textContent).toContain("view=clusters");
 });
 
 it.each([
   ["?tab=papers&view=my-proposals", "Hàng đợi đánh giá", "Tôi đã đề xuất", "MY_PROPOSALS_VIEW"],
-  // Legacy analysis deep links keep working and land on the literature analysis view.
-  ["?tab=papers&view=matrix", "Phân tích tài liệu", "Ma trận tài liệu", "Ma trận chưa có dòng nào"],
-  ["?tab=papers&view=limitations", "Phân tích tài liệu", "Hạn chế nghiên cứu", "Hạn chế đã xác định (0)"],
+  // Legacy analysis deep links keep working even while the Analysis tab is hidden from primary navigation.
+  ["?tab=papers&view=matrix", null, "Ma trận tài liệu", "Ma trận chưa có dòng nào"],
+  ["?tab=papers&view=limitations", null, "Hạn chế nghiên cứu", "Hạn chế đã xác định (0)"],
   ["?tab=papers&view=evidence", "Việc của tôi", null, "RESEARCH_EVIDENCE_VIEW"],
 ])("resolves direct deep link %s accurately on initial load", async (search, expectedPrimary, expectedSecondary, expectedContent) => {
   await renderPath(`/projects/proj-1${search}`);
-  expect(selectedTabLabels(".papers-primary-tabs")).toEqual([expectedPrimary]);
+  if (expectedPrimary) {
+    expect(selectedTabLabels(".papers-primary-tabs")).toEqual([expectedPrimary]);
+  }
   if (expectedSecondary) {
     const secondary = [...document.querySelectorAll<HTMLButtonElement>('.papers-subnav-tab[aria-selected="true"]')].map((e) => e.textContent?.trim());
     expect(secondary).toEqual([expectedSecondary]);
@@ -222,19 +215,12 @@ it("supports keyboard arrow navigation and respects unsaved workspace guard", as
 
 it("shows contextual empty guidance in Analysis for no papers and no verified evidence, never when backend fails", async () => {
   await renderPath("/projects/proj-1?tab=papers&view=clusters");
-  expect(container.textContent).toContain("Chưa có tài liệu để phân tích. Hãy thêm bài báo vào thư viện.");
-  expect(container.querySelector('a[href="/projects/proj-1?tab=papers&view=library"]')).not.toBeNull();
+  expect(container.textContent).toContain("Chưa có tài liệu được chấp nhận");
+  expect(container.querySelector('a[href="/projects/proj-1?tab=papers&view=queue"]')).not.toBeNull();
 
   // Has papers, zero verified evidence
   client.clear();
-  navMocks.library.mockResolvedValue({
-    items: [{
-      paperId: "p-1", title: "Paper 1", doi: null, publicationYear: 2025, journalName: null,
-      authors: [], abstractText: "Abstract", screeningStatus: "INCLUDED", tags: [], collectionName: null, files: [],
-    }],
-    total: 1,
-  });
-  navMocks.evidenceWorkspace.mockResolvedValue({ items: [{ paperId: "p-1", title: "Paper 1", verifiedCount: 0, extractionCount: 1, screeningStatus: "INCLUDED", themes: [], questions: [] }], questions: [], total: 1 });
+  navMocks.evidenceWorkspace.mockResolvedValue({ items: [{ paperId: "p-1", title: "Paper 1", eligible: true, verifiedCount: 0, extractionCount: 1, themes: [], questions: [] }], questions: [], total: 1 });
   await renderPath("/projects/proj-1?tab=papers&view=clusters");
   expect(container.textContent).toContain("Chưa có bằng chứng đã kiểm chứng. Hãy hoàn thành trích xuất và kiểm chứng tài liệu trước khi so sánh.");
   expect(container.querySelector('a[href="/projects/proj-1?tab=gaps&research=evidence"]')).not.toBeNull();
@@ -242,7 +228,38 @@ it("shows contextual empty guidance in Analysis for no papers and no verified ev
   // Backend failure shows WorkspaceError, never empty library message
   client.clear();
   navMocks.evidenceWorkspace.mockRejectedValue(new Error("Network error"));
-  navMocks.library.mockRejectedValue(new Error("Network error"));
   await renderPath("/projects/proj-1?tab=papers&view=clusters");
-  expect(container.textContent).not.toContain("Chưa có tài liệu để phân tích.");
+  expect(container.textContent).not.toContain("Chưa có tài liệu được chấp nhận");
+});
+
+it("builds clusters and comparison only from eligible papers, across result pages", async () => {
+  const paper = { doi: null, publicationYear: 2025, verifiedCount: 1, extractionCount: 1, themes: ["Shared topic"], questions: [] };
+  navMocks.evidenceWorkspace
+    .mockResolvedValueOnce({
+      items: [
+        { ...paper, paperId: "accepted-1", title: "Accepted first paper", eligible: true },
+        { ...paper, paperId: "awaiting-full-text", title: "Awaiting full text", eligible: false, screeningStatus: "INCLUDED", themes: ["Ineligible topic"] },
+      ],
+      questions: [], page: 1, hasNext: true,
+    })
+    .mockResolvedValueOnce({
+      items: [{ ...paper, paperId: "accepted-2", title: "Accepted second paper", eligible: true }],
+      questions: [], page: 2, hasNext: false,
+    });
+
+  await renderPath("/projects/proj-1?tab=papers&view=clusters&compare=awaiting-full-text");
+  expect(navMocks.evidenceWorkspace).toHaveBeenNthCalledWith(1, "proj-1", { page: 1, pageSize: 50, view: "CLUSTERS", eligibility: "ELIGIBLE" });
+  expect(navMocks.evidenceWorkspace).toHaveBeenNthCalledWith(2, "proj-1", { page: 2, pageSize: 50, view: "CLUSTERS", eligibility: "ELIGIBLE" });
+  expect(navMocks.library).not.toHaveBeenCalled();
+  expect(navMocks.evidence).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("2 tài liệu đã chấp nhận");
+  expect(container.textContent).toContain("Accepted first paper");
+  expect(container.textContent).toContain("Accepted second paper");
+  expect(container.textContent).not.toContain("Ineligible topic");
+  expect(container.textContent).not.toContain("Awaiting full text");
+  expect(container.textContent).not.toContain("Side-by-Side Paper Comparison");
+
+  await clickTab("button", "Compare Cluster (2)");
+  expect(container.textContent).toContain("Side-by-Side Paper Comparison (2/5 selected)");
+  expect(container.textContent).not.toContain("Awaiting full text");
 });

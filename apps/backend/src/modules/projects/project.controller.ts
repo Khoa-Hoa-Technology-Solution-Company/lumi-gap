@@ -228,9 +228,28 @@ export class ProjectController {
     res.json({ success: true, data: project });
   }
 
+  async memberOffboardingImpact(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const data = await projectService.memberOffboardingImpact(req.params.id as string, req.params.memberId as string, req.user!.sub);
+    res.json({ success: true, data });
+  }
+
+  async leaveImpact(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const data = await projectService.leaveImpact(req.params.id as string, req.user!.sub);
+    res.json({ success: true, data });
+  }
+
+  async memberHistory(req: Request, res: Response) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const data = await projectService.memberHistory(req.params.id as string, req.user!.sub);
+    res.json({ success: true, data });
+  }
+
   async leaveProject(req: Request, res: Response) {
-    await projectService.leaveProject(req.params.id as string, req.user!.sub);
-    res.json({ success: true, data: { left: true } });
+    const reason = typeof req.body?.reason === "string" ? req.body.reason : undefined;
+    const data = await projectService.leaveProject(req.params.id as string, req.user!.sub, reason);
+    res.json({ success: true, data });
   }
 
   async transferOwnership(req: Request, res: Response) {

@@ -19,12 +19,13 @@ import { manuscriptAiService } from "./manuscript-ai.service.js";
 import { manuscriptSuggestions } from "./manuscript-suggestions.js";
 import { manuscriptEvents } from "./manuscript.service.js";
 import { compilerSettingsSchema, suggestionSchema } from "./dto/manuscript.schema.js";
-import { manuscriptRepository } from "./manuscript-repository.js";
-import { manuscriptSync, remoteBindingSchema, syncBundleSchema } from "./manuscript-sync.js";
+import { importRepositorySchema, manuscriptRepository } from "./manuscript-repository.js";
+import { manuscriptSync, remoteBindingSchema, syncBundleSchema, unbindRemoteSchema } from "./manuscript-sync.js";
 import { manuscriptAiSchema } from "./dto/manuscript-ai.schema.js";
 import { manuscriptPdfImport, pdfImportSchema } from "./manuscript-pdf-import.js";
 import { manuscriptWritingService } from "./manuscript-writing.service.js";
 import { manuscriptContributionsService } from "./manuscript-contributions.service.js";
+import { manuscriptResearchSourcesService, researchSourcesQuerySchema, adoptEvidenceSchema } from "./manuscript-research-sources.service.js";
 import { writingReportSchema, writingReportPageSchema, writingContributionDraftSchema, manuscriptContributionsQuerySchema } from "./dto/manuscript.schema.js";
 import { withWorkspace } from "../projects/workspace-access.js";
 import { manuscriptParams, createManuscriptSchema, createFileSchema, changeFileSchema, snapshotSchema, commentSchema, snapshotQuery, restoreSchema, compileSchema, importManuscriptSchema, manuscriptLifecycleActionSchema } from "./dto/manuscript.schema.js";
@@ -37,9 +38,11 @@ const uploads = createRateLimiter("manuscripts:uploads", { windowMs: 60000, max:
 const compiles = createRateLimiter("manuscripts:compiles", { windowMs: 60000, max: 10 });
 const aiWrites = createRateLimiter("manuscripts:ai", { windowMs: 60000, max: 10 });
 const writingReports = createRateLimiter("manuscripts:writing-reports", { windowMs: 60000, max: 10 });
+const writingAttribution = createRateLimiter("manuscripts:writing-attribution", { windowMs: 60000, max: 30 });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5_000_000, files: 1, fields: 3, fieldSize: 300 } });
 const pdfUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5_000_000, files: 1, fields: 4, fieldSize: 300 } });
 const archiveUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10_000_000, files: 1, fields: 3, fieldSize: 300 } });
+const bundleUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10_000_000, files: 1, fields: 6, fieldSize: 300 } });
 const pdfConversions = createRateLimiter("manuscripts:pdf-conversions", { windowMs: 600000, max: 3 });
 // Resolve public project and account IDs before persistence or collaboration tickets.
 // Services still authorize the actor and scope every manuscript operation to this project.
@@ -66,7 +69,7 @@ manuscriptRouter.post("/import", uploads, async (req, _res, next) => { const a =
   if (!req.file) throw AppError.badRequest("Choose a source ZIP"); const a = await ids(req);
   res.status(201).json({ success: true, data: await manuscriptService.importZip(a.project, a.actor, req.body, req.file.buffer) });
 });
-manuscriptRouter.post("/import-bundle", uploads, async (req, _res, next) => { const a = await ids(req); await manuscriptService.list(a.project, a.actor); next(); }, archiveUpload.single("bundle"), validate(importManuscriptSchema), async (req, res) => {
+manuscriptRouter.post("/import-bundle", uploads, async (req, _res, next) => { const a = await ids(req); await manuscriptService.list(a.project, a.actor); next(); }, bundleUpload.single("bundle"), validate(importRepositorySchema), async (req, res) => {
   if (!req.file) throw AppError.badRequest("Choose a source bundle"); const a = await ids(req);
   res.status(201).json({ success: true, data: await manuscriptRepository.import(a.project, a.actor, req.body, req.file.buffer) });
 });
@@ -97,11 +100,22 @@ manuscriptRouter.post("/:id/unarchive", writes, validate(manuscriptParams, "para
 manuscriptRouter.post("/:id/restore-trash", writes, validate(manuscriptParams, "params"), validate(manuscriptLifecycleActionSchema), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.restoreDeleted(a.project, a.actor, a.id, req.body.expectedVersion, req.body.reason) }); });
 manuscriptRouter.get("/:id/remote", async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptSync.binding(a.project, a.actor, a.id) }); });
 manuscriptRouter.get("/:id/remote-history", async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptSync.history(a.project, a.actor, a.id) }); });
-manuscriptRouter.put("/:id/remote", writes, validate(remoteBindingSchema), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptSync.bind(a.project, a.actor, a.id, req.body) }); });
-manuscriptRouter.post("/:id/sync-source", uploads, async (req, _res, next) => { const a = await ids(req); if (!(await manuscriptService.detail(a.project, a.actor, a.id)).canWrite) throw AppError.forbidden("Read-only manuscript"); next(); }, archiveUpload.single("bundle"), validate(syncBundleSchema), async (req, res) => { const a = await ids(req); if (!req.file) throw AppError.badRequest("Choose a source bundle"); res.json({ success: true, data: await manuscriptSync.apply(a.project, a.actor, a.id, req.body, req.file.buffer) }); });
+manuscriptRouter.put("/:id/remote", writes, validate(remoteBindingSchema), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptSync.bind(a.project, a.actor, a.id, req.body, true) }); });
+manuscriptRouter.delete("/:id/remote", writes, validate(unbindRemoteSchema), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptSync.unbind(a.project, a.actor, a.id, req.body) }); });
+manuscriptRouter.post("/:id/sync-source", uploads, async (req, _res, next) => { const a = await ids(req); if (!(await manuscriptService.detail(a.project, a.actor, a.id)).canManageGithub) throw AppError.forbidden("Only the project owner can manage GitHub synchronization"); next(); }, bundleUpload.single("bundle"), validate(syncBundleSchema), async (req, res) => { const a = await ids(req); if (!req.file) throw AppError.badRequest("Choose a source bundle"); res.json({ success: true, data: await manuscriptSync.apply(a.project, a.actor, a.id, req.body, req.file.buffer) }); });
 manuscriptRouter.patch("/:id/compiler-settings", writes, validate(compilerSettingsSchema), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.compilerSettings(a.project, a.actor, a.id, req.body) }); });
 manuscriptRouter.get("/:id/context", async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.context(a.project, a.actor, a.id) }); });
+manuscriptRouter.get("/:id/research-sources", validate(researchSourcesQuerySchema, "query"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptResearchSourcesService.list(a.project, a.actor, a.id, req.query) }); });
+manuscriptRouter.post("/:id/research-sources/adopt", writes, validate(adoptEvidenceSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptResearchSourcesService.adopt(a.project, a.actor, a.id, req.body) }); });
 manuscriptRouter.get("/:id/contributions", validate(manuscriptContributionsQuerySchema, "query"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptContributionsService.summary(a.project, a.actor, a.id, req.query as { memberId?: string; fileId?: string }) }); });
+manuscriptRouter.get("/:id/files/:fileId/writing-attribution", writingAttribution,
+  validate(z.object({ fileId: z.string().uuid() }).passthrough(), "params"),
+  validate(z.object({ sequence: z.coerce.number().int().nonnegative().max(2147483647) }).strict(), "query"),
+  async (req, res) => {
+    const a = await ids(req);
+    const data = await manuscriptWritingService.fileAttribution(a.project, a.actor, a.id, String(req.params.fileId), Number(req.query.sequence));
+    res.json({ success: true, data });
+  });
 manuscriptRouter.post("/:id/writing-reports", writingReports, validate(writingReportSchema), async (req, res) => { const a = await ids(req); res.status(202).json({ success: true, data: await manuscriptWritingService.request(a.project, a.actor, a.id, req.body.snapshotId) }); });
 manuscriptRouter.get("/:id/writing-reports", validate(writingReportPageSchema, "query"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptWritingService.list(a.project, a.actor, a.id, Number(req.query.page)) }); });
 const reportParams = z.object({ reportId: z.string().uuid() }).passthrough();
@@ -123,7 +137,29 @@ manuscriptRouter.get("/:id/search", validate(z.object({ q: z.string().min(2).max
 manuscriptRouter.post("/:id/ai", aiWrites, validate(manuscriptAiSchema), async (req, res) => { const a = await ids(req); res.status(202).json({ success: true, data: await manuscriptAiService.create(a.project, a.actor, a.id, req.body) }); });
 manuscriptRouter.get("/:id/ai/:runId", validate(z.object({ runId: z.string().uuid() }).passthrough(), "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptAiService.get(a.project, a.actor, a.id, String(req.params.runId)) }); });
 manuscriptRouter.delete("/:id/ai/:runId", aiWrites, validate(z.object({ runId: z.string().uuid() }).passthrough(), "params"), async (req, res) => { const a = await ids(req); await manuscriptAiService.cancel(a.project, a.actor, a.id, String(req.params.runId)); res.json({ success: true, data: null }); });
-manuscriptRouter.post("/:id/citations", writes, validate(z.object({ paperId: z.string().uuid(), requireIncluded: z.boolean().optional() }).strict()), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.insertCitation(a.project, a.actor, a.id, req.body.paperId, req.body.requireIncluded) }); });
+manuscriptRouter.post(
+  "/:id/citations",
+  writes,
+  validate(
+    z.object({
+      paperId: z.string().uuid(),
+      requireIncluded: z.boolean().optional(),
+      citationPurpose: z.enum(["APPROVED", "EXCLUDED_REFERENCE"]).optional(),
+      exceptionReason: z.string().trim().max(1000).optional(),
+    }).strict(),
+  ),
+  async (req, res) => {
+    const a = await ids(req);
+    res.json({
+      success: true,
+      data: await manuscriptService.insertCitation(a.project, a.actor, a.id, req.body.paperId, {
+        requireIncluded: req.body.requireIncluded,
+        citationPurpose: req.body.citationPurpose,
+        exceptionReason: req.body.exceptionReason,
+      }),
+    });
+  },
+);
 manuscriptRouter.get("/:id/mentors", async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.mentors(a.project, a.actor, a.id) }); });
 manuscriptRouter.post("/:id/files", writes, validate(createFileSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptService.createFile(a.project, a.actor, a.id, req.body) }); });
 manuscriptRouter.post("/:id/files/upload", uploads, async (req, _res, next) => { const a = await ids(req); const draft = await manuscriptService.detail(a.project, a.actor, a.id); if (!draft.canWrite) throw AppError.forbidden("This manuscript is read-only"); next(); }, upload.single("source"), validate(z.object({ path: z.string().min(1).max(240), clientKey: z.string().uuid() }).strict()), async (req, res) => {
@@ -136,12 +172,16 @@ manuscriptRouter.post("/:id/assets", uploads, async (req, _res, next) => { const
   res.status(201).json({ success: true, data: await manuscriptService.asset(a.project, a.actor, a.id, { ...req.body, data: req.file.buffer.toString("base64") }) });
 });
 manuscriptRouter.get("/:id/files/:fileId", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const { data: _bytes, ...data } = await manuscriptService.fileContent(a.project, a.actor, a.id, String(req.params.fileId)); res.setHeader("Cache-Control", "no-store"); res.json({ success: true, data }); });
-manuscriptRouter.get("/:id/files/:fileId/download", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const proj = await getPrisma().project.findUniqueOrThrow({ where: { id: a.project }, select: { id: true, ownerId: true, exportPolicy: true } }); assertCanExportProjectSource(proj, a.actor); const file = await manuscriptService.fileContent(a.project, a.actor, a.id, String(req.params.fileId)); const bytes = file.kind === "TEXT" && file.state ? Buffer.from(sourceText(Buffer.from(file.state, "base64")), "utf8") : file.data ? Buffer.from(file.data) : null; if (!bytes) throw AppError.notFound("File not found"); await researchLedgerService.record({ projectId: a.project, actorId: a.actor, eventType: "MANUSCRIPT_FILE_DOWNLOADED", resourceKind: "MANUSCRIPT_FILE", resourceId: file.id, checksumSha256: hashBytes(bytes), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: a.id, path: file.path, kind: file.kind, byteSize: bytes.length } }); res.set({ "Cache-Control": "private, no-store", "Content-Type": file.kind === "TEXT" ? "text/plain; charset=utf-8" : file.mimeType ?? "application/octet-stream", "Content-Disposition": `attachment; filename="${file.path.split("/").pop()}"`, "X-Content-Type-Options": "nosniff" }).send(bytes); });
+manuscriptRouter.get("/:id/files/:fileId/download", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const file = await manuscriptService.fileContent(a.project, a.actor, a.id, String(req.params.fileId)); const proj = await getPrisma().project.findUniqueOrThrow({ where: { id: a.project }, select: { id: true, ownerId: true, exportPolicy: true } }); assertCanExportProjectSource(proj, a.actor); const bytes = file.kind === "TEXT" && file.state ? Buffer.from(sourceText(Buffer.from(file.state, "base64")), "utf8") : file.data ? Buffer.from(file.data) : null; if (!bytes) throw AppError.notFound("File not found"); await researchLedgerService.record({ projectId: a.project, actorId: a.actor, eventType: "MANUSCRIPT_FILE_DOWNLOADED", resourceKind: "MANUSCRIPT_FILE", resourceId: file.id, checksumSha256: hashBytes(bytes), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: a.id, path: file.path, kind: file.kind, byteSize: bytes.length } }); res.set({ "Cache-Control": "private, no-store", "Content-Type": file.kind === "TEXT" ? "text/plain; charset=utf-8" : file.mimeType ?? "application/octet-stream", "Content-Disposition": `attachment; filename="${file.path.split("/").pop()}"`, "X-Content-Type-Options": "nosniff" }).send(bytes); });
 manuscriptRouter.post("/:id/files/:fileId/ticket", writes, validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const file = await manuscriptService.fileContent(a.project, a.actor, a.id, String(req.params.fileId)); if (file.kind !== "TEXT") throw AppError.badRequest("Choose a source file"); const ticket = tokenService.signPurposeToken({ actorId: a.actor, projectId: a.project, manuscriptId: a.id, fileId: file.id, sessionId: req.user!.sessionId }, "manuscript-room", "5m"); res.setHeader("Cache-Control", "no-store"); res.json({ success: true, data: { ticket } }); });
 manuscriptRouter.get("/:id/snapshots", async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptService.snapshots(a.project, a.actor, a.id) }); });
 manuscriptRouter.post("/:id/snapshots", writes, validate(snapshotSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptService.snapshot(a.project, a.actor, a.id, req.body) }); });
 manuscriptRouter.get("/:id/snapshots/:snapshotId", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.setHeader("Cache-Control", "no-store"); res.json({ success: true, data: await manuscriptService.viewSnapshot(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });
 manuscriptRouter.get("/:id/snapshots/:snapshotId/source-bundle", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptRepository.source(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });
+manuscriptRouter.get("/:id/sync-preview", writes, async (req, res) => {
+  const a = await ids(req);
+  res.json({ success: true, data: await manuscriptRepository.preview(a.project, a.actor, a.id) });
+});
 manuscriptRouter.post("/:id/snapshots/:snapshotId/restore", writes, validate(manuscriptParams, "params"), validate(restoreSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptService.restore(a.project, a.actor, a.id, String(req.params.snapshotId), req.body) }); });
 manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-check", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptAttributionService.getAttributionCheck(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });
 manuscriptRouter.get("/:id/snapshots/:snapshotId/credit-statement", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptAttributionService.statement(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });

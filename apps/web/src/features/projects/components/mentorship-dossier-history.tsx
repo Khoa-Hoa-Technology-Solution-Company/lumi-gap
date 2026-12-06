@@ -1,3 +1,4 @@
+import { MentoringScopeSummary } from "./mentoring-scope";
 import { useId, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { MentorshipRequest } from "@trend/shared-types";
@@ -271,7 +272,10 @@ export function MentorshipDossierHistory({
             {isAccepted ? (
               <div className="miv-agreement-block">
                 <p className="miv-detail-label">{t("dossier.confirmedSupport")}</p>
-                {needConfirmations.length > 0 ? (
+                {agreement?.sharedNeeds?.length || agreement?.sharedSupportAreas?.length ? (
+                  <MentoringScopeSummary answers={needConfirmations} sharedNeeds={agreement.sharedNeeds}
+                    sharedSupportAreas={agreement.sharedSupportAreas} agreedSupportAreas={agreement.agreedSupportAreas} />
+                ) : needConfirmations.length > 0 ? (
                   <ul className="miv-scope-list">
                     {needConfirmations.map(conf => (
                       <li key={conf.needId} className="miv-scope-row">

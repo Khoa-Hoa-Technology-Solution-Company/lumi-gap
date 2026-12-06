@@ -44,6 +44,11 @@ describe.skipIf(!isolated).sequential("research synthesis workspace on isolated 
     expect(first.total).toBe(2); expect(first.items).toHaveLength(1); expect(first.items[0]?.extractionCount).toBe(4); expect(first.hasNext).toBe(true);
     const second = await workspace.get(f.project.id, owner, query({ page: 2, pageSize: 1 })); expect(second.items[0]?.paperId).not.toBe(first.items[0]?.paperId);
     expect(JSON.stringify(first)).not.toContain("A source passage.");
+    expect(first.items[0]?.clusterDetails).toBeUndefined();
+    const clusters = await workspace.get(f.project.id, owner, query({ view: "CLUSTERS", pageSize: 1 }));
+    expect(clusters.items[0]?.clusterDetails?.evidence.map(entry => entry.claim)).toHaveLength(4);
+    expect(clusters.items[0]?.clusterDetails).toMatchObject({ tags: ["education"] });
+    expect(clusters.hasNext).toBe(true);
     const details = await evidence.list(f.project.id, owner, { page: 1, pageSize: 50, q: "", paperId: f.papers[0]!.id });
     expect(details.items).toHaveLength(4); expect(new Set(details.items.map(item => item.claim)).size).toBe(4);
   });
@@ -82,6 +87,9 @@ describe.skipIf(!isolated).sequential("research synthesis workspace on isolated 
     const f = await fixture(), item = await create(f);
     await db.screeningRound.create({ data: { projectId: f.project.id, paperId: f.papers[0]!.id, number: 1, status, phase, legacyNeedsAudit, settings: { reviewMode: "INDEPENDENT", requiredReviewers: 2, stages: ["TITLE_ABSTRACT", "FULL_TEXT"] }, createdById: owner } });
     expect((await workspace.get(f.project.id, owner, query())).items.map(paper => paper.paperId)).not.toContain(f.papers[0]!.id);
+    const clusters = await workspace.get(f.project.id, owner, query({ view: "CLUSTERS", eligibility: "ALL" }));
+    expect(clusters.items.map(paper => paper.paperId)).toEqual([f.papers[1]!.id]);
+    expect(JSON.stringify(clusters)).not.toContain(content.claim);
     const archived = await workspace.get(f.project.id, owner, query({ eligibility: "ALL" }));
     expect(archived.items.find(paper => paper.paperId === f.papers[0]!.id)).toMatchObject({ eligible: false, entries: [expect.objectContaining({ id: item.id, verificationStatus: "REVISIT" })] });
     await expect(evidence.review(f.project.id, owner, item.id, { state: "ACCEPTED", sourceConfirmed: true, rationale: "Cannot bypass screening", expectedVersion: 1 })).rejects.toMatchObject({ statusCode: 409 });

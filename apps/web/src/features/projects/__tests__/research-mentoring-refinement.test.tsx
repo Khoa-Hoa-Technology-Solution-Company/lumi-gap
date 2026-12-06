@@ -38,11 +38,7 @@ vi.mock("@/features/projects/api/mentorship-applications.api", () => ({ mentorsh
 vi.mock("@/features/projects/api/mentor-access.api", () => ({ mentorAccessApi: accessMocks }));
 vi.mock("@/features/auth/api/auth.api", () => ({ authApi: { academicOnboardingOptions: async () => ({ researchAreas: ["Artificial Intelligence", "Education"] }) } }));
 vi.mock("@/features/projects/components/mentor-discovery-settings", () => ({
-  // The discovery editor now owns the owner's personal-consent control.
-  MentorDiscoverySettings: () => <div data-testid="mock-discovery-settings">Discovery Settings Editor<div data-testid="mock-member-consent">Personal Consent Card</div></div>,
-}));
-vi.mock("@/features/projects/components/member-profile-consent-card", () => ({
-  MemberProfileConsentCard: () => <div data-testid="mock-member-consent">Personal Consent Card</div>,
+  MentorDiscoverySettings: () => <div data-testid="mock-discovery-settings">Discovery Settings Editor</div>,
 }));
 vi.mock("@/features/projects/components/research-team-dossier-sheet", () => ({
   ResearchTeamDossierSheet: ({ onClose }: { onClose: () => void }) => (
@@ -255,8 +251,9 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
 
     // Compact mentoring needs compass + neutral heading + natural availability wording
     expect(host.textContent).toContain("Đang mở tìm cố vấn");
-    expect(host.textContent).toContain("Chọn việc nhóm đang vướng để xác định nhiệm vụ cần cố vấn góp ý.");
-    expect(findButton("Phân tích nhu cầu")).toBeDefined();
+    expect(host.textContent).toContain("Hồ sơ tìm cố vấn");
+    expect(host.textContent).not.toContain("gợi ý chưa xác nhận");
+    expect(findButton("Thêm nhu cầu bổ sung")).toBeDefined();
     expect(host.textContent).toContain("Giảng viên đang nhận hướng dẫn");
     expect(host.textContent).not.toContain("Giảng viên dành cho nhóm bạn");
     expect(host.textContent).toContain("Đang nhận nhóm mới");
@@ -271,12 +268,12 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     expect(profileLink?.getAttribute("href")).toBe("/academics/lect-1");
   });
 
-  it("opens unified Mentoring Settings dialog with personal consent for owners and scopes non-owners to personal consent only", async () => {
+  it("opens discovery settings for owners and hides profile sharing controls for all team members", async () => {
     await mountPanel();
     await act(async () => findButton("Thiết lập tìm cố vấn")!.click());
     await tick();
     expect(document.querySelector('[data-testid="mock-discovery-settings"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="mock-member-consent"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain("Quyền chia sẻ hồ sơ");
 
     // Remount as ordinary team member (canManage: false)
     await act(async () => root.unmount());
@@ -290,10 +287,9 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     });
     await mountPanel();
     expect(findButton("Kế hoạch tìm cố vấn")).toBeUndefined();
-    await act(async () => findButton("Thiết lập tìm cố vấn")!.click());
-    await tick();
+    expect(findButton("Thiết lập tìm cố vấn")).toBeUndefined();
     expect(document.querySelector('[data-testid="mock-discovery-settings"]')).toBeNull();
-    expect(document.querySelector('[data-testid="mock-member-consent"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain("Quyền chia sẻ hồ sơ");
   });
 
   it("separates incoming proposals, sent invitations, internal suggestions, and paginated history in Tab 2 with contextual statuses", async () => {

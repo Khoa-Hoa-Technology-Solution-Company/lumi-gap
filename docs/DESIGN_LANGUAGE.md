@@ -1,6 +1,6 @@
 # LumiGap — Design Language
 
-> Hướng dẫn visual cho web app (`apps/web`). Giá trị token thật nằm trong `apps/web/src/theme/globals.css` và `apps/web/tailwind.config.js`; khi tài liệu này khác code thì code đúng.
+> **Notice (Web vs. Mobile):** The canonical design system for the **web app (`apps/web`)** now lives in the root [`DESIGN.md`](../DESIGN.md) and [`docs/design/README.md`](design/README.md). Sections 1–10 below are retained as historical reference from the earlier LumiGlass phase (when the web app used `Be Vietnam Pro` and `backdrop-filter: blur(24px)`); actual web tokens in `apps/web/src/theme/globals.css` use "Modern Academic Minimalism" (`Inter` / `Inter Tight` / `Geist Mono`, flat surfaces) as documented in `DESIGN.md`. **Section 11 below remains the active token reference for the Flutter mobile app (`apps/flutter_mobile`).**
 
 ---
 

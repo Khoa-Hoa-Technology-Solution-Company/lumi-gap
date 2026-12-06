@@ -1,6 +1,6 @@
-import { Suspense, useMemo, useRef, useEffect } from "react";
-import { Navigate, Outlet, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { FolderOpen, ChevronRight, Trash2 } from "lucide-react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Navigate, Outlet, useLocation, useOutletContext, useParams, useSearchParams } from "react-router-dom";
+import { ChevronDown, ChevronRight, FolderOpen, PanelLeft, PanelLeftOpen, Trash2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { PageLoading } from "@/components/page-loading";
 import { useAuthStore } from "@/stores/auth-store";
@@ -9,7 +9,7 @@ import { useProject, useProjects } from "@/features/projects/hooks/use-projects"
 import { readProjectSearchFilters, selectDirectoryProjects } from "@/features/projects/utils/project-directory";
 import { projectWorkspaceHref, readLastVisitedProject, writeLastVisitedProject } from "@/features/projects/utils/project-workspace-navigation";
 import { ProjectsListPage } from "./projects-list";
-import { ProjectSectionNav, resolveProjectTab, type ProjectTab } from "@/features/projects/components/project-section-nav";
+import { ProjectSectionNav, projectSections, resolveProjectTab, type ProjectTab } from "@/features/projects/components/project-section-nav";
 import { canLeaveWorkspace } from "@/features/projects/components/workspace-common";
 import { useMentorProjectEntry } from "@/features/projects/hooks/use-mentor-project-entry";
 import { MentorProjectNav } from "@/features/projects/components/mentor-project-workspace";
@@ -19,12 +19,49 @@ import { cn } from "@/utils/cn";
 import "@/features/projects/project-browser.css";
 import "@/features/projects/workspace-coordination.css";
 
+export interface ProjectWorkspaceShellContext {
+  projectSidebarCollapsed: boolean;
+  toggleProjectSidebar: (val?: boolean) => void;
+}
+
+export function useProjectWorkspaceShell(): ProjectWorkspaceShellContext | null {
+  return useOutletContext<ProjectWorkspaceShellContext | null>() ?? null;
+}
+
 export function ProjectsWorkspacePage() {
   const user = useAuthStore(state => state.user);
   const { id } = useParams();
   const location = useLocation();
   const [params] = useSearchParams();
+  const { t } = useI18n();
   const [collapsed, toggleCollapse] = useSidebarCollapse();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
+  const { data: currentProject } = useProject(id);
+  const activeTab = resolveProjectTab(params.get("tab"));
+  const activeSectionLabel = t(projectSections.find(section => section.key === activeTab)?.label ?? "Overview");
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [id, activeTab]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    };
+    const media = window.matchMedia?.("(min-width: 900px)");
+    const onResize = () => {
+      if (media?.matches) setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    media?.addEventListener?.("change", onResize);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      media?.removeEventListener?.("change", onResize);
+    };
+  }, [mobileNavOpen]);
+
   // Public summary links remain available without loading a personal project library.
   if (!user || (user.systemRole !== "ADMIN" && !user.emailVerifiedAt)) return <Outlet />;
   // Old links must not hide projects behind controls that no longer exist.
@@ -34,9 +71,67 @@ export function ProjectsWorkspacePage() {
     return <Navigate to={{ pathname: location.pathname, search: search.toString(), hash: location.hash }} replace />;
   }
   return <div className={cn("projects-page project-browser", collapsed && "sidebar-collapsed")}>
-    <aside className="project-browser-sidebar"><WorkspaceSidebar collapsed={collapsed} onToggleCollapse={toggleCollapse} /></aside>
+    <div className="project-mobile-bar">
+      <button
+        type="button"
+        className="project-mobile-bar-trigger"
+        aria-expanded={mobileNavOpen}
+        aria-controls="project-workspace-sidebar"
+        onClick={() => setMobileNavOpen(open => !open)}
+      >
+        <PanelLeft className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 truncate font-semibold text-foreground">{currentProject?.title ?? t("Projects")}</span>
+        {id && (
+          <>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+            <span className="truncate text-muted-foreground">{activeSectionLabel}</span>
+          </>
+        )}
+        <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", mobileNavOpen && "rotate-180")} aria-hidden="true" />
+      </button>
+    </div>
+    {mobileNavOpen ? (
+      <div
+        aria-hidden="true"
+        className="project-sidebar-scrim"
+        onClick={closeMobileNav}
+      />
+    ) : null}
+    <aside
+      id="project-workspace-sidebar"
+      className="project-browser-sidebar"
+      data-mobile-open={mobileNavOpen ? "true" : undefined}
+    >
+      <div className="project-sidebar-drawer-head">
+        <span className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("Project sections")}</span>
+        <button
+          type="button"
+          className="project-sidebar-drawer-close"
+          onClick={closeMobileNav}
+          aria-label={t("Close navigation")}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      <WorkspaceSidebar collapsed={collapsed && !mobileNavOpen} onToggleCollapse={toggleCollapse} onNavigate={closeMobileNav} />
+    </aside>
     <div className="project-browser-panel">
-      <Suspense fallback={<ProjectWorkspaceLoading />}><Outlet key={id} /></Suspense>
+      {collapsed && !id ? (
+        <div className="project-directory-reopen-bar">
+          <button
+            type="button"
+            className="project-sidebar-reopen-btn"
+            onClick={() => toggleCollapse(false)}
+            aria-label={t("Show project sidebar")}
+          >
+            <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t("Show project sidebar")}</span>
+          </button>
+        </div>
+      ) : null}
+      <Suspense fallback={<ProjectWorkspaceLoading />}>
+        <Outlet key={id} context={{ projectSidebarCollapsed: collapsed, toggleProjectSidebar: toggleCollapse } satisfies ProjectWorkspaceShellContext} />
+      </Suspense>
     </div>
   </div>;
 }
@@ -44,9 +139,11 @@ export function ProjectsWorkspacePage() {
 function WorkspaceSidebar({
   collapsed,
   onToggleCollapse,
+  onNavigate,
 }: {
   collapsed?: boolean;
   onToggleCollapse?: (val?: boolean) => void;
+  onNavigate?: () => void;
 }) {
   const { id } = useParams();
   const { t, language } = useI18n();
@@ -90,6 +187,7 @@ function WorkspaceSidebar({
     next.set("tab", tab);
     if (params.get("q")) next.set("q", params.get("q")!);
     setParams(next);
+    onNavigate?.();
   };
 
   useEffect(() => {
@@ -117,10 +215,11 @@ function WorkspaceSidebar({
     const target = event.target as HTMLElement;
     if (target.closest("a") || target.closest(".project-switcher-item")) {
       detailsRef.current?.removeAttribute("open");
+      onNavigate?.();
     }
   };
 
-  if (mentor && (unavailable || currentProject?.isPublicSummary)) return <div className="space-y-4 p-3" data-no-i18n><div className="border-b pb-4"><p className="break-words font-semibold">{mentor.title}</p><p className="mt-1 text-xs text-muted-foreground">Cố vấn dự án</p></div><MentorProjectNav contributions={mentor.policies.some(p=>p.mentorId===mentor.viewerId&&p.policy.effective&&p.policy.permissions.includes("CONTRIBUTIONS_VIEW"))} /></div>;
+  if (mentor && (unavailable || currentProject?.isPublicSummary)) return <div className="space-y-4 p-3" data-no-i18n><div className="border-b pb-4"><p className="break-words font-semibold">{mentor.title}</p><p className="mt-1 text-xs text-muted-foreground">Cố vấn dự án</p></div><MentorProjectNav /></div>;
 
   const canAccessMentor = Boolean(
     user?.academicRole === "LECTURER" ||
@@ -139,16 +238,16 @@ function WorkspaceSidebar({
     >
       <details ref={detailsRef} className={cn("coord-project-picker", inlinePicker && "coord-project-picker--inline")} open={inlinePicker || undefined} key={`${id ? "selected" : "directory"}-${inlinePicker}`}>
         <summary className="group" title={`${project?.title ?? t("Projects")} · ${t("Switch project")}`} aria-label={t("Switch project")}>
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-primary flex items-center justify-center text-primary-foreground shrink-0">
-              <FolderOpen className="h-4.5 w-4.5" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="h-7 w-7 rounded-md bg-muted border border-border/80 text-muted-foreground flex items-center justify-center shrink-0 group-hover:text-foreground transition-colors">
+              <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
-              <span className="block font-bold text-base truncate text-foreground">{project?.title ?? t("Projects")}</span>
-              <small className="block text-xs font-semibold text-muted-foreground group-hover:text-primary transition-colors">{t("Switch project")}</small>
+              <span className="block font-semibold text-[13px] leading-snug truncate text-foreground">{project?.title ?? t("Projects")}</span>
+              <small className="block text-[11px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{t("Switch project")}</small>
             </div>
           </div>
-          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 group-hover:text-foreground transition-transform group-open:rotate-90" />
+          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0 group-hover:text-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
         </summary>
         <div className="coord-project-picker-popover" onClick={handlePopoverClick}>
           <ProjectsListPage compact />

@@ -147,7 +147,7 @@ export function createPdfStorageService(options: PdfStorageOptions): PdfStorageS
       },
       async getSignedDownloadUrl(uri, expiresInSeconds = env.R2_SIGNED_URL_TTL_SECONDS) {
         const parsed = parseCloudinaryUri(uri);
-        if (!parsed) return null;
+        if (!parsed?.key || parsed.cloudName !== cloudName) return null;
         if (getSignedUrl) return getSignedUrl(parsed.key, expiresInSeconds);
         return cloudinaryPrivateDownloadUrl(parsed.key, expiresInSeconds);
       },
@@ -257,14 +257,25 @@ function assertR2Config() {
 }
 
 export function createDefaultPdfStorageService(): PdfStorageService {
-  if (env.STORAGE_PROVIDER === "r2") {
-    assertR2Config();
-    return createPdfStorageService({ provider: "r2", bucket: env.R2_BUCKET! });
-  }
   if (env.STORAGE_PROVIDER === "cloudinary") {
     return createPdfStorageService({ provider: "cloudinary", cloudName: env.CLOUDINARY_CLOUD_NAME! });
   }
-  return createPdfStorageService({ provider: "local", uploadsDir: "uploads" });
+  if (env.STORAGE_PROVIDER === "r2") assertR2Config();
+  const storage = env.STORAGE_PROVIDER === "r2"
+    ? createPdfStorageService({ provider: "r2", bucket: env.R2_BUCKET! })
+    : createPdfStorageService({ provider: "local", uploadsDir: "uploads" });
+
+  if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) return storage;
+  const cloudinary = createPdfStorageService({ provider: "cloudinary", cloudName: env.CLOUDINARY_CLOUD_NAME });
+  return {
+    ...storage,
+    // Existing PDFs can still live in Cloudinary after new uploads switch providers.
+    getSignedDownloadUrl(uri, expiresInSeconds) {
+      return uri.startsWith("cloudinary://")
+        ? cloudinary.getSignedDownloadUrl(uri, expiresInSeconds)
+        : storage.getSignedDownloadUrl(uri, expiresInSeconds);
+    },
+  };
 }
 
 export const pdfStorageService = createDefaultPdfStorageService();

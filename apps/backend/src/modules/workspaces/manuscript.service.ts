@@ -1,5 +1,6 @@
 import * as Y from "yjs";
-import { captureWritingChange, type WritingSpan, type WritingBaseline } from "./manuscript-writing.calculator.js";
+import { captureWritingChange, initialGithubWritingBaseline, type GithubWritingSource, type WritingSpan, type WritingBaseline } from "./manuscript-writing.calculator.js";
+import { verifyGithubManuscriptSource, type GithubManuscriptSource } from "./manuscript-github-source.js";
 import { captureHistory, captureWritingHistory, retainedWritingHistory, historySummary, retainedHistory, restoreHistory } from "./manuscript-history.js";
 import { isDeepStrictEqual } from "node:util";
 import { zipSync, strToU8 } from "fflate";
@@ -19,6 +20,9 @@ import { readableReviewAssignments } from "../reviews/mentor-review-access.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { notificationText } from "../notifications/notification-messages.js";
 import { hashBytes, sourceState, sourceDocument, sourceText, validateDocument, manuscriptPath, manuscriptTemplate, citationKey, bibtexEntry, MAX_CRDT_BYTES } from "./manuscript-source.js";
+import { analyzePaperCitationInManuscript } from "./manuscript-citation-usage.js";
+import { evaluateProjectPaperCitationPolicy } from "./manuscript-citation-policy.js";
+import { evidenceSourceChanged } from "../projects/evidence-presentation.js";
 import type { ManuscriptEngine, CreateManuscriptSnapshot, ManuscriptSyncQuery, ManuscriptSyncLocation } from "@trend/shared-types";
 import { env } from "../../config/env.js";
 import { z } from "zod";
@@ -52,6 +56,17 @@ function assertMinimumSequences(files: Array<{ id: string; sequence: number }>, 
     if (!row || row.sequence < sequence) throw AppError.conflict("Wait for source changes to be durably saved before creating a snapshot");
   }
 }
+async function currentSource(context: WorkspaceContext, draft: Draft) {
+  const files = await context.tx.manuscriptFile.findMany({ where: { workspaceId: draft.id, deletedAt: null }, orderBy: { path: "asc" } });
+  const manifest: ManuscriptManifest = {
+    title: draft.name,
+    documentType: draft.documentType as ManuscriptManifest["documentType"],
+    mainFileId: draft.mainFileId!,
+    files: files.map(file => ({ ...fileDto(file), ...(file.crdtState ? { text: sourceText(file.crdtState) } : {}) })),
+  };
+  const assets = new Map(files.filter(file => file.assetData).map(file => [file.id, file.assetData!]));
+  return { manifest, assets };
+}
 async function changed(tx: Db, id: string) { return tx.draftWorkspace.update({ where: { id }, data: { version: { increment: 1 } } }); }
 function notifyChange(projectId: string, id: string) { manuscriptEvents.emit("changed", { projectId, manuscriptId: id }); }
 async function pathsAvailable(tx: Db, workspaceId: string, paths: Array<{ path: string; kind: string }>, ignore: string[] = []) {
@@ -69,9 +84,9 @@ async function enforceQuota(tx: Db, workspaceId: string, extraFiles = 0, extraBy
   const rows = await tx.manuscriptFile.aggregate({ where: { workspaceId, deletedAt: null }, _count: true, _sum: { sizeBytes: true } });
   if (rows._count + extraFiles > 200 || (rows._sum.sizeBytes ?? 0) + extraBytes > 20_000_000) throw AppError.badRequest("Manuscript quota exceeded (200 files, 20 MB)");
 }
-async function createText(context: WorkspaceContext, workspaceId: string, path: string, text: string) {
+async function createText(context: WorkspaceContext, workspaceId: string, path: string, text: string, github?: GithubWritingSource) {
   manuscriptPath(path, "TEXT"); const state = sourceState(text);
-  return context.tx.manuscriptFile.create({ data: { workspaceId, path, kind: "TEXT", crdtState: state, sizeBytes: Buffer.byteLength(text), checksum: hashBytes(state), createdById: context.actorId } });
+  return context.tx.manuscriptFile.create({ data: { workspaceId, path, kind: "TEXT", crdtState: state, sizeBytes: Buffer.byteLength(text), checksum: hashBytes(state), createdById: context.actorId, ...(github ? { writingBaseline: jsonSnapshot(initialGithubWritingBaseline(state, github)) } : {}) } });
 }
 async function latestFeedback(tx: Db, projectId: string, workspaceId?: string) {
   // One project-scoped query: team replies and feedback on other versions cannot count as a mentor response.
@@ -113,16 +128,25 @@ async function latestFeedback(tx: Db, projectId: string, workspaceId?: string) {
   return new Map(rows.map(row => [row.workspaceId, { snapshotId: row.snapshotId, snapshotLabel: row.snapshotLabel, status: row.status, requestedAt: row.requestedAt.toISOString() }]));
 }
 export const manuscriptService = {
-  async importZip(projectId: string, actorId: string, input: { title: string; mainFile: string; clientKey: string; engine?: ManuscriptEngine }, bytes: Uint8Array) {
-    await withWorkspace(projectId, actorId, { write: true }, async () => undefined);
+  async importZip(projectId: string, actorId: string, input: { title: string; mainFile: string; clientKey: string; engine?: ManuscriptEngine; github?: GithubManuscriptSource }, bytes: Uint8Array) {
+    const exists = await withWorkspace(projectId, actorId, { write: true }, async context => input.github
+      ? Boolean(await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: context.actorId, clientKey: input.clientKey }, select: { id: true } }))
+      : false);
     const archive = readSourceZip(bytes, input.mainFile);
+    const verify = input.github && !exists ? await verifyGithubManuscriptSource(projectId, actorId, input.github) : undefined;
+    const githubSources = new Map<string, GithubWritingSource>();
+    if (verify) for (const source of archive.files) {
+      const verified = verify.match(source.path, source.bytes);
+      if (!verified) throw AppError.conflict("Imported content differs from the reviewed GitHub commit");
+      githubSources.set(source.path, verified);
+    }
     for (const source of archive.files) if (source.kind === "ASSET") {
       const clean = await prepareFigure(source.path, source.bytes); source.bytes = clean.bytes; source.mimeType = clean.mimeType;
     }
     if (archive.files.reduce((sum, file) => sum + file.bytes.length, 0) > 20_000_000) throw AppError.badRequest("Imported manuscript exceeds 20 MB");
     const receipt = { ...input, archiveChecksum: hashBytes(bytes) };
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
-      const prior = await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: actorId, clientKey: input.clientKey } });
+      const prior = await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: context.actorId, clientKey: input.clientKey } });
       if (prior) {
         if (prior.deletedAt) throw AppError.conflict("This manuscript was deleted. Start a new import.");
         const revision = await context.tx.projectWorkspaceRevision.findFirst({ where: { entityKind: "MANUSCRIPT", entityId: prior.id, version: 1 } });
@@ -130,16 +154,16 @@ export const manuscriptService = {
         return draftDto(prior, true);
       }
       if (await context.tx.draftWorkspace.count({ where: { projectId: context.project.id, writingMode: "LATEX", deletedAt: null } }) >= 100) throw AppError.badRequest("Project manuscript limit reached");
-      const row = await context.tx.draftWorkspace.create({ data: { projectId: context.project.id, name: input.title, documentType: "RESEARCH_PAPER", template: "ARTICLE", writingMode: "LATEX", clientKey: input.clientKey, createdById: actorId, ...(input.engine ? { compilerEngine: input.engine, compilerRelease: env.MANUSCRIPT_COMPILER_2025_URL ? "2025" : "2022" } : {}) } });
+      const row = await context.tx.draftWorkspace.create({ data: { projectId: context.project.id, name: input.title, documentType: "RESEARCH_PAPER", template: "ARTICLE", writingMode: "LATEX", clientKey: input.clientKey, createdById: context.actorId, ...(input.engine ? { compilerEngine: input.engine, compilerRelease: env.MANUSCRIPT_COMPILER_2025_URL ? "2025" : "2022" } : {}) } });
       await pathsAvailable(context.tx, row.id, archive.files);
       let mainFileId = "";
       for (const source of archive.files) {
-        const created = source.kind === "TEXT" ? await createText(context, row.id, source.path, source.text!) : await context.tx.manuscriptFile.create({ data: { workspaceId: row.id, path: source.path, kind: "ASSET", assetData: new Uint8Array(source.bytes), mimeType: source.mimeType!, sizeBytes: source.bytes.length, checksum: hashBytes(source.bytes), createdById: actorId } });
+        const created = source.kind === "TEXT" ? await createText(context, row.id, source.path, source.text!, githubSources.get(source.path)) : await context.tx.manuscriptFile.create({ data: { workspaceId: row.id, path: source.path, kind: "ASSET", assetData: new Uint8Array(source.bytes), mimeType: source.mimeType!, sizeBytes: source.bytes.length, checksum: hashBytes(source.bytes), createdById: context.actorId } });
         if (source.path === archive.mainFile) mainFileId = created.id;
       }
       const created = await context.tx.draftWorkspace.update({ where: { id: row.id }, data: { mainFileId } });
       await workspaceRevision(context, "MANUSCRIPT", created, receipt);
-      await workspaceEvent(context, "MANUSCRIPT_IMPORTED", "MANUSCRIPT", row.id, { files: archive.files.length, ignored: archive.ignored.length }, `manuscript:import:${row.id}`);
+      await workspaceEvent(context, "MANUSCRIPT_IMPORTED", "MANUSCRIPT", row.id, { files: archive.files.length, ignored: archive.ignored.length, ...(input.github ? { github: input.github } : {}) }, `manuscript:import:${row.id}`);
       return draftDto(created, true);
     });
     notifyChange(projectId, result.id); return { ...result, ignoredFiles: archive.ignored };
@@ -391,17 +415,24 @@ export const manuscriptService = {
   },
   async createFile(projectId: string, actorId: string, id: string, input: { path: string; kind: "TEXT" | "FOLDER"; content: string; clientKey: string }) {
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
-      await manuscript(context, id, true); manuscriptPath(input.path, input.kind);
-      const prior = await context.tx.projectActivity.findFirst({ where: { projectId: context.project.id, idempotencyKey: `manuscript:file:${id}:${actorId}:${input.clientKey}` } });
+      await manuscript(context, id, true);
+      let normalizedPath = input.path.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+      if (input.kind === "TEXT") {
+        const lastSegment = normalizedPath.split("/").pop() ?? "";
+        if (lastSegment && !lastSegment.includes(".")) normalizedPath = `${normalizedPath}.tex`;
+      }
+      manuscriptPath(normalizedPath, input.kind);
+      const idempotencyKey = `manuscript:file:${id}:${context.actorId}:${input.clientKey}`;
+      const prior = await context.tx.projectActivity.findFirst({ where: { projectId: context.project.id, idempotencyKey } });
       if (prior) {
         if ((prior.metadata as { inputHash?: string })?.inputHash !== hashBytes(JSON.stringify(input))) throw AppError.conflict("This file request key was already used");
         return fileDto(await context.tx.manuscriptFile.findUniqueOrThrow({ where: { id: prior.entityId! } }));
       }
       await enforceQuota(context.tx, id, 1, Buffer.byteLength(input.content));
-      await pathsAvailable(context.tx, id, [{ path: input.path, kind: input.kind }]);
-      const created = input.kind === "TEXT" ? await createText(context, id, input.path, input.content) : await context.tx.manuscriptFile.create({ data: { workspaceId: id, path: input.path, kind: "FOLDER", createdById: actorId } });
+      await pathsAvailable(context.tx, id, [{ path: normalizedPath, kind: input.kind }]);
+      const created = input.kind === "TEXT" ? await createText(context, id, normalizedPath, input.content) : await context.tx.manuscriptFile.create({ data: { workspaceId: id, path: normalizedPath, kind: "FOLDER", createdById: context.actorId } });
       await changed(context.tx, id);
-      await workspaceEvent(context, "MANUSCRIPT_FILE_CREATED", "MANUSCRIPT_FILE", created.id, { inputHash: hashBytes(JSON.stringify(input)) }, `manuscript:file:${id}:${actorId}:${input.clientKey}`);
+      await workspaceEvent(context, "MANUSCRIPT_FILE_CREATED", "MANUSCRIPT_FILE", created.id, { inputHash: hashBytes(JSON.stringify(input)) }, idempotencyKey);
       return fileDto(created);
     }); notifyChange(projectId, id); return result;
   },
@@ -416,7 +447,7 @@ export const manuscriptService = {
         if (row.kind !== "TEXT" || !row.path.endsWith(".tex")) throw AppError.badRequest("Choose a LaTeX source file");
         await context.tx.draftWorkspace.update({ where: { id }, data: { mainFileId: fileId } });
       } else if (input.path) {
-        const next = manuscriptPath(input.path, row.kind as ManuscriptFile["kind"]);
+        const next = manuscriptPath(input.path.trim().replace(/\\/g, "/").replace(/^\/+/, ""), row.kind as ManuscriptFile["kind"]);
         if (row.kind === "FOLDER" && next.startsWith(`${row.path}/`)) throw AppError.badRequest("A folder cannot be moved into itself");
         const targets = [row, ...descendants].map(f => ({ id: f.id, path: f.id === row.id ? next : `${next}${f.path.slice(row.path.length)}`, kind: f.kind }));
         for (const target of targets) manuscriptPath(target.path, target.kind as ManuscriptFile["kind"]);
@@ -429,7 +460,7 @@ export const manuscriptService = {
   },
   async asset(projectId: string, actorId: string, id: string, input: { path: string; data: string; replaceId?: string; expectedVersion?: number }) {
     const bytes = Buffer.from(input.data, "base64");
-    const path = manuscriptPath(input.path.replace(/\.(jpg|jpeg|webp)$/, ".png"), "ASSET");
+    const path = manuscriptPath(input.path.trim().replace(/\\/g, "/").replace(/^\/+/, "").replace(/\.(jpg|jpeg|webp)$/i, ".png"), "ASSET");
     const figure = await prepareFigure(path, bytes), clean = figure.bytes;
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
       await manuscript(context, id, true);
@@ -439,7 +470,7 @@ export const manuscriptService = {
       await enforceQuota(context.tx, id, prior ? 0 : 1, clean.length - (prior?.sizeBytes ?? 0));
       await pathsAvailable(context.tx, id, [{ path, kind: "ASSET" }], prior ? [prior.id] : []);
       const data = { path, assetData: new Uint8Array(clean), sizeBytes: clean.length, mimeType: figure.mimeType, checksum: hashBytes(clean) };
-      const row = prior ? await context.tx.manuscriptFile.update({ where: { id: prior.id }, data: { ...data, version: { increment: 1 } } }) : await context.tx.manuscriptFile.create({ data: { ...data, kind: "ASSET", workspaceId: id, createdById: actorId } });
+      const row = prior ? await context.tx.manuscriptFile.update({ where: { id: prior.id }, data: { ...data, version: { increment: 1 } } }) : await context.tx.manuscriptFile.create({ data: { ...data, kind: "ASSET", workspaceId: id, createdById: context.actorId } });
       await changed(context.tx, id); return fileDto(row);
     }); notifyChange(projectId, id); return result;
   },
@@ -454,18 +485,18 @@ export const manuscriptService = {
     if (!update.length || update.length > MAX_CRDT_BYTES) throw AppError.badRequest("Invalid collaborative update size");
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
       if (sessionId) {
-        const sessions = await context.tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM refresh_tokens WHERE user_id=${actorId}::uuid AND family_id=${sessionId}::uuid AND revoked_at IS NULL AND expires_at > now() FOR SHARE`;
+        const sessions = await context.tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM refresh_tokens WHERE user_id=${context.actorId}::uuid AND family_id=${sessionId}::uuid AND revoked_at IS NULL AND expires_at > now() FOR SHARE`;
         if (!sessions.length) throw AppError.unauthorized("Session ended");
       }
       await manuscript(context, id, true); const row = await file(context, id, fileId);
       if (row.kind !== "TEXT") throw AppError.badRequest("Only source files support text collaboration");
       const checksum = hashBytes(update);
-      const prior = await context.tx.manuscriptUpdate.findUnique({ where: { fileId_actorId_clientSessionId_clientSequence: { fileId, actorId, clientSessionId: input.clientSessionId, clientSequence: input.clientSequence } } });
+      const prior = await context.tx.manuscriptUpdate.findUnique({ where: { fileId_actorId_clientSessionId_clientSequence: { fileId, actorId: context.actorId, clientSessionId: input.clientSessionId, clientSequence: input.clientSequence } } });
       if (prior) {
         if (prior.checksum !== checksum) throw AppError.conflict("An update sequence cannot be reused with different bytes");
         return { sequence: row.sequence, fileVersion: row.version, state: Buffer.from(row.crdtState!).toString("base64"), replay: true };
       }
-      const last = await context.tx.manuscriptUpdate.findFirst({ where: { fileId, actorId, clientSessionId: input.clientSessionId }, orderBy: { clientSequence: "desc" }, select: { clientSequence: true } });
+      const last = await context.tx.manuscriptUpdate.findFirst({ where: { fileId, actorId: context.actorId, clientSessionId: input.clientSessionId }, orderBy: { clientSequence: "desc" }, select: { clientSequence: true } });
       if (input.clientSequence !== (last?.clientSequence ?? 0) + 1) throw AppError.conflict("Send collaborative updates in sequence");
       const [history] = await context.tx.$queryRaw<Array<{ bytes: bigint; updates: bigint }>>`SELECT coalesce(sum(octet_length(u.update)),0)::bigint AS bytes, count(*)::bigint AS updates FROM manuscript_updates u JOIN manuscript_files f ON f.id=u.file_id WHERE f.workspace_id=${id}::uuid`;
       if (history && (history.bytes + BigInt(update.length) > 100_000_000n || history.updates >= 100_000n)) throw AppError.badRequest("Collaborative history quota reached; create a new draft from a snapshot");
@@ -487,10 +518,10 @@ export const manuscriptService = {
         await enforceQuota(context.tx, id, 0, sizeBytes - row.sizeBytes);
         const updated = await context.tx.manuscriptFile.update({ where: { id: fileId }, data: { crdtState: state, sizeBytes, checksum: nextHash, sequence: { increment: 1 }, version: { increment: 1 }, writingBaseline: jsonSnapshot(writingBaseline) } });
         sequence = updated.sequence; fileVersion = updated.version; await changed(context.tx, id);
-        const eventKey = `manuscript:writing:${fileId}:${actorId}:${input.clientSessionId}`;
+        const eventKey = `manuscript:writing:${fileId}:${context.actorId}:${input.clientSessionId}`;
         if (!await context.tx.projectActivity.findFirst({ where: { projectId: context.project.id, idempotencyKey: eventKey } })) await workspaceEvent(context, "MANUSCRIPT_WRITING_SESSION", "MANUSCRIPT", id, { fileId, attribution: "AUTHENTICATED_EDIT_SESSION_ONLY" }, eventKey);
       }
-      await context.tx.manuscriptUpdate.create({ data: { fileId, actorId, clientSessionId: input.clientSessionId, clientSequence: input.clientSequence, serverSequence: sequence, update, checksum, writingSpans: jsonSnapshot(writingSpans) } });
+      await context.tx.manuscriptUpdate.create({ data: { fileId, actorId: context.actorId, clientSessionId: input.clientSessionId, clientSequence: input.clientSequence, serverSequence: sequence, update, checksum, writingSpans: jsonSnapshot(writingSpans) } });
       return { sequence, fileVersion, state: Buffer.from(state).toString("base64"), replay: !actualChange };
     });
     if (!result.replay) notifyChange(projectId, id);
@@ -508,7 +539,7 @@ export const manuscriptService = {
   async snapshot(projectId: string, actorId: string, id: string, input: CreateManuscriptSnapshot) {
     return withWorkspace(projectId, actorId, { write: true }, async context => {
       const draft = await manuscript(context, id, true);
-      const prior = await context.tx.manuscriptSnapshot.findUnique({ where: { workspaceId_createdById_clientKey: { workspaceId: id, createdById: actorId, clientKey: input.clientKey } } });
+      const prior = await context.tx.manuscriptSnapshot.findUnique({ where: { workspaceId_createdById_clientKey: { workspaceId: id, createdById: context.actorId, clientKey: input.clientKey } } });
       if (prior) {
         if (prior.label !== input.label) throw AppError.conflict("This snapshot request key was already used");
         assertMinimumSequences((prior.manifest as unknown as ManuscriptManifest).files, input.minimumSequences);
@@ -524,13 +555,13 @@ export const manuscriptService = {
         if (unchanged && (!input.writingEvidence || retainedWritingHistory(await context.tx.manuscriptSnapshot.findUniqueOrThrow({ where: { id: unchanged.id } })))) return unchanged;
       }
       if (await context.tx.manuscriptSnapshot.count({ where: { workspaceId: id } }) >= 100) throw AppError.badRequest("Manuscript snapshot limit reached");
-      const collaborationState = await captureHistory(context.tx, projectId, id, files, { engine: draft.compilerEngine, release: draft.compilerRelease, template: draft.template });
+      const collaborationState = await captureHistory(context.tx, context.project.id, id, files, { engine: draft.compilerEngine, release: draft.compilerRelease, template: draft.template });
       const writingState = collaborationState ? null : await captureWritingHistory(context.tx, files);
-      const row = await context.tx.manuscriptSnapshot.create({ data: { workspaceId: id, projectId: context.project.id, label: input.label, sourceVersion: draft.version, manifest: jsonSnapshot(manifest), collaborationState: collaborationState ?? undefined, writingState: writingState ? jsonSnapshot(writingState) : undefined, checksum, createdById: actorId, clientKey: input.clientKey } });
+      const row = await context.tx.manuscriptSnapshot.create({ data: { workspaceId: id, projectId: context.project.id, label: input.label, sourceVersion: draft.version, manifest: jsonSnapshot(manifest), collaborationState: collaborationState ?? undefined, writingState: writingState ? jsonSnapshot(writingState) : undefined, checksum, createdById: context.actorId, clientKey: input.clientKey } });
       const assets = files.filter(f => f.assetData);
       if (assets.length) await context.tx.manuscriptSnapshotAsset.createMany({ data: assets.map(f => ({ snapshotId: row.id, fileId: f.id, data: f.assetData! })) });
       await workspaceEvent(context, "MANUSCRIPT_SNAPSHOT_CREATED", "MANUSCRIPT", id, { snapshotId: row.id, version: draft.version, attribution: "SNAPSHOT_CREATOR_ONLY" }, `manuscript:snapshot:${row.id}`);
-      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId, eventType: "MANUSCRIPT_SNAPSHOT_SAVED", resourceKind: "MANUSCRIPT_SNAPSHOT", resourceId: row.id, currentVersionRef: String(row.sourceVersion), checksumSha256: checksum, visibility: "PROJECT_TEAM", retentionClass: "RESEARCH_EVIDENCE", metadata: { manuscriptId: id, label: input.label } });
+      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId: context.actorId, eventType: "MANUSCRIPT_SNAPSHOT_SAVED", resourceKind: "MANUSCRIPT_SNAPSHOT", resourceId: row.id, currentVersionRef: String(row.sourceVersion), checksumSha256: checksum, visibility: "PROJECT_TEAM", retentionClass: "RESEARCH_EVIDENCE", metadata: { manuscriptId: id, label: input.label } });
       return { id: row.id, sourceVersion: row.sourceVersion };
     });
   },
@@ -539,6 +570,17 @@ export const manuscriptService = {
       const people = await workspacePeople(tx, [row.createdById]);
       const revision = grant.reviewer ? await tx.reviewerAssignment.findFirst({ where: { reviewerId: actorId, artifactRevisionId: { in: (await tx.submissionRevision.findMany({ where: { manuscriptSnapshotId: snapshotId }, select: { id: true } })).map(r => r.id) }, status: { in: ["accepted", "in_review", "completed"] } }, select: { id: true, artifactRevisionId: true } }) : null;
       return { id: row.id, label: row.label, sourceVersion: row.sourceVersion, checksum: row.checksum, createdAt: row.createdAt.toISOString(), createdBy: workspacePerson(people, row.createdById), manifest: row.manifest as unknown as ManuscriptManifest, canComment: !grant.reviewer && !grant.readOnly, canResolve: grant.member && !grant.readOnly, formalRevisionId: revision?.artifactRevisionId ?? null, formalAssignmentId: revision?.id ?? null };
+    });
+  },
+  async githubSyncPreview(projectId: string, actorId: string, id: string) {
+    return withWorkspace(projectId, actorId, { write: true }, async context => {
+      if (context.role !== "OWNER") throw AppError.forbidden("Only the project owner can synchronize a manuscript");
+      assertCanExportProjectSource(context.project, context.actorId);
+      const draft = await manuscript(context, id, true);
+      const { manifest, assets } = await currentSource(context, draft);
+      const mainFile = manifest.files.find(file => file.id === draft.mainFileId)?.path;
+      if (!mainFile) throw AppError.conflict("Set a main LaTeX file before comparing source");
+      return { archive: exportZip(manifest, assets, { sourceVersion: draft.version }), sourceVersion: draft.version, mainFile };
     });
   },
   async export(projectId: string, actorId: string, id: string, snapshotId?: string) {
@@ -553,12 +595,11 @@ export const manuscriptService = {
       return zip;
     });
     return withWorkspace(projectId, actorId, {}, async context => {
-      assertCanExportProjectSource(context.project, actorId);
+      assertCanExportProjectSource(context.project, context.actorId);
       const draft = await manuscript(context, id);
-      const files = await context.tx.manuscriptFile.findMany({ where: { workspaceId: id, deletedAt: null }, orderBy: { path: "asc" } });
-      const manifest: ManuscriptManifest = { title: draft.name, documentType: draft.documentType as ManuscriptManifest["documentType"], mainFileId: draft.mainFileId!, files: files.map(f => ({ ...fileDto(f), ...(f.crdtState ? { text: sourceText(f.crdtState) } : {}) })) };
-      const zip = exportZip(manifest, new Map(files.filter(f => f.assetData).map(f => [f.id, f.assetData!])), { sourceVersion: draft.version });
-      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT", resourceId: id, currentVersionRef: String(draft.version), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, byteSize: zip.length } });
+      const { manifest, assets } = await currentSource(context, draft);
+      const zip = exportZip(manifest, assets, { sourceVersion: draft.version });
+      await researchLedgerService.record({ tx: context.tx, projectId: context.project.id, actorId: context.actorId, eventType: "MANUSCRIPT_SOURCE_EXPORTED", resourceKind: "MANUSCRIPT", resourceId: id, currentVersionRef: String(draft.version), checksumSha256: hashBytes(zip), visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId: id, byteSize: zip.length } });
       return zip;
     });
   },
@@ -567,7 +608,7 @@ export const manuscriptService = {
       await manuscript(context, id, true);
       const snapshot = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: context.project.id } });
       if (!snapshot) throw AppError.notFound("Snapshot not found");
-      const prior = await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: actorId, clientKey: input.clientKey } });
+      const prior = await context.tx.draftWorkspace.findFirst({ where: { projectId: context.project.id, createdById: context.actorId, clientKey: input.clientKey } });
       if (prior) {
         const receipt = await context.tx.projectActivity.findFirst({ where: { idempotencyKey: `manuscript:restore:${prior.id}`, projectId: context.project.id } });
         if (prior.deletedAt) throw AppError.conflict("This restored manuscript was deleted. Start a new restore request.");
@@ -580,12 +621,12 @@ export const manuscriptService = {
       const history = retainedHistory(snapshot.collaborationState), fileIds = new Map<string, string>();
       const writingHistory = retainedWritingHistory(snapshot);
       const original = await manuscript(context, id);
-      const row = await context.tx.draftWorkspace.create({ data: { compilerEngine: history?.settings ? history.settings.engine : original.compilerEngine, compilerRelease: history?.settings ? history.settings.release : original.compilerRelease, projectId: context.project.id, name: input.title, documentType: manifest.documentType, documentTypeLabel: manifest.documentTypeLabel, templateMetadata: manifest.templateMetadata ? jsonSnapshot(manifest.templateMetadata) : undefined, writingMode: "LATEX", template: history?.settings?.template ?? original.template ?? "ARTICLE", createdById: actorId, clientKey: input.clientKey } });
+      const row = await context.tx.draftWorkspace.create({ data: { compilerEngine: history?.settings ? history.settings.engine : original.compilerEngine, compilerRelease: history?.settings ? history.settings.release : original.compilerRelease, projectId: context.project.id, name: input.title, documentType: manifest.documentType, documentTypeLabel: manifest.documentTypeLabel, templateMetadata: manifest.templateMetadata ? jsonSnapshot(manifest.templateMetadata) : undefined, writingMode: "LATEX", template: history?.settings?.template ?? original.template ?? "ARTICLE", createdById: context.actorId, clientKey: input.clientKey } });
       let mainFileId = "";
       for (const source of manifest.files) {
         const state = source.kind === "TEXT" ? writingHistory?.states[source.id] ? new Uint8Array(Buffer.from(writingHistory.states[source.id]!, "base64")) : sourceState(source.text ?? "") : null;
         const asset = assets.find(a => a.fileId === source.id)?.data ?? null;
-        const created = await context.tx.manuscriptFile.create({ data: { workspaceId: row.id, path: source.path, kind: source.kind, crdtState: state, assetData: asset, mimeType: source.mimeType, sizeBytes: source.sizeBytes, checksum: state ? hashBytes(state) : source.checksum, createdById: actorId, ...(writingHistory?.writingSpans?.[source.id] ? { writingBaseline: jsonSnapshot({ spans: writingHistory.writingSpans[source.id], deleted: writingHistory.writingRecovery?.[source.id] ?? [] }) } : {}) } });
+        const created = await context.tx.manuscriptFile.create({ data: { workspaceId: row.id, path: source.path, kind: source.kind, crdtState: state, assetData: asset, mimeType: source.mimeType, sizeBytes: source.sizeBytes, checksum: state ? hashBytes(state) : source.checksum, createdById: context.actorId, ...(writingHistory?.writingSpans?.[source.id] ? { writingBaseline: jsonSnapshot({ spans: writingHistory.writingSpans[source.id], deleted: writingHistory.writingRecovery?.[source.id] ?? [] }) } : {}) } });
         fileIds.set(source.id, created.id);
         if (source.id === manifest.mainFileId) mainFileId = created.id;
       }
@@ -598,37 +639,43 @@ export const manuscriptService = {
   async context(projectId: string, actorId: string, id: string): Promise<ManuscriptContext> {
     return withWorkspace(projectId, actorId, {}, async context => {
       await manuscript(context, id);
-      const [links, plan, gaps, evidence, activeRounds, bibFiles] = await Promise.all([
+      const [links, plan, gaps, evidence, manuscriptFiles] = await Promise.all([
         context.tx.projectPaper.findMany({ where: { projectId: context.project.id }, select: { paperId: true, screeningStatus: true }, take: 200 }),
         context.tx.researchPlan.findUnique({ where: { projectId: context.project.id } }),
         context.tx.researchGap.findMany({ where: { projectId: context.project.id }, select: { id: true, title: true, description: true, assessmentStatus: true, assumptions: true }, take: 100 }),
-        context.tx.projectEvidenceItem.findMany({ where: { projectId: context.project.id }, select: { id: true, paperId: true, claim: true, context: true, reviewState: true, origin: true, limitations: true, locator: true }, take: 200 }),
-        typeof context.tx.screeningRound?.findMany === "function"
-          ? context.tx.screeningRound.findMany({ where: { projectId: context.project.id, active: true }, select: { paperId: true, status: true } })
-          : Promise.resolve([]),
-        context.tx.manuscriptFile.findMany({ where: { workspaceId: id, deletedAt: null, kind: "TEXT", path: { endsWith: ".bib" } }, select: { path: true, crdtState: true } }),
+        context.tx.projectEvidenceItem.findMany({ where: { projectId: context.project.id }, select: { id: true, paperId: true, claim: true, context: true, reviewState: true, origin: true, limitations: true, locator: true, sourceSnapshot: true }, take: 200 }),
+        context.tx.manuscriptFile.findMany({ where: { workspaceId: id, deletedAt: null, kind: "TEXT" }, select: { path: true, crdtState: true } }),
       ]);
       const ids = links.map(l => l.paperId);
       const linkByPaper = new Map(links.map(l => [l.paperId, l]));
-      const roundByPaper = new Map(activeRounds.map(r => [r.paperId, r]));
-      const combinedBibText = bibFiles.map(f => f.crdtState ? sourceText(f.crdtState) : "").join("\n");
-      const gapEvidence = await context.tx.gapEvidenceRecord.findMany({ where: { gapId: { in: gaps.map(g => g.id) } }, select: { id: true, gapId: true, paperId: true, evidenceKind: true, excerpt: true, explanation: true, evidenceItemId: true }, take: 200 });
-      const [papers, authors] = await Promise.all([context.tx.paper.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, publicationYear: true, doi: true, journalName: true } }), context.tx.paperAuthor.findMany({ where: { paperId: { in: ids } }, orderBy: { position: "asc" } })]);
+      const combinedBibText = manuscriptFiles.filter(f => f.path.endsWith(".bib")).map(f => f.crdtState ? sourceText(new Uint8Array(f.crdtState)) : "").join("\n");
+      const combinedTexText = manuscriptFiles.filter(f => f.path.endsWith(".tex")).map(f => f.crdtState ? sourceText(new Uint8Array(f.crdtState)) : "").join("\n");
+      const [policyMap, gapEvidence, papers, authors, documents] = await Promise.all([
+        ids.length
+          ? evaluateProjectPaperCitationPolicy(context.tx, context.project.id, ids)
+          : Promise.resolve(new Map()),
+        context.tx.gapEvidenceRecord.findMany({ where: { gapId: { in: gaps.map(g => g.id) } }, select: { id: true, gapId: true, paperId: true, evidenceKind: true, excerpt: true, explanation: true, evidenceItemId: true }, take: 200 }),
+        context.tx.paper.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, abstractText: true, publicationYear: true, doi: true, journalName: true, pdfPath: true, paperLink: true, openAccessUrl: true } }),
+        context.tx.paperAuthor.findMany({ where: { paperId: { in: ids } }, orderBy: { position: "asc" } }),
+        ids.length && typeof context.tx.paperDocument?.findMany === "function"
+          ? context.tx.paperDocument.findMany({ where: { paperId: { in: ids } }, select: { paperId: true, status: true, contentHash: true, sourceHash: true } })
+          : Promise.resolve([]),
+      ]);
       const paperTitleById = new Map(papers.map(p => [p.id, p.title]));
+      const docByPaper = new Map(documents.map(d => [d.paperId, d]));
       return {
         references: papers.map(p => {
           const names = authors.filter(a => a.paperId === p.id).map(a => a.displayName);
-          const marker = `% lumigap-paper:${p.id}`;
-          const markerIdx = combinedBibText.indexOf(marker);
-          const retainedKey = markerIdx >= 0 ? combinedBibText.slice(markerIdx + marker.length).match(/^\s*@[A-Za-z]+\s*\{\s*([A-Za-z0-9_:.-]+)\s*,/)?.[1] : undefined;
-          const key = retainedKey ?? citationKey(p, names);
-          const keyEscaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const inBib = markerIdx >= 0 || new RegExp(`@[A-Za-z]+\\s*\\{\\s*${keyEscaped}\\s*,`).test(combinedBibText);
-          const round = roundByPaper.get(p.id);
+          const presence = analyzePaperCitationInManuscript(combinedBibText, combinedTexText, p.id, citationKey(p, names));
           const link = linkByPaper.get(p.id);
-          const screeningStatus = round?.status ?? (link?.screeningStatus === "BACKGROUND" ? "BACKGROUND" : link?.screeningStatus ?? "NOT_REVIEWED");
+          const policy = policyMap.get(p.id);
+          const isEligible = Boolean(policy?.eligible);
+          const screeningStatus = policy?.effectiveScreeningStatus ?? (link?.screeningStatus === "BACKGROUND" ? "BACKGROUND" : link?.screeningStatus ?? "NOT_REVIEWED");
           const pEv = evidence.filter(e => e.paperId === p.id);
-          const verifiedCount = pEv.filter(e => e.reviewState === "ACCEPTED").length;
+          const doc = docByPaper.get(p.id);
+          const verifiedCount = isEligible
+            ? pEv.filter(e => e.reviewState === "ACCEPTED" && !evidenceSourceChanged((e.sourceSnapshot ?? {}) as Record<string, unknown>, p, doc)).length
+            : 0;
           const aiPending = pEv.some(e => e.origin === "AI_SUGGESTED" && e.reviewState === "PENDING");
           const evidenceStatus: "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS" | "COMPLETED" =
             pEv.length === 0 ? "NOT_STARTED" : verifiedCount > 0 ? "COMPLETED" : aiPending ? "AI_SUGGESTED" : "IN_PROGRESS";
@@ -643,13 +690,21 @@ export const manuscriptService = {
             year: p.publicationYear || null,
             doi: p.doi,
             journalName: p.journalName ?? null,
-            citationKey: key,
-            bibtex: bibtexEntry(p, names, key),
+            citationKey: presence.citationKey,
+            bibtex: bibtexEntry(p, names, presence.citationKey),
             screeningStatus,
+            eligible: isEligible,
+            citationPolicy: policy?.citationPolicy ?? (isEligible ? "APPROVED" : "NEEDS_SCREENING"),
+            eligibilityReason: policy?.eligibilityReason ?? null,
+            awaitingFullText: Boolean(policy?.awaitingFullText),
+            legacyNeedsAudit: Boolean(policy?.legacyNeedsAudit),
+            rescreening: Boolean(policy?.rescreening),
             evidenceStatus,
             extractionCount: pEv.length,
             verifiedCount,
-            inBib,
+            inBib: presence.inBib,
+            citedInTex: presence.citedInTex,
+            ...(presence.nociteOnly ? { nociteOnly: true } : {}),
             metadataWarnings,
           };
         }),
@@ -687,12 +742,37 @@ export const manuscriptService = {
       };
     });
   },
-  async insertCitation(projectId: string, actorId: string, id: string, paperId: string, requireIncluded = false) {
+  async insertCitation(
+    projectId: string,
+    actorId: string,
+    id: string,
+    paperId: string,
+    optionsOrRequireIncluded: boolean | { requireIncluded?: boolean; citationPurpose?: "APPROVED" | "EXCLUDED_REFERENCE"; exceptionReason?: string } = false,
+  ) {
+    const options = typeof optionsOrRequireIncluded === "boolean" ? { requireIncluded: optionsOrRequireIncluded } : optionsOrRequireIncluded;
+    const requireIncluded = Boolean(options.requireIncluded);
+
     const result = await withWorkspace(projectId, actorId, { write: true }, async context => {
       await manuscript(context, id, true);
-      if (!await context.tx.projectPaper.findFirst({ where: { projectId, paperId, ...(requireIncluded ? { screeningStatus: "INCLUDED" } : {}) } })) throw AppError.notFound("Project reference not found");
+      const link = await context.tx.projectPaper.findFirst({ where: { projectId: context.project.id, paperId } });
+      if (!link) throw AppError.notFound("Project reference not found");
       const paper = await context.tx.paper.findUniqueOrThrow({ where: { id: paperId } });
-      if (requireIncluded && paper.dataStatus !== "active") throw AppError.conflict("The AI source is no longer available");
+      if (paper.dataStatus !== "active") throw AppError.conflict("The source is no longer available");
+
+      // Server-side screening-aware citation policy enforcement: only team-approved papers may be cited.
+      const policy = (await evaluateProjectPaperCitationPolicy(context.tx, context.project.id, [paperId])).get(paperId);
+      const effectivePolicy = policy?.citationPolicy ?? "NEEDS_SCREENING";
+
+      if (requireIncluded && link.screeningStatus !== "INCLUDED") {
+        throw AppError.notFound("Project reference not found");
+      }
+      if (effectivePolicy !== "APPROVED") {
+        throw AppError.conflict(
+          policy?.eligibilityReason ||
+            "Chỉ được trích dẫn các tài liệu đã được nhóm duyệt theo kết quả sàng lọc có hiệu lực.",
+        );
+      }
+
       const authors = await context.tx.paperAuthor.findMany({ where: { paperId }, orderBy: { position: "asc" } });
       let row = await context.tx.manuscriptFile.findFirst({ where: { workspaceId: id, path: "references.bib", deletedAt: null, kind: "TEXT" } });
       if (!row) {
@@ -717,9 +797,9 @@ export const manuscriptService = {
           await enforceQuota(context.tx, id, 0, sizeBytes - row.sizeBytes);
           row = await context.tx.manuscriptFile.update({ where: { id: row.id }, data: { crdtState: state, checksum: hashBytes(state), sizeBytes, sequence: { increment: 1 }, version: { increment: 1 } } });
           await changed(context.tx, id);
-          await context.tx.manuscriptUpdate.create({ data: { fileId: row.id, actorId, clientSessionId: crypto.randomUUID(), clientSequence: 1, serverSequence: row.sequence, update: state, checksum: hashBytes(state) } });
+          await context.tx.manuscriptUpdate.create({ data: { fileId: row.id, actorId: context.actorId, clientSessionId: crypto.randomUUID(), clientSequence: 1, serverSequence: row.sequence, update: state, checksum: hashBytes(state) } });
         }
-        return { key, fileId: row.id, update: Buffer.from(row.crdtState!).toString("base64"), sequence: row.sequence, fileVersion: row.version };
+        return { key, fileId: row.id, update: Buffer.from(row.crdtState!).toString("base64"), sequence: row.sequence, fileVersion: row.version, citationPolicy: effectivePolicy };
       } finally { doc.destroy(); }
     });
     manuscriptEvents.emit("source", { projectId, manuscriptId: id, ...result });
@@ -765,7 +845,8 @@ export const manuscriptService = {
   async comment(projectId: string, actorId: string, id: string, input: { body: string; clientKey: string; fileId?: string; snapshotId?: string; quote?: string; start?: unknown; end?: unknown; mentorRelationshipId?: string }) {
     if (input.mentorRelationshipId) throw AppError.badRequest("Chia sẻ từng phần bản thảo đã duyệt trong mục Tìm cố vấn của dự án");
     const run = async (context: WorkspaceContext) => {
-      const prior = await context.tx.projectDiscussion.findUnique({ where: { projectId_authorId_clientKey: { projectId, authorId: actorId, clientKey: input.clientKey } } });
+      const resolvedProjectId = context.project.id, resolvedActorId = context.actorId;
+      const prior = await context.tx.projectDiscussion.findUnique({ where: { projectId_authorId_clientKey: { projectId: resolvedProjectId, authorId: resolvedActorId, clientKey: input.clientKey } } });
       const receipt = hashBytes(JSON.stringify(input));
       if (prior) { if ((prior.context as { receipt?: string }).receipt !== receipt) throw AppError.conflict("This comment request key was already used"); return { id: prior.id }; }
       if (input.fileId) {
@@ -779,17 +860,17 @@ export const manuscriptService = {
         if (!context.role || !input.snapshotId) throw AppError.forbidden("Only the team can share a snapshot for mentor feedback");
         throw AppError.badRequest("Chia sẻ phần bản thảo trong không gian cố vấn");
       } else if (!context.role) {
-        const relationships = await context.tx.mentorRelationship.findMany({ where: { projectId, mentorUserId: actorId, status: "ACTIVE" }, select: { id: true } });
-        const thread = await context.tx.projectDiscussion.findFirst({ where: { projectId, targetKind: "MANUSCRIPT_SNAPSHOT", targetId: input.snapshotId, mentorRelationshipId: { in: relationships.map(r => r.id) } } });
+        const relationships = await context.tx.mentorRelationship.findMany({ where: { projectId: resolvedProjectId, mentorUserId: resolvedActorId, status: "ACTIVE" }, select: { id: true } });
+        const thread = await context.tx.projectDiscussion.findFirst({ where: { projectId: resolvedProjectId, targetKind: "MANUSCRIPT_SNAPSHOT", targetId: input.snapshotId, mentorRelationshipId: { in: relationships.map(r => r.id) } } });
         relationshipId = thread?.mentorRelationshipId ?? null;
         if (!relationshipId) throw AppError.forbidden("A shared feedback request is required");
       }
-      const row = await context.tx.projectDiscussion.create({ data: { projectId, title: input.body.slice(0, 120), body: input.body, category: relationshipId ? "MENTOR_QUESTION" : "GENERAL", authorId: actorId, targetKind: input.snapshotId ? "MANUSCRIPT_SNAPSHOT" : "MANUSCRIPT", targetId: input.snapshotId ?? id, mentorRelationshipId: relationshipId, clientKey: input.clientKey, context: jsonSnapshot({ fileId: input.fileId, snapshotId: input.snapshotId, quote: input.quote, start: input.start, end: input.end, receipt }) } });
+      const row = await context.tx.projectDiscussion.create({ data: { projectId: resolvedProjectId, title: input.body.slice(0, 120), body: input.body, category: relationshipId ? "MENTOR_QUESTION" : "GENERAL", authorId: resolvedActorId, targetKind: input.snapshotId ? "MANUSCRIPT_SNAPSHOT" : "MANUSCRIPT", targetId: input.snapshotId ?? id, mentorRelationshipId: relationshipId, clientKey: input.clientKey, context: jsonSnapshot({ fileId: input.fileId, snapshotId: input.snapshotId, quote: input.quote, start: input.start, end: input.end, receipt }) } });
       await workspaceRevision(context, "DISCUSSION", row);
       await workspaceEvent(context, context.role ? "MANUSCRIPT_COMMENTED" : "MANUSCRIPT_FEEDBACK_PROVIDED", "MANUSCRIPT", id, { snapshotId: input.snapshotId ?? null }, `manuscript:comment:${row.id}`);
       if (input.mentorRelationshipId) {
         const relation = await context.tx.mentorRelationship.findUniqueOrThrow({ where: { id: input.mentorRelationshipId } });
-        await notificationService.create({ userId: relation.mentorUserId, type: "MANUSCRIPT_FEEDBACK_REQUEST", ...notificationText("manuscript.feedback_requested"), targetKind: "project", targetId: projectId, eventKey: `manuscript:feedback:${row.id}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId: id, snapshotId: input.snapshotId! } }, context.tx);
+        await notificationService.create({ userId: relation.mentorUserId, type: "MANUSCRIPT_FEEDBACK_REQUEST", ...notificationText("manuscript.feedback_requested"), targetKind: "project", targetId: resolvedProjectId, eventKey: `manuscript:feedback:${row.id}`, emailStatus: "SKIPPED", emailPayload: { manuscriptId: id, snapshotId: input.snapshotId! } }, context.tx);
       }
       return { id: row.id };
     };
@@ -803,8 +884,9 @@ export const manuscriptService = {
   },
   async publish(projectId: string, actorId: string, id: string, snapshotId: string, authorIds: string[]) {
     return withWorkspace(projectId, actorId, { write: true, accounts: authorIds }, async context => {
+      const resolvedProjectId = context.project.id, resolvedActorId = context.actorId;
       await manuscript(context, id, true);
-      const snapshot = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId } });
+      const snapshot = await context.tx.manuscriptSnapshot.findFirst({ where: { id: snapshotId, workspaceId: id, projectId: resolvedProjectId } });
       if (!snapshot) throw AppError.notFound("Snapshot not found");
       const prior = await context.tx.submissionRevision.findFirst({ where: { manuscriptSnapshotId: snapshotId } });
       if (prior) {
@@ -812,18 +894,18 @@ export const manuscriptService = {
         if (JSON.stringify(authors.map(a => a.userId)) !== JSON.stringify(authorIds)) throw AppError.conflict("This version is already sealed with a different declared author list");
         return { submissionId: prior.submissionId, revisionId: prior.id };
       }
-      const { checkId, eligibleAuthorIds } = await assertVerifiedAttributionForPublish(context.tx, projectId, id, snapshotId, authorIds);
+      const { checkId, eligibleAuthorIds } = await assertVerifiedAttributionForPublish(context.tx, resolvedProjectId, id, snapshotId, authorIds);
       const integrityReport = await assertIntegrityForSubmission(context, id, snapshotId);
       const manifest = snapshot.manifest as unknown as ManuscriptManifest;
       const content = manifest.files.filter(f => f.kind === "TEXT").map(f => `=== ${f.path} ===\n${f.text}`).join("\n\n");
-      const submission = await context.tx.submission.create({ data: { projectId, createdById: actorId, title: `${manifest.title.slice(0, 135)} (${snapshot.label})`, submissionType: manifest.documentType, status: "submitted" } });
-      const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: actorId, contentSnapshot: content, contentType: "LATEX", checksumSha256: hashBytes(content), sizeBytes: Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
+      const submission = await context.tx.submission.create({ data: { projectId: resolvedProjectId, createdById: resolvedActorId, title: `${manifest.title.slice(0, 135)} (${snapshot.label})`, submissionType: manifest.documentType, status: "submitted" } });
+      const revision = await context.tx.submissionRevision.create({ data: { submissionId: submission.id, revisionNumber: 1, uploadedById: resolvedActorId, contentSnapshot: content, contentType: "LATEX", checksumSha256: hashBytes(content), sizeBytes: Buffer.byteLength(content), manuscriptSnapshotId: snapshotId, attributionCheckId: checkId, integrityReportId: integrityReport.id } });
       await context.tx.submission.update({ where: { id: submission.id }, data: { currentRevisionId: revision.id } });
       if (!authorIds.length || new Set(authorIds).size !== authorIds.length || authorIds.some(userId => !eligibleAuthorIds.has(userId))) throw AppError.badRequest("Choose declared authors from the project team or eligible contributors");
       for (const userId of authorIds) await assertActiveProjectAccount(context.tx, userId);
       await context.tx.submissionAuthor.createMany({ data: authorIds.map((userId, position) => ({ submissionId: submission.id, userId, position })) });
       await workspaceEvent(context, "MANUSCRIPT_VERSION_SUBMITTED", "MANUSCRIPT", id, { snapshotId, revisionId: revision.id, attributionCheckId: checkId, attribution: "SUBMISSION_ACTOR_ONLY" }, `manuscript:publish:${snapshotId}`);
-      await researchLedgerService.record({ tx: context.tx, projectId, actorId, eventType: "MANUSCRIPT_SUBMISSION_SNAPSHOT_CREATED", resourceKind: "SUBMISSION_REVISION", resourceId: revision.id, currentVersionRef: "1", checksumSha256: revision.checksumSha256 ?? null, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD", metadata: { manuscriptId: id, snapshotId, attributionCheckId: checkId, submissionId: submission.id, authorIds } });
+      await researchLedgerService.record({ tx: context.tx, projectId: resolvedProjectId, actorId: resolvedActorId, eventType: "MANUSCRIPT_SUBMISSION_SNAPSHOT_CREATED", resourceKind: "SUBMISSION_REVISION", resourceId: revision.id, currentVersionRef: "1", checksumSha256: revision.checksumSha256 ?? null, visibility: "PROJECT_TEAM", retentionClass: "ATTRIBUTION_RECORD", metadata: { manuscriptId: id, snapshotId, attributionCheckId: checkId, submissionId: submission.id, authorIds } });
       return { submissionId: submission.id, revisionId: revision.id };
     });
   },
@@ -855,8 +937,8 @@ export const manuscriptService = {
     return result.job;
   },
   async compilations(projectId: string, actorId: string, id: string, snapshotId?: string, compilationId?: string) {
-    const read = async (tx: Db) => {
-      const snapshots = await tx.manuscriptSnapshot.findMany({ where: { workspaceId: id, projectId, ...(snapshotId ? { id: snapshotId } : {}) }, select: { id: true, sourceVersion: true } });
+    const read = async (tx: Db, resolvedProjectId: string) => {
+      const snapshots = await tx.manuscriptSnapshot.findMany({ where: { workspaceId: id, projectId: resolvedProjectId, ...(snapshotId ? { id: snapshotId } : {}) }, select: { id: true, sourceVersion: true } });
       const scope = { snapshotId: { in: snapshots.map(s => s.id) }, ...(compilationId ? { id: compilationId } : {}) };
       // A terminated worker cannot leave the UI permanently spinning.
       await tx.manuscriptCompilation.updateMany({ where: { ...scope, status: { in: ["QUEUED", "COMPILING"] }, createdAt: { lt: new Date(Date.now() - 15 * 60000) } }, data: { status: "FAILED", completedAt: new Date(), diagnostics: "Compilation timed out. Please compile again." } });
@@ -865,7 +947,7 @@ export const manuscriptService = {
       const dto = (row: typeof latest) => row ? compilationDto(row, snapshots.find(s => s.id === row.snapshotId)!.sourceVersion) : null;
       return { latest: dto(latest), successful: dto(successful) };
     };
-    const state = snapshotId ? await withSnapshot(projectId, actorId, id, snapshotId, read) : await withWorkspace(projectId, actorId, {}, async context => { await manuscript(context, id); return read(context.tx); });
+    const state = snapshotId ? await withSnapshot(projectId, actorId, id, snapshotId, (tx, row) => read(tx, row.projectId)) : await withWorkspace(projectId, actorId, {}, async context => { await manuscript(context, id); return read(context.tx, context.project.id); });
     // Repair the small commit/enqueue gap if the API process stopped after saving a queued job.
     if (state.latest?.status === "QUEUED") await enqueueCompilation(state.latest.id);
     return state;

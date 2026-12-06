@@ -298,11 +298,11 @@ export function ProjectPaperAnalysis({
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/25 p-2.5">
         <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs gap-1.5" asChild>
           <Link
-            to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams({
-              tab: "gaps",
-              research: "evidence",
-              extract: canonicalId,
-            })}`}
+            to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
+              readOnly
+                ? { tab: "papers", view: "evidence", paper: canonicalId, from: "library" }
+                : { tab: "papers", view: "evidence", extract: canonicalId, from: "library" },
+            )}`}
           >
             <FileText className="h-3.5 w-3.5 text-primary" />
             <span>{t("Extract and review evidence")}</span>
@@ -327,7 +327,7 @@ export function ProjectPaperAnalysis({
             to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams({
               tab: "papers",
               view: "library",
-              paper: canonicalId,
+              source: canonicalId,
             })}`}
           >
             <Bookmark className="h-3.5 w-3.5 text-emerald-600" />
@@ -556,7 +556,7 @@ export function ProjectPaperAnalysis({
               </h4>
             </div>
             <Link
-              to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=evidence&extract=${encodeURIComponent(canonicalId)}`}
+              to={`/projects/${encodeURIComponent(projectId)}?tab=gaps&research=evidence&paper=${encodeURIComponent(canonicalId)}`}
               className="text-[11px] font-semibold text-primary hover:underline"
             >
               Manage Extractions
@@ -617,11 +617,11 @@ export function ProjectPaperAnalysis({
         <div className="pt-1">
           <Button size="sm" variant="outline" asChild>
             <Link
-              to={`/projects/${projectId}?${new URLSearchParams({
-                tab: "gaps",
-                research: "evidence",
-                extract: canonicalId,
-              })}`}
+              to={`/projects/${encodeURIComponent(projectId)}?${new URLSearchParams(
+                readOnly
+                  ? { tab: "papers", view: "evidence", paper: canonicalId, from: "library" }
+                  : { tab: "papers", view: "evidence", extract: canonicalId, from: "library" },
+              )}`}
             >
               <FileText className="mr-1.5 h-3.5 w-3.5" />
               {t("Extract and review evidence")}

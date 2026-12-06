@@ -23,7 +23,11 @@ export const researchContributionsQuerySchema = z.object({
 export const contributionFieldsSchema = z.object({
   sourceRecord: z.object({ kind: z.enum(["PROJECT_ACTIVITY", "HUMAN_REVIEW", "MENTOR_FEEDBACK", "SYNTHESIS"]), id: z.string().uuid() }).strict().optional(),
   outcome: z.string().trim().max(5000).optional(), milestoneId: z.string().uuid().nullable().optional(),
-  externalEvidence: z.array(z.object({ kind: z.enum(["LINK", "REPOSITORY", "COMMIT", "DATASET", "EXPERIMENT_REPORT"]), url: z.string().url().max(2000).refine(value => ["https:", "http:"].includes(new URL(value).protocol), "Use an HTTP(S) evidence link"), label: z.string().trim().min(1).max(240), version: z.string().trim().max(160).optional() }).strict()).max(20).optional(),
+  externalEvidence: z.array(z.object({ kind: z.enum(["LINK", "REPOSITORY", "COMMIT", "PULL_REQUEST", "DATASET", "EXPERIMENT_REPORT"]), url: z.string().url().max(2000).refine(value => {
+    if (!URL.canParse(value)) return false;
+    const { protocol, username, password } = new URL(value);
+    return (protocol === "https:" || protocol === "http:") && !username && !password;
+  }, "Use an HTTP(S) evidence link without credentials"), label: z.string().trim().min(1).max(240), version: z.string().trim().max(160).optional(), scope: z.string().trim().max(240).optional() }).strict()).max(20).optional(),
   title: z.string().trim().min(3).max(240), description: z.string().trim().min(20).max(5000),
   category: z.enum(contributionCategories).optional(),
   source: z.enum(["MANUAL", "WORKSPACE"]), workDate: z.string().datetime({ offset: true }),

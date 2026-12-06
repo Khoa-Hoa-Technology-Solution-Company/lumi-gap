@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, CheckCheck, Clipboard, FileText, Lightbulb, Loader2, Trash2, Users, XCircle, MoreHorizontal, Reply, Search, X, Bookmark, Maximize2 } from "lucide-react";
+import { Clipboard, FileText, Lightbulb, Loader2, Trash2, Users, XCircle, MoreHorizontal, Reply, Search, X, Bookmark, Maximize2 } from "lucide-react";
 import { isAdminSystemRole, type ProjectChatReference, type ProjectTeamChatMessage } from "@trend/shared-types";
 import { useSearchParams } from "react-router-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 import { projectTeamChatApi } from "../api/project-team-chat.api";
-import { ProjectChatComposer, ProjectChatMessage } from "./project-chat-primitives";
+import { ChatHeader, ChatScrollToBottomButton, isWithinChatGroup, ProjectChatComposer, ProjectChatDateDivider, ProjectChatMessage } from "./project-chat-primitives";
 import { useChatScroll } from "../hooks/use-chat-scroll";
 
 interface ProjectTeamChatPanelProps {
@@ -301,76 +301,104 @@ export function ProjectTeamChatPanel({
   const selectStarter = (text: string) => { setMessage(text); textareaRef.current?.focus({ preventScroll: true }); };
   const locale = language === "vi" ? "vi-VN" : "en-GB";
 
+  const vi = language !== "en";
+  const channelTitle = compact
+    ? (vi ? "Trò chuyện nhóm" : "Team chat")
+    : t("Research Team Chat");
+  const channelSubtitle = vi
+    ? "Trao đổi nhóm và chia sẻ tài liệu nghiên cứu"
+    : "Team discussion and shared research context";
+
   return (
     <div className={`project-team-chat-panel project-chat-surface ${compact ? "project-quick-chat-surface" : ""}`}>
       {compact ? (
-        <div className="quick-chat-dock-header flex items-center justify-between border-b px-3.5 py-2.5 bg-muted/40">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="h-7 w-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Users className="h-4 w-4" />
+        <ChatHeader
+          compact
+          className="quick-chat-dock-header"
+          leading={
+            <div className="cui-chat-header-icon">
+              <Users className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div className="min-w-0">
-              <h3 className="font-semibold text-sm leading-none truncate text-foreground">{t("Trò chuyện nhóm")}</h3>
-              <span className="project-chat-connection text-[11px] leading-tight text-muted-foreground flex items-center gap-1.5 mt-0.5" data-live={liveStatus === "live"} role="status">
+          }
+          title={<h3>{channelTitle}</h3>}
+          description={
+            <span className="project-chat-connection" data-live={liveStatus === "live"} role="status">
+              <i aria-hidden="true" />
+              {t(liveStatusLabel(liveStatus))}
+            </span>
+          }
+          actions={
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                aria-expanded={searchOpen}
+                onClick={() => setSearchOpen((open) => !open)}
+                title={t("chat.search")}
+                aria-label={t("chat.search")}
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              {onExpandFullScreen && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  onClick={onExpandFullScreen}
+                  title={vi ? "Mở toàn màn hình" : "Open full view"}
+                  aria-label={vi ? "Mở toàn màn hình" : "Open full view"}
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )}
+              {onClose && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  onClick={onClose}
+                  title={vi ? "Đóng" : "Close"}
+                  aria-label={vi ? "Đóng" : "Close"}
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )}
+            </>
+          }
+        />
+      ) : (
+        <ChatHeader
+          className="project-chat-context"
+          title={<h3>{channelTitle}</h3>}
+          description={<span>{channelSubtitle}</span>}
+          actions={
+            <>
+              <span className="project-chat-connection" data-live={liveStatus === "live"} role="status">
                 <i aria-hidden="true" />
                 {t(liveStatusLabel(liveStatus))}
               </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-0.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
-              aria-expanded={searchOpen}
-              onClick={() => setSearchOpen((open) => !open)}
-              title={t("chat.search")}
-            >
-              <Search className="h-3.5 w-3.5" />
-            </Button>
-            {onExpandFullScreen && (
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                onClick={onExpandFullScreen}
-                title={t("Mở toàn màn hình")}
-                aria-label={t("Mở toàn màn hình")}
+                size="sm"
+                className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                aria-label={t("chat.search")}
+                aria-expanded={searchOpen}
+                onClick={() => setSearchOpen((open) => !open)}
               >
-                <Maximize2 className="h-3.5 w-3.5" />
+                <Search size={14} aria-hidden="true" />
+                <span>{t("chat.search")}</span>
               </Button>
-            )}
-            {onClose && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                onClick={onClose}
-                title={t("Đóng")}
-                aria-label={t("Đóng")}
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="project-chat-context">
-          <Button variant="ghost" size="sm" aria-expanded={searchOpen} onClick={() => setSearchOpen((open) => !open)}>
-            <Search size={15} />
-            {t("chat.search")}
-          </Button>
-          <span className="project-chat-connection ml-auto" data-live={liveStatus === "live"} role="status">
-            <i aria-hidden="true" />
-            {t(liveStatusLabel(liveStatus))}
-          </span>
-        </div>
+            </>
+          }
+        />
       )}
       {searchOpen && <section className="research-chat-search" aria-label={t("chat.search")}><div><input autoFocus type="search" aria-label={t("chat.search")} placeholder={t("chat.search")} value={searchText} maxLength={200} onChange={e => setSearchText(e.target.value)} /><Button size="icon" variant="ghost" aria-label={t("Close")} onClick={() => setSearchOpen(false)}><X size={16} /></Button></div>{searchQ && <div className="research-chat-search-results" aria-busy={search.isFetching}>{search.isError ? <p role="alert">{t("chat.searchError")} <button onClick={() => void search.refetch()}>{t("Try again")}</button></p> : search.isLoading ? <p role="status">{t("Loading…")}</p> : !search.data?.length ? <p>{t("chat.noMessages")}</p> : [...search.data].reverse().map(item => <button key={item.id} onClick={() => locate.mutate(item.id)}><span><strong>{item.sender.fullName || t("Member")}</strong><time>{new Date(item.createdAt).toLocaleString(locale)}</time></span><span>{item.content}</span></button>)}{(search.data?.length ?? 0) === 30 && <Button size="sm" variant="ghost" onClick={() => setSearchBefore(search.data![0]!.id)}>{t("chat.olderResults")}</Button>}{searchBefore && <Button size="sm" variant="ghost" onClick={() => setSearchBefore(undefined)}>{t("chat.firstResults")}</Button>}</div>}</section>}
       {locate.isError && <p className="project-chat-error" role="alert">{t("chat.messageUnavailable")}</p>}
       <div className="project-chat-body">
         <div className="project-chat-feed-region">
         <div ref={containerRef} onScroll={onScroll} className="project-chat-feed" role="log" aria-label={t("Team messages")} aria-live="polite" aria-relevant="additions" aria-busy={historyQuery.isLoading} tabIndex={0}>
+          <div className="project-chat-stream">
           {!historyComplete && (focusedWindow || olderMessages.length > 0 || (historyQuery.data?.length ?? 0) >= 50) && <Button type="button" size="sm" variant="ghost" disabled={older.isPending} onClick={() => { const feed = containerRef.current; if (feed) anchor.current = { height: feed.scrollHeight, top: feed.scrollTop, id: messages[0]?.id, offset: document.getElementById(`team-message-${messages[0]?.id}`)?.querySelector(".project-chat-message")?.getBoundingClientRect().top }; setHighlight(undefined); older.mutate(); }}>{t(older.isPending ? "Loading…" : "Load older messages")}</Button>}
           {older.isError && <p role="alert">{t("Could not load team messages")}</p>}
           {historyQuery.isLoading ? (
@@ -390,33 +418,82 @@ export function ProjectTeamChatPanel({
             const isMe = item.sender.id === currentUser?.id;
             const canDelete = isMe || currentUser?.id === ownerId || isAdminSystemRole(currentUser?.systemRole);
             const isPending = item.id === "pending-team-msg";
-            const readByOthers = Math.max(0, item.readCount - (isMe ? 1 : 0));
             const previous = visibleMessages[index - 1];
             const date = new Date(item.createdAt);
             const newDay = !previous || date.toDateString() !== new Date(previous.createdAt).toDateString();
             const grouped = Boolean(
-              !newDay
-              && previous
-              && previous.sender.id === item.sender.id
-              && !item.replyTo
-              && !previous.isDeleted
-              && Math.abs(date.getTime() - new Date(previous.createdAt).getTime()) < 5 * 60 * 1000,
+              !newDay && previous && previous.sender.id === item.sender.id
+              && isWithinChatGroup(previous.createdAt, item.createdAt)
+              && !item.isDeleted && !previous.isDeleted
+              && !item.replyTo && !previous.replyTo && !item.reference && !previous.reference,
             );
             return <div key={item.id} id={`team-message-${item.id}`} tabIndex={-1} data-highlight={highlight === item.id}>
-              {newDay && <div className="project-chat-date"><time dateTime={item.createdAt}>{date.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}</time></div>}
-              <ProjectChatMessage own={isMe} grouped={grouped} author={isMe ? t("You") : item.sender.fullName || item.sender.email || t("Member")} avatarUrl={item.sender.avatarUrl} createdAt={item.createdAt} locale={locale} deleted={item.isDeleted} content={item.isDeleted ? t("This message was removed.") : item.content} footer={<>
-
-                    {isMe && !item.isDeleted && <span><CheckCheck size={13} aria-hidden="true" />{isPending ? t("Sending…") : readByOthers ? t("Seen by {{count}}", { count: readByOthers }) : t("Sent")}</span>}
-                    {!isPending && !item.isDeleted && <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label={t("chat.messageActions")}><MoreHorizontal size={16} /></button></DropdownMenuTrigger><DropdownMenuContent align={isMe ? "end" : "start"}><DropdownMenuItem onSelect={() => { setReplyId(item.id); textareaRef.current?.focus({ preventScroll: true }); }}><Reply size={15} />{t("chat.reply")}</DropdownMenuItem>{item.content && <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(item.content); }}><Clipboard size={15} />{t("Copy")}</DropdownMenuItem>}<DropdownMenuItem onSelect={() => setDecisionMessage(item)}><Bookmark size={15} />{t("chat.saveDecision")}</DropdownMenuItem>{canDelete && <DropdownMenuItem disabled={deleteMutation.isPending} onSelect={() => deleteMutation.mutate(item.id)}><Trash2 size={15} />{t("Delete message")}</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}
-              </>} >{item.replyTo && <button type="button" className="research-chat-reply" onClick={() => locate.mutate(item.replyTo!.id)}><strong>{item.replyTo.sender.fullName || t("chat.reply")}</strong><span>{item.replyTo.isDeleted ? t("This message was removed.") : item.replyTo.content || t("chat.sharedReference")}</span></button>}{!item.isDeleted && item.reference && <ChatReferenceCard projectId={projectId} reference={item.reference} />}</ProjectChatMessage>
+              {newDay && <ProjectChatDateDivider dateTime={item.createdAt} label={date.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })} />}
+              <ProjectChatMessage
+                own={isMe}
+                grouped={grouped}
+                author={isMe ? (currentUser?.fullName || (vi ? "Bạn" : t("You"))) : item.sender.fullName || item.sender.email || t("Member")}
+                avatarUrl={item.sender.avatarUrl}
+                createdAt={item.createdAt}
+                locale={locale}
+                deleted={item.isDeleted}
+                content={item.isDeleted ? t("This message was removed.") : item.content}
+                meta={isPending ? <span role="status">{t("Sending…")}</span> : undefined}
+                actions={!isPending && !item.isDeleted ? (
+                  <>
+                    <button
+                      type="button"
+                      className="project-chat-action-shortcut"
+                      aria-label={t("chat.reply")}
+                      title={t("chat.reply")}
+                      onClick={() => { setReplyId(item.id); textareaRef.current?.focus({ preventScroll: true }); }}
+                    >
+                      <Reply size={14} aria-hidden="true" />
+                    </button>
+                    {item.content && (
+                      <button
+                        type="button"
+                        className="project-chat-action-shortcut"
+                        aria-label={t("Copy")}
+                        title={t("Copy")}
+                        onClick={() => { void navigator.clipboard?.writeText(item.content); }}
+                      >
+                        <Clipboard size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button type="button" aria-label={t("chat.messageActions")} title={t("chat.messageActions")}>
+                          <MoreHorizontal size={15} aria-hidden="true" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => { setReplyId(item.id); textareaRef.current?.focus({ preventScroll: true }); }}><Reply size={15} />{t("chat.reply")}</DropdownMenuItem>
+                        {item.content && <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(item.content); }}><Clipboard size={15} />{t("Copy")}</DropdownMenuItem>}
+                        <DropdownMenuItem onSelect={() => setDecisionMessage(item)}><Bookmark size={15} />{t("chat.saveDecision")}</DropdownMenuItem>
+                        {canDelete && <DropdownMenuItem disabled={deleteMutation.isPending} onSelect={() => deleteMutation.mutate(item.id)}><Trash2 size={15} />{t("Delete message")}</DropdownMenuItem>}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                ) : undefined}
+              >
+                {item.replyTo && <button type="button" className="research-chat-reply" onClick={() => locate.mutate(item.replyTo!.id)}><strong>{item.replyTo.sender.fullName || t("chat.reply")}</strong><span>{item.replyTo.isDeleted ? t("This message was removed.") : item.replyTo.content || t("chat.sharedReference")}</span></button>}
+                {!item.isDeleted && item.reference && <ChatReferenceCard projectId={projectId} reference={item.reference} />}
+              </ProjectChatMessage>
             </div>;
           })}
+          </div>
         </div>
         {focusedWindow && <div className="research-chat-context-navigation"><Button variant="outline" size="sm" disabled={newer.isPending} onClick={() => newer.mutate()}>{t("chat.loadNewer")}</Button><Button size="sm" variant="ghost" onClick={() => { setFocusedWindow(null); setHighlight(undefined); jumpToLatest(); }}>{t("Jump to latest")}</Button>{newer.isError && <p role="alert">{t("chat.historyError")}</p>}</div>}
-        {!atBottom && !focusedWindow && <div className="project-chat-jump-bar"><button type="button" className="project-chat-jump" onClick={jumpToLatest}><ArrowDown size={14} aria-hidden="true" />{t(hasNewMessages ? "New messages" : "Jump to latest")}</button></div>}
+        <ChatScrollToBottomButton
+          visible={!atBottom && !focusedWindow}
+          hasNewMessages={hasNewMessages}
+          label={t(hasNewMessages ? "New messages" : "Jump to latest")}
+          onClick={jumpToLatest}
+        />
         </div>
         {(sendMutation.isError || deleteMutation.isError) && <div className="project-chat-error" role="alert"><XCircle size={16} aria-hidden="true" />{t(sendMutation.isError ? "Could not send. Your message is kept below; try again." : "Could not remove this message. Try again.")}{sendMutation.isError && <Button type="button" size="sm" variant="ghost" disabled={historyQuery.isError} onClick={submit}>{t("Try again")}</Button>}</div>}
-        <ProjectChatComposer hasAttachment={!!reference} leading={<ChatShareMenu disabled={isDisabled} onChoose={kind => setPicker(kind)} />} preview={<>{picker && <ChatReferencePicker key={picker} projectId={projectId} kind={picker} onSelect={ref => { setReference(ref); setPicker(undefined); textareaRef.current?.focus({ preventScroll: true }); }} onClose={() => { setPicker(undefined); textareaRef.current?.focus({ preventScroll: true }); }} />}{replyId && <div className="research-chat-compose-preview"><Reply size={16} /><span>{t("chat.replyingTo")}<strong>{messages.find(item => item.id === replyId)?.content.slice(0, 140) || t("chat.selectedMessage")}</strong></span><Button type="button" variant="ghost" size="icon" aria-label={t("chat.cancelReply")} onClick={() => { setReplyId(undefined); textareaRef.current?.focus({ preventScroll: true }); }}><X size={15} /></Button></div>}{reference && <div className="research-chat-compose-preview"><ChatReferenceCard projectId={projectId} reference={reference} /><Button type="button" variant="ghost" size="icon" aria-label={t("chat.removeReference")} onClick={() => { setReference(undefined); textareaRef.current?.focus({ preventScroll: true }); }}><X size={15} /></Button></div>}</>} value={message} onChange={value => { setMessage(value); if (sendMutation.isError) sendMutation.reset(); }} onSend={submit} textareaRef={textareaRef} disabled={isDisabled || historyQuery.isLoading} pending={sendMutation.isPending} label={t("Message your team")} placeholder={t("Talk with your research team…")} sendLabel={t("Send")} keyboardHint={t("Enter to send · Shift+Enter for a new line")} mobileHint={t("Only visible to your team")} />
+        <ProjectChatComposer hasAttachment={!!reference} leading={<ChatShareMenu disabled={isDisabled} onChoose={kind => setPicker(kind)} />} preview={picker || replyId || reference ? <>{picker && <ChatReferencePicker key={picker} projectId={projectId} kind={picker} onSelect={ref => { setReference(ref); setPicker(undefined); textareaRef.current?.focus({ preventScroll: true }); }} onClose={() => { setPicker(undefined); textareaRef.current?.focus({ preventScroll: true }); }} />}{replyId && <div className="research-chat-compose-preview"><Reply size={16} /><span>{t("chat.replyingTo")}<strong>{messages.find(item => item.id === replyId)?.content.slice(0, 140) || t("chat.selectedMessage")}</strong></span><Button type="button" variant="ghost" size="icon" aria-label={t("chat.cancelReply")} onClick={() => { setReplyId(undefined); textareaRef.current?.focus({ preventScroll: true }); }}><X size={15} /></Button></div>}{reference && <div className="research-chat-compose-preview"><ChatReferenceCard projectId={projectId} reference={reference} /><Button type="button" variant="ghost" size="icon" aria-label={t("chat.removeReference")} onClick={() => { setReference(undefined); textareaRef.current?.focus({ preventScroll: true }); }}><X size={15} /></Button></div>}</> : undefined} value={message} onChange={value => { setMessage(value); if (sendMutation.isError) sendMutation.reset(); }} onSend={submit} textareaRef={textareaRef} disabled={isDisabled || historyQuery.isLoading} pending={sendMutation.isPending} label={t("Message your team")} placeholder={t("Talk with your research team…")} sendLabel={t("Send")} keyboardHint={t("Enter to send · Shift+Enter for a new line")} mobileHint={t("Only visible to your team")} />
       </div>
       {decisionMessage && <ChatDecisionDialog projectId={projectId} message={decisionMessage} onClose={() => { setDecisionMessage(undefined); textareaRef.current?.focus({ preventScroll: true }); }} />}
     </div>

@@ -8,7 +8,7 @@ export interface MoveWorkspaceTask { expectedVersion: number; expectedBoardVersi
 export type DiscussionCategory = "GENERAL" | "RESEARCH_QUESTION" | "EVIDENCE" | "DECISION_NEEDED" | "MENTOR_QUESTION";
 export type WorkspaceLinkKind = "PAPER" | "SCREENING" | "EVIDENCE" | "GAP" | "QUESTION" | "MANUSCRIPT" | "MANUSCRIPT_SNAPSHOT" | "MENTOR_FEEDBACK" | "PLAN" | "REVIEW_REQUEST" | "PLAN_REVISION" | "REPORT" | "TREND" | "TEAM_MESSAGE";
 export interface WorkspaceLink { kind: WorkspaceLinkKind; id: string; label?: string }
-export interface WorkspacePerson { id: string; name: string }
+export interface WorkspacePerson { id: string; name: string; avatarUrl?: string }
 export interface WorkspacePage<T> { items: T[]; page: number; pageSize: number; total: number; hasNext: boolean }
 export interface PlanQuestion { id: string; text: string; sourceGapId?: string; evidenceIds?: string[]; sourceGapVersion?: number; sourceEvidenceRevisionIds?: string[] }
 export interface ResearchPlanContent {
@@ -59,13 +59,18 @@ export interface WorkspaceTaskMentorOrigin {
   accessId: string;
   mentorId: string;
   mentorName: string;
-  proposalStatus: "PENDING" | "ACCEPTED" | "REJECTED" | "RESOLVED";
+  proposalStatus: "PENDING" | "ACCEPTED" | "REJECTED" | "RESOLVED" | "ASSIGNED" | "WITHDRAWN";
+  canReportResult?: boolean;
+  originalOutcome?: string;
+  assignmentShare?: { id: string; title: string };
+  latestResultNote?: string;
   proposalTitle: string;
   suggestedDueAt: string | null;
   sourceReportId: string | null;
   sourceReportTitle: string | null;
   latestResultAt: string | null;
   latestResultSummary: string | null;
+  latestResultReview?: "PENDING" | "NEEDS_SUPPLEMENT" | "CONFIRMED";
   mentorAccessEffective: boolean;
 }
 export interface WorkspaceTask {

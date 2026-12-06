@@ -1217,6 +1217,7 @@
    ========================================================================== */
 .mentor-preferences-dialog {
   grid-template-columns: minmax(0, 1fr);
+  scroll-padding-bottom: 5rem;
 }
 
 .mentor-preferences-dialog>* {
@@ -1228,14 +1229,6 @@
   padding: 0;
   border: 0;
   background: transparent;
-}
-
-.mentor-preferences-dialog .mentor-preferences>div:first-child {
-  display: none;
-}
-
-.mentor-preferences-dialog .mentor-preferences form>fieldset>p:first-child {
-  display: none;
 }
 
 .mentor-invitation-dialog {

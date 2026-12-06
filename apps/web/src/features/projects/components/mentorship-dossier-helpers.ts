@@ -140,6 +140,7 @@ export function permissionLabel(t: TranslateFn, perm: string, isVi = true): stri
     GAPS_COMMENT: isVi ? "Nhận xét khoảng trống nghiên cứu" : "Comment on research gaps",
     GAPS_RECOMMEND: isVi ? "Đề xuất hướng nghiên cứu mới" : "Recommend research directions",
     TASKS_VIEW: isVi ? "Xem công việc và cột mốc chia sẻ" : "View shared tasks and milestones",
+    TASKS_ASSIGN: isVi ? "Giao việc trực tiếp cho thành viên" : "Assign tasks directly to project members",
     TASKS_SUGGEST: isVi ? "Đề xuất điều chỉnh kế hoạch" : "Suggest plan adjustments",
     DRAFTS_VIEW: t("dossier.permDrafts"),
     MANUSCRIPTS_VIEW: t("dossier.permManuscriptsView"),

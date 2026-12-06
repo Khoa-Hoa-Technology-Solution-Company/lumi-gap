@@ -238,3 +238,85 @@ it("replaces the uncompiled warning when the accepted source has compiled succes
   expect(host.textContent).toContain("The current saved source compiled successfully.");
   expect(host.textContent).not.toContain("The proposed fix has not been compiled.");
 });
+it("shows detected build errors, interactive diff hunks with line jumps, and applies only selected hunks", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const original = [
+    "\\documentclass{article}",
+    "\\begin{document}",
+    "\\begin{abstractt}",
+    "Summary.",
+    "\\end{abstractt}",
+    "Body 1.",
+    "Body 2.",
+    "Body 3.",
+    "Math $x = 1",
+    "\\end{document}",
+  ].join("\n");
+  const proposed = original
+    .replace("\\begin{abstractt}", "\\begin{abstract}")
+    .replace("\\end{abstractt}", "\\end{abstract}")
+    .replace("Math $x = 1", "Math $x = 1$");
+  const doc = new Y.Doc(), text = doc.getText("source"); text.insert(0, original);
+  const target = captureAiSelection("main", text, 0, text.length);
+  const input = { fileId: "main", from: 0, to: text.length, original, action: "repair" as const, instruction: "", language: "English" };
+  const run = { id: "repair-diff", input, status: "completed" as const, result: { text: proposed, explanation: "Fixed abstract environment name and closed math delimiter.", citations: [], warnings: [], scope: { fileId: "main", path: "main.tex", sourceSequence: 4, sourceVersion: 2 } } };
+  calls.assist.mockResolvedValue({ ...run, status: "queued", result: null });
+  calls.get.mockResolvedValue(run);
+  calls.apply.mockResolvedValue(undefined);
+  const onNavigateLine = vi.fn();
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host), client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ManuscriptAi
+            project="project"
+            manuscript="draft"
+            filename="main.tex"
+            selectionLength={0}
+            canWrite
+            capture={() => ({ target, input, startLine: 1 })}
+            apply={calls.apply}
+            repairRequest={1}
+            compileErrors={[{ path: "main.tex", line: 3, message: "Environment abstractt undefined." }]}
+            onNavigateLine={onNavigateLine}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ));
+    expect(host.textContent).toContain("Detected PDF build errors (1)");
+    await act(async () => host.querySelector<HTMLButtonElement>(".writing-ai-diagnostic-item")!.click());
+    expect(onNavigateLine).toHaveBeenCalledWith("main.tex", 3);
+
+    await act(async () => button(host, "Analyze LaTeX errors").click());
+    for (let i = 0; i < 30 && !host.querySelector(".writing-ai-repair-diff"); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+
+    const hunks = [...host.querySelectorAll<HTMLElement>(".writing-ai-hunk")];
+    expect(hunks).toHaveLength(2);
+    expect(host.textContent).toContain("2/2 changes selected");
+
+    // Jump to line on hunk 2
+    const jumpButtons = [...host.querySelectorAll<HTMLButtonElement>(".writing-ai-hunk button")];
+    await act(async () => jumpButtons[1]!.click());
+    expect(onNavigateLine).toHaveBeenLastCalledWith("main.tex", 9);
+
+    // Uncheck hunk 2 so only hunk 1 is applied
+    const checkboxes = [...host.querySelectorAll<HTMLInputElement>('.writing-ai-hunk input[type="checkbox"]')];
+    await act(async () => checkboxes[1]!.click());
+    expect(host.textContent).toContain("1/2 changes selected");
+    const applyBtn = button(host, "Apply selected fixes (1/2)");
+    expect(applyBtn).toBeDefined();
+    await act(async () => applyBtn.click());
+
+    const appliedText = calls.apply.mock.calls[0]![1] as string;
+    expect(appliedText).toContain("\\begin{abstract}");
+    expect(appliedText).toContain("\\end{abstract}");
+    expect(appliedText).toContain("Math $x = 1\n");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    doc.destroy();
+    host.remove();
+  }
+});

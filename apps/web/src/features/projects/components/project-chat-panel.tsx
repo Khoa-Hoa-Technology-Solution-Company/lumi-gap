@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import {
-  ArrowDown,
   BookOpen,
   Check,
   Clipboard,
@@ -29,7 +28,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useI18n } from "@/i18n";
 import { projectChatApi } from "../api/project-chat.api";
 import { useChatScroll } from "../hooks/use-chat-scroll";
-import { ProjectChatComposer } from "./project-chat-primitives";
+import { ChatScrollToBottomButton, ProjectChatComposer } from "./project-chat-primitives";
 import {
   ProjectChatCitationPreviewDialog,
   ProjectChatSourcesDialog,
@@ -243,23 +242,6 @@ const AiMessageItem = memo(function AiMessageItem({
                     {children}
                     {external ? <ExternalLink className="h-3 w-3 inline opacity-70" aria-hidden="true" /> : null}
                   </a>
-                );
-              },
-              code: ({ className, children, ...props }) => {
-                const isInline = !className;
-                return isInline ? (
-                  <code
-                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-[12.5px] text-foreground border border-border/60"
-                    {...props}
-                  >
-                    {children}
-                  </code>
-                ) : (
-                  <div className="my-2.5 max-w-full overflow-x-auto rounded-lg border border-border bg-muted/60 p-3 font-mono text-xs text-foreground">
-                    <code className={className} {...props}>
-                      {children}
-                    </code>
-                  </div>
                 );
               },
               table: ({ children }) => (
@@ -620,8 +602,8 @@ export function ProjectChatPanel({
   const isDisabled = sendMutation.isPending || historyUnavailable || historyQuery.isLoading || aiDisabledByPolicy;
 
   return (
-    <div className="project-chat-panel project-chat-surface">
-      <div className="project-chat-context">
+    <div className="project-chat-panel project-chat-surface project-ai-chat">
+      <div className="project-chat-context project-ai-context project-chat-stream">
         {scope === "private" ? (
           <span>
             <LockKeyhole size={14} aria-hidden="true" />
@@ -633,7 +615,7 @@ export function ProjectChatPanel({
             {t(streamStatus === "live" ? "Connected" : streamStatus === "reconnecting" ? "Reconnecting" : "Connecting")}
           </span>
         )}
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="shrink-0">
           <Button
             type="button"
             variant="ghost"
@@ -651,7 +633,7 @@ export function ProjectChatPanel({
       </div>
 
       {aiDisabledByPolicy ? (
-        <div role="status" className="flex items-center gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+        <div role="status" className="project-ai-policy project-chat-stream flex items-center gap-2 rounded-md border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t("AI processing is disabled by this project's security policy.")}</span>
         </div>
@@ -662,116 +644,116 @@ export function ProjectChatPanel({
           <div
             ref={containerRef}
             onScroll={onScroll}
-            className="project-chat-feed project-ai-feed"
+            className="project-chat-feed"
             role="log"
             aria-label={t("AI conversation")}
             aria-live="polite"
             aria-relevant="additions"
             tabIndex={0}
           >
-            {historyQuery.hasNextPage ? (
-              <div className="flex justify-center pb-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={historyQuery.isFetching}
-                  onClick={() => void historyQuery.fetchNextPage()}
-                >
-                  {t(historyQuery.isFetchingNextPage ? "Loading…" : "Load older messages")}
-                </Button>
-              </div>
-            ) : null}
-            {historyQuery.isFetchNextPageError ? <p role="alert" className="text-xs text-destructive">{t("Could not load this conversation")}</p> : null}
-
-            {historyQuery.isLoading ? (
-              <PageSkeleton variant="chat" label={t("loading.chatHistory")} />
-            ) : historyUnavailable ? (
-              <div className="project-chat-empty" role="alert">
-                <XCircle size={24} aria-hidden="true" />
-                <h4>{t("Could not load this conversation")}</h4>
-                <p>{t("Check your connection and project access, then try again.")}</p>
-                <Button variant="outline" size="sm" onClick={() => void historyQuery.refetch()}>
-                  {t("Try again")}
-                </Button>
-              </div>
-            ) : visibleMessages.length === 0 ? (
-              <div className="project-chat-empty">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-                  <Sparkles className="h-5 w-5" aria-hidden="true" />
+            <div className="project-chat-stream project-ai-stream">
+              {historyQuery.hasNextPage ? (
+                <div className="flex justify-center pb-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={historyQuery.isFetching}
+                    onClick={() => void historyQuery.fetchNextPage()}
+                  >
+                    {t(historyQuery.isFetchingNextPage ? "Loading…" : "Load older messages")}
+                  </Button>
                 </div>
-                {eligibleCount === 0 ? (
-                  <>
-                    <h4>{t("This project does not have research papers for AI analysis yet.")}</h4>
-                    <p>{t("You can still ask about LumiGap AI's capabilities or general research methodology.")}</p>
-                    {onAddPapers ? (
-                      <Button type="button" size="sm" variant="outline" className="mt-1 gap-1.5" onClick={onAddPapers}>
-                        <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{t("Add research papers")}</span>
-                      </Button>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    <h4>{t("What would you like to explore?")}</h4>
-                    <p>{t("LumiGap AI helps you understand and cross-check research papers within the project's available sources.")}</p>
-                    <div className="project-chat-starters">
-                      {examplePrompts.map((promptText) => (
-                        <button
-                          key={promptText}
-                          type="button"
-                          disabled={aiDisabledByPolicy}
-                          onClick={() => {
-                            setMessage(promptText);
-                            textareaRef.current?.focus({ preventScroll: true });
-                          }}
-                        >
-                          <Sparkles size={15} aria-hidden="true" />
-                          <span>{promptText}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              visibleMessages.map((item) => (
-                <AiMessageItem
-                  key={item.id}
-                  item={item}
-                  scope={scope}
-                  projectId={projectId}
-                  locale={locale}
-                  isCopied={copiedId === item.id}
-                  onCopy={handleCopy}
-                  onPin={handlePin}
-                  pinPending={pinMutation.isPending}
-                  onSelectCitation={setSelectedCitation}
-                  t={t}
-                />
-              ))
-            )}
+              ) : null}
+              {historyQuery.isFetchNextPageError ? <p role="alert" className="text-xs text-destructive">{t("Could not load this conversation")}</p> : null}
 
-            {sendMutation.isPending ? (
-              <div role="status" className="flex items-center gap-2.5 text-xs text-muted-foreground py-2">
-                <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" aria-hidden="true" />
-                <span>{t("AI is processing your question…")}</span>
-              </div>
-            ) : null}
+              {historyQuery.isLoading ? (
+                <PageSkeleton variant="chat" label={t("loading.chatHistory")} />
+              ) : historyUnavailable ? (
+                <div className="project-chat-empty" role="alert">
+                  <XCircle size={24} aria-hidden="true" />
+                  <h4>{t("Could not load this conversation")}</h4>
+                  <p>{t("Check your connection and project access, then try again.")}</p>
+                  <Button variant="outline" size="sm" onClick={() => void historyQuery.refetch()}>
+                    {t("Try again")}
+                  </Button>
+                </div>
+              ) : visibleMessages.length === 0 ? (
+                <div className="project-chat-empty">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+                    <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  {eligibleCount === 0 ? (
+                    <>
+                      <h4>{t("This project does not have research papers for AI analysis yet.")}</h4>
+                      <p>{t("You can still ask about LumiGap AI's capabilities or general research methodology.")}</p>
+                      {onAddPapers ? (
+                        <Button type="button" size="sm" variant="outline" className="mt-1 gap-1.5" onClick={onAddPapers}>
+                          <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{t("Add research papers")}</span>
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <h4>{t("What would you like to explore?")}</h4>
+                      <p>{t("LumiGap AI helps you understand and cross-check research papers within the project's available sources.")}</p>
+                      <div className="project-chat-starters">
+                        {examplePrompts.map((promptText) => (
+                          <button
+                            key={promptText}
+                            type="button"
+                            disabled={aiDisabledByPolicy}
+                            onClick={() => {
+                              setMessage(promptText);
+                              textareaRef.current?.focus({ preventScroll: true });
+                            }}
+                          >
+                            <Sparkles size={15} aria-hidden="true" />
+                            <span>{promptText}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : (
+                visibleMessages.map((item) => (
+                  <AiMessageItem
+                    key={item.id}
+                    item={item}
+                    scope={scope}
+                    projectId={projectId}
+                    locale={locale}
+                    isCopied={copiedId === item.id}
+                    onCopy={handleCopy}
+                    onPin={handlePin}
+                    pinPending={pinMutation.isPending}
+                    onSelectCitation={setSelectedCitation}
+                    t={t}
+                  />
+                ))
+              )}
+
+              {sendMutation.isPending ? (
+                <div role="status" className="flex items-center gap-2.5 text-xs text-muted-foreground py-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" aria-hidden="true" />
+                  <span>{t("AI is processing your question…")}</span>
+                </div>
+              ) : null}
+            </div>
           </div>
 
-          {!atBottom ? (
-            <div className="project-chat-jump-bar">
-              <button type="button" className="project-chat-jump" onClick={jumpToLatest}>
-                <ArrowDown size={14} aria-hidden="true" />
-                {t(hasNewMessages ? "New messages" : "Jump to latest")}
-              </button>
-            </div>
-          ) : null}
+          <ChatScrollToBottomButton
+            visible={!atBottom}
+            hasNewMessages={hasNewMessages}
+            label={t(hasNewMessages ? "New messages" : "Jump to latest")}
+            onClick={jumpToLatest}
+          />
         </div>
 
         {sendMutation.isError ? (
-          <div className="project-chat-error" role="alert">
+          <div className="project-chat-error project-chat-stream" role="alert">
             <XCircle size={15} aria-hidden="true" />
             <span>{sendErrorMessage}</span>
             {sendErrorStatus === 402 ? (

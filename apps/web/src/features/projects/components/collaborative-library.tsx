@@ -16,6 +16,8 @@ import { canLeaveWorkspace, useUnsavedWorkspace, WorkspaceLoading } from "./work
 import { ScreeningError, ScreeningPager, screeningMetadataWarning, useScreeningCommand, choiceLabels } from "./screening-common";
 import { ScreeningPaperDetail } from "./screening-round";
 import { PaperNotesDialog } from "./paper-notes-dialog";
+import { ProjectPdfUploadButton } from "./project-pdf-upload-button";
+import { buildEvidenceParams, buildPaperEvidenceIntent } from "../utils/literature-navigation";
 import "../screening.css";
 import "../collaborative-library.css";
 
@@ -31,7 +33,13 @@ function canClaimIndependentReview(paper: ScreeningPaperRow, readOnly: boolean) 
 
 export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId: string; readOnly: boolean; onAdd?: () => void }) {
   const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(""), [status, setStatus] = useState(""), [proposer, setProposer] = useState(""), [tag, setTag] = useState(""), [sort, setSort] = useState("newest"), [page, setPage] = useState(1);
+  const statusFromUrl = params.get("status") ?? "";
+  const [search, setSearch] = useState(""), [status, setStatus] = useState(() => statusFromUrl), [proposer, setProposer] = useState(""), [tag, setTag] = useState(""), [sort, setSort] = useState("newest"), [page, setPage] = useState(1);
+  useEffect(() => {
+    if (!statusFromUrl) return;
+    setStatus(prev => (prev === statusFromUrl ? prev : statusFromUrl));
+    setPage(1);
+  }, [statusFromUrl]);
   const [viewMode, setViewMode] = useState<"list" | "grid">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("lumigap_papers_view");
@@ -153,14 +161,7 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
     } finally { claimBusy.current = false; setClaimingRoundId(null); }
   };
   const openEvidenceForPaper = (paperId: string, status?: "NOT_STARTED" | "AI_SUGGESTED" | "IN_PROGRESS" | "COMPLETED") => {
-    const next = new URLSearchParams(params);
-    next.set("view", "evidence");
-    if (!readOnly && status !== "COMPLETED") {
-      next.set("extract", paperId);
-    } else {
-      next.set("extract", paperId);
-    }
-    next.delete("source");
+    const next = buildEvidenceParams(params, buildPaperEvidenceIntent(paperId, status, readOnly, "library"));
     void move(next);
   };
   const analyzeSet = (id: string, saved = false) => { const next = new URLSearchParams(params); next.set("tab", "gaps"); next.set("analysisSet", id); next.delete("source"); next.delete("view"); if (saved) setParams(next); else void move(next); };
@@ -495,7 +496,12 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                   </p>
                 )}
 
-                {(showEvidenceProgress || (p.manuscriptCitationCount ?? 0) > 0) && (
+                {(showEvidenceProgress || (p.manuscriptCitationCount ?? 0) > 0 || (p.bibliographyManuscriptCount ?? 0) > 0) && (() => {
+                  const citedBody = (p.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
+                  const bibOnly = (p.citedInManuscripts ?? []).filter(m => m.citedInTex === false && m.inBib);
+                  const citedCount = p.manuscriptCitationCount ?? citedBody.length;
+                  const bibOnlyCount = p.bibliographyManuscriptCount ?? bibOnly.length;
+                  return (
                   <div className="library-paper-workflow-row" aria-label="Tiến độ bằng chứng và trích dẫn">
                     {showEvidenceProgress && (
                       <span
@@ -511,18 +517,28 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                           : "Bằng chứng: Chưa phân tích"}
                       </span>
                     )}
-                    {(p.manuscriptCitationCount ?? 0) > 0 && (
+                    {citedCount > 0 && (
                       <Link
-                        to={p.citedInManuscripts?.[0] ? `/projects/${projectId}/manuscripts/${p.citedInManuscripts[0].id}` : `/projects/${projectId}?tab=manuscripts`}
+                        to={citedBody[0] ? `/projects/${projectId}/manuscripts/${citedBody[0].id}` : `/projects/${projectId}?tab=manuscripts`}
                         className="library-manuscript-chip"
-                        data-manuscript-citations={p.manuscriptCitationCount}
-                        title={p.citedInManuscripts?.map(m => `${m.title} (\\cite{${m.citationKey}})`).join(", ")}
+                        data-manuscript-citations={citedCount}
+                        title={citedBody.map(m => `${m.title} (\\cite{${m.citationKey}})`).join(", ")}
                       >
-                        Đã trích dẫn trong {p.manuscriptCitationCount} bản thảo
+                        Đã trích dẫn trong {citedCount} bản thảo
+                      </Link>
+                    )}
+                    {citedCount === 0 && bibOnlyCount > 0 && (
+                      <Link
+                        to={bibOnly[0] ? `/projects/${projectId}/manuscripts/${bibOnly[0].id}` : `/projects/${projectId}?tab=manuscripts`}
+                        className="library-manuscript-chip"
+                        title="Tài liệu mới có trong tệp .bib, chưa xuất hiện lệnh trích dẫn trong nội dung .tex"
+                      >
+                        Trong .bib ({bibOnlyCount} bản thảo) · Chưa trích dẫn
                       </Link>
                     )}
                   </div>
-                )}
+                  );
+                })()}
 
                 {Boolean(p.tags?.length) && (
                   <div className="library-tags">
@@ -549,7 +565,11 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                   <span className="library-footer-dot" aria-hidden="true">·</span>
                   <div className="library-opinions">
                     {round?.hiddenReviews ? (
-                      <span className="library-opinion-text">Ý kiến nhóm đang được ẩn</span>
+                      <span className="library-opinion-text">
+                        {round.assignments.length > 0
+                          ? `${round.assignments.length} thành viên đã nhận đánh giá · Ý kiến đang ẩn`
+                          : "Ý kiến nhóm đang được ẩn"}
+                      </span>
                     ) : round?.myReview ? (
                       <span className="library-opinion-text" data-choice={round.myReview.decision}>
                         Tôi: <strong>{choiceLabels[round.myReview.decision]}</strong> · {round.completed} người đánh giá
@@ -557,6 +577,10 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                     ) : round?.reviews.length ? (
                       <span className="library-opinion-text">
                         {round.completed} người đánh giá · Tôi chưa đánh giá
+                      </span>
+                    ) : round?.assignments.length ? (
+                      <span className="library-opinion-muted">
+                        {round.assignments.length} thành viên đã nhận đánh giá
                       </span>
                     ) : (
                       <span className="library-opinion-muted">Chưa có đánh giá của nhóm</span>
@@ -573,6 +597,15 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
                   {canClaimIndependentReview(p, readOnly) && <Button type="button" size="sm" disabled={claimingRoundId !== null || claimCommand.isPending} onClick={() => void claimReview(p)}>
                     {claimingRoundId === round!.id ? "Đang nhận…" : "Nhận đánh giá"}<ArrowRight size={13} aria-hidden="true" />
                   </Button>}
+                  {!readOnly && !p.fullTextAvailable && (
+                    <ProjectPdfUploadButton
+                      projectId={projectId}
+                      paperId={p.paperId}
+                      label="Bổ sung PDF"
+                      variant="outline"
+                      size="xs"
+                    />
+                  )}
                   {sourceHref && (
                     <Button asChild variant="ghost" size="sm" className="library-source-btn">
                       <a href={sourceHref} target="_blank" rel="noopener noreferrer">
@@ -625,13 +658,16 @@ export function CollaborativeLibrary({ projectId, readOnly, onAdd }: { projectId
           <div className="screening-actions">
             {!readOnly && <MentorPaperSharing projectId={projectId} paperId={focused.paperId} />}
             <Button size="sm" variant="outline" onClick={() => setNotesPaper(focused)}>Ghi chú tài liệu</Button>
-            {(focused.citedInManuscripts?.length ?? 0) > 0 && (
-              <Button asChild size="sm" variant="ghost">
-                <Link to={`/projects/${projectId}/manuscripts/${focused.citedInManuscripts![0]!.id}`}>
-                  Mở bản thảo đã trích dẫn ({focused.manuscriptCitationCount})
-                </Link>
-              </Button>
-            )}
+            {(focused.manuscriptCitationCount ?? 0) > 0 && (() => {
+              const citedBody = (focused.citedInManuscripts ?? []).filter(m => m.citedInTex !== false);
+              return citedBody[0] ? (
+                <Button asChild size="sm" variant="ghost">
+                  <Link to={`/projects/${projectId}/manuscripts/${citedBody[0].id}`}>
+                    Mở bản thảo đã trích dẫn ({focused.manuscriptCitationCount})
+                  </Link>
+                </Button>
+              ) : null;
+            })()}
             <Button
               size="sm"
               disabled={!focused.evidenceSummary?.eligible && (focused.round?.finalDecision?.decision !== "INCLUDED" || focused.round?.extractionReady === false) && (focused.evidenceSummary?.extractionCount ?? 0) === 0}

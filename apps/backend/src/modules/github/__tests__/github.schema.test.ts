@@ -18,7 +18,8 @@ describe("GitHub repository proxy boundary", () => {
     }
   });
   it("permits existing source-sync read and non-force write operations", () => {
-    for (const path of ["", `/git/ref/heads/${encodeURIComponent("feature/paper")}`, `/git/commits/${sha}`, `/git/trees/${sha}?recursive=1`, `/git/blobs/${sha}`]) expect(githubRequestSchema.safeParse({ repository, path, method: "GET" }).success).toBe(true);
+    for (const path of ["", "/branches?per_page=100", `/git/ref/heads/${encodeURIComponent("feature/paper")}`, `/git/commits/${sha}`, `/git/trees/${sha}?recursive=1`, `/git/blobs/${sha}`]) expect(githubRequestSchema.safeParse({ repository, path, method: "GET" }).success).toBe(true);
+    expect(githubRequestSchema.safeParse({ repository, path: "/branches?per_page=100", method: "POST" }).success).toBe(false);
     const writes = [
       ["/git/blobs", "POST", { content: "aGVsbG8=", encoding: "base64" }],
       ["/git/trees", "POST", { base_tree: sha, tree: [{ path: "sections/main.tex", mode: "100644", type: "blob", sha }] }],

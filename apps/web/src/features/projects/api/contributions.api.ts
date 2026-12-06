@@ -52,5 +52,7 @@ export const contributionsApi = {
     (await apiClient.post<{ data: ResearchIntegrityCaseView }>(`/projects/${encodeURIComponent(projectId)}/integrity-cases`, input)).data.data,
   respondIntegrityCase: async (projectId: string, caseId: string, note: string) =>
     (await apiClient.post<{ data: ResearchIntegrityCaseView }>(`/projects/${encodeURIComponent(projectId)}/integrity-cases/${encodeURIComponent(caseId)}/responses`, { note })).data.data,
+  appealIntegrityCase: async (projectId: string, caseId: string, payload: { reason: string; newEvidence?: string }) =>
+    (await apiClient.post<{ data: ResearchIntegrityCaseView }>(`/projects/${encodeURIComponent(projectId)}/integrity-cases/${encodeURIComponent(caseId)}/appeal`, payload)).data.data,
   advisorContributions: (id: string) => get<ProjectAdvisorContributionSummary[]>(id, "advisor-contributions"),
 };

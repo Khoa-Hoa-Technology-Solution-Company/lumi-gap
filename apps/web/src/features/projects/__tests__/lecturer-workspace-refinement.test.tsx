@@ -316,22 +316,15 @@ describe("Lecturer Workspace UX, Contributions & Mentorship Refinement", () => {
       />,
     );
 
-    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(4);
-    expect(document.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
-    expect(document.body.textContent).toContain("Tóm tắt nghiên cứu");
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(document.body.textContent).toContain("Giới thiệu nhóm");
+    expect(document.body.textContent).toContain("Mong muốn được hướng dẫn");
+    expect(document.body.textContent).toContain("2 thành viên");
     expect(document.body.textContent).not.toContain("Tiến độ hiện tại");
-    const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs.map(tab => tab.textContent)).toEqual(["Tổng quan", "Hồ sơ nhóm", "Nhu cầu hướng dẫn", "Tài liệu"]);
-    await act(async () => tabs[1]!.click());
-    expect(document.body.textContent).toContain("0/2 thành viên chia sẻ hồ sơ học thuật");
-    expect(document.body.textContent?.match(/2 thành viên chưa chia sẻ hồ sơ/g)).toHaveLength(1);
+    expect(document.body.textContent).not.toContain("thành viên chưa chia sẻ hồ sơ");
+    expect(document.body.textContent).not.toContain("Hồ sơ học thuật");
     expect(document.querySelector('[data-testid="team-dossier-member"]')).toBeNull();
-    await act(async () => tabs[2]!.click());
-    expect(document.body.textContent).toContain("Nội dung cần hỗ trợ");
-    expect(document.body.textContent).not.toContain("4. Nhu cầu hướng dẫn");
-    await act(async () => tabs[3]!.click());
-    expect(document.body.textContent).toContain("Tài liệu giới thiệu được chia sẻ");
-    expect(document.body.textContent).toContain("Quyền truy cập sau khi đồng thuận");
+    expect(document.body.textContent).not.toContain("Tài liệu giới thiệu được chia sẻ");
 
   });
 

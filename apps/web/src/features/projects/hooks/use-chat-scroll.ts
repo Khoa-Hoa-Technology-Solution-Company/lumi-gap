@@ -51,7 +51,8 @@ export function useChatScroll(latestMessageId?: string, options?: UseChatScrollO
     if (policy === "ai-turn" && initialPositionedRef.current && latestAssistantElementId) {
       const target = document.getElementById(latestAssistantElementId);
       if (target && container.clientHeight > 0 && target.offsetHeight > container.clientHeight * 0.72) {
-        container.scrollTop = Math.max(0, target.offsetTop - 16);
+        const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top;
+        container.scrollTop = Math.max(0, container.scrollTop + top - 16);
         syncNearBottomState(container);
         return;
       }

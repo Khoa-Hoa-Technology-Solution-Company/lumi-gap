@@ -10,6 +10,7 @@ import { getPrisma, disconnectPostgres } from "../../../infrastructure/database/
 import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { initializeMentorAccess } from "../mentor-access.service.js";
 import { mentorshipPreview } from "../project-mentorship.service.js";
+import { readMentorChatInbox } from "../mentor-chat-inbox.service.js";
 import { projectMentorshipService as consent } from "../project-mentorship.service.js";
 import { mentorAccessService as service, validateMentorPermissions } from "../mentor-access.service.js";
 import { mentorAccessRouter } from "../mentor-access.routes.js";
@@ -20,11 +21,20 @@ import { manuscriptService as writing } from "../../workspaces/manuscript.servic
 import { requireAuth } from "../../../common/middleware/auth.js";
 import { errorHandler } from "../../../common/middleware/error-handler.js";
 import { tokenService, hashOpaqueToken } from "../../auth/token.service.js";
-import { mentorPolicySchema, mentorShareSchema, mentorAgreementSchema, mentorFeedbackSchema, mentorResourceInboxSchema, mentorPaperShareSchema } from "../dto/mentor-access.schema.js";
+import { assignMentorTaskSchema, mentorPolicySchema, mentorShareSchema, mentorAgreementSchema, mentorFeedbackSchema, mentorResourceInboxSchema, mentorPaperShareSchema } from "../dto/mentor-access.schema.js";
 import { projectMentorshipController, mentorshipParamsSchema, respondMentorshipSchema } from "../project-mentorship.controller.js";
 import { validate } from "../../../common/middleware/validate.js";
 
-vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) }, aiJobsQueue: { add: vi.fn().mockResolvedValue({}) } }));
+vi.mock("../../../infrastructure/queue.js", () => {
+  const queue = () => ({ add: vi.fn().mockResolvedValue({}), getJob: vi.fn().mockResolvedValue(null) });
+  return {
+    QUEUE_NAMES: {}, EMBEDDING_BACKLOG_JOB: {}, PAPER_ANALYSIS_BACKLOG_JOB: {},
+    notificationQueue: queue(), aiJobsQueue: queue(), openAlexIngestQueue: queue(), apiSyncQueue: queue(),
+    embeddingQueue: queue(), paperAnalysisQueue: queue(), corpusValidationQueue: queue(), reportQueue: queue(),
+    gapsQueue: queue(), taggingQueue: queue(), topicBackfillQueue: queue(), manuscriptCompileQueue: queue(),
+    communitySummaryQueue: queue(), hasLiveJob: vi.fn().mockResolvedValue(false),
+  };
+});
 const enabled = process.env.MENTOR_ACCESS_INTEGRATION === "1";
 if (enabled && (!new URL(process.env.DATABASE_URL!).pathname.endsWith("_test") || !["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL!).hostname))) throw new Error("Mentor access tests require a local isolated _test database");
 const advisor = (): MentorPolicyInput => ({ preset: "ADVISOR", permissions: [...mentorPresets.ADVISOR], expiresAt: null });
@@ -51,9 +61,9 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     await db.academicProfile.create({ data: { userId: row.id, academicRole: lecturer ? "LECTURER" : "RESEARCHER", primaryPosition: lecturer ? "LECTURER" : "RESEARCH_STAFF", roleVerificationStatus: lecturer ? "VERIFIED" : "SELF_DECLARED", positionStatus: lecturer ? "VERIFIED" : "NOT_SUBMITTED", supportAvailability: { enabled: lecturer } } });
     return row.id;
   }
-  async function fixture(options: { pending?: boolean; offer?: boolean; policy?: MentorPolicyInput } = {}) {
-    const owner = await user("Chủ dự án"), mentor = await user("Cố vấn", true), member = await user("Thành viên"), outsider = await user("Người ngoài");
-    const p = await createProjectFixture({ data: { title: "Mentor access test", ownerId: owner, status: "ACTIVE", description: "PRIVATE-TEAM-DESCRIPTION", mentorshipSummary: "Published research abstract about evaluation methods and study design", mentorshipNeeds: "Study design", mentorshipDiscovery: "SEEKING_MENTOR" } });
+  async function fixture(options: { pending?: boolean; offer?: boolean; policy?: MentorPolicyInput | null; mentorId?: string; title?: string } = {}) {
+    const owner = await user("Chủ dự án"), mentor = options.mentorId ?? await user("Cố vấn", true), member = await user("Thành viên"), outsider = await user("Người ngoài");
+    const p = await createProjectFixture({ data: { title: options.title ?? "Mentor access test", ownerId: owner, status: "ACTIVE", description: "PRIVATE-TEAM-DESCRIPTION", mentorshipSummary: "Published research abstract about evaluation methods and study design", mentorshipNeeds: "Study design", mentorshipDiscovery: "SEEKING_MENTOR" } });
     await db.projectMember.create({ data: { projectId: p.id, userId: member } });
     const input = { message: "Please help with our methodology", idempotencyKey: randomUUID() };
     // Historical lecturer-origin requests remain supported; new interest uses applications.
@@ -63,7 +73,7 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
       const legacy = await db.mentorshipRequest.create({ data: { projectId: p.id, mentorUserId: mentor, requestedBy: mentor, direction: "LECTURER_TO_PROJECT", message: input.message, expiresAt: new Date(Date.now()+86400000), invitationSnapshot: { project: mentorshipPreview(p), previewToken: settings.previewToken! } } });
       await db.$transaction(tx => initializeMentorAccess(tx, legacy, owner, options.policy ?? advisor()));
       request = await consent.requestDetail(p.id, legacy.id, mentor);
-    } else request = await consent.request(p.id, owner, { ...input, mentorUserId: mentor, access: options.policy ?? advisor() });
+    } else request = await consent.request(p.id, owner, { ...input, mentorUserId: mentor, access: options.policy === null ? undefined : options.policy ?? advisor() });
     if (!options.pending) await consent.accept(p.id, request.id, options.offer ? owner : mentor, "Agreed", request.accessPolicy?.version);
     const access = await db.mentorAccess.findUniqueOrThrow({ where: { requestId: request.id } });
     return { id: p.id, owner, mentor, member, outsider, request, access };
@@ -84,13 +94,125 @@ describe.skipIf(!enabled).sequential("mentor consent and resource access on Post
     await db.projectPaper.create({ data: { projectId: f.id, paperId: row.id, addedById: f.owner } }); return row;
   }
   const simpleShare = async (f: Fixture, paperId: string, mode: "VIEW" | "COMMENT" = "COMMENT", actor = f.owner) => service.share(f.id, actor, f.access.id, { kind: "PAPER", resourceId: paperId, accessMode: mode, expectedVersion: (await policy(f)).version });
-  it("uses safe mentor defaults without project membership, library access or an ACL setup step", async () => {
-    const f = await fixture({ pending: true });
-    const fresh = await db.mentorshipRequest.create({ data: { projectId: f.id, mentorUserId: await user("Default mentor", true), requestedBy: f.owner, status: "PENDING" } });
-    const initialized = await db.$transaction(tx => initializeMentorAccess(tx, fresh, f.owner));
-    expect(initialized.permissions).toEqual(["OVERVIEW_VIEW", "MENTOR_CHAT"]);
-    expect(await db.mentorResourceShare.count({ where: { accessId: initialized.id } })).toBe(0);
-    expect(await db.projectMember.count({ where: { userId: fresh.mentorUserId, projectId: f.id } })).toBe(0);
+  const chat = (f: Fixture, author: string, body: string, replyToId: string | null = null) =>
+    service.comment(f.id, author, f.access.id, { shareId: null, replyToId, kind: "MESSAGE", body, creditRoles: [], clientKey: randomUUID() });
+
+  it("combines three mentoring conversations, scopes messages and advances read cursors monotonically", async () => {
+    const a = await fixture({ title: "Inbox Alpha" });
+    const b = await fixture({ mentorId: a.mentor, title: "Inbox Beta" });
+    const c = await fixture({ mentorId: a.mentor, title: "Inbox Gamma" });
+    const unrelated = await fixture({ title: "Other mentor inbox" });
+    const pending = await fixture({ mentorId: a.mentor, title: "Pending inbox", pending: true });
+    const mentor = a.mentor;
+    const read = (query = {}) => readMentorChatInbox(mentor, query);
+    expect((await read()).items).toHaveLength(3);
+    expect((await read()).items.map(item => item.accessId)).not.toContain(pending.access.id);
+    const legacy = await db.mentorFeedback.create({ data: { id: randomUUID(), projectId: a.id, accessId: a.access.id, authorId: a.owner, kind: "MESSAGE", body: "Historical research chat", createdAt: new Date("2026-10-01"), clientKey: randomUUID() } });
+    await service.markChatRead(a.id, mentor, a.access.id, legacy.id);
+    expect((await read({ q: "ALPHA" })).items[0]).toMatchObject({ latestMessage: { id: legacy.id }, unreadCount: 0 });
+    const first = await chat(a, a.owner, "Question from team Alpha");
+    const beta = await chat(b, b.owner, "Question from team Beta");
+    const second = await chat(a, a.member, "Follow-up from team Alpha");
+    const own = await chat(a, mentor, "Answer to team Alpha", first.id);
+    const other = await chat(unrelated, unrelated.owner, "Private to the other mentor");
+    const secondMentor = await user("Second mentor for Alpha", true);
+    const secondChannel = await db.$transaction(async tx => {
+      const request = await tx.mentorshipRequest.create({ data: { projectId: a.id, mentorUserId: secondMentor, requestedBy: a.owner, status: "ACCEPTED" } });
+      const relationship = await tx.mentorRelationship.create({ data: { projectId: a.id, mentorUserId: secondMentor, sourceRequestId: request.id, startedAt: new Date() } });
+      const access = await initializeMentorAccess(tx, request, a.owner);
+      return tx.mentorAccess.update({ where: { id: access.id }, data: { relationshipId: relationship.id } });
+    });
+    const secondMentorMessage = await chat({ ...a, access: secondChannel }, a.owner, "Only for the second mentor");
+    const guidance = await service.comment(b.id, b.owner, b.access.id, mentorFeedbackSchema.parse({
+      ...message({ body: "Question in structured guidance", creditRoles: [] }),
+      guidance: { type: "QUESTION", title: "Structured research question", responseRequested: true },
+    }));
+    await chat(b, mentor, "Structured reply", guidance.id);
+    const shared = await simpleShare(b, (await paper(b)).id);
+    await service.comment(b.id, b.owner, b.access.id, message({ shareId: shared.id, kind: "COMMENT", body: "Document feedback" }));
+    const inbox = await read();
+    expect(inbox.totalUnread).toBe(3);
+    expect(inbox.items.map(item => [item.projectTitle, item.latestMessage?.id, item.unreadCount])).toEqual([
+      ["Inbox Alpha", own.id, 2], ["Inbox Beta", beta.id, 1], ["Inbox Gamma", undefined, 0],
+    ]);
+    expect((await read({ q: "aLpHa", unread: "true" })).items.map(item => item.accessId)).toEqual([a.access.id]);
+    expect((await read({ q: "%" })).items).toEqual([]);
+    expect((await read({ page: 2 })).totalUnread).toBe(3);
+    expect((await read({ projectId: a.id, accessId: b.access.id })).items).toEqual([]);
+    expect((await readMentorChatInbox(secondMentor, {})).items).toMatchObject([{ accessId: secondChannel.id, unreadCount: 1 }]);
+    await expect(service.markChatRead(a.id, mentor, secondChannel.id, secondMentorMessage.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.markChatRead(b.id, mentor, b.access.id, guidance.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.markChatRead(b.id, mentor, b.access.id, first.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.markChatRead(unrelated.id, mentor, unrelated.access.id, other.id)).rejects.toMatchObject({ statusCode: 404 });
+    await Promise.all([service.markChatRead(a.id, mentor, a.access.id, second.id), service.markChatRead(a.id, mentor, a.access.id, first.id)]);
+    expect((await db.mentorChatRead.findUniqueOrThrow({ where: { accessId_userId: { accessId: a.access.id, userId: mentor } } })).messageId).toBe(second.id);
+    expect((await read({ unread: "true" })).items.map(item => item.accessId)).toEqual([b.access.id]);
+    expect((await service.feedback(a.id, a.owner, a.access.id, 1, undefined, { section: "messages" })).items.map(item => item.id)).toEqual([own.id, second.id, first.id, legacy.id]);
+    const notice = await db.notification.findFirstOrThrow({ where: { eventKey: `MENTORSHIP_GUIDANCE:${first.id}:${mentor}` } });
+    expect(notice).toMatchObject({ type: "MENTOR_CHAT_MESSAGE", emailPayload: { accessId: a.access.id, feedbackId: first.id, chatRecipient: "mentor" } });
+    expect(await canDeliverWorkspaceNotification(notice)).toBe(true);
+    await revoke(a);
+    expect((await read()).items.map(item => item.accessId)).toEqual([b.access.id, c.access.id]);
+    expect(await canDeliverWorkspaceNotification(notice)).toBe(false);
+    await expect(service.markChatRead(a.id, mentor, a.access.id, own.id)).rejects.toMatchObject({ statusCode: 404 });
+    expect((await service.feedback(a.id, a.owner, a.access.id, 1, undefined, { section: "messages" })).total).toBe(4);
+  });
+
+  it.skipIf(process.env.MENTOR_INBOX_BROWSER !== "1")("uses the production mentor and student routes across six inbox viewport sizes", async () => {
+    const title = "Inbox Alpha With a Long Research Project Title to Check Truncation and Available Space";
+    const a = await fixture({ title });
+    const b = await fixture({ mentorId: a.mentor, title: "Inbox Beta" });
+    const c = await fixture({ mentorId: a.mentor, title: "Inbox Gamma" });
+    for (let n = 1; n <= 15; n++) await fixture({ mentorId: a.mentor, title: `Mentored group ${n.toString().padStart(2, "0")}` });
+    const anchor = Date.now() - 60_000;
+    await db.mentorFeedback.createMany({ data: Array.from({ length: 24 }, (_, index) => ({
+      projectId: a.id, accessId: a.access.id, authorId: a.owner, kind: "MESSAGE",
+      body: `Older message ${index + 1} ${"LongUnbrokenResearchWord".repeat(10)}`, createdAt: new Date(anchor + index * 1000), clientKey: randomUUID(),
+    })) });
+    const latest = await db.mentorFeedback.findFirstOrThrow({ where: { accessId: a.access.id }, orderBy: { createdAt: "desc" } });
+    await service.markChatRead(a.id, a.mentor, a.access.id, latest.id);
+    await chat(b, b.owner, "A new message from team Beta");
+
+    const { createApp } = await import("../../../app.js");
+    const { authService } = await import("../../auth/auth.service.js");
+    const { runMentorInboxBrowser } = await import("./mentor-inbox.browser.js");
+    const server = createApp().listen(0, "127.0.0.1");
+    await once(server, "listening");
+    async function session(id: string) {
+      const sessionId = randomUUID();
+      await db.refreshToken.create({ data: { userId: id, familyId: sessionId, tokenHash: hashOpaqueToken(randomUUID()), expiresAt: new Date(Date.now() + 3_600_000) } });
+      return { user: await authService.me(id), token: tokenService.signAccessToken({ sub: id, systemRole: "USER", sessionId }).token };
+    }
+    try {
+      await runMentorInboxBrowser({
+        base: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+        alpha: { title, projectId: a.id, accessId: a.access.id },
+        beta: { title: "Inbox Beta", projectId: b.id, accessId: b.access.id },
+        gamma: { title: "Inbox Gamma", projectId: c.id, accessId: c.access.id },
+        mentor: await session(a.mentor), student: await session(a.owner),
+      });
+      expect(await db.mentorFeedback.count({ where: { accessId: a.access.id, body: "Inbox reply from mentor" } })).toBe(1);
+      expect(await db.mentorFeedback.count({ where: { accessId: b.access.id, body: "Reply to team Beta" } })).toBe(1);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  }, 180_000);
+  it("allows direct assignment by default once the mentor accepts the invitation", async () => {
+    const f = await fixture({ pending: true, policy: null });
+    expect(f.access.permissions).toEqual(["OVERVIEW_VIEW", "MENTOR_CHAT", "TASKS_ASSIGN"]);
+    await expect(service.workspace(f.id, f.mentor)).rejects.toMatchObject({ statusCode: 404 });
+    await consent.accept(f.id, f.request.id, f.mentor, "Agreed", f.access.version);
+    const readAssignees = async () => (await service.workspace(f.id, f.mentor)).assignableMembers?.map(member => member.id);
+    expect(await readAssignees()).toEqual(expect.arrayContaining([f.owner, f.member]));
+    expect(await db.mentorResourceShare.count({ where: { accessId: f.access.id } })).toBe(0);
+    expect(await db.projectMember.count({ where: { userId: f.mentor, projectId: f.id } })).toBe(0);
+    const input = assignMentorTaskSchema.parse({ title: "Review the study plan", expectedOutcome: "Summarize the proposed evaluation methods.", assigneeId: f.member, clientKey: randomUUID() });
+    const result = await service.assignTask(f.id, f.mentor, f.access.id, input);
+    expect(await db.projectTask.findUnique({ where: { id: result.taskId } })).toMatchObject({ assigneeId: f.member, createdById: f.mentor });
+    await configure(f, { preset: "REVIEWER", permissions: ["OVERVIEW_VIEW", "MENTOR_CHAT"], expiresAt: null });
+    expect(await readAssignees()).toBeUndefined();
+    await expect(service.assignTask(f.id, f.mentor, f.access.id, { ...input, clientKey: randomUUID() })).rejects.toMatchObject({ statusCode: 403 });
   });
   it("shares one paper independently of legacy flags and applies view/comment changes immediately", async () => {
     const f = await fixture(); await configure(f, { preset: "OBSERVER", permissions: ["MENTOR_CHAT"], expiresAt: null });

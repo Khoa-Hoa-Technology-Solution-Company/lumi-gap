@@ -84,7 +84,8 @@ export function SubmissionDetailPage({
   const history = useSubmissionHistory(id, scopedAccess);
   const addRevision = useAddSubmissionRevision(id);
   const createVersion = useCreateSubmissionVersion(id);
-  const preReviews = useAiPreReviews(id, scopedAccess);
+  const showAiPreReview = !projectId;
+  const preReviews = useAiPreReviews(id, scopedAccess && showAiPreReview);
   const runPreReview = useRunAiPreReview(id);
 
   // Selected version & mentor tab state (persisted in ?revision= so refresh keeps exact version)
@@ -234,7 +235,7 @@ export function SubmissionDetailPage({
   const canRevise = !readOnly && !history.error && visibleHistory?.canManage === true && !closedStatus;
   const canRequestReview = !readOnly && !history.error && visibleHistory?.canRequestReview === true && !closedStatus;
   const canRunPreReview =
-    !readOnly && !history.error &&
+    showAiPreReview && !readOnly && !history.error &&
     visibleHistory?.canRunAiPreReview === true &&
     !["completed", "accepted", "rejected", "withdrawn"].includes(data.status);
   const canProvideFeedback =
@@ -276,7 +277,7 @@ export function SubmissionDetailPage({
     { title: "Phạm vi nghiên cứu", value: data.scope },
   ].filter((item) => Boolean(item.value?.trim()));
 
-  const allPreReviews = preReviews.data ?? [];
+  const allPreReviews = showAiPreReview ? preReviews.data ?? [] : [];
   const versionPreReview = allPreReviews.find((item) => item.sourceRevisionId === currentVersion.id);
   const preReviewRunning = allPreReviews.some((item) => item.status === "QUEUED" || item.status === "PROCESSING");
   const revisionPending = addRevision.isPending || createVersion.isPending;
@@ -710,7 +711,7 @@ export function SubmissionDetailPage({
         </div>
       )}
 
-      {preReviews.error && (
+      {showAiPreReview && preReviews.error && (
         <div
           className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-destructive"
           role="alert"
@@ -726,21 +727,23 @@ export function SubmissionDetailPage({
       {!history.error && versions.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[hsl(var(--glass-border))] bg-[hsl(var(--content-bg))] px-3.5 py-2 text-xs shadow-2xs">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <label className="inline-flex items-center gap-2 text-muted-foreground">
+            <label className="inline-flex min-w-0 flex-wrap items-center gap-2 text-muted-foreground">
               <History className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
               <span className="font-medium text-foreground/80">{t("Phiên bản đang xem:")}</span>
               <select
                 aria-label={t("Chọn phiên bản bản thảo")}
                 value={currentVersion.id}
                 onChange={(event) => setSelectedVersionId(event.target.value)}
-                className="h-7 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-7 max-w-full rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {versions.map((v) => {
                   const latest = v.id === visibleHistory?.currentRevisionId;
-                  const dateText = new Date(v.createdAt).toLocaleDateString(locale, {
+                  const dateText = new Date(v.createdAt).toLocaleString(locale, {
                     day: "2-digit",
                     month: "2-digit",
                     year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
                   });
                   return (
                     <option key={v.id} value={v.id}>
@@ -787,7 +790,10 @@ export function SubmissionDetailPage({
         </div>
       )}
 
-      <MentorReviewScopeNote scope={currentVersion.reviewScope} />
+      <MentorReviewScopeNote
+        scope={currentVersion.reviewScope}
+        className="mt-2.5 rounded-lg border border-border/70 bg-muted/25"
+      />
 
       {/* Mobile & Narrow Tablet Tab Switcher (Bản thảo | Góp ý) */}
       <div
@@ -825,10 +831,10 @@ export function SubmissionDetailPage({
       </div>
 
       {/* C. Main Content — Balanced Two-Column Workspace (Desktop: ~58% PDF Left / ~42% Feedback & History Right) */}
-      <div className={`mt-3 grid grid-cols-1 gap-4 ${projectId ? "xl:grid-cols-12" : "lg:grid-cols-12"}`}>
+      <div className={`submission-detail-grid mt-3 grid grid-cols-1 gap-4 ${projectId ? "xl:grid-cols-12" : "lg:grid-cols-12"}`} data-layout={layoutMode}>
         {/* Left Column: In-App PDF / Document Viewer + Secondary Collapsible Panels */}
         <div
-          className={`min-w-0 space-y-4 ${projectId
+          className={`submission-detail-document min-w-0 space-y-4 ${projectId
             ? `${layoutMode === "pdf" ? "xl:col-span-12" : layoutMode === "feedback" ? "xl:hidden" : "xl:col-span-7"} ${mobileTab === "feedback" ? "hidden xl:block" : "block"}`
             : `${layoutMode === "pdf" ? "lg:col-span-12" : layoutMode === "feedback" ? "lg:hidden" : "lg:col-span-7"} ${mobileTab === "feedback" ? "hidden lg:block" : "block"}`
             }`}
@@ -843,17 +849,18 @@ export function SubmissionDetailPage({
             onToggleExpand={() => setLayoutMode((prev) => (prev === "pdf" ? "split" : "pdf"))}
           />}
 
-          {/* AI Pre-review (strictly synced to selected revision; clearly marked AI-only) */}
-          <SubmissionAiPreReview
-            preReviews={allPreReviews}
-            selectedRevisionId={currentVersion.id}
-            selectedRevisionNumber={currentVersion.revisionNumber}
-            currentRevisionId={data.currentRevisionId}
-            canRunPreReview={canRunPreReview}
-            isRunning={runPreReview.isPending}
-            onRun={(revId) => void handleRunPreReview(revId)}
-            onSelectVersion={setSelectedVersionId}
-          />
+          {showAiPreReview && (
+            <SubmissionAiPreReview
+              preReviews={allPreReviews}
+              selectedRevisionId={currentVersion.id}
+              selectedRevisionNumber={currentVersion.revisionNumber}
+              currentRevisionId={data.currentRevisionId}
+              canRunPreReview={canRunPreReview}
+              isRunning={runPreReview.isPending}
+              onRun={(revId) => void handleRunPreReview(revId)}
+              onSelectVersion={setSelectedVersionId}
+            />
+          )}
 
           {/* Shared Research Context (collapsed progressive disclosure; only shown when non-empty) */}
           {(data.abstract?.trim() || researchDetails.length > 0) && (
@@ -888,8 +895,10 @@ export function SubmissionDetailPage({
 
         {/* Right Column: Unified Inspector (Mentor Feedback + Compact Version History) */}
         <aside
-          className={`min-w-0 space-y-3 ${projectId
-            ? `${layoutMode === "pdf" ? "xl:hidden" : layoutMode === "feedback" ? "xl:col-span-12" : "xl:col-span-5 xl:sticky xl:top-20 xl:self-start"} ${mobileTab === "document" ? "hidden xl:block" : "block"}`
+          aria-label={t("Góp ý của giảng viên")}
+          tabIndex={projectId && layoutMode === "split" ? 0 : undefined}
+          className={`submission-detail-feedback min-w-0 space-y-3 ${projectId
+            ? `${layoutMode === "pdf" ? "xl:hidden" : layoutMode === "feedback" ? "xl:col-span-12" : "xl:col-span-5"} ${mobileTab === "document" ? "hidden xl:block" : "block"}`
             : `${layoutMode === "pdf" ? "lg:hidden" : layoutMode === "feedback" ? "lg:col-span-12" : "lg:col-span-5 lg:sticky lg:top-20 lg:self-start"} ${mobileTab === "document" ? "hidden lg:block" : "block"}`
             }`}
         >
