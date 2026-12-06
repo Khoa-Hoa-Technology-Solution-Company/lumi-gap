@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   authorizeProjectTransaction: vi.fn(),
   assertActiveProjectAccount: vi.fn(),
   purgeProjectRecord: vi.fn(),
+  getProjectPurgeHoldStatus: vi.fn(),
   emitManuscriptEvent: vi.fn(),
   activityList: vi.fn(),
 }));
@@ -19,7 +20,10 @@ vi.mock("../project-transaction.js", () => ({
   authorizeProjectTransaction: mocks.authorizeProjectTransaction,
   assertActiveProjectAccount: mocks.assertActiveProjectAccount,
 }));
-vi.mock("../project-purge.js", () => ({ purgeProjectRecord: mocks.purgeProjectRecord }));
+vi.mock("../project-purge.js", () => ({
+  purgeProjectRecord: mocks.purgeProjectRecord,
+  getProjectPurgeHoldStatus: mocks.getProjectPurgeHoldStatus,
+}));
 vi.mock("../../workspaces/manuscript-events.js", () => ({ manuscriptEvents: { emit: mocks.emitManuscriptEvent } }));
 vi.mock("../project-activity.service.js", () => ({ projectActivityService: { list: mocks.activityList } }));
 
@@ -70,6 +74,7 @@ describe("project lifecycle service", () => {
     mocks.lockProjectAccounts.mockResolvedValue(undefined);
     mocks.assertActiveProjectAccount.mockResolvedValue(undefined);
     mocks.purgeProjectRecord.mockResolvedValue(undefined);
+    mocks.getProjectPurgeHoldStatus.mockResolvedValue({ blocked: false, reasons: [] });
     mocks.activityList.mockResolvedValue([
       { id: "act-1", projectId: PROJECT_ID, type: "PAPER_ADDED", metadata: {}, createdAt: "2026-10-05T00:00:00.000Z" },
     ]);

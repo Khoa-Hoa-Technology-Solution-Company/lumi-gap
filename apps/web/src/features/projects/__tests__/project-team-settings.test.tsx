@@ -18,6 +18,7 @@ vi.mock("../hooks/use-projects", () => ({
   useUpdateProject: () => ({ mutateAsync: mocks.update, isPending: false }),
   useArchiveProject: () => ({ isPending: false }), useRestoreProject: () => ({ isPending: false }),
   useDeleteProject: () => ({ isPending: false }), useLeaveProject: () => ({ isPending: false }),
+  useProjectLeaveImpact: () => ({ isLoading: false, isError: false, data: null }),
 }));
 vi.mock("../components/project-mentor-summary", () => ({ ProjectMentorSummary: () => <p>Academic mentorship is separate</p> }));
 vi.mock("../components/project-members-tab", () => ({

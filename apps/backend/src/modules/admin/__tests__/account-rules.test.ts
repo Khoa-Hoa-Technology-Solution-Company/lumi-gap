@@ -10,6 +10,8 @@ const prisma = vi.hoisted(() => {
   const client = {
     user: { findUnique: vi.fn(), count: vi.fn(), update: vi.fn(), create: vi.fn() },
     userEmail: { findUnique: vi.fn(), create: vi.fn() },
+    accountInvitation: { findFirst: vi.fn() },
+    emailVerificationToken: { findFirst: vi.fn() },
     refreshToken: { findFirst: vi.fn(), updateMany: vi.fn() },
     academicProfile: { findUnique: vi.fn(), create: vi.fn() },
     userCapability: { create: vi.fn() },
@@ -21,8 +23,8 @@ const prisma = vi.hoisted(() => {
 });
 
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => prisma }));
-vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: vi.fn() } }));
-vi.mock("../../authorization/capability.service.js", () => ({ capabilityService: { evaluate: vi.fn() } }));
+vi.mock("../../audit/audit.service.js", () => ({ auditService: { log: vi.fn(), logRequired: vi.fn() } }));
+vi.mock("../../authorization/capability.service.js", () => ({ capabilityService: { evaluate: vi.fn(async () => undefined) } }));
 vi.mock("../../identity/admission-policy.service.js", () => ({
   admissionPolicyService: { evaluateRegistration: vi.fn(async () => ({ basis: "OPEN_ACCESS", sourceId: null })) },
 }));
@@ -86,6 +88,8 @@ describe("BR-60 roles in the access token", () => {
 });
 
 describe("BR-61 last active administrator", () => {
+  const roleChange = (reason: string) => ({ reason, confirmEmail: `${ADMIN_A}@example.edu` });
+
   function accounts(actor: ReturnType<typeof account>, target: ReturnType<typeof account>) {
     prisma.user.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => (where.id === actor.id ? actor : target));
   }
@@ -93,7 +97,7 @@ describe("BR-61 last active administrator", () => {
   it("refuses to demote the last active admin", async () => {
     accounts(account(ADMIN_A, "ADMIN"), account(ADMIN_B, "ADMIN"));
     prisma.user.count.mockResolvedValue(1);
-    await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", "rotation")).rejects.toMatchObject({ statusCode: 400, message: "Cannot demote the last active admin" });
+    await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", roleChange("rotation"))).rejects.toMatchObject({ statusCode: 400, message: "Cannot demote the last active admin" });
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
@@ -107,9 +111,9 @@ describe("BR-61 last active administrator", () => {
   it("counts only active admins and takes the user-management lock first", async () => {
     accounts(account(ADMIN_A, "ADMIN"), account(ADMIN_B, "ADMIN"));
     prisma.user.count.mockResolvedValue(1);
-    await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", "rotation")).rejects.toThrow();
+    await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", roleChange("rotation"))).rejects.toThrow();
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-    expect(prisma.user.count).toHaveBeenCalledWith({ where: { systemRole: "ADMIN", accountStatus: "ACTIVE" } });
+    expect(prisma.user.count).toHaveBeenCalledWith({ where: { systemRole: "ADMIN", accountStatus: "ACTIVE", isActive: true } });
     expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prisma.user.count.mock.invocationCallOrder[0]!);
   });
 
@@ -117,14 +121,14 @@ describe("BR-61 last active administrator", () => {
     accounts(account(ADMIN_A, "ADMIN"), account(ADMIN_B, "ADMIN"));
     prisma.user.count.mockResolvedValue(2);
     prisma.user.update.mockResolvedValue({ ...account(ADMIN_B, "USER"), role: "user", fullName: "B", createdAt: new Date(), updatedAt: new Date() });
-    await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", "rotation")).resolves.toMatchObject({ role: "USER" });
+    await expect(adminService.updateRole(ADMIN_A, ADMIN_B, "USER", roleChange("rotation"))).resolves.toMatchObject({ role: "USER" });
     expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: ADMIN_B }, data: { systemRole: "USER", role: "user" } }));
   });
 
   it("does not let an admin demote themselves", async () => {
     accounts(account(ADMIN_A, "ADMIN"), account(ADMIN_A, "ADMIN"));
     prisma.user.count.mockResolvedValue(5);
-    await expect(adminService.updateRole(ADMIN_A, ADMIN_A, "USER", "self")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(adminService.updateRole(ADMIN_A, ADMIN_A, "USER", roleChange("self"))).rejects.toMatchObject({ statusCode: 400 });
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 });
