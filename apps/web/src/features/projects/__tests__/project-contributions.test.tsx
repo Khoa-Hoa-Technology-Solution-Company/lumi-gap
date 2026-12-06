@@ -161,14 +161,14 @@ describe("contribution UI governance", () => {
     mocks.review.mockResolvedValue(item);
     await render(<WorkDetail projectId="p" item={item} currentUserId="me" readOnly={false} />);
     expect(container.textContent).toContain("Artifact unavailable or removed");
-    expect(container.textContent).not.toContain("Acknowledge as independent peer");
-    expect(container.textContent).not.toContain("Acknowledge my roles");
+    expect(container.textContent).not.toContain("contributionFlow.ackIndependent");
+    expect(container.textContent).not.toContain("contributionFlow.ackMine");
     const feedback = container.querySelector("textarea")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(feedback, "The correction wrongly removes my work");
       feedback.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const challenge = [...container.querySelectorAll("button")].find(b => b.textContent === "Challenge attribution")!;
+    const challenge = [...container.querySelectorAll("button")].find(b => b.textContent === "contributionFlow.disagree")!;
     await act(async () => challenge.click());
     expect(mocks.review).toHaveBeenCalledWith("p", "c", { expectedVersion: 2, decision: "DISPUTE", note: "The correction wrongly removes my work" });
     await render(<WorkDetail projectId="p" item={{ ...item, status: "DRAFT", viewerId: "owner", reviewActions: [] }} currentUserId="owner" readOnly={false} />);

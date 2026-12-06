@@ -20,6 +20,12 @@ The center joins existing manuscript evidence rather than creating another autho
 
 The older `scientific-integrity.service.ts` operates at live project/file scope. It is not a substitute for authoritative snapshot authorship verification. Its external-AI activity records are reused; its UI is not duplicated as a competing authorship checker.
 
+## Project contribution issues
+
+In the project workspace, Liêm chính opens on contribution disputes and clarification requests. Each item links to the versioned contribution and its evidence. The project checks and disclosures sit below the issues as an expandable section. A missing acknowledgement by itself does not create an integrity issue. Corrections retain earlier responses and evidence, and resolution still requires the existing independent eligibility checks.
+
+Manuscript-specific citation, disclosure, author consent and publication checks belong to the selected manuscript snapshot in the center. Project recognition and manuscript authorship remain separate.
+
 ## 2. New functionality
 
 The implemented center includes seven sections: Overview, Citation audit, AI disclosure, Authorship and contributions, Mentorship and rights, Pre-submission review, and Integrity history. It supports English and Vietnamese, saved-snapshot selection, direct links to a section, loading/error/stale states, and recovery from concurrent declaration updates without silently discarding typed input.

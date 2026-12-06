@@ -56,10 +56,11 @@ definitions/summaries, student explanations and examples. Official pages are lin
 for the full definitions. Skills, payment credits, contribution types, percentages
 and authorship remain separate concepts. No new contribution table was introduced.
 
-The shared role picker supports search, multiple roles and optional examples. The
-Contributions workspace opens on work records, with pending acknowledgement and a
-role overview beside the existing allocation. Advanced advisor/history/activity tools
-use disclosure. A contextual link opens the existing manuscript workspace.
+The project workspace opens on Đóng góp, with Tất cả, Của tôi and Cần tôi xác nhận as views of the same work. The list supports search, contributor, type, status and origin filters. It uses the canonical research projection to display system activity and member declarations together. A declaration linked to an activity represents that work in the combined list. The original activity remains available in the source filter and history. A shared editor handles external work, source-linked work, drafts and visible corrections. The acknowledgement queue follows the authenticated viewer's existing review eligibility.
+
+Ghi nhận công lao groups declared CRediT roles by person and identifies roles supported by independently acknowledged work. Role links open the matching project work. The manuscript disclosure selects one manuscript scope before reading its contribution statement. Authorship is agreed against a specific manuscript version and continues to require individual confirmation. Historical allocation remains available for reading from its original link.
+
+The same role picker supports search, multiple roles and optional examples. Project and mentor work surfaces use the same work and acknowledgement labels. Mentor reads remain limited to their authorized feedback, reviews and declarations. The allocation and manuscript procedures retain their existing permissions.
 
 The overview lists a role once per person and separately shows independent peer
 acknowledgement. Artifact references are deduplicated across records; duplicate work

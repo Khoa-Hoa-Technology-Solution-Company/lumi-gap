@@ -3,12 +3,33 @@ import { Link } from "react-router-dom";
 import { useI18n } from "@/i18n";
 import { contributionsApi } from "../api/contributions.api";
 import { useWorkspaceResource } from "../hooks/use-workspace";
-import { WorkspaceError, WorkspaceLoading } from "./workspace-common";
-export function ContributionOverviewPanel({projectId}:{projectId:string}) {
-  const {t,language}=useI18n();
-  const query=useWorkspaceResource(projectId,'contribution-overview',()=>contributionsApi.overview(projectId));
-  if(query.isLoading)return <WorkspaceLoading/>;
-  if(query.isError)return <WorkspaceError error={query.error} retry={()=>void query.refetch()}/>;
+import { projectSectionHref, WorkspaceError, WorkspaceLoading } from "./workspace-common";
+
+export function ContributionOverviewPanel({ projectId }: { projectId: string }) {
+  const { t, language } = useI18n();
+  const query = useWorkspaceResource(projectId, "contribution-overview", () => contributionsApi.overview(projectId));
+  if (query.isLoading) return <WorkspaceLoading />;
+  if (query.isError) return <WorkspaceError error={query.error} retry={() => void query.refetch()} />;
   const people = query.data?.people ?? [];
-  return <section className="space-y-4"><h3 className="font-semibold">{t("Research contribution overview")}</h3><p className="max-w-prose text-sm text-muted-foreground">{t("Roles are listed once per person. Duplicate records and references do not increase this overview or determine author order.")}</p>{!people.length ? <p className="contribution-empty">{t("No declared research roles yet.")}</p> : <div className="max-w-full overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><caption className="sr-only">{t("CRediT contribution matrix")}</caption><thead><tr><th scope="col" className="border-b p-3">{t("CRediT role")}</th>{people.map(person => <th key={person.userId} scope="col" className="min-w-40 border-b p-3 font-medium">{person.name}</th>)}</tr></thead><tbody>{Object.entries(creditRoleMetadata).map(([role,meta]) => <tr key={role}><th scope="row" className="min-w-48 border-b p-3 font-medium">{language === "vi" ? meta.nameVi : meta.name}</th>{people.map(person => { const declared = person.declaredRoles.includes(role as keyof typeof creditRoleMetadata), confirmed = person.independentlyAcknowledgedRoles.includes(role as keyof typeof creditRoleMetadata); return <td key={person.userId} className="border-b p-3">{declared ? <Link className="text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2" to={`/projects/${encodeURIComponent(projectId)}?tab=contributions&contributionTab=declarations&memberId=${encodeURIComponent(person.userId)}&creditRole=${encodeURIComponent(role)}`}>{t(confirmed ? "researchContribution.independentReportedWork" : "Declared, not independently confirmed")}</Link> : <span className="text-muted-foreground" aria-label={t("No contribution recorded for this role")}>—</span>}</td>; })}</tr>)}</tbody></table></div>}</section>;
+  return <section className="space-y-3" aria-label={t("Credit recognition")}>
+    <h3 className="font-semibold">{t("Research contribution overview")}</h3>
+    {!people.length ? <p className="contribution-empty">{t("No declared research roles yet.")}</p> : (
+      <ul className="divide-y border-y">
+        {people.map(person => <li key={person.userId} className="grid gap-2 py-3 sm:grid-cols-[minmax(10rem,1fr)_minmax(0,3fr)] sm:gap-5">
+          <h4 className="min-w-0 break-words font-medium">{person.name}</h4>
+          <ul className="min-w-0 space-y-1.5">
+            {person.declaredRoles.map(role => {
+              const metadata = creditRoleMetadata[role];
+              const label = language === "vi" ? metadata.nameVi : metadata.name;
+              return <li key={role} className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                <Link className="coord-inline-link" to={projectSectionHref(projectId, "contributions", { contributionTab: "declarations", memberId: person.userId, creditRole: role })}
+                  aria-label={t("contributionFlow.roleWork", { role: label })}>{label}</Link>
+                <span className="text-xs text-muted-foreground">{t(person.independentlyAcknowledgedRoles.includes(role) ? "contributionFlow.independent" : "contributionFlow.declared")}</span>
+              </li>;
+            })}
+          </ul>
+        </li>)}
+      </ul>
+    )}
+  </section>;
 }

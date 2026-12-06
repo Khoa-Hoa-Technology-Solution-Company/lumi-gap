@@ -1,5 +1,5 @@
 import { Prisma } from "../../generated/prisma/client.js";
-import type { CreditRole, ContributorOrcidReference, ResearchContributionRecord, ResearchContributionResult, ContributionStatement } from "@trend/shared-types";
+import type { ContributionCategoryKey, CreditRole, ContributorOrcidReference, ResearchContributionRecord, ResearchContributionResult, ContributionStatement } from "@trend/shared-types";
 import type { z } from "zod";
 import { creditRoles } from "@trend/shared-types";
 import { AppError } from "../../common/exceptions/app-error.js";
@@ -236,11 +236,38 @@ async function visibleContributorOrcids(
 
 export async function researchContributions(projectId: string, actorId: string, query: Query): Promise<ResearchContributionResult> {
   return withResearchContributions(projectId, actorId, async c => {
-    const base = researchContributionSql(c);
+    const workView = query.view === "WORK";
+    const projection = researchContributionSql(c);
+    const base = workView ? Prisma.sql`${projection}, work_items AS (
+      SELECT records.*,
+        COALESCE(p.title, task_revision.snapshot->>'title', task.title, paper.title) AS work_title,
+        COALESCE(NULLIF(records.description,''), task_revision.snapshot->>'description', task.description, '') AS work_description,
+        p.proposed_by_id AS declared_by,
+        COALESCE(p.category, CASE
+          WHEN records.type=ANY(${meaningfulActivity.PLAN}::text[]) THEN 'CONCEPTUALIZATION_METHODOLOGY'
+          WHEN records.type=ANY(${[...meaningfulActivity.LITERATURE, ...meaningfulActivity.SCREENING, ...meaningfulActivity.EVIDENCE]}::text[]) THEN 'LITERATURE_DATA'
+          WHEN records.type=ANY(${meaningfulActivity.MANUSCRIPT}::text[]) THEN 'WRITING_REVISION'
+          ELSE 'EXECUTION_VALIDATION' END) AS work_category
+      FROM records
+      LEFT JOIN project_contribution_proposals p ON records.source_type='CONTRIBUTION' AND p.id::text=records.source_id AND p.project_id=${c.project.id}::uuid
+      LEFT JOIN project_tasks task ON records.link_kind='TASK' AND task.id::text=records.link_id AND task.project_id=${c.project.id}::uuid
+      LEFT JOIN project_workspace_revisions task_revision ON task_revision.project_id=task.project_id
+        AND task_revision.entity_kind='TASK' AND task_revision.entity_id::text=records.link_id AND task_revision.version=records.version
+      LEFT JOIN papers paper ON paper.id=CASE WHEN records.link_kind='PAPER' AND records.link_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN records.link_id::uuid END
+      WHERE records.source_type<>'CONTRIBUTION' OR records.status<>'DRAFT' OR p.proposed_by_id=${c.actorId}::uuid
+    )` : projection;
     const scopes = await c.tx.$queryRaw<ResearchContributionResult["manuscripts"]>`${base} SELECT key,title,kind FROM scopes ORDER BY lower(title),key`;
     if (query.scopeKey && !scopes.some(scope => scope.key === query.scopeKey)) throw AppError.notFound("Manuscript contribution scope unavailable");
     const conditions = [Prisma.sql`true`];
-    if (query.grouped === "true") conditions.push(Prisma.sql`type <> 'TASK_CREATED'`);
+    if (workView || query.grouped === "true") conditions.push(Prisma.sql`type <> 'TASK_CREATED'`);
+    if (workView) {
+      if (query.q) conditions.push(Prisma.sql`strpos(lower(concat_ws(' ',work_title,work_description,name)),lower(${query.q}))>0`);
+      if (query.mine === "true") conditions.push(Prisma.sql`(actor_id=${c.actorId}::uuid OR declared_by=${c.actorId}::uuid)`);
+      if (query.origin) conditions.push(query.origin === "DECLARED" ? Prisma.sql`source_type='CONTRIBUTION'` : Prisma.sql`source_type<>'CONTRIBUTION'`);
+      if (query.state) conditions.push(query.state === "RECORDED" ? Prisma.sql`source_type<>'CONTRIBUTION'` : Prisma.sql`source_type='CONTRIBUTION' AND status=${query.state}`);
+      if (query.workCategory) conditions.push(Prisma.sql`work_category=${query.workCategory}`);
+      if (query.role) conditions.push(Prisma.sql`source_type='CONTRIBUTION' AND ${query.role}=ANY(roles)`);
+    }
     if (query.memberId) conditions.push(Prisma.sql`actor_id=${query.memberId}::uuid`);
     if (query.participantKind) conditions.push(Prisma.sql`participant_kind=${query.participantKind}`);
     if (query.scopeKey) conditions.push(Prisma.sql`${query.scopeKey}=ANY(scope_keys)`);
@@ -250,26 +277,35 @@ export async function researchContributions(projectId: string, actorId: string, 
     const scopeWhere = query.scopeKey ? Prisma.sql`${query.scopeKey}=ANY(scope_keys)` : Prisma.sql`true`;
     // Group source revisions before pagination. Activities remain independently
     // inspectable through /activity; this projection never multiplies credit.
-    const grouped = query.grouped === "true";
+    const grouped = workView || query.grouped === "true";
+    const recordSource = workView ? Prisma.sql`work_items` : Prisma.sql`records`;
+    const groupActor = workView ? Prisma.sql`CASE WHEN source_type='CONTRIBUTION' THEN NULL ELSE actor_id END` : Prisma.sql`actor_id`;
+    const identity = (from: Prisma.Sql) => Prisma.sql`jsonb_build_object(
+      'kind', CASE WHEN ${from}.id LIKE 'ACTIVITY:%' THEN 'PROJECT_ACTIVITY' ELSE ${from}.source_type END,
+      'id', CASE WHEN ${from}.id LIKE 'ACTIVITY:%' THEN substring(${from}.id from 10) ELSE ${from}.source_id END)`;
     const baseRows = grouped ? Prisma.sql`${base}, scoped_records AS (
       SELECT *, CASE WHEN source_type='SYNTHESIS' THEN COALESCE((SELECT r.entity_id::text FROM project_workspace_revisions r WHERE r.id::text=source_id AND r.project_id=${c.project.id}::uuid),source_id)
         WHEN source_type='MANUSCRIPT_SNAPSHOT' THEN COALESCE((SELECT s.workspace_id::text FROM manuscript_snapshots s WHERE s.id::text=source_id AND s.project_id=${c.project.id}::uuid),source_id)
-        ELSE source_id END AS artifact_group FROM records WHERE ${where}
-        AND (source_type='CONTRIBUTION' OR NOT EXISTS (
-          SELECT 1 FROM records declaration JOIN project_contribution_history h ON h.proposal_id::text=declaration.source_id AND h.action='CREATED'
-          WHERE declaration.source_type='CONTRIBUTION' AND declaration.actor_id=records.actor_id
-            AND h.snapshot->'creationInput'->'sourceRecord'=jsonb_build_object(
-              'kind',CASE WHEN records.id LIKE 'ACTIVITY:%' THEN 'PROJECT_ACTIVITY' ELSE records.source_type END,
-              'id',CASE WHEN records.id LIKE 'ACTIVITY:%' THEN substring(records.id from 10) ELSE records.source_id END)
+        ELSE source_id END AS artifact_group FROM ${recordSource} WHERE ${where}
+        AND (${workView && (query.origin === "SYSTEM" || query.state === "RECORDED")} OR source_type='CONTRIBUTION' OR NOT EXISTS (
+          SELECT 1 FROM ${recordSource} declaration JOIN project_contribution_history h ON h.proposal_id::text=declaration.source_id AND h.action='CREATED'
+          WHERE declaration.source_type='CONTRIBUTION' AND declaration.actor_id=${recordSource}.actor_id
+            AND h.snapshot->'creationInput'->'sourceRecord'=${identity(recordSource)}
         ))
     ), product_records AS (
-      SELECT DISTINCT ON(actor_id,source_type,artifact_group) *, count(*) OVER(PARTITION BY actor_id,source_type,artifact_group) AS "activityCount"
-      FROM scoped_records ORDER BY actor_id,source_type,artifact_group,created_at DESC,id DESC
+      SELECT DISTINCT ON(${groupActor},source_type,artifact_group) *, count(*) OVER(PARTITION BY ${groupActor},source_type,artifact_group) AS "activityCount"
+      FROM scoped_records ORDER BY ${groupActor},source_type,artifact_group,created_at DESC,id DESC
     )` : base;
     const source = grouped ? Prisma.sql`product_records` : Prisma.sql`records`;
     const rowWhere = grouped ? Prisma.sql`true` : where;
+    const workColumns = workView ? Prisma.sql`, work_title AS title, work_description AS "workDescription", work_category AS "workCategory", (
+      SELECT d.source_id FROM work_items d JOIN project_contribution_history h ON h.proposal_id::text=d.source_id AND h.action='CREATED'
+      WHERE product_records.source_type<>'CONTRIBUTION' AND d.source_type='CONTRIBUTION' AND d.actor_id=product_records.actor_id
+        AND h.snapshot->'creationInput'->'sourceRecord'=${identity(Prisma.sql`product_records`)}
+      ORDER BY (d.declared_by=${c.actorId}::uuid) DESC, d.created_at DESC, d.id DESC LIMIT 1
+    ) AS "linkedDeclarationId"` : Prisma.empty;
     const [rows, total, profiles] = await Promise.all([
-      c.tx.$queryRaw<ResearchProjectionRow[]>`${baseRows} SELECT ${researchRecordSelect}${grouped ? Prisma.sql`, "activityCount"` : Prisma.empty} FROM ${source} WHERE ${rowWhere} ORDER BY created_at DESC,id LIMIT ${query.pageSize} OFFSET ${(query.page-1)*query.pageSize}`,
+      c.tx.$queryRaw<(ResearchProjectionRow & { title?: string; workDescription?: string; workCategory?: ContributionCategoryKey; linkedDeclarationId?: string })[]>`${baseRows} SELECT ${researchRecordSelect}${grouped ? Prisma.sql`, "activityCount"` : Prisma.empty} ${workColumns} FROM ${source} WHERE ${rowWhere} ORDER BY created_at DESC,id LIMIT ${query.pageSize} OFFSET ${(query.page-1)*query.pageSize}`,
       c.tx.$queryRaw<{ count: bigint }[]>`${baseRows} SELECT count(*) AS count FROM ${source} WHERE ${rowWhere}`,
       c.tx.$queryRaw<{ id: string; name: string; participantKind: "MENTOR" | "MEMBER"; recordCount: bigint; types: string[] }[]>`${grouped ? baseRows : base} SELECT actor_id AS id,name,participant_kind AS "participantKind",count(*) AS "recordCount",array_agg(DISTINCT type) AS types FROM ${source} WHERE ${grouped ? Prisma.sql`true` : scopeWhere} GROUP BY actor_id,name,participant_kind ORDER BY lower(name),actor_id`,
     ]);
@@ -282,8 +318,38 @@ export async function researchContributions(projectId: string, actorId: string, 
       for (const person of roster) if (!profiles.some(profile => profile.id===person.id && profile.participantKind===person.participantKind)) profiles.push({ ...person,recordCount:0n,types:[] });
       profiles.sort((a,b)=>a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     }
-    const orcids = await visibleContributorOrcids(c.tx, profiles.map(p => p.id), c.actorId);
-    return { items: rows.map(row => presentResearchRecord(row, c.project.id)), page: query.page, pageSize: query.pageSize, total: Number(total[0]?.count ?? 0), hasNext: query.page*query.pageSize<Number(total[0]?.count ?? 0),
+    const workIds = workView ? rows.filter(row => row.sourceType === "CONTRIBUTION").map(row => row.sourceId) : [];
+    const [participants, reviews, orcids] = await Promise.all([
+      workIds.length ? c.tx.$queryRaw<{ sourceId: string; id: string; name: string }[]>`${base}
+        SELECT source_id AS "sourceId",actor_id AS id,name FROM work_items WHERE source_type='CONTRIBUTION' AND source_id=ANY(${workIds}::text[]) ORDER BY lower(name),actor_id` : [],
+      workIds.length ? c.tx.$queryRaw<{ sourceId: string; independent: boolean; participant: boolean }[]>`
+        SELECT p.id::text AS "sourceId",
+          bool_or(r.decision='ACCEPT' AND r.user_id<>p.proposed_by_id AND NOT EXISTS (SELECT 1 FROM contribution_participants cp WHERE cp.proposal_id=p.id AND cp.user_id=r.user_id)) AS independent,
+          bool_or(r.decision='ACKNOWLEDGE' AND EXISTS (SELECT 1 FROM contribution_participants cp WHERE cp.proposal_id=p.id AND cp.user_id=r.user_id)) AS participant
+        FROM project_contribution_proposals p JOIN contribution_reviews r ON r.proposal_id=p.id AND r.version=p.version
+        WHERE p.project_id=${c.project.id}::uuid AND p.id=ANY(${workIds}::uuid[]) GROUP BY p.id` : [],
+      workView ? new Map<string, ContributorOrcidReference>() : visibleContributorOrcids(c.tx, profiles.map(p => p.id), c.actorId),
+    ]);
+    const reviewByWork = new Map(reviews.map(review => [review.sourceId, review]));
+    const items = rows.map(row => {
+      const record = presentResearchRecord(row, c.project.id);
+      if (!workView) return record;
+      const review = reviewByWork.get(row.sourceId);
+      return {
+        ...record,
+        title: row.title || undefined,
+        description: row.workDescription ?? record.description,
+        workCategory: row.workCategory,
+        linkedDeclarationId: row.linkedDeclarationId || undefined,
+        ...(row.sourceType === "CONTRIBUTION" ? {
+          activityCount: 1,
+          participants: participants.filter(person => person.sourceId === row.sourceId).map(({ id, name }) => ({ id, name })),
+          independentlyAcknowledged: row.status === "ACCEPTED" && Boolean(review?.independent),
+          participantAcknowledged: Boolean(review?.participant),
+        } : {}),
+      };
+    });
+    return { items, page: query.page, pageSize: query.pageSize, total: Number(total[0]?.count ?? 0), hasNext: query.page*query.pageSize<Number(total[0]?.count ?? 0),
       profiles: profiles.map(profile => ({ id: profile.id, name: profile.name, participantKind: profile.participantKind, recordCount: Number(profile.recordCount), suggestedRoles: [...new Set(profile.types.flatMap(suggestedCreditRoles))], ...(orcids.has(profile.id) ? { orcid: orcids.get(profile.id) } : {}) })),
       manuscripts: scopes, currentActorId: c.actorId, mentorScoped: !c.role };
   });
