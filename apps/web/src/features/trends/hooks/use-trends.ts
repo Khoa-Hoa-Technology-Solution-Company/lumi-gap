@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import type { TrendForecastLanguage } from "@trend/shared-types";
 import {
   trendsApi,
   type ProjectTrendSnapshotInput,
@@ -77,6 +78,21 @@ export function useTrendEmerging(params: TrendEmergingParams, enabled = true) {
     staleTime: 5 * 60 * 1000,
     placeholderData: keepPreviousData,
   });
+}
+
+/** Latest forecast run in the given language; null data means no run yet. */
+export function useTrendForecast(lang: TrendForecastLanguage, enabled = true) {
+  return useQuery({
+    queryKey: ["trendForecast", lang],
+    queryFn: () => trendsApi.getForecast({ lang, limit: 50 }),
+    enabled,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+/** Admin: queue a forecast run. The new result shows up only after the worker finishes, so nothing is invalidated here. */
+export function useRefreshTrendForecast() {
+  return useMutation({ mutationFn: () => trendsApi.refreshForecast() });
 }
 
 export function useTrendTopicCandidates(params: TrendTopicCandidatesParams, enabled = true) {

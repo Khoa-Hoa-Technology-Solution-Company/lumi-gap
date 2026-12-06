@@ -3,7 +3,7 @@ import { AppError } from "../../common/exceptions/app-error.js";
 import { RETRYABLE_QUEUE_NAMES } from "./pipeline.queues.js";
 import type { Job } from "bullmq";
 import type { Queue } from "bullmq";
-import { aiJobsQueue, apiSyncQueue, communityPostsQueue, communitySummaryQueue, corpusValidationQueue, embeddingQueue, gapsQueue, notificationQueue, openAlexIngestQueue, paperAnalysisQueue, reportQueue, taggingQueue, topicBackfillQueue } from "../../infrastructure/queue.js";
+import { aiJobsQueue, apiSyncQueue, communityPostsQueue, communitySummaryQueue, corpusValidationQueue, embeddingQueue, gapsQueue, notificationQueue, openAlexIngestQueue, paperAnalysisQueue, reportQueue, taggingQueue, topicBackfillQueue, TREND_FORECAST_SCHEDULER_ID, trendForecastQueue } from "../../infrastructure/queue.js";
 import { readWorkerHeartbeats, type WorkerHeartbeatRecord } from "../../infrastructure/worker-heartbeat.js";
 import { publicDatabaseId } from "../../infrastructure/database/database-id.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
@@ -28,7 +28,8 @@ export type PipelineQueueName =
   | "community-summary"
   | "community-posts"
   | "tagging"
-  | "topic-backfill";
+  | "topic-backfill"
+  | "trend-forecast";
 
 export interface PipelineQueueStatus {
   name: PipelineQueueName;
@@ -161,6 +162,7 @@ interface HeartbeatRepository {
 export interface PipelineStatusDeps {
   now?: () => Date;
   queueAdapters: QueueAdapter[];
+  hasForecastSchedule?: () => Promise<boolean>;
   corpusRepository: CorpusRepository;
   staleRepository: StaleRepository;
   syncRepository: SyncRepository;
@@ -174,13 +176,13 @@ export function createPipelineStatusService(deps: PipelineStatusDeps) {
     async getStatus(): Promise<PipelineStatus> {
       const generatedAt = now();
 
-      const [queueResult, corpus, stale, sync] = await Promise.all([
+      const [queueResult, corpus, stale, sync, workers] = await Promise.all([
         inspectQueues(deps.queueAdapters, generatedAt),
         getCorpus(deps.corpusRepository),
         getStale(deps.staleRepository, generatedAt),
         getSync(deps.syncRepository, generatedAt),
+        getWorkers(deps.heartbeatRepository, generatedAt, deps.hasForecastSchedule),
       ]);
-      const workers = await getWorkers(deps.heartbeatRepository, generatedAt);
 
       return {
         generatedAt: generatedAt.toISOString(),
@@ -267,11 +269,19 @@ async function inspectQueues(queueAdapters: QueueAdapter[], currentTime: Date): 
 async function getWorkers(
   repository: HeartbeatRepository,
   currentTime: Date,
+  hasForecastSchedule?: () => Promise<boolean>,
 ): Promise<PipelineStatus["workers"]> {
-  const seen = await repository.getHeartbeats().catch(() => []);
-  const byWorker = new Map<string, WorkerHeartbeatRecord>(seen.map((heartbeat) => [heartbeat.workerName, heartbeat]));
+  const [seen, forecastScheduled] = await Promise.all([
+    repository.getHeartbeats().catch(() => []),
+    hasForecastSchedule?.().catch(() => false) ?? false,
+  ]);
+  const observedNames = new Set<string>(seen.map((heartbeat) => heartbeat.workerName));
+  // The persisted scheduler outlives the heartbeat and identifies stacks that run the forecast worker.
+  const expected = forecastScheduled || observedNames.has(FORECAST_WORKER.workerName)
+    ? [...EXPECTED_WORKERS, FORECAST_WORKER]
+    : EXPECTED_WORKERS;
   const observed = seen.map((heartbeat) => toWorkerHeartbeat(heartbeat, currentTime));
-  const missing = EXPECTED_WORKERS.filter((worker) => !byWorker.has(worker.workerName)).map((worker) => ({
+  const missing = expected.filter((worker) => !observedNames.has(worker.workerName)).map((worker) => ({
     workerName: worker.workerName,
     queueName: worker.queueName,
     status: "missing" as const,
@@ -282,7 +292,7 @@ async function getWorkers(
   const heartbeats = [...observed, ...missing];
 
   return {
-    expected: EXPECTED_WORKERS.length,
+    expected: expected.length,
     alive: heartbeats.filter((heartbeat) => heartbeat.status === "alive").length,
     stale: heartbeats.filter((heartbeat) => heartbeat.status === "stale").length,
     missing: heartbeats.filter((heartbeat) => heartbeat.status === "missing").length,
@@ -408,7 +418,7 @@ function buildRecommendations(
     recommendations.push({
       severity: "critical",
       title: "Worker heartbeat missing or stale",
-      description: `${workers.alive}/${workers.expected} expected workers are alive. Missing/stale workers can leave report, gap, embedding, or sync jobs stuck.`,
+      description: `${workers.alive}/${workers.expected} expected workers are alive. Jobs can stay queued when their worker stops reporting.`,
     });
   }
 
@@ -505,6 +515,7 @@ const PIPELINE_QUEUES: ReadonlyArray<{ name: PipelineQueueName; label: string; q
   { name: "community-posts", label: "Scheduled Community Posts", queue: communityPostsQueue },
   { name: "tagging", label: "Paper Tagging", queue: taggingQueue },
   { name: "topic-backfill", label: "Topic Backfill", queue: topicBackfillQueue },
+  { name: "trend-forecast", label: "Trend Forecast", queue: trendForecastQueue },
 ];
 
 export const PIPELINE_QUEUE_NAMES: readonly PipelineQueueName[] = PIPELINE_QUEUES.map((entry) => entry.name);
@@ -582,6 +593,7 @@ export const pipelineQueueOps = {
 
 export const pipelineService = createPipelineStatusService({
   queueAdapters: PIPELINE_QUEUES.map((entry) => queueAdapter(entry.name, entry.label, entry.queue)),
+  hasForecastSchedule: async () => Boolean(await trendForecastQueue.getJobScheduler(TREND_FORECAST_SCHEDULER_ID)),
   corpusRepository: {
     countTotalPapers: () => getPrisma().paper.count(),
     countActivePapers: () => getPrisma().paper.count({ where: { dataStatus: "active" } }),
@@ -638,3 +650,5 @@ const EXPECTED_WORKERS: Array<{ workerName: string; queueName: PipelineQueueName
   { workerName: "worker:tagging", queueName: "tagging" },
   { workerName: "worker:topic-backfill", queueName: "topic-backfill" },
 ];
+
+const FORECAST_WORKER = { workerName: "worker:trend-forecast", queueName: "trend-forecast" } as const;

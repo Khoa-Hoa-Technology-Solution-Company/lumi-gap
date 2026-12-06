@@ -1,0 +1,347 @@
+import { Fragment, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Info, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  type TrendForecastLanguage,
+  type TrendForecastOutlook,
+  type TrendForecastResponse,
+  type TrendForecastSignalKey,
+  type TrendForecastTopic,
+} from "@trend/shared-types";
+import { Button } from "@/components/ui/button";
+import { useI18n, type UiLanguageCode } from "@/i18n";
+import type { TranslateForecast } from "@/i18n/locales/trend-forecast/en";
+import { useAuthStore } from "@/stores/auth-store";
+import { formatNumber } from "@/utils";
+import { ForecastFieldOverview } from "./forecast-field-overview";
+import { ForecastResearchDirections } from "./forecast-research-directions";
+import { TextList } from "./forecast-text-list";
+import { useRefreshTrendForecast, useTrendForecast } from "../hooks/use-trends";
+
+/** Probability as a whole percent, kept inside 1-99 so the model never claims certainty. */
+export function formatForecastProbability(probability: number): string {
+  return `${Math.min(99, Math.max(1, Math.round(probability * 100)))}%`;
+}
+
+export function formatSignedPct(value: number): string {
+  const rounded = Math.round(value);
+  return `${rounded > 0 ? "+" : ""}${rounded}%`;
+}
+
+const OUTLOOK_LABELS = {
+  likely: "forecast.outlookLikely",
+  possible: "forecast.outlookPossible",
+  unlikely: "forecast.outlookUnlikely",
+} as const;
+
+const OUTLOOK_STYLE: Record<TrendForecastOutlook, string> = {
+  likely: "bg-verdict-rising/15 text-verdict-rising",
+  possible: "bg-verdict-saturated/15 text-verdict-saturated",
+  unlikely: "bg-surface-3 text-foreground-2",
+};
+
+/** "Forecast" tab: statistical forecast of which topics will grow fastest. Mounted only while the tab is open. */
+export function ForecastTab() {
+  const { language, t } = useI18n();
+  const lang: TrendForecastLanguage = language === "vi" ? "vi" : "en";
+  const isAdmin = useAuthStore((state) => state.user?.role === "admin");
+  const query = useTrendForecast(lang);
+  const refresh = useRefreshTrendForecast();
+  const onRefresh = isAdmin
+    ? () =>
+        refresh.mutate(undefined, {
+          onSuccess: () => toast.success(t("forecast.queued")),
+          onError: () => toast.error(t("forecast.refreshFailed")),
+        })
+    : undefined;
+  return (
+    <ForecastPanel
+      language={language}
+      t={t}
+      data={query.data}
+      isLoading={query.isLoading}
+      isError={query.isError}
+      onRetry={() => void query.refetch()}
+      onRefresh={onRefresh}
+      refreshing={refresh.isPending}
+      queued={refresh.isSuccess}
+    />
+  );
+}
+
+export interface ForecastPanelProps {
+  language: UiLanguageCode;
+  t: TranslateForecast;
+  /** undefined while loading; null when no forecast run exists. */
+  data?: TrendForecastResponse | null;
+  isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
+  /** Present only for admins. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  queued?: boolean;
+}
+
+/** Presentational part of the tab, without the request, so it can be rendered with a given response. */
+export function ForecastPanel({ language, t, data, isLoading, isError, onRetry, onRefresh, refreshing, queued }: ForecastPanelProps) {
+  return (
+    <div className="space-y-5" data-testid="forecast-tab" data-no-i18n>
+      {onRefresh && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={refreshing}>
+            {refreshing && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+            {t("forecast.refresh")}
+          </Button>
+          {queued && <span role="status" className="text-xs text-foreground-2">{t("forecast.queued")}</span>}
+        </div>
+      )}
+      {isError && !data ? (
+        <div role="alert" className="rounded-xl border border-border bg-destructive/10 p-4 text-sm text-verdict-declining dark:text-red-300">
+          <p>{t("forecast.error")}</p>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="mt-2 rounded-lg border border-destructive/30 px-3 py-1 text-xs font-medium hover:bg-destructive/15">
+              {t("forecast.retry")}
+            </button>
+          )}
+        </div>
+      ) : isLoading && data === undefined ? (
+        <div role="status" aria-busy="true" className="flex items-center gap-3 rounded-xl border border-border bg-card p-6 text-sm text-foreground-2">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+          <span>{t("forecast.loading")}</span>
+        </div>
+      ) : data ? (
+        <ForecastContent data={data} t={t} language={language} />
+      ) : data === null ? (
+        <p role="status" className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-foreground-2">{t("forecast.empty")}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function formatDate(iso: string, language: UiLanguageCode, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric", timeZone });
+}
+
+function ForecastContent({ data, t, language }: { data: TrendForecastResponse; t: TranslateForecast; language: UiLanguageCode }) {
+  const ranked = data.topics.filter((topic) => !topic.flagged);
+  const flagged = data.topics.filter((topic) => topic.flagged);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [researchSubfield, setResearchSubfield] = useState("");
+  const researchDirections = data.researchDirections ?? [];
+  const researchSubfields = new Set(researchDirections.map((direction) => direction.subfieldName));
+  const rankedIds = new Set(ranked.map((topic) => topic.topicId));
+  const focusTopic = (topicId: string) => {
+    setOpenId(topicId);
+    setTimeout(() => document.getElementById(`forecast-topic-${topicId}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 0);
+  };
+  const exploreSubfield = (subfield: string) => {
+    setResearchSubfield(subfield);
+    const section = document.getElementById("forecast-research-directions");
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView?.({ block: "start" });
+  };
+  return (
+    <>
+      <div role="note" className="flex items-start gap-3 rounded-xl border border-border bg-apricot-soft p-4 dark:border-amber-900/40 dark:bg-amber-950/20">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-foreground-2" />
+        <div className="min-w-0 space-y-1">
+          <h3 className="text-sm font-medium text-foreground-2">{t("forecast.noticeTitle")}</h3>
+          <p className="text-xs leading-relaxed text-foreground-2/90">
+            <span className="font-semibold">{t("forecast.question")}:</span>{" "}
+            <span lang={language === "vi" ? "vi" : "en"}>{data.question}</span>
+          </p>
+          <p className="text-xs text-foreground-2/90">
+            {t("forecast.decisionYear")}: {data.decisionYear} · {t("forecast.cutoff")}: {formatDate(data.dataCutoff, language, "UTC")} · {t("forecast.generatedAt")}: {formatDate(data.generatedAt, language)}
+          </p>
+        </div>
+      </div>
+      <ForecastFieldOverview
+        data={data}
+        t={t}
+        canFocusTopic={(id) => rankedIds.has(id)}
+        onFocusTopic={focusTopic}
+        canExploreSubfield={(name) => researchSubfields.has(name)}
+        onExploreSubfield={exploreSubfield}
+      />
+      <ForecastResearchDirections
+        key={data.runId}
+        directions={researchDirections}
+        subfield={researchSubfield}
+        onSubfieldChange={setResearchSubfield}
+        contentLanguage={language === "vi" ? "vi" : "en"}
+        t={t}
+      />
+      <TrackRecordCard data={data} t={t} />
+      <RankedTable topics={ranked} t={t} openId={openId} onOpenChange={setOpenId} />
+      {flagged.length > 0 && <FlaggedSection topics={flagged} t={t} />}
+    </>
+  );
+}
+
+function pct(value: number): string {
+  return String(Math.round(value * 100));
+}
+
+function TrackRecordCard({ data, t }: { data: TrendForecastResponse; t: TranslateForecast }) {
+  const record = data.trackRecord;
+  const items: Array<[string, string]> = [
+    [t("forecast.trustPrecision", { k: record.k }), `${pct(record.precisionAtK)}%`],
+    [t("forecast.trustRandom"), `${pct(record.baseRate)}%`],
+    ["AUC", record.auc.toFixed(2)],
+    [t("forecast.trustYears"), String(record.years)],
+  ];
+  if (record.eceRaw !== null && record.eceCalibrated !== null) {
+    items.push([t("forecast.trustEce"), t("forecast.trustEceValue", { raw: record.eceRaw.toFixed(3), cal: record.eceCalibrated.toFixed(3) })]);
+  }
+  return (
+    <section aria-labelledby="forecast-trust-heading" className="rounded-xl border border-border bg-card p-5 shadow-sm">
+      <h3 id="forecast-trust-heading" className="text-base font-medium text-foreground">{t("forecast.trustTitle")}</h3>
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
+        {items.map(([label, value]) => (
+          <div key={label}>
+            <dt className="font-semibold text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 font-mono text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs leading-relaxed text-foreground-2">
+        {t("forecast.trustPlain", { p: pct(record.precisionAtK), k: record.k, b: pct(record.baseRate) })}
+      </p>
+    </section>
+  );
+}
+
+function RankedTable({ topics, t, openId, onOpenChange: setOpenId }: { topics: TrendForecastTopic[]; t: TranslateForecast; openId: string | null; onOpenChange: (id: string | null) => void }) {
+  return (
+    <section className="rounded-xl border border-border bg-card shadow-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[860px] text-left text-sm" aria-label={t("forecast.tableLabel")}>
+          <thead className="text-xs text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className="w-8 px-3 py-2" aria-hidden="true" />
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.rank")}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.topic")}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.probability")}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.outlook")}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.firstHalf")}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.lastYear")}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.neighbours")}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{t("forecast.attention")}</th>
+              <th scope="col" className="px-3 py-2 font-medium text-muted-foreground" title={t("forecast.papersHint")}>{t("forecast.papers")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {topics.map((topic) => {
+              const open = openId === topic.topicId;
+              const Chevron = open ? ChevronDown : ChevronRight;
+              return (
+                <Fragment key={topic.topicId}>
+                  <tr id={`forecast-topic-${topic.topicId}`} className="cursor-pointer border-b border-border/60 hover:bg-surface-2" onClick={() => setOpenId(open ? null : topic.topicId)}>
+                    <td className="px-3 py-2">
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-label={topic.topicName}
+                        onClick={(event) => { event.stopPropagation(); setOpenId(open ? null : topic.topicId); }}
+                        className="text-muted-foreground"
+                      >
+                        <Chevron className="h-4 w-4" />
+                      </button>
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs">{topic.rank}</td>
+                    <td className="px-3 py-2">
+                      <div className="font-medium text-foreground">{topic.topicName}</div>
+                      {topic.subfieldName && <div className="text-xs text-muted-foreground">{topic.subfieldName}</div>}
+                    </td>
+                    <td className="px-3 py-2 font-mono">{formatForecastProbability(topic.probability)}</td>
+                    <td className="px-3 py-2">
+                      <span className={`inline-flex rounded-pill px-2.5 py-0.5 text-xs font-medium ${OUTLOOK_STYLE[topic.outlook]}`}>{t(OUTLOOK_LABELS[topic.outlook])}</span>
+                    </td>
+                    <td className="px-3 py-2 font-mono">{formatSignedPct(topic.signals.firstHalfShareChangePct)}</td>
+                    <td className="px-3 py-2 font-mono">{formatSignedPct(topic.signals.lastYearShareChangePct)}</td>
+                    <td className="px-3 py-2 font-mono">{formatSignedPct(topic.signals.neighborShareChangePct)}</td>
+                    <td className="px-3 py-2 font-mono">{formatSignedPct(topic.signals.secondaryAttentionChangePct)}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{formatNumber(topic.signals.papersLastYear)}</td>
+                  </tr>
+                  {open && (
+                    <tr className="border-b border-border/60 bg-surface-2/50">
+                      <td colSpan={10} className="px-5 py-4">
+                        <TopicDetail topic={topic} t={t} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">{t("forecast.shareNote")}</p>
+    </section>
+  );
+}
+
+function TopicDetail({ topic, t }: { topic: TrendForecastTopic; t: TranslateForecast }) {
+  const { explanation } = topic;
+  return (
+    <div className="space-y-4 text-sm" data-testid="forecast-detail">
+      <div>
+        <h4 className="text-xs font-semibold text-muted-foreground">{t("forecast.strongest")}</h4>
+        <ul className="mt-1.5 flex flex-wrap gap-2">
+          {topic.signals.strongest.map(({ signal, pushes }) => (
+            <li key={signal} className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-card px-2.5 py-1 text-xs">
+              {pushes === "up" ? <ArrowUp className="h-3.5 w-3.5 text-verdict-rising" aria-label={t("forecast.pushUp")} /> : <ArrowDown className="h-3.5 w-3.5 text-verdict-declining" aria-label={t("forecast.pushDown")} />}
+              {signalLabel(signal, topic, t)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <h4 className="text-xs font-semibold text-muted-foreground">{t("forecast.explanation")}</h4>
+        {explanation ? (
+          <div className="mt-1.5 space-y-3">
+            <p className="leading-relaxed text-foreground" lang={explanation.language}>{explanation.summary}</p>
+            <TextList title={t("forecast.reasons")} language={explanation.language} items={explanation.reasons.map((reason) => reason.text)} />
+            <TextList title={t("forecast.drivers")} language={explanation.language} items={explanation.possibleDrivers.map((driver) => driver.text)} />
+            <TextList title={t("forecast.suggestions")} language={explanation.language} items={explanation.suggestions} />
+            <TextList title={t("forecast.cautions")} language={explanation.language} items={explanation.cautions} />
+          </div>
+        ) : (
+          <p className="mt-1.5 text-muted-foreground">{t("forecast.noExplanation")}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function signalLabel(key: TrendForecastSignalKey, topic: TrendForecastTopic, t: TranslateForecast): string {
+  if (key === "papersLastYear") return `${t("forecast.papers")}: ${formatNumber(topic.signals.papersLastYear)}`;
+  const label = t(`forecast.signal.${key}`);
+  if (key === "acceleration") return `${label}: ${t(`forecast.${topic.signals.acceleration}`)}`;
+  return `${label}: ${formatSignedPct(topic.signals[key])}`;
+}
+
+function FlaggedSection({ topics, t }: { topics: TrendForecastTopic[]; t: TranslateForecast }) {
+  return (
+    <section aria-labelledby="forecast-flagged-heading" className="rounded-xl border border-border bg-card p-5 shadow-sm" data-testid="forecast-flagged">
+      <h3 id="forecast-flagged-heading" className="text-base font-medium text-foreground">{t("forecast.flaggedTitle")}</h3>
+      <p className="mt-1 text-xs text-foreground-2">{t("forecast.flaggedBody")}</p>
+      <ul className="mt-3 space-y-1.5 text-sm">
+        {topics.map((topic) => (
+          <li key={topic.topicId} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/50 pb-1.5">
+            <span>
+              <span className="font-medium text-foreground">{topic.topicName}</span>
+              {topic.subfieldName && <span className="ml-2 text-xs text-muted-foreground">{topic.subfieldName}</span>}
+            </span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {t("forecast.firstHalf")} {formatSignedPct(topic.signals.firstHalfShareChangePct)} · {t("forecast.papers")} {formatNumber(topic.signals.papersLastYear)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

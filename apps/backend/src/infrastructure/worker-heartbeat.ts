@@ -20,6 +20,7 @@ const WORKER_KEYS = [
   "worker:manuscript-compile",
   "worker:tagging",
   "worker:topic-backfill",
+  "worker:trend-forecast",
 ] as const;
 
 export type WorkerName = (typeof WORKER_KEYS)[number];

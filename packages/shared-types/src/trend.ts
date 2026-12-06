@@ -687,3 +687,149 @@ export interface ProjectTrendSnapshot {
   note?: string;
   createdAt: ISODateString;
 }
+
+// ── Statistical trend forecast (GET /trends/forecast) ──────────────────────────────────────────────────────────────
+
+/** Bands of the calibrated probability: ≥ 70% likely, ≥ 40% possible, otherwise unlikely. */
+export type TrendForecastOutlook = "likely" | "possible" | "unlikely";
+
+export type TrendForecastLanguage = "vi" | "en";
+
+export const TREND_FORECAST_SIGNAL_KEYS = [
+  "firstHalfShareChangePct",
+  "lastYearShareChangePct",
+  "longTrendPctPerYear",
+  "neighborShareChangePct",
+  "secondaryAttentionChangePct",
+  "acceleration",
+  "papersLastYear",
+] as const;
+
+export type TrendForecastSignalKey = (typeof TREND_FORECAST_SIGNAL_KEYS)[number];
+
+/** Display values of the model inputs. Percentages are changes of the topic's share of IT papers. */
+export interface TrendForecastSignals {
+  /** Jan–Jun of the decision year vs Jan–Jun of the year before. */
+  firstHalfShareChangePct: number;
+  /** Last complete year vs the year before. */
+  lastYearShareChangePct: number;
+  /** Yearly slope over the last five years as a % of the typical share (a relative pace, not compounding growth). */
+  longTrendPctPerYear: number;
+  /** Same first-half change for the other topics of its subfield. */
+  neighborShareChangePct: number;
+  /** Works that mention the topic as a secondary topic, first half vs the year before. */
+  secondaryAttentionChangePct: number;
+  acceleration: "faster" | "slower" | "same";
+  /** Volume only: a control, never evidence of a trend. */
+  papersLastYear: number;
+  /** The three inputs that moved this topic's probability most. */
+  strongest: Array<{ signal: TrendForecastSignalKey; pushes: "up" | "down" }>;
+}
+
+export interface TrendForecastExplanation {
+  language: TrendForecastLanguage;
+  summary: string;
+  reasons: Array<{ text: string; signals: TrendForecastSignalKey[] }>;
+  possibleDrivers: Array<{ text: string; paperIds: string[] }>;
+  suggestions: string[];
+  cautions: string[];
+}
+
+export interface TrendForecastTopic {
+  rank: number;
+  topicId: string;
+  topicName: string;
+  subfieldName: string | null;
+  /** Calibrated probability, 0–1: of past topics given this value, about that share grew among the fastest. */
+  probability: number;
+  /** Model probability before calibration; the ranking follows it. */
+  rawProbability: number;
+  outlook: TrendForecastOutlook;
+  signals: TrendForecastSignals;
+  /** A sudden jump (likely re-classification) was detected: shown apart, not forecast. */
+  flagged: boolean;
+  /** Explanation in the requested language, null when none was written for this topic. */
+  explanation: TrendForecastExplanation | null;
+}
+
+/** How well the same method did on past years (walk-forward backtest). */
+export interface TrendForecastTrackRecord {
+  years: number;
+  k: number;
+  /** Mean share of the top-k that really grew among the fastest, 0–1. */
+  precisionAtK: number;
+  /** What a random pick of k topics gets, 0–1. */
+  baseRate: number;
+  auc: number;
+  eceRaw: number | null;
+  eceCalibrated: number | null;
+}
+
+/** One subfield of the IT scope across every eligible topic of the run. */
+export interface TrendForecastSubfieldStat {
+  subfieldName: string;
+  topics: number;
+  likely: number;
+  possible: number;
+  /** Sum of calibrated probabilities: about how many of its topics may grow among the fastest. */
+  expectedFastGrowers: number;
+  /** expectedFastGrowers / (topics × labelTop): above 1, growth is more concentrated here than on average. */
+  lift: number;
+  /** Fewer than 8 eligible topics: too small to call it a hotspot. */
+  small: boolean;
+  topTopics: Array<{ topicId: string; topicName: string; probability: number }>;
+}
+
+/** AI synthesis of the whole forecast (field level), grounded in the run's statistics. */
+export interface TrendForecastFieldSummary {
+  language: TrendForecastLanguage;
+  headline: string;
+  summary: string;
+  themes: Array<{ title: string; text: string; topicIds: string[] }>;
+  subfieldOutlook: Array<{ subfieldName: string; text: string }>;
+  suggestions: string[];
+  cautions: string[];
+}
+
+export type TrendForecastResearchKind = "field-validation" | "reproducibility" | "transfer";
+
+export type TrendForecastResearchSignal =
+  | "firstHalfShareChangePct"
+  | "lastYearShareChangePct"
+  | "neighborShareChangePct"
+  | "secondaryAttentionChangePct";
+
+/** A question to investigate using literature, selected using contrasts in the forecast signals. */
+export interface TrendForecastResearchDirection {
+  topicId: string;
+  topicName: string;
+  subfieldName: string;
+  kind: TrendForecastResearchKind;
+  signals: Array<{ signal: TrendForecastResearchSignal; changePct: number }>;
+  researchQuestion: string;
+  scope: string;
+  evidenceToSeek: string;
+  searchQuery: string;
+}
+
+export interface TrendForecastResponse {
+  runId: string;
+  scopeVersion: string;
+  decisionYear: number;
+  horizon: number;
+  /** Last day of the first-half data behind the features. */
+  dataCutoff: ISODateString;
+  /** The question each probability answers, in the requested language. */
+  question: string;
+  /** Share of topics that count as "among the fastest" (the label), 0–1. */
+  labelTop: number;
+  trackRecord: TrendForecastTrackRecord;
+  /** Every subfield, by lift (small ones last). */
+  subfields: TrendForecastSubfieldStat[];
+  /** Field-level synthesis in the requested language; null when none was written. */
+  fieldSummary: TrendForecastFieldSummary | null;
+  /** Starting questions selected independently of forecast probability and publication volume. */
+  researchDirections: TrendForecastResearchDirection[];
+  topics: TrendForecastTopic[];
+  generatedAt: ISODateString;
+}

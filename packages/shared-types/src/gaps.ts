@@ -188,6 +188,7 @@ export interface GapAnalysisResult {
   evidenceSnapshot?: import("./knowledge.js").PaperEvidenceSnapshot[];
   id: string;
   topic: string;
+  researchQuestion?: string;
   status: GapAnalysisStatus;
   gapIds: string[];
   errorMessage?: string;
@@ -213,6 +214,7 @@ export interface GapEvidencePaper {
 
 export interface PreviewGapEvidenceRequest {
   topic: string;
+  researchQuestion?: string;
   projectId?: string;
   yearFrom?: number;
   yearTo?: number;
@@ -249,6 +251,8 @@ export interface AnalyzeGapRequest {
   /** Accepted, current project synthesis revision. Required for new project analyses. */
   synthesisRevisionId?: string;
   topic: string;
+  /** Optional focus for retrieval and analysis, independent of the topic used for grouping. */
+  researchQuestion?: string;
   projectId?: string;
   yearFrom?: number;
   yearTo?: number;

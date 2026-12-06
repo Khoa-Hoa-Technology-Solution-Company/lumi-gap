@@ -192,6 +192,63 @@ model TrendTopicFollow {
   @@map("trend_topic_follows")
 }
 
+/// One run of the statistical trend forecast (trend-forecast worker). The API serves the latest completed run.
+model TrendForecastRun {
+  id            String    @id @default(uuid()) @db.Uuid
+  scopeVersion  String    @map("scope_version") @db.VarChar(32)
+  decisionYear  Int       @map("decision_year")
+  horizon       Int
+  /// Last day of first-half data used for the features.
+  dataCutoff    DateTime  @map("data_cutoff") @db.Date
+  /// running | completed | failed
+  status        String    @db.VarChar(16)
+  options       Json      @default("{}")
+  trackRecord   Json      @default("{}") @map("track_record")
+  model         Json      @default("{}")
+  calibration   Json      @default("{}")
+  /// TrendForecastSubfieldStat[] over every eligible topic of the run.
+  subfieldStats Json      @default("[]") @map("subfield_stats")
+  /// { "<lang>": TrendForecastFieldSummary }
+  fieldSummary  Json      @default("{}") @map("field_summary")
+  topicCount    Int       @default(0) @map("topic_count")
+  error         String?
+  /// Admin who requested the run; null for scheduled runs. FK in SQL (ON DELETE SET NULL).
+  triggeredById String?   @map("triggered_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  topics TrendForecastTopic[]
+
+  @@index([status, decisionYear, createdAt(sort: Desc)])
+  @@map("trend_forecast_runs")
+}
+
+/// A forecast topic of a run, ranked by raw model probability.
+model TrendForecastTopic {
+  id             String  @id @default(uuid()) @db.Uuid
+  runId          String  @map("run_id") @db.Uuid
+  rank           Int
+  topicId        String  @map("topic_id") @db.VarChar(64)
+  topicName      String  @map("topic_name") @db.VarChar(300)
+  subfieldName   String? @map("subfield_name") @db.VarChar(300)
+  probability    Float
+  rawProbability Float   @map("raw_probability")
+  /// likely | possible | unlikely
+  outlook        String  @db.VarChar(16)
+  signals        Json    @default("{}")
+  flagged        Boolean @default(false)
+  levelShiftZ    Float?  @map("level_shift_z")
+  papersLastYear Int     @default(0) @map("papers_last_year")
+  /// { "<lang>": TrendForecastExplanation }
+  explanations   Json    @default("{}")
+
+  run TrendForecastRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, topicId])
+  @@index([runId, rank])
+  @@map("trend_forecast_topics")
+}
+
 /// Trend evidence a project member attached to a project (frozen at the time it was added).
 model ProjectTrendSnapshot {
   id              String   @id @default(uuid()) @db.Uuid

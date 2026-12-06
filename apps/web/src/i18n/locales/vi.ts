@@ -71,11 +71,14 @@ import { personalizationViStrings } from "./personalization";
 import { loadingUxVi } from "./loading-ux";
 import { settingsRedesignVi } from "./settings-redesign";
 
+import { trendForecastVi } from "./trend-forecast/vi";
+
 export const vi: Record<keyof typeof en, string> = {
   ...workflowSourceVi,
   ...mentorRecommendationVi,
   ...registrationVi,
   ...en,
+  ...trendForecastVi,
   ...mentorWorkspaceUpdatesVi,
   ...authIdentityVi,
   ...sourceUpdatesVi,

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ topic: vi.fn(), overview: vi.fn(), handlers: [
 vi.mock("../../../config/env.js", () => ({ env: { TREND_READ_MAX_PER_MINUTE: 2, TREND_EXPLAIN_MAX_PER_HOUR: 5, RATE_LIMIT_STORE: "memory" } }));
 vi.mock("../../../infrastructure/redis.js", () => ({ redis: {} }));
 vi.mock("../../../common/middleware/auth.js", () => ({
+  requireRole: () => (_req: unknown, _res: unknown, next: () => void) => next(),
   optionalAuth: (req: any, _res: unknown, next: () => void) => { const user = req.headers["x-test-user"]; if (user) req.user = { sub: user }; next(); },
   requireAuth: (_req: unknown, _res: unknown, next: () => void) => next(),
   requireVerifiedAuth: (_req: unknown, _res: unknown, next: () => void) => next(),

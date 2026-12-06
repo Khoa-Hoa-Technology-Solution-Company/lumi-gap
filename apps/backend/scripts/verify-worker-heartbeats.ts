@@ -12,6 +12,10 @@ const REQUIRED_WORKERS: WorkerName[] = [
   "worker:topic-backfill",
 ];
 
+if (process.argv.includes("--require-trend-forecast")) {
+  REQUIRED_WORKERS.push("worker:trend-forecast");
+}
+
 const MAX_AGE_MS = 90_000;
 const MAX_ATTEMPTS = 12;
 const RETRY_DELAY_MS = 5_000;

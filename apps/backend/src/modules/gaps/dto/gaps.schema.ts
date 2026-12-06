@@ -7,11 +7,13 @@ const SelectedPaperIdsSchema = z
   .array(ObjectIdSchema)
   .max(10, "selectedPaperIds cannot exceed 10 papers")
   .transform((ids) => Array.from(new Set(ids)));
+const ResearchQuestionSchema = z.string().trim().min(3).max(500).optional();
 
 /** Body of POST /api/v1/gaps/analyze. */
 export const AnalyzeGapSchema = z
   .object({
     topic: z.string().trim().min(3).max(200),
+    researchQuestion: ResearchQuestionSchema,
     projectId: z.string().optional(),
     synthesisRevisionId: z.string().uuid().optional(),
     projectDiscovery: z.boolean().optional(),
@@ -43,6 +45,7 @@ export const AnalyzeGapSchema = z
 export const PreviewGapEvidenceSchema = z
   .object({
     topic: z.string().trim().min(3).max(200),
+    researchQuestion: ResearchQuestionSchema,
     projectId: z.string().optional(),
     yearFrom: z.coerce.number().int().min(1900).max(2100).optional(),
     yearTo: z.coerce.number().int().min(1900).max(2100).optional(),

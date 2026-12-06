@@ -246,6 +246,12 @@ services:
     <<: *backend-common
     command: ["pnpm", "--filter", "backend", "worker:community-summary"]
 
+  # Statistical trend forecast: weekly on TREND_FORECAST_CRON (and when an admin
+  # asks), about 1,400 cached OpenAlex requests plus a few LLM calls per run.
+  worker-trend-forecast:
+    <<: *backend-common
+    command: ["pnpm", "--filter", "backend", "worker:trend-forecast"]
+
   # Applies tag rules after admin edits and re-tags every active tag on TAGGING_CRON.
   worker-tagging:
     <<: *backend-common

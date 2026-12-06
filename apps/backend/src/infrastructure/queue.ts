@@ -36,7 +36,18 @@ export const QUEUE_NAMES = {
   manuscriptCompile: "manuscript-compile",
   tagging: "tagging",
   topicBackfill: "topic-backfill",
+  trendForecast: "trend-forecast",
 } as const;
+
+/** Job name of the statistical trend forecast run (modules/trends/trend-forecast.service.ts). */
+export const TREND_FORECAST_JOB = "run";
+export const TREND_FORECAST_SCHEDULER_ID = "trend-forecast-weekly";
+
+/** Weekly and admin-triggered statistical trend forecast; one run at a time (OpenAlex + LLM, minutes). */
+export const trendForecastQueue = new Queue(QUEUE_NAMES.trendForecast, {
+  connection: makeConnection(),
+  defaultJobOptions: { ...defaultJobOptions, attempts: 2 },
+});
 
 export const taggingQueue = new Queue(QUEUE_NAMES.tagging, {
   connection: makeConnection(),

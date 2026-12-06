@@ -1,3 +1,5 @@
+import type { TrendForecastResearchDirection } from "@trend/shared-types";
+
 export interface TrendYearWindow {
   yearFrom?: number;
   yearTo?: number;
@@ -33,6 +35,16 @@ export function getTopicActionTargets(topic: string, window?: TrendYearWindow, o
     compare: build("/trends", { tab: "compare", compare: topic }),
     explain: build("/trends", { tab: "ai", focus: topic, ...(openalexTopicId ? { focusTopicId: openalexTopicId } : {}) }),
     report: build("/reports", { topic, create: "true" }),
+  };
+}
+
+/** Carry the forecast question into the existing evidence workflow and keep the corpus date range open. */
+export function getForecastResearchTargets(direction: TrendForecastResearchDirection) {
+  const { topicId, topicName, researchQuestion, searchQuery } = direction;
+  return {
+    search: buildTrendScopedUrl("/home", { q: searchQuery }),
+    gaps: buildTrendScopedUrl("/research-gaps", { topic: topicName.slice(0, 200), topicId, researchQuestion, from: "forecast" }),
+    trend: getTopicTrendTarget(topicName, topicId),
   };
 }
 

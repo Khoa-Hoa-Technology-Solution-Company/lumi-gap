@@ -372,6 +372,16 @@ export const EnvSchema = z.object({
   // Re-fetches the yearly series of every IT-scope topic (notification worker) so GET /trends reads them from the
   // cache. The series are cached for 7 days: keep the interval shorter than that. About 340 OpenAlex requests a run.
   TREND_WARM_CRON: z.string().default("0 3 */3 * *"),
+  // Statistical trend forecast (trend-forecast worker): weekly re-run, AI explanations for the top N topics in the
+  // listed languages (0 disables them), and the minimum papers last year for a topic to be forecast.
+  TREND_FORECAST_CRON: z.string().default("0 5 * * 1"),
+  TREND_FORECAST_EXPLAIN_TOP: z.coerce.number().int().min(0).max(50).default(10),
+  TREND_FORECAST_LANGUAGES: z
+    .string()
+    .default("vi,en")
+    .transform((value) => [...new Set(value.split(",").map((part) => part.trim()).filter(Boolean))])
+    .pipe(z.array(z.enum(["vi", "en"])).min(1)),
+  TREND_FORECAST_MIN_PAPERS: z.coerce.number().int().min(10).default(100),
   // Operations monitor (notification worker): re-evaluates the admin early-warning rules on this interval and
   // notifies admins when an alert starts, escalates or (for critical ones) clears. Also records worker lost/back events.
   OPS_MONITOR_ENABLED: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
