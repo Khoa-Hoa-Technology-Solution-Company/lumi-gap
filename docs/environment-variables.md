@@ -183,6 +183,10 @@ Users can also save multiple personal API connections in Settings → AI Connect
 | `TREND_FOLLOW_CRON` | `EnvSchema` / notification worker | Default / optional (see template) |
 | `TREND_FOLLOW_CHECK_BATCH` | `EnvSchema` / notification worker | Default / optional (see template) |
 | `TREND_WARM_CRON` | `EnvSchema` / notification worker | Default `0 3 */3 * *`; re-fetches the trend series of the IT scope before their 7-day cache expires |
+| `TREND_FORECAST_CRON` | `EnvSchema` / trend-forecast worker | Default `0 5 * * 1`; weekly statistical trend forecast run |
+| `TREND_FORECAST_EXPLAIN_TOP` | `EnvSchema` / trend-forecast worker | Default `10`; top N forecast topics that get an AI explanation (0 disables) |
+| `TREND_FORECAST_LANGUAGES` | `EnvSchema` / trend-forecast worker | Default `vi,en`; languages of the AI explanations |
+| `TREND_FORECAST_MIN_PAPERS` | `EnvSchema` / trend-forecast worker | Default `100`; minimum papers last year for a topic to be forecast |
 | `OPS_MONITOR_ENABLED` | `EnvSchema` / notification worker | Default `true`; periodically re-evaluates the admin early-warning rules, notifies admins on new, escalated or cleared alerts and records worker lost/back events |
 | `OPS_MONITOR_INTERVAL_MS` | `EnvSchema` / notification worker | Default `300000` (5 min), 60000-3600000 |
 | `OPS_DIGEST_CRON` | `EnvSchema` / notification worker | Default `0 1 * * *` (08:00 Vietnam); daily operations digest notification for admins |

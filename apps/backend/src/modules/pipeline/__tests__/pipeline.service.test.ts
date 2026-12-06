@@ -83,6 +83,30 @@ function makeDeps(overrides: Partial<Parameters<typeof createPipelineStatusServi
 }
 
 describe("pipeline status service", () => {
+  it("expects the forecast heartbeat only when its scheduler exists or a heartbeat has been seen", async () => {
+    const getHeartbeats = vi.fn().mockResolvedValue([]);
+    const hasForecastSchedule = vi.fn().mockResolvedValue(false);
+    const service = createPipelineStatusService(makeDeps({ heartbeatRepository: { getHeartbeats }, hasForecastSchedule }));
+    const forecastWorker = (status: Awaited<ReturnType<typeof service.getStatus>>) =>
+      status.workers.heartbeats.find((worker) => worker.workerName === "worker:trend-forecast");
+
+    const initial = await service.getStatus();
+    expect(forecastWorker(initial)).toBeUndefined();
+
+    getHeartbeats.mockResolvedValueOnce([{
+      workerName: "worker:trend-forecast", queueName: "trend-forecast", hostname: "devbox", pid: 1003,
+      startedAt: now.toISOString(), lastSeenAt: now.toISOString(),
+    }]);
+    const started = await service.getStatus();
+    expect(forecastWorker(started)).toMatchObject({ queueName: "trend-forecast", status: "alive" });
+    expect(started.workers.expected).toBe(initial.workers.expected + 1);
+
+    hasForecastSchedule.mockResolvedValue(true);
+    const lost = await service.getStatus();
+    expect(forecastWorker(lost)).toMatchObject({ queueName: "trend-forecast", status: "missing" });
+    expect(lost.workers.missing).toBe(initial.workers.missing + 1);
+  });
+
   it("combines queue, corpus, stale, sync, and recommendation data", async () => {
     const service = createPipelineStatusService(makeDeps());
 

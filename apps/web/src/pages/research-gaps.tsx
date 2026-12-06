@@ -77,7 +77,7 @@ function AnalysisPoller({
   isRetrying,
 }: {
   analysisId: string;
-  onDone: () => void;
+  onDone: (gapCount: number) => void;
   onRetry: (analysisId: string) => void;
   isRetrying: boolean;
 }) {
@@ -85,10 +85,8 @@ function AnalysisPoller({
   const { data } = useGapAnalysisStatus(analysisId);
 
   useEffect(() => {
-    if (data?.status === "ready") {
-      onDone();
-    }
-  }, [data?.status, onDone]);
+    if (data?.status === "ready") onDone(data.gapIds.length);
+  }, [data, onDone]);
 
   if (data?.status === "failed") {
     return (
@@ -167,6 +165,8 @@ export function ResearchGapsPage() {
   // Sync with URL params
   const urlSource = searchParams.get("source") as GapSource | null;
   const urlTopic = searchParams.get("topic") || "";
+  const urlResearchQuestion = searchParams.get("researchQuestion")?.trim().slice(0, 500) || undefined;
+  const fromForecast = searchParams.get("from") === "forecast";
   const urlYear = (key: "yearFrom" | "yearTo") => {
     const value = Number(searchParams.get(key));
     return Number.isInteger(value) && value >= 1900 && value <= 2100 ? value : undefined;
@@ -225,10 +225,14 @@ export function ResearchGapsPage() {
     }
   }, [activeAnalysis]);
 
-  const handleDone = useCallback(() => {
+  const handleDone = useCallback((gapCount: number) => {
     setActiveAnalysisId(null);
     void refetch();
-    toast.success(t("Gap analysis completed successfully! Gaps list refreshed."));
+    if (gapCount > 0) {
+      toast.success(t("Gap analysis completed successfully! Gaps list refreshed."));
+    } else {
+      toast.info(t("forecast.researchNoCandidates"));
+    }
   }, [refetch, t]);
 
   const handleAnalyze = (payload: AnalyzeGapRequest) => {
@@ -369,12 +373,19 @@ export function ResearchGapsPage() {
         />
       )}
 
+      {fromForecast && (
+        <Link to="/trends?tab=forecast" className="inline-flex rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+          {t("forecast.researchBackToForecast")}
+        </Link>
+      )}
       {urlTopic && <TrendContextCard topic={urlTopic} topicId={searchParams.get("topicId") ?? undefined} yearFrom={urlYear("yearFrom")} yearTo={urlYear("yearTo")} />}
 
       <GapAnalysisWorkflow
+        key={JSON.stringify([urlTopic, urlResearchQuestion, urlYear("yearFrom"), urlYear("yearTo")])}
         isAnalyzing={isPending}
         onAnalyze={handleAnalyze}
         defaultTopic={urlTopic || undefined}
+        defaultResearchQuestion={urlResearchQuestion}
         defaultYearFrom={urlYear("yearFrom")}
         defaultYearTo={urlYear("yearTo")}
       />

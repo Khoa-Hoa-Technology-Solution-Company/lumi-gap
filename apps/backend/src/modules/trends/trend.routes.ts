@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
-import { optionalAuth, requireVerifiedAuth as requireAuth } from "../../common/middleware/auth.js";
+import { optionalAuth, requireRole, requireVerifiedAuth as requireAuth } from "../../common/middleware/auth.js";
 import { createRateLimiter } from "../../common/middleware/rate-limit.js";
 import { trendController } from "./trend.controller.js";
 
@@ -42,6 +42,8 @@ trendRouter.get("/compare", ...throttledRead, trendController.compare);
 trendRouter.get("/topic-candidates", ...throttledRead, trendController.topicCandidates);
 trendRouter.get("/relationships", ...throttledRead, trendController.relationships);
 trendRouter.get("/emerging", ...throttledRead, trendController.emerging);
+trendRouter.get("/forecast", ...throttledRead, trendController.forecast);
+trendRouter.post("/forecast/refresh", requireAuth, requireRole("admin"), trendController.refreshForecast);
 trendRouter.get("/explain/history", requireAuth, trendController.explainHistory);
 trendRouter.get("/follows", requireAuth, trendController.listFollows);
 trendRouter.get("/follows/check", requireAuth, trendController.checkFollow);

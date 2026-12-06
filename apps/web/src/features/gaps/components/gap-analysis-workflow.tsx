@@ -47,6 +47,7 @@ interface GapAnalysisWorkflowProps {
   /** The project's papers; only INCLUDED ones can be added as evidence. Required with projectId. */
   projectPapers?: IProjectPaper[];
   defaultTopic?: string;
+  defaultResearchQuestion?: string;
   /** Year window carried over from the page that opened this form (e.g. a trend topic). */
   defaultYearFrom?: number;
   defaultYearTo?: number;
@@ -70,6 +71,7 @@ export function GapAnalysisWorkflow({
   projectId,
   projectPapers,
   defaultTopic,
+  defaultResearchQuestion,
   defaultYearFrom,
   defaultYearTo,
 }: GapAnalysisWorkflowProps) {
@@ -77,6 +79,7 @@ export function GapAnalysisWorkflow({
   const { t } = useI18n();
   const inProject = Boolean(projectId);
   const [topic, setTopic] = useState(defaultTopic ?? "");
+  const [researchQuestion, setResearchQuestion] = useState(defaultResearchQuestion ?? "");
   const [yearFrom, setYearFrom] = useState(defaultYearFrom ? String(defaultYearFrom) : "");
   const [yearTo, setYearTo] = useState(defaultYearTo ? String(defaultYearTo) : "");
   const [preview, setPreview] = useState<PreviewGapEvidenceResponse | null>(null);
@@ -126,7 +129,8 @@ export function GapAnalysisWorkflow({
     searchResultPage * SEARCH_RESULTS_PAGE_SIZE,
   );
   const selectedIds = papers.map((paper) => paper.id);
-  const canPreview = topic.trim().length >= 3 && !previewEvidence.isPending;
+  const focus = researchQuestion.trim() || undefined;
+  const canPreview = topic.trim().length >= 3 && (!focus || focus.length >= 3) && !previewEvidence.isPending;
   const canAnalyze = papers.length >= 3 && !isAnalyzing;
 
   const validateYears = () => {
@@ -145,6 +149,7 @@ export function GapAnalysisWorkflow({
     try {
       const data = await previewEvidence.mutateAsync({
         topic: topic.trim(),
+        ...(focus ? { researchQuestion: focus } : {}),
         projectId,
         ...years,
         selectedPaperIds: pinnedIds,
@@ -244,6 +249,7 @@ export function GapAnalysisWorkflow({
     if (!canAnalyze || !validateYears()) return;
     onAnalyze({
       topic: topic.trim(),
+      ...(focus ? { researchQuestion: focus } : {}),
       projectId,
       ...years,
       selectedPaperIds: selectedIds,
@@ -306,6 +312,8 @@ export function GapAnalysisWorkflow({
             <span>{t("Research topic")}</span>
             <input
               value={topic}
+              disabled={previewEvidence.isPending}
+              maxLength={200}
               onChange={(event) => {
                 setTopic(event.target.value);
                 if (preview) reset();
@@ -319,6 +327,7 @@ export function GapAnalysisWorkflow({
             <input
               type="number"
               value={yearFrom}
+              disabled={previewEvidence.isPending}
               onChange={(event) => {
                 setYearFrom(event.target.value);
                 if (preview) reset();
@@ -332,6 +341,7 @@ export function GapAnalysisWorkflow({
             <input
               type="number"
               value={yearTo}
+              disabled={previewEvidence.isPending}
               onChange={(event) => {
                 setYearTo(event.target.value);
                 if (preview) reset();
@@ -341,6 +351,22 @@ export function GapAnalysisWorkflow({
             />
           </label>
         </div>
+        {!inProject && (
+          <label className="block space-y-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+            <span>{t("forecast.researchQuestionOptional")}</span>
+            <textarea
+              value={researchQuestion}
+              rows={2}
+              maxLength={500}
+              disabled={previewEvidence.isPending}
+              onChange={(event) => {
+                setResearchQuestion(event.target.value);
+                if (preview) reset();
+              }}
+              className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+            />
+          </label>
+        )}
 
         {!preview ? (
           <div className="flex flex-col gap-4 border-t border-slate-100/80 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">

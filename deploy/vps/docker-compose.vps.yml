@@ -116,6 +116,11 @@ services:
     <<: *node-worker
     command: ["node", "dist/workers/community-summary.worker.js"]
 
+  # Weekly statistical trend forecast (TREND_FORECAST_CRON); idle between runs.
+  worker-trend-forecast:
+    <<: *node-worker
+    command: ["node", "dist/workers/trend-forecast.worker.js"]
+
   # --- Admin-started jobs (campaigns, backfill, validation). Safe to stop on a 4 GB machine. ---
   worker-topic-backfill:
     <<: *node-worker

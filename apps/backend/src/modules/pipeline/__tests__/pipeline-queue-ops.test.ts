@@ -5,22 +5,35 @@ function fakeJob(id: string, state: string) {
 }
 const queues = vi.hoisted(() => {
   const make = (name: string) => ({ name, getJob: vi.fn(), getFailed: vi.fn(), isPaused: vi.fn(), pause: vi.fn(), resume: vi.fn(), clean: vi.fn() });
-  return { embedding: make("embedding"), report: make("report") };
+  return { embedding: make("embedding"), report: make("report"), forecast: make("trend-forecast") };
 });
 
 vi.mock("../../../infrastructure/queue.js", () => ({
   embeddingQueue: queues.embedding, reportQueue: queues.report,
   apiSyncQueue: {}, openAlexIngestQueue: {}, corpusValidationQueue: {}, paperAnalysisQueue: {}, gapsQueue: {}, notificationQueue: {},
   aiJobsQueue: {}, communitySummaryQueue: {}, communityPostsQueue: {}, taggingQueue: {}, topicBackfillQueue: {},
+  trendForecastQueue: queues.forecast, TREND_FORECAST_SCHEDULER_ID: "trend-forecast-weekly",
 }));
 vi.mock("../../../infrastructure/worker-heartbeat.js", () => ({ readWorkerHeartbeats: vi.fn() }));
 vi.mock("../../../infrastructure/database/prisma.js", () => ({ getPrisma: () => ({}) }));
 
-const { pipelineQueueOps } = await import("../pipeline.service.js");
+const { listPipelineFailedJobs, PIPELINE_QUEUE_NAMES, pipelineQueueOps } = await import("../pipeline.service.js");
 
 beforeEach(() => vi.clearAllMocks());
 
 describe("pipeline queue operations", () => {
+  it("exposes trend forecast failures to the pipeline", async () => {
+    queues.forecast.getFailed.mockResolvedValue([
+      { id: "forecast-1", name: "run", failedReason: "OpenAlex unavailable", attemptsMade: 2, opts: { attempts: 2 } },
+    ]);
+
+    expect(PIPELINE_QUEUE_NAMES).toContain("trend-forecast");
+    await expect(listPipelineFailedJobs({ queue: "trend-forecast", limit: 5 })).resolves.toMatchObject([
+      { queue: "trend-forecast", jobId: "forecast-1", isExhausted: true },
+    ]);
+    expect(queues.forecast.getFailed).toHaveBeenCalledWith(0, 4);
+  });
+
   it("retries only jobs that are still failed, with a fresh attempt count", async () => {
     const failed = fakeJob("1", "failed");
     const alreadyRetried = fakeJob("2", "waiting");

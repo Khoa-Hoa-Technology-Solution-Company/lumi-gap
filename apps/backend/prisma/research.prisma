@@ -103,6 +103,7 @@ model GapAnalysis {
   userId              String    @map("user_id") @db.Uuid
   projectId           String?   @map("project_id") @db.Uuid
   topic               String
+  researchQuestion    String?   @map("research_question") @db.VarChar(500)
   yearFrom            Int?      @map("year_from")
   yearTo              Int?      @map("year_to")
   evidenceMode        String    @default("auto") @map("evidence_mode") @db.VarChar(16)

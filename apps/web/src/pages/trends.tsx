@@ -16,6 +16,7 @@ import { TopicsTab } from "@/features/trends/components/topics-tab";
 import { DatasetTab } from "@/features/trends/components/dataset-tab";
 import { CompareTab } from "@/features/trends/components/compare-tab";
 import { EmergingTab } from "@/features/trends/components/emerging-tab";
+import { ForecastTab } from "@/features/trends/components/forecast-tab";
 import { AITab } from "@/features/trends/components/ai-tab";
 import { PeriodsTab } from "@/features/trends/components/periods-tab";
 import { parseSizeBands } from "@/features/trends/cross-topic";
@@ -53,6 +54,7 @@ const TREND_TABS: Array<{ id: TrendTab; label: string }> = [
   { id: "dataset", label: "Data Scope" },
   { id: "compare", label: "Compare topics" },
   { id: "emerging", label: "Emerging signals" },
+  { id: "forecast", label: "forecast.title" },
   { id: "ai", label: "Explain trend" },
 ];
 
@@ -115,6 +117,7 @@ export function TrendsPage() {
 
   const [sizeBands, setSizeBands] = useState<TrendSizeBand[]>(() => parseSizeBands(searchParams.get("sizeBands")));
   const [activeTab, setActiveTab] = useState<TrendTab>(() => parseTabParam(searchParams));
+  const showingForecast = activeTab === "forecast";
   const [selectedTopics, setSelectedTopics] = useState<string[]>(() => parseArrayParam(searchParams, "compare").slice(0, 5));
   const [focusTopic, setFocusTopic] = useState<string>(() => searchParams.get("focus")?.trim() ?? "");
   // OpenAlex id of the focus topic when a topic page linked here; dropped as soon as the user picks another topic.
@@ -166,7 +169,7 @@ export function TrendsPage() {
     yearFrom, yearTo, sortBy, minPapers, subfields, topicsFilter,
     subfieldIds, topicIds, paperKinds, openAccessStatuses, providers, sources, languages, citationBands, sizeBands,
   ]);
-  const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams);
+  const { data, isLoading, isFetching, isError, isPlaceholderData } = useTrendsOverview(overviewParams, { enabled: !showingForecast });
   // keepPreviousData shows the last result while new filters load; it must not pass for the new answer.
   const showingStaleData = Boolean(data) && isPlaceholderData && isFetching;
 
@@ -489,29 +492,20 @@ export function TrendsPage() {
 
   const tabItems = TREND_TABS.map((tab) => ({ value: tab.id, label: t(tab.label) }));
 
-  if (isLoading && !data) {
-    return (
-      <div className="flex h-96 w-full flex-col items-center justify-center gap-3">
-        <Loader2 className="size-7 animate-spin text-primary" aria-hidden="true" />
-        <p className="text-sm text-muted-foreground">{t("Loading trends data...")}</p>
-      </div>
-    );
-  }
-
   const header = (
     <PageHeader
       title="Research Trend Workbench"
       description="Find rising research topics, validate whether the signal is reliable, and move from trend to papers, reports, or AI explanation."
-      lede={lede}
-      eyebrow={
+      lede={showingForecast ? undefined : lede}
+      eyebrow={showingForecast ? undefined : (
         <>
           <span>{scopeString}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono">{yearFrom}–{yearTo}</span>
           <DataSourceBadge source={data?.dataSource} />
         </>
-      }
-      actions={
+      )}
+      actions={showingForecast ? undefined : (
         <Button
           type="button"
           onClick={() => navigate(buildScopedUrl("/reports", {
@@ -522,8 +516,8 @@ export function TrendsPage() {
         >
           <Sparkles /> {t("Generate AI Report")}
         </Button>
-      }
-      facets={
+      )}
+      facets={showingForecast ? undefined : (
         <>
           {facetChips.map((chip) => (
             <FacetChip key={chip.key} label={chip.label} onRemove={chip.onRemove} removeLabel={t("Remove filter")}>{chip.value}</FacetChip>
@@ -551,195 +545,202 @@ export function TrendsPage() {
             onOpenTopic={(topic) => navigate(openTopicTarget(topic))}
           />
         </>
-      }
+      )}
     />
+  );
+
+  const content = showingForecast ? <ForecastTab /> : isLoading && !data ? (
+    <div role="status" className="flex h-96 w-full flex-col items-center justify-center gap-3">
+      <Loader2 className="size-7 animate-spin text-primary" aria-hidden="true" />
+      <p className="text-sm text-muted-foreground">{t("Loading trends data...")}</p>
+    </div>
+  ) : isError ? (
+    <Panel className="flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+      <p className="font-display text-lg font-semibold text-foreground">{t("Failed to load trends data.")}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{t("Please check your network connection or adjust your filters and try again.")}</p>
+    </Panel>
+  ) : !data?.topics?.length ? (
+    <Panel className="flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+      <AlertCircle className="mb-4 size-9 text-verdict-insufficient" aria-hidden="true" />
+      <p className="font-display text-lg font-semibold text-foreground">{t("No trends found for this scope.")}</p>
+      <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+        {t("Try clearing the deepest filter first (e.g. Topic or Subfield) to broaden your scope, lowering \"Min Papers\", or expanding the year range.")}
+      </p>
+      <div className="mt-6 flex gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            if (topicIds.length > 0) setTopicIds([]);
+            else if (subfieldIds.length > 0) setSubfieldIds([]);
+          }}
+          disabled={!(subfieldIds.length > 0 || topicIds.length > 0)}
+        >
+          {t("Clear deepest filter")}
+        </Button>
+        <Button type="button" variant="destructive" onClick={() => { setSubfieldIds([]); setTopicIds([]); }}>
+          {t("Clear taxonomy filters")}
+        </Button>
+      </div>
+    </Panel>
+  ) : (
+    <div className="space-y-6">
+      {showingStaleData && data && <StaleDataNotice requested={{ yearFrom, yearTo }} shown={{ yearFrom: data.yearFrom, yearTo: data.yearTo }} />}
+
+      {activeTab === "overview" && (
+        <div aria-busy={showingStaleData} className={`space-y-2 transition-opacity duration-200 ${showingStaleData ? "pointer-events-none select-none opacity-40" : ""}`}>
+          <p className="text-[13px] text-muted-foreground">
+            {t("Verdicts for {{count}} topics: Mann-Kendall test on the yearly share. Metrics use complete years through {{year}}.", {
+              count: formatNumber(data.testedTopicCount ?? data.topics.length),
+              year: data.lastCompleteYear,
+            })}
+          </p>
+          <VerdictFilterChips value={verdictFilter} onChange={setVerdictFilter} counts={data.verdictCounts} tested={data.testedTopicCount ?? data.topics.length} />
+        </div>
+      )}
+
+      <div aria-busy={showingStaleData} className={`w-full transition-opacity duration-200 ${showingStaleData ? "pointer-events-none select-none opacity-40" : ""}`}>
+        {activeTab === "overview" && (
+          <OverviewTab
+            data={data}
+            overviewParams={overviewParams}
+            metricMode={resolvedMetricMode}
+            setMetricMode={setMetricMode}
+            datasetMode={datasetMode}
+            setDatasetMode={setDatasetMode}
+            peakYear={peakYear}
+            timelineChartData={timelineChartData}
+            fastestKeyword={fastestKeyword}
+            navigate={navigate}
+            getTopicTrendTarget={openTopicTarget}
+            verdictFilter={verdictFilter}
+            onClearVerdict={() => setVerdictFilter("all")}
+            scopeParams={scopeParams}
+          />
+        )}
+
+        {activeTab === "topics" && (
+          <TopicsTab
+            data={data}
+            barChartData={barChartData}
+            keywordsData={keywordsData}
+            sortBy={sortBy}
+            navigate={navigate}
+            getTopicTrendTarget={openTopicTarget}
+            getRisingKeywordTarget={getRisingKeywordTarget}
+            selectedTopics={selectedTopics}
+            setSelectedTopics={setSelectedTopics}
+            setActiveTab={setActiveTab}
+            setFocusTopic={chooseFocusTopic}
+            verdictFilter={verdictFilter}
+            setVerdictFilter={setVerdictFilter}
+            sizeBands={sizeBands}
+            setSizeBands={setSizeBands}
+            overviewParams={overviewParams}
+            scopeParams={scopeParams}
+          />
+        )}
+
+        {activeTab === "periods" && (
+          <PeriodsTab
+            onOpenTopic={(topic, openalexTopicId) => navigate(openTopicTarget(topic, openalexTopicId))}
+            scope={{
+              sortBy,
+              minPapers,
+              subfields,
+              topics: topicsFilter,
+              subfieldIds,
+              topicIds,
+              paperKinds,
+              openAccessStatuses,
+              providers,
+              sources,
+              languages,
+              citationBands,
+            }}
+          />
+        )}
+
+        {activeTab === "dataset" && (
+          <DatasetTab
+            data={data}
+            yearFrom={yearFrom}
+            yearTo={yearTo}
+            subfieldIds={subfieldIds}
+            subfields={subfields}
+            topicIds={topicIds}
+            topicsFilter={topicsFilter}
+            paperKinds={paperKinds}
+            openAccessStatuses={openAccessStatuses}
+            providers={providers}
+            sources={sources}
+            languages={languages}
+            citationBands={citationBands}
+            handleBucketClick={handleBucketClick}
+            setActiveTab={setActiveTab}
+            navigate={navigate}
+            clearAllFilters={clearAllFilters}
+            hasAnyFilter={hasAnyFilter}
+            isUpdating={isFetching}
+          />
+        )}
+
+        {activeTab === "compare" && (
+          <CompareTab
+            data={data}
+            selectedTopics={selectedTopics}
+            setSelectedTopics={setSelectedTopics}
+            compareQuery={compareQuery}
+            yearFrom={yearFrom}
+            yearTo={yearTo}
+            sortBy={sortBy}
+            setFocusTopic={chooseFocusTopic}
+            setActiveTab={setActiveTab}
+            clearAllFilters={clearAllFilters}
+            scopeParams={scopeParams}
+          />
+        )}
+
+        {activeTab === "emerging" && <EmergingTab subfieldIds={subfieldIds} topicIds={topicIds} />}
+
+        {activeTab === "ai" && (
+          <AITab
+            data={data}
+            activeFocusTopic={activeFocusTopic}
+            activeFocusTopicId={activeFocusTopicId}
+            setFocusTopic={chooseFocusTopic}
+            relationshipsQuery={relationshipsQuery}
+            explainMutation={explainMutation}
+            explainHistoryQuery={explainHistoryQuery}
+            yearFrom={yearFrom}
+            yearTo={yearTo}
+            subfields={subfields}
+            topicsFilter={topicsFilter}
+            subfieldIds={subfieldIds}
+            topicIds={topicIds}
+            paperKinds={paperKinds}
+            openAccessStatuses={openAccessStatuses}
+            providers={providers}
+            sources={sources}
+            languages={languages}
+            citationBands={citationBands}
+            minPapers={minPapers}
+          />
+        )}
+      </div>
+    </div>
   );
 
   return (
     <div className="w-full">
       {header}
-      <ScopeNotice notice={data?.scopeNotice} className="mb-4" />
-
-      {isError ? (
-        <Panel className="flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
-          <p className="font-display text-lg font-semibold text-foreground">{t("Failed to load trends data.")}</p>
-          <p className="mt-2 text-sm text-muted-foreground">{t("Please check your network connection or adjust your filters and try again.")}</p>
-        </Panel>
-      ) : !data?.topics?.length ? (
-        <Panel className="flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
-          <AlertCircle className="mb-4 size-9 text-verdict-insufficient" aria-hidden="true" />
-          <p className="font-display text-lg font-semibold text-foreground">{t("No trends found for this scope.")}</p>
-          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-            {t("Try clearing the deepest filter first (e.g. Topic or Subfield) to broaden your scope, lowering \"Min Papers\", or expanding the year range.")}
-          </p>
-          <div className="mt-6 flex gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                if (topicIds.length > 0) setTopicIds([]);
-                else if (subfieldIds.length > 0) setSubfieldIds([]);
-              }}
-              disabled={!(subfieldIds.length > 0 || topicIds.length > 0)}
-            >
-              {t("Clear deepest filter")}
-            </Button>
-            <Button type="button" variant="destructive" onClick={() => { setSubfieldIds([]); setTopicIds([]); }}>
-              {t("Clear taxonomy filters")}
-            </Button>
-          </div>
-        </Panel>
-      ) : (
-        <div className="space-y-6">
-          {showingStaleData && data && <StaleDataNotice requested={{ yearFrom, yearTo }} shown={{ yearFrom: data.yearFrom, yearTo: data.yearTo }} />}
-
-          {activeTab === "overview" && (
-            <div aria-busy={showingStaleData} className={`space-y-2 transition-opacity duration-200 ${showingStaleData ? "pointer-events-none select-none opacity-40" : ""}`}>
-              <p className="text-[13px] text-muted-foreground">
-                {t("Verdicts for {{count}} topics: Mann-Kendall test on the yearly share. Metrics use complete years through {{year}}.", {
-                  count: formatNumber(data.testedTopicCount ?? data.topics.length),
-                  year: data.lastCompleteYear,
-                })}
-              </p>
-              <VerdictFilterChips value={verdictFilter} onChange={setVerdictFilter} counts={data.verdictCounts} tested={data.testedTopicCount ?? data.topics.length} />
-            </div>
-          )}
-
-          <Tabs items={tabItems} value={activeTab} onValueChange={setActiveTab} label={t("Trend analysis sections")} idBase="trends" />
-
-          <div id="trends-tab-panels" aria-busy={showingStaleData} className={`w-full scroll-mt-24 transition-opacity duration-200 ${showingStaleData ? "pointer-events-none select-none opacity-40" : ""}`}>
-            <TabPanel idBase="trends" value={activeTab}>
-              {activeTab === "overview" && (
-                <OverviewTab
-                  data={data}
-                  overviewParams={overviewParams}
-                  metricMode={resolvedMetricMode}
-                  setMetricMode={setMetricMode}
-                  datasetMode={datasetMode}
-                  setDatasetMode={setDatasetMode}
-                  peakYear={peakYear}
-                  timelineChartData={timelineChartData}
-                  fastestKeyword={fastestKeyword}
-                  navigate={navigate}
-                  getTopicTrendTarget={openTopicTarget}
-                  verdictFilter={verdictFilter}
-                  onClearVerdict={() => setVerdictFilter("all")}
-                  scopeParams={scopeParams}
-                />
-              )}
-
-              {activeTab === "topics" && (
-                <TopicsTab
-                  data={data}
-                  barChartData={barChartData}
-                  keywordsData={keywordsData}
-                  sortBy={sortBy}
-                  navigate={navigate}
-                  getTopicTrendTarget={openTopicTarget}
-                  getRisingKeywordTarget={getRisingKeywordTarget}
-                  selectedTopics={selectedTopics}
-                  setSelectedTopics={setSelectedTopics}
-                  setActiveTab={setActiveTab}
-                  setFocusTopic={chooseFocusTopic}
-                  verdictFilter={verdictFilter}
-                  setVerdictFilter={setVerdictFilter}
-                  sizeBands={sizeBands}
-                  setSizeBands={setSizeBands}
-                  overviewParams={overviewParams}
-                  scopeParams={scopeParams}
-                />
-              )}
-
-              {activeTab === "periods" && (
-                <PeriodsTab
-                  onOpenTopic={(topic, openalexTopicId) => navigate(openTopicTarget(topic, openalexTopicId))}
-                  scope={{
-                    sortBy,
-                    minPapers,
-                    subfields,
-                    topics: topicsFilter,
-                    subfieldIds,
-                    topicIds,
-                    paperKinds,
-                    openAccessStatuses,
-                    providers,
-                    sources,
-                    languages,
-                    citationBands,
-                  }}
-                />
-              )}
-
-              {activeTab === "dataset" && (
-                <DatasetTab
-                  data={data}
-                  yearFrom={yearFrom}
-                  yearTo={yearTo}
-                  subfieldIds={subfieldIds}
-                  subfields={subfields}
-                  topicIds={topicIds}
-                  topicsFilter={topicsFilter}
-                  paperKinds={paperKinds}
-                  openAccessStatuses={openAccessStatuses}
-                  providers={providers}
-                  sources={sources}
-                  languages={languages}
-                  citationBands={citationBands}
-                  handleBucketClick={handleBucketClick}
-                  setActiveTab={setActiveTab}
-                  navigate={navigate}
-                  clearAllFilters={clearAllFilters}
-                  hasAnyFilter={hasAnyFilter}
-                  isUpdating={isFetching}
-                />
-              )}
-
-              {activeTab === "compare" && (
-                <CompareTab
-                  data={data}
-                  selectedTopics={selectedTopics}
-                  setSelectedTopics={setSelectedTopics}
-                  compareQuery={compareQuery}
-                  yearFrom={yearFrom}
-                  yearTo={yearTo}
-                  sortBy={sortBy}
-                  setFocusTopic={chooseFocusTopic}
-                  setActiveTab={setActiveTab}
-                  clearAllFilters={clearAllFilters}
-                  scopeParams={scopeParams}
-                />
-              )}
-
-              {activeTab === "emerging" && <EmergingTab subfieldIds={subfieldIds} topicIds={topicIds} />}
-
-              {activeTab === "ai" && (
-                <AITab
-                  data={data}
-                  activeFocusTopic={activeFocusTopic}
-                  activeFocusTopicId={activeFocusTopicId}
-                  setFocusTopic={chooseFocusTopic}
-                  relationshipsQuery={relationshipsQuery}
-                  explainMutation={explainMutation}
-                  explainHistoryQuery={explainHistoryQuery}
-                  yearFrom={yearFrom}
-                  yearTo={yearTo}
-                  subfields={subfields}
-                  topicsFilter={topicsFilter}
-                  subfieldIds={subfieldIds}
-                  topicIds={topicIds}
-                  paperKinds={paperKinds}
-                  openAccessStatuses={openAccessStatuses}
-                  providers={providers}
-                  sources={sources}
-                  languages={languages}
-                  citationBands={citationBands}
-                  minPapers={minPapers}
-                />
-              )}
-            </TabPanel>
-          </div>
+      {!showingForecast && <ScopeNotice notice={data?.scopeNotice} className="mb-4" />}
+      <div className="space-y-6">
+        <Tabs items={tabItems} value={activeTab} onValueChange={setActiveTab} label={t("Trend analysis sections")} idBase="trends" />
+        <div id="trends-tab-panels" className="w-full scroll-mt-24">
+          <TabPanel idBase="trends" value={activeTab}>{content}</TabPanel>
         </div>
-      )}
+      </div>
     </div>
   );
 }

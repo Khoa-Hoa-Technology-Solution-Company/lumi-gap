@@ -1,0 +1,302 @@
+/**
+ * Statistical trend forecast in production. The trend-forecast worker calls `run()` on a schedule (or when an admin
+ * asks): it loads the OpenAlex panel, backtests and calibrates the model, ranks the topics of the decision year, has
+ * the LLM explain the top ones, and stores the run. `latest()` serves the most recent completed run to the API with
+ * no OpenAlex or LLM call. See docs/superpowers/specs/2026-12-07-trend-forecast-design.md.
+ */
+import type { Prisma } from "../../generated/prisma/client.js";
+import type { TrendForecastExplanation, TrendForecastFieldSummary, TrendForecastLanguage, TrendForecastResponse, TrendForecastSignals, TrendForecastSubfieldStat, TrendForecastTopic, TrendForecastTrackRecord } from "@trend/shared-types";
+import { env } from "../../config/env.js";
+import { getPrisma } from "../../infrastructure/database/prisma.js";
+import { logger } from "../../infrastructure/logger.js";
+import { cachedGenerateJSON } from "../llm/llm.run.js";
+import { generateTrendExplanationWithRetry } from "./trend-explain.prompt.js";
+import { loadForecastPanel, representativePapers } from "./trend-forecast.data.js";
+import { forecastDecisionYear, forecastHalfYears, forecastSignals, resolveEngineOptions, runForecastEngine, type ForecastEngineOptions } from "./trend-forecast.engine.js";
+import {
+  TREND_FORECAST_PROMPT_VERSION,
+  buildForecastMetrics,
+  buildForecastPrompt,
+  buildForecastSystemPrompt,
+  forecastOutlook,
+  validateForecastExplanation,
+  type ForecastExplainInput,
+  type ForecastExplanation,
+  type ForecastLanguage,
+} from "./trend-forecast.prompt.js";
+import { predictLogistic } from "./trend.forecast.js";
+import { IT_SCOPE_VERSION } from "./trend.scope.js";
+import { buildForecastResearchDirections } from "./trend-forecast-research.js";
+import {
+  TREND_FORECAST_FIELD_PROMPT_VERSION,
+  buildFieldMetrics,
+  buildFieldPrompt,
+  buildFieldSystemPrompt,
+  summarizeForecastBySubfield,
+  validateFieldSummary,
+  type FieldForecastTopic,
+  type FieldSummaryInput,
+} from "./trend-forecast-field.js";
+
+export const FORECAST_API_MAX_LIMIT = 100;
+/** Older runs beyond this many are deleted after each completed run (their topics cascade). */
+export const FORECAST_RUNS_KEPT = 12;
+
+/**
+ * LLM write-up of one topic, validated (only numbers of the metrics, hedged, no certainty) and asked once more when
+ * rejected. Cached 7 days on the metrics and the paper ids. Calls the LLM with whatever key the caller runs under.
+ */
+export async function explainForecastTopic(input: ForecastExplainInput): Promise<{ explanation: ForecastExplanation; attempts: number }> {
+  const system = buildForecastSystemPrompt();
+  let attempts = 0;
+  const explanation = await generateTrendExplanationWithRetry(
+    (prompt, { bypassCache }) => {
+      attempts++;
+      return cachedGenerateJSON<ForecastExplanation>({
+        task: "trend",
+        promptVersion: TREND_FORECAST_PROMPT_VERSION,
+        keyParts: { topicId: input.row.topicId, year: input.row.year, horizon: input.horizon, language: input.language, metrics: buildForecastMetrics(input), paperIds: input.papers.map((paper) => paper.id) },
+        prompt,
+        bypassCache,
+        options: { system, temperature: 0.2, maxOutputTokens: 1400 },
+        validate: (out) => validateForecastExplanation(out, input),
+      });
+    },
+    buildForecastPrompt(input),
+  );
+  return { explanation, attempts };
+}
+
+/** LLM overview of the whole forecast (field level), validated and asked once more when rejected; cached 7 days. */
+export async function explainForecastField(input: FieldSummaryInput): Promise<TrendForecastFieldSummary> {
+  const system = buildFieldSystemPrompt();
+  return generateTrendExplanationWithRetry(
+    (prompt, { bypassCache }) =>
+      cachedGenerateJSON<TrendForecastFieldSummary>({
+        task: "trend",
+        promptVersion: TREND_FORECAST_FIELD_PROMPT_VERSION,
+        keyParts: { kind: "field", year: input.decisionYear, horizon: input.horizon, language: input.language, metrics: buildFieldMetrics(input) },
+        prompt,
+        bypassCache,
+        options: { system, temperature: 0.2, maxOutputTokens: 1800 },
+        validate: (out) => validateFieldSummary(out, input),
+      }),
+    buildFieldPrompt(input),
+  );
+}
+
+const QUESTION: Record<TrendForecastLanguage, (labelTopPct: number, fromYear: number, toYear: number) => string> = {
+  vi: (top, from, to) => `Thị phần của chủ đề trong các công bố IT có tăng nhanh thuộc nhóm ${top}% chủ đề đứng đầu từ ${from} đến hết ${to} không?`,
+  en: (top, from, to) => `Will the topic's share of IT publications grow among the fastest ${top}% of topics between ${from} and the end of ${to}?`,
+};
+
+function toStoredExplanation(item: ForecastExplanation): TrendForecastExplanation {
+  return { language: item.language, summary: item.summary, reasons: item.reasons, possibleDrivers: item.possibleDrivers, suggestions: item.suggestions, cautions: item.cautions };
+}
+
+export interface ForecastRunOptions {
+  triggeredById?: string | null;
+  now?: Date;
+  engine?: ForecastEngineOptions;
+  explainTop?: number;
+  languages?: ForecastLanguage[];
+}
+
+export const trendForecastService = {
+  /** Computes and stores one forecast run; returns its id. A failure is recorded on the run and rethrown. */
+  async run(options: ForecastRunOptions = {}): Promise<{ runId: string; topics: number; explained: number }> {
+    const prisma = getPrisma();
+    const now = options.now ?? new Date();
+    const decisionYear = forecastDecisionYear(now);
+    const lastCompleteYear = now.getUTCFullYear() - 1;
+    const engineOptions = resolveEngineOptions({ minPapers: env.TREND_FORECAST_MIN_PAPERS, ...options.engine });
+    const explainTop = options.explainTop ?? env.TREND_FORECAST_EXPLAIN_TOP;
+    const languages = options.languages ?? env.TREND_FORECAST_LANGUAGES;
+
+    const run = await prisma.trendForecastRun.create({
+      data: {
+        scopeVersion: IT_SCOPE_VERSION,
+        decisionYear,
+        horizon: engineOptions.horizon,
+        dataCutoff: new Date(`${decisionYear}-06-30T00:00:00Z`),
+        status: "running",
+        options: { ...engineOptions, explainTop, languages } as unknown as Prisma.InputJsonValue,
+        triggeredById: options.triggeredById ?? null,
+      },
+      select: { id: true },
+    });
+
+    try {
+      const startedAt = Date.now();
+      const { panel, subfieldNames, missingAttention } = await loadForecastPanel(forecastHalfYears(engineOptions, decisionYear), engineOptions.attention);
+      const result = runForecastEngine(panel, decisionYear, lastCompleteYear, engineOptions);
+      logger.info({ runId: run.id, decisionYear, eligible: result.ranked.length, flagged: result.flagged.length, missingAttention, ms: Date.now() - startedAt }, "trend forecast computed");
+
+      // AI write-ups of the top topics, per language. A failed topic keeps the forecast without an explanation.
+      // Field level: per-subfield statistics over every eligible topic, and the AI overview per language.
+      const fieldTopics: FieldForecastTopic[] = result.ranked.map(({ row, probability, rawProbability }) => ({
+        topicId: row.topicId,
+        topicName: row.topicName,
+        subfieldName: subfieldNames.get(row.topicId) ?? null,
+        probability,
+        rawProbability,
+        signals: forecastSignals(result.model, row),
+      }));
+      const subfieldStats = summarizeForecastBySubfield(fieldTopics, engineOptions.labelTop);
+      const fieldSummary: Partial<Record<ForecastLanguage, TrendForecastFieldSummary>> = {};
+      if (result.trackRecord && explainTop > 0) {
+        for (const language of languages) {
+          const input: FieldSummaryInput = { decisionYear, horizon: engineOptions.horizon, labelTop: engineOptions.labelTop, trackRecord: result.trackRecord, topics: fieldTopics, subfields: subfieldStats, flaggedCount: result.flagged.length, language };
+          try {
+            fieldSummary[language] = await explainForecastField(input);
+          } catch (error) {
+            logger.warn({ runId: run.id, language, error }, "trend forecast field summary rejected or failed");
+          }
+        }
+      }
+
+      const explanations = new Map<string, Partial<Record<ForecastLanguage, TrendForecastExplanation>>>();
+      let explained = 0;
+      if (result.trackRecord && explainTop > 0) {
+        const trackRecord = result.trackRecord;
+        for (const { row, probability } of result.ranked.slice(0, explainTop)) {
+          const papers = await representativePapers(row.topicId, decisionYear).catch(() => []);
+          const subfieldName = subfieldNames.get(row.topicId);
+          for (const language of languages) {
+            const input: ForecastExplainInput = { row, probability, model: result.model, horizon: engineOptions.horizon, trackRecord, language, papers, ...(subfieldName ? { subfieldName } : {}) };
+            try {
+              const { explanation } = await explainForecastTopic(input);
+              explanations.set(row.topicId, { ...explanations.get(row.topicId), [language]: toStoredExplanation(explanation) });
+              explained++;
+            } catch (error) {
+              logger.warn({ runId: run.id, topicId: row.topicId, language, error }, "trend forecast explanation rejected or failed");
+            }
+          }
+        }
+      }
+
+      const rankedRows = result.ranked.map(({ row, probability, rawProbability }, index) => ({
+        runId: run.id,
+        rank: index + 1,
+        topicId: row.topicId,
+        topicName: row.topicName,
+        subfieldName: subfieldNames.get(row.topicId) ?? null,
+        probability,
+        rawProbability,
+        outlook: forecastOutlook(probability),
+        signals: forecastSignals(result.model, row) as unknown as Prisma.InputJsonValue,
+        flagged: false,
+        levelShiftZ: row.levelShift.z,
+        papersLastYear: row.volume,
+        explanations: (explanations.get(row.topicId) ?? {}) as Prisma.InputJsonValue,
+      }));
+      // Flagged topics are stored after the ranked ones; the page shows them apart, for a human check, without a forecast.
+      const flaggedRows = result.flagged.map((row, index) => {
+        const rawProbability = predictLogistic(result.model, row);
+        return {
+          runId: run.id,
+          rank: rankedRows.length + index + 1,
+          topicId: row.topicId,
+          topicName: row.topicName,
+          subfieldName: subfieldNames.get(row.topicId) ?? null,
+          probability: result.calibrate(rawProbability),
+          rawProbability,
+          outlook: forecastOutlook(result.calibrate(rawProbability)),
+          signals: forecastSignals(result.model, row) as unknown as Prisma.InputJsonValue,
+          flagged: true,
+          levelShiftZ: row.levelShift.z,
+          papersLastYear: row.volume,
+          explanations: {},
+        };
+      });
+
+      await prisma.$transaction([
+        prisma.trendForecastTopic.createMany({ data: [...rankedRows, ...flaggedRows] }),
+        prisma.trendForecastRun.update({
+          where: { id: run.id },
+          data: {
+            status: "completed",
+            completedAt: new Date(),
+            topicCount: rankedRows.length,
+            trackRecord: (result.trackRecord ?? {}) as unknown as Prisma.InputJsonValue,
+            model: result.model as unknown as Prisma.InputJsonValue,
+            calibration: result.calibration as unknown as Prisma.InputJsonValue,
+            subfieldStats: subfieldStats as unknown as Prisma.InputJsonValue,
+            fieldSummary: fieldSummary as unknown as Prisma.InputJsonValue,
+          },
+        }),
+      ]);
+      await pruneOldRuns(run.id).catch((error: unknown) => logger.warn({ error }, "could not prune old trend forecast runs"));
+      return { runId: run.id, topics: rankedRows.length, explained };
+    } catch (error) {
+      await prisma.trendForecastRun
+        .update({ where: { id: run.id }, data: { status: "failed", completedAt: new Date(), error: error instanceof Error ? error.message.slice(0, 2000) : String(error) } })
+        .catch((updateError: unknown) => logger.error({ runId: run.id, updateError }, "could not mark trend forecast run failed"));
+      throw error;
+    }
+  },
+
+  /** Latest completed run, in the given language; null when none exists yet. */
+  async latest(language: TrendForecastLanguage, limit: number, includeFlagged = true): Promise<TrendForecastResponse | null> {
+    const prisma = getPrisma();
+    const run = await prisma.trendForecastRun.findFirst({ where: { status: "completed" }, orderBy: { createdAt: "desc" } });
+    if (!run) return null;
+    const take = Math.min(Math.max(1, limit), FORECAST_API_MAX_LIMIT);
+    const [ranked, flagged] = await Promise.all([
+      prisma.trendForecastTopic.findMany({ where: { runId: run.id, flagged: false }, orderBy: { rank: "asc" } }),
+      includeFlagged ? prisma.trendForecastTopic.findMany({ where: { runId: run.id, flagged: true }, orderBy: { rank: "asc" } }) : Promise.resolve([]),
+    ]);
+    const options = (run.options ?? {}) as { labelTop?: number };
+    const labelTop = typeof options.labelTop === "number" ? options.labelTop : 0.1;
+    const track = (run.trackRecord ?? {}) as Partial<TrendForecastTrackRecord>;
+    const topics: TrendForecastTopic[] = [...ranked.slice(0, take), ...flagged].map((topic) => {
+      const stored = (topic.explanations ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastExplanation>>;
+      return {
+        rank: topic.rank,
+        topicId: topic.topicId,
+        topicName: topic.topicName,
+        subfieldName: topic.subfieldName,
+        probability: topic.probability,
+        rawProbability: topic.rawProbability,
+        outlook: topic.outlook as TrendForecastTopic["outlook"],
+        signals: topic.signals as unknown as TrendForecastSignals,
+        flagged: topic.flagged,
+        explanation: stored[language] ?? null,
+      };
+    });
+    return {
+      runId: run.id,
+      scopeVersion: run.scopeVersion,
+      decisionYear: run.decisionYear,
+      horizon: run.horizon,
+      dataCutoff: run.dataCutoff.toISOString().slice(0, 10),
+      question: QUESTION[language](Math.round(labelTop * 100), run.decisionYear - 1, run.decisionYear + run.horizon),
+      labelTop,
+      trackRecord: {
+        years: track.years ?? 0,
+        k: track.k ?? 0,
+        precisionAtK: track.precisionAtK ?? 0,
+        baseRate: track.baseRate ?? 0,
+        auc: track.auc ?? 0,
+        eceRaw: track.eceRaw ?? null,
+        eceCalibrated: track.eceCalibrated ?? null,
+      },
+      subfields: (Array.isArray(run.subfieldStats) ? run.subfieldStats : []) as unknown as TrendForecastSubfieldStat[],
+      fieldSummary: ((run.fieldSummary ?? {}) as Partial<Record<TrendForecastLanguage, TrendForecastFieldSummary>>)[language] ?? null,
+      researchDirections: buildForecastResearchDirections(
+        ranked.map((topic) => ({ ...topic, signals: topic.signals as unknown as TrendForecastSignals })),
+        language,
+      ),
+      topics,
+      generatedAt: (run.completedAt ?? run.createdAt).toISOString(),
+    };
+  },
+};
+
+/** Keeps the latest FORECAST_RUNS_KEPT runs (and the one just written); a run still "running" elsewhere is left alone. */
+async function pruneOldRuns(currentRunId: string): Promise<void> {
+  const prisma = getPrisma();
+  const keep = await prisma.trendForecastRun.findMany({ orderBy: { createdAt: "desc" }, take: FORECAST_RUNS_KEPT, select: { id: true } });
+  const keepIds = new Set([currentRunId, ...keep.map((item) => item.id)]);
+  await prisma.trendForecastRun.deleteMany({ where: { id: { notIn: [...keepIds] }, status: { in: ["completed", "failed"] } } });
+}

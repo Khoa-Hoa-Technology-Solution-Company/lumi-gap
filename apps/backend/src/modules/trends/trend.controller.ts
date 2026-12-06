@@ -1,10 +1,13 @@
 import type { NextFunction, Request, Response } from "express";
+import { TREND_FORECAST_JOB, trendForecastQueue } from "../../infrastructure/queue.js";
+import { trendForecastService } from "./trend-forecast.service.js";
 import { trendFollowService } from "./trend-follow.service.js";
 import { trendService } from "./trend.service.js";
 import {
   CreateTrendFollowSchema,
   TrendExplainHistoryQuerySchema,
   TrendFollowCheckQuerySchema,
+  TrendForecastQuerySchema,
   TopicTrendQuerySchema,
   TrendCompareQuerySchema,
   TrendExplainBodySchema,
@@ -158,5 +161,23 @@ export const trendController = {
   async deleteFollow(req: Request, res: Response) {
     await trendFollowService.remove(req.user!.sub, req.params.id as string);
     res.json({ success: true, data: { ok: true } });
+  },
+
+  /** GET /api/v1/trends/forecast?lang=vi&limit=50&includeFlagged=true — latest stored forecast, null before the first run. */
+  async forecast(req: Request, res: Response, next: NextFunction) {
+    const parsed = TrendForecastQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      next(parsed.error);
+      return;
+    }
+
+    const data = await trendForecastService.latest(parsed.data.lang, parsed.data.limit, parsed.data.includeFlagged);
+    res.json({ success: true, data });
+  },
+
+  /** POST /api/v1/trends/forecast/refresh — admin: queue a forecast run; repeated clicks within the hour dedupe. */
+  async refreshForecast(req: Request, res: Response) {
+    const job = await trendForecastQueue.add(TREND_FORECAST_JOB, { triggeredById: req.user!.sub }, { jobId: `trend-forecast-manual-${new Date().toISOString().slice(0, 13)}` });
+    res.status(202).json({ success: true, data: { jobId: job.id, queued: true } });
   },
 };

@@ -11,8 +11,11 @@ import { peerReviewVersionStrings } from "./peer-review-versions";
 import { studentOnboardingStrings } from "./student-onboarding";
 import { trustSafetyRagStrings } from "./trust-safety-rag";
 
+import { trendForecastRu } from "./trend-forecast/ru";
+
 export const ru: Record<keyof typeof en, string> = {
   ...en,
+  ...trendForecastRu,
   ...trustSafetyRagStrings,
   ...researchHomeEn,
   ...projectInvitationStrings,

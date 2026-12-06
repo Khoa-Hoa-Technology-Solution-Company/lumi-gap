@@ -6,6 +6,8 @@ import type {
   TopicRelationshipResponse,
   TrendCompareResponse,
   TrendEmergingResponse,
+  TrendForecastLanguage,
+  TrendForecastResponse,
   TrendGranularity,
   TrendPeriodWindow,
   TrendPeriodsOverview,
@@ -63,6 +65,11 @@ export interface TrendEmergingParams {
   limit?: number;
   subfieldIds?: string[];
   topicIds?: string[];
+}
+
+export interface TrendForecastParams {
+  lang: TrendForecastLanguage;
+  limit?: number;
 }
 
 export interface TrendTopicCandidatesParams extends Omit<TrendsOverviewParams, "sortBy" | "verdict" | "offset"> {
@@ -153,6 +160,19 @@ export const trendsApi = {
       params,
       paramsSerializer: { serialize: serializeTrendParams },
     });
+    return res.data.data;
+  },
+  /** Latest statistical forecast; null when no forecast run exists yet. */
+  async getForecast(params: TrendForecastParams): Promise<TrendForecastResponse | null> {
+    const res = await api.get(API_ROUTES.trends.forecast, {
+      params: { limit: 50, ...params, includeFlagged: true },
+      paramsSerializer: { serialize: serializeTrendParams },
+    });
+    return res.data.data ?? null;
+  },
+  /** Admin only: queue a new forecast run (takes several minutes). */
+  async refreshForecast(): Promise<{ jobId: string; queued: boolean }> {
+    const res = await api.post(API_ROUTES.trends.forecastRefresh);
     return res.data.data;
   },
   async topicCandidates(params: TrendTopicCandidatesParams): Promise<TrendTopicCandidatesResponse> {

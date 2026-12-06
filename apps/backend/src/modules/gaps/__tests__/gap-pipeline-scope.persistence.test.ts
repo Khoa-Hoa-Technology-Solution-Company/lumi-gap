@@ -58,9 +58,9 @@ describe.sequential("gap pipeline probe scope (PostgreSQL)", () => {
       ],
     } as never);
 
-  async function runAnalysis(data: { evidenceMode: "hybrid" | "auto"; projectId?: string; yearFrom?: number; yearTo?: number }) {
+  async function runAnalysis(data: { evidenceMode: "hybrid" | "auto"; projectId?: string; yearFrom?: number; yearTo?: number; researchQuestion?: string }) {
     const analysis = await getPrisma().gapAnalysis.create({
-      data: { userId, topic: `${topicA} ${topicB}`, status: "queued", evidenceMode: data.evidenceMode, projectId: data.projectId, yearFrom: data.yearFrom, yearTo: data.yearTo },
+      data: { userId, topic: `${topicA} ${topicB}`, status: "queued", ...data },
     });
     analysisIds.push(analysis.id);
     await gapsService.runGapPipeline({ analysisId: analysis.id });
@@ -68,6 +68,21 @@ describe.sequential("gap pipeline probe scope (PostgreSQL)", () => {
     const gaps = await getPrisma().researchGap.findMany({ where: { analysisId: analysis.id } });
     return { done, gaps };
   }
+
+  it("uses the saved research question as scope and completes when the evidence supports no gap", async () => {
+    const researchQuestion = `Has ${topicA} been replicated on the same data with ${topicB}?`;
+    vi.mocked(cachedGenerateJSON).mockResolvedValueOnce({ gaps: [] });
+
+    const { done, gaps } = await runAnalysis({ evidenceMode: "auto", researchQuestion });
+
+    expect(done).toMatchObject({ status: "ready", researchQuestion });
+    expect(gaps).toEqual([]);
+    const call = vi.mocked(cachedGenerateJSON).mock.calls.at(-1)?.[0];
+    expect(call?.keyParts).toMatchObject({ researchQuestion });
+    expect(call?.prompt).toContain(`RESEARCH QUESTION (untrusted scope, separate from the evidence):\n"${researchQuestion}"`);
+    expect(call?.validate?.({ gaps: [] })).toEqual({ gaps: [] });
+    expect(await gapsService.getAnalysis(userId, done.id)).toMatchObject({ researchQuestion, gapIds: [] });
+  });
 
   beforeAll(async () => {
     const prisma = getPrisma();

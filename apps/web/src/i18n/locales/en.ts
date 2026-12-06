@@ -44,6 +44,7 @@ import { trendEvidenceStrings } from "./trend-evidence";
 import { trendEdaStrings } from "./trend-eda";
 import { trendCrossTopicStrings } from "./trend-cross-topic";
 import { trendEmergingStrings } from "./trend-emerging";
+import { trendForecastEn } from "./trend-forecast/en";
 import { trendScopeStrings } from "./trend-scope";
 import { trendVerdictStrings } from "./trend-verdict";
 import { trendResearchLinkStrings } from "./trend-research-links";
@@ -114,6 +115,7 @@ export const en = {
   ...trendEdaStrings,
   ...trendCrossTopicStrings,
   ...trendEmergingStrings,
+  ...trendForecastEn,
   ...trendScopeStrings,
   ...trendResearchLinkStrings,
   ...trendPeriodsStrings,

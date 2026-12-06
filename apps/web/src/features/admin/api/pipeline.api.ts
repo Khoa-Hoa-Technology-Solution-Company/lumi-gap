@@ -3,7 +3,7 @@ import { api } from "@/services/api-client";
 import { API_ROUTES } from "@/constants/api";
 
 export interface QueueStatus {
-  name: "api-sync" | "openalex-ingest" | "embedding" | "paper-analysis" | "report" | "gaps" | "notifications";
+  name: "api-sync" | "openalex-ingest" | "embedding" | "paper-analysis" | "report" | "gaps" | "notifications" | "trend-forecast";
   label: string;
   waiting: number;
   active: number;

@@ -206,3 +206,12 @@ export const CreateProjectTrendSnapshotSchema = z.object({
 }).strict().refine((q) => q.yearFrom === undefined || q.yearTo === undefined || q.yearFrom <= q.yearTo, { message: "yearFrom must be <= yearTo", path: ["yearFrom"] });
 
 export type CreateProjectTrendSnapshotBody = z.infer<typeof CreateProjectTrendSnapshotSchema>;
+
+/** Query params for GET /api/v1/trends/forecast. */
+export const TrendForecastQuerySchema = z.object({
+  lang: z.enum(["vi", "en"]).default("vi"),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  includeFlagged: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+});
+
+export type TrendForecastQuery = z.infer<typeof TrendForecastQuerySchema>;
