@@ -210,8 +210,11 @@ async function runQuestionsJob(briefId: string): Promise<void> {
     if (!papers.length) throw new LlmContentError("No seed papers to ground the questions on");
 
     const templates = briefTemplates(row);
-    const prompt = buildBriefQuestionsPrompt({ topicName: row.topicName, subfieldName: row.subfieldName, directionKind, templates, snapshot, language, papers });
-    const ctx = { papers, allowedNumbers: buildAllowedBriefNumbers(snapshot), templateQuestions: templates.map((item) => item.question), directionKind };
+    // "Suggest again": the brief already has AI questions, so skip the cache and ask for different ones.
+    const previousQuestions = (Array.isArray(row.questions) ? (row.questions as unknown as ResearchBriefQuestion[]) : []).filter((question) => question.origin === "ai").map((question) => question.question);
+    const regenerate = previousQuestions.length > 0;
+    const prompt = buildBriefQuestionsPrompt({ topicName: row.topicName, subfieldName: row.subfieldName, directionKind, templates, snapshot, language, papers, avoidQuestions: previousQuestions });
+    const ctx = { papers, allowedNumbers: buildAllowedBriefNumbers(snapshot), templateQuestions: templates.map((item) => item.question), previousQuestions, directionKind };
 
     await withUserAi(row.ownerId, async () => {
       let cacheHit = false;
@@ -226,7 +229,7 @@ async function runQuestionsJob(briefId: string): Promise<void> {
         onCacheHit: () => { cacheHit = true; },
         validate: (output) => { requireBriefQuestions(output, ctx); return output; },
         options: { system: RESEARCH_BRIEF_QUESTIONS_SYSTEM_PROMPT, temperature: 0.4, maxOutputTokens: 2048 },
-      }), prompt);
+      }), prompt, { bypassCache: regenerate });
       const aiQuestions = requireBriefQuestions(raw, ctx);
       const stored = Array.isArray(row.questions) ? (row.questions as unknown as ResearchBriefQuestion[]) : [];
       const kept = stored.filter((question) => question.origin !== "ai");
