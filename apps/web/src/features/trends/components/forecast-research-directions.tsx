@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileSearch, Loader2, Sparkles } from "lucide-react";
+import { BarChart3, Check, FileSearch, GitCompare, Loader2, Sparkles } from "lucide-react";
 import type { TrendForecastLanguage, TrendForecastResearchDirection, TrendForecastResearchKind } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import type { TranslateForecast } from "@/i18n/locales/trend-forecast/en";
 import { cn } from "@/utils/cn";
 import { getForecastResearchTargets } from "../trend-navigation";
 import {
-  OPPORTUNITY_KEYS, OPPORTUNITY_ORDER, OPPORTUNITY_STYLE, coverageSummary, englishCoverageTranslate, formatCoveragePercent,
+  OPPORTUNITY_KEYS, OPPORTUNITY_ORDER, OPPORTUNITY_STYLE, coverageSummary, englishCoverageTranslate, explainOpportunity, formatCoveragePercent,
   matchesMyArea, opportunityOf, sortDirections, type CoverageTranslate, type DirectionSort,
 } from "../coverage-format";
 import type { OpportunityLabel, TrendForecastOutlook } from "@trend/shared-types";
@@ -35,6 +35,22 @@ export interface ForecastBriefActions {
   labels: { direction: string; topic: string; topicAria: (topicName: string) => string };
 }
 
+/** Moves a direction's topic on to the Topics tab (evidence) or into the Compare tab; omitted where the page cannot navigate. */
+export interface ForecastTrendActions {
+  onViewEvidence: (topicName: string, topicId: string) => void;
+  /** Topic names already picked for the comparison. */
+  compareTopics: readonly string[];
+  onToggleCompare: (topicName: string) => void;
+  labels: {
+    evidence: string;
+    evidenceAria: (topicName: string) => string;
+    addCompare: string;
+    removeCompare: string;
+    addCompareAria: (topicName: string) => string;
+    removeCompareAria: (topicName: string) => string;
+  };
+}
+
 export const briefPendingKey = (topicId: string, kind?: TrendForecastResearchKind) => `${topicId}:${kind ?? "topic"}`;
 
 interface ForecastResearchDirectionsProps {
@@ -46,11 +62,14 @@ interface ForecastResearchDirectionsProps {
   /** Translator for the coverage strings; English source strings when omitted. */
   tc?: CoverageTranslate;
   brief?: ForecastBriefActions;
+  trend?: ForecastTrendActions;
   /** Rank of each ranked forecast topic by topicId, with the number of ranked topics. */
   topicRanks?: ReadonlyMap<string, { rank: number; total: number }>;
+  /** decisionYear + horizon, used by the "Why?" explanation. */
+  horizonEndYear?: number;
 }
 
-export function ForecastResearchDirections({ directions, subfield, onSubfieldChange, contentLanguage, t, tc = englishCoverageTranslate, brief, topicRanks }: ForecastResearchDirectionsProps) {
+export function ForecastResearchDirections({ directions, subfield, onSubfieldChange, contentLanguage, t, tc = englishCoverageTranslate, brief, trend, topicRanks, horizonEndYear }: ForecastResearchDirectionsProps) {
   const [topicId, setTopicId] = useState<string>();
   const [view, setView] = useState<"explore" | "my-area">("explore");
   const [sort, setSort] = useState<DirectionSort>("look-first");
@@ -124,7 +143,7 @@ export function ForecastResearchDirections({ directions, subfield, onSubfieldCha
               </li>
             ))}
           </ul>
-          <DirectionDetail direction={active} contentLanguage={contentLanguage} t={t} tc={tc} brief={brief} rank={topicRanks?.get(active.topicId)} />
+          <DirectionDetail direction={active} contentLanguage={contentLanguage} t={t} tc={tc} brief={brief} trend={trend} rank={topicRanks?.get(active.topicId)} horizonEndYear={horizonEndYear} />
         </div>
       ) : (
         <p className="px-5 py-4 text-sm text-muted-foreground">{directions.length > 0 && inArea.length === 0 && view === "my-area" ? tc("Coverage no match") : t("forecast.researchEmpty")}</p>
@@ -232,16 +251,19 @@ function CoverageAxes({ direction, language, t, tc, rank }: { direction: TrendFo
   );
 }
 
-function DirectionDetail({ direction, contentLanguage, t, tc, brief, rank }: {
+function DirectionDetail({ direction, contentLanguage, t, tc, brief, trend, rank, horizonEndYear }: {
   direction: TrendForecastResearchDirection;
   contentLanguage: TrendForecastLanguage;
   t: TranslateForecast;
   tc: CoverageTranslate;
   brief?: ForecastBriefActions;
+  trend?: ForecastTrendActions;
   rank?: { rank: number; total: number };
+  horizonEndYear?: number;
 }) {
   const pending = brief?.pendingKey === briefPendingKey(direction.topicId, direction.kind);
   const targets = getForecastResearchTargets(direction);
+  const comparing = trend?.compareTopics.includes(direction.topicName) ?? false;
   return (
     <article className="min-w-0 px-4 py-4 sm:px-5" aria-labelledby="forecast-direction-question">
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-muted-foreground">
@@ -251,7 +273,7 @@ function DirectionDetail({ direction, contentLanguage, t, tc, brief, rank }: {
       <h4 id="forecast-direction-question" className="mt-1 max-w-prose font-display text-base font-semibold leading-snug text-foreground" lang={contentLanguage}>
         {direction.researchQuestion}
       </h4>
-      <OpportunityBadgeRow direction={direction} tc={tc} />
+      <OpportunityBadgeRow direction={direction} language={contentLanguage} t={t} tc={tc} rank={rank} horizonEndYear={horizonEndYear} />
       <CoverageAxes direction={direction} language={contentLanguage} t={t} tc={tc} rank={rank} />
       <div className="mt-3 border-y border-border py-2">
         <h5 className="text-xs font-semibold text-foreground-2">{t("forecast.researchSignals")}</h5>
@@ -282,12 +304,64 @@ function DirectionDetail({ direction, contentLanguage, t, tc, brief, rank }: {
         )}
         <Button asChild size="sm" variant={brief ? "outline" : "default"}><Link to={targets.gaps}><FileSearch className="mr-1.5 size-4" aria-hidden="true" />{t("forecast.researchReviewEvidence")}</Link></Button>
         <Button asChild size="sm" variant="outline"><Link to={targets.search}>{t("forecast.researchSearchPapers")}</Link></Button>
+        {trend && (
+          <>
+            <Button type="button" size="sm" variant="outline" aria-label={trend.labels.evidenceAria(direction.topicName)} onClick={() => trend.onViewEvidence(direction.topicName, direction.topicId)}>
+              <BarChart3 className="mr-1.5 size-4" aria-hidden="true" />{trend.labels.evidence}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={comparing ? "secondary" : "outline"}
+              aria-pressed={comparing}
+              aria-label={comparing ? trend.labels.removeCompareAria(direction.topicName) : trend.labels.addCompareAria(direction.topicName)}
+              onClick={() => trend.onToggleCompare(direction.topicName)}
+            >
+              {comparing ? <Check className="mr-1.5 size-4" aria-hidden="true" /> : <GitCompare className="mr-1.5 size-4" aria-hidden="true" />}
+              {comparing ? trend.labels.removeCompare : trend.labels.addCompare}
+            </Button>
+          </>
+        )}
+        {/* The topic page is a different place from the Topics tab: it holds this topic's full trend history. */}
         <Button asChild size="sm" variant="ghost"><Link to={targets.trend}>{t("forecast.researchTopicTrend")}</Link></Button>
       </div>
     </article>
   );
 }
 
-function OpportunityBadgeRow({ direction, tc }: { direction: TrendForecastResearchDirection; tc: CoverageTranslate }) {
-  return <div className="mt-2"><OpportunityBadge opportunity={opportunityOf(direction)} tc={tc} /></div>;
+function OpportunityBadgeRow({ direction, language, t, tc, rank, horizonEndYear }: {
+  direction: TrendForecastResearchDirection;
+  language: TrendForecastLanguage;
+  t: TranslateForecast;
+  tc: CoverageTranslate;
+  rank?: { rank: number; total: number };
+  horizonEndYear?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const lines = open
+    ? explainOpportunity(direction, { rank: rank?.rank, total: rank?.total, horizonEndYear, outlookWord: direction.outlook ? t(OUTLOOK_KEYS[direction.outlook]) : undefined }, language, tc)
+    : [];
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <OpportunityBadge opportunity={opportunityOf(direction)} tc={tc} />
+        <button
+          type="button"
+          data-no-i18n
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((value) => !value)}
+          className="rounded-pill border border-border px-2.5 py-0.5 text-xs font-medium text-foreground-2 hover:bg-surface-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {tc("Opportunity why button")}
+        </button>
+      </div>
+      {open && (
+        <div id={panelId} data-testid="opportunity-why" className="mt-2 max-w-prose space-y-1.5 rounded-lg border border-border bg-surface-2 p-3 text-xs leading-relaxed text-foreground-2">
+          {lines.map((line) => <p key={line}>{line}</p>)}
+        </div>
+      )}
+    </div>
+  );
 }

@@ -272,6 +272,65 @@ describe("research brief entry points", () => {
   });
 });
 
+describe("trend entry points on a research direction", () => {
+  const direction: TrendForecastResearchDirection = {
+    topicId: "T90", topicName: "On-device learning", subfieldName: "Artificial Intelligence", kind: "transfer",
+    signals: [{ signal: "firstHalfShareChangePct", changePct: 31 }],
+    researchQuestion: "Q?", scope: "S", evidenceToSeek: "E", searchQuery: "on-device",
+  };
+  const trend = (compareTopics: string[], handlers: { onViewEvidence?: () => void; onToggleCompare?: () => void } = {}) => ({
+    onViewEvidence: handlers.onViewEvidence ?? vi.fn(),
+    onToggleCompare: handlers.onToggleCompare ?? vi.fn(),
+    compareTopics,
+    labels: {
+      evidence: "Xem bằng chứng",
+      evidenceAria: (name: string) => `Xem bằng chứng cho ${name}`,
+      addCompare: "Thêm vào so sánh",
+      removeCompare: "Bỏ khỏi so sánh",
+      addCompareAria: (name: string) => `Thêm ${name} vào so sánh`,
+      removeCompareAria: (name: string) => `Bỏ ${name} khỏi so sánh`,
+    },
+  });
+  const mount = (node: React.ReactNode) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<MemoryRouter>{node}</MemoryRouter>));
+    return { container, done: () => { act(() => root.unmount()); container.remove(); } };
+  };
+  const data = () => makeForecast([makeTopic()], { researchDirections: [direction] });
+
+  it("sends View evidence the topic name and its OpenAlex id, and keeps the separate topic page link", () => {
+    const onViewEvidence = vi.fn();
+    const { container, done } = mount(<ForecastPanel {...vietnamese} trend={trend([], { onViewEvidence })} data={data()} />);
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Xem bằng chứng cho On-device learning"]')!.click());
+    expect(onViewEvidence).toHaveBeenCalledWith("On-device learning", "T90");
+    expect(container.querySelector('a[href^="/trends/On-device%20learning"]')).not.toBeNull();
+    done();
+  });
+
+  it("toggles the compare button by whether the topic is already picked", () => {
+    const onToggleCompare = vi.fn();
+    const off = mount(<ForecastPanel {...vietnamese} trend={trend([], { onToggleCompare })} data={data()} />);
+    const add = off.container.querySelector<HTMLButtonElement>('button[aria-label="Thêm On-device learning vào so sánh"]')!;
+    expect(add.getAttribute("aria-pressed")).toBe("false");
+    act(() => add.click());
+    expect(onToggleCompare).toHaveBeenCalledWith("On-device learning");
+    off.done();
+    const on = mount(<ForecastPanel {...vietnamese} trend={trend(["On-device learning"])} data={data()} />);
+    const remove = on.container.querySelector<HTMLButtonElement>('button[aria-label="Bỏ On-device learning khỏi so sánh"]')!;
+    expect(remove.getAttribute("aria-pressed")).toBe("true");
+    expect(remove.textContent).toBe("Bỏ khỏi so sánh");
+    on.done();
+  });
+
+  it("shows neither button without trend actions", () => {
+    const { container, done } = mount(<ForecastPanel {...vietnamese} data={data()} />);
+    expect(container.textContent).not.toContain("Xem bằng chứng");
+    done();
+  });
+});
+
 it("uses French interface labels while requesting the English forecast", async () => {
   await loadDictionary("fr");
   window.localStorage.setItem("lumigap.uiLanguage", "fr");
@@ -358,6 +417,23 @@ describe("coverage and opportunity on research directions", () => {
     expect(axes.textContent).toContain("từ khóa: transfer learning");
     act(() => Array.from(section.querySelectorAll("ul li button")).find((b) => b.textContent?.includes("Unknown topic"))!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(section.querySelector('[data-axis="coverage"]')?.textContent).toBe("Chưa có số độ phủ");
+    done();
+  });
+
+  it("explains the badge on demand with the direction's numbers and the caveat", () => {
+    const { section, done } = mount();
+    expect(section.querySelector('[data-testid="opportunity-why"]')).toBeNull();
+    const button = Array.from(section.querySelectorAll("button")).find((b) => b.textContent === "Vì sao?")!;
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    act(() => button.click());
+    const panel = section.querySelector('[data-testid="opportunity-why"]')!;
+    expect(button.getAttribute("aria-controls")).toBe(panel.id);
+    expect(panel.textContent).toContain("Ít bài phủ: trong 2022–2024 có 48/1.500 bài của chủ đề (3,2%)");
+    expect(panel.textContent).toContain("thấp hơn trung vị 4,1%");
+    expect(panel.textContent).toContain("Từ khóa đã tìm: transfer learning");
+    expect(panel.textContent).toContain("khoảng trống chỉ được xác nhận ở bước Phân tích khoảng trống");
+    act(() => button.click());
+    expect(section.querySelector('[data-testid="opportunity-why"]')).toBeNull();
     done();
   });
 

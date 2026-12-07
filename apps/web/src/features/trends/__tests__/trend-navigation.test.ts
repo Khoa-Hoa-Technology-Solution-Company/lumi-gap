@@ -24,14 +24,14 @@ describe("trends navigation", () => {
     expect(targets.search).toBe("/home?q=graph+learning&yearFrom=2018&yearTo=2024");
     expect(targets.gaps).toBe("/research-gaps?topic=graph+learning&yearFrom=2018&yearTo=2024");
     expect(targets.compare).toBe("/trends?tab=compare&compare=graph+learning&yearFrom=2018&yearTo=2024");
-    expect(targets.explain).toBe("/trends?tab=ai&focus=graph+learning&yearFrom=2018&yearTo=2024");
+    expect(targets.explain).toBe("/trends?tab=topics&focus=graph+learning&yearFrom=2018&yearTo=2024");
     expect(targets.report).toBe("/reports?topic=graph+learning&create=true&yearFrom=2018&yearTo=2024");
   });
 
   it("carries the OpenAlex topic id into gap analysis and the AI explanation", () => {
     const targets = getTopicActionTargets("graph learning", { yearFrom: 2018 }, "T10012");
     expect(targets.gaps).toBe("/research-gaps?topic=graph+learning&topicId=T10012&yearFrom=2018");
-    expect(targets.explain).toBe("/trends?tab=ai&focus=graph+learning&focusTopicId=T10012&yearFrom=2018");
+    expect(targets.explain).toBe("/trends?tab=topics&focus=graph+learning&focusTopicId=T10012&yearFrom=2018");
     expect(targets.search).toBe("/home?q=graph+learning&yearFrom=2018");
   });
 

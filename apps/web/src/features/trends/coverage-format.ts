@@ -88,3 +88,73 @@ export function matchesMyArea(direction: TrendForecastResearchDirection, subfiel
   const needle = keyword.trim().toLocaleLowerCase();
   return !needle || direction.topicName.toLocaleLowerCase().includes(needle) || direction.searchQuery.toLocaleLowerCase().includes(needle);
 }
+
+export interface OpportunityContext {
+  rank?: number;
+  total?: number;
+  /** decisionYear + horizon: the last year the forecast question covers. */
+  horizonEndYear?: number;
+  /** Already-translated outlook word (likely / possible / unlikely). */
+  outlookWord?: string;
+}
+
+/** Same clamp as the momentum axis: a calibrated probability never shows as 0% or 100%. */
+function momentumPercent(probability: number, language: string): string {
+  return formatCoveragePercent(probability >= 0.99 ? 0.99 : Math.max(0.01, probability), language);
+}
+
+/**
+ * Lines that explain, from the direction's own numbers, why it carries its opportunity badge.
+ * Pure: values that are missing are left out of the sentence or the line, never invented.
+ */
+export function explainOpportunity(
+  direction: TrendForecastResearchDirection,
+  context: OpportunityContext,
+  language: string,
+  t: CoverageTranslate,
+): string[] {
+  const label = opportunityOf(direction);
+  const lines: string[] = [];
+  const { probability, coverage, lensMedianCoverage } = direction;
+
+  if (probability !== undefined) {
+    const percent = momentumPercent(probability, language);
+    const rank = context.rank !== undefined && context.total !== undefined
+      ? t("Opportunity why rank part", { rank: context.rank, total: context.total }) : "";
+    if (label === "unclear_momentum") {
+      const outlook = context.outlookWord ? t("Opportunity why outlook part", { outlook: context.outlookWord }) : "";
+      lines.push(t("Opportunity why momentum unclear", { percent, outlook }));
+    } else {
+      const until = context.horizonEndYear !== undefined ? t("Opportunity why until part", { year: context.horizonEndYear }) : "";
+      lines.push(t("Opportunity why momentum", { percent, until, rank }));
+    }
+  }
+
+  const figures = coverage && coverage.coverage !== null
+    ? {
+      from: coverage.yearFrom,
+      to: coverage.yearTo,
+      lensPapers: formatCount(coverage.lensPapers, language),
+      topicPapers: formatCount(coverage.topicPapers, language),
+      percent: formatCoveragePercent(coverage.coverage, language),
+    }
+    : null;
+  const hasMedian = lensMedianCoverage !== null && lensMedianCoverage !== undefined;
+  if (label === "coverage_unknown" || !figures) {
+    if (label === "coverage_unknown" || label === "rising_low_coverage" || label === "rising_covered" || label === "coverage_not_comparable") {
+      lines.push(t("Opportunity why coverage unknown"));
+    }
+  } else if (label === "rising_low_coverage" && hasMedian) {
+    lines.push(t("Opportunity why coverage low", { ...figures, median: formatCoveragePercent(lensMedianCoverage, language) }));
+  } else if (label === "rising_covered" && hasMedian) {
+    lines.push(t("Opportunity why coverage covered", { ...figures, median: formatCoveragePercent(lensMedianCoverage, language) }));
+  } else if (label !== "unclear_momentum") {
+    lines.push(t("Opportunity why coverage not comparable", figures));
+  }
+
+  if (coverage && coverage.searchTerms.length > 0) {
+    lines.push(t("Opportunity why terms", { terms: coverage.searchTerms.join(", ") }));
+  }
+  lines.push(t("Opportunity why caveat"));
+  return lines;
+}
